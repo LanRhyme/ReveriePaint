@@ -30,9 +30,10 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 internal class StoryboardState {
-    /** Currently visible captions (backed by [allCues] minus cues whose keyframe is gone). */
+    /** Visible caption references (minus explicit deletes), even while native frame mapping is incomplete. */
     var cues by mutableStateOf<List<SrtCue>>(emptyList())
 
     /** Full caption asset. A deleted shot keeps its caption here so undo can reveal it again. */
@@ -77,6 +78,9 @@ internal class StoryboardState {
     }
 }
 
+/** Upper bound for preview bitmaps retained until Android encodes the PDF. */
+private const val STORYBOARD_PDF_PREVIEW_BYTES = 32L * 1024L * 1024L
+
 internal sealed interface PendingStoryboardCueChange {
     data class Delete(
         val allIndex: Int,
@@ -84,10 +88,10 @@ internal sealed interface PendingStoryboardCueChange {
     ) : PendingStoryboardCueChange
 
     data class Split(
-        val cuesBefore: List<SrtCue>,
-        val cuesAfter: List<SrtCue>,
-        val timesBefore: List<Int>,
-        val timesAfter: List<Int>,
+        val allIndex: Int,
+        val insertionTime: Int,
+        val leftLength: Int,
+        val separator: String,
     ) : PendingStoryboardCueChange
 }
 
@@ -118,6 +122,7 @@ internal fun PaintViewModel.animationExportStoryboardPdf(uri: Uri, cellsPerPage:
 
         var originalTime = anim.currentTime
         var completedPdf: PdfDocument? = null
+        var completedPreviews: List<Bitmap> = emptyList()
         runCore(after = {
             anim.currentTime = originalTime
             val pdf = completedPdf
@@ -141,6 +146,7 @@ internal fun PaintViewModel.animationExportStoryboardPdf(uri: Uri, cellsPerPage:
                 } finally {
                     withContext(Dispatchers.IO) {
                         runCatching { pdf.close() }
+                        completedPreviews.forEach { runCatching { it.recycle() } }
                         runCatching { output.close() }
                     }
                     state.exportingPdf = false
@@ -158,7 +164,7 @@ internal fun PaintViewModel.animationExportStoryboardPdf(uri: Uri, cellsPerPage:
 
             val pdf = PdfDocument()
             var page: PdfDocument.Page? = null
-            var bitmap: Bitmap? = null
+            val previews = ArrayList<Bitmap>(cues.size)
             var keepPdfForIoWrite = false
             val restoreOnionSuppression = anim.isPlaying || anim.shiftTraceActive
             try {
@@ -175,10 +181,17 @@ internal fun PaintViewModel.animationExportStoryboardPdf(uri: Uri, cellsPerPage:
                 val previewScale = min(
                     (cellWidth - 8f) / width,
                     (cellHeight - captionHeight - 8f) / height,
-                )
-                val previewWidth = (width * previewScale * 1.5f).roundToInt().coerceAtLeast(1)
-                val previewHeight = (height * previewScale * 1.5f).roundToInt().coerceAtLeast(1)
-                bitmap = Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.ARGB_8888)
+                ).coerceAtLeast(0.001f)
+                val requestedWidth = (width * previewScale * 1.5f).roundToInt().coerceAtLeast(1)
+                val requestedHeight = (height * previewScale * 1.5f).roundToInt().coerceAtLeast(1)
+                val requestedBytes = requestedWidth.toLong() * requestedHeight * 4L * cues.size
+                val memoryFactor = if (requestedBytes > STORYBOARD_PDF_PREVIEW_BYTES) {
+                    sqrt(STORYBOARD_PDF_PREVIEW_BYTES.toDouble() / requestedBytes.toDouble()).toFloat()
+                } else {
+                    1f
+                }
+                val previewWidth = (requestedWidth * memoryFactor).roundToInt().coerceAtLeast(1)
+                val previewHeight = (requestedHeight * memoryFactor).roundToInt().coerceAtLeast(1)
                 val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.rgb(70, 70, 70)
                     textSize = 9f
@@ -249,7 +262,17 @@ internal fun PaintViewModel.animationExportStoryboardPdf(uri: Uri, cellsPerPage:
                     canvas.drawRect(imageRect, whitePaint)
                     val frame = frames[index]
                     ReverieCoreBridge.setAnimationCurrentTime(frame.start, false)
-                    check(ReverieCoreBridge.renderToBuffer(bitmap!!, true, null))
+                    // Each cue owns its pixels until PdfDocument.writeTo() finishes: Android
+                    // encodes page bitmaps lazily, so reusing/recycling one buffer would corrupt
+                    // earlier pages. Keep the previews independent and budget their total memory.
+                    val preview = Bitmap.createBitmap(previewWidth, previewHeight, Bitmap.Config.ARGB_8888)
+                    try {
+                        check(ReverieCoreBridge.renderToBuffer(preview, true, null))
+                        previews += preview
+                    } catch (e: Exception) {
+                        preview.recycle()
+                        throw e
+                    }
                     val scale = min(
                         (imageRect.width() - 8f) / width,
                         (imageRect.height() - 8f) / height,
@@ -262,12 +285,13 @@ internal fun PaintViewModel.animationExportStoryboardPdf(uri: Uri, cellsPerPage:
                         imageRect.centerX() + drawWidth / 2f,
                         imageRect.centerY() + drawHeight / 2f,
                     )
-                    canvas.drawBitmap(bitmap!!, null, destination, imagePaint)
+                    canvas.drawBitmap(preview, null, destination, imagePaint)
                     canvas.drawRect(imageRect, borderPaint)
                 }
                 page?.let(pdf::finishPage)
                 page = null
                 completedPdf = pdf
+                completedPreviews = previews
                 keepPdfForIoWrite = true
             } catch (e: Exception) {
                 android.util.Log.e("RP_SRT", "Storyboard PDF render failed", e)
@@ -275,8 +299,11 @@ internal fun PaintViewModel.animationExportStoryboardPdf(uri: Uri, cellsPerPage:
                 page?.let { runCatching { pdf.finishPage(it) } }
                 ReverieCoreBridge.setAnimationCurrentTime(originalTime, false)
                 ReverieCoreBridge.setOnionSkinSuppressed(restoreOnionSuppression)
-                bitmap?.recycle()
-                if (!keepPdfForIoWrite) pdf.close()
+                displayBufferInvalid = true
+                if (!keepPdfForIoWrite) {
+                    previews.forEach { runCatching { it.recycle() } }
+                    pdf.close()
+                }
             }
         }
     }
@@ -285,6 +312,11 @@ internal fun PaintViewModel.animationExportStoryboardPdf(uri: Uri, cellsPerPage:
 /** Called only on the render thread. Reference text is a .revp asset, never canvas pixels. */
 internal fun PaintViewModel.syncStoryboardFromNative() {
     val state = anim.storyboard
+    // A new native operation purges redo. Drop the matching sidecar branch instead of
+    // letting an old undone snapshot collide with a later command of the same label.
+    if (state.pendingCueHistory.any { it.undone } && !ReverieCoreBridge.canRedo()) {
+        state.pendingCueHistory = StoryboardHistory.discardRedoBranch(state.pendingCueHistory)
+    }
     if (!state.probed) {
         state.singleFrameMode = ReverieCoreBridge.revAssetBytes(SrtStoryboard.ASSET + ".layout")
             ?.decodeToString() == "single-frame"
@@ -324,46 +356,34 @@ internal fun PaintViewModel.syncStoryboardFromNative() {
 
     val keyTimes = anim.keyframeCache[state.trackIndex].orEmpty()
     if (state.singleFrameMode) {
-        // With every cue visible, keyframe moves/resizes define the mapping positionally.
-        if (state.allCues.isNotEmpty() &&
-            state.cueTimes.size == state.allCues.size &&
-            state.cueTimes.none { it < 0 } &&
-            keyTimes.size == state.allCues.size
-        ) {
-            val sortedTimes = keyTimes.sorted()
-            if (state.cueTimes != sortedTimes) {
-                state.cueTimes = sortedTimes
+        val mapping = SrtStoryboard.reconcileFrameMapping(
+            allCueCount = state.allCues.size,
+            cueTimes = state.cueTimes,
+            visibleIndices = state.visibleIndices,
+            keyTimes = keyTimes,
+        )
+        if (mapping != null) {
+            if (state.cueTimes != mapping.cueTimes) {
+                state.cueTimes = mapping.cueTimes
                 ReverieCoreBridge.storeRevAsset(
                     SrtStoryboard.ASSET + ".frames",
-                    SrtStoryboard.encodeFrameTimes(state.cueTimes),
+                    SrtStoryboard.encodeFrameTimes(mapping.cueTimes),
                 )
             }
-        } else if (state.cueTimes.size != state.allCues.size &&
-            state.allCues.isNotEmpty() &&
-            keyTimes.size == state.allCues.size
-        ) {
-            // Legacy projects have no .frames asset: adopt the keyframe order when counts agree.
-            state.cueTimes = keyTimes.sorted()
-            ReverieCoreBridge.storeRevAsset(
-                SrtStoryboard.ASSET + ".frames",
-                SrtStoryboard.encodeFrameTimes(state.cueTimes),
-            )
-        }
-        if (state.cueTimes.size == state.allCues.size && state.allCues.isNotEmpty()) {
-            val keySet = keyTimes.toHashSet()
-            state.visibleIndices = state.allCues.indices.filter {
-                val time = state.cueTimes[it]
-                time >= 0 && time in keySet
+            state.visibleIndices = mapping.visibleIndices
+            state.cues = mapping.visibleIndices.map { state.allCues[it] }
+            state.frames = if (!mapping.complete || mapping.visibleIndices.isEmpty()) {
+                emptyList()
+            } else {
+                buildVisibleFrames(
+                    state.allCues,
+                    mapping.cueTimes,
+                    mapping.visibleIndices,
+                    anim.lastFrameHold[state.trackIndex] ?: 1,
+                )
             }
-            state.cues = state.visibleIndices.map { state.allCues[it] }
-            state.frames = buildVisibleFrames(
-                state.allCues,
-                state.cueTimes,
-                state.visibleIndices,
-                anim.lastFrameHold[state.trackIndex] ?: 1,
-            )
         } else {
-            // Missing mapping or track: keep the captions visible for reference, but no frames.
+            // Legacy/corrupt mapping: keep the captions visible for reference instead of hiding them.
             state.visibleIndices = state.allCues.indices.toList()
             state.cues = state.allCues
             state.frames = emptyList()
@@ -499,7 +519,6 @@ internal fun PaintViewModel.animationUpdateStoryboardCue(index: Int, text: Strin
     }
 
     val updatedCue = updatedAll[allIndex]
-    state.pendingCueHistory = emptyList()
     state.allCues = updatedAll
     state.cues = state.cues.toMutableList().also { if (index in it.indices) it[index] = updatedCue }
     state.frames = state.frames.toMutableList().also {
@@ -603,7 +622,8 @@ internal fun PaintViewModel.animationSplitStoryboardCue(
     }
     val allIndex = state.visibleIndices.getOrNull(index) ?: return false
     val cuesBefore = state.allCues
-    val timesBefore = state.cueTimes
+    val splitLeftLength = leftText.trimEnd().length
+    val splitSeparator = leftText.substring(splitLeftLength) + rightText.takeWhile(Char::isWhitespace)
     val assetBefore = SrtStoryboard.encode(cuesBefore)
     val updatedAll = SrtStoryboard.splitCue(state.allCues, allIndex, leftText, rightText)
     val updatedVisible = SrtStoryboard.splitCue(state.cues, index, leftText, rightText)
@@ -693,10 +713,10 @@ internal fun PaintViewModel.animationSplitStoryboardCue(
                 undoCountAfter = undoCountAfter,
                 label = appContext.getString(R.string.srt_add_frame),
                 payload = PendingStoryboardCueChange.Split(
-                    cuesBefore = cuesBefore,
-                    cuesAfter = updatedAll,
-                    timesBefore = timesBefore,
-                    timesAfter = shiftedTimes,
+                    allIndex = allIndex,
+                    insertionTime = time,
+                    leftLength = splitLeftLength,
+                    separator = splitSeparator,
                 ),
             ),
         )

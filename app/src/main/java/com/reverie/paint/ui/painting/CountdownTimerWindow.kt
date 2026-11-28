@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -63,6 +65,8 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Morandi
+import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 @Composable
@@ -70,6 +74,7 @@ internal fun CountdownTimerWindow(
     vm: PaintViewModel,
     onClose: () -> Unit,
     opacity: Float,
+    hazeState: HazeState?,
 ) {
     var customMinutes by remember { mutableStateOf("") }
     var pinnedOpen by remember { mutableStateOf(false) }
@@ -81,6 +86,27 @@ internal fun CountdownTimerWindow(
     val y = vm.countdownWindowY
     val targetWidth = if (expanded) 208.dp else 150.dp
     val panelWidth by animateDpAsState(targetWidth, tween(180), label = "countdownWidth")
+    val density = LocalDensity.current
+    LaunchedEffect(expanded, vm.floatingHostWidthPx, vm.floatingHostHeightPx) {
+        if (vm.floatingHostWidthPx <= 0f || vm.floatingHostHeightPx <= 0f) return@LaunchedEffect
+        // Let animateContentSize settle before touching persisted coordinates. Doing this in
+        // onSizeChanged wrote SharedPreferences on every animation frame (and at 0x0 before
+        // the host measured).
+        delay(220L)
+        val width = vm.countdownWindowWidth.takeIf { it > 0f }
+            ?: with(density) { 150.dp.toPx() }
+        val height = vm.countdownWindowHeight.takeIf { it > 0f }
+            ?: with(density) { 42.dp.toPx() }
+        val maxX = (vm.floatingHostWidthPx - width).coerceAtLeast(0f)
+        val maxY = (vm.floatingHostHeightPx - height).coerceAtLeast(0f)
+        val nextX = vm.countdownWindowX.coerceIn(0f, maxX)
+        val nextY = vm.countdownWindowY.coerceIn(0f, maxY)
+        if (nextX != vm.countdownWindowX || nextY != vm.countdownWindowY) {
+            vm.countdownWindowX = nextX
+            vm.countdownWindowY = nextY
+            vm.persistCountdownWindowState()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -93,20 +119,6 @@ internal fun CountdownTimerWindow(
             .onSizeChanged { size ->
                 vm.countdownWindowWidth = size.width.toFloat()
                 vm.countdownWindowHeight = size.height.toFloat()
-                val maxX = (vm.floatingHostWidthPx - size.width).coerceAtLeast(0f)
-                val maxY = (vm.floatingHostHeightPx - size.height).coerceAtLeast(0f)
-                var wasClamped = false
-                if (vm.countdownWindowX >= 0f) {
-                    val nextX = vm.countdownWindowX.coerceIn(0f, maxX)
-                    wasClamped = wasClamped || nextX != vm.countdownWindowX
-                    vm.countdownWindowX = nextX
-                }
-                if (vm.countdownWindowY >= 0f) {
-                    val nextY = vm.countdownWindowY.coerceIn(0f, maxY)
-                    wasClamped = wasClamped || nextY != vm.countdownWindowY
-                    vm.countdownWindowY = nextY
-                }
-                if (wasClamped) vm.persistCountdownWindowState()
             }
             .clip(shape)
             .evadablePanelSurface(
@@ -114,7 +126,7 @@ internal fun CountdownTimerWindow(
                 slot = UiPanelSlot.COUNTDOWN_TIMER_WINDOW,
                 shape = shape,
                 baseOpacity = opacity,
-                hazeState = null,
+                hazeState = hazeState,
             )
             .evadablePanelContent(vm, UiPanelSlot.COUNTDOWN_TIMER_WINDOW)
             .padding(horizontal = 10.dp, vertical = 8.dp),

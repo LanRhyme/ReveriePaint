@@ -136,7 +136,7 @@ private fun PaintViewModel.executeToolShortcutAction(id: String): Boolean {
         }
         // 视图类工具不进目录（走 PANELS），其余一律走统一的工具切换入口
         Tool.REFERENCE, Tool.SHORTCUT, Tool.QUICK_BRUSH, Tool.QUICK_COLOR,
-        Tool.QUICK_OKLCH, Tool.QUICK_LAYER, Tool.DRAWING_GUIDE,
+        Tool.QUICK_OKLCH, Tool.QUICK_LAYER, Tool.COUNTDOWN, Tool.DRAWING_GUIDE,
         Tool.SYMMETRY, Tool.PERSPECTIVE, Tool.SHADING_ASSIST,
         -> return false
 

@@ -140,8 +140,9 @@ internal fun BoxScope.PaintingQuickWindows(
         vm.quickActionWindowWasOpen = vm.quickActionWindowOpen
     }
 
-    LaunchedEffect(vm.countdownWindowOpen) {
+    LaunchedEffect(vm.countdownWindowOpen, screenW, screenH) {
         if (vm.countdownWindowOpen && !vm.countdownWindowWasOpen) {
+            if (screenW <= 0f || screenH <= 0f) return@LaunchedEffect
             if (vm.countdownWindowX < 0f || vm.countdownWindowY < 0f) {
                 val panelW = if (vm.countdownWindowWidth > 0f) {
                     vm.countdownWindowWidth
@@ -325,7 +326,7 @@ internal fun BoxScope.PaintingQuickWindows(
     }
 
     AnimatedVisibility(
-        visible = vm.countdownWindowOpen,
+        visible = vm.countdownWindowOpen && quickWindowsRevealed,
         enter = fadeIn(Motion.enterSpring()) + androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
         exit = fadeOut(Motion.exitTween(150)) + androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
         modifier = Modifier.zIndex(79f),
@@ -337,6 +338,7 @@ internal fun BoxScope.PaintingQuickWindows(
                 vm.persistCountdownWindowState()
             },
             opacity = vm.popupPanelOpacity,
+            hazeState = hazeState,
         )
     }
 }

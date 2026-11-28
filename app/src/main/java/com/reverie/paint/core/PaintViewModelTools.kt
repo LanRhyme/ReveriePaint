@@ -161,10 +161,6 @@ internal fun PaintViewModel.touchStart(
         }
     }
 
-    // A new native stroke discards the engine redo branch. Drop its sidecar snapshots too.
-    anim.storyboard.pendingCueHistory =
-        com.reverie.paint.model.StoryboardHistory.discardRedoBranch(anim.storyboard.pendingCueHistory)
-
     // 物理橡皮擦末端 (TOOL_TYPE_ERASER) 或侧键临时擦除: 独立联动橡皮擦工具参数
     val isEraserOverride = toolOverride == "eraser" && currentToolId != "eraser"
     var eraserPresetIdx = -1
@@ -241,6 +237,10 @@ internal fun PaintViewModel.touchStart(
     smoothingHistDist[0] = 0.0
     smoothingHistCount = 1
     lastInputEventTimeMs = 0L
+    // A committed stroke discards the engine redo branch. Drop its sidecar entries only
+    // after every guard above has passed, so a rejected stroke cannot corrupt redo state.
+    anim.storyboard.pendingCueHistory =
+        com.reverie.paint.model.StoryboardHistory.discardRedoBranch(anim.storyboard.pendingCueHistory)
     // 动画项目的自动模式: 当前帧没有关键帧时先分帧再落笔。
     val needAutoFrame = anim.enabled && !anim.isPlaying
     runCore {
@@ -1770,6 +1770,10 @@ internal fun PaintViewModel.undo(
         if (ReverieCoreBridge.canUndo()) {
             val beforeCount = ReverieCoreBridge.undoCount()
             val storyboard = anim.storyboard
+            if (storyboard.pendingCueHistory.any { it.undone } && !ReverieCoreBridge.canRedo()) {
+                storyboard.pendingCueHistory =
+                    com.reverie.paint.model.StoryboardHistory.discardRedoBranch(storyboard.pendingCueHistory)
+            }
             val history = storyboard.pendingCueHistory
             val historyIndex = com.reverie.paint.model.StoryboardHistory.undoIndex(
                 entries = history,
@@ -1801,22 +1805,36 @@ internal fun PaintViewModel.undo(
                         }
                     }
                     is com.reverie.paint.core.PendingStoryboardCueChange.Split -> {
-                        storyboard.allCues = cueChange.cuesBefore
-                        storyboard.cueTimes = cueChange.timesBefore
-                        ReverieCoreBridge.storeRevAsset(
-                            SrtStoryboard.ASSET,
-                            SrtStoryboard.encode(cueChange.cuesBefore),
+                        val merged = SrtStoryboard.mergeSplitCues(
+                            storyboard.allCues,
+                            cueChange.allIndex,
+                            cueChange.separator,
                         )
-                        ReverieCoreBridge.storeRevAsset(
-                            SrtStoryboard.ASSET + ".frames",
-                            SrtStoryboard.encodeFrameTimes(cueChange.timesBefore),
+                        val times = SrtStoryboard.undoSplitTimes(
+                            storyboard.cueTimes,
+                            cueChange.allIndex,
+                            cueChange.insertionTime,
                         )
-                        storyboard.pendingCueHistory =
-                            com.reverie.paint.model.StoryboardHistory.markUndone(
-                                history,
-                                historyIndex,
-                                undone = true,
+                        if (merged != null && times != null) {
+                            storyboard.allCues = merged
+                            storyboard.cueTimes = times
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET,
+                                SrtStoryboard.encode(merged),
                             )
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET + ".frames",
+                                SrtStoryboard.encodeFrameTimes(times),
+                            )
+                            storyboard.pendingCueHistory =
+                                com.reverie.paint.model.StoryboardHistory.markUndone(
+                                    history,
+                                    historyIndex,
+                                    undone = true,
+                                )
+                        } else {
+                            android.util.Log.e("RP_SRT", "Could not restore split storyboard mapping")
+                        }
                     }
                 }
             }
@@ -1946,22 +1964,36 @@ internal fun PaintViewModel.redo(fromPanel: Boolean = false, settled: (() -> Uni
                         }
                     }
                     is com.reverie.paint.core.PendingStoryboardCueChange.Split -> {
-                        storyboard.allCues = cueChange.cuesAfter
-                        storyboard.cueTimes = cueChange.timesAfter
-                        ReverieCoreBridge.storeRevAsset(
-                            SrtStoryboard.ASSET,
-                            SrtStoryboard.encode(cueChange.cuesAfter),
+                        val split = SrtStoryboard.splitCueAtLength(
+                            storyboard.allCues,
+                            cueChange.allIndex,
+                            cueChange.leftLength,
                         )
-                        ReverieCoreBridge.storeRevAsset(
-                            SrtStoryboard.ASSET + ".frames",
-                            SrtStoryboard.encodeFrameTimes(cueChange.timesAfter),
+                        val times = SrtStoryboard.redoSplitTimes(
+                            storyboard.cueTimes,
+                            cueChange.allIndex,
+                            cueChange.insertionTime,
                         )
-                        storyboard.pendingCueHistory =
-                            com.reverie.paint.model.StoryboardHistory.markUndone(
-                                history,
-                                historyIndex,
-                                undone = false,
+                        if (split != null && times != null) {
+                            storyboard.allCues = split
+                            storyboard.cueTimes = times
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET,
+                                SrtStoryboard.encode(split),
                             )
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET + ".frames",
+                                SrtStoryboard.encodeFrameTimes(times),
+                            )
+                            storyboard.pendingCueHistory =
+                                com.reverie.paint.model.StoryboardHistory.markUndone(
+                                    history,
+                                    historyIndex,
+                                    undone = false,
+                                )
+                        } else {
+                            android.util.Log.e("RP_SRT", "Could not reapply split storyboard mapping")
+                        }
                     }
                 }
             }

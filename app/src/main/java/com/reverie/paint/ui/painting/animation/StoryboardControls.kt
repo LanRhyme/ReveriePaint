@@ -319,7 +319,8 @@ internal fun StoryboardReferenceBar(
                                             },
                                     )
                                     TextButton(
-                                        enabled = !state.adding && !state.importing,
+                                        enabled = state.singleFrameMode && !mappingMissing &&
+                                            !state.adding && !state.importing,
                                         onClick = {
                                             pendingDeleteIndex = index
                                             showList = false
