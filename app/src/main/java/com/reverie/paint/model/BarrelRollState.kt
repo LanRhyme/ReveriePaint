@@ -3,7 +3,7 @@ package com.reverie.paint.model
 
 import kotlin.math.abs
 
-/** Xiaomi posture reports turns. Only changes to the static tip need rate limiting. */
+/** 小米侧旋以圈为单位上报。静态笔尖角度的更新需要限频。 */
 internal class BarrelRollState(val inputDeviceId: Int) {
     var sampleDegrees = Double.NaN
         private set
@@ -11,7 +11,7 @@ internal class BarrelRollState(val inputDeviceId: Int) {
         private set
     private var lastAppliedTime = -50L
     private var zeroSince = -1L
-    // Touch batches can arrive after several posture events. Store changes only.
+    // 批量触摸采样可能晚于多个姿态事件到达，只记录有变化的角度。
     private val times = LongArray(64)
     private val angles = DoubleArray(times.size)
     private var next = 0
@@ -34,7 +34,7 @@ internal class BarrelRollState(val inputDeviceId: Int) {
     fun record(turns: Float, timeMillis: Long) {
         if (!turns.isFinite() || turns < -0.5f || turns > 0.5f) return
         if (count > 0 && timeMillis < times[(next + times.size - 1) % times.size]) return
-        // Ignore isolated missing readings while allowing a sustained return to neutral.
+        // 忽略偶发的零值，持续回到零位时才更新。
         if (turns == 0f) {
             if (zeroSince < 0) zeroSince = timeMillis
             if (timeMillis - zeroSince < 50L) return

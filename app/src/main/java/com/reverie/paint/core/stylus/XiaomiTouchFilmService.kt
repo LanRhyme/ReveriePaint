@@ -32,7 +32,7 @@ internal class XiaomiTouchFilmService(context: Context, private val onPostureSto
         private const val REGISTER_WITH_PACKAGE = IBinder.FIRST_CALL_TRANSACTION + 3
     }
 
-    // Command 0 opens the system color picker. Registration uses only these two switches.
+    // 指令 0 会打开系统取色器。注册时只切换侧旋和触控手势。
     private enum class Feature(val code: Int) {
         POSTURE(1),
         TOUCH_FILM(2),
@@ -95,8 +95,7 @@ internal class XiaomiTouchFilmService(context: Context, private val onPostureSto
                     val version = Settings.System.getString(
                         appContext.contentResolver, "stylus_pencil_engine_version",
                     )
-                    // The posture protocol starts with an empty handshake. Older gesture-only
-                    // services expect a callback in transaction 1, so retain their registration.
+                    // 侧旋协议先发起无参数握手。仅支持手势的旧版服务在事务 1 接收回调，沿用原注册方式。
                     val postureProtocol = postureRequested && try {
                         transact(REGISTER) {}
                         registerCallback(withPackage = true)

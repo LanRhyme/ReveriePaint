@@ -209,7 +209,7 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
         touchFilmKeys.reset()
     }
 
-    /** Called before either Activity dispatch path can interpret a posture MOVE as drawing input. */
+    /** 在 Activity 的两个输入分发入口优先处理姿态事件，避免把它当作绘画输入。 */
     internal fun onPostureEvent(event: MotionEvent, vm: PaintViewModel): Boolean {
         if (touchFilmService?.postureEnabled != true || vm.currentPage != Page.PAINTING) return false
         val action = event.actionMasked

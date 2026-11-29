@@ -4,7 +4,7 @@ package com.reverie.paint.core
 import android.view.MotionEvent
 import com.reverie.paint.core.brushstore.BrushApply
 
-/** Preset loads and Pro angle edits use this on the render thread. */
+/** 加载笔刷预设或调整 Pro 笔尖角度时，在渲染线程调用。 */
 internal fun PaintViewModel.tipAngleForBase(base: Double, sensor: String = brushRotationSensor): Double {
     renderBrushBaseAngle = base
     renderUsesRotationSensor = sensor == "rotation"
@@ -13,7 +13,7 @@ internal fun PaintViewModel.tipAngleForBase(base: Double, sensor: String = brush
 
 internal fun PaintViewModel.applyBarrelRoll(degrees: Double) {
     runCore(render = false) {
-        // A preset already driven by Rotation consumes roll through its per-dab sensor curve.
+        // 由笔身旋转驱动的预设已经通过动态曲线处理每次落印的角度。
         if (!renderUsesRotationSensor) BrushApply.engine.setBrushAngle(renderBrushBaseAngle + degrees)
         appliedBarrelRoll = degrees
     }
