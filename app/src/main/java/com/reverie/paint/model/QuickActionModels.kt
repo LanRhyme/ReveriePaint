@@ -81,6 +81,7 @@ data class QuickActionsConfig(
     val actionIds: List<String> = QuickAction.DEFAULT_ACTIONS.map { it.id },
     val layoutMode: QuickActionLayoutMode = QuickActionLayoutMode.COLUMN,
     val showLabels: Boolean = false,
+    val uiScale: Float = 1.0f,
 ) {
     /** 仅包含内置 [QuickAction] 枚举项的兼容视图 */
     val actions: List<QuickAction>

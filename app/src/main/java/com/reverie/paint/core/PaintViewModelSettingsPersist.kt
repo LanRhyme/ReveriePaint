@@ -576,6 +576,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         }
         val layoutMode = com.reverie.paint.model.QuickActionLayoutMode.fromId(prefs.getString("quick_action_layout", "column") ?: "column")
         val showLabels = prefs.getBoolean("quick_action_show_labels", false)
+        val uiScale = prefs.getFloat("quick_action_ui_scale", 1.0f).coerceIn(0.7f, 1.35f)
         val actionsRaw = prefs.getString("quick_action_actions", null)
         val defaultActionIds = com.reverie.paint.model.QuickAction.DEFAULT_ACTIONS.map { it.id }
         val actionIds = if (!actionsRaw.isNullOrBlank()) {
@@ -590,6 +591,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             actionIds = if (actionIds.isNotEmpty()) actionIds else defaultActionIds,
             layoutMode = layoutMode,
             showLabels = showLabels,
+            uiScale = uiScale,
         )
 
         // 快捷笔刷浮窗持久化恢复
@@ -618,6 +620,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         quickBrushOrientation = if (isLand) quickBrushOrientation_land else quickBrushOrientation_port
         quickBrushCollapsed = prefs.getBoolean("quick_brush_collapsed", false)
         quickBrushMaxLength = prefs.getInt("quick_brush_max_length", 6)
+        quickBrushUiScale = prefs.getFloat("quick_brush_ui_scale", 1.0f).coerceIn(0.7f, 1.35f)
 
         // 快捷颜色浮窗持久化恢复
         quickColorWindowOpen = prefs.getBoolean("quick_color_open", false)

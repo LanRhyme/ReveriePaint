@@ -946,6 +946,7 @@
     <string name="quick_action_layout_title">排布模式</string>
     <string name="quick_action_tab_actions">操作排序与管理</string>
     <string name="quick_action_tab_style">排布与预览</string>
+    <string name="quick_action_ui_scale">面板大小</string>
     <string name="quick_action_all_added">所有操作都加进来了</string>
     <string name="quick_action_add_all">全都加上</string>
     <string name="quick_action_done">搞定啦</string>

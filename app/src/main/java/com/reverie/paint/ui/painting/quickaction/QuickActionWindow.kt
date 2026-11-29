@@ -64,6 +64,7 @@ import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.painting.CustomIconEditorDialog
 import com.reverie.paint.ui.painting.panels.CustomIconGlyph
@@ -143,13 +144,14 @@ fun QuickActionWindow(
     val config = vm.quickActionsConfig
     val isCollapsed = vm.quickActionCollapsed
     val layoutMode = config.layoutMode
+    val uiScale = config.uiScale.coerceIn(0.7f, 1.35f)
     val activeActions = config.actionIds
 
     val defaultW = with(density) {
         if (isCollapsed) 64.dp.toPx()
         else when (layoutMode) {
-            QuickActionLayoutMode.COLUMN -> 56.dp.toPx()
-            QuickActionLayoutMode.ROW -> 240.dp.toPx()
+            QuickActionLayoutMode.COLUMN -> (56f * uiScale).dp.toPx()
+            QuickActionLayoutMode.ROW -> (240f * uiScale).dp.toPx()
             QuickActionLayoutMode.GRID_2 -> 110.dp.toPx()
             QuickActionLayoutMode.GRID_3 -> 160.dp.toPx()
         }
@@ -309,7 +311,7 @@ fun QuickActionWindow(
             Column(
                 modifier = Modifier
                     .wrapContentSize()
-                    .padding(6.dp),
+                    .padding((6f * uiScale).dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // 1. 顶部控制栏 (拖拽把手 + 折叠 + 设置 + 关闭)
@@ -317,13 +319,13 @@ fun QuickActionWindow(
                     modifier = Modifier
                         .then(
                             when (layoutMode) {
-                                QuickActionLayoutMode.ROW -> Modifier.widthIn(min = 120.dp)
-                                QuickActionLayoutMode.COLUMN -> Modifier.width(44.dp)
-                                QuickActionLayoutMode.GRID_2 -> Modifier.width(96.dp)
-                                QuickActionLayoutMode.GRID_3 -> Modifier.width(144.dp)
+                                QuickActionLayoutMode.ROW -> Modifier.widthIn(min = (120f * uiScale).dp)
+                                QuickActionLayoutMode.COLUMN -> Modifier.width((44f * uiScale).dp)
+                                QuickActionLayoutMode.GRID_2 -> Modifier.width((96f * uiScale).dp)
+                                QuickActionLayoutMode.GRID_3 -> Modifier.width((144f * uiScale).dp)
                             }
                         )
-                        .height(DragGripSpec.QUICK_ACTION_TOP_BAR_HEIGHT_DP.dp)
+                        .height((DragGripSpec.QUICK_ACTION_TOP_BAR_HEIGHT_DP * uiScale).dp)
                         .onGloballyPositioned { coords ->
                             val root = windowCoords ?: return@onGloballyPositioned
                             val pos = root.localPositionOf(coords, Offset.Zero)
@@ -363,7 +365,7 @@ fun QuickActionWindow(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(20.dp)
+                                .height((20f * uiScale).dp)
                                 .clickable {
                                     vm.quickActionCollapsed = true
                                     vm.persistQuickActionsState()
@@ -372,8 +374,8 @@ fun QuickActionWindow(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .width(20.dp)
-                                    .height(3.5.dp)
+                                    .width((20f * uiScale).dp)
+                                    .height((3.5f * uiScale).dp)
                                     .clip(RoundedCornerShape(2.dp))
                                     .background(Morandi.subText.copy(alpha = 0.45f))
                             )
@@ -382,12 +384,12 @@ fun QuickActionWindow(
                         // 横向或网格模式下的微型工具头
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy((4f * uiScale).dp),
                         ) {
                             // 折叠按钮
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size((20f * uiScale).dp)
                                     .clip(CircleShape)
                                     .clickable {
                                         vm.quickActionCollapsed = true
@@ -397,8 +399,8 @@ fun QuickActionWindow(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .width(10.dp)
-                                        .height(2.5.dp)
+                                        .width((10f * uiScale).dp)
+                                        .height((2.5f * uiScale).dp)
                                         .clip(RoundedCornerShape(1.dp))
                                         .background(Morandi.subText)
                                 )
@@ -408,19 +410,19 @@ fun QuickActionWindow(
                             Text(
                                 text = stringResource(R.string.quick_action_window_title),
                                 color = Morandi.subText,
-                                fontSize = 11.sp,
+                                fontSize = (11f * uiScale).sp,
                                 fontWeight = FontWeight.Medium,
                             )
                         }
 
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            horizontalArrangement = Arrangement.spacedBy((2f * uiScale).dp),
                         ) {
                             // 编辑齿轮
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size((20f * uiScale).dp)
                                     .clip(CircleShape)
                                     .clickable { showEditDialog = true },
                                 contentAlignment = Alignment.Center,
@@ -429,14 +431,14 @@ fun QuickActionWindow(
                                     painter = painterResource(R.drawable.ic_settings),
                                     contentDescription = "Edit",
                                     tint = Morandi.subText,
-                                    modifier = Modifier.size(13.dp),
+                                    modifier = Modifier.size((13f * uiScale).dp),
                                 )
                             }
 
                             // 关闭
                             Box(
                                 modifier = Modifier
-                                    .size(20.dp)
+                                    .size((20f * uiScale).dp)
                                     .clip(CircleShape)
                                     .clickable { onClose() },
                                 contentAlignment = Alignment.Center,
@@ -445,7 +447,7 @@ fun QuickActionWindow(
                                     painter = painterResource(R.drawable.ic_x),
                                     contentDescription = "Close",
                                     tint = Morandi.subText,
-                                    modifier = Modifier.size(13.dp),
+                                    modifier = Modifier.size((13f * uiScale).dp),
                                 )
                             }
                         }
@@ -453,16 +455,17 @@ fun QuickActionWindow(
                 }
 
                 if (layoutMode == QuickActionLayoutMode.COLUMN) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height((4f * uiScale).dp))
                 } else {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height((6f * uiScale).dp))
                 }
 
                 // 2. 动作按钮渲染布局
+                val itemGap = (4f * uiScale).dp
                 when (layoutMode) {
                     QuickActionLayoutMode.ROW -> {
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(itemGap),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             activeActions.forEach { actionId ->
@@ -470,6 +473,7 @@ fun QuickActionWindow(
                                     vm = vm,
                                     actionId = actionId,
                                     showLabel = config.showLabels,
+                                    uiScale = uiScale,
                                     onClick = { onTriggerAction(actionId) },
                                 )
                             }
@@ -477,7 +481,7 @@ fun QuickActionWindow(
                     }
                     QuickActionLayoutMode.COLUMN -> {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(itemGap),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             activeActions.forEach { actionId ->
@@ -485,6 +489,7 @@ fun QuickActionWindow(
                                     vm = vm,
                                     actionId = actionId,
                                     showLabel = config.showLabels,
+                                    uiScale = uiScale,
                                     onClick = { onTriggerAction(actionId) },
                                 )
                             }
@@ -492,8 +497,8 @@ fun QuickActionWindow(
                             // 单列底部配置齿轮
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .size((36f * uiScale).dp)
+                                    .clip(RoundedCornerShape((10f * uiScale).dp))
                                     .clickable { showEditDialog = true },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -501,21 +506,22 @@ fun QuickActionWindow(
                                     painter = painterResource(R.drawable.ic_settings),
                                     contentDescription = "Edit",
                                     tint = Morandi.subText.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size((16f * uiScale).dp),
                                 )
                             }
                         }
                     }
                     QuickActionLayoutMode.GRID_2 -> {
                         val chunks = activeActions.chunked(2)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(itemGap)) {
                             chunks.forEach { rowActions ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(itemGap)) {
                                     rowActions.forEach { actionId ->
                                         QuickActionButton(
                                             vm = vm,
                                             actionId = actionId,
                                             showLabel = config.showLabels,
+                                            uiScale = uiScale,
                                             onClick = { onTriggerAction(actionId) },
                                         )
                                     }
@@ -525,14 +531,15 @@ fun QuickActionWindow(
                     }
                     QuickActionLayoutMode.GRID_3 -> {
                         val chunks = activeActions.chunked(3)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(itemGap)) {
                             chunks.forEach { rowActions ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(itemGap)) {
                                     rowActions.forEach { actionId ->
                                         QuickActionButton(
                                             vm = vm,
                                             actionId = actionId,
                                             showLabel = config.showLabels,
+                                            uiScale = uiScale,
                                             onClick = { onTriggerAction(actionId) },
                                         )
                                     }
@@ -636,6 +643,7 @@ private fun QuickActionButton(
     vm: PaintViewModel,
     actionId: String,
     showLabel: Boolean,
+    uiScale: Float = 1.0f,
     onClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -665,15 +673,15 @@ private fun QuickActionButton(
         // 图标 + 文字标签
         Column(
             modifier = Modifier
-                .width(52.dp)
+                .width((52f * uiScale).dp)
                 .pressScale(source, pressedScale = 0.90f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape((10f * uiScale).dp))
                 .background(bg)
                 .clickable(interactionSource = source, indication = null) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onClick()
                 }
-                .padding(vertical = 6.dp, horizontal = 2.dp),
+                .padding(vertical = (6f * uiScale).dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -682,15 +690,15 @@ private fun QuickActionButton(
                 fallbackLabel = labelText,
                 customIcon = customIcon,
                 tint = tint,
-                size = 18.dp,
+                size = (18f * uiScale).dp,
                 contentDescription = labelText,
                 resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
-            Spacer(Modifier.height(3.dp))
+            Spacer(Modifier.height((3f * uiScale).dp))
             Text(
                 text = labelText,
                 color = if (isActivated) Morandi.onAccent else Morandi.subText,
-                fontSize = 9.sp,
+                fontSize = (9f * uiScale).sp,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
             )
@@ -699,9 +707,9 @@ private fun QuickActionButton(
         // 纯高质感图标胶囊
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size((38f * uiScale).dp)
                 .pressScale(source, pressedScale = 0.90f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape((10f * uiScale).dp))
                 .background(bg)
                 .clickable(interactionSource = source, indication = null) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -714,7 +722,7 @@ private fun QuickActionButton(
                 fallbackLabel = labelText,
                 customIcon = customIcon,
                 tint = tint,
-                size = 20.dp,
+                size = (20f * uiScale).dp,
                 contentDescription = labelText,
                 resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
@@ -745,6 +753,7 @@ private fun QuickActionsEditDialog(
     var currentActionIds by remember { mutableStateOf(vm.quickActionsConfig.actionIds) }
     var layoutMode by remember { mutableStateOf(vm.quickActionsConfig.layoutMode) }
     var showLabels by remember { mutableStateOf(vm.quickActionsConfig.showLabels) }
+    var uiScale by remember { mutableFloatStateOf(vm.quickActionsConfig.uiScale.coerceIn(0.7f, 1.35f)) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var wideActionPoolTab by remember { mutableIntStateOf(0) } // 0 = 基础快捷, 1 = 高级动作
     var editingIconActionId by remember { mutableStateOf<String?>(null) }
@@ -758,6 +767,7 @@ private fun QuickActionsEditDialog(
             actionIds = currentActionIds,
             layoutMode = layoutMode,
             showLabels = showLabels,
+            uiScale = uiScale.coerceIn(0.7f, 1.35f),
         )
         onDismiss()
     }
@@ -796,6 +806,7 @@ private fun QuickActionsEditDialog(
         currentActionIds = QuickAction.DEFAULT_ACTIONS.map { it.id }
         layoutMode = QuickActionLayoutMode.COLUMN
         showLabels = false
+        uiScale = 1.0f
     }
 
     fun addAllBasicActions() {
@@ -907,6 +918,8 @@ private fun QuickActionsEditDialog(
                                 onLayoutModeChange = { layoutMode = it },
                                 showLabels = showLabels,
                                 onShowLabelsChange = { showLabels = it },
+                                uiScale = uiScale,
+                                onUiScaleChange = { uiScale = it },
                             )
 
                             Text(
@@ -921,6 +934,7 @@ private fun QuickActionsEditDialog(
                                 actionIds = currentActionIds,
                                 layoutMode = layoutMode,
                                 showLabels = showLabels,
+                                uiScale = uiScale,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -1203,6 +1217,8 @@ private fun QuickActionsEditDialog(
                                     onLayoutModeChange = { layoutMode = it },
                                     showLabels = showLabels,
                                     onShowLabelsChange = { showLabels = it },
+                                    uiScale = uiScale,
+                                    onUiScaleChange = { uiScale = it },
                                 )
 
                                 Text(
@@ -1217,6 +1233,7 @@ private fun QuickActionsEditDialog(
                                     actionIds = currentActionIds,
                                     layoutMode = layoutMode,
                                     showLabels = showLabels,
+                                    uiScale = uiScale,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
@@ -1417,6 +1434,7 @@ private fun QuickActionsPreviewCard(
     actionIds: List<String>,
     layoutMode: QuickActionLayoutMode,
     showLabels: Boolean,
+    uiScale: Float = 1.0f,
     modifier: Modifier = Modifier,
 ) {
     val windowShape = remember(layoutMode) {
@@ -1438,22 +1456,23 @@ private fun QuickActionsPreviewCard(
             modifier = Modifier
                 .clip(windowShape)
                 .background(Morandi.panel)
-                .padding(4.dp),
+                .padding((4f * uiScale).dp),
         ) {
+            val previewGap = (3f * uiScale).dp
             when (layoutMode) {
                 QuickActionLayoutMode.ROW -> {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(previewGap),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         actionIds.take(6).forEach { actionId ->
-                            MiniActionItem(vm, actionId, showLabels)
+                            MiniActionItem(vm, actionId, showLabels, uiScale)
                         }
                         if (actionIds.size > 6) {
                             Text(
                                 text = "+${actionIds.size - 6}",
                                 color = Morandi.subText,
-                                fontSize = 9.sp,
+                                fontSize = (9f * uiScale).sp,
                                 modifier = Modifier.padding(horizontal = 4.dp),
                             )
                         }
@@ -1461,17 +1480,17 @@ private fun QuickActionsPreviewCard(
                 }
                 QuickActionLayoutMode.COLUMN -> {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        verticalArrangement = Arrangement.spacedBy(previewGap),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         actionIds.take(5).forEach { actionId ->
-                            MiniActionItem(vm, actionId, showLabels)
+                            MiniActionItem(vm, actionId, showLabels, uiScale)
                         }
                         if (actionIds.size > 5) {
                             Text(
                                 text = "+${actionIds.size - 5}",
                                 color = Morandi.subText,
-                                fontSize = 9.sp,
+                                fontSize = (9f * uiScale).sp,
                                 modifier = Modifier.padding(vertical = 2.dp),
                             )
                         }
@@ -1479,11 +1498,11 @@ private fun QuickActionsPreviewCard(
                 }
                 QuickActionLayoutMode.GRID_2 -> {
                     val chunks = actionIds.take(6).chunked(2)
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(previewGap)) {
                         chunks.forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(previewGap)) {
                                 row.forEach { actionId ->
-                                    MiniActionItem(vm, actionId, showLabels)
+                                    MiniActionItem(vm, actionId, showLabels, uiScale)
                                 }
                             }
                         }
@@ -1491,11 +1510,11 @@ private fun QuickActionsPreviewCard(
                 }
                 QuickActionLayoutMode.GRID_3 -> {
                     val chunks = actionIds.take(6).chunked(3)
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(previewGap)) {
                         chunks.forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(previewGap)) {
                                 row.forEach { actionId ->
-                                    MiniActionItem(vm, actionId, showLabels)
+                                    MiniActionItem(vm, actionId, showLabels, uiScale)
                                 }
                             }
                         }
@@ -1507,7 +1526,12 @@ private fun QuickActionsPreviewCard(
 }
 
 @Composable
-private fun MiniActionItem(vm: PaintViewModel, actionId: String, showLabel: Boolean) {
+private fun MiniActionItem(
+    vm: PaintViewModel,
+    actionId: String,
+    showLabel: Boolean,
+    uiScale: Float = 1.0f,
+) {
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
     val label = if (titleRes != null) stringResource(titleRes) else actionId
     val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
@@ -1515,33 +1539,33 @@ private fun MiniActionItem(vm: PaintViewModel, actionId: String, showLabel: Bool
     if (showLabel) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(5.dp))
+                .clip(RoundedCornerShape((5f * uiScale).dp))
                 .background(Morandi.panelHi)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(horizontal = (4f * uiScale).dp, vertical = (2f * uiScale).dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalArrangement = Arrangement.spacedBy((3f * uiScale).dp),
         ) {
             CustomIconGlyph(
                 defaultIconRes = defaultIconRes,
                 fallbackLabel = label,
                 customIcon = customIcon,
                 tint = Morandi.text,
-                size = 11.dp,
+                size = (11f * uiScale).dp,
                 contentDescription = label,
                 resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
             Text(
                 text = label,
                 color = Morandi.text,
-                fontSize = 8.sp,
+                fontSize = (8f * uiScale).sp,
                 maxLines = 1,
             )
         }
     } else {
         Box(
             modifier = Modifier
-                .size(24.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .size((24f * uiScale).dp)
+                .clip(RoundedCornerShape((6f * uiScale).dp))
                 .background(Morandi.panelHi),
             contentAlignment = Alignment.Center,
         ) {
@@ -1550,7 +1574,7 @@ private fun MiniActionItem(vm: PaintViewModel, actionId: String, showLabel: Bool
                 fallbackLabel = label,
                 customIcon = customIcon,
                 tint = Morandi.text,
-                size = 13.dp,
+                size = (13f * uiScale).dp,
                 contentDescription = label,
                 resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
@@ -1567,6 +1591,8 @@ private fun QuickActionsStyleSection(
     onLayoutModeChange: (QuickActionLayoutMode) -> Unit,
     showLabels: Boolean,
     onShowLabelsChange: (Boolean) -> Unit,
+    uiScale: Float,
+    onUiScaleChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -1618,13 +1644,13 @@ private fun QuickActionsStyleSection(
 
         Spacer(Modifier.height(2.dp))
 
-        // 显示文字标签切换
+        // 显示文字标签切换（使用 Morandi.bg 底色保证 ReSwitch 未开启轨道有清晰对比度）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
-                .background(Morandi.panelHi)
-                .border(1.dp, Morandi.border.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                .background(Morandi.bg.copy(alpha = 0.45f))
+                .border(1.dp, Morandi.border.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
                 .clickable { onShowLabelsChange(!showLabels) }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1638,6 +1664,41 @@ private fun QuickActionsStyleSection(
             ReSwitch(
                 checked = showLabels,
                 onChecked = onShowLabelsChange,
+            )
+        }
+
+        // 快捷操作面板独立 UI 缩放滑块
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(Morandi.bg.copy(alpha = 0.45f))
+                .border(1.dp, Morandi.border.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.quick_action_ui_scale),
+                    color = Morandi.text,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    text = "${(uiScale * 100).toInt()}%",
+                    color = Morandi.accent,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            ReSlider(
+                value = uiScale,
+                onValue = { onUiScaleChange(it.coerceIn(0.7f, 1.35f)) },
+                valueRange = 0.7f..1.35f,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

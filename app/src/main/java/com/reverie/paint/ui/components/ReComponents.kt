@@ -1526,6 +1526,13 @@ fun ReSwitch(
                 .size(48.dp, 28.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(trackColor)
+                .then(
+                    if (!effectiveOn) {
+                        Modifier.border(1.dp, colors.border.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                    } else {
+                        Modifier
+                    },
+                )
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     awaitEachGesture {

@@ -30,6 +30,7 @@ internal fun PaintViewModel.persistQuickActionsState() {
         p.putBoolean("quick_action_collapsed", quickActionCollapsed)
         p.putString("quick_action_layout", quickActionsConfig.layoutMode.id)
         p.putBoolean("quick_action_show_labels", quickActionsConfig.showLabels)
+        p.putFloat("quick_action_ui_scale", quickActionsConfig.uiScale.coerceIn(0.7f, 1.35f))
         val actionsStr = quickActionsConfig.actionIds.joinToString(",")
         p.putString("quick_action_actions", actionsStr)
         p.apply()
@@ -61,6 +62,7 @@ internal fun PaintViewModel.persistQuickBrushState() {
         p.putBoolean("quick_brush_collapsed", quickBrushCollapsed)
         p.putString("quick_brush_orientation", quickBrushOrientation)
         p.putInt("quick_brush_max_length", quickBrushMaxLength)
+        p.putFloat("quick_brush_ui_scale", quickBrushUiScale.coerceIn(0.7f, 1.35f))
         if (brushIdPrefsLoaded) {
             p.putString(com.reverie.paint.core.brushstore.BrushIdPrefs.QUICK_IDS, com.reverie.paint.core.brushstore.BrushIdPrefs.encodeList(quickBrushOrder))
         }

@@ -546,6 +546,7 @@ class PaintViewModel : ViewModel() {
     var quickBrushCollapsed by mutableStateOf(false)
     var quickBrushOrientation by mutableStateOf("horizontal") // "horizontal" or "vertical"
     var quickBrushMaxLength by mutableIntStateOf(6) // 最大长度（显示数量上限）
+    var quickBrushUiScale by mutableFloatStateOf(1.0f)
     var quickBrushOrder by mutableStateOf<List<String>>(emptyList())
 
     // Pointer Screen Position Tracking (for opening floating panels at pointer)
