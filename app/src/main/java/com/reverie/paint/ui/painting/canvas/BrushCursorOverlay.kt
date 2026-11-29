@@ -143,7 +143,7 @@ internal fun BrushCursorOverlay(
                                 path.close()
                             }
                         }
-                        val baseRot = (vm.brushAngle + vm.brushRotation + vm.appliedBarrelRoll).toFloat()
+                        val baseRot = (vm.brushAngle + vm.brushRotation).toFloat()
                         rotate(degrees = baseRot, pivot = curPos) {
                             translate(left = curPos.x, top = curPos.y) {
                                 drawPath(

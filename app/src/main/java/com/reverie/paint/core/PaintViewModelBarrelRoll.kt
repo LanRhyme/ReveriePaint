@@ -3,6 +3,7 @@ package com.reverie.paint.core
 
 import android.view.MotionEvent
 import com.reverie.paint.core.brushstore.BrushApply
+import com.reverie.paint.model.BarrelRollState
 
 /** 加载笔刷预设或调整 Pro 笔尖角度时，在渲染线程调用。 */
 internal fun PaintViewModel.tipAngleForBase(base: Double, sensor: String = brushRotationSensor): Double {
@@ -25,9 +26,8 @@ internal fun PaintViewModel.clearBarrelRoll() {
     if (roll.appliedDegrees != 0.0) applyBarrelRoll(0.0)
 }
 
-internal fun PaintViewModel.penPostureDegrees(event: MotionEvent, index: Int, history: Int): Double {
-    val roll = barrelRoll ?: return Double.NaN
+internal fun BarrelRollState.penPostureDegrees(event: MotionEvent, index: Int, history: Int): Double {
     if (event.getToolType(index) != MotionEvent.TOOL_TYPE_STYLUS) return Double.NaN
     val time = if (history < 0) event.eventTime else event.getHistoricalEventTime(history)
-    return roll.sampleAt(event.deviceId, time)
+    return sampleAt(event.deviceId, time)
 }

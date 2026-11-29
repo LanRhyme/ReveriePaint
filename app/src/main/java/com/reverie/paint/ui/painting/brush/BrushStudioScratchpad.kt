@@ -192,14 +192,24 @@ private fun resolveScratchpadTilt(
 }
 
 /**
- * 每个采样点的笔身旋转 (度): 取 AXIS_RZ 并按 Krita/Qt 口径换算 (见 [BarrelRotationPolicy])。
+ * 读取 Pro 的笔身侧旋，其他情况下取 AXIS_RZ 并按 Krita/Qt 口径换算 (见 [BarrelRotationPolicy])。
  * 设备不上报该轴时保持 0 —— AXIS_RZ 的缺省读数 0 弧度换算后是 180°, 会误驱动 Rotation 动态。
  */
 private fun resolveScratchpadRotation(
+    vm: PaintViewModel,
     state: ScratchpadPointerState,
     event: MotionEvent,
-    rzRad: Float,
+    index: Int,
+    history: Int,
 ) {
+    val roll = vm.barrelRoll
+    if (roll != null) {
+        val posture = roll.penPostureDegrees(event, index, history)
+        if (posture.isFinite()) {
+            state.effRotation = posture.toFloat()
+            return
+        }
+    }
     val supported = state.barrelRotationSupported ?: run {
         val v = try {
             event.device?.getMotionRange(MotionEvent.AXIS_RZ) != null
@@ -209,7 +219,16 @@ private fun resolveScratchpadRotation(
         state.barrelRotationSupported = v
         v
     }
-    state.effRotation = if (supported) BarrelRotationPolicy.fromRadians(rzRad).toFloat() else 0f
+    if (!supported) {
+        state.effRotation = 0f
+        return
+    }
+    val rzRad = if (history < 0) {
+        event.getAxisValue(MotionEvent.AXIS_RZ, index)
+    } else {
+        event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, index, history)
+    }
+    state.effRotation = BarrelRotationPolicy.fromRadians(rzRad).toFloat()
 }
 
 /** 压力取值：设备不报压力（<=0）时回退 fallback，口径与主画布一致 */
@@ -257,12 +276,7 @@ private fun scratchpadPoint(
         event.getAxisValue(MotionEvent.AXIS_TILT, idx),
         event.getAxisValue(MotionEvent.AXIS_ORIENTATION, idx),
     )
-    val posture = vm.penPostureDegrees(event, idx, -1)
-    if (posture.isFinite()) {
-        state.effRotation = posture.toFloat()
-    } else {
-        resolveScratchpadRotation(state, event, event.getAxisValue(MotionEvent.AXIS_RZ, idx))
-    }
+    resolveScratchpadRotation(vm, state, event, idx, -1)
     return scratchpadPoint(
         vm, event.getX(idx), event.getY(idx), rawPressure,
         state.effTiltX, state.effTiltY, state.effRotation, event.eventTime,
@@ -285,12 +299,7 @@ private fun scratchpadHistoricalPoint(
         event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, idx, h),
         event.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, idx, h),
     )
-    val posture = vm.penPostureDegrees(event, idx, h)
-    if (posture.isFinite()) {
-        state.effRotation = posture.toFloat()
-    } else {
-        resolveScratchpadRotation(state, event, event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, idx, h))
-    }
+    resolveScratchpadRotation(vm, state, event, idx, h)
     return scratchpadPoint(
         vm, hx, hy, rawPressure,
         state.effTiltX, state.effTiltY, state.effRotation, event.getHistoricalEventTime(h),

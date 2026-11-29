@@ -1920,8 +1920,11 @@ class CanvasTouchView(context: Context) : View(context) {
      * 会把 Rotation 动态顶到曲线末端 —— 无自转硬件的用户会突然看到笔刷变形。
      */
     internal fun CanvasTouchView.resolveTouchRotation(event: MotionEvent, pointerIndex: Int, historyPos: Int): Double {
-        val posture = vm?.penPostureDegrees(event, pointerIndex, historyPos) ?: Double.NaN
-        if (posture.isFinite()) return posture
+        val roll = vm?.barrelRoll
+        if (roll != null) {
+            val posture = roll.penPostureDegrees(event, pointerIndex, historyPos)
+            if (posture.isFinite()) return posture
+        }
         if (!deviceReportsBarrelRotation(event)) return 0.0
         val rz = if (historyPos >= 0) {
             event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, pointerIndex, historyPos)

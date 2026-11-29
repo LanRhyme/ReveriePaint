@@ -34,6 +34,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reverie.paint.core.*
 import com.reverie.paint.core.Page
 import com.reverie.paint.core.stylus.PenPostureHandler
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.XiaomiStylusAdapter
 import com.reverie.paint.ui.components.LiquidIndication
 import com.reverie.paint.ui.create.CreatePage
@@ -463,7 +464,8 @@ class MainActivity : ComponentActivity() {
         val vm = currentViewModel
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
-            postureAdapter = driver.xiaomiAdapter.also { it.onPostureHandlerChanged = { penPostureHandler = it } }
+            postureAdapter = driver.getAdapterForBrand(StylusBrand.XIAOMI_STYLUS) as? XiaomiStylusAdapter
+            postureAdapter?.onPostureHandlerChanged = { penPostureHandler = it }
             driver.onActivityResume(this)
             val shouldImmerse = (vm.currentPage == Page.PAINTING)
             applyImmersive(shouldImmerse, vm.extendToCutout)
