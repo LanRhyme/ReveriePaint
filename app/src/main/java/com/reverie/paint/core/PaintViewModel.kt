@@ -879,7 +879,9 @@ class PaintViewModel : ViewModel() {
     var xiaomiPencilModelMode by mutableStateOf("AUTO") // "AUTO", "FOCUS_PEN_PRO", "FOCUS_PEN", "SMART_PEN_2", "SMART_PEN_1"
     internal var barrelRoll: BarrelRollState? = null
     internal var appliedBarrelRoll by mutableDoubleStateOf(0.0)
-    @Volatile internal var renderBrushBaseAngle = brushParams.angle
+    // 笔刷预设加载和侧旋角度更新在渲染线程按顺序读取和写入。
+    internal var renderBrushBaseAngle = brushParams.angle
+    internal var renderBarrelRoll = 0.0
     internal var renderUsesRotationSensor = false
     var xiaomiPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var xiaomiSecondaryButtonAction by mutableStateOf("tool_picker")
@@ -889,7 +891,6 @@ class PaintViewModel : ViewModel() {
     var xiaomiSqueezeAction by mutableStateOf("tool_color")
     var xiaomiSlideAction by mutableStateOf("adjust_brush_size")
     var xiaomiSlideSensitivity by mutableStateOf("normal")
-    var xiaomiInPenHapticsEnabled by mutableStateOf(true)
 
     // vivo / iQOO 手写笔适配参数 (笔迹预测开关复用全局 stylusStrokePredictionEnabled)
     var vivoPencilModelMode by mutableStateOf("AUTO") // "AUTO", "VIVO_PENCIL2", "VIVO_PENCIL2_NV", "VIVO_PENCIL2S", "VIVO_PENCIL3", "VIVO_PENCIL1"

@@ -1994,9 +1994,6 @@
     <string name="stylus_xiaomi_squeeze_action">筆身輕捏動作 (Squeeze)</string>
     <string name="stylus_xiaomi_slide_action">筆身觸控滑動動作</string>
     <string name="stylus_xiaomi_slide_sens">滑動靈敏度</string>
-    <string name="stylus_xiaomi_haptics">觸感反饋與微震</string>
-    <string name="stylus_xiaomi_haptics_pen">筆身書寫微震</string>
-    <string name="stylus_xiaomi_haptics_pen_desc">啟用手寫筆內建超線性微馬達，落筆時提供真實沙沙紙感反饋</string>
     <string name="stylus_xiaomi_side_key">側鍵行為</string>
     <string name="stylus_xiaomi_hold_eraser">按住側鍵切換橡皮</string>
     <string name="stylus_xiaomi_hold_eraser_desc">小米筆記標準語義：按住書寫鍵或副鍵落筆，該筆畫臨時變為橡皮，抬起恢復原工具</string>

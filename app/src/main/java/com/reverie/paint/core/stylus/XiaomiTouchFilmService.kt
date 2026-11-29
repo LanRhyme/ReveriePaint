@@ -46,6 +46,7 @@ internal class XiaomiTouchFilmService(context: Context, private val onPostureCha
     private var remote: IBinder? = null
     private var registered = false
     private var enabled = false
+    private var postureEnabled = false
     private val reconnect = Runnable { if (active) bind() }
 
     // 该回调仅用于服务登记；取色回调不属于本适配器，不修改画布或 UI。
@@ -104,13 +105,13 @@ internal class XiaomiTouchFilmService(context: Context, private val onPostureCha
                     }
                     if (!postureProtocol) registerCallback(withPackage = version == "0.3.2")
                     registered = true
-                    val postureReady = postureProtocol &&
+                    postureEnabled = postureProtocol &&
                         runCatching { setFeatureEnabled(Feature.POSTURE, true) == 0 }.getOrDefault(false)
                     val result = setFeatureEnabled(Feature.TOUCH_FILM, true)
                     check(result == 0) { "Enable touch-film returned $result" }
                     enabled = true
-                    onPostureChanged(postureReady)
-                    Log.i(TAG, "Touch-film service ready, engineVersion=$version posture=$postureReady")
+                    onPostureChanged(postureEnabled)
+                    Log.i(TAG, "Touch-film service ready, engineVersion=$version posture=$postureEnabled")
                 } catch (error: Exception) {
                     Log.w(TAG, "Cannot register touch-film service", error)
                     unbind()
@@ -122,6 +123,7 @@ internal class XiaomiTouchFilmService(context: Context, private val onPostureCha
                 remote = null
                 registered = false
                 enabled = false
+                postureEnabled = false
                 onPostureChanged(false)
                 // 绑定仍有效，系统服务重启后会再次回调 onServiceConnected。
                 Log.w(TAG, "Touch-film service disconnected")
@@ -156,6 +158,10 @@ internal class XiaomiTouchFilmService(context: Context, private val onPostureCha
         val oldConnection = connection
         connection = null
         onPostureChanged(false)
+        if (postureEnabled) {
+            runCatching { setFeatureEnabled(Feature.POSTURE, false) }
+                .onFailure { Log.w(TAG, "Cannot disable posture", it) }
+        }
         if (enabled) {
             runCatching { setFeatureEnabled(Feature.TOUCH_FILM, false) }
                 .onFailure { Log.w(TAG, "Cannot disable touch-film", it) }
@@ -166,6 +172,7 @@ internal class XiaomiTouchFilmService(context: Context, private val onPostureCha
         remote = null
         registered = false
         enabled = false
+        postureEnabled = false
         if (oldConnection != null) {
             runCatching { appContext.unbindService(oldConnection) }
                 .onFailure { Log.w(TAG, "Cannot unbind touch-film service", it) }

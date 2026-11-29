@@ -218,11 +218,12 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
         val vm = currentVm ?: return false
         if (vm.currentPage != Page.PAINTING) return false
         val action = event.actionMasked
-        if (action == MotionEvent.ACTION_MOVE && event.source == InputDevice.SOURCE_JOYSTICK) {
+        if (action == MotionEvent.ACTION_MOVE && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
             val roll = vm.barrelRoll ?: return false
             if (event.pointerCount == 0) return false
             val device = event.device
-            if (device?.supportsSource(InputDevice.SOURCE_GAMEPAD) == true ||
+            if (event.isFromSource(InputDevice.SOURCE_GAMEPAD) ||
+                device?.supportsSource(InputDevice.SOURCE_GAMEPAD) == true ||
                 (device != null && !device.isVirtual && device.supportsSource(InputDevice.SOURCE_JOYSTICK) &&
                     !device.supportsSource(InputDevice.SOURCE_STYLUS))
             ) return false

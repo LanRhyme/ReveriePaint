@@ -113,12 +113,7 @@ internal object BrushStoreVm {
         }
         override fun notifyBrushModified() = vm.notifyBrushModified()
         override fun applyAngle(base: Double) {
-            if (vm.barrelRoll != null || vm.appliedBarrelRoll != 0.0) {
-                vm.runCore(render = false) { BrushApply.engine.setBrushAngle(vm.tipAngleForBase(base)) }
-            } else {
-                vm.renderBrushBaseAngle = base
-                BrushApply.engine.setBrushAngle(base)
-            }
+            vm.runCore(render = false) { BrushApply.engine.setBrushAngle(vm.tipAngleForBase(base)) }
         }
     }
 

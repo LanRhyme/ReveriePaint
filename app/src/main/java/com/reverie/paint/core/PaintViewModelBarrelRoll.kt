@@ -9,14 +9,15 @@ import com.reverie.paint.model.BarrelRollState
 internal fun PaintViewModel.tipAngleForBase(base: Double, sensor: String = brushRotationSensor): Double {
     renderBrushBaseAngle = base
     renderUsesRotationSensor = sensor == "rotation"
-    return if (renderUsesRotationSensor) base else base + appliedBarrelRoll
+    return if (renderUsesRotationSensor) base else base + renderBarrelRoll
 }
 
 internal fun PaintViewModel.applyBarrelRoll(degrees: Double) {
     runCore(render = false) {
         // 由笔身旋转驱动的预设已经通过动态曲线处理每次落印的角度。
         if (!renderUsesRotationSensor) BrushApply.engine.setBrushAngle(renderBrushBaseAngle + degrees)
-        appliedBarrelRoll = degrees
+        renderBarrelRoll = degrees
+        mainHandler.post { appliedBarrelRoll = degrees }
     }
 }
 
