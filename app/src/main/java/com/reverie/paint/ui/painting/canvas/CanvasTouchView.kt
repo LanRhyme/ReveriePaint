@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Path
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.stylus.FrontBufferProbe
+import com.reverie.paint.core.stylus.StylusRotationAxes
 import com.reverie.paint.core.stylus.UniversalKalmanPredictor
 import com.reverie.paint.model.*
 import com.reverie.paint.ui.theme.parseColor
@@ -540,9 +541,7 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var touchTiltX: Double = 0.0
     internal var touchTiltY: Double = 0.0
     internal var touchRotation: Double = 0.0
-    /** AXIS_RZ (笔身自转) 能力缓存: 设备 id + 是否上报; null = 未探测 */
-    internal var barrelRotationSupported: Boolean? = null
-    internal var barrelRotationDeviceId: Int = -1
+    internal val rotationAxes = StylusRotationAxes()
     internal var cursorBarrelRoll = 0.0
 
     /** 已打印过能力清单的设备 id (每台设备一次, 避免热路径刷屏) */
@@ -1879,8 +1878,7 @@ class CanvasTouchView(context: Context) : View(context) {
             touchRotation = 0.0
             return
         }
-        // 笔身旋转先于倾角解析: 它与倾角无关, 不能因为倾角缺失就一起清零 (见 resolveTouchRotation)
-        touchRotation = resolveTouchRotation(event, pointerIndex, historyPos)
+        touchRotation = rotationAxes.degrees(event, pointerIndex, historyPos, vm?.barrelRoll)
 
         val tiltRad = if (historyPos >= 0) {
             event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, pointerIndex, historyPos)
@@ -1910,28 +1908,6 @@ class CanvasTouchView(context: Context) : View(context) {
     }
 
     /**
-     * 笔身旋转 (Barrel Rotation) 解析 —— Krita 的 Rotation 传感器输入。
-     *
-     * 来源是通用旋转轴 AXIS_RZ(弧度), 与倾角方位角 AXIS_ORIENTATION 无关: 后者是笔尖指向的
-     * 方位角, 拿它当自转会让带朝向动态的笔刷在画弧线/折线时 dab 剧烈扭曲撕裂 (历史结论, 勿改回)。
-     * 换算口径与 Krita/Qt 官方修复一致, 见 [BarrelRotationPolicy]。
-     *
-     * 设备未上报 AXIS_RZ 时必须保持 0: 该轴缺省读数是 0 弧度, 换算后是 180°,
-     * 会把 Rotation 动态顶到曲线末端 —— 无自转硬件的用户会突然看到笔刷变形。
-     */
-    internal fun CanvasTouchView.resolveTouchRotation(event: MotionEvent, pointerIndex: Int, historyPos: Int): Double {
-        val posture = vm?.penPostureDegrees(event, pointerIndex, historyPos) ?: Double.NaN
-        if (posture.isFinite()) return posture
-        if (!deviceReportsBarrelRotation(event)) return 0.0
-        val rz = if (historyPos >= 0) {
-            event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, pointerIndex, historyPos)
-        } else {
-            event.getAxisValue(MotionEvent.AXIS_RZ, pointerIndex)
-        }
-        return BarrelRotationPolicy.fromRadians(rz)
-    }
-
-    /**
      * 手写笔输入能力清单 —— 每台设备只打一条, 进 logcat 后会被「全景系统运行诊断」抓取。
      * 用来回答「为什么有些用户的倾斜/笔身旋转用不了」: 直接看该设备的 AXIS_TILT /
      * AXIS_ORIENTATION / AXIS_RZ 有没有实际量程, 而不是靠猜笔的型号。
@@ -1956,23 +1932,9 @@ class CanvasTouchView(context: Context) : View(context) {
             "ReverieStylus",
             "stylus-axes device=${device.name} id=${event.deviceId} tool=$toolType " +
                 "tilt=${range(MotionEvent.AXIS_TILT)} orientation=${range(MotionEvent.AXIS_ORIENTATION)} " +
-                "rz=${range(MotionEvent.AXIS_RZ)} pressure=${range(MotionEvent.AXIS_PRESSURE)}",
+                "rz=${range(MotionEvent.AXIS_RZ)} ltrigger=${range(MotionEvent.AXIS_LTRIGGER)} " +
+                "pressure=${range(MotionEvent.AXIS_PRESSURE)}",
         )
-    }
-
-    /** AXIS_RZ 是否有实际量程 (按设备缓存一次; getDevice() 为空时按不支持处理) */
-    internal fun CanvasTouchView.deviceReportsBarrelRotation(event: MotionEvent): Boolean {
-        val deviceId = event.deviceId
-        val cached = barrelRotationSupported
-        if (cached != null && barrelRotationDeviceId == deviceId) return cached
-        val supported = try {
-            event.device?.getMotionRange(MotionEvent.AXIS_RZ) != null
-        } catch (_: Exception) {
-            false
-        }
-        barrelRotationSupported = supported
-        barrelRotationDeviceId = deviceId
-        return supported
     }
 
     /** 落笔: 倾角直通硬件值 (docX/docY 不再使用, 保留签名以免改动全部调用点) */
