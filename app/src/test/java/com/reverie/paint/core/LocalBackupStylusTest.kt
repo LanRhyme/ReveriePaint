@@ -45,6 +45,12 @@ class LocalBackupStylusTest {
                 "pressureControlPoints" to "[{\"x\":0,\"y\":0},{\"x\":1,\"y\":1}]",
                 "stylus_legacy_option" to true,
                 "pressure_curve" to "legacy-curve",
+                "tabletAdapterEnabled" to true,
+                "tabletDriverMode" to "USB_DIRECT",
+                "tabletRotationMode" to "DEG_90",
+                "tabletMappingScope" to "CANVAS_ONLY",
+                "tabletAspectMode" to "STRETCH_FILL",
+                "tabletAntiTouchBypassEnabled" to true,
             )
             val prefs = bindings + mapOf(
                 "shortcut_bindings" to "{\"undo\":\"LeftCtrl + Z\"}",

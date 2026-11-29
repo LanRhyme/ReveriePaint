@@ -2691,6 +2691,54 @@
     <string name="stylus_generic_hw_axis_distance">悬停高度</string>
     <string name="stylus_generic_hint">提示：双击同时支持硬件笔身双击键与快速双击第一侧键；若保持“无操作”，第一侧键单击将零延迟即时触发，未配置的按键仍可透传到应用快捷键</string>
 
+    <!-- 通用数位板 (USB / 外接绘图板) -->
+    <string name="tablet_row_title">通用数位板适配 (USB / 绘图板)</string>
+    <string name="tablet_row_connected">%s (外接数位板)</string>
+    <string name="tablet_row_summary">支持数位板横竖旋转、物理比例映射、USB 独占直连与 Android 15+ 防误触关闭</string>
+    <string name="tablet_dialog_title">通用数位板适配</string>
+    <string name="tablet_enable_title">启用外接数位板适配</string>
+    <string name="tablet_enable_desc">接入 USB 或外接数位板时自动应用方向旋转、比例校正与 USB 独占接管</string>
+    <string name="tablet_status_section">连接状态与驱动通道</string>
+    <string name="tablet_status_device">已识别数位板</string>
+    <string name="tablet_status_none">暂未检测到外接 USB 或系统数位板</string>
+    <string name="tablet_status_channel">当前输入通道</string>
+    <string name="tablet_channel_usb_active">USB Host 独占直连（已免 Root 绕过系统悬停屏蔽）</string>
+    <string name="tablet_channel_motion">系统 MotionEvent (%s)</string>
+    <string name="tablet_driver_mode">驱动模式</string>
+    <string name="tablet_driver_auto">自动（优先 USB 直连）</string>
+    <string name="tablet_driver_usb">USB Host 独占直连（免 Root 绕过防误触）</string>
+    <string name="tablet_driver_system">系统 MotionEvent 模式</string>
+    <string name="tablet_usb_grant_btn">授权并启用 USB 独占直连</string>
+    <string name="tablet_mapping_section">横向/竖向旋转与区域映射</string>
+    <string name="tablet_rotation_mode">数位板摆放方向</string>
+    <string name="tablet_rotation_auto">自动匹配屏幕横竖向</string>
+    <string name="tablet_rotation_0">0° 横向</string>
+    <string name="tablet_rotation_90">90° 竖向 (顺时针)</string>
+    <string name="tablet_rotation_180">180° 倒置横向 (左手模式)</string>
+    <string name="tablet_rotation_270">270° 反向竖向 (逆时针)</string>
+    <string name="tablet_scope_mode">映射范围</string>
+    <string name="tablet_scope_full">全窗口映射（含工具栏与菜单）</string>
+    <string name="tablet_scope_canvas">仅画布区域（UI 保持手指触控）</string>
+    <string name="tablet_aspect_keep">保持数位板物理比例</string>
+    <string name="tablet_aspect_keep_desc">居中贴合映射区域以防止圆变扁或笔画变形，关闭则拉伸铺满</string>
+    <string name="tablet_android15_section">Android 15+ 系统悬停防误触处理</string>
+    <string name="tablet_android15_bypassed_usb">当前已启用 USB Host 独占直连，系统层不会再因笔悬停屏蔽触摸屏手指</string>
+    <string name="tablet_android15_legacy">当前为 Android %s，通常不会触发 Android 15+ InputDispatcher 悬停吞触控</string>
+    <string name="tablet_android15_toggle">关闭系统级悬停防误触 (Root)</string>
+    <string name="tablet_android15_toggle_desc">通过 Root 写入 enable_multi_device_same_window_stream 并在指纹命中时调用 patch-inline；未知 ROM 绝不盲写内存</string>
+    <string name="tablet_android15_copy_cmd">复制 ADB / Shizuku 命令</string>
+    <string name="tablet_android15_copied">命令已复制到剪贴板</string>
+    <string name="tablet_android15_state_label">系统状态探测</string>
+    <string name="tablet_android15_state_patched">已解除（系统标志或内存补丁生效中）</string>
+    <string name="tablet_android15_state_unknown_rom">Root 可用 · 未知 ROM 指纹 (%s)，已跳过风险内存改写</string>
+    <string name="tablet_android15_state_no_root">无 Root (Shizuku: %s) · 建议使用 USB 直连或复制 ADB 命令尝试</string>
+    <string name="tablet_android15_toast_ok">系统多设备触控开关已更新</string>
+    <string name="tablet_android15_toast_fail">未能直接解除系统拦截（正式版 ROM 可能锁定了只读标志，建议优先使用 USB 直连）</string>
+    <string name="tablet_keys_hint">提示：数位板笔侧键可在「通用触控手写笔设置」中映射三键与双击，板载物理快捷键可在「绘画设置 → 快捷键」中录制绑定</string>
+    <string name="tablet_usb_banner_msg">检测到 USB 数位板：授权独占直连可支持横竖旋转并免 Root 绕过 Android 15+ 悬停吞触控</string>
+    <string name="tablet_usb_banner_grant">去授权</string>
+    <string name="tablet_usb_banner_dismiss">忽略</string>
+
     <!-- HUAWEI M-Pencil -->
     <string name="stylus_huawei_title">HUAWEI M-Pencil 专属设置</string>
     <string name="stylus_huawei_model">手写笔硬件型号</string>

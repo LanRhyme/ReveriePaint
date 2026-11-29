@@ -336,6 +336,13 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         genericLongPressAction = prefs.getString("genericLongPressAction", "none") ?: "none"
         genericSideButtonErase = prefs.getBoolean("genericSideButtonErase", true)
         genericHapticsEnabled = prefs.getBoolean("genericHapticsEnabled", true)
+        tabletAdapterEnabled = prefs.getBoolean("tabletAdapterEnabled", true)
+        tabletDriverMode = prefs.getString("tabletDriverMode", "AUTO") ?: "AUTO"
+        tabletRotationMode = prefs.getString("tabletRotationMode", "AUTO") ?: "AUTO"
+        tabletMappingScope = prefs.getString("tabletMappingScope", "FULL_WINDOW") ?: "FULL_WINDOW"
+        tabletAspectMode = prefs.getString("tabletAspectMode", "KEEP_RATIO") ?: "KEEP_RATIO"
+        tabletAntiTouchBypassEnabled = prefs.getBoolean("tabletAntiTouchBypassEnabled", false)
+        tabletManager?.syncSettings()
         gestureTwoFingerUndo = prefs.getBoolean("gestureTwoFingerUndo", true)
         gestureThreeFingerRedo = prefs.getBoolean("gestureThreeFingerRedo", true)
         gestureThreeFingerEditMenu = prefs.getBoolean("gestureThreeFingerEditMenu", true)

@@ -923,6 +923,23 @@ class PaintViewModel : ViewModel() {
     var genericSideButtonErase by mutableStateOf(true)
     var genericHapticsEnabled by mutableStateOf(true)
 
+    // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态
+    var tabletAdapterEnabled by mutableStateOf(true)
+    var tabletDriverMode by mutableStateOf("AUTO") // "AUTO", "USB_DIRECT", "SYSTEM_MOTION"
+    var tabletRotationMode by mutableStateOf("AUTO") // "AUTO", "DEG_0", "DEG_90", "DEG_180", "DEG_270"
+    var tabletMappingScope by mutableStateOf("FULL_WINDOW") // "FULL_WINDOW", "CANVAS_ONLY"
+    var tabletAspectMode by mutableStateOf("KEEP_RATIO") // "KEEP_RATIO", "STRETCH_FILL"
+    var tabletAntiTouchBypassEnabled by mutableStateOf(false)
+
+    var tabletBannerDismissedDeviceKey by mutableStateOf<String?>(null)
+    var tabletStatusRevision by mutableIntStateOf(0)
+    var tabletUsbStreaming by mutableStateOf(false)
+    var tabletGlobalCursorVisible by mutableStateOf(false)
+    var tabletGlobalCursorX by mutableFloatStateOf(0f)
+    var tabletGlobalCursorY by mutableFloatStateOf(0f)
+    var tabletGlobalCursorEraser by mutableStateOf(false)
+    var tabletGlobalCursorPressed by mutableStateOf(false)
+
     // 触控预测与输入延迟优化
     var motionPredictorEnabled by mutableStateOf(true)
 
@@ -1411,6 +1428,8 @@ class PaintViewModel : ViewModel() {
     var tileRevision: Long = 0L
 
     var stylusDriver: com.reverie.paint.core.stylus.StylusDriver? = null
+    @Volatile
+    internal var tabletManager: com.reverie.paint.core.tablet.GraphicsTabletManager? = null
 
     /** 应用是否处于前台 (由 MainActivity 的 onResume/onPause 维护)。 */
     internal var isAppForeground = true
@@ -1421,6 +1440,8 @@ class PaintViewModel : ViewModel() {
         }
         stylusDriver?.release()
         stylusDriver = null
+        tabletManager?.release()
+        tabletManager = null
         stopAirbrush()
         mainHandler.removeCallbacks(persistToolStatesRunnable)
         persistToolBrushStates()

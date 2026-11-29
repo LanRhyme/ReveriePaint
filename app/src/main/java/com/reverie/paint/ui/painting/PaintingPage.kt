@@ -2662,6 +2662,15 @@ fun PaintingPage(
                     .zIndex(24f),
         )
 
+        // ---- USB 数位板未授权轻提示横幅 (仅检测到未知授权 USB 数位板时出现, 可一键授权或忽略) ----
+        TabletUsbPermissionBanner(
+            vm = vm,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = topDockPadding)
+                .zIndex(25f),
+        )
+
         // ---- Popup panels (topmost, must stay above timeline panel zIndex 20f) ----
         AnimatedVisibility(
             visible = brushPanelOpen,
@@ -3312,6 +3321,75 @@ private fun TransformIndicatorHud(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TabletUsbPermissionBanner(
+    vm: PaintViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val mgr = remember { vm.getOrCreateTabletManager(context) }
+    val snap = remember(
+        vm.tabletStatusRevision,
+        vm.tabletUsbStreaming,
+        vm.tabletAdapterEnabled,
+        vm.tabletDriverMode,
+    ) {
+        mgr.refreshSnapshot()
+    }
+    val usbDev = snap.usbDevice
+    val deviceKey = remember(usbDev, snap.vendorId, snap.productId) {
+        usbDev?.deviceName ?: "${snap.vendorId}:${snap.productId}"
+    }
+    val showBanner = vm.tabletAdapterEnabled &&
+        !vm.tabletUsbStreaming &&
+        vm.tabletDriverMode != "SYSTEM_MOTION" &&
+        usbDev != null &&
+        !snap.hasUsbPermission &&
+        vm.tabletBannerDismissedDeviceKey != deviceKey
+
+    AnimatedVisibility(
+        visible = showBanner,
+        enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { -it / 2 },
+        exit = fadeOut(Motion.exitTween(180)) + slideOutVertically(Motion.exitTween(180)) { -it / 2 },
+        modifier = modifier,
+    ) {
+        val shape = RoundedCornerShape(12.dp)
+        Row(
+            modifier = Modifier
+                .clip(shape)
+                .background(Morandi.panelHi.copy(alpha = 0.95f))
+                .glassBorder(shape)
+                .padding(start = 12.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(Morandi.accent, CircleShape),
+            )
+            Text(
+                text = stringResource(R.string.tablet_usb_banner_msg, snap.displayName ?: ""),
+                color = Morandi.text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            ReTextButton(
+                onClick = { mgr.requestUsbPermission() },
+                text = stringResource(R.string.tablet_usb_banner_grant),
+                textColor = Morandi.accent,
+                fontSize = 12.sp,
+            )
+            ReTextButton(
+                onClick = { vm.dismissTabletUsbBanner(deviceKey) },
+                text = stringResource(R.string.tablet_usb_banner_dismiss),
+                textColor = Morandi.subText,
+                fontSize = 12.sp,
+            )
         }
     }
 }
