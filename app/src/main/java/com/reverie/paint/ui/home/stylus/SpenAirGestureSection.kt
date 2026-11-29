@@ -56,6 +56,7 @@ internal fun stylusActionOptions(): List<Pair<String, Int>> = listOf(
     "layer_next" to R.string.stylus_action_layer_next,
     "toggle_quick_menu" to R.string.stylus_action_quick_menu,
     "toggle_ref_window" to R.string.stylus_action_ref_window,
+    "pan_canvas" to R.string.stylus_action_pan,
     "none" to R.string.stylus_action_none,
 )
 

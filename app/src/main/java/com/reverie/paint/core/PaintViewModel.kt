@@ -509,6 +509,11 @@ class PaintViewModel : ViewModel() {
     internal var referenceWindowX_port: Float = -1f
     internal var referenceWindowY_port: Float = -1f
 
+    internal var countdownWindowX_land: Float = -1f
+    internal var countdownWindowY_land: Float = -1f
+    internal var countdownWindowX_port: Float = -1f
+    internal var countdownWindowY_port: Float = -1f
+
     // Quick Actions Tool Window State (快捷操作浮窗)
     var quickActionWindowOpen by mutableStateOf(false)
     var quickActionWindowWasOpen = false
@@ -518,6 +523,18 @@ class PaintViewModel : ViewModel() {
     var quickActionWindowWidth by mutableFloatStateOf(0f)
     var quickActionWindowHeight by mutableFloatStateOf(0f)
     var quickActionCollapsed by mutableStateOf(false)
+
+    // Countdown floating tool window and session state.
+    var countdownWindowOpen by mutableStateOf(false)
+    var countdownWindowWasOpen = false
+    var countdownWindowX by mutableFloatStateOf(-1f)
+    var countdownWindowY by mutableFloatStateOf(-1f)
+    var countdownWindowWidth by mutableFloatStateOf(0f)
+    var countdownWindowHeight by mutableFloatStateOf(0f)
+    var countdownRemainingMs by mutableLongStateOf(0L)
+    var countdownDeadlineElapsedMs by mutableLongStateOf(0L)
+    var countdownRunning by mutableStateOf(false)
+    internal var countdownJob: Job? = null
 
     // Quick Brush Tool Window State (快捷笔刷浮窗)
     var quickBrushWindowOpen by mutableStateOf(false)
@@ -529,6 +546,7 @@ class PaintViewModel : ViewModel() {
     var quickBrushCollapsed by mutableStateOf(false)
     var quickBrushOrientation by mutableStateOf("horizontal") // "horizontal" or "vertical"
     var quickBrushMaxLength by mutableIntStateOf(6) // 最大长度（显示数量上限）
+    var quickBrushUiScale by mutableFloatStateOf(1.0f)
     var quickBrushOrder by mutableStateOf<List<String>>(emptyList())
 
     // Pointer Screen Position Tracking (for opening floating panels at pointer)
@@ -677,7 +695,7 @@ class PaintViewModel : ViewModel() {
     var homeCustomBgVersion by mutableLongStateOf(0L)
 
     // ---- 前缓冲 UI 裁剪槽位状态 (Phase 1) ----
-    /** 21 个面板槽位的实测边界与 owner token (UI 线程独占)。 */
+    /** 所有面板槽位的实测边界与 owner token (UI 线程独占)。 */
     val panelOcclusion = com.reverie.paint.model.UiPanelOcclusionTracker()
 
     /** 每个槽位独立的 Compose 状态, 避免全局 mask 牵连所有面板重组。 */
@@ -904,7 +922,28 @@ class PaintViewModel : ViewModel() {
     var genericStylusEnabled by mutableStateOf(false)
     var genericPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var genericSecondaryButtonAction by mutableStateOf("undo")
+    var genericTertiaryButtonAction by mutableStateOf("tool_picker")
+    var genericDoubleTapAction by mutableStateOf("none")
+    var genericLongPressAction by mutableStateOf("none")
     var genericSideButtonErase by mutableStateOf(true)
+    var genericHapticsEnabled by mutableStateOf(true)
+
+    // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态
+    var tabletAdapterEnabled by mutableStateOf(true)
+    var tabletDriverMode by mutableStateOf("AUTO") // "AUTO", "USB_DIRECT", "SYSTEM_MOTION"
+    var tabletRotationMode by mutableStateOf("AUTO") // "AUTO", "DEG_0", "DEG_90", "DEG_180", "DEG_270"
+    var tabletMappingScope by mutableStateOf("FULL_WINDOW") // "FULL_WINDOW", "CANVAS_ONLY"
+    var tabletAspectMode by mutableStateOf("KEEP_RATIO") // "KEEP_RATIO", "STRETCH_FILL"
+    var tabletAntiTouchBypassEnabled by mutableStateOf(false)
+
+    var tabletBannerDismissedDeviceKey by mutableStateOf<String?>(null)
+    var tabletStatusRevision by mutableIntStateOf(0)
+    var tabletUsbStreaming by mutableStateOf(false)
+    var tabletGlobalCursorVisible by mutableStateOf(false)
+    var tabletGlobalCursorX by mutableFloatStateOf(0f)
+    var tabletGlobalCursorY by mutableFloatStateOf(0f)
+    var tabletGlobalCursorEraser by mutableStateOf(false)
+    var tabletGlobalCursorPressed by mutableStateOf(false)
 
     // 触控预测与输入延迟优化
     var motionPredictorEnabled by mutableStateOf(true)
@@ -938,6 +977,12 @@ class PaintViewModel : ViewModel() {
     // 绘图辅助与参考线状态 (Symmetry, Perspective, Grid)
     var drawingGuide by mutableStateOf(DrawingGuideConfig())
     var drawingGuideLinesVisible by mutableStateOf(true)
+        internal set
+
+    // 动画画面参考线 (仅动画工程显示)
+    var compositionGuides by mutableStateOf<Set<CompositionGuide>>(emptySet())
+        internal set
+    var compositionHorizon by mutableFloatStateOf(0.5f)
         internal set
 
     // 画布内富文本排版状态 (In-place Typography)
@@ -1388,6 +1433,8 @@ class PaintViewModel : ViewModel() {
     var tileRevision: Long = 0L
 
     var stylusDriver: com.reverie.paint.core.stylus.StylusDriver? = null
+    @Volatile
+    internal var tabletManager: com.reverie.paint.core.tablet.GraphicsTabletManager? = null
 
     /** 应用是否处于前台 (由 MainActivity 的 onResume/onPause 维护)。 */
     internal var isAppForeground = true
@@ -1398,6 +1445,8 @@ class PaintViewModel : ViewModel() {
         }
         stylusDriver?.release()
         stylusDriver = null
+        tabletManager?.release()
+        tabletManager = null
         stopAirbrush()
         mainHandler.removeCallbacks(persistToolStatesRunnable)
         persistToolBrushStates()

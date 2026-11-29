@@ -495,6 +495,8 @@ class StylusModelsTest {
             android.view.KeyEvent.KEYCODE_BUTTON_B,
             305,
             309,
+        )
+        val tertiaryCodes = listOf(
             android.view.KeyEvent.KEYCODE_BUTTON_3,
             android.view.KeyEvent.KEYCODE_STYLUS_BUTTON_TERTIARY,
             android.view.KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL,
@@ -502,12 +504,9 @@ class StylusModelsTest {
             311,
         )
 
-        assertTrue(primaryCodes.contains(304))
-        assertTrue(primaryCodes.contains(308))
-        assertTrue(secondaryCodes.contains(305))
-        assertTrue(secondaryCodes.contains(309))
-        assertTrue(secondaryCodes.contains(310))
-        assertTrue(secondaryCodes.contains(311))
+        assertTrue(primaryCodes.all { com.reverie.paint.model.GenericStylusProtocol.classifyKeyCode(it, false) == com.reverie.paint.model.GenericStylusSlot.PRIMARY })
+        assertTrue(secondaryCodes.all { com.reverie.paint.model.GenericStylusProtocol.classifyKeyCode(it, false) == com.reverie.paint.model.GenericStylusSlot.SECONDARY })
+        assertTrue(tertiaryCodes.all { com.reverie.paint.model.GenericStylusProtocol.classifyKeyCode(it, false) == com.reverie.paint.model.GenericStylusSlot.TERTIARY })
     }
 }
 

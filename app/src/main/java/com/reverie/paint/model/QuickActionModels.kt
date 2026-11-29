@@ -78,7 +78,44 @@ enum class QuickActionLayoutMode(val id: String, @param:StringRes val labelRes: 
 
 /** 快捷操作面板的用户配置数据模型 */
 data class QuickActionsConfig(
-    val actions: List<QuickAction> = QuickAction.DEFAULT_ACTIONS,
+    val actionIds: List<String> = QuickAction.DEFAULT_ACTIONS.map { it.id },
     val layoutMode: QuickActionLayoutMode = QuickActionLayoutMode.COLUMN,
     val showLabels: Boolean = false,
-)
+    val uiScale: Float = 1.0f,
+) {
+    /** 仅包含内置 [QuickAction] 枚举项的兼容视图 */
+    val actions: List<QuickAction>
+        get() = actionIds.mapNotNull { QuickAction.fromId(it) }
+}
+
+/**
+ * 快捷操作动作解析与高级动作目录（桥接 [QuickAction] 与 [ALL_SHORTCUT_DEFINITIONS]）。
+ */
+object QuickActionCatalog {
+    const val CUSTOM_ICON_KEY_PREFIX = "qa:"
+
+    private val shortcutMap: Map<String, ShortcutDefinition> by lazy {
+        ALL_SHORTCUT_DEFINITIONS.associateBy { it.id }
+    }
+
+    fun customIconKey(actionId: String): String = "$CUSTOM_ICON_KEY_PREFIX$actionId"
+
+    fun isSupportedActionId(id: String): Boolean =
+        QuickAction.fromId(id) != null || shortcutMap.containsKey(id)
+
+    @StringRes
+    fun resolveTitleRes(actionId: String): Int? =
+        QuickAction.fromId(actionId)?.titleRes ?: shortcutMap[actionId]?.nameRes
+
+    @DrawableRes
+    fun resolveDefaultIconRes(actionId: String): Int? =
+        QuickAction.fromId(actionId)?.iconRes
+
+    fun resolveShortcut(actionId: String): ShortcutDefinition? =
+        shortcutMap[actionId]
+
+    val advancedCategories: List<ShortcutCategory> = ShortcutCategory.entries
+
+    fun advancedActionsFor(category: ShortcutCategory? = null): List<ShortcutDefinition> =
+        if (category == null) ALL_SHORTCUT_DEFINITIONS else ALL_SHORTCUT_DEFINITIONS.filter { it.category == category }
+}

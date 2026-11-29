@@ -237,6 +237,10 @@ internal fun PaintViewModel.touchStart(
     smoothingHistDist[0] = 0.0
     smoothingHistCount = 1
     lastInputEventTimeMs = 0L
+    // A committed stroke discards the engine redo branch. Drop its sidecar entries only
+    // after every guard above has passed, so a rejected stroke cannot corrupt redo state.
+    anim.storyboard.pendingCueHistory =
+        com.reverie.paint.model.StoryboardHistory.discardRedoBranch(anim.storyboard.pendingCueHistory)
     // 动画项目的自动模式: 当前帧没有关键帧时先分帧再落笔。
     val needAutoFrame = anim.enabled && !anim.isPlaying
     runCore {
@@ -1765,9 +1769,75 @@ internal fun PaintViewModel.undo(
     }) {
         if (ReverieCoreBridge.canUndo()) {
             val beforeCount = ReverieCoreBridge.undoCount()
+            val storyboard = anim.storyboard
+            if (storyboard.pendingCueHistory.any { it.undone } && !ReverieCoreBridge.canRedo()) {
+                storyboard.pendingCueHistory =
+                    com.reverie.paint.model.StoryboardHistory.discardRedoBranch(storyboard.pendingCueHistory)
+            }
+            val history = storyboard.pendingCueHistory
+            val historyIndex = com.reverie.paint.model.StoryboardHistory.undoIndex(
+                entries = history,
+                generation = storyboard.generation,
+                undoCountBefore = beforeCount,
+                label = ReverieCoreBridge.undoText().orEmpty(),
+            )
+            val cueChange = history.getOrNull(historyIndex)?.payload
             Breadcrumbs.record("History", "Undo")
             ReverieCoreBridge.undo()
             didUndo = ReverieCoreBridge.undoCount() != beforeCount
+            if (didUndo && cueChange != null) {
+                when (cueChange) {
+                    is com.reverie.paint.core.PendingStoryboardCueChange.Delete -> {
+                        val times = storyboard.cueTimes.toMutableList()
+                        if (cueChange.allIndex in times.indices) {
+                            times[cueChange.allIndex] = cueChange.cueTime
+                            storyboard.cueTimes = times
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET + ".frames",
+                                SrtStoryboard.encodeFrameTimes(times),
+                            )
+                            storyboard.pendingCueHistory =
+                                com.reverie.paint.model.StoryboardHistory.markUndone(
+                                    history,
+                                    historyIndex,
+                                    undone = true,
+                                )
+                        }
+                    }
+                    is com.reverie.paint.core.PendingStoryboardCueChange.Split -> {
+                        val merged = SrtStoryboard.mergeSplitCues(
+                            storyboard.allCues,
+                            cueChange.allIndex,
+                            cueChange.separator,
+                        )
+                        val times = SrtStoryboard.undoSplitTimes(
+                            storyboard.cueTimes,
+                            cueChange.allIndex,
+                            cueChange.insertionTime,
+                        )
+                        if (merged != null && times != null) {
+                            storyboard.allCues = merged
+                            storyboard.cueTimes = times
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET,
+                                SrtStoryboard.encode(merged),
+                            )
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET + ".frames",
+                                SrtStoryboard.encodeFrameTimes(times),
+                            )
+                            storyboard.pendingCueHistory =
+                                com.reverie.paint.model.StoryboardHistory.markUndone(
+                                    history,
+                                    historyIndex,
+                                    undone = true,
+                                )
+                        } else {
+                            android.util.Log.e("RP_SRT", "Could not restore split storyboard mapping")
+                        }
+                    }
+                }
+            }
             if (didUndo && restoreTransformSel) {
                 val count = ReverieCoreBridge.storedSelectionCount()
                 var preIdx = -1
@@ -1862,9 +1932,71 @@ internal fun PaintViewModel.redo(fromPanel: Boolean = false, settled: (() -> Uni
     }) {
         if (ReverieCoreBridge.canRedo()) {
             val beforeCount = ReverieCoreBridge.redoCount()
+            val storyboard = anim.storyboard
+            val history = storyboard.pendingCueHistory
+            val historyIndex = com.reverie.paint.model.StoryboardHistory.redoIndex(
+                entries = history,
+                generation = storyboard.generation,
+                undoCountCurrent = ReverieCoreBridge.undoCount(),
+                label = ReverieCoreBridge.redoText().orEmpty(),
+            )
+            val cueChange = history.getOrNull(historyIndex)?.payload
             Breadcrumbs.record("History", "Redo")
             ReverieCoreBridge.redo()
             didRedo = ReverieCoreBridge.redoCount() != beforeCount
+            if (didRedo && cueChange != null) {
+                when (cueChange) {
+                    is com.reverie.paint.core.PendingStoryboardCueChange.Delete -> {
+                        val times = storyboard.cueTimes.toMutableList()
+                        if (cueChange.allIndex in times.indices) {
+                            times[cueChange.allIndex] = -1
+                            storyboard.cueTimes = times
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET + ".frames",
+                                SrtStoryboard.encodeFrameTimes(times),
+                            )
+                            storyboard.pendingCueHistory =
+                                com.reverie.paint.model.StoryboardHistory.markUndone(
+                                    history,
+                                    historyIndex,
+                                    undone = false,
+                                )
+                        }
+                    }
+                    is com.reverie.paint.core.PendingStoryboardCueChange.Split -> {
+                        val split = SrtStoryboard.splitCueAtLength(
+                            storyboard.allCues,
+                            cueChange.allIndex,
+                            cueChange.leftLength,
+                        )
+                        val times = SrtStoryboard.redoSplitTimes(
+                            storyboard.cueTimes,
+                            cueChange.allIndex,
+                            cueChange.insertionTime,
+                        )
+                        if (split != null && times != null) {
+                            storyboard.allCues = split
+                            storyboard.cueTimes = times
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET,
+                                SrtStoryboard.encode(split),
+                            )
+                            ReverieCoreBridge.storeRevAsset(
+                                SrtStoryboard.ASSET + ".frames",
+                                SrtStoryboard.encodeFrameTimes(times),
+                            )
+                            storyboard.pendingCueHistory =
+                                com.reverie.paint.model.StoryboardHistory.markUndone(
+                                    history,
+                                    historyIndex,
+                                    undone = false,
+                                )
+                        } else {
+                            android.util.Log.e("RP_SRT", "Could not reapply split storyboard mapping")
+                        }
+                    }
+                }
+            }
             if (didRedo && restoreRedoSel) {
                 ReverieCoreBridge.setUndoCaptureEnabled(false)
                 try {
@@ -2353,4 +2485,3 @@ internal fun PaintViewModel.copyOrCutSelection(cut: Boolean, toNewLayer: Boolean
         currentToolId = Tool.TRANSFORM.id
     }
 }
-

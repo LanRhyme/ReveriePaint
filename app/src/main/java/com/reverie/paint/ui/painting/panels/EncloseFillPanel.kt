@@ -85,9 +85,11 @@ fun EncloseFillPanel(
     var propsOpen by remember { mutableStateOf(false) }
 
     ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
+        val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
+            .coerceAtLeast(220).dp
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.width(320.dp),
+            modifier = Modifier.width(minOf(320.dp, maxPanelW)),
         ) {
             // 常驻第一行: 采样图层 + 闭合空隙主滑块 + 展开/折叠属性按钮
             Row(

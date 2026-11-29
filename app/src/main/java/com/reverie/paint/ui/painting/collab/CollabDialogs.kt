@@ -98,6 +98,7 @@ import com.reverie.paint.core.updateCollabRoomSettings
 import com.reverie.paint.model.CollabConnectionPhase
 import com.reverie.paint.model.CollabCursorDisplayMode
 import com.reverie.paint.model.CollabPeer
+import com.reverie.paint.model.CollabRelayAttributionKind
 import com.reverie.paint.model.CollabPublicRoom
 import com.reverie.paint.model.CollabRole
 import com.reverie.paint.model.CollabRouteMode
@@ -1878,11 +1879,38 @@ internal fun CollabRoomSheet(
                                         }
                                     }
                                     if (!isSelf) {
+                                        val relayAttr = if (peer.routeMode == CollabRouteMode.RELAYED && peer.relayHost.isNotBlank()) {
+                                            val customHosts = collab.customTurnUrl.split(',')
+                                                .mapNotNull { CollabTopologyPolicy.extractHostFromUri(it).takeIf { h -> h.isNotEmpty() } }
+                                                .toSet()
+                                            CollabTopologyPolicy.resolveRelayAttribution(
+                                                relayHost = peer.relayHost,
+                                                relayMeta = collab.relayMetaMap,
+                                                customRelayHosts = customHosts,
+                                                preferEnglish = androidx.core.os.ConfigurationCompat.getLocales(
+                                                    androidx.compose.ui.platform.LocalConfiguration.current,
+                                                )[0]?.language != "zh",
+                                            )
+                                        } else {
+                                            null
+                                        }
                                         val routeDetail = buildString {
                                             if (peer.tunnelProto.isNotEmpty()) append(peer.tunnelProto.uppercase())
                                             if (peer.latencyMs >= 0) {
                                                 if (isNotEmpty()) append(" · ")
                                                 append("${peer.latencyMs}ms")
+                                            }
+                                            if (relayAttr != null) {
+                                                val tag = when (relayAttr.kind) {
+                                                    CollabRelayAttributionKind.CONTRIBUTOR ->
+                                                        relayAttr.region.ifBlank { relayAttr.contributor }
+                                                    CollabRelayAttributionKind.PUBLIC_FALLBACK -> "EasyTier"
+                                                    CollabRelayAttributionKind.CUSTOM -> relayAttr.host
+                                                }
+                                                if (tag.isNotEmpty()) {
+                                                    if (isNotEmpty()) append(" · ")
+                                                    append(tag)
+                                                }
                                             }
                                         }
                                         val subLabel = when {
@@ -2239,6 +2267,42 @@ internal fun CollabRoomSheet(
                             val nd = collab.networkDiag
                             val anyDirect = collab.peers.any { it.peerId != collab.selfPeerId && it.routeMode == CollabRouteMode.P2P_DIRECT }
                             val anyRelayed = collab.peers.any { it.peerId != collab.selfPeerId && it.routeMode == CollabRouteMode.RELAYED }
+                            val effectiveRelayHost = nd.activeRelayHost.ifBlank {
+                                collab.peers.firstOrNull { it.peerId != collab.selfPeerId && it.routeMode == CollabRouteMode.RELAYED && it.relayHost.isNotBlank() }?.relayHost.orEmpty()
+                            }
+                            val customRelayHosts = remember(collab.customTurnUrl) {
+                                collab.customTurnUrl.split(',')
+                                    .mapNotNull { CollabTopologyPolicy.extractHostFromUri(it).takeIf { h -> h.isNotEmpty() } }
+                                    .toSet()
+                            }
+                            val activeRelayAttr = if (effectiveRelayHost.isNotBlank()) {
+                                CollabTopologyPolicy.resolveRelayAttribution(
+                                    relayHost = effectiveRelayHost,
+                                    relayMeta = collab.relayMetaMap,
+                                    customRelayHosts = customRelayHosts,
+                                    preferEnglish = androidx.core.os.ConfigurationCompat.getLocales(
+                                        androidx.compose.ui.platform.LocalConfiguration.current,
+                                    )[0]?.language != "zh",
+                                )
+                            } else {
+                                null
+                            }
+                            val activeRelayText = when (activeRelayAttr?.kind) {
+                                CollabRelayAttributionKind.CONTRIBUTOR -> {
+                                    if (activeRelayAttr.region.isNotBlank() && activeRelayAttr.contributor.isNotBlank()) {
+                                        stringResource(R.string.collab_relay_by_contributor, activeRelayAttr.region, activeRelayAttr.contributor)
+                                    } else if (activeRelayAttr.contributor.isNotBlank()) {
+                                        stringResource(R.string.collab_relay_by_contributor_no_region, activeRelayAttr.contributor)
+                                    } else {
+                                        activeRelayAttr.region
+                                    }
+                                }
+                                CollabRelayAttributionKind.PUBLIC_FALLBACK ->
+                                    stringResource(R.string.collab_relay_public_fallback)
+                                CollabRelayAttributionKind.CUSTOM ->
+                                    stringResource(R.string.collab_relay_custom_node, activeRelayAttr.host)
+                                null -> null
+                            }
                             val netSummaryText = when {
                                 !nd.errorMsg.isNullOrBlank() -> nd.errorMsg
                                 anyDirect -> stringResource(R.string.collab_net_summary_direct)
@@ -2297,6 +2361,15 @@ internal fun CollabRoomSheet(
                                         modifier = Modifier.size(11.dp),
                                     )
                                 }
+                            }
+                            if (activeRelayText != null && (anyRelayed || nd.forceRelayMode || showNetDetails)) {
+                                Text(
+                                    text = activeRelayText,
+                                    color = if (anyRelayed || nd.forceRelayMode) STATUS_AMBER else colors.subText,
+                                    fontSize = 10.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             if (collab.kcpNeedsReconnectHint) {
                                 Text(

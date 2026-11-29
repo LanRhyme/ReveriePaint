@@ -666,6 +666,30 @@ internal fun PaintViewModel.updateGenericSecondaryButtonAction(actionId: String)
     }
 }
 
+internal fun PaintViewModel.updateGenericTertiaryButtonAction(actionId: String) {
+    genericTertiaryButtonAction = actionId
+    if (isAppContextReady()) {
+        prefs
+            .edit().putString("genericTertiaryButtonAction", actionId).apply()
+    }
+}
+
+internal fun PaintViewModel.updateGenericDoubleTapAction(actionId: String) {
+    genericDoubleTapAction = actionId
+    if (isAppContextReady()) {
+        prefs
+            .edit().putString("genericDoubleTapAction", actionId).apply()
+    }
+}
+
+internal fun PaintViewModel.updateGenericLongPressAction(actionId: String) {
+    genericLongPressAction = actionId
+    if (isAppContextReady()) {
+        prefs
+            .edit().putString("genericLongPressAction", actionId).apply()
+    }
+}
+
 internal fun PaintViewModel.updateGenericStylusEnabled(enabled: Boolean) {
     genericStylusEnabled = enabled
     if (isAppContextReady()) {
@@ -680,6 +704,14 @@ internal fun PaintViewModel.updateGenericSideButtonErase(enabled: Boolean) {
     if (isAppContextReady()) {
         prefs
             .edit().putBoolean("genericSideButtonErase", enabled).apply()
+    }
+}
+
+internal fun PaintViewModel.updateGenericHapticsEnabled(enabled: Boolean) {
+    genericHapticsEnabled = enabled
+    if (isAppContextReady()) {
+        prefs
+            .edit().putBoolean("genericHapticsEnabled", enabled).apply()
     }
 }
 

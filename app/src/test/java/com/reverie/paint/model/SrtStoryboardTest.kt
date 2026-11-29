@@ -124,6 +124,41 @@ class SrtStoryboardTest {
         ))
     }
 
+    @Test fun `storyboard history tracks repeated edits in undo order`() {
+        var entries = emptyList<StoryboardHistoryEntry<String>>()
+        entries = StoryboardHistory.append(
+            entries,
+            StoryboardHistoryEntry(generation = 2, undoCountAfter = 8, label = "delete", payload = "first"),
+        )
+        entries = StoryboardHistory.append(
+            entries,
+            StoryboardHistoryEntry(generation = 2, undoCountAfter = 9, label = "delete", payload = "second"),
+        )
+
+        val second = StoryboardHistory.undoIndex(entries, generation = 2, undoCountBefore = 9, label = "delete")
+        assertEquals("second", entries[second].payload)
+        entries = StoryboardHistory.markUndone(entries, second, undone = true)
+
+        val first = StoryboardHistory.undoIndex(entries, generation = 2, undoCountBefore = 8, label = "delete")
+        assertEquals("first", entries[first].payload)
+    }
+
+    @Test fun `storyboard redo rejects a stale sidecar after another edit clears redo`() {
+        var entries = listOf(
+            StoryboardHistoryEntry(generation = 1, undoCountAfter = 12, label = "split", payload = Unit),
+        )
+        entries = StoryboardHistory.markUndone(entries, 0, undone = true)
+
+        assertEquals(-1, StoryboardHistory.redoIndex(entries, 1, 11, "paint stroke"))
+        assertEquals(0, StoryboardHistory.redoIndex(entries, 1, 11, "split"))
+
+        entries = StoryboardHistory.append(
+            entries,
+            StoryboardHistoryEntry(generation = 1, undoCountAfter = 12, label = "delete", payload = Unit),
+        )
+        assertEquals(-1, StoryboardHistory.redoIndex(entries, 1, 11, "split"))
+    }
+
     @Test fun `splitting a cue preserves every character on both sides of the caret`() {
         val original = "cf week is the best time the best"
         val cues = listOf(SrtCue(0, 1000, original))
@@ -148,6 +183,72 @@ class SrtStoryboardTest {
                 SrtStoryboard.decode(SrtStoryboard.encode(SrtStoryboard.splitCue(cues, 0, "", original)!!)),
             ).map { it.text },
         )
+    }
+
+    @Test fun `split undo and redo preserve edits made on both sides of the split`() {
+        val cues = listOf(
+            SrtCue(0, 1000, "hello  world"),
+            SrtCue(1000, 2000, "next"),
+        )
+        val split = SrtStoryboard.splitCue(cues, 0, "hello ", " world")!!
+        val edited = split.toMutableList().also {
+            it[0] = it[0].copy(text = "HELLO")
+            it[1] = it[1].copy(text = "WORLD")
+        }
+
+        val merged = SrtStoryboard.mergeSplitCues(edited, 0, separator = "  ")!!
+        assertEquals(listOf("HELLO  WORLD", "next"), merged.map { it.text })
+        assertEquals(cues.map { it.startMs }, merged.map { it.startMs })
+        assertEquals(cues.map { it.endMs }, merged.map { it.endMs })
+
+        val redone = SrtStoryboard.splitCueAtLength(merged, 0, 5)!!
+        assertEquals(listOf("HELLO", "WORLD", "next"), redone.map { it.text })
+    }
+
+    @Test fun `split undo and redo preserve deleted cue sentinels in frame mapping`() {
+        val before = listOf(0, -1, 2, 5)
+        val after = SrtStoryboard.redoSplitTimes(before, index = 2, insertionTime = 3)!!
+
+        assertEquals(listOf(0, -1, 2, 3, 6), after)
+        assertEquals(before, SrtStoryboard.undoSplitTimes(after, index = 2, insertionTime = 3))
+    }
+
+    @Test fun `single frame mapping reassigns moved keys after a cue deletion`() {
+        val mapping = SrtStoryboard.reconcileFrameMapping(
+            allCueCount = 4,
+            cueTimes = listOf(0, -1, 2, 3),
+            visibleIndices = listOf(0, 2, 3),
+            keyTimes = listOf(7, 12, 18),
+        )!!
+
+        assertEquals(listOf(7, -1, 12, 18), mapping.cueTimes)
+        assertEquals(listOf(0, 2, 3), mapping.visibleIndices)
+    }
+
+    @Test fun `single frame mapping preserves captions when native keys are missing`() {
+        val mapping = SrtStoryboard.reconcileFrameMapping(
+            allCueCount = 3,
+            cueTimes = listOf(0, 4, 8),
+            visibleIndices = listOf(0, 1, 2),
+            keyTimes = listOf(4, 9),
+        )!!
+
+        assertEquals(listOf(0, 4, 8), mapping.cueTimes)
+        assertEquals(listOf(0, 1, 2), mapping.visibleIndices)
+        assertFalse(mapping.complete)
+    }
+
+    @Test fun `single frame mapping keeps intact captions when extra native keys are added`() {
+        val mapping = SrtStoryboard.reconcileFrameMapping(
+            allCueCount = 3,
+            cueTimes = listOf(0, -1, 8),
+            visibleIndices = listOf(0, 2),
+            keyTimes = listOf(0, 4, 8),
+        )!!
+
+        assertEquals(listOf(0, -1, 8), mapping.cueTimes)
+        assertEquals(listOf(0, 2), mapping.visibleIndices)
+        assertTrue(mapping.complete)
     }
 
     @Test fun `insert cue shifts reference times and permits a persisted empty draft`() {

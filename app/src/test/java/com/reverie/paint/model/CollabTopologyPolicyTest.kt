@@ -93,4 +93,32 @@ class CollabTopologyPolicyTest {
         )
         assertTrue(CollabTopologyPolicy.FALLBACK_RELAY_URI.startsWith("tcp://"))
     }
+
+    @Test
+    fun `extractHostFromUri 与 resolveRelayAttribution 正确识别贡献者、公共兜底与自定义节点`() {
+        assertEquals("hk1.arminosi.xyz", CollabTopologyPolicy.extractHostFromUri("tcp://HK1.Arminosi.xyz:11010"))
+        assertEquals("2001:db8::1", CollabTopologyPolicy.extractHostFromUri("udp://[2001:db8::1]:11010"))
+
+        val meta = mapOf(
+            "hk1.arminosi.xyz" to CollabRelayMeta(
+                region = "中国香港 NHK",
+                regionEn = "Hong Kong NHK",
+                contributor = "Arminosi",
+            ),
+        )
+        val zh = CollabTopologyPolicy.resolveRelayAttribution("hk1.arminosi.xyz", meta, preferEnglish = false)
+        assertEquals(CollabRelayAttributionKind.CONTRIBUTOR, zh?.kind)
+        assertEquals("中国香港 NHK", zh?.region)
+        assertEquals("Arminosi", zh?.contributor)
+
+        val en = CollabTopologyPolicy.resolveRelayAttribution("hk1.arminosi.xyz", meta, preferEnglish = true)
+        assertEquals("Hong Kong NHK", en?.region)
+
+        val pub = CollabTopologyPolicy.resolveRelayAttribution("public.easytier.top", meta)
+        assertEquals(CollabRelayAttributionKind.PUBLIC_FALLBACK, pub?.kind)
+
+        val custom = CollabTopologyPolicy.resolveRelayAttribution("my.vps.example", meta, setOf("my.vps.example"))
+        assertEquals(CollabRelayAttributionKind.CUSTOM, custom?.kind)
+        assertEquals("my.vps.example", custom?.host)
+    }
 }

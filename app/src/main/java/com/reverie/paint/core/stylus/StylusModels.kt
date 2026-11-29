@@ -11,7 +11,7 @@ enum class StylusBrand(val displayName: String, val subtitle: String) {
     SAMSUNG_SPEN("三星 S Pen", "适配侧键单击/双击/长按、悬空指令与触觉反馈"),
     XIAOMI_STYLUS("小米灵感 / 焦点触控笔", "适配书写键/焦点键、物理双按键映射、双击切工具与触感反馈"),
     VIVO_PENCIL("vivo Pencil / iQOO Pencil", "适配笔身双击、书写振动与超低延迟笔迹预测"),
-    GENERIC("通用触控手写笔", "标准 Android 压感、倾角检测与防误触"),
+    GENERIC("通用触控手写笔", "标准 Android 压感、倾角、三侧键/尾键及笔身双击协议"),
 }
 
 enum class StylusAction(val title: String, val actionId: String) {

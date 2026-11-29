@@ -229,6 +229,7 @@ class MainActivity : ComponentActivity() {
                 // 性能打点默认关闭, 只有显式 setprop debug.reverie.perf 1 才打开
                 com.reverie.paint.core.PerfTrace.refreshFromSystemProp()
                 vm.getOrCreateStylusDriver(applicationContext)
+                vm.getOrCreateTabletManager(applicationContext)
                 vm.updateColorPickerMode(
                     applicationContext
                         .getSharedPreferences(
@@ -467,6 +468,8 @@ class MainActivity : ComponentActivity() {
             postureAdapter = driver.getAdapterForBrand(StylusBrand.XIAOMI_STYLUS) as? XiaomiStylusAdapter
             postureAdapter?.onPostureHandlerChanged = { penPostureHandler = it }
             driver.onActivityResume(this)
+            val tabletMgr = vm.tabletManager ?: vm.getOrCreateTabletManager(this)
+            tabletMgr.onActivityResume(this)
             val shouldImmerse = (vm.currentPage == Page.PAINTING)
             applyImmersive(shouldImmerse, vm.extendToCutout)
         }
@@ -479,6 +482,7 @@ class MainActivity : ComponentActivity() {
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
             driver.onActivityPause(this)
+            vm.tabletManager?.onActivityPause()
         }
     }
 
@@ -548,60 +552,101 @@ class MainActivity : ComponentActivity() {
         penPostureHandler = null
     }
 
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
-        penPostureHandler?.invoke(ev) == true || super.dispatchTouchEvent(ev)
-
-    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
-        if (penPostureHandler?.invoke(ev) == true) return true
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val vm = currentViewModel
-        if (vm != null) {
-            val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
-            if (driver.onGenericMotionEvent(ev)) {
-                return true
-            }
-            val btn = ev.buttonState
-            val action = ev.actionMasked
-            val isButtonAction = action == android.view.MotionEvent.ACTION_BUTTON_PRESS ||
-                    action == android.view.MotionEvent.ACTION_BUTTON_RELEASE
-            if (btn != 0 || lastGenericMotionButtonState != 0 || isButtonAction) {
-                lastGenericMotionButtonState = btn
-                if (driver.onStylusMotionEvent(ev)) {
-                    return true
+        val tabletMgr = vm?.tabletManager
+        val isSynthetic = tabletMgr?.isDispatchingSynthetic == true
+        if (!isSynthetic && penPostureHandler?.invoke(ev) == true) {
+            return true
+        }
+        val decorView = window?.decorView
+        if (tabletMgr != null && decorView != null && !isSynthetic) {
+            val remapped = tabletMgr.remapSystemMotionEventIfNeeded(ev, decorView)
+            if (remapped != null) {
+                try {
+                    return super.dispatchTouchEvent(remapped)
+                } finally {
+                    remapped.recycle()
                 }
             }
-            lastGenericMotionButtonState = btn
         }
+        return super.dispatchTouchEvent(ev)
+    }
 
-        val touchView = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
-        if (touchView != null && touchView.isAttachedToWindow) {
-            try {
-                val action = ev.actionMasked
-                if (action == android.view.MotionEvent.ACTION_HOVER_MOVE ||
-                    action == android.view.MotionEvent.ACTION_HOVER_ENTER ||
-                    action == android.view.MotionEvent.ACTION_HOVER_EXIT) {
-
-                    val isFingerHover = action != android.view.MotionEvent.ACTION_HOVER_EXIT &&
-                        ev.pointerCount > 0 &&
-                        ev.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_FINGER
-                    if (!isFingerHover) {
-                        val loc = IntArray(2)
-                        touchView.getLocationOnScreen(loc)
-                        val localX = ev.rawX - loc[0]
-                        val localY = ev.rawY - loc[1]
-                        touchView.onDirectHover(localX, localY, action)
-                    }
-
-                    // 核心防护：当手指正在双指缩放/旋转或触控作画时，在 Activity 顶层直接消费掉悬停事件，
-                    // 阻止 ViewGroup 默认下发 ACTION_CANCEL 杀掉多指触控手势流！
-                    if (touchView.isInteracting || touchView.isTransformActive) {
+    override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        val vm = currentViewModel
+        val tabletMgr = vm?.tabletManager
+        val decorView = window?.decorView
+        val isSynthetic = tabletMgr?.isDispatchingSynthetic == true
+        if (!isSynthetic && penPostureHandler?.invoke(ev) == true) {
+            return true
+        }
+        val remapped = if (tabletMgr != null && decorView != null && !isSynthetic) {
+            tabletMgr.remapSystemMotionEventIfNeeded(ev, decorView)
+        } else {
+            null
+        }
+        val targetEv = remapped ?: ev
+        try {
+            if (vm != null && !isSynthetic) {
+                val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
+                if (driver.onGenericMotionEvent(targetEv)) {
+                    return true
+                }
+                val btn = targetEv.buttonState
+                val action = targetEv.actionMasked
+                val isButtonAction = action == android.view.MotionEvent.ACTION_BUTTON_PRESS ||
+                    action == android.view.MotionEvent.ACTION_BUTTON_RELEASE
+                if (btn != 0 || lastGenericMotionButtonState != 0 || isButtonAction) {
+                    lastGenericMotionButtonState = btn
+                    if (driver.onStylusMotionEvent(targetEv)) {
                         return true
                     }
                 }
-            } catch (t: Throwable) {
-                android.util.Log.e("MainActivity", "Error handling hover event", t)
+                lastGenericMotionButtonState = btn
             }
+
+            val touchView = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+            if (touchView != null && touchView.isAttachedToWindow) {
+                try {
+                    val action = targetEv.actionMasked
+                    if (action == android.view.MotionEvent.ACTION_HOVER_MOVE ||
+                        action == android.view.MotionEvent.ACTION_HOVER_ENTER ||
+                        action == android.view.MotionEvent.ACTION_HOVER_EXIT
+                    ) {
+                        val isFingerHover = action != android.view.MotionEvent.ACTION_HOVER_EXIT &&
+                            targetEv.pointerCount > 0 &&
+                            targetEv.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_FINGER
+                        if (!isFingerHover) {
+                            val loc = IntArray(2)
+                            val localX: Float
+                            val localY: Float
+                            if (isSynthetic || remapped != null) {
+                                touchView.getLocationInWindow(loc)
+                                localX = targetEv.x - loc[0]
+                                localY = targetEv.y - loc[1]
+                            } else {
+                                touchView.getLocationOnScreen(loc)
+                                localX = targetEv.rawX - loc[0]
+                                localY = targetEv.rawY - loc[1]
+                            }
+                            touchView.onDirectHover(localX, localY, action)
+                        }
+
+                        // 核心防护：当手指正在双指缩放/旋转或触控作画时，在 Activity 顶层直接消费掉悬停事件，
+                        // 阻止 ViewGroup 默认下发 ACTION_CANCEL 杀掉多指触控手势流！
+                        if (touchView.isInteracting || touchView.isTransformActive) {
+                            return true
+                        }
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("MainActivity", "Error handling hover event", t)
+                }
+            }
+            return super.dispatchGenericMotionEvent(targetEv)
+        } finally {
+            remapped?.recycle()
         }
-        return super.dispatchGenericMotionEvent(ev)
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
@@ -783,6 +828,15 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
                 }
             }
         }
+
+        if (vm.tabletGlobalCursorVisible) {
+            TabletGlobalCursorOverlay(
+                x = vm.tabletGlobalCursorX,
+                y = vm.tabletGlobalCursorY,
+                pressed = vm.tabletGlobalCursorPressed,
+                isEraser = vm.tabletGlobalCursorEraser,
+            )
+        }
     }
 
     val availableUpdate = UpdateManager.availableUpdate
@@ -854,6 +908,41 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
                 com.reverie.paint.core.CrashHandler.clearCrashMarker(context)
                 pendingRecoveryFile = null
             },
+        )
+    }
+}
+
+@Composable
+private fun TabletGlobalCursorOverlay(
+    x: Float,
+    y: Float,
+    pressed: Boolean,
+    isEraser: Boolean,
+) {
+    androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+        val center = androidx.compose.ui.geometry.Offset(x, y)
+        val radius = if (pressed) 7f else 9f
+        val accent = if (isEraser) {
+            androidx.compose.ui.graphics.Color(0xFFE07A5F)
+        } else {
+            androidx.compose.ui.graphics.Color(0xFF81B29A)
+        }
+        drawCircle(
+            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+            radius = radius + 1.5f,
+            center = center,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5f),
+        )
+        drawCircle(
+            color = accent.copy(alpha = if (pressed) 0.95f else 0.8f),
+            radius = radius,
+            center = center,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.8f),
+        )
+        drawCircle(
+            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
+            radius = 2.2f,
+            center = center,
         )
     }
 }

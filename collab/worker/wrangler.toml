@@ -31,7 +31,9 @@ DISABLED = "0"
 STUN_URLS = "stun.hitv.com,stun.miwifi.com,stun.chat.bilibili.com,txt:stun.easytier.cn"
 STUN_V6_URLS = "txt:stun-v6.easytier.cn"
 # 可选 EasyTier 中继节点列表 (逗号分隔, 如 tcp://hk.example.com:11010,udp://hk.example.com:11010)
-RELAY_PEERS = "tcp://47.95.242.43:11010,udp://47.95.242.43:11010"
+RELAY_PEERS = "tcp://47.95.242.43:11010,udp://47.95.242.43:11010,tcp://hk1.arminosi.xyz:11010,udp://hk1.arminosi.xyz:11010,tcp://chinsaa.dev:11010,udp://chinsaa.dev:11010"
+# 中继节点地区与贡献者元信息 (JSON 对象, key 为节点域名或 IP)
+RELAY_META = '{"47.95.242.43":{"region":"官方节点","regionEn":"Official","contributor":"LanRhyme"},"hk1.arminosi.xyz":{"region":"中国香港 NHK","regionEn":"Hong Kong NHK","contributor":"Arminosi"},"chinsaa.dev":{"region":"中国香港 Azure","regionEn":"Hong Kong Azure","contributor":"Chinsaa"}}'
 ROOM_TTL_MS = "86400000"
 IDLE_TTL_MS = "1800000"
 # 异常掉线成员昵称占位与虚拟 IP 的清理阈值 (毫秒, 默认 30 分钟; 超时后仍可凭 knownPeers + peerToken 恢复原身份)

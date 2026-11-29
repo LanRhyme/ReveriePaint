@@ -444,6 +444,7 @@ internal fun ScratchpadCanvas(
     onStrokeStart: (ScratchPoint) -> Unit,
     onStrokeAddPoints: (List<ScratchPoint>) -> Unit,
     onStrokeEnd: () -> Unit,
+    onStrokeCancel: () -> Unit = onStrokeEnd,
     modifier: Modifier = Modifier,
 ) {
     // 与主画布同源的手写笔输入：Compose 的 PointerInputChange 不暴露 tilt，
@@ -498,19 +499,21 @@ internal fun ScratchpadCanvas(
                 }
                 MotionEvent.ACTION_POINTER_UP -> {
                     if (event.getPointerId(event.actionIndex) == state.pointerId) {
+                        val canceled = com.reverie.paint.ui.painting.canvas.isPointerCanceledEvent(event)
                         state.reset()
                         vm.scratchpadLiveInput = -1f
                         vm.scratchpadLiveOutput = -1f
-                        onStrokeEnd()
+                        if (canceled) onStrokeCancel() else onStrokeEnd()
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (state.pointerId >= 0) {
+                        val canceled = event.actionMasked == MotionEvent.ACTION_CANCEL
                         state.reset()
                         vm.scratchpadLiveInput = -1f
                         vm.scratchpadLiveOutput = -1f
-                        onStrokeEnd()
+                        if (canceled) onStrokeCancel() else onStrokeEnd()
                     }
                     true
                 }
@@ -1013,6 +1016,18 @@ internal fun BrushStudioScratchpadPanel(
                             ReverieCoreBridge.scratchpadRender(bufs.engineBitmap)
                             nextFrame = bufs.snapshotToDisplaySlot()
                         }
+                    }
+                },
+                onStrokeCancel = {
+                    isDrawing = false
+                    smoothSession.reset()
+                    currentStroke.clear()
+                    val bufs = renderBuffers
+                    vm.runCore(render = false) {
+                        ReverieCoreBridge.scratchpadStrokeEnd()
+                    }
+                    if (bufs != null) {
+                        replayStrokesOnEngine(bufs)
                     }
                 },
                 modifier = Modifier.fillMaxSize(),

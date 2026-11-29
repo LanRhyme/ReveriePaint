@@ -35,7 +35,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         clearTouchCursor(clearHover = true, triggerInvalidate = true)
         return true
     }
-    if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+    if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN || isPointerCanceledEvent(event)) {
         removeCallbacks(quickShapeHold)
         quickShapeCandidate = null
         v.quickShapeCapture = null
@@ -73,7 +73,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     invalidate()
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+            val isCanceledTouch = isPointerCanceledEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && !isCanceledTouch) {
+                return true
+            }
                 isSpaceDragging = false
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && systemHandPointer != null) {
                     pointerIcon = systemHandPointer
@@ -132,7 +136,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     }
                 }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+            val isCanceledTouch = isPointerCanceledEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && !isCanceledTouch) {
+                return true
+            }
                 if (isRotateHoldingDragging) {
                     isRotateHoldingDragging = false
                     val duration = android.os.SystemClock.uptimeMillis() - rotateHoldStartDownTime
@@ -292,7 +300,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         onFilterSlideDelta?.invoke(deltaRatio)
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+            val isCanceledTouch = isPointerCanceledEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && !isCanceledTouch) {
+                return true
+            }
                     removeCallbacks(filterLongPressRunnable)
                     if (isFilterComparing) {
                         isFilterComparing = false
@@ -425,7 +437,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                         invalidate()
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+            val isCanceledTouch = isPointerCanceledEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && !isCanceledTouch) {
+                return true
+            }
                     if (event.actionMasked == MotionEvent.ACTION_UP) {
                         val start = touch3DStartState
                         val end = v.currentLayer3DState
@@ -524,8 +540,14 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 val downP = pressure.coerceIn(0.01f, 1f)
                 val hasSymmetry = v.drawingGuide.mode == GuideMode.SYMMETRY && v.drawingGuide.assistedDrawing
                 if (!hasSymmetry && v.frontBufferPredictionEnabled && RealInkHoldPolicy.isRealInkTool(tool, effTool()) && screenPos.x.isFinite() && screenPos.y.isFinite()) {
+                    androidxMotionPredictor?.record(event)
                     universalPredictor.addPoint(screenPos.x, screenPos.y, downP, event.eventTime)
                     recordTouchSample(screenPos.x, screenPos.y, event.eventTime)
+                } else if (!v.frontBufferPredictionEnabled &&
+                    stylusPointerIndex in 0 until event.pointerCount &&
+                    event.getToolType(stylusPointerIndex) != MotionEvent.TOOL_TYPE_MOUSE
+                ) {
+                    androidxMotionPredictor?.record(event)
                 }
                 firstDocPos = docPos
                 currentStrokeDocPos = docPos
@@ -713,13 +735,14 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     return true
                 }
 
+                androidxMotionPredictor?.record(event)
                 clearPredictionState(triggerInvalidate = true)
                 cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
                 cachedDriver?.feedbackManager?.stopStrokeSound()
                 removeCallbacks(longPressRunnable)
                 longPressToken++
                 isPendingLongPress = false
-                val isCancel = event.actionMasked == MotionEvent.ACTION_CANCEL
+                val isCancel = isPointerCanceledEvent(event)
                 val stylusToolType = event.getToolType(stylusPointerIndex)
                 if (isLongPressPickerActive) {
                     finishLongPressPicker(v)
@@ -1356,6 +1379,12 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 removeCallbacks(continuousUndoRunnable)
                 removeCallbacks(continuousRedoRunnable)
                 removeCallbacks(twoFingerLongPressRunnable)
+                // Android 13+ 手掌误触拒绝发 ACTION_POINTER_UP + FLAG_CANCELED, 抑制多指轻点误触发
+                if (isPointerCanceledEvent(event)) {
+                    maxTouchPointers = 0
+                    isPinchMotion = true
+                    isContinuousUndoing = true
+                }
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(continuousUndoRunnable)
@@ -1775,7 +1804,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             }
         }
 
-        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+        MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+            val isCanceledTouch = isPointerCanceledEvent(event)
+            if (event.actionMasked == MotionEvent.ACTION_POINTER_UP && !isCanceledTouch) {
+                return true
+            }
             if (isZoomTool) {
                 if (isZoomToolDragging) {
                     isZoomToolDragging = false
@@ -1811,8 +1844,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 invalidate()
                 return true
             }
-            // 12 条强制复位路径之一：手势取消（含边缘侧滑/长按待定等提前返回路径）。
-            if (event.actionMasked == MotionEvent.ACTION_CANCEL) clearAllEvasionState(v)
+            // 12 条强制复位路径之一：手势取消（含边缘侧滑/长按待定/Android 13+ FLAG_CANCELED 等提前返回路径）。
+            if (isCanceledTouch) clearAllEvasionState(v)
 
             if (touchAndSlideActive) {
                 touchAndSlideActive = false
@@ -1821,10 +1854,10 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 val hovered = v.quickMenuHoverIndex
                 v.quickMenuHoverIndex = -1
                 val slideDist = hypot(screenPos.x - touchAndSlideStartPos.x, screenPos.y - touchAndSlideStartPos.y)
-                if (event.actionMasked == MotionEvent.ACTION_UP && hovered >= 0 && slideDist >= 48f * density) {
+                if (!isCanceledTouch && hovered >= 0 && slideDist >= 48f * density) {
                     v.executeCanvasEditActionByIndex(hovered)
                     v.requestUiCommand("close_edit_menu")
-                } else if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                } else if (isCanceledTouch) {
                     v.requestUiCommand("close_edit_menu")
                 }
                 clearTouchCursor(clearHover = true, triggerInvalidate = true)
@@ -1849,7 +1882,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 val downScreen = pendingEdgeScreenPos
                 val downDoc = pendingEdgeDocPos
                 isPendingEdgeFinger = false
-                val wasDrawing = event.actionMasked != MotionEvent.ACTION_CANCEL && !v.penOnlyMode
+                val wasDrawing = !isCanceledTouch && !v.penOnlyMode
                 var drewStroke = false
                 if (wasDrawing) {
                     handleToolDown(downScreen, downDoc, 1f, isStylus = false, eventTimeMs = event.downTime)
@@ -1859,7 +1892,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 clearTouchCursor(clearHover = true)
                 val tapDuration = nowMs - singleFingerDownTimeMs
                 val moveDist = hypot(screenPos.x - singleFingerDownScreenPos.x, screenPos.y - singleFingerDownScreenPos.y)
-                if (event.actionMasked == MotionEvent.ACTION_UP && tapDuration < 320L && moveDist < 16f * density) {
+                if (!isCanceledTouch && tapDuration < 320L && moveDist < 16f * density) {
                     lastSingleFingerTapTimeMs = nowMs
                     lastSingleFingerTapScreenPos = singleFingerDownScreenPos
                     lastSingleFingerTapDocPos = singleFingerDownDocPos
@@ -1874,7 +1907,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
             if (isPendingLongPress) {
                 isPendingLongPress = false
-                val wasDrawing = !v.penOnlyMode && event.actionMasked != MotionEvent.ACTION_CANCEL
+                val wasDrawing = !v.penOnlyMode && !isCanceledTouch
                 var drewStroke = false
                 if (wasDrawing) {
                     handleToolDown(pendingDownScreenPos, pendingDownDocPos, pendingDownPressure, isStylus = false, eventTimeMs = event.downTime)
@@ -1884,7 +1917,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 clearTouchCursor(clearHover = true)
                 val tapDuration = nowMs - singleFingerDownTimeMs
                 val moveDist = hypot(screenPos.x - singleFingerDownScreenPos.x, screenPos.y - singleFingerDownScreenPos.y)
-                if (event.actionMasked == MotionEvent.ACTION_UP && tapDuration < 320L && moveDist < 16f * density) {
+                if (!isCanceledTouch && tapDuration < 320L && moveDist < 16f * density) {
                     lastSingleFingerTapTimeMs = nowMs
                     lastSingleFingerTapScreenPos = singleFingerDownScreenPos
                     lastSingleFingerTapDocPos = singleFingerDownDocPos
@@ -1903,7 +1936,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     clearTouchCursor(clearHover = true)
                     invalidate()
                 } else {
-                    handleToolUp(event, docPos, isCancel = (event.actionMasked == MotionEvent.ACTION_CANCEL))
+                    handleToolUp(event, docPos, isCancel = isCanceledTouch)
                     clearTouchCursor(clearHover = true)
                     invalidate()
                 }
@@ -1918,7 +1951,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             }
             val tapDuration = nowMs - singleFingerDownTimeMs
             val moveDist = hypot(screenPos.x - singleFingerDownScreenPos.x, screenPos.y - singleFingerDownScreenPos.y)
-            if (event.actionMasked == MotionEvent.ACTION_UP && tapDuration < 320L && moveDist < 16f * density) {
+            if (!isCanceledTouch && tapDuration < 320L && moveDist < 16f * density) {
                 lastSingleFingerTapTimeMs = nowMs
                 lastSingleFingerTapScreenPos = singleFingerDownScreenPos
                 lastSingleFingerTapDocPos = singleFingerDownDocPos

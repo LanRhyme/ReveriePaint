@@ -55,6 +55,7 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 - **图层与混合体系**: 支持图层组嵌套、滤镜图层、剪贴蒙版、Alpha 锁定与 25 种图层混合模式
 - **手写笔与手势交互**: 低延迟压感适配、悬浮光标预览、双指捏合缩放旋转及双指点击撤销手势
 - **事件流回放与安全保存**: 二进制轻量笔迹录制, 支持倍速延时回放与后台定时自动保存机制
+- **多人茶绘联机**: 基于 EasyTier 的实时协同绘画, 支持房间加密隔离、P2P 直连打洞与受限网络自动中继
 
 更多功能细节与开发文档可参阅 [官方使用指南](https://reveriepaint.lanrhyme.top/docs/)、[AGENTS.md](AGENTS.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)
 
@@ -89,6 +90,14 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 </a>
 
 欢迎查阅 [CONTRIBUTING.md](CONTRIBUTING.md) 了解如何参与项目开发与代码规范
+
+---
+
+## 社区中继节点
+
+ReveriePaint 多人茶绘基于 EasyTier 实现 P2P 联机, 当双方处于受限 NAT 网络无法直连时, 将自动通过中继节点转发加密数据包
+
+欢迎拥有闲置服务器的开发者参考 [docs/COLLAB-RELAY-CONTRIBUTE.md](docs/COLLAB-RELAY-CONTRIBUTE.md) 部署节点, 并通过 [中继节点贡献 Issue 模板](https://github.com/LanRhyme/ReveriePaint/issues/new?template=relay_node_zh.yml) 提交接入, 信令服务支持热更新, 无需客户端发版即可生效
 
 ---
 

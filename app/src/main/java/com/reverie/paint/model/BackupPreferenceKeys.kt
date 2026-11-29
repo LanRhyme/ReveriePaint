@@ -25,7 +25,11 @@ object BackupPreferenceKeys {
         "xiaomiInPenHapticsEnabled", // 旧版 Pro 微震选项，保留旧数据的备份分类。
         "vivoPencilModelMode", "vivoDoubleTapAction", "vivoPrimaryClickAction", "vivoSecondaryClickAction",
         "vivoSideButtonErase", "vivoWritingVibrateEnabled",
-        "genericStylusEnabled", "genericPrimaryButtonAction", "genericSecondaryButtonAction", "genericSideButtonErase",
+        "genericStylusEnabled", "genericPrimaryButtonAction", "genericSecondaryButtonAction",
+        "genericTertiaryButtonAction", "genericDoubleTapAction", "genericLongPressAction",
+        "genericSideButtonErase", "genericHapticsEnabled",
+        "tabletAdapterEnabled", "tabletDriverMode", "tabletRotationMode",
+        "tabletMappingScope", "tabletAspectMode", "tabletAntiTouchBypassEnabled",
     )
 
     // 保留旧备份的命名；不要按整个品牌前缀匹配，免得把未来无关配置也带入此模块。

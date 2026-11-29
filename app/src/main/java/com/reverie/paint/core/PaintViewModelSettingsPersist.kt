@@ -183,6 +183,8 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         loadPanelSnapPrefs()
         layerHeaderInheritAlpha = prefs.getBoolean("layerHeaderInheritAlpha", false)
         drawingGuideLinesVisible = prefs.getBoolean("drawing_guide_lines_visible", true)
+        compositionGuides = CompositionGuidesCodec.decode(prefs.getString("composition_guides", null))
+        compositionHorizon = prefs.getFloat("composition_horizon", 0.5f).coerceIn(0f, 1f)
         leftHandMode = prefs.getBoolean("leftHandMode", false)
         autoHidePanelsOnStroke = prefs.getBoolean("autoHidePanelsOnStroke", true)
         brushSlideAdjustEnabled = prefs.getBoolean("brush_slide_adjust_enabled", true)
@@ -328,7 +330,18 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         genericStylusEnabled = prefs.getBoolean("genericStylusEnabled", false)
         genericPrimaryButtonAction = prefs.getString("genericPrimaryButtonAction", "toggle_eraser") ?: "toggle_eraser"
         genericSecondaryButtonAction = prefs.getString("genericSecondaryButtonAction", "undo") ?: "undo"
+        genericTertiaryButtonAction = prefs.getString("genericTertiaryButtonAction", "tool_picker") ?: "tool_picker"
+        genericDoubleTapAction = prefs.getString("genericDoubleTapAction", "none") ?: "none"
+        genericLongPressAction = prefs.getString("genericLongPressAction", "none") ?: "none"
         genericSideButtonErase = prefs.getBoolean("genericSideButtonErase", true)
+        genericHapticsEnabled = prefs.getBoolean("genericHapticsEnabled", true)
+        tabletAdapterEnabled = prefs.getBoolean("tabletAdapterEnabled", true)
+        tabletDriverMode = prefs.getString("tabletDriverMode", "AUTO") ?: "AUTO"
+        tabletRotationMode = prefs.getString("tabletRotationMode", "AUTO") ?: "AUTO"
+        tabletMappingScope = prefs.getString("tabletMappingScope", "FULL_WINDOW") ?: "FULL_WINDOW"
+        tabletAspectMode = prefs.getString("tabletAspectMode", "KEEP_RATIO") ?: "KEEP_RATIO"
+        tabletAntiTouchBypassEnabled = prefs.getBoolean("tabletAntiTouchBypassEnabled", false)
+        tabletManager?.syncSettings()
         gestureTwoFingerUndo = prefs.getBoolean("gestureTwoFingerUndo", true)
         gestureThreeFingerRedo = prefs.getBoolean("gestureThreeFingerRedo", true)
         gestureThreeFingerEditMenu = prefs.getBoolean("gestureThreeFingerEditMenu", true)
@@ -548,18 +561,47 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         quickActionWindowX = if (qaUseSlot) { if (isLand) quickActionWindowX_land else quickActionWindowX_port } else qaLegacyX
         quickActionWindowY = if (qaUseSlot) { if (isLand) quickActionWindowY_land else quickActionWindowY_port } else qaLegacyY
         quickActionCollapsed = prefs.getBoolean("quick_action_collapsed", false)
+        countdownWindowOpen = prefs.getBoolean("countdown_window_open", false)
+        countdownWindowWasOpen = countdownWindowOpen
+        val countdownLegacyX = prefs.getFloat("countdown_window_x", -1f)
+        val countdownLegacyY = prefs.getFloat("countdown_window_y", -1f)
+        countdownWindowX_land = prefs.getFloat("countdown_window_x_land", countdownLegacyX)
+        countdownWindowY_land = prefs.getFloat("countdown_window_y_land", countdownLegacyY)
+        countdownWindowX_port = prefs.getFloat("countdown_window_x_port", -1f)
+        countdownWindowY_port = prefs.getFloat("countdown_window_y_port", -1f)
+        val countdownPositioned = if (isLand) {
+            isFloatingWindowPositioned(countdownWindowX_land, countdownWindowY_land)
+        } else {
+            isFloatingWindowPositioned(countdownWindowX_port, countdownWindowY_port)
+        }
+        countdownWindowX = if (countdownPositioned) {
+            if (isLand) countdownWindowX_land else countdownWindowX_port
+        } else {
+            countdownLegacyX
+        }
+        countdownWindowY = if (countdownPositioned) {
+            if (isLand) countdownWindowY_land else countdownWindowY_port
+        } else {
+            countdownLegacyY
+        }
         val layoutMode = com.reverie.paint.model.QuickActionLayoutMode.fromId(prefs.getString("quick_action_layout", "column") ?: "column")
         val showLabels = prefs.getBoolean("quick_action_show_labels", false)
+        val uiScale = prefs.getFloat("quick_action_ui_scale", 1.0f).coerceIn(0.7f, 1.35f)
         val actionsRaw = prefs.getString("quick_action_actions", null)
-        val actions = if (!actionsRaw.isNullOrBlank()) {
-            actionsRaw.split(",").mapNotNull { com.reverie.paint.model.QuickAction.fromId(it.trim()) }
+        val defaultActionIds = com.reverie.paint.model.QuickAction.DEFAULT_ACTIONS.map { it.id }
+        val actionIds = if (!actionsRaw.isNullOrBlank()) {
+            actionsRaw.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && com.reverie.paint.model.QuickActionCatalog.isSupportedActionId(it) }
+                .distinct()
         } else {
-            com.reverie.paint.model.QuickAction.DEFAULT_ACTIONS
+            defaultActionIds
         }
         quickActionsConfig = com.reverie.paint.model.QuickActionsConfig(
-            actions = if (actions.isNotEmpty()) actions else com.reverie.paint.model.QuickAction.DEFAULT_ACTIONS,
+            actionIds = if (actionIds.isNotEmpty()) actionIds else defaultActionIds,
             layoutMode = layoutMode,
             showLabels = showLabels,
+            uiScale = uiScale,
         )
 
         // 快捷笔刷浮窗持久化恢复
@@ -588,6 +630,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         quickBrushOrientation = if (isLand) quickBrushOrientation_land else quickBrushOrientation_port
         quickBrushCollapsed = prefs.getBoolean("quick_brush_collapsed", false)
         quickBrushMaxLength = prefs.getInt("quick_brush_max_length", 6)
+        quickBrushUiScale = prefs.getFloat("quick_brush_ui_scale", 1.0f).coerceIn(0.7f, 1.35f)
 
         // 快捷颜色浮窗持久化恢复
         quickColorWindowOpen = prefs.getBoolean("quick_color_open", false)

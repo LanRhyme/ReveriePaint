@@ -70,9 +70,11 @@ fun PanelToolPanel(
     val mirror = selectedId?.let { id -> vm.panels.firstOrNull { it.panelId == id } }
 
     ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
+        val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
+            .coerceAtLeast(220).dp
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.width(320.dp),
+            modifier = Modifier.width(minOf(320.dp, maxPanelW)),
         ) {
             // 多选头: 已选 N 格 + 取消多选
             if (multiIds.isNotEmpty()) {

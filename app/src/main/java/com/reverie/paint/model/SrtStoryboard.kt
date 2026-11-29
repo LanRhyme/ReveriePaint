@@ -143,6 +143,100 @@ object SrtStoryboard {
         return shifted.toMutableList().apply { add(index, inserted) }
     }
 
+    /** Split the current cue at the original caret offset, preserving edits made after the first split. */
+    fun splitCueAtLength(cues: List<SrtCue>, index: Int, leftLength: Int): List<SrtCue>? {
+        val cue = cues.getOrNull(index) ?: return null
+        val cut = leftLength.coerceIn(0, cue.text.length)
+        return splitCue(cues, index, cue.text.substring(0, cut), cue.text.substring(cut))
+    }
+
+    /** Merge the two cues produced by a split and roll the following reference times back one second. */
+    fun mergeSplitCues(cues: List<SrtCue>, index: Int, separator: String): List<SrtCue>? {
+        if (index !in cues.indices || index + 1 !in cues.indices) return null
+        val left = cues[index]
+        val right = cues[index + 1]
+        val merged = ArrayList<SrtCue>(cues.size - 1)
+        for (i in cues.indices) {
+            when {
+                i == index -> merged += left.copy(text = left.text + separator + right.text)
+                i == index + 1 -> Unit
+                i > index + 1 -> merged += cues[i].copy(
+                    startMs = (cues[i].startMs - 1_000L).coerceAtLeast(0L),
+                    endMs = (cues[i].endMs - 1_000L).coerceAtLeast(0L),
+                )
+                else -> merged += cues[i]
+            }
+        }
+        return merged
+    }
+
+    /** Reverse the single-frame mapping after undoing a split. */
+    fun undoSplitTimes(times: List<Int>, index: Int, insertionTime: Int): List<Int>? {
+        if (index + 1 !in times.indices || times[index + 1] != insertionTime) return null
+        val restored = times.toMutableList().also { it.removeAt(index + 1) }
+        for (i in restored.indices) {
+            val value = restored[i]
+            if (value >= 0 && value >= insertionTime) restored[i] = value - 1
+        }
+        return restored
+    }
+
+    /** Reapply the single-frame mapping when redoing a split. */
+    fun redoSplitTimes(times: List<Int>, index: Int, insertionTime: Int): List<Int>? {
+        if (index + 1 !in 0..times.size) return null
+        val shifted = times.toMutableList()
+        for (i in shifted.indices) {
+            val value = shifted[i]
+            if (value >= 0 && value >= insertionTime) shifted[i] = value + 1
+        }
+        shifted.add(index + 1, insertionTime)
+        return shifted
+    }
+
+    /** Mapping result for a single-frame storyboard after keyframes move or a cue is deleted. */
+    data class FrameMapping(
+        val cueTimes: List<Int>,
+        val visibleIndices: List<Int>,
+        val complete: Boolean = true,
+    )
+
+    /**
+     * Keep the visible cue set stable while assigning the current sorted keyframes to it.
+     * Deleted cues keep their [cueTimes] value of -1 and never come back implicitly.
+     */
+    fun reconcileFrameMapping(
+        allCueCount: Int,
+        cueTimes: List<Int>,
+        visibleIndices: List<Int>,
+        keyTimes: List<Int>,
+    ): FrameMapping? {
+        if (allCueCount <= 0) return null
+        val baseTimes = when {
+            cueTimes.size == allCueCount -> cueTimes
+            keyTimes.size == allCueCount -> keyTimes.sorted()
+            else -> return null
+        }
+        val mappedIndices = (visibleIndices + baseTimes.indices.filter { baseTimes[it] >= 0 })
+            .distinct()
+            .filter { it in 0 until allCueCount && baseTimes.getOrElse(it) { -1 } >= 0 }
+        if (mappedIndices.isEmpty()) return FrameMapping(baseTimes, emptyList())
+        val canReassign = keyTimes.size == mappedIndices.size
+        val updatedTimes = if (canReassign) {
+            val sorted = keyTimes.sorted()
+            baseTimes.toMutableList().also { times ->
+                mappedIndices.forEachIndexed { i, cueIndex -> times[cueIndex] = sorted[i] }
+            }
+        } else {
+            baseTimes
+        }
+        // Keep every non-deleted caption visible when native edits temporarily make the mapping
+        // ambiguous. Only build frame associations when the old times still exist, or when the
+        // complete visible set can be reassigned positionally.
+        val existingTimes = keyTimes.toHashSet()
+        val complete = canReassign || mappedIndices.all { updatedTimes[it] in existingTimes }
+        return FrameMapping(updatedTimes, mappedIndices, complete)
+    }
+
     fun frames(cues: List<SrtCue>, fps: Int): List<StoryboardFrame> {
         require(fps in 1..240)
         val result = cues.map { cue ->
@@ -178,6 +272,17 @@ object SrtStoryboard {
     fun encode(cues: List<SrtCue>): ByteArray = cues.mapIndexed { index, cue ->
         "${index + 1}\n${timestamp(cue.startMs)} --> ${timestamp(cue.endMs)}\n${cue.text}"
     }.joinToString("\n\n").toByteArray(Charsets.UTF_8)
+
+    /** Stable cue -> keyframe-time mapping for single-frame storyboard mode. */
+    fun encodeFrameTimes(times: List<Int>): ByteArray =
+        times.joinToString(",").toByteArray(Charsets.UTF_8)
+
+    fun decodeFrameTimes(bytes: ByteArray?): List<Int> {
+        if (bytes == null || bytes.isEmpty()) return emptyList()
+        return runCatching {
+            bytes.decodeToString().split(',').map { it.trim().toInt() }
+        }.getOrDefault(emptyList())
+    }
 
     /** Binary search for the active frame index at [currentTime]; returns -1 if in a gap or out of range. */
     fun findActiveFrameIndex(frames: List<StoryboardFrame>, currentTime: Int): Int {

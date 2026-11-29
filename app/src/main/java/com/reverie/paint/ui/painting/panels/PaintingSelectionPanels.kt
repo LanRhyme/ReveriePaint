@@ -18,6 +18,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -242,9 +244,11 @@ internal fun SelectionFloatPanel(
 
             // Expandable Modifiers Drawer for Magic Wand / Similar Color (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
             androidx.compose.animation.AnimatedVisibility(visible = propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR)) {
+                val maxDrawerW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
+                    .coerceAtLeast(220).dp
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.width(420.dp).padding(vertical = 4.dp),
+                    modifier = Modifier.width(minOf(420.dp, maxDrawerW)).padding(vertical = 4.dp),
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -325,6 +329,7 @@ internal fun SelectionFloatPanel(
 
             // Main Bar: Dropdowns + Action Buttons
             Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

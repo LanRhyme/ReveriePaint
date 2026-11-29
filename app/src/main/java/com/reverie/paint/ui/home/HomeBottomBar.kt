@@ -88,6 +88,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.glassRimBrush
 import com.reverie.paint.ui.theme.Motion
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -186,23 +187,7 @@ internal fun Modifier.homeLiquidGlassSurface(
     val fallbackAlpha = 0.94f
 
     val shadowColor = if (isDark) Color.Black.copy(alpha = 0.36f) else Color.Black.copy(alpha = 0.11f)
-    val rimBrush = remember(isDark) {
-        if (isDark) {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.20f),
-                    Color.White.copy(alpha = 0.05f),
-                ),
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = 0.72f),
-                    Color.Black.copy(alpha = 0.08f),
-                ),
-            )
-        }
-    }
+    val rimBrush = remember(isDark) { glassRimBrush(isDark) }
 
     return this
         .externalShadow(

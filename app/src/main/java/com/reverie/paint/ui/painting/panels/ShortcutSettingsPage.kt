@@ -792,10 +792,12 @@ private fun ShortcutRecordDialog(
         label = "pulse_alpha",
     )
 
+    val maxDialogW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24)
+        .coerceAtLeast(240).dp
     Dialog(onDismissRequest = onDismiss) {
         Box(
             modifier = Modifier
-                .widthIn(min = 340.dp, max = 420.dp)
+                .widthIn(min = minOf(340.dp, maxDialogW), max = minOf(420.dp, maxDialogW))
                 .fillMaxWidth(0.92f)
                 .clip(RoundedCornerShape(16.dp))
                 .background(Morandi.panel)

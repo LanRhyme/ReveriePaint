@@ -79,12 +79,16 @@ internal fun PaintViewModel.loadCustomToolIcons() {
 }
 
 internal fun PaintViewModel.setCustomToolIcon(tool: Tool, icon: CustomToolIcon?) {
-    val previous = customToolIcons[tool.id]
+    setCustomIconForKey(tool.id, icon)
+}
+
+internal fun PaintViewModel.setCustomIconForKey(key: String, icon: CustomToolIcon?) {
+    val previous = customToolIcons[key]
     val updated = customToolIcons.toMutableMap()
     if (icon == null) {
-        updated.remove(tool.id)
+        updated.remove(key)
     } else {
-        updated[tool.id] = icon
+        updated[key] = icon
     }
     customToolIcons = updated
 
@@ -132,6 +136,12 @@ internal suspend fun PaintViewModel.importCustomToolIconImage(
     tool: Tool,
     uri: Uri,
     tintWithTheme: Boolean,
+): CustomToolIcon.Image? = importCustomIconImageForKey(tool.id, uri, tintWithTheme)
+
+internal suspend fun PaintViewModel.importCustomIconImageForKey(
+    key: String,
+    uri: Uri,
+    tintWithTheme: Boolean,
 ): CustomToolIcon.Image? {
     if (!isAppContextReady()) return null
     val dir = customToolIconsDir()
@@ -171,7 +181,8 @@ internal suspend fun PaintViewModel.importCustomToolIconImage(
                 Bitmap.createScaledBitmap(cropped, CUSTOM_ICON_PX, CUSTOM_ICON_PX, true)
             }
 
-            val fileName = "${tool.id}_${System.currentTimeMillis()}.png"
+            val safePrefix = key.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val fileName = "${safePrefix}_${System.currentTimeMillis()}.png"
             val outFile = File(dir, fileName)
             FileOutputStream(outFile).use { out ->
                 scaled.compress(Bitmap.CompressFormat.PNG, 100, out)

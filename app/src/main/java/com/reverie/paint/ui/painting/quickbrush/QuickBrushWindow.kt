@@ -112,11 +112,12 @@ fun QuickBrushWindow(
 
     val isCollapsed = vm.quickBrushCollapsed
     val isVertical = vm.quickBrushOrientation == "vertical"
+    val uiScale = vm.quickBrushUiScale.coerceIn(0.7f, 1.35f)
     val favoritePresets = remember(vm.brushPresets, vm.favoriteBrushIds, vm.quickBrushOrder) {
         vm.getOrderedFavoriteBrushes()
     }
-    val maxListLengthDp = remember(vm.quickBrushMaxLength) {
-        (vm.quickBrushMaxLength * 43 - 1).coerceAtLeast(42).dp
+    val maxListLengthDp = remember(vm.quickBrushMaxLength, uiScale) {
+        ((vm.quickBrushMaxLength * 43 - 1).coerceAtLeast(42) * uiScale).dp
     }
 
     val configuration = LocalConfiguration.current
@@ -126,13 +127,13 @@ fun QuickBrushWindow(
     val marginPx = with(density) { 8.dp.toPx() }
     val defaultW = with(density) {
         if (isCollapsed) 64.dp.toPx()
-        else if (isVertical) 54.dp.toPx()
-        else 240.dp.toPx()
+        else if (isVertical) (54f * uiScale).dp.toPx()
+        else (240f * uiScale).dp.toPx()
     }
     val defaultH = with(density) {
         if (isCollapsed) 44.dp.toPx()
-        else if (isVertical) 260.dp.toPx()
-        else 54.dp.toPx()
+        else if (isVertical) (260f * uiScale).dp.toPx()
+        else (54f * uiScale).dp.toPx()
     }
 
     val windowShape = remember(isCollapsed) {
@@ -275,9 +276,9 @@ fun QuickBrushWindow(
                     Column(
                         modifier = Modifier
                             .wrapContentSize()
-                            .padding(horizontal = 5.dp, vertical = 6.dp),
+                            .padding(horizontal = (5f * uiScale).dp, vertical = (6f * uiScale).dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy((5f * uiScale).dp),
                     ) {
                         // 顶部拖动手柄与折叠
                         Box(
@@ -358,6 +359,7 @@ fun QuickBrushWindow(
                                     QuickBrushItem(
                                         preset = preset,
                                         isSelected = vm.currentToolId == Tool.BRUSH.id && preset.index == vm.brushPresetIndex,
+                                        uiScale = uiScale,
                                         onClick = {
                                             vm.applyTool(Tool.BRUSH.id)
                                             vm.selectBrushPreset(preset.index)
@@ -383,42 +385,20 @@ fun QuickBrushWindow(
                                 .background(Morandi.border.copy(alpha = 0.5f))
                         )
 
-                        // 底部操作区 (齿轮管理与关闭)
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        // 底部操作区 (仅保留齿轮管理，关闭按钮仅在缩起时显示)
+                        Box(
+                            modifier = Modifier
+                                .size((36f * uiScale).dp)
+                                .clip(RoundedCornerShape((10f * uiScale).dp))
+                                .clickable { showManageDialog = true },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            // 齿轮配置
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .clickable { showManageDialog = true },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_settings),
-                                    contentDescription = stringResource(R.string.quick_brush_manage_title),
-                                    tint = Morandi.subText,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
-
-                            // 关闭
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onClose() },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_x),
-                                    contentDescription = "Close",
-                                    tint = Morandi.subText,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
+                            Icon(
+                                painter = painterResource(R.drawable.ic_settings),
+                                contentDescription = stringResource(R.string.quick_brush_manage_title),
+                                tint = Morandi.subText.copy(alpha = 0.7f),
+                                modifier = Modifier.size((16f * uiScale).dp),
+                            )
                         }
                     }
                 } else {
@@ -430,9 +410,12 @@ fun QuickBrushWindow(
                     Row(
                         modifier = Modifier
                             .wrapContentSize()
-                            .padding(horizontal = DragGripSpec.QUICK_BRUSH_SIDE_INSET_DP.dp, vertical = 5.dp),
+                            .padding(
+                                horizontal = (DragGripSpec.QUICK_BRUSH_SIDE_INSET_DP * uiScale).dp,
+                                vertical = (5f * uiScale).dp,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy((5f * uiScale).dp),
                     ) {
                         // 独立拖拽手柄
                         Box(
@@ -511,7 +494,7 @@ fun QuickBrushWindow(
                             // 齿轮配置
                             Box(
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .size((22f * uiScale).dp)
                                     .clip(CircleShape)
                                     .clickable { showManageDialog = true },
                                 contentAlignment = Alignment.Center,
@@ -520,7 +503,7 @@ fun QuickBrushWindow(
                                     painter = painterResource(R.drawable.ic_settings),
                                     contentDescription = stringResource(R.string.quick_brush_manage_title),
                                     tint = Morandi.subText,
-                                    modifier = Modifier.size(13.dp),
+                                    modifier = Modifier.size((13f * uiScale).dp),
                                 )
                             }
                         }
@@ -568,6 +551,7 @@ fun QuickBrushWindow(
                                     QuickBrushItem(
                                         preset = preset,
                                         isSelected = vm.currentToolId == Tool.BRUSH.id && preset.index == vm.brushPresetIndex,
+                                        uiScale = uiScale,
                                         onClick = {
                                             vm.applyTool(Tool.BRUSH.id)
                                             vm.selectBrushPreset(preset.index)
@@ -583,22 +567,6 @@ fun QuickBrushWindow(
                                     )
                                 }
                             }
-                        }
-
-                        // 关闭按钮
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .clickable { onClose() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_x),
-                                contentDescription = "Close",
-                                tint = Morandi.subText,
-                                modifier = Modifier.size(13.dp),
-                            )
                         }
                     }
                 }
@@ -687,6 +655,7 @@ fun QuickBrushWindow(
 private fun QuickBrushItem(
     preset: BrushPresetInfo,
     isSelected: Boolean,
+    uiScale: Float = 1.0f,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -696,15 +665,15 @@ private fun QuickBrushItem(
 
     Box(
         modifier = modifier
-            .size(38.dp)
+            .size((38f * uiScale).dp)
             .pressScale(interactionSource, pressedScale = 0.92f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape((10f * uiScale).dp))
             .background(
                 if (isSelected) Morandi.accent.copy(alpha = 0.24f)
                 else Morandi.panelHi.copy(alpha = 0.45f)
             )
             .then(
-                if (isSelected) Modifier.border(1.2.dp, Morandi.accent.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+                if (isSelected) Modifier.border(1.2.dp, Morandi.accent.copy(alpha = 0.8f), RoundedCornerShape((10f * uiScale).dp))
                 else Modifier
             )
             .combinedClickable(
@@ -713,7 +682,7 @@ private fun QuickBrushItem(
                 onClick = onClick,
                 onLongClick = onLongClick,
             )
-            .padding(3.dp),
+            .padding((3f * uiScale).dp),
         contentAlignment = Alignment.Center,
     ) {
         if (bmp != null) {
@@ -722,14 +691,14 @@ private fun QuickBrushItem(
                 contentDescription = preset.name,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape(7.dp)),
+                    .clip(RoundedCornerShape((7f * uiScale).dp)),
             )
         } else {
             Icon(
                 painter = painterResource(R.drawable.ic_brush),
                 contentDescription = preset.name,
                 tint = if (isSelected) Morandi.accent else Morandi.icon,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size((18f * uiScale).dp),
             )
         }
     }

@@ -151,13 +151,15 @@ fun TypographyPanel(
     )
 
     ToolFloatPanel(modifier = modifier, vm = vm, hazeState = hazeState) {
+        val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
+            .coerceAtLeast(220).dp
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // 内联实时文本框 + 文字色彩选择点
             Row(
-                modifier = Modifier.widthIn(min = 260.dp, max = 360.dp),
+                modifier = Modifier.widthIn(min = minOf(260.dp, maxPanelW), max = minOf(360.dp, maxPanelW)),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -310,7 +312,7 @@ fun TypographyPanel(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
-                        .widthIn(min = 280.dp, max = 340.dp)
+                        .widthIn(min = minOf(280.dp, maxPanelW), max = minOf(340.dp, maxPanelW))
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
                     // 样式 (B / I / U) 与磁吸开关行

@@ -109,9 +109,29 @@ enum class CollabRouteMode {
     LOCAL_HOST,
 }
 
+data class CollabRelayMeta(
+    val region: String = "",
+    val regionEn: String = "",
+    val contributor: String = "",
+)
+
+enum class CollabRelayAttributionKind {
+    CONTRIBUTOR,
+    PUBLIC_FALLBACK,
+    CUSTOM,
+}
+
+data class CollabRelayAttribution(
+    val kind: CollabRelayAttributionKind,
+    val host: String,
+    val region: String = "",
+    val contributor: String = "",
+)
+
 data class CollabPeerRouteDiag(
     val peerId: String,
     val routeMode: CollabRouteMode = CollabRouteMode.CONNECTING,
+    val relayHost: String = "",
     val tunnelProto: String = "",
     val latencyMs: Int = -1,
     val lossRate: Float = 0f,
@@ -131,6 +151,7 @@ data class CollabNetworkDiag(
     val natDifficultyLevel: Int = 0, // 0=探测中, 1=简单(直连/Cone), 2=中等(端口受限/规则对称), 3=困难(对称NAT/需中继)
     val forceRelayMode: Boolean = false,
     val autoRelayEscalated: Boolean = false,
+    val activeRelayHost: String = "",
     val errorMsg: String? = null,
     val peerRoutes: Map<String, CollabPeerRouteDiag> = emptyMap(),
 )
@@ -146,6 +167,7 @@ data class CollabPeer(
     val signalingOnline: Boolean = true,
     val virtualIp: String = "",
     val routeMode: CollabRouteMode = CollabRouteMode.CONNECTING,
+    val relayHost: String = "",
     val tunnelProto: String = "",
     val latencyMs: Int = -1,
     val natType: CollabNatType = CollabNatType.UNKNOWN,
@@ -594,6 +616,60 @@ object CollabTopologyPolicy {
             out.add(uri)
         }
         return out.toList()
+    }
+
+    fun extractHostFromUri(rawUri: String): String {
+        var s = rawUri.trim()
+        if (s.isEmpty()) return ""
+        val schemeIdx = s.indexOf("://")
+        if (schemeIdx >= 0) s = s.substring(schemeIdx + 3)
+        val slashIdx = s.indexOf('/')
+        if (slashIdx >= 0) s = s.substring(0, slashIdx)
+        if (s.startsWith("[")) {
+            val closeIdx = s.indexOf(']')
+            if (closeIdx > 1) return s.substring(1, closeIdx).lowercase()
+        }
+        val colonIdx = s.lastIndexOf(':')
+        if (colonIdx > 0) s = s.substring(0, colonIdx)
+        return s.lowercase()
+    }
+
+    fun resolveRelayAttribution(
+        relayHost: String,
+        relayMeta: Map<String, CollabRelayMeta>,
+        customRelayHosts: Set<String> = emptySet(),
+        preferEnglish: Boolean = false,
+    ): CollabRelayAttribution? {
+        val host = extractHostFromUri(relayHost)
+        if (host.isEmpty()) return null
+        val meta = relayMeta[host]
+        if (meta != null && (meta.contributor.isNotBlank() || meta.region.isNotBlank() || meta.regionEn.isNotBlank())) {
+            val localizedRegion = if (preferEnglish) {
+                meta.regionEn.ifBlank { meta.region }
+            } else {
+                meta.region.ifBlank { meta.regionEn }
+            }
+            return CollabRelayAttribution(
+                kind = CollabRelayAttributionKind.CONTRIBUTOR,
+                host = host,
+                region = localizedRegion,
+                contributor = meta.contributor,
+            )
+        }
+        val fallbackHost = extractHostFromUri(FALLBACK_RELAY_URI)
+        if (host == fallbackHost) {
+            return CollabRelayAttribution(
+                kind = CollabRelayAttributionKind.PUBLIC_FALLBACK,
+                host = host,
+            )
+        }
+        if (host in customRelayHosts || host.isNotEmpty()) {
+            return CollabRelayAttribution(
+                kind = CollabRelayAttributionKind.CUSTOM,
+                host = host,
+            )
+        }
+        return null
     }
 
     fun deriveMeshSubnetByte(roomCode: String): Int =

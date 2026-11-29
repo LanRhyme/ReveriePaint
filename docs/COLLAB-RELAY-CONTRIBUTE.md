@@ -1,3 +1,5 @@
+[简体中文](COLLAB-RELAY-CONTRIBUTE.md) | [English](COLLAB-RELAY-CONTRIBUTE_EN.md)
+
 # ReveriePaint 茶绘中继节点贡献指南
 
 本文档面向希望为 ReveriePaint 多人茶绘提供或捐赠轻量 EasyTier 中继节点 (Relay Node) 的社区开发者与赞助者, 介绍节点架构隔离原则、安全部署流程、实测验证方法及提交流程

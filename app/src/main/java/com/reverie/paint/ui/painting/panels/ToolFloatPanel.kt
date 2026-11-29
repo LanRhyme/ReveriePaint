@@ -93,8 +93,11 @@ fun ToolFloatPanel(
         enter = fadeIn() + scaleIn(initialScale = 0.95f, animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f)),
         exit = fadeOut() + scaleOut(targetScale = 0.95f)
     ) {
+        val maxCapsuleW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 16)
+            .coerceAtLeast(240).dp
         Row(
             modifier = modifier
+                .widthIn(max = maxCapsuleW)
                 .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
                 .onSizeChanged {
                     barW = it.width.toFloat()

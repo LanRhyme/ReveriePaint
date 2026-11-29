@@ -42,8 +42,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.getOrCreateTabletManager
 import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.ui.home.stylus.CompactPressureCurveCard
+import com.reverie.paint.ui.home.stylus.GraphicsTabletConfigDialog
 import com.reverie.paint.ui.home.stylus.HonorStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.HuaweiStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.OppoStylusConfigDialog
@@ -86,9 +88,19 @@ internal fun StylusSettingsSubPage(
     var showHelpDialog by remember { mutableStateOf(false) }
     var showPressureCurveDialog by remember { mutableStateOf(false) }
     var activeConfigBrand by remember { mutableStateOf<StylusBrand?>(null) }
+    var showTabletConfigDialog by remember { mutableStateOf(false) }
 
     val stylusDriver = remember { vm.getOrCreateStylusDriver(context) }
-    val detectedDevices = remember { stylusDriver.detectDevices() }
+    val tabletManager = remember { vm.getOrCreateTabletManager(context) }
+    val detectedDevices = remember(vm.genericStylusEnabled) { stylusDriver.detectDevices() }
+    val tabletSnapshot = remember(
+        vm.tabletStatusRevision,
+        vm.tabletUsbStreaming,
+        vm.tabletAdapterEnabled,
+        vm.tabletDriverMode,
+    ) {
+        tabletManager.refreshSnapshot()
+    }
 
     val cursorModeOptions = listOf(
         stringResource(R.string.stylus_cursor_mode_none),
@@ -316,8 +328,26 @@ internal fun StylusSettingsSubPage(
             // 4. 已适配的手写笔品牌与设备
             SettingCategoryTitle(stringResource(R.string.stylus_brand_devices))
             SettingGroup {
+                val totalDeviceRows = detectedDevices.size + 1
+                val pinTabletTop = tabletSnapshot.connected
+                val tabletSummary = if (tabletSnapshot.connected) {
+                    stringResource(R.string.tablet_row_connected, tabletSnapshot.displayName ?: "")
+                } else {
+                    stringResource(R.string.tablet_row_summary)
+                }
+                if (pinTabletTop) {
+                    SettingStylusDeviceRow(
+                        title = stringResource(R.string.tablet_row_title),
+                        summary = tabletSummary,
+                        isCurrentDevice = true,
+                        isConnected = true,
+                        shape = settingGroupShape(0, totalDeviceRows),
+                        onClick = { showTabletConfigDialog = true },
+                    )
+                }
                 detectedDevices.forEachIndexed { index, device ->
-                    val shape = settingGroupShape(index, detectedDevices.size)
+                    val rowIndex = if (pinTabletTop) index + 1 else index
+                    val shape = settingGroupShape(rowIndex, totalDeviceRows)
                     when (device.brand) {
                         StylusBrand.OPPO_ONEPLUS -> {
                             SettingStylusDeviceRow(
@@ -391,6 +421,16 @@ internal fun StylusSettingsSubPage(
                         }
                     }
                 }
+                if (!pinTabletTop) {
+                    SettingStylusDeviceRow(
+                        title = stringResource(R.string.tablet_row_title),
+                        summary = tabletSummary,
+                        isCurrentDevice = false,
+                        isConnected = false,
+                        shape = settingGroupShape(detectedDevices.size, totalDeviceRows),
+                        onClick = { showTabletConfigDialog = true },
+                    )
+                }
             }
 
             Spacer(Modifier.height(80.dp))
@@ -436,5 +476,12 @@ internal fun StylusSettingsSubPage(
             GenericStylusConfigDialog(vm = vm, onDismiss = { activeConfigBrand = null })
         }
         else -> {}
+    }
+
+    if (showTabletConfigDialog) {
+        GraphicsTabletConfigDialog(
+            vm = vm,
+            onDismiss = { showTabletConfigDialog = false },
+        )
     }
 }

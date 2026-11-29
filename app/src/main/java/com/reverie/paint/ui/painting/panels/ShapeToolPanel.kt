@@ -207,10 +207,12 @@ fun ShapeToolPanel(
                 enter = fadeIn() + expandVertically(),
                 exit = fadeOut() + shrinkVertically(),
             ) {
+                val maxDrawerW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
+                    .coerceAtLeast(220).dp
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
-                        .widthIn(min = 260.dp, max = 340.dp)
+                        .widthIn(min = minOf(260.dp, maxDrawerW), max = minOf(340.dp, maxDrawerW))
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
                     if (hasStrokeSlider) {
