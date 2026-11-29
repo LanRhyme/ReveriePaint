@@ -24,6 +24,8 @@ import com.reverie.paint.core.applyBarrelRoll
 import com.reverie.paint.core.clearBarrelRoll
 import com.reverie.paint.core.xiaomiPencilModel
 
+internal typealias PenPostureHandler = (MotionEvent) -> Boolean
+
 /**
  * Dedicated Stylus Adapter for Xiaomi Focus Pen and Xiaomi Smart Pen (1st & 2nd Gen).
  * Supports primary (writing) key, secondary (screenshot) key, focus key (Focus Pen),
@@ -72,6 +74,7 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
     private var currentVm: PaintViewModel? = null
     private var activityResumed = false
     private var touchFilmService: XiaomiTouchFilmService? = null
+    internal var onPostureHandlerChanged: ((PenPostureHandler?) -> Unit)? = null
     private val touchFilmKeys = XiaomiTouchFilmKeys()
     private var touchFilmEnabled = false
     private var lastPostureHoverDeviceId = Int.MIN_VALUE
@@ -190,7 +193,8 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
             return
         }
         val context = currentContext ?: return
-        val service = touchFilmService ?: XiaomiTouchFilmService(context, ::resetPosture).also { touchFilmService = it }
+        val service = touchFilmService ?: XiaomiTouchFilmService(context, ::updatePostureHandler)
+            .also { touchFilmService = it }
         val enablePosture = vm.xiaomiPencilModelMode == "FOCUS_PEN_PRO" || hasIdentifiablePro(context)
         service.start(enablePosture)
     }
@@ -210,8 +214,9 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
     }
 
     /** 在 Activity 的两个输入分发入口优先处理姿态事件，避免把它当作绘画输入。 */
-    internal fun onPostureEvent(event: MotionEvent, vm: PaintViewModel): Boolean {
-        if (touchFilmService?.postureEnabled != true || vm.currentPage != Page.PAINTING) return false
+    private fun onPostureEvent(event: MotionEvent): Boolean {
+        val vm = currentVm ?: return false
+        if (vm.currentPage != Page.PAINTING) return false
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_MOVE && event.source == InputDevice.SOURCE_JOYSTICK) {
             val roll = vm.barrelRoll ?: return false
@@ -259,7 +264,12 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
         }
     }
 
-    private fun resetPosture() {
+    private fun updatePostureHandler(ready: Boolean) {
+        if (ready && activityResumed) {
+            onPostureHandlerChanged?.invoke(::onPostureEvent)
+            return
+        }
+        onPostureHandlerChanged?.invoke(null)
         lastPostureHoverDeviceId = Int.MIN_VALUE
         handler.removeCallbacks(applyPendingPosture)
         postureApplyScheduled = false
@@ -610,6 +620,7 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
         pendingPrimarySingleClickRunnable = null
         activityResumed = false
         stopTouchFilm()
+        onPostureHandlerChanged = null
         touchFilmService = null
     }
 }

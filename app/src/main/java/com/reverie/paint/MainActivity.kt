@@ -33,6 +33,8 @@ import kotlinx.coroutines.withContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reverie.paint.core.*
 import com.reverie.paint.core.Page
+import com.reverie.paint.core.stylus.PenPostureHandler
+import com.reverie.paint.core.stylus.XiaomiStylusAdapter
 import com.reverie.paint.ui.components.LiquidIndication
 import com.reverie.paint.ui.create.CreatePage
 import com.reverie.paint.ui.dialog.UpdateDialog
@@ -461,6 +463,7 @@ class MainActivity : ComponentActivity() {
         val vm = currentViewModel
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
+            postureAdapter = driver.xiaomiAdapter.also { it.onPostureHandlerChanged = { penPostureHandler = it } }
             driver.onActivityResume(this)
             val shouldImmerse = (vm.currentPage == Page.PAINTING)
             applyImmersive(shouldImmerse, vm.extendToCutout)
@@ -468,6 +471,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        clearPenPostureHandler()
         super.onPause()
         val vm = currentViewModel
         if (vm != null) {
@@ -533,17 +537,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private var lastGenericMotionButtonState: Int = 0
+    private var postureAdapter: XiaomiStylusAdapter? = null
+    private var penPostureHandler: PenPostureHandler? = null
 
-    private fun dispatchPenPosture(event: MotionEvent): Boolean {
-        val vm = currentViewModel ?: return false
-        return vm.stylusDriver?.xiaomiAdapter?.onPostureEvent(event, vm) == true
+    private fun clearPenPostureHandler() {
+        postureAdapter?.onPostureHandlerChanged = null
+        postureAdapter = null
+        penPostureHandler = null
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
-        dispatchPenPosture(ev) || super.dispatchTouchEvent(ev)
+        penPostureHandler?.invoke(ev) == true || super.dispatchTouchEvent(ev)
 
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
-        if (dispatchPenPosture(ev)) return true
+        if (penPostureHandler?.invoke(ev) == true) return true
         val vm = currentViewModel
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
@@ -635,6 +642,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        clearPenPostureHandler()
         super.onDestroy()
         if (activityInstance == this) {
             activityInstance = null
