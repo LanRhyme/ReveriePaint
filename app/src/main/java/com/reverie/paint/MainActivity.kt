@@ -9,6 +9,7 @@ import android.net.Uri
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.DragEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -533,7 +534,16 @@ class MainActivity : ComponentActivity() {
 
     private var lastGenericMotionButtonState: Int = 0
 
+    private fun dispatchPenPosture(event: MotionEvent): Boolean {
+        val vm = currentViewModel ?: return false
+        return vm.stylusDriver?.xiaomiAdapter?.onPostureEvent(event, vm) == true
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        dispatchPenPosture(ev) || super.dispatchTouchEvent(ev)
+
     override fun dispatchGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (dispatchPenPosture(ev)) return true
         val vm = currentViewModel
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)

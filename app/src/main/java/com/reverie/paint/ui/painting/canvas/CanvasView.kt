@@ -322,6 +322,10 @@ fun CanvasView(
                 val _dr = displayRev
                 CanvasTouchView.activeTouchView = touchView
                 touchView.vm = vm
+                if (touchView.cursorBarrelRoll != vm.appliedBarrelRoll) {
+                    touchView.cursorBarrelRoll = vm.appliedBarrelRoll
+                    touchView.invalidate()
+                }
                 touchView.tool = tool
                 touchView.tfState = tfState
                 touchView.checkerboardPaint = canvasBackgroundPaint

@@ -38,7 +38,6 @@ import com.reverie.paint.core.stylus.XiaomiPencilModel
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.updateXiaomiDoubleTapAction
 import com.reverie.paint.core.updateXiaomiFocusButtonAction
-import com.reverie.paint.core.updateXiaomiInPenHapticsEnabled
 import com.reverie.paint.core.updateXiaomiPencilModelMode
 import com.reverie.paint.core.updateXiaomiPrimaryButtonAction
 import com.reverie.paint.core.updateXiaomiSecondaryButtonAction
@@ -226,17 +225,6 @@ internal fun XiaomiStylusConfigDialog(
                                 },
                             )
                         }
-                    }
-
-                    // 触感反馈与微震 (Focus Pen Pro 专属)
-                    StylusDialogSectionTitle(stringResource(R.string.stylus_xiaomi_haptics))
-                    StylusDialogCard {
-                        StylusDialogSwitchItem(
-                            title = stringResource(R.string.stylus_xiaomi_haptics_pen),
-                            summary = stringResource(R.string.stylus_xiaomi_haptics_pen_desc),
-                            checked = vm.xiaomiInPenHapticsEnabled,
-                            onCheckedChange = { vm.updateXiaomiInPenHapticsEnabled(it) },
-                        )
                     }
                 }
 

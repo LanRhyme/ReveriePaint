@@ -543,6 +543,7 @@ class CanvasTouchView(context: Context) : View(context) {
     /** AXIS_RZ (笔身自转) 能力缓存: 设备 id + 是否上报; null = 未探测 */
     internal var barrelRotationSupported: Boolean? = null
     internal var barrelRotationDeviceId: Int = -1
+    internal var cursorBarrelRoll = 0.0
 
     /** 已打印过能力清单的设备 id (每台设备一次, 避免热路径刷屏) */
     internal var loggedStylusDeviceId: Int = Int.MIN_VALUE
@@ -1260,6 +1261,7 @@ class CanvasTouchView(context: Context) : View(context) {
     }
 
     override fun onDetachedFromWindow() {
+        if (activeTouchView === this) vm?.clearBarrelRoll()
         vm?.panelOcclusion?.onChanged = null
         holeMasks.shutdown()
         removeCallbacks(snapshotRebuildRunnable)
@@ -1918,6 +1920,8 @@ class CanvasTouchView(context: Context) : View(context) {
      * 会把 Rotation 动态顶到曲线末端 —— 无自转硬件的用户会突然看到笔刷变形。
      */
     internal fun CanvasTouchView.resolveTouchRotation(event: MotionEvent, pointerIndex: Int, historyPos: Int): Double {
+        val posture = vm?.penPostureDegrees(event, pointerIndex, historyPos) ?: Double.NaN
+        if (posture.isFinite()) return posture
         if (!deviceReportsBarrelRotation(event)) return 0.0
         val rz = if (historyPos >= 0) {
             event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, pointerIndex, historyPos)

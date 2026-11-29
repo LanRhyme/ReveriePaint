@@ -22,13 +22,14 @@ class StylusDriver(
     private val vm: PaintViewModel,
 ) {
     val feedbackManager = StylusFeedbackManager(context)
+    internal val xiaomiAdapter = XiaomiStylusAdapter()
 
     val adapters: List<StylusBrandAdapter> = listOf(
         OppoStylusAdapter(),
         HuaweiStylusAdapter(),
         HonorStylusAdapter(),
         SamsungStylusAdapter(),
-        XiaomiStylusAdapter(),
+        xiaomiAdapter,
         VivoStylusAdapter(),
         GenericStylusAdapter(),
     )

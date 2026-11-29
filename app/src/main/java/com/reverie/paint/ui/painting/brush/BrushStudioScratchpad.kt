@@ -257,7 +257,12 @@ private fun scratchpadPoint(
         event.getAxisValue(MotionEvent.AXIS_TILT, idx),
         event.getAxisValue(MotionEvent.AXIS_ORIENTATION, idx),
     )
-    resolveScratchpadRotation(state, event, event.getAxisValue(MotionEvent.AXIS_RZ, idx))
+    val posture = vm.penPostureDegrees(event, idx, -1)
+    if (posture.isFinite()) {
+        state.effRotation = posture.toFloat()
+    } else {
+        resolveScratchpadRotation(state, event, event.getAxisValue(MotionEvent.AXIS_RZ, idx))
+    }
     return scratchpadPoint(
         vm, event.getX(idx), event.getY(idx), rawPressure,
         state.effTiltX, state.effTiltY, state.effRotation, event.eventTime,
@@ -280,7 +285,12 @@ private fun scratchpadHistoricalPoint(
         event.getHistoricalAxisValue(MotionEvent.AXIS_TILT, idx, h),
         event.getHistoricalAxisValue(MotionEvent.AXIS_ORIENTATION, idx, h),
     )
-    resolveScratchpadRotation(state, event, event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, idx, h))
+    val posture = vm.penPostureDegrees(event, idx, h)
+    if (posture.isFinite()) {
+        state.effRotation = posture.toFloat()
+    } else {
+        resolveScratchpadRotation(state, event, event.getHistoricalAxisValue(MotionEvent.AXIS_RZ, idx, h))
+    }
     return scratchpadPoint(
         vm, hx, hy, rawPressure,
         state.effTiltX, state.effTiltY, state.effRotation, event.getHistoricalEventTime(h),

@@ -14,12 +14,12 @@ import android.provider.Settings
 import android.util.Log
 
 /**
- * 仅注册 HyperOS 触控手势服务，不依赖 APK 内并不存在的 PenEngine SDK 类。
+ * 通过同一连接注册 HyperOS 笔身姿态和触控手势。
  * IPencilEngine 的线协议及版本差异见 docs/XIAOMI-STYLUS.md。
- * 服务注册让系统向当前应用投递键码 194–197；快捷动作仍由 XiaomiStylusAdapter 处理。
+ * 服务注册后系统向当前应用投递姿态 MOVE 和手势键码 194–197。
  * 所有连接状态只在主线程读写，笔画 MotionEvent 路径不会调用这里。
  */
-internal class XiaomiTouchFilmService(context: Context) {
+internal class XiaomiTouchFilmService(context: Context, private val onPostureStopped: () -> Unit) {
     companion object {
         private const val TAG = "ReverieXiaomiTouchFilm"
         private const val PACKAGE = "com.xiaomi.touchservice"
@@ -30,16 +30,24 @@ internal class XiaomiTouchFilmService(context: Context) {
         private const val UNREGISTER = IBinder.FIRST_CALL_TRANSACTION + 1
         private const val COMMAND = IBinder.FIRST_CALL_TRANSACTION + 2
         private const val REGISTER_WITH_PACKAGE = IBinder.FIRST_CALL_TRANSACTION + 3
-        private const val TOUCH_FILM = 2
+    }
+
+    // Command 0 opens the system color picker. Registration uses only these two switches.
+    private enum class Feature(val code: Int) {
+        POSTURE(1),
+        TOUCH_FILM(2),
     }
 
     private val appContext = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private var active = false
+    private var postureRequested = false
     private var connection: ServiceConnection? = null
     private var remote: IBinder? = null
     private var registered = false
     private var enabled = false
+    var postureEnabled = false
+        private set
     private val reconnect = Runnable { if (active) bind() }
 
     // 该回调仅用于服务登记；取色回调不属于本适配器，不修改画布或 UI。
@@ -61,7 +69,11 @@ internal class XiaomiTouchFilmService(context: Context) {
         }
     }
 
-    fun start() {
+    fun start(enablePosture: Boolean) {
+        if (postureRequested != enablePosture) {
+            stop()
+            postureRequested = enablePosture
+        }
         active = true
         if (connection == null) bind()
     }
@@ -83,17 +95,25 @@ internal class XiaomiTouchFilmService(context: Context) {
                     val version = Settings.System.getString(
                         appContext.contentResolver, "stylus_pencil_engine_version",
                     )
-                    // 0.3.2 增加带包名登记；旧版本保留原登记事务。
-                    val withPackage = version == "0.3.2"
-                    transact(if (withPackage) REGISTER_WITH_PACKAGE else REGISTER) {
-                        writeStrongBinder(callback)
-                        if (withPackage) writeString(appContext.packageName)
+                    // The posture protocol starts with an empty handshake. Older gesture-only
+                    // services expect a callback in transaction 1, so retain their registration.
+                    val postureProtocol = postureRequested && try {
+                        transact(REGISTER) {}
+                        registerCallback(withPackage = true)
+                        true
+                    } catch (error: Exception) {
+                        if (error is SecurityException) throw error
+                        false
                     }
+                    if (!postureProtocol) registerCallback(withPackage = version == "0.3.2")
                     registered = true
-                    val result = setEnabled(true)
+                    val postureReady = postureProtocol &&
+                        runCatching { setFeatureEnabled(Feature.POSTURE, true) == 0 }.getOrDefault(false)
+                    val result = setFeatureEnabled(Feature.TOUCH_FILM, true)
                     check(result == 0) { "Enable touch-film returned $result" }
                     enabled = true
-                    Log.i(TAG, "Touch-film service ready, engineVersion=$version")
+                    postureEnabled = postureReady
+                    Log.i(TAG, "Touch-film service ready, engineVersion=$version posture=$postureEnabled")
                 } catch (error: Exception) {
                     Log.w(TAG, "Cannot register touch-film service", error)
                     unbind()
@@ -105,6 +125,7 @@ internal class XiaomiTouchFilmService(context: Context) {
                 remote = null
                 registered = false
                 enabled = false
+                stopPosture()
                 // 绑定仍有效，系统服务重启后会再次回调 onServiceConnected。
                 Log.w(TAG, "Touch-film service disconnected")
             }
@@ -137,8 +158,10 @@ internal class XiaomiTouchFilmService(context: Context) {
     private fun unbind() {
         val oldConnection = connection
         connection = null
+        stopPosture()
         if (enabled) {
-            runCatching { setEnabled(false) }.onFailure { Log.w(TAG, "Cannot disable touch-film", it) }
+            runCatching { setFeatureEnabled(Feature.TOUCH_FILM, false) }
+                .onFailure { Log.w(TAG, "Cannot disable touch-film", it) }
         }
         if (registered) {
             runCatching { transact(UNREGISTER) {} }.onFailure { Log.w(TAG, "Cannot unregister touch-film", it) }
@@ -152,9 +175,21 @@ internal class XiaomiTouchFilmService(context: Context) {
         }
     }
 
-    private fun setEnabled(value: Boolean): Int = transact(COMMAND, readResult = true) {
-        writeInt(TOUCH_FILM)
-        writeInt(if (value) 1 else 0)
+    private fun stopPosture() {
+        postureEnabled = false
+        onPostureStopped()
+    }
+
+    private fun registerCallback(withPackage: Boolean) {
+        transact(if (withPackage) REGISTER_WITH_PACKAGE else REGISTER) {
+            writeStrongBinder(callback)
+            if (withPackage) writeString(appContext.packageName)
+        }
+    }
+
+    private fun setFeatureEnabled(feature: Feature, enable: Boolean): Int = transact(COMMAND, readResult = true) {
+        writeInt(feature.code)
+        writeInt(if (enable) 1 else 0)
     }
 
     private fun transact(code: Int, readResult: Boolean = false, writeArguments: Parcel.() -> Unit): Int {

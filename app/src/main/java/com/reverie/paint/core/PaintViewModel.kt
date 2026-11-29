@@ -877,6 +877,10 @@ class PaintViewModel : ViewModel() {
 
     // 小米 (Xiaomi) 触控笔适配参数
     var xiaomiPencilModelMode by mutableStateOf("AUTO") // "AUTO", "FOCUS_PEN_PRO", "FOCUS_PEN", "SMART_PEN_2", "SMART_PEN_1"
+    internal var barrelRoll: BarrelRollState? = null
+    internal var appliedBarrelRoll by mutableDoubleStateOf(0.0)
+    @Volatile internal var renderBrushBaseAngle = brushParams.angle
+    internal var renderUsesRotationSensor = false
     var xiaomiPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var xiaomiSecondaryButtonAction by mutableStateOf("tool_picker")
     var xiaomiFocusButtonAction by mutableStateOf("toggle_last_tool")
