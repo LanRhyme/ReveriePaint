@@ -169,6 +169,7 @@ fun SettingsPanel(
                         Modifier.background(Morandi.panel.copy(alpha = opacity))
                     }
                 )
+                .glassBorder(panelShape)
                 .padding(12.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },

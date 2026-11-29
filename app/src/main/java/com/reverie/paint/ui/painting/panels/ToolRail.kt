@@ -291,7 +291,8 @@ fun ToolButtonsContent(
                 } else {
                     Modifier.background(Morandi.panel.copy(alpha = opacity.toFloat()))
                 }
-            ),
+            )
+            .glassBorder(shape),
     ) {
         if (isHorizontal) {
             Row(
@@ -639,6 +640,7 @@ fun SlidersPanelContent(
                 Modifier.background(Morandi.panel.copy(alpha = opacity.toFloat()))
             }
         )
+        .glassBorder(shape)
 
     if (isHorizontal) {
         Row(

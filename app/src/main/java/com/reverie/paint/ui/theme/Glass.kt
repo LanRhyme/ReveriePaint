@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -77,6 +78,39 @@ object Glass {
 }
 
 /**
- * 方向性玻璃描边（现已升级为无框工作室美学，返回无描边修饰符以避免线框感）
+ * 主页同款微光感玻璃描边画刷：上缘柔和受光高光 -> 下缘微弱收边。
  */
-fun Modifier.glassBorder(shape: Shape): Modifier = this
+fun glassRimBrush(isDark: Boolean): Brush = if (isDark) {
+    Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.20f),
+            Color.White.copy(alpha = 0.05f),
+        ),
+    )
+} else {
+    Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.72f),
+            Color.Black.copy(alpha = 0.08f),
+        ),
+    )
+}
+
+/**
+ * 方向性微光玻璃描边：复刻主页底栏/卡片的 0.75dp 极细渐变微光边缘。
+ */
+@Composable
+fun Modifier.glassBorder(shape: Shape): Modifier {
+    val isDark = Morandi.panel.luminance() < 0.5f
+    val rimBrush = remember(isDark) { glassRimBrush(isDark) }
+    return this.drawWithContent {
+        drawContent()
+        val strokePx = 0.75.dp.toPx().coerceAtLeast(1f)
+        val outline = shape.createOutline(size, layoutDirection, this)
+        drawOutline(
+            outline = outline,
+            brush = rimBrush,
+            style = Stroke(width = strokePx),
+        )
+    }
+}

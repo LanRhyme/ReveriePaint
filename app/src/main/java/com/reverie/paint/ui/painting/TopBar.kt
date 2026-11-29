@@ -36,6 +36,7 @@ import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.glassBorder
 
 /**
  * Top operation bar
@@ -90,6 +91,7 @@ fun TopBar(
                 Modifier.background(Morandi.panel.copy(alpha = opacity))
             }
         )
+        .glassBorder(shape)
         .padding(horizontal = if (isVertical) 2.dp else 4.dp, vertical = if (isVertical) 4.dp else 2.dp)
 
     if (isVertical) {

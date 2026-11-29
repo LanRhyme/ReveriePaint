@@ -134,6 +134,7 @@ import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.glassRimBrush
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import kotlin.math.roundToInt
 import com.reverie.paint.core.isCurrentlyDark
@@ -2223,8 +2224,8 @@ internal fun Modifier.evadablePanelSurface(
             animationSpec = if (isEvading) EvadeEnterSpec else EvadeExitSpec,
         )
     }
-    val borderStrokePx = with(LocalDensity.current) { 1.dp.toPx() }
-    val borderColor = Morandi.border
+    val isDark = panelColor.luminance() < 0.5f
+    val rimBrush = remember(isDark) { glassRimBrush(isDark) }
     val useHaze = vm.blurBackground && hazeState != null && !isEvading && evadeAlpha.value >= 0.999f
     val hazeModifier = if (useHaze) {
         val style = if (isBarStyle) {
@@ -2254,12 +2255,13 @@ internal fun Modifier.evadablePanelSurface(
             }
             drawContent()
             if (drawBorder) {
+                val strokePx = 0.75.dp.toPx().coerceAtLeast(1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
                 drawOutline(
                     outline = outline,
-                    color = borderColor,
-                    alpha = 1f,
-                    style = Stroke(width = borderStrokePx * 2f),
+                    brush = rimBrush,
+                    alpha = evadeAlpha.value,
+                    style = Stroke(width = strokePx),
                 )
             }
         }
