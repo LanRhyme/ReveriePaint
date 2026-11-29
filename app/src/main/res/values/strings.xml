@@ -2646,9 +2646,6 @@
     <string name="stylus_xiaomi_squeeze_action">Pinch / Squeeze Action</string>
     <string name="stylus_xiaomi_slide_action">Touch Slide Action</string>
     <string name="stylus_xiaomi_slide_sens">Slide Sensitivity</string>
-    <string name="stylus_xiaomi_haptics">Haptic Feedback &amp; Vibration</string>
-    <string name="stylus_xiaomi_haptics_pen">Stylus Writing Vibration</string>
-    <string name="stylus_xiaomi_haptics_pen_desc">Activate internal linear micro-motor for paper friction feedback while writing</string>
     <string name="stylus_xiaomi_side_key">Side Button Behavior</string>
     <string name="stylus_xiaomi_hold_eraser">Hold Side Button to Erase</string>
     <string name="stylus_xiaomi_hold_eraser_desc">Xiaomi Notes semantics: Hold primary or secondary button while drawing to temporarily switch to eraser</string>

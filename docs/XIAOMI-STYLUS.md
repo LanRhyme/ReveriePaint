@@ -32,7 +32,7 @@ Binder 描述符：`com.xiaomi.touchservice.pencilengine.IPencilEngine`
 |---|---|---|
 | 1 | 回调 Binder | 无 |
 | 2 | 无，注销当前客户端 | 无 |
-| 3 | 能力编号、开关；触控能力为 `2` | 整数状态码，`0` 为成功 |
+| 3 | 能力编号、开关；侧旋为 `1`、触控能力为 `2` | 整数状态码，`0` 为成功 |
 | 4 | 回调 Binder、应用包名 | 无 |
 
 `Settings.System.stylus_pencil_engine_version` 为 `0.3.2` 时使用事务 4，其余使用事务 1，
@@ -56,6 +56,21 @@ Binder 描述符：`com.xiaomi.touchservice.pencilengine.IPencilEngine`
 不写系统手势设置，也不绕过系统对手势投递的限制
 
 ## 来源与核对范围
+
+### 焦点触控笔 Pro 侧旋
+
+系统能识别 Pro 输入设备，或用户手选 Pro 时，复用前台服务连接探测姿态协议。
+若平板将 Pro 识别成旧款笔或通用设备，可在手写笔设置中手选 Pro。
+握手后以运行时包名注册回调，发送
+`(1,1)` 开启侧旋、`(2,1)` 开启触控。前一版测试包把 `(0,0)` 当作初始化指令，导致启动时弹出
+系统取色浮层，等待用户点击后才关闭。该指令对应小米 SDK 的跨应用取色触发，已从注册流程移除。
+Pro 的旧版手势登记路径保留。姿态缓存绑定当前手写笔输入设备，连接断开、切后台或切换输入时清除。
+
+两个 Activity 分发入口都接收姿态 MOVE。普通笔刷的临时笔尖角在引擎线程施加，最小变化 5°，
+两次更新间隔至少 50 ms；笔身旋转动态另取逐点角度。悬停时可用扁头笔刷和「笔刷真实轮廓」光标核对方向，
+再用手指画一笔确认恢复预设角度。协议及提案作者的设备记录见 [#248](https://github.com/LanRhyme/ReveriePaint/issues/248)。
+
+### 参考资料
 
 - [小米官方开发准备](https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1883)：
   PenEngine 是需要打包到应用中的 AAR

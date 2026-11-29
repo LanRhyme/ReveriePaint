@@ -21,7 +21,8 @@ object BackupPreferenceKeys {
         "honorSideButtonErase", "honorHapticsEnabled",
         "xiaomiPencilModelMode", "xiaomiPrimaryButtonAction", "xiaomiSecondaryButtonAction",
         "xiaomiFocusButtonAction", "xiaomiDoubleTapAction", "xiaomiSideButtonErase",
-        "xiaomiSqueezeAction", "xiaomiSlideAction", "xiaomiSlideSensitivity", "xiaomiInPenHapticsEnabled",
+        "xiaomiSqueezeAction", "xiaomiSlideAction", "xiaomiSlideSensitivity",
+        "xiaomiInPenHapticsEnabled", // 旧版 Pro 微震选项，保留旧数据的备份分类。
         "vivoPencilModelMode", "vivoDoubleTapAction", "vivoPrimaryClickAction", "vivoSecondaryClickAction",
         "vivoSideButtonErase", "vivoWritingVibrateEnabled",
         "genericStylusEnabled", "genericPrimaryButtonAction", "genericSecondaryButtonAction",

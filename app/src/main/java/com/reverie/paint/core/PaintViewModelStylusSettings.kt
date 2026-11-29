@@ -599,15 +599,6 @@ internal fun PaintViewModel.updateXiaomiSlideSensitivity(sensitivity: String) {
     }
 }
 
-internal fun PaintViewModel.updateXiaomiInPenHapticsEnabled(enabled: Boolean) {
-    xiaomiInPenHapticsEnabled = enabled
-    stylusDriver?.syncSettings()
-    if (isAppContextReady()) {
-        prefs
-            .edit().putBoolean("xiaomiInPenHapticsEnabled", enabled).apply()
-    }
-}
-
 internal fun PaintViewModel.updateVivoPencilModelMode(mode: String) {
     vivoPencilModelMode = mode
     stylusDriver?.syncSettings()

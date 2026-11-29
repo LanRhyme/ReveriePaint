@@ -15,11 +15,16 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.reverie.paint.core.Page
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.BarrelRollState
 import com.reverie.paint.model.XiaomiTouchFilmGesture
 import com.reverie.paint.model.XiaomiTouchFilmKeys
 import com.reverie.paint.core.executeStylusAction
 import com.reverie.paint.core.executeXiaomiSlide
+import com.reverie.paint.core.applyBarrelRoll
+import com.reverie.paint.core.clearBarrelRoll
 import com.reverie.paint.core.xiaomiPencilModel
+
+internal typealias PenPostureHandler = (MotionEvent) -> Boolean
 
 /**
  * Dedicated Stylus Adapter for Xiaomi Focus Pen and Xiaomi Smart Pen (1st & 2nd Gen).
@@ -69,8 +74,16 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
     private var currentVm: PaintViewModel? = null
     private var activityResumed = false
     private var touchFilmService: XiaomiTouchFilmService? = null
+    internal var onPostureHandlerChanged: ((PenPostureHandler?) -> Unit)? = null
     private val touchFilmKeys = XiaomiTouchFilmKeys()
     private var touchFilmEnabled = false
+    private var lastPostureHoverDeviceId = Int.MIN_VALUE
+    private var postureApplyScheduled = false
+    private val applyPendingPosture = Runnable {
+        postureApplyScheduled = false
+        val vm = currentVm ?: return@Runnable
+        if (vm.currentPage == Page.PAINTING) vm.barrelRoll?.let { applyLatestPosture(vm, it) }
+    }
 
     override fun register(context: Context, vm: PaintViewModel, feedbackManager: StylusFeedbackManager) {
         currentVm = vm
@@ -180,13 +193,88 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
             return
         }
         val context = currentContext ?: return
-        val service = touchFilmService ?: XiaomiTouchFilmService(context).also { touchFilmService = it }
-        service.start()
+        val service = touchFilmService ?: XiaomiTouchFilmService(context, ::updatePostureHandler)
+            .also { touchFilmService = it }
+        val enablePosture = vm.xiaomiPencilModelMode == "FOCUS_PEN_PRO" || hasIdentifiablePro(context)
+        service.start(enablePosture)
     }
+
+    private fun hasIdentifiablePro(context: Context): Boolean = runCatching {
+        val inputManager = context.getSystemService(InputManager::class.java) ?: return false
+        inputManager.inputDeviceIds.any { id ->
+            val name = inputManager.getInputDevice(id)?.name?.lowercase() ?: return@any false
+            name.contains("focus pen pro") || name.contains("focus pro") || name.contains("焦点触控笔 pro") ||
+                (name.contains("stylus pro") && (name.contains("xiaomi") || name.contains("redmi")))
+        }
+    }.getOrDefault(false)
 
     private fun stopTouchFilm() {
         touchFilmService?.stop()
         touchFilmKeys.reset()
+    }
+
+    /** 在 Activity 的两个输入分发入口优先处理姿态事件，避免把它当作绘画输入。 */
+    private fun onPostureEvent(event: MotionEvent): Boolean {
+        val vm = currentVm ?: return false
+        if (vm.currentPage != Page.PAINTING) return false
+        val action = event.actionMasked
+        if (action == MotionEvent.ACTION_MOVE && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
+            val roll = vm.barrelRoll ?: return false
+            if (event.pointerCount == 0) return false
+            val device = event.device
+            if (event.isFromSource(InputDevice.SOURCE_GAMEPAD) ||
+                device?.supportsSource(InputDevice.SOURCE_GAMEPAD) == true ||
+                (device != null && !device.isVirtual && device.supportsSource(InputDevice.SOURCE_JOYSTICK) &&
+                    !device.supportsSource(InputDevice.SOURCE_STYLUS))
+            ) return false
+            val axis = MotionEvent.AXIS_LTRIGGER
+            val turns = event.getAxisValue(axis)
+            if (turns < -0.5f || turns > 0.5f || !turns.isFinite()) return false
+            for (h in 0 until event.historySize) {
+                roll.record(event.getHistoricalAxisValue(axis, 0, h), event.getHistoricalEventTime(h))
+            }
+            roll.record(turns, event.eventTime)
+            applyLatestPosture(vm, roll)
+            return true
+        }
+        if (action == MotionEvent.ACTION_HOVER_EXIT) lastPostureHoverDeviceId = Int.MIN_VALUE
+        val checkInput = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_HOVER_ENTER ||
+            (action == MotionEvent.ACTION_HOVER_MOVE && lastPostureHoverDeviceId != event.deviceId)
+        if (checkInput && event.pointerCount > 0) {
+            lastPostureHoverDeviceId = event.deviceId
+            val isPen = event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS
+            if (!isPen || vm.barrelRoll?.inputDeviceId != event.deviceId) {
+                vm.clearBarrelRoll()
+                val device = if (isPen) runCatching { event.device }.getOrNull() else null
+                if (device != null && device.getMotionRange(MotionEvent.AXIS_RZ) == null &&
+                    !(Build.VERSION.SDK_INT >= 29 && device.isExternal)
+                ) {
+                    vm.barrelRoll = BarrelRollState(event.deviceId)
+                }
+            }
+        }
+        return false
+    }
+
+    private fun applyLatestPosture(vm: PaintViewModel, roll: BarrelRollState) {
+        if (roll.applyPending(SystemClock.uptimeMillis())) {
+            vm.applyBarrelRoll(roll.appliedDegrees)
+        } else if (roll.hasPendingChange && !postureApplyScheduled) {
+            postureApplyScheduled = true
+            handler.postAtTime(applyPendingPosture, roll.nextApplyTime)
+        }
+    }
+
+    private fun updatePostureHandler(ready: Boolean) {
+        if (ready && activityResumed) {
+            onPostureHandlerChanged?.invoke(::onPostureEvent)
+            return
+        }
+        onPostureHandlerChanged?.invoke(null)
+        lastPostureHoverDeviceId = Int.MIN_VALUE
+        handler.removeCallbacks(applyPendingPosture)
+        postureApplyScheduled = false
+        currentVm?.clearBarrelRoll()
     }
 
     /** 在通用侧键过滤之前处理 Pro 手势键码，真实键盘与手柄仍然透传。 */
@@ -533,6 +621,7 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
         pendingPrimarySingleClickRunnable = null
         activityResumed = false
         stopTouchFilm()
+        onPostureHandlerChanged = null
         touchFilmService = null
     }
 }

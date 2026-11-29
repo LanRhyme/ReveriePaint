@@ -768,8 +768,10 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
                                     brushOutlinePath.close()
                                 }
                             }
-                            val baseRot = (v.brushAngle + v.brushRotation).toFloat()
-                            val motionRot = if (v.brushFollowDirection || v.brushRotationSensor == "drawingangle") localCursorAngle else 0f
+                            val sensor = v.brushRotationSensor
+                            val roll = if (sensor == "rotation") 0.0 else cursorBarrelRoll
+                            val baseRot = (v.brushAngle + v.brushRotation + roll).toFloat()
+                            val motionRot = if (v.brushFollowDirection || sensor == "drawingangle") localCursorAngle else 0f
                             val totalRot = baseRot + motionRot + canvasRotation
 
                             c.save()

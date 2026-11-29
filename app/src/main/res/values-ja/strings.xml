@@ -1999,9 +1999,6 @@
     <string name="stylus_xiaomi_squeeze_action">スクイーズ (握る) 動作</string>
     <string name="stylus_xiaomi_slide_action">タッチスライド動作</string>
     <string name="stylus_xiaomi_slide_sens">スライド感度</string>
-    <string name="stylus_xiaomi_haptics">触覚フィードバックと微振動</string>
-    <string name="stylus_xiaomi_haptics_pen">ペン本体の筆記振動</string>
-    <string name="stylus_xiaomi_haptics_pen_desc">ペン内蔵のリニアモーターを作動させ、着筆時にリアルな紙の擦れ感のフィードバックを提供します</string>
     <string name="stylus_xiaomi_side_key">サイドボタンの動作</string>
     <string name="stylus_xiaomi_hold_eraser">サイドボタン長押しで消しゴムに切り替え</string>
     <string name="stylus_xiaomi_hold_eraser_desc">Xiaomi ノート標準動作: 書込ボタンまたはサブボタンを押しながら描画すると、そのストロークが一時的に消しゴムになり、離すと元のツールに戻ります</string>

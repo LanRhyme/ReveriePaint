@@ -94,6 +94,7 @@ internal object BrushStoreVm {
         fun activeId(): String?
         fun reload(id: String)
         fun notifyBrushModified()
+        fun applyAngle(base: Double) = BrushApply.engine.setBrushAngle(base)
     }
 
     class VmFlushHost(private val vm: PaintViewModel) : FlushHost {
@@ -111,6 +112,9 @@ internal object BrushStoreVm {
             }
         }
         override fun notifyBrushModified() = vm.notifyBrushModified()
+        override fun applyAngle(base: Double) {
+            vm.runCore(render = false) { BrushApply.engine.setBrushAngle(vm.tipAngleForBase(base)) }
+        }
     }
 
     private val lock = Any()
@@ -191,7 +195,11 @@ internal object BrushStoreVm {
 
         when (controlId.klass) {
             ControlClass.LIVE -> {
-                BrushApply.applyLive(controlId, v)
+                if (controlId == ControlId.ANGLE && host != null && v is Number) {
+                    host.applyAngle(v.toDouble())
+                } else {
+                    BrushApply.applyLive(controlId, v)
+                }
                 synchronized(lock) {
                     mergeControl(e.id, controlId, v)
                 }

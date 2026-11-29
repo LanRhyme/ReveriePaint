@@ -9,6 +9,7 @@ import android.net.Uri
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.view.DragEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -32,6 +33,9 @@ import kotlinx.coroutines.withContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.reverie.paint.core.*
 import com.reverie.paint.core.Page
+import com.reverie.paint.core.stylus.PenPostureHandler
+import com.reverie.paint.core.stylus.StylusBrand
+import com.reverie.paint.core.stylus.XiaomiStylusAdapter
 import com.reverie.paint.ui.components.LiquidIndication
 import com.reverie.paint.ui.create.CreatePage
 import com.reverie.paint.ui.dialog.UpdateDialog
@@ -461,6 +465,8 @@ class MainActivity : ComponentActivity() {
         val vm = currentViewModel
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
+            postureAdapter = driver.getAdapterForBrand(StylusBrand.XIAOMI_STYLUS) as? XiaomiStylusAdapter
+            postureAdapter?.onPostureHandlerChanged = { penPostureHandler = it }
             driver.onActivityResume(this)
             val tabletMgr = vm.tabletManager ?: vm.getOrCreateTabletManager(this)
             tabletMgr.canvasBoundsProvider = { out ->
@@ -481,6 +487,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        clearPenPostureHandler()
         super.onPause()
         val vm = currentViewModel
         if (vm != null) {
@@ -548,12 +555,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private var lastGenericMotionButtonState: Int = 0
+    private var postureAdapter: XiaomiStylusAdapter? = null
+    private var penPostureHandler: PenPostureHandler? = null
 
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+    private fun clearPenPostureHandler() {
+        postureAdapter?.onPostureHandlerChanged = null
+        postureAdapter = null
+        penPostureHandler = null
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val vm = currentViewModel
         val tabletMgr = vm?.tabletManager
+        val isSynthetic = tabletMgr?.isDispatchingSynthetic == true
+        if (!isSynthetic && penPostureHandler?.invoke(ev) == true) {
+            return true
+        }
         val decorView = window?.decorView
-        if (tabletMgr != null && decorView != null && !tabletMgr.isDispatchingSynthetic) {
+        if (tabletMgr != null && decorView != null && !isSynthetic) {
             val remapped = tabletMgr.remapSystemMotionEventIfNeeded(ev, decorView)
             if (remapped != null) {
                 try {
@@ -571,6 +590,9 @@ class MainActivity : ComponentActivity() {
         val tabletMgr = vm?.tabletManager
         val decorView = window?.decorView
         val isSynthetic = tabletMgr?.isDispatchingSynthetic == true
+        if (!isSynthetic && penPostureHandler?.invoke(ev) == true) {
+            return true
+        }
         val remapped = if (tabletMgr != null && decorView != null && !isSynthetic) {
             tabletMgr.remapSystemMotionEventIfNeeded(ev, decorView)
         } else {
@@ -679,6 +701,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        clearPenPostureHandler()
         super.onDestroy()
         if (activityInstance == this) {
             activityInstance = null

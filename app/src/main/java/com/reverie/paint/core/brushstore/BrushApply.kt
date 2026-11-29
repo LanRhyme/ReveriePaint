@@ -20,6 +20,7 @@ import com.reverie.paint.core.brushFlow
 import com.reverie.paint.core.brushOpacity
 import com.reverie.paint.core.brushRotation
 import com.reverie.paint.core.brushSize
+import com.reverie.paint.core.tipAngleForBase
 
 /**
  * select 的尺寸决策（纯函数，输入均为基础类型，供 JVM 单测；只服务 select 完整分支，轻量 reload 不用）：
@@ -362,7 +363,7 @@ object BrushApply {
                             size = vm.brushSize,
                             opacity = vm.brushOpacity,
                             flow = vm.brushFlow,
-                            angleDeg = vm.brushAngle,
+                            angleDeg = vm.tipAngleForBase(vm.brushAngle),
                             rotationDeg = vm.brushRotation,
                         ),
                     )
@@ -437,7 +438,7 @@ object BrushApply {
                 size = finalSize,
                 opacity = finalOpacity,
                 flow = finalFlow,
-                angleDeg = eff.angle,
+                angleDeg = vm.tipAngleForBase(eff.angle, eff.rotationSensor),
                 rotationDeg = eff.rotation,
             )
             applyAfterLoad(engine, nonPreset)
@@ -489,7 +490,7 @@ object BrushApply {
                     size = origSize,
                     opacity = origOpacity,
                     flow = origFlow,
-                    angleDeg = eff.angle,
+                    angleDeg = vm.tipAngleForBase(eff.angle, eff.rotationSensor),
                     rotationDeg = eff.rotation,
                 )
                 applyAfterLoad(engine, nonPreset)
