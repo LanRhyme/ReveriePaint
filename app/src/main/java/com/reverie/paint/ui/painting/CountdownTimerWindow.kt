@@ -9,6 +9,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.hoverable
@@ -17,20 +19,19 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,13 +42,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +66,9 @@ import com.reverie.paint.core.resetCountdown
 import com.reverie.paint.core.resumeCountdown
 import com.reverie.paint.core.startCountdown
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.ui.components.ReChip
 import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
@@ -84,7 +92,8 @@ internal fun CountdownTimerWindow(
     val shape = RoundedCornerShape(14.dp)
     val x = vm.countdownWindowX
     val y = vm.countdownWindowY
-    val targetWidth = if (expanded) 208.dp else 150.dp
+    val maxScreenW = (LocalConfiguration.current.screenWidthDp - 16).coerceAtLeast(156).dp
+    val targetWidth = minOf(if (expanded) 224.dp else 156.dp, maxScreenW)
     val panelWidth by animateDpAsState(targetWidth, tween(180), label = "countdownWidth")
     val density = LocalDensity.current
     LaunchedEffect(expanded, vm.floatingHostWidthPx, vm.floatingHostHeightPx) {
@@ -94,7 +103,7 @@ internal fun CountdownTimerWindow(
         // the host measured).
         delay(220L)
         val width = vm.countdownWindowWidth.takeIf { it > 0f }
-            ?: with(density) { 150.dp.toPx() }
+            ?: with(density) { 156.dp.toPx() }
         val height = vm.countdownWindowHeight.takeIf { it > 0f }
             ?: with(density) { 42.dp.toPx() }
         val maxX = (vm.floatingHostWidthPx - width).coerceAtLeast(0f)
@@ -147,6 +156,7 @@ internal fun CountdownTimerWindow(
                     }
                 },
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             ReIconButton(
                 icon = R.drawable.ic_countdown,
@@ -161,14 +171,20 @@ internal fun CountdownTimerWindow(
                     text = stringResource(R.string.countdown_title),
                     color = Morandi.text,
                     fontSize = 12.sp,
-                    modifier = Modifier.weight(1f).padding(start = 2.dp),
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
             } else {
                 Text(
                     text = formatCountdown(vm.countdownRemainingMs),
-                    color = Morandi.accent,
-                    fontSize = 14.sp,
-                    modifier = Modifier.weight(1f).padding(start = 2.dp),
+                    color = if (vm.countdownRunning) Morandi.accent else Morandi.text,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f),
                 )
             }
             Box(
@@ -189,8 +205,8 @@ internal fun CountdownTimerWindow(
                 icon = R.drawable.ic_x,
                 desc = stringResource(R.string.common_close),
                 onTap = onClose,
-                modifier = Modifier.size(24.dp),
-                iconSize = 14.dp,
+                modifier = Modifier.size(22.dp),
+                iconSize = 13.dp,
             )
         }
 
@@ -199,77 +215,119 @@ internal fun CountdownTimerWindow(
             enter = fadeIn(tween(120)) + expandVertically(tween(160)),
             exit = fadeOut(tween(90)) + shrinkVertically(tween(140)),
         ) {
-            Column {
-                Text(
-                    text = formatCountdown(vm.countdownRemainingMs),
-                    color = Morandi.accent,
-                    fontSize = 27.sp,
-                    lineHeight = 29.sp,
-                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                HorizontalDivider(color = Morandi.border.copy(alpha = 0.45f), thickness = 0.5.dp)
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Morandi.panelHi.copy(alpha = 0.55f))
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = formatCountdown(vm.countdownRemainingMs),
+                        color = if (vm.countdownRunning) Morandi.accent else Morandi.text,
+                        fontSize = 26.sp,
+                        lineHeight = 28.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        textAlign = TextAlign.Center,
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val activeMinutes = if (vm.countdownRunning) (vm.countdownRemainingMs + 59_999L) / 60_000L else -1L
                     listOf(1L, 3L, 5L).forEach { minutes ->
-                        TextButton(
-                            onClick = { vm.startCountdown(minutes) },
+                        ReChip(
+                            text = stringResource(R.string.countdown_minutes, minutes),
+                            selected = activeMinutes == minutes,
+                            onTap = { vm.startCountdown(minutes) },
                             modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
-                            Text(stringResource(R.string.countdown_minutes, minutes), fontSize = 12.sp)
-                        }
+                        )
                     }
                 }
 
-                OutlinedTextField(
-                    value = customMinutes,
-                    onValueChange = { customMinutes = it.filter(Char::isDigit).take(3) },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.countdown_custom_minutes), fontSize = 11.sp) },
-                    singleLine = true,
-                    textStyle = TextStyle(color = Morandi.text, fontSize = 13.sp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-
+                val customValid = customMinutes.toLongOrNull()?.let { it in 1L..999L } == true
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val canResume = vm.countdownRunning || vm.countdownRemainingMs > 0L
-                    TextButton(
-                        enabled = canResume,
-                        onClick = { if (vm.countdownRunning) vm.pauseCountdown() else vm.resumeCountdown() },
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(0.dp),
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Morandi.panelHi.copy(alpha = 0.65f))
+                            .border(1.dp, Morandi.border.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
-                        Text(
-                            text = stringResource(
-                                if (vm.countdownRunning) R.string.countdown_pause else R.string.countdown_resume,
+                        if (customMinutes.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.countdown_custom_minutes),
+                                color = Morandi.subText,
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = customMinutes,
+                            onValueChange = { customMinutes = it.filter(Char::isDigit).take(3) },
+                            singleLine = true,
+                            textStyle = TextStyle(
+                                color = Morandi.text,
+                                fontSize = 13.sp,
+                                fontFeatureSettings = "tnum",
                             ),
-                            fontSize = 12.sp,
+                            cursorBrush = SolidColor(Morandi.accent),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    TextButton(
-                        enabled = customMinutes.toLongOrNull()?.let { it in 1L..999L } == true,
+                    ReTextButton(
+                        text = stringResource(R.string.countdown_start),
                         onClick = { customMinutes.toLongOrNull()?.let(vm::startCountdown) },
+                        primary = true,
+                        enabled = customValid,
+                        fontSize = 12.sp,
+                    )
+                }
+
+                val hasTimer = vm.countdownRunning || vm.countdownRemainingMs > 0L
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ReTextButton(
+                        text = stringResource(
+                            if (vm.countdownRunning) R.string.countdown_pause else R.string.countdown_resume,
+                        ),
+                        onClick = { if (vm.countdownRunning) vm.pauseCountdown() else vm.resumeCountdown() },
+                        primary = !vm.countdownRunning && hasTimer,
+                        enabled = hasTimer,
+                        fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(0.dp),
-                    ) {
-                        Text(stringResource(R.string.countdown_start), fontSize = 12.sp)
-                    }
-                    TextButton(
-                        enabled = vm.countdownRunning || vm.countdownRemainingMs > 0L,
+                    )
+                    ReTextButton(
+                        text = stringResource(R.string.countdown_reset),
                         onClick = vm::resetCountdown,
+                        textColor = Morandi.subText,
+                        enabled = hasTimer,
+                        fontSize = 12.sp,
                         modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(0.dp),
-                    ) {
-                        Text(stringResource(R.string.countdown_reset), fontSize = 12.sp)
-                    }
+                    )
                 }
             }
         }
