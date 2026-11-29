@@ -1,0 +1,76 @@
+name: Contribute Collab Relay Node (English)
+description: Submit or maintain a community EasyTier relay node for P2P collaborative painting
+title: "[Relay Node] "
+labels: ["relay-node"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for contributing a community EasyTier relay node for ReveriePaint! Please check [docs/COLLAB-RELAY-CONTRIBUTE_EN.md](https://github.com/LanRhyme/ReveriePaint/blob/main/docs/COLLAB-RELAY-CONTRIBUTE_EN.md) for deployment and self-testing instructions
+
+  - type: textarea
+    id: node_uris
+    attributes:
+      label: Node URIs
+      description: Public EasyTier listener URIs (both tcp:// and udp:// recommended, typically on port 11010)
+      placeholder: |
+        - tcp://example.com:11010
+        - udp://example.com:11010
+    validations:
+      required: true
+
+  - type: input
+    id: region
+    attributes:
+      label: Region & Route
+      description: Server region, datacenter, or carrier route details
+      placeholder: "e.g. Hong Kong / Azure East Asia"
+    validations:
+      required: true
+
+  - type: input
+    id: bandwidth
+    attributes:
+      label: Bandwidth & Monthly Traffic Cap
+      description: Upstream/downstream bandwidth limit and monthly outbound quota
+      placeholder: "e.g. 1Gbps symmetric / 1TB monthly"
+    validations:
+      required: true
+
+  - type: input
+    id: availability
+    attributes:
+      label: Expected Availability
+      description: Estimated online duration for this node
+      placeholder: "e.g. Long-term / 180d / 30d"
+    validations:
+      required: true
+
+  - type: input
+    id: contact
+    attributes:
+      label: Maintainer Contact
+      description: Contact info for maintenance or takedown coordination (email, GitHub handle, Matrix, etc.)
+      placeholder: "e.g. @yourname or name@example.com"
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Additional Notes
+      description: Any extra remarks such as soft rate limits or maintenance windows (optional)
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: I have deployed the node following docs/COLLAB-RELAY-CONTRIBUTE.md and verified connectivity in the app via Custom EasyTier Relay
+          required: true
+        - label: I confirm this submission contains NO SSH credentials, passwords, private keys, or admin panel URLs
+          required: true
+        - label: I will comment on this issue in advance if the node expires, hits its traffic cap, or goes offline for maintenance
+          required: true

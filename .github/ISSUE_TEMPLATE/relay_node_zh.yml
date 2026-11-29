@@ -1,0 +1,76 @@
+name: 贡献茶绘中继节点 (Relay Node)
+description: 提交或维护用于多人茶绘联机的 EasyTier 社区中继节点
+title: "[Relay Node] "
+labels: ["relay-node"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢为 ReveriePaint 多人茶绘贡献 EasyTier 社区中继节点！部署与自测方法请先参阅 [docs/COLLAB-RELAY-CONTRIBUTE.md](https://github.com/LanRhyme/ReveriePaint/blob/main/docs/COLLAB-RELAY-CONTRIBUTE.md)
+
+  - type: textarea
+    id: node_uris
+    attributes:
+      label: 节点地址 (Node URIs)
+      description: 请提供公开的 EasyTier 监听地址（建议同时提供 tcp:// 与 udp://，端口通常为 11010）
+      placeholder: |
+        - tcp://example.com:11010
+        - udp://example.com:11010
+    validations:
+      required: true
+
+  - type: input
+    id: region
+    attributes:
+      label: 所在地区与线路 (Region & Route)
+      description: 节点所在国家/地区及机房或运营商线路说明
+      placeholder: "例如: 中国香港 / Azure East Asia (或 CMI / CN2)"
+    validations:
+      required: true
+
+  - type: input
+    id: bandwidth
+    attributes:
+      label: 带宽上限与月流量额度 (Bandwidth & Traffic Cap)
+      description: 请说明上下行带宽限制及每月流量配额
+      placeholder: "例如: 1Gbps 上下行对等 / 月流量 1TB"
+    validations:
+      required: true
+
+  - type: input
+    id: availability
+    attributes:
+      label: 预计可用周期 (Expected Availability)
+      description: 节点预计稳定在线时长
+      placeholder: "例如: 长期 / 180d / 30d"
+    validations:
+      required: true
+
+  - type: input
+    id: contact
+    attributes:
+      label: 维护联系方式 (Maintainer Contact)
+      description: 到期、超额或维护下线时用于沟通的联系方式（邮箱、GitHub Handle 或 Matrix 等）
+      placeholder: "例如: @yourname 或 name@example.com"
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充说明 (Additional Notes)
+      description: 其他需要说明的限制或备注（如限速策略、是否仅限夜间等，可选）
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: 自测与安全确认 (Checklist)
+      options:
+        - label: 我已按 docs/COLLAB-RELAY-CONTRIBUTE.md 完成部署并在 App 内通过「自定义 EasyTier 中继节点」验证连通性
+          required: true
+        - label: 我已确认提交内容中不包含任何服务器 SSH 账号、密码、私钥或后台管理面板地址
+          required: true
+        - label: 若节点到期、流量耗尽或需下线维护，我将在本 Issue 留言通知维护者移出配置
+          required: true
