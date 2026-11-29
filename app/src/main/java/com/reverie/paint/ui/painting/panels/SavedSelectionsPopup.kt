@@ -73,10 +73,12 @@ internal fun SavedSelectionsPopup(
     var renameIndex by remember { mutableStateOf<Int?>(null) }
     var renameInitialName by remember { mutableStateOf("") }
 
+    val maxPopupW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24)
+        .coerceAtLeast(220).dp
     Box(
         modifier = modifier
             .reportUiSlot(vm, UiPanelSlot.SAVED_SELECTIONS_POPUP)
-            .width(290.dp)
+            .width(minOf(290.dp, maxPopupW))
             .clip(RoundedCornerShape(16.dp))
             .background(Morandi.panel)
             .glassBorder(RoundedCornerShape(16.dp))

@@ -238,10 +238,12 @@ fun GradientPanel(
                 enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
                 exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
             ) {
+                val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
+                    .coerceAtLeast(220).dp
                 val drawerModifier = if (mainRowWidthDp != null) {
-                    Modifier.width(mainRowWidthDp!!.coerceAtLeast(260.dp))
+                    Modifier.width(minOf(mainRowWidthDp!!.coerceAtLeast(260.dp), maxPanelW))
                 } else {
-                    Modifier.widthIn(min = 260.dp, max = 360.dp)
+                    Modifier.widthIn(min = minOf(260.dp, maxPanelW), max = minOf(360.dp, maxPanelW))
                 }
 
                 Column(
@@ -320,9 +322,11 @@ fun FillPanel(
     val fillSampleOptions = getFillSampleOptions()
 
     ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
+        val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
+            .coerceAtLeast(220).dp
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.width(320.dp),
+            modifier = Modifier.width(minOf(320.dp, maxPanelW)),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

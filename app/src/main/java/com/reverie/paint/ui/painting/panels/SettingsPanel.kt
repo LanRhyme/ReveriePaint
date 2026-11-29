@@ -150,12 +150,13 @@ fun SettingsPanel(
             )
         }
 
+        val maxPanelW = (LocalConfiguration.current.screenWidthDp - 24).coerceAtLeast(240).dp
         Column(
             modifier = Modifier
                 .systemHoverIcon(context)
                 .align(baseAlign)
                 .then(basePaddingModifier)
-                .width(350.dp)
+                .width(minOf(350.dp, maxPanelW))
                 .heightIn(max = (LocalConfiguration.current.screenHeightDp - 60).coerceAtLeast(240).dp)
                 .clip(panelShape)
                 .then(

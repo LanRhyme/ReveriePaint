@@ -161,11 +161,12 @@ internal fun FullColorPickerDialog(
             contentAlignment = Alignment.Center,
         ) {
             val bodyMaxHeight = (maxHeight - 170.dp).coerceIn(180.dp, 420.dp)
+            val popupWidth = minOf(292.dp, (maxWidth - 24.dp).coerceAtLeast(220.dp))
             val cardShape = RoundedCornerShape(18.dp)
 
             Column(
                 modifier = Modifier
-                    .width(292.dp)
+                    .width(popupWidth)
                     .noRippleClickable { /* consume click */ }
                     .clip(cardShape)
                     .background(Morandi.panel)
