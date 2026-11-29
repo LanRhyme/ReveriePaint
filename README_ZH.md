@@ -97,12 +97,6 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 
 ReveriePaint 多人茶绘基于 EasyTier 实现 P2P 联机, 当双方处于受限 NAT 网络无法直连时, 将自动通过中继节点转发加密数据包
 
-| 地区与线路 | 协议与端口 | 贡献者 / Issue |
-|---|---|---|
-| 官方默认节点 | TCP / UDP `11010` | LanRhyme |
-| 中国香港 (NHK 线路) | TCP / UDP `11010` | Arminosi ([#251](https://github.com/LanRhyme/ReveriePaint/issues/251)) |
-| 中国香港 (Azure East Asia) | TCP / UDP `11010` | [Chinsaa](https://matrix.to/#/@chinsaa:mozilla.org) ([#252](https://github.com/LanRhyme/ReveriePaint/issues/252)) |
-
 欢迎拥有闲置服务器的开发者参考 [docs/COLLAB-RELAY-CONTRIBUTE.md](docs/COLLAB-RELAY-CONTRIBUTE.md) 部署节点, 并通过 [中继节点贡献 Issue 模板](https://github.com/LanRhyme/ReveriePaint/issues/new?template=relay_node_zh.yml) 提交接入, 信令服务支持热更新, 无需客户端发版即可生效
 
 ---
