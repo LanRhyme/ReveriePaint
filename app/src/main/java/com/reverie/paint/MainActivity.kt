@@ -463,6 +463,17 @@ class MainActivity : ComponentActivity() {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
             driver.onActivityResume(this)
             val tabletMgr = vm.tabletManager ?: vm.getOrCreateTabletManager(this)
+            tabletMgr.canvasBoundsProvider = { out ->
+                val tv = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+                if (tv != null && tv.isAttachedToWindow && tv.width > 0 && tv.height > 0) {
+                    tv.getLocationInWindow(out)
+                    out[2] = tv.width
+                    out[3] = tv.height
+                    true
+                } else {
+                    false
+                }
+            }
             tabletMgr.onActivityResume(this)
             val shouldImmerse = (vm.currentPage == Page.PAINTING)
             applyImmersive(shouldImmerse, vm.extendToCutout)
@@ -475,6 +486,7 @@ class MainActivity : ComponentActivity() {
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
             driver.onActivityPause(this)
+            vm.tabletManager?.canvasBoundsProvider = null
             vm.tabletManager?.onActivityPause()
         }
     }

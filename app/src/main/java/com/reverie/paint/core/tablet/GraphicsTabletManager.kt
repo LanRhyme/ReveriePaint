@@ -22,7 +22,6 @@ import com.reverie.paint.model.TabletAspectMode
 import com.reverie.paint.model.TabletDriverMode
 import com.reverie.paint.model.TabletMappingScope
 import com.reverie.paint.model.TabletRotationMode
-import com.reverie.paint.ui.painting.canvas.CanvasTouchView
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -43,6 +42,10 @@ internal class GraphicsTabletManager(
     @Volatile
     var snapshot: ConnectedTabletSnapshot = TabletDeviceDetector.inspect(appContext)
         private set
+
+    /** 由 UI 宿主注入的当前画布窗口边界提供器 `[left, top, width, height]` (保持 `ui -> core` 单向依赖)。 */
+    @Volatile
+    var canvasBoundsProvider: ((IntArray) -> Boolean)? = null
 
     private val usbSession = UsbTabletHostSession(
         context = appContext,
@@ -67,7 +70,7 @@ internal class GraphicsTabletManager(
     private var wasUsbDown = false
     private var prevPadButton = 0
     private val mappedOut = FloatArray(4)
-    private val locWin = IntArray(2)
+    private val canvasBoundsOut = IntArray(4)
     private val ptrProps = arrayOf(MotionEvent.PointerProperties().apply { id = 0 })
     private val ptrCoords = arrayOf(MotionEvent.PointerCoords().apply {
         size = 0.05f
@@ -462,11 +465,15 @@ internal class GraphicsTabletManager(
     private data class TargetRect(val left: Float, val top: Float, val width: Float, val height: Float)
 
     private fun resolveTargetRect(decorView: View, scope: TabletMappingScope): TargetRect? {
-        if (scope == TabletMappingScope.CANVAS_ONLY) {
-            val tv = CanvasTouchView.activeTouchView
-            if (tv != null && tv.isAttachedToWindow && tv.width > 0 && tv.height > 0) {
-                tv.getLocationInWindow(locWin)
-                return TargetRect(locWin[0].toFloat(), locWin[1].toFloat(), tv.width.toFloat(), tv.height.toFloat())
+        if (scope == TabletMappingScope.CANVAS_ONLY && vm.currentPage == Page.PAINTING) {
+            val provider = canvasBoundsProvider
+            if (provider != null && provider(canvasBoundsOut) && canvasBoundsOut[2] > 0 && canvasBoundsOut[3] > 0) {
+                return TargetRect(
+                    canvasBoundsOut[0].toFloat(),
+                    canvasBoundsOut[1].toFloat(),
+                    canvasBoundsOut[2].toFloat(),
+                    canvasBoundsOut[3].toFloat(),
+                )
             }
         }
         val dw = decorView.width.toFloat()
