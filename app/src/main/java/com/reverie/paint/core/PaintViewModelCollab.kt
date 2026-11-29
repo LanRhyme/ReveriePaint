@@ -25,6 +25,7 @@ import com.reverie.paint.model.CollabPeerRouteDiag
 import com.reverie.paint.model.CollabPermissionPolicy
 import com.reverie.paint.model.CollabPublicRoom
 import com.reverie.paint.model.CollabRecoverableSession
+import com.reverie.paint.model.CollabRelayMeta
 import com.reverie.paint.model.CollabRole
 import com.reverie.paint.model.CollabRoomSettingsSnapshot
 import com.reverie.paint.model.CollabRouteMode
@@ -157,6 +158,7 @@ internal class CollabSessionState {
     internal var lastJoinPassword: String = ""
     internal var lastIceServersJson: String = "[]"
     internal var lastEasyTierJson: String = "{}"
+    var relayMetaMap by mutableStateOf<Map<String, CollabRelayMeta>>(emptyMap())
     internal var localEndpointUris: List<String> = emptyList()
     internal var lastNetDiagPollMs: Long = 0L
     internal var intentionalLeave: Boolean = false
@@ -475,6 +477,26 @@ private fun PaintViewModel.buildEffectiveTransportConfigJson(
     root.put("forceRelay", effectiveForceRelay)
     root.put("enableKcpProxy", effectiveKcp)
     root.put("latencyFirst", !effectiveForceRelay)
+    val metaObj = root.optJSONObject("relayMeta")
+    if (metaObj != null) {
+        val parsedMeta = HashMap<String, CollabRelayMeta>()
+        val keys = metaObj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val item = metaObj.optJSONObject(k) ?: continue
+            val host = CollabTopologyPolicy.extractHostFromUri(k)
+            if (host.isNotEmpty()) {
+                parsedMeta[host] = CollabRelayMeta(
+                    region = item.optString("region").trim(),
+                    regionEn = item.optString("regionEn").trim(),
+                    contributor = item.optString("contributor").trim(),
+                )
+            }
+        }
+        if (parsedMeta.isNotEmpty()) {
+            collab.relayMetaMap = parsedMeta
+        }
+    }
     return root.toString()
 }
 
@@ -1708,6 +1730,7 @@ private fun parseCollabNetworkDiag(rawJson: String): CollabNetworkDiag {
             routesMap[pid] = CollabPeerRouteDiag(
                 peerId = pid,
                 routeMode = mode,
+                relayHost = po.optString("relayHost"),
                 tunnelProto = po.optString("tunnelProto"),
                 latencyMs = po.optInt("latencyMs", -1),
                 lossRate = po.optDouble("lossRate", 0.0).toFloat(),
@@ -1728,6 +1751,7 @@ private fun parseCollabNetworkDiag(rawJson: String): CollabNetworkDiag {
         natDifficultyLevel = CollabTopologyPolicy.natDifficultyLevel(selfNat),
         forceRelayMode = obj.optBoolean("forceRelay", false),
         autoRelayEscalated = obj.optBoolean("autoRelayEscalated", false),
+        activeRelayHost = obj.optString("activeRelayHost"),
         errorMsg = obj.optString("error").takeIf { it.isNotBlank() },
         peerRoutes = routesMap,
     )
@@ -1748,6 +1772,7 @@ private fun PaintViewModel.handleCollabPolledData(
                 if (rd != null) {
                     peer.copy(
                         routeMode = rd.routeMode,
+                        relayHost = rd.relayHost,
                         tunnelProto = rd.tunnelProto,
                         latencyMs = rd.latencyMs,
                         natType = rd.natType,
@@ -2109,6 +2134,7 @@ private fun PaintViewModel.teardownCollabLocalState(
     collab.showRoomSheet = false
     collab.networkDiag = CollabNetworkDiag()
     collab.lastEasyTierJson = "{}"
+    collab.relayMetaMap = emptyMap()
     collab.localEndpointUris = emptyList()
     collab.lastNetDiagPollMs = 0L
     collab.chatMessages = emptyList()

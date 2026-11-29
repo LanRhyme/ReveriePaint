@@ -4430,6 +4430,10 @@
     <string name="collab_net_summary_direct">网络状态：直连良好</string>
     <string name="collab_net_summary_relay">网络状态：已通过中继联机</string>
     <string name="collab_net_summary_probing">正在探测网络环境…</string>
+    <string name="collab_relay_by_contributor">当前中继：%1$s · 由 %2$s 贡献</string>
+    <string name="collab_relay_by_contributor_no_region">当前中继：由 %1$s 贡献</string>
+    <string name="collab_relay_public_fallback">当前中继：EasyTier 公共节点</string>
+    <string name="collab_relay_custom_node">当前中继：自定义节点 (%1$s)</string>
     <string name="collab_chat_section">快捷互动</string>
     <string name="collab_chat_input_hint">发一条简短消息…</string>
     <string name="collab_chat_send">发送</string>

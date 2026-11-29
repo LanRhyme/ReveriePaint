@@ -12,6 +12,7 @@ import {
   deriveMeshSubnetByte,
   jsonResponse,
   parsePositiveInt,
+  parseRelayMeta,
   parseRelayPeers,
   parseStunServers,
   parseStunV6Servers,
@@ -1094,6 +1095,7 @@ export class CollabRoom extends DurableObject {
       hostVirtualIp,
       meshPort: meta.meshPort,
       relayPeers: parseRelayPeers(this.env),
+      relayMeta: parseRelayMeta(this.env),
       stunServers: parseStunServers(this.env),
       stunServersV6: parseStunV6Servers(this.env),
     };

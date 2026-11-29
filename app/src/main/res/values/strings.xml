@@ -4431,6 +4431,10 @@
     <string name="collab_net_summary_direct">Network: Direct connection ready</string>
     <string name="collab_net_summary_relay">Network: Connected via relay</string>
     <string name="collab_net_summary_probing">Probing network environment…</string>
+    <string name="collab_relay_by_contributor">Relay: %1$s · by %2$s</string>
+    <string name="collab_relay_by_contributor_no_region">Relay: by %1$s</string>
+    <string name="collab_relay_public_fallback">Relay: EasyTier Public Node</string>
+    <string name="collab_relay_custom_node">Relay: Custom Node (%1$s)</string>
     <string name="collab_chat_section">Quick Chat &amp; Ping</string>
     <string name="collab_chat_input_hint">Send a short message…</string>
     <string name="collab_chat_send">Send</string>

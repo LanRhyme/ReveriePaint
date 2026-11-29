@@ -14,6 +14,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <poll.h>
@@ -42,6 +43,66 @@
 #include <vector>
 
 namespace {
+
+QString extractHostFromUri(const QString &uri)
+{
+    QString s = uri.trimmed();
+    const int schemeIdx = s.indexOf(QStringLiteral("://"));
+    if (schemeIdx >= 0) {
+        s = s.mid(schemeIdx + 3);
+    }
+    const int slashIdx = s.indexOf(QLatin1Char('/'));
+    if (slashIdx >= 0) {
+        s = s.left(slashIdx);
+    }
+    if (s.startsWith(QLatin1Char('['))) {
+        const int closeBracket = s.indexOf(QLatin1Char(']'));
+        if (closeBracket > 1) {
+            return s.mid(1, closeBracket - 1).toLower();
+        }
+    }
+    const int colonIdx = s.lastIndexOf(QLatin1Char(':'));
+    if (colonIdx > 0) {
+        return s.left(colonIdx).toLower();
+    }
+    return s.toLower();
+}
+
+void resolveRelayIpMap(
+    const QStringList &relayPeers,
+    QHash<QString, QString> &ipToHost,
+    QSet<QString> &configuredHosts)
+{
+    ipToHost.clear();
+    configuredHosts.clear();
+    for (const QString &uri : relayPeers) {
+        const QString host = extractHostFromUri(uri);
+        if (host.isEmpty()) continue;
+        configuredHosts.insert(host);
+        ipToHost.insert(host, host);
+
+        struct addrinfo hints {};
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_STREAM;
+        struct addrinfo *res = nullptr;
+        const QByteArray hostBytes = host.toUtf8();
+        if (getaddrinfo(hostBytes.constData(), nullptr, &hints, &res) == 0 && res != nullptr) {
+            char buf[INET6_ADDRSTRLEN] = {};
+            for (struct addrinfo *p = res; p != nullptr; p = p->ai_next) {
+                const void *addrPtr = nullptr;
+                if (p->ai_family == AF_INET) {
+                    addrPtr = &reinterpret_cast<const struct sockaddr_in *>(p->ai_addr)->sin_addr;
+                } else if (p->ai_family == AF_INET6) {
+                    addrPtr = &reinterpret_cast<const struct sockaddr_in6 *>(p->ai_addr)->sin6_addr;
+                }
+                if (addrPtr && inet_ntop(p->ai_family, addrPtr, buf, sizeof(buf))) {
+                    ipToHost.insert(QString::fromLatin1(buf).toLower(), host);
+                }
+            }
+            freeaddrinfo(res);
+        }
+    }
+}
 
 constexpr quint32 kCollabProtoVersion = 1;
 constexpr int kSnapshotChunkBytes = 16 * 1024;
@@ -1737,6 +1798,9 @@ private:
     QStringList m_pendingRemoteEndpoints;
     QSet<QString> m_addedRemoteEndpoints;
     QStringList m_lastBroadcastEndpoints;
+    QStringList m_lastResolvedRelayPeers;
+    QHash<QString, QString> m_relayIpToHost;
+    QSet<QString> m_configuredRelayHosts;
 
     std::mutex m_netStatusMutex;
     QString m_cachedNetStatusJson = QStringLiteral("{\"ready\":false,\"easytierRunning\":false}");
@@ -2190,8 +2254,53 @@ private:
             });
         }
 
-        QJsonArray peersOut;
+        EasyTierTransportConfig cfgCopy;
+        bool autoEscalated = false;
+        {
+            std::lock_guard<std::mutex> lock(m_netMutex);
+            m_selfNatDifficulty = natDifficulty;
+            cfgCopy = m_etConfig;
+            autoEscalated = m_autoRelayEscalated;
+        }
+        if (cfgCopy.relayPeers != m_lastResolvedRelayPeers) {
+            m_lastResolvedRelayPeers = cfgCopy.relayPeers;
+            resolveRelayIpMap(cfgCopy.relayPeers, m_relayIpToHost, m_configuredRelayHosts);
+        }
+
         const QJsonArray pairs = root.value(QStringLiteral("peer_route_pairs")).toArray();
+        QHash<quint64, QString> peerIdToRemoteHost;
+        QString fallbackConnectedRelay;
+        for (const QJsonValue &pv : pairs) {
+            const QJsonObject pair = pv.toObject();
+            const QJsonObject route = pair.value(QStringLiteral("route")).toObject();
+            const QJsonObject peer = pair.value(QStringLiteral("peer")).toObject();
+            quint64 peerIdNum = route.value(QStringLiteral("peer_id")).toVariant().toULongLong();
+            if (peerIdNum == 0) {
+                peerIdNum = peer.value(QStringLiteral("peer_id")).toVariant().toULongLong();
+            }
+            const QJsonArray conns = peer.value(QStringLiteral("conns")).toArray();
+            if (!conns.isEmpty()) {
+                const QJsonObject c0 = conns.first().toObject();
+                const QJsonObject tunnel = c0.value(QStringLiteral("tunnel")).toObject();
+                const QJsonValue remoteVal = tunnel.value(QStringLiteral("remote_addr"));
+                const QString remoteStr = remoteVal.isObject()
+                    ? remoteVal.toObject().value(QStringLiteral("url")).toString()
+                    : remoteVal.toString();
+                const QString rawHost = extractHostFromUri(remoteStr);
+                if (!rawHost.isEmpty()) {
+                    const QString mappedHost = m_relayIpToHost.value(rawHost, rawHost);
+                    if (peerIdNum != 0) {
+                        peerIdToRemoteHost.insert(peerIdNum, mappedHost);
+                    }
+                    if (fallbackConnectedRelay.isEmpty() && m_configuredRelayHosts.contains(mappedHost)) {
+                        fallbackConnectedRelay = mappedHost;
+                    }
+                }
+            }
+        }
+
+        QJsonArray peersOut;
+        QString activeRelayHost;
         for (const QJsonValue &pv : pairs) {
             const QJsonObject pair = pv.toObject();
             const QJsonObject route = pair.value(QStringLiteral("route")).toObject();
@@ -2204,6 +2313,18 @@ private:
             const QJsonObject pStun = route.value(QStringLiteral("stun_info")).toObject();
             const QString pNat = natTypeToString(natValToInt(pStun.value(QStringLiteral("udp_nat_type"))));
             const QString pVip = formatVirtualIpv4(route.value(QStringLiteral("ipv4_addr")));
+
+            QString relayHost;
+            if (cost > 1) {
+                const quint64 nextHopId = route.value(QStringLiteral("next_hop_peer_id")).toVariant().toULongLong();
+                relayHost = peerIdToRemoteHost.value(nextHopId);
+                if (relayHost.isEmpty()) {
+                    relayHost = fallbackConnectedRelay;
+                }
+                if (activeRelayHost.isEmpty() && !relayHost.isEmpty()) {
+                    activeRelayHost = relayHost;
+                }
+            }
 
             QString proto;
             int latMs = route.value(QStringLiteral("path_latency")).toInt(-1);
@@ -2226,6 +2347,7 @@ private:
                 {QStringLiteral("peerId"), hostPeer},
                 {QStringLiteral("virtualIp"), pVip},
                 {QStringLiteral("routeMode"), routeMode},
+                {QStringLiteral("relayHost"), relayHost},
                 {QStringLiteral("tunnelProto"), proto},
                 {QStringLiteral("latencyMs"), latMs},
                 {QStringLiteral("lossRate"), loss},
@@ -2234,15 +2356,10 @@ private:
                 {QStringLiteral("txBytes"), txBytes},
             });
         }
-
-        EasyTierTransportConfig cfgCopy;
-        bool autoEscalated = false;
-        {
-            std::lock_guard<std::mutex> lock(m_netMutex);
-            m_selfNatDifficulty = natDifficulty;
-            cfgCopy = m_etConfig;
-            autoEscalated = m_autoRelayEscalated;
+        if (activeRelayHost.isEmpty()) {
+            activeRelayHost = fallbackConnectedRelay;
         }
+
         QJsonObject statusObj;
         statusObj.insert(QStringLiteral("ready"), running);
         statusObj.insert(QStringLiteral("easytierRunning"), running);
@@ -2252,6 +2369,7 @@ private:
         statusObj.insert(QStringLiteral("tcpNatType"), tcpNat);
         statusObj.insert(QStringLiteral("forceRelay"), cfgCopy.forceRelay);
         statusObj.insert(QStringLiteral("autoRelayEscalated"), autoEscalated);
+        statusObj.insert(QStringLiteral("activeRelayHost"), activeRelayHost);
         statusObj.insert(QStringLiteral("publicIps"), publicIps);
         statusObj.insert(QStringLiteral("error"), errMsg);
         statusObj.insert(QStringLiteral("peers"), peersOut);

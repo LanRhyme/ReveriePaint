@@ -162,6 +162,28 @@ export function parseRelayPeers(env) {
   return parseCsvList(env?.RELAY_PEERS);
 }
 
+export function parseRelayMeta(env) {
+  const raw = typeof env?.RELAY_META === 'string' ? env.RELAY_META.trim() : '';
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out = {};
+    for (const [host, info] of Object.entries(parsed)) {
+      if (!host || !info || typeof info !== 'object') continue;
+      const region = typeof info.region === 'string' ? info.region.trim() : '';
+      const regionEn = typeof info.regionEn === 'string' ? info.regionEn.trim() : '';
+      const contributor = typeof info.contributor === 'string' ? info.contributor.trim() : '';
+      if (region || regionEn || contributor) {
+        out[host.trim().toLowerCase()] = { region, regionEn, contributor };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export function deriveMeshSubnetByte(roomCode) {
   let h = 2166136261;
   for (let i = 0; i < roomCode.length; i += 1) {
