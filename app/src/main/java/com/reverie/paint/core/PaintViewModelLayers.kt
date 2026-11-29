@@ -224,6 +224,24 @@ private fun PaintViewModel.doRefreshLayerThumbs(onlyLayerIds: Set<Long>? = null)
                     bmp.recycle()
                 }
             }
+            val activeNames = if (onlyLayerIds == null) {
+                (0 until n).mapTo(HashSet(n)) { ReverieCoreBridge.layerName(it) }
+            } else {
+                null
+            }
+            mainHandler.post {
+                val staleIndices = layerThumbStates.keys.filter { it >= n }
+                for (staleIdx in staleIndices) {
+                    layerThumbStates.remove(staleIdx)
+                    layerThumbIndexName.remove(staleIdx)
+                }
+                if (activeNames != null) {
+                    val staleNames = layerThumbByName.keys.filter { it !in activeNames }
+                    for (staleName in staleNames) {
+                        layerThumbByName.remove(staleName)
+                    }
+                }
+            }
             PerfTrace.event(
                 "layerThumbs",
                 "layers" to n.toLong(),

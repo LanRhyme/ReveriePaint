@@ -1914,7 +1914,11 @@ private fun PaintViewModel.handleCollabPolledData(
                     }
                     "thumb_dirty" -> {
                         if (collab.sessionGeneration == gen) {
-                            refreshLayerThumbs(force = false)
+                            val layerId = obj.optLong("layerId", 0L)
+                            refreshLayerThumbs(
+                                force = false,
+                                onlyLayerIds = if (layerId != 0L) setOf(layerId) else null,
+                            )
                         }
                     }
                 }

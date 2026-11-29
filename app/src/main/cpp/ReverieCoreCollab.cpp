@@ -110,6 +110,7 @@ constexpr int kBrushChunkBytes = 16 * 1024;
 constexpr int kCtrlLargeChunkBytes = 48 * 1024;
 constexpr int kStarMaxPeers = 10;
 constexpr int kUndoCap = 120;
+constexpr qint64 kLocalUndoMaxBytes = 48 * 1024 * 1024;
 constexpr int kHistoryCap = 512;
 constexpr qint64 kHistoryMaxBytes = 128 * 1024 * 1024;
 constexpr int kHostSeqHistoryLimit = 512;
@@ -3606,14 +3607,19 @@ private:
         m_incomingSnapshot = IncomingSnapshotAssembly{};
 
         if (QCryptographicHash::hash(full, QCryptographicHash::Sha256) != expectedSha) {
+            QByteArray().swap(full);
             pushUiEvent(QJsonObject{{"type", QStringLiteral("snapshot_error")}, {"reason", QStringLiteral("checksum")}});
             return false;
         }
 
         QFile f(m_snapshotTempPath);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            QByteArray().swap(full);
+            return false;
+        }
         f.write(full);
         f.close();
+        QByteArray().swap(full);
 
         const bool prevUndo = m_core->m_undoCaptureEnabled;
         m_core->m_undoCaptureEnabled = false;
@@ -3625,6 +3631,7 @@ private:
             pushUiEvent(QJsonObject{{"type", QStringLiteral("snapshot_error")}, {"reason", QStringLiteral("load_revp")}});
             return false;
         }
+        m_core->trimMemory(false);
 
         m_lastAppliedSeq = docSeq;
         m_hasLoadedSnapshot = true;
@@ -4028,7 +4035,10 @@ private:
                         m_core->invalidateStaticUnderlayRect(searchRect);
                         m_core->markStrokeDirty(searchRect);
                         m_core->bumpLayerThumbGen(pl);
-                        pushUiEvent(QJsonObject{{"type", QStringLiteral("thumb_dirty")}});
+                        pushUiEvent(QJsonObject{
+                            {"type", QStringLiteral("thumb_dirty")},
+                            {"layerId", static_cast<qint64>(reinterpret_cast<quintptr>(pl.data()))},
+                        });
                         updated = true;
                     }
                 }
@@ -4339,6 +4349,19 @@ private:
         emitCtrlAction(pkt, /*orderedWithHostSeq=*/true);
     }
 
+    static qint64 localStepApproxBytes(const CollabLocalStep &step)
+    {
+        qint64 bytes = 64;
+        for (const CollabLocalSubOp &sub : step.ops) {
+            bytes += sub.beforeCompressed.size()
+                   + sub.afterCompressed.size()
+                   + sub.maskCompressed.size()
+                   + qint64(sub.samples.size()) * qint64(sizeof(CollabSample))
+                   + 64;
+        }
+        return bytes;
+    }
+
     void pushMyUndoStep(quint32 clientOpId, const QVector<CollabLocalSubOp> &ops)
     {
         if (ops.isEmpty()) return;
@@ -4349,7 +4372,15 @@ private:
         step.clientOpId = clientOpId;
         step.ops = ops;
         m_myUndoSteps.append(std::move(step));
-        if (m_myUndoSteps.size() > kUndoCap) {
+        while (m_myUndoSteps.size() > kUndoCap) {
+            m_myUndoSteps.removeFirst();
+        }
+        qint64 totalBytes = 0;
+        for (const CollabLocalStep &s : m_myUndoSteps) {
+            totalBytes += localStepApproxBytes(s);
+        }
+        while (totalBytes > kLocalUndoMaxBytes && m_myUndoSteps.size() > 8) {
+            totalBytes -= localStepApproxBytes(m_myUndoSteps.first());
             m_myUndoSteps.removeFirst();
         }
         m_myUndoCursor = m_myUndoSteps.size();
@@ -5111,6 +5142,9 @@ bool ReverieCore::collabPruneNonOwnLayersForExit(const QString &selfPeerId)
     clearUndoHistory();
     recompositeProjection();
     markDirty();
+    if (anyChanged) {
+        trimMemory(true);
+    }
 
     m_collabSuppressEmit = prevSuppress;
     m_undoCaptureEnabled = prevUndo;
