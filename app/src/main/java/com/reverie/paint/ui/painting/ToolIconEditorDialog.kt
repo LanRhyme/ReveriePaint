@@ -56,9 +56,11 @@ import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.deleteUnusedTempIconFile
-import com.reverie.paint.core.importCustomToolIconImage
+import com.reverie.paint.core.importCustomIconImageForKey
 import com.reverie.paint.core.resolveCustomToolIconFile
-import com.reverie.paint.core.setCustomToolIcon
+import com.reverie.paint.core.setCustomIconForKey
+import com.reverie.paint.ui.painting.panels.CustomIconGlyph
+import com.reverie.paint.ui.painting.panels.toolIcon
 import com.reverie.paint.model.CustomToolIcon
 import com.reverie.paint.model.CustomToolIconCodec
 import com.reverie.paint.model.Tool
@@ -85,9 +87,25 @@ fun ToolIconEditorDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val toolLabel = tool.displayName
-    val existing = remember(tool.id) { vm.customToolIcons[tool.id] }
-    var selectedTab by remember(tool.id) {
+    CustomIconEditorDialog(
+        targetKey = tool.id,
+        targetLabel = tool.displayName,
+        defaultIconRes = toolIcon(tool),
+        vm = vm,
+        onDismiss = onDismiss,
+    )
+}
+
+@Composable
+fun CustomIconEditorDialog(
+    targetKey: String,
+    targetLabel: String,
+    defaultIconRes: Int?,
+    vm: PaintViewModel,
+    onDismiss: () -> Unit,
+) {
+    val existing = remember(targetKey) { vm.customToolIcons[targetKey] }
+    var selectedTab by remember(targetKey) {
         mutableIntStateOf(
             when (existing) {
                 is CustomToolIcon.Text -> 0
@@ -97,23 +115,23 @@ fun ToolIconEditorDialog(
             },
         )
     }
-    var textDraft by remember(tool.id) {
+    var textDraft by remember(targetKey) {
         mutableStateOf(
             (existing as? CustomToolIcon.Text)?.glyph
-                ?: CustomToolIconCodec.normalizeGlyph(toolLabel, maxClusters = 1),
+                ?: CustomToolIconCodec.normalizeGlyph(targetLabel, maxClusters = 1),
         )
     }
-    var builtinDraftKey by remember(tool.id) {
+    var builtinDraftKey by remember(targetKey) {
         mutableStateOf((existing as? CustomToolIcon.Builtin)?.iconKey ?: BUILTIN_TOOL_ICON_CATALOG.first().first)
     }
-    var imageDraftFileName by remember(tool.id) {
+    var imageDraftFileName by remember(targetKey) {
         mutableStateOf((existing as? CustomToolIcon.Image)?.fileName)
     }
-    var imageTintDraft by remember(tool.id) {
+    var imageTintDraft by remember(targetKey) {
         mutableStateOf((existing as? CustomToolIcon.Image)?.tintWithTheme ?: false)
     }
-    var pendingTempFileName by remember(tool.id) { mutableStateOf<String?>(null) }
-    var importError by remember(tool.id) { mutableStateOf(false) }
+    var pendingTempFileName by remember(targetKey) { mutableStateOf<String?>(null) }
+    var importError by remember(targetKey) { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val pickImageLauncher = rememberLauncherForActivityResult(
@@ -121,7 +139,7 @@ fun ToolIconEditorDialog(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val imported = vm.importCustomToolIconImage(tool, uri, imageTintDraft)
+            val imported = vm.importCustomIconImageForKey(targetKey, uri, imageTintDraft)
             if (imported != null) {
                 val oldPending = pendingTempFileName
                 if (oldPending != null && oldPending != imported.fileName) {
@@ -137,7 +155,7 @@ fun ToolIconEditorDialog(
         }
     }
 
-    DisposableEffect(tool.id) {
+    DisposableEffect(targetKey) {
         onDispose {
             pendingTempFileName?.let { vm.deleteUnusedTempIconFile(it) }
         }
@@ -184,7 +202,7 @@ fun ToolIconEditorDialog(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = toolLabel,
+                            text = targetLabel,
                             color = Morandi.subText,
                             fontSize = 12.sp,
                             maxLines = 1,
@@ -192,13 +210,15 @@ fun ToolIconEditorDialog(
                         )
                     }
                     PreviewSlot(
-                        tool = tool,
+                        defaultIconRes = defaultIconRes,
+                        targetLabel = targetLabel,
                         icon = draftIcon,
                         selected = false,
                         vm = vm,
                     )
                     PreviewSlot(
-                        tool = tool,
+                        defaultIconRes = defaultIconRes,
+                        targetLabel = targetLabel,
                         icon = draftIcon,
                         selected = true,
                         vm = vm,
@@ -284,7 +304,7 @@ fun ToolIconEditorDialog(
                     ReTextButton(
                         text = stringResource(R.string.tool_icon_restore_default),
                         onClick = {
-                            vm.setCustomToolIcon(tool, null)
+                            vm.setCustomIconForKey(targetKey, null)
                             onDismiss()
                         },
                         textColor = Morandi.subText,
@@ -303,7 +323,7 @@ fun ToolIconEditorDialog(
                                 )
                                 .clickable(enabled = canApply) {
                                     draftIcon?.let { iconToSave ->
-                                        vm.setCustomToolIcon(tool, iconToSave)
+                                        vm.setCustomIconForKey(targetKey, iconToSave)
                                     }
                                     onDismiss()
                                 }
@@ -326,12 +346,13 @@ fun ToolIconEditorDialog(
 
 @Composable
 private fun PreviewSlot(
-    tool: Tool,
+    defaultIconRes: Int?,
+    targetLabel: String,
     icon: CustomToolIcon?,
     selected: Boolean,
     vm: PaintViewModel,
 ) {
-    val contentDesc = tool.displayName
+    val contentDesc = targetLabel
     val useColorEmphasis = icon.usesColorSelectEmphasis()
     val tint = if (selected) Morandi.accent else Morandi.icon
     val previewScale = if (useColorEmphasis) (if (selected) 1.12f else 0.94f) else 1f
@@ -355,8 +376,9 @@ private fun PreviewSlot(
                 alpha = previewAlpha
             },
         ) {
-            ToolIconGlyph(
-                tool = tool,
+            CustomIconGlyph(
+                defaultIconRes = defaultIconRes,
+                fallbackLabel = targetLabel,
                 customIcon = icon,
                 tint = tint,
                 size = 20.dp,

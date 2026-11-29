@@ -116,33 +116,73 @@ fun ToolIconGlyph(
     contentDescription: String,
     resolveFile: (String) -> File?,
 ) {
-    when (customIcon) {
+    CustomIconGlyph(
+        defaultIconRes = toolIcon(tool),
+        fallbackLabel = tool.displayName,
+        customIcon = customIcon,
+        tint = tint,
+        size = size,
+        contentDescription = contentDescription,
+        resolveFile = resolveFile,
+    )
+}
+
+@Composable
+fun CustomIconGlyph(
+    defaultIconRes: Int?,
+    fallbackLabel: String,
+    customIcon: CustomToolIcon?,
+    tint: Color,
+    size: Dp,
+    contentDescription: String,
+    resolveFile: (String) -> File?,
+) {
+    val effectiveIcon = customIcon ?: if (defaultIconRes == null) {
+        CustomToolIcon.Text(
+            CustomToolIconCodec.normalizeGlyph(fallbackLabel, maxClusters = 2).ifEmpty { "•" },
+        )
+    } else {
+        null
+    }
+    when (effectiveIcon) {
         null -> {
             Icon(
-                painter = painterResource(toolIcon(tool)),
+                painter = painterResource(defaultIconRes!!),
                 contentDescription = contentDescription,
                 tint = tint,
                 modifier = Modifier.size(size),
             )
         }
         is CustomToolIcon.Builtin -> {
-            val resId = resolveBuiltinIconRes(customIcon.iconKey) ?: toolIcon(tool)
-            Icon(
-                painter = painterResource(resId),
-                contentDescription = contentDescription,
-                tint = tint,
-                modifier = Modifier.size(size),
-            )
+            val resId = resolveBuiltinIconRes(effectiveIcon.iconKey) ?: defaultIconRes
+            if (resId != null) {
+                Icon(
+                    painter = painterResource(resId),
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = Modifier.size(size),
+                )
+            } else {
+                Text(
+                    text = CustomToolIconCodec.normalizeGlyph(fallbackLabel, maxClusters = 2).ifEmpty { "•" },
+                    color = tint,
+                    fontSize = (size.value * 0.50f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
         is CustomToolIcon.Text -> {
-            val clusters = CustomToolIconCodec.countGraphemeClusters(customIcon.glyph)
+            val clusters = CustomToolIconCodec.countGraphemeClusters(effectiveIcon.glyph)
             val fontSize = if (clusters <= 1) (size.value * 0.74f).sp else (size.value * 0.50f).sp
             Box(
                 modifier = Modifier.size(size),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = customIcon.glyph,
+                    text = effectiveIcon.glyph,
                     color = tint,
                     fontSize = fontSize,
                     fontWeight = FontWeight.SemiBold,
@@ -153,17 +193,17 @@ fun ToolIconGlyph(
             }
         }
         is CustomToolIcon.Image -> {
-            val cached = CustomToolIconBitmapCache.get(customIcon.fileName)
-            val decodedBitmap by produceState<Bitmap?>(initialValue = cached, key1 = customIcon.fileName) {
+            val cached = CustomToolIconBitmapCache.get(effectiveIcon.fileName)
+            val decodedBitmap by produceState<Bitmap?>(initialValue = cached, key1 = effectiveIcon.fileName) {
                 if (cached != null) {
                     value = cached
                     return@produceState
                 }
-                val file = resolveFile(customIcon.fileName)
+                val file = resolveFile(effectiveIcon.fileName)
                 value = if (file != null) {
                     withContext(Dispatchers.IO) {
                         BitmapFactory.decodeFile(file.absolutePath)?.also {
-                            CustomToolIconBitmapCache.put(customIcon.fileName, it)
+                            CustomToolIconBitmapCache.put(effectiveIcon.fileName, it)
                         }
                     }
                 } else {
@@ -176,17 +216,27 @@ fun ToolIconGlyph(
                     bitmap = bmp.asImageBitmap(),
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
-                    colorFilter = if (customIcon.tintWithTheme) ColorFilter.tint(tint) else null,
+                    colorFilter = if (effectiveIcon.tintWithTheme) ColorFilter.tint(tint) else null,
                     modifier = Modifier
                         .size(size)
                         .clip(RoundedCornerShape(5.dp)),
                 )
-            } else {
+            } else if (defaultIconRes != null) {
                 Icon(
-                    painter = painterResource(toolIcon(tool)),
+                    painter = painterResource(defaultIconRes),
                     contentDescription = contentDescription,
                     tint = tint,
                     modifier = Modifier.size(size),
+                )
+            } else {
+                Text(
+                    text = CustomToolIconCodec.normalizeGlyph(fallbackLabel, maxClusters = 2).ifEmpty { "•" },
+                    color = tint,
+                    fontSize = (size.value * 0.50f).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }

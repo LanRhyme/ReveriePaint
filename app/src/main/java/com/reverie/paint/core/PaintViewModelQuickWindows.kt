@@ -30,7 +30,7 @@ internal fun PaintViewModel.persistQuickActionsState() {
         p.putBoolean("quick_action_collapsed", quickActionCollapsed)
         p.putString("quick_action_layout", quickActionsConfig.layoutMode.id)
         p.putBoolean("quick_action_show_labels", quickActionsConfig.showLabels)
-        val actionsStr = quickActionsConfig.actions.joinToString(",") { it.id }
+        val actionsStr = quickActionsConfig.actionIds.joinToString(",")
         p.putString("quick_action_actions", actionsStr)
         p.apply()
     } catch (_: Exception) {}
@@ -641,6 +641,17 @@ internal fun PaintViewModel.getOrderedFavoriteBrushes(): List<BrushPresetInfo> {
     if (quickBrushOrder.isEmpty()) return favs
     val orderMap = quickBrushOrder.withIndex().associate { it.value to it.index }
     return favs.sortedWith(compareBy({ orderMap[it.id] ?: Int.MAX_VALUE }, { it.name }))
+}
+
+internal fun PaintViewModel.executeQuickActionById(actionId: String) {
+    val builtIn = com.reverie.paint.model.QuickAction.fromId(actionId)
+    if (builtIn != null) {
+        executeQuickAction(builtIn)
+        return
+    }
+    if (com.reverie.paint.model.QuickActionCatalog.resolveShortcut(actionId) != null) {
+        executeShortcutAction(actionId)
+    }
 }
 
 internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.QuickAction) {

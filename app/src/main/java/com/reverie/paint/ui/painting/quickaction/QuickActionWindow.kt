@@ -52,12 +52,21 @@ import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.QuickAction
 import com.reverie.paint.model.QuickActionLayoutMode
 import com.reverie.paint.model.UiPanelSlot
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import com.reverie.paint.model.QuickActionCatalog
+import com.reverie.paint.model.ShortcutCategory
+import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.ReSwitch
+import com.reverie.paint.ui.painting.CustomIconEditorDialog
+import com.reverie.paint.ui.painting.panels.CustomIconGlyph
 import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
@@ -66,7 +75,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import kotlin.math.roundToInt
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
-import com.reverie.paint.core.executeQuickAction
+import com.reverie.paint.core.executeQuickActionById
+import com.reverie.paint.core.resolveCustomToolIconFile
 import com.reverie.paint.core.persistQuickActionsState
 import com.reverie.paint.core.isCurrentLayerAlphaLocked
 import com.reverie.paint.core.brushMinSizeLimit
@@ -112,12 +122,19 @@ fun QuickActionWindow(
         }
     }
 
-    fun onTriggerAction(action: QuickAction) {
-        val (toastText, toastIcon) = getActionToastInfo(action, vm, context)
-        actionToastText = toastText
-        actionToastIcon = toastIcon
+    fun onTriggerAction(actionId: String) {
+        val builtIn = QuickAction.fromId(actionId)
+        if (builtIn != null) {
+            val (toastText, toastIcon) = getActionToastInfo(builtIn, vm, context)
+            actionToastText = toastText
+            actionToastIcon = toastIcon
+        } else {
+            val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
+            actionToastText = if (titleRes != null) context.getString(titleRes) else actionId
+            actionToastIcon = R.drawable.ic_shortcut
+        }
         actionToastRevision++
-        vm.executeQuickAction(action)
+        vm.executeQuickActionById(actionId)
     }
 
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
@@ -126,7 +143,7 @@ fun QuickActionWindow(
     val config = vm.quickActionsConfig
     val isCollapsed = vm.quickActionCollapsed
     val layoutMode = config.layoutMode
-    val activeActions = config.actions
+    val activeActions = config.actionIds
 
     val defaultW = with(density) {
         if (isCollapsed) 64.dp.toPx()
@@ -448,12 +465,12 @@ fun QuickActionWindow(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            activeActions.forEach { action ->
+                            activeActions.forEach { actionId ->
                                 QuickActionButton(
                                     vm = vm,
-                                    action = action,
+                                    actionId = actionId,
                                     showLabel = config.showLabels,
-                                    onClick = { onTriggerAction(action) },
+                                    onClick = { onTriggerAction(actionId) },
                                 )
                             }
                         }
@@ -463,12 +480,12 @@ fun QuickActionWindow(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            activeActions.forEach { action ->
+                            activeActions.forEach { actionId ->
                                 QuickActionButton(
                                     vm = vm,
-                                    action = action,
+                                    actionId = actionId,
                                     showLabel = config.showLabels,
-                                    onClick = { onTriggerAction(action) },
+                                    onClick = { onTriggerAction(actionId) },
                                 )
                             }
 
@@ -494,12 +511,12 @@ fun QuickActionWindow(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             chunks.forEach { rowActions ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    rowActions.forEach { action ->
+                                    rowActions.forEach { actionId ->
                                         QuickActionButton(
                                             vm = vm,
-                                            action = action,
+                                            actionId = actionId,
                                             showLabel = config.showLabels,
-                                            onClick = { onTriggerAction(action) },
+                                            onClick = { onTriggerAction(actionId) },
                                         )
                                     }
                                 }
@@ -511,12 +528,12 @@ fun QuickActionWindow(
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             chunks.forEach { rowActions ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    rowActions.forEach { action ->
+                                    rowActions.forEach { actionId ->
                                         QuickActionButton(
                                             vm = vm,
-                                            action = action,
+                                            actionId = actionId,
                                             showLabel = config.showLabels,
-                                            onClick = { onTriggerAction(action) },
+                                            onClick = { onTriggerAction(actionId) },
                                         )
                                     }
                                 }
@@ -617,15 +634,20 @@ fun QuickActionWindow(
 @Composable
 private fun QuickActionButton(
     vm: PaintViewModel,
-    action: QuickAction,
+    actionId: String,
     showLabel: Boolean,
     onClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     val source = remember { MutableInteractionSource() }
+    val builtIn = QuickAction.fromId(actionId)
+    val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
+    val labelText = if (titleRes != null) stringResource(titleRes) else actionId
+    val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
+    val customIcon = vm.customToolIcons[QuickActionCatalog.customIconKey(actionId)]
 
     // 判断该动作当前是否处于高亮/激活态
-    val isActivated = when (action) {
+    val isActivated = when (builtIn) {
         QuickAction.LOCK_VIEW -> vm.isViewTransformLocked
         QuickAction.FLIP_H -> vm.viewFlipX
         QuickAction.FLIP_V -> vm.viewFlipY
@@ -655,15 +677,18 @@ private fun QuickActionButton(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                painter = painterResource(action.iconRes),
-                contentDescription = stringResource(action.titleRes),
+            CustomIconGlyph(
+                defaultIconRes = defaultIconRes,
+                fallbackLabel = labelText,
+                customIcon = customIcon,
                 tint = tint,
-                modifier = Modifier.size(18.dp),
+                size = 18.dp,
+                contentDescription = labelText,
+                resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = stringResource(action.titleRes),
+                text = labelText,
                 color = if (isActivated) Morandi.onAccent else Morandi.subText,
                 fontSize = 9.sp,
                 maxLines = 1,
@@ -684,11 +709,14 @@ private fun QuickActionButton(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(action.iconRes),
-                contentDescription = stringResource(action.titleRes),
+            CustomIconGlyph(
+                defaultIconRes = defaultIconRes,
+                fallbackLabel = labelText,
+                customIcon = customIcon,
                 tint = tint,
-                modifier = Modifier.size(20.dp),
+                size = 20.dp,
+                contentDescription = labelText,
+                resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
         }
     }
@@ -714,18 +742,20 @@ private fun QuickActionsEditDialog(
     val config = LocalConfiguration.current
     val isWideScreen = config.screenWidthDp >= 640
 
-    var currentActions by remember { mutableStateOf(vm.quickActionsConfig.actions) }
+    var currentActionIds by remember { mutableStateOf(vm.quickActionsConfig.actionIds) }
     var layoutMode by remember { mutableStateOf(vm.quickActionsConfig.layoutMode) }
     var showLabels by remember { mutableStateOf(vm.quickActionsConfig.showLabels) }
     var selectedTab by remember { mutableIntStateOf(0) }
+    var wideActionPoolTab by remember { mutableIntStateOf(0) } // 0 = 基础快捷, 1 = 高级动作
+    var editingIconActionId by remember { mutableStateOf<String?>(null) }
 
-    val availableActions = remember(currentActions) {
-        QuickAction.entries.filter { it !in currentActions }
+    val availableBasicActions = remember(currentActionIds) {
+        QuickAction.entries.filter { it.id !in currentActionIds }
     }
 
     fun saveAndDismiss() {
         vm.quickActionsConfig = vm.quickActionsConfig.copy(
-            actions = currentActions,
+            actionIds = currentActionIds,
             layoutMode = layoutMode,
             showLabels = showLabels,
         )
@@ -734,42 +764,44 @@ private fun QuickActionsEditDialog(
 
     fun moveUp(index: Int) {
         if (index > 0) {
-            val list = currentActions.toMutableList()
+            val list = currentActionIds.toMutableList()
             val item = list.removeAt(index)
             list.add(index - 1, item)
-            currentActions = list
+            currentActionIds = list
         }
     }
 
     fun moveDown(index: Int) {
-        if (index < currentActions.size - 1) {
-            val list = currentActions.toMutableList()
+        if (index < currentActionIds.size - 1) {
+            val list = currentActionIds.toMutableList()
             val item = list.removeAt(index)
             list.add(index + 1, item)
-            currentActions = list
+            currentActionIds = list
         }
     }
 
-    fun removeAction(action: QuickAction) {
-        if (currentActions.size > 1) {
-            currentActions = currentActions.filter { it != action }
+    fun removeAction(actionId: String) {
+        if (currentActionIds.size > 1) {
+            currentActionIds = currentActionIds.filter { it != actionId }
         }
     }
 
-    fun addAction(action: QuickAction) {
-        if (!currentActions.contains(action)) {
-            currentActions = currentActions + action
+    fun addActionId(actionId: String) {
+        if (actionId !in currentActionIds) {
+            currentActionIds = currentActionIds + actionId
         }
     }
 
     fun resetDefaults() {
-        currentActions = QuickAction.DEFAULT_ACTIONS
+        currentActionIds = QuickAction.DEFAULT_ACTIONS.map { it.id }
         layoutMode = QuickActionLayoutMode.COLUMN
         showLabels = false
     }
 
-    fun addAllActions() {
-        currentActions = QuickAction.entries.toList()
+    fun addAllBasicActions() {
+        val merged = currentActionIds.toMutableList()
+        QuickAction.entries.forEach { if (it.id !in merged) merged.add(it.id) }
+        currentActionIds = merged
     }
 
     Dialog(
@@ -885,7 +917,8 @@ private fun QuickActionsEditDialog(
                             )
 
                             QuickActionsPreviewCard(
-                                actions = currentActions,
+                                vm = vm,
+                                actionIds = currentActionIds,
                                 layoutMode = layoutMode,
                                 showLabels = showLabels,
                                 modifier = Modifier.weight(1f),
@@ -904,12 +937,33 @@ private fun QuickActionsEditDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = "${stringResource(R.string.quick_action_active_list)} (${currentActions.size})",
-                                    color = Morandi.text,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Morandi.panelHi)
+                                        .padding(2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    listOf(
+                                        "${stringResource(R.string.quick_action_active_list)} (${currentActionIds.size})",
+                                        stringResource(R.string.quick_action_tab_advanced),
+                                    ).forEachIndexed { tabIdx, label ->
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(if (wideActionPoolTab == tabIdx) Morandi.accent else Color.Transparent)
+                                                .clickable { wideActionPoolTab = tabIdx }
+                                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = if (wideActionPoolTab == tabIdx) Morandi.onAccent else Morandi.subText,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (wideActionPoolTab == tabIdx) FontWeight.SemiBold else FontWeight.Normal,
+                                            )
+                                        }
+                                    }
+                                }
 
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -929,7 +983,7 @@ private fun QuickActionsEditDialog(
                                             .padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
 
-                                    if (availableActions.isNotEmpty()) {
+                                    if (wideActionPoolTab == 0 && availableBasicActions.isNotEmpty()) {
                                         Text(
                                             text = stringResource(R.string.quick_action_add_all),
                                             color = Morandi.accent,
@@ -940,7 +994,7 @@ private fun QuickActionsEditDialog(
                                                 .background(Morandi.accent.copy(alpha = 0.12f))
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    addAllActions()
+                                                    addAllBasicActions()
                                                 }
                                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                                         )
@@ -948,53 +1002,65 @@ private fun QuickActionsEditDialog(
                                 }
                             }
 
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                itemsIndexed(currentActions, key = { _, action -> action.id }) { index, action ->
-                                    ActiveActionRow(
-                                        index = index,
-                                        action = action,
-                                        isFirst = index == 0,
-                                        isLast = index == currentActions.size - 1,
-                                        canRemove = currentActions.size > 1,
-                                        onMoveUp = { moveUp(index) },
-                                        onMoveDown = { moveDown(index) },
-                                        onRemove = { removeAction(action) },
-                                        modifier = Modifier.animateItem(),
-                                    )
-                                }
-
-                                if (availableActions.isNotEmpty()) {
-                                    item {
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = "${stringResource(R.string.quick_action_available_list)} (${availableActions.size})",
-                                            color = Morandi.subText,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier.padding(vertical = 4.dp),
+                            if (wideActionPoolTab == 0) {
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    itemsIndexed(currentActionIds, key = { _, id -> id }) { index, actionId ->
+                                        ActiveActionRow(
+                                            vm = vm,
+                                            index = index,
+                                            actionId = actionId,
+                                            isFirst = index == 0,
+                                            isLast = index == currentActionIds.size - 1,
+                                            canRemove = currentActionIds.size > 1,
+                                            onMoveUp = { moveUp(index) },
+                                            onMoveDown = { moveDown(index) },
+                                            onEditIcon = { editingIconActionId = actionId },
+                                            onRemove = { removeAction(actionId) },
+                                            modifier = Modifier.animateItem(),
                                         )
                                     }
 
-                                    item {
-                                        FlowRow(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            availableActions.forEach { action ->
-                                                AvailableActionChip(
-                                                    action = action,
-                                                    onAdd = { addAction(action) },
-                                                )
+                                    if (availableBasicActions.isNotEmpty()) {
+                                        item {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = "${stringResource(R.string.quick_action_available_list)} (${availableBasicActions.size})",
+                                                color = Morandi.subText,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.padding(vertical = 4.dp),
+                                            )
+                                        }
+
+                                        item {
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                availableBasicActions.forEach { action ->
+                                                    AvailableActionChip(
+                                                        actionId = action.id,
+                                                        onAdd = { addActionId(action.id) },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
+                            } else {
+                                AdvancedActionsBrowser(
+                                    currentActionIds = currentActionIds,
+                                    onAddActionId = ::addActionId,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                )
                             }
                         }
                     }
@@ -1008,146 +1074,152 @@ private fun QuickActionsEditDialog(
                             .background(Morandi.panelHi)
                             .padding(2.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (selectedTab == 0) Morandi.accent else Color.Transparent)
-                                .clickable { selectedTab = 0 },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "${stringResource(R.string.quick_action_tab_actions)} (${currentActions.size})",
-                                color = if (selectedTab == 0) Morandi.onAccent else Morandi.subText,
-                                fontSize = 12.sp,
-                                fontWeight = if (selectedTab == 0) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (selectedTab == 1) Morandi.accent else Color.Transparent)
-                                .clickable { selectedTab = 1 },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.quick_action_tab_style),
-                                color = if (selectedTab == 1) Morandi.onAccent else Morandi.subText,
-                                fontSize = 12.sp,
-                                fontWeight = if (selectedTab == 1) FontWeight.SemiBold else FontWeight.Normal,
-                            )
+                        listOf(
+                            "${stringResource(R.string.quick_action_tab_actions)} (${currentActionIds.size})",
+                            stringResource(R.string.quick_action_tab_advanced),
+                            stringResource(R.string.quick_action_tab_style),
+                        ).forEachIndexed { tabIdx, label ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (selectedTab == tabIdx) Morandi.accent else Color.Transparent)
+                                    .clickable { selectedTab = tabIdx },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selectedTab == tabIdx) Morandi.onAccent else Morandi.subText,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (selectedTab == tabIdx) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
 
                     Spacer(Modifier.height(12.dp))
 
-                    if (selectedTab == 0) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "${stringResource(R.string.quick_action_active_list)} (${currentActions.size})",
-                                    color = Morandi.text,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                )
+                    when (selectedTab) {
+                        0 -> {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "${stringResource(R.string.quick_action_active_list)} (${currentActionIds.size})",
+                                        color = Morandi.text,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
+                                    )
 
-                                Text(
-                                    text = stringResource(R.string.quick_action_reset_default),
-                                    color = Morandi.subText,
-                                    fontSize = 11.sp,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Morandi.panelHi)
-                                        .clickable { resetDefaults() }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-
-                            Spacer(Modifier.height(8.dp))
-
-                            LazyColumn(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                itemsIndexed(currentActions, key = { _, action -> action.id }) { index, action ->
-                                    ActiveActionRow(
-                                        index = index,
-                                        action = action,
-                                        isFirst = index == 0,
-                                        isLast = index == currentActions.size - 1,
-                                        canRemove = currentActions.size > 1,
-                                        onMoveUp = { moveUp(index) },
-                                        onMoveDown = { moveDown(index) },
-                                        onRemove = { removeAction(action) },
-                                        modifier = Modifier.animateItem(),
+                                    Text(
+                                        text = stringResource(R.string.quick_action_reset_default),
+                                        color = Morandi.subText,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(Morandi.panelHi)
+                                            .clickable { resetDefaults() }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     )
                                 }
 
-                                if (availableActions.isNotEmpty()) {
-                                    item {
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            text = "${stringResource(R.string.quick_action_available_list)} (${availableActions.size})",
-                                            color = Morandi.subText,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier.padding(vertical = 4.dp),
+                                Spacer(Modifier.height(8.dp))
+
+                                LazyColumn(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    itemsIndexed(currentActionIds, key = { _, id -> id }) { index, actionId ->
+                                        ActiveActionRow(
+                                            vm = vm,
+                                            index = index,
+                                            actionId = actionId,
+                                            isFirst = index == 0,
+                                            isLast = index == currentActionIds.size - 1,
+                                            canRemove = currentActionIds.size > 1,
+                                            onMoveUp = { moveUp(index) },
+                                            onMoveDown = { moveDown(index) },
+                                            onEditIcon = { editingIconActionId = actionId },
+                                            onRemove = { removeAction(actionId) },
+                                            modifier = Modifier.animateItem(),
                                         )
                                     }
 
-                                    item {
-                                        FlowRow(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            availableActions.forEach { action ->
-                                                AvailableActionChip(
-                                                    action = action,
-                                                    onAdd = { addAction(action) },
-                                                )
+                                    if (availableBasicActions.isNotEmpty()) {
+                                        item {
+                                            Spacer(Modifier.height(4.dp))
+                                            Text(
+                                                text = "${stringResource(R.string.quick_action_available_list)} (${availableBasicActions.size})",
+                                                color = Morandi.subText,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                modifier = Modifier.padding(vertical = 4.dp),
+                                            )
+                                        }
+
+                                        item {
+                                            FlowRow(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                availableBasicActions.forEach { action ->
+                                                    AvailableActionChip(
+                                                        actionId = action.id,
+                                                        onAdd = { addActionId(action.id) },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
                                 }
                             }
                         }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            QuickActionsStyleSection(
-                                layoutMode = layoutMode,
-                                onLayoutModeChange = { layoutMode = it },
-                                showLabels = showLabels,
-                                onShowLabelsChange = { showLabels = it },
+                        1 -> {
+                            AdvancedActionsBrowser(
+                                currentActionIds = currentActionIds,
+                                onAddActionId = ::addActionId,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
                             )
+                        }
+                        else -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                QuickActionsStyleSection(
+                                    layoutMode = layoutMode,
+                                    onLayoutModeChange = { layoutMode = it },
+                                    showLabels = showLabels,
+                                    onShowLabelsChange = { showLabels = it },
+                                )
 
-                            Text(
-                                text = stringResource(R.string.quick_action_preview),
-                                color = Morandi.text,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
+                                Text(
+                                    text = stringResource(R.string.quick_action_preview),
+                                    color = Morandi.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
 
-                            QuickActionsPreviewCard(
-                                actions = currentActions,
-                                layoutMode = layoutMode,
-                                showLabels = showLabels,
-                                modifier = Modifier.weight(1f),
-                            )
+                                QuickActionsPreviewCard(
+                                    vm = vm,
+                                    actionIds = currentActionIds,
+                                    layoutMode = layoutMode,
+                                    showLabels = showLabels,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                     }
                 }
@@ -1161,7 +1233,7 @@ private fun QuickActionsEditDialog(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "已启用 ${currentActions.size} 项快捷操作",
+                        text = "已启用 ${currentActionIds.size} 项快捷操作",
                         color = Morandi.subText,
                         fontSize = 12.sp,
                     )
@@ -1185,6 +1257,155 @@ private fun QuickActionsEditDialog(
             }
         }
     }
+
+    val targetEditId = editingIconActionId
+    if (targetEditId != null) {
+        val titleRes = QuickActionCatalog.resolveTitleRes(targetEditId)
+        val label = if (titleRes != null) stringResource(titleRes) else targetEditId
+        CustomIconEditorDialog(
+            targetKey = QuickActionCatalog.customIconKey(targetEditId),
+            targetLabel = label,
+            defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(targetEditId),
+            vm = vm,
+            onDismiss = { editingIconActionId = null },
+        )
+    }
+}
+
+@Composable
+private fun AdvancedActionsBrowser(
+    currentActionIds: List<String>,
+    onAddActionId: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<ShortcutCategory?>(null) }
+    val allDefs = remember(selectedCategory) { QuickActionCatalog.advancedActionsFor(selectedCategory) }
+    val query = searchQuery.trim().lowercase()
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(34.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Morandi.panelHi)
+                .border(1.dp, Morandi.border.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
+                .padding(horizontal = 10.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (searchQuery.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.quick_action_search_hint),
+                    color = Morandi.subText,
+                    fontSize = 12.sp,
+                )
+            }
+            BasicTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(color = Morandi.text, fontSize = 12.5.sp),
+                cursorBrush = SolidColor(Morandi.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val allSelected = selectedCategory == null
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (allSelected) Morandi.accent else Morandi.panelHi)
+                    .clickable { selectedCategory = null }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.quick_action_all_categories),
+                    color = if (allSelected) Morandi.onAccent else Morandi.subText,
+                    fontSize = 11.sp,
+                    fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+            QuickActionCatalog.advancedCategories.forEach { cat ->
+                val catSelected = selectedCategory == cat
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (catSelected) Morandi.accent else Morandi.panelHi)
+                        .clickable { selectedCategory = cat }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = stringResource(cat.titleRes),
+                        color = if (catSelected) Morandi.onAccent else Morandi.subText,
+                        fontSize = 11.sp,
+                        fontWeight = if (catSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
+
+        val resolvedList = allDefs.map { def -> def to stringResource(def.nameRes) }
+        val filtered = if (query.isEmpty()) {
+            resolvedList
+        } else {
+            resolvedList.filter { (def, title) ->
+                title.lowercase().contains(query) || def.id.lowercase().contains(query)
+            }
+        }
+        val available = filtered.filter { (def, _) -> def.id !in currentActionIds }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items(available.size, key = { idx -> available[idx].first.id }) { idx ->
+                val (def, title) = available[idx]
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Morandi.panelHi)
+                        .border(1.dp, Morandi.border.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .clickable { onAddActionId(def.id) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            color = Morandi.text,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "${stringResource(def.category.titleRes)} · ${stringResource(def.section.titleRes)}",
+                            color = Morandi.subText,
+                            fontSize = 10.5.sp,
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_plus),
+                        contentDescription = "Add",
+                        tint = Morandi.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -1192,7 +1413,8 @@ private fun QuickActionsEditDialog(
  */
 @Composable
 private fun QuickActionsPreviewCard(
-    actions: List<QuickAction>,
+    vm: PaintViewModel,
+    actionIds: List<String>,
     layoutMode: QuickActionLayoutMode,
     showLabels: Boolean,
     modifier: Modifier = Modifier,
@@ -1224,12 +1446,12 @@ private fun QuickActionsPreviewCard(
                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        actions.take(6).forEach { action ->
-                            MiniActionItem(action, showLabels)
+                        actionIds.take(6).forEach { actionId ->
+                            MiniActionItem(vm, actionId, showLabels)
                         }
-                        if (actions.size > 6) {
+                        if (actionIds.size > 6) {
                             Text(
-                                text = "+${actions.size - 6}",
+                                text = "+${actionIds.size - 6}",
                                 color = Morandi.subText,
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -1242,12 +1464,12 @@ private fun QuickActionsPreviewCard(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        actions.take(5).forEach { action ->
-                            MiniActionItem(action, showLabels)
+                        actionIds.take(5).forEach { actionId ->
+                            MiniActionItem(vm, actionId, showLabels)
                         }
-                        if (actions.size > 5) {
+                        if (actionIds.size > 5) {
                             Text(
-                                text = "+${actions.size - 5}",
+                                text = "+${actionIds.size - 5}",
                                 color = Morandi.subText,
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(vertical = 2.dp),
@@ -1256,24 +1478,24 @@ private fun QuickActionsPreviewCard(
                     }
                 }
                 QuickActionLayoutMode.GRID_2 -> {
-                    val chunks = actions.take(6).chunked(2)
+                    val chunks = actionIds.take(6).chunked(2)
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         chunks.forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                row.forEach { action ->
-                                    MiniActionItem(action, showLabels)
+                                row.forEach { actionId ->
+                                    MiniActionItem(vm, actionId, showLabels)
                                 }
                             }
                         }
                     }
                 }
                 QuickActionLayoutMode.GRID_3 -> {
-                    val chunks = actions.take(6).chunked(3)
+                    val chunks = actionIds.take(6).chunked(3)
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         chunks.forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                                row.forEach { action ->
-                                    MiniActionItem(action, showLabels)
+                                row.forEach { actionId ->
+                                    MiniActionItem(vm, actionId, showLabels)
                                 }
                             }
                         }
@@ -1285,7 +1507,11 @@ private fun QuickActionsPreviewCard(
 }
 
 @Composable
-private fun MiniActionItem(action: QuickAction, showLabel: Boolean) {
+private fun MiniActionItem(vm: PaintViewModel, actionId: String, showLabel: Boolean) {
+    val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
+    val label = if (titleRes != null) stringResource(titleRes) else actionId
+    val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
+    val customIcon = vm.customToolIcons[QuickActionCatalog.customIconKey(actionId)]
     if (showLabel) {
         Row(
             modifier = Modifier
@@ -1295,14 +1521,17 @@ private fun MiniActionItem(action: QuickAction, showLabel: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            Icon(
-                painter = painterResource(action.iconRes),
-                contentDescription = null,
+            CustomIconGlyph(
+                defaultIconRes = defaultIconRes,
+                fallbackLabel = label,
+                customIcon = customIcon,
                 tint = Morandi.text,
-                modifier = Modifier.size(11.dp),
+                size = 11.dp,
+                contentDescription = label,
+                resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
             Text(
-                text = stringResource(action.titleRes),
+                text = label,
                 color = Morandi.text,
                 fontSize = 8.sp,
                 maxLines = 1,
@@ -1316,11 +1545,14 @@ private fun MiniActionItem(action: QuickAction, showLabel: Boolean) {
                 .background(Morandi.panelHi),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(action.iconRes),
-                contentDescription = null,
+            CustomIconGlyph(
+                defaultIconRes = defaultIconRes,
+                fallbackLabel = label,
+                customIcon = customIcon,
                 tint = Morandi.text,
-                modifier = Modifier.size(13.dp),
+                size = 13.dp,
+                contentDescription = label,
+                resolveFile = { vm.resolveCustomToolIconFile(it) },
             )
         }
     }
@@ -1413,17 +1645,23 @@ private fun QuickActionsStyleSection(
 
 @Composable
 private fun ActiveActionRow(
+    vm: PaintViewModel,
     index: Int,
-    action: QuickAction,
+    actionId: String,
     isFirst: Boolean,
     isLast: Boolean,
     canRemove: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    onEditIcon: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
+    val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
+    val label = if (titleRes != null) stringResource(titleRes) else actionId
+    val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
+    val customIcon = vm.customToolIcons[QuickActionCatalog.customIconKey(actionId)]
 
     Row(
         modifier = modifier
@@ -1435,8 +1673,9 @@ private fun ActiveActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // 左侧：序号角标 + 图标 + 操作名称
+        // 左侧：序号角标 + 图标(点击可编辑) + 操作名称
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -1459,30 +1698,50 @@ private fun ActiveActionRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(RoundedCornerShape(7.dp))
-                    .background(Morandi.panel),
+                    .background(Morandi.panel)
+                    .clickable { onEditIcon() },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painter = painterResource(action.iconRes),
-                    contentDescription = null,
+                CustomIconGlyph(
+                    defaultIconRes = defaultIconRes,
+                    fallbackLabel = label,
+                    customIcon = customIcon,
                     tint = Morandi.accent,
-                    modifier = Modifier.size(16.dp),
+                    size = 16.dp,
+                    contentDescription = label,
+                    resolveFile = { vm.resolveCustomToolIconFile(it) },
                 )
             }
 
             Text(
-                text = stringResource(action.titleRes),
+                text = label,
                 color = Morandi.text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
+                maxLines = 1,
             )
         }
 
-        // 右侧：上移、下移与移除按钮
+        // 右侧：编辑图标、上移、下移与移除按钮
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Morandi.panel)
+                    .clickable { onEditIcon() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_palette),
+                    contentDescription = stringResource(R.string.quick_action_edit_icon),
+                    tint = Morandi.subText,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
             // 上移
             Box(
                 modifier = Modifier
@@ -1550,11 +1809,14 @@ private fun ActiveActionRow(
 
 @Composable
 private fun AvailableActionChip(
-    action: QuickAction,
+    actionId: String,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
+    val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
+    val label = if (titleRes != null) stringResource(titleRes) else actionId
+    val iconRes = QuickActionCatalog.resolveDefaultIconRes(actionId) ?: R.drawable.ic_shortcut
 
     Row(
         modifier = modifier
@@ -1570,13 +1832,13 @@ private fun AvailableActionChip(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Icon(
-            painter = painterResource(action.iconRes),
+            painter = painterResource(iconRes),
             contentDescription = null,
             tint = Morandi.subText,
             modifier = Modifier.size(14.dp),
         )
         Text(
-            text = stringResource(action.titleRes),
+            text = label,
             color = Morandi.text,
             fontSize = 11.sp,
         )

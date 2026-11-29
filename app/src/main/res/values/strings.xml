@@ -1352,7 +1352,11 @@
     <string name="quick_action_show_labels">Show Button Labels</string>
     <string name="quick_action_layout_title">Layout Style</string>
     <string name="quick_action_tab_actions">Actions &amp; Order</string>
+    <string name="quick_action_tab_advanced">Advanced</string>
     <string name="quick_action_tab_style">Layout &amp; Preview</string>
+    <string name="quick_action_search_hint">Search actions, filters or tools…</string>
+    <string name="quick_action_all_categories">All</string>
+    <string name="quick_action_edit_icon">Edit Icon</string>
     <string name="quick_action_all_added">All actions have been added</string>
     <string name="quick_action_add_all">Add All</string>
     <string name="quick_action_done">Done</string>

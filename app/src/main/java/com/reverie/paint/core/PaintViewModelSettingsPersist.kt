@@ -577,13 +577,17 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         val layoutMode = com.reverie.paint.model.QuickActionLayoutMode.fromId(prefs.getString("quick_action_layout", "column") ?: "column")
         val showLabels = prefs.getBoolean("quick_action_show_labels", false)
         val actionsRaw = prefs.getString("quick_action_actions", null)
-        val actions = if (!actionsRaw.isNullOrBlank()) {
-            actionsRaw.split(",").mapNotNull { com.reverie.paint.model.QuickAction.fromId(it.trim()) }
+        val defaultActionIds = com.reverie.paint.model.QuickAction.DEFAULT_ACTIONS.map { it.id }
+        val actionIds = if (!actionsRaw.isNullOrBlank()) {
+            actionsRaw.split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && com.reverie.paint.model.QuickActionCatalog.isSupportedActionId(it) }
+                .distinct()
         } else {
-            com.reverie.paint.model.QuickAction.DEFAULT_ACTIONS
+            defaultActionIds
         }
         quickActionsConfig = com.reverie.paint.model.QuickActionsConfig(
-            actions = if (actions.isNotEmpty()) actions else com.reverie.paint.model.QuickAction.DEFAULT_ACTIONS,
+            actionIds = if (actionIds.isNotEmpty()) actionIds else defaultActionIds,
             layoutMode = layoutMode,
             showLabels = showLabels,
         )

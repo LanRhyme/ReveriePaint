@@ -1352,7 +1352,11 @@
     <string name="quick_action_show_labels">显示按钮文字标签</string>
     <string name="quick_action_layout_title">排布模式</string>
     <string name="quick_action_tab_actions">操作排序与管理</string>
+    <string name="quick_action_tab_advanced">高级动作</string>
     <string name="quick_action_tab_style">排布与预览</string>
+    <string name="quick_action_search_hint">搜索动作、滤镜或工具…</string>
+    <string name="quick_action_all_categories">全部</string>
+    <string name="quick_action_edit_icon">编辑图标</string>
     <string name="quick_action_all_added">所有操作已全部添加</string>
     <string name="quick_action_add_all">添加全部</string>
     <string name="quick_action_done">完成</string>
