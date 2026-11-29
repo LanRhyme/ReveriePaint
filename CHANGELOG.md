@@ -2,6 +2,28 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.11.4] - 2026-11-29
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Xiaomi Focus Pen Pro Barrel Rotation**: Added barrel roll support for Xiaomi Focus Pen Pro so main canvas strokes, Brush Studio test pad, and hover brush outlines rotate smoothly with the pen, fixed system color picker overlay popups during service registration, and removed the unsupported writing vibration toggle (by @Arminosi in #254)
+- **Universal Graphics Tablet Support**: Added external drawing tablet support with automatic or manual 0° / 90° / 180° / 270° orientation rotation, workspace mapping, physical aspect ratio preservation, onboard shortcut keys, USB Direct capture without Root, and Android 15+ hover touch blocking bypass
+- **Extended Generic Stylus Support**: Added mapping for third and tail buttons, barrel double-tap, long-press actions, haptic feedback, physical eraser end support, and live battery and capability detection
+- **Full Quick Action Catalog & Custom Icons**: Browse, search, and bind the complete catalog of tools, actions, and blend modes inside Quick Actions with customizable button icons and independent panel size scaling for Quick Actions and Quick Brush
+- **Animation Composition Guides, Timer & Storyboard PDF**: Added animation composition guides (Rule of Thirds, center lines, golden ratio, diagonals, safe frame, and horizon), a frosted Morandi drawing countdown timer, storyboard shot deletion, and A4 portrait/landscape storyboard PDF export (by @Hidden-Jade in #241)
+
+### Bug Fixes
+- **Slider Panel Color Accuracy**: Fixed color drift on the circular brush color swatch in docked and floating slider panels so displayed colors match the Color Picker and canvas eyedropper
+- **Portrait Narrow Screen Panel Fit**: Constrained toolbars, popups, and dialogs on compact portrait phones so panels stay cleanly inside screen bounds
+- **HSV / HSL Translucent Edge Fix**: Fixed translucent pixels turning gray when adjusting colors with HSV / HSL filters
+- **Samsung Tab S6 Lite Canvas Crash Fix**: Fixed a crash when opening the canvas on Samsung Galaxy Tab S6 Lite running Android 13
+
+### Improvements
+- **Luminous Glass Borders & Panel Polish**: Added subtle luminous glass borders across painting panels and popups, streamlined quick-panel configuration layouts, and improved switch visibility
+- **Collab Relay Info & Memory Efficiency**: Displayed community relay contributors in collaborative room status and reduced memory usage during thumbnail updates and long collaborative sessions
+- **Extended Localization Completion**: Completed Traditional Chinese, Japanese, and Cat language translations for graphics tablets, generic styli, quick actions, animation guides, countdown timer, and storyboard PDF export
+
 ## [v1.11.3] - 2026-11-28
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
