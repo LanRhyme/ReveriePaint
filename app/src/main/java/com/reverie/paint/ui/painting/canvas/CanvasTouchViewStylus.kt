@@ -93,3 +93,64 @@ internal fun CanvasTouchView.safeEndSymmetryUndoMacro() {
         isSymmetryUndoMacroOpen = false
     }
 }
+
+/**
+ * Android 13+ 多触点手掌防误触判定:
+ * 系统除发整组 `ACTION_CANCEL` 外, 对多指中被拒绝的手掌指针会发 `ACTION_POINTER_UP + FLAG_CANCELED`。
+ */
+internal fun isPointerCanceledEvent(event: MotionEvent): Boolean =
+    GenericStylusProtocol.isPointerCanceled(event.actionMasked, event.flags, android.os.Build.VERSION.SDK_INT)
+
+/**
+ * 统一尝试硬件 / 系统前向预测链: Huawei -> Xiaomi -> AndroidX [AndroidXMotionPredictor]。
+ * @return true 表示已写入有效预测屏幕点与压感; false 表示由调用方回落至通用卡尔曼预测。
+ */
+internal fun CanvasTouchView.tryOemOrSystemPrediction(event: MotionEvent, pointerIndex: Int): Boolean {
+    if (pointerIndex !in 0 until event.pointerCount) return false
+    val curX = event.getX(pointerIndex)
+    val curY = event.getY(pointerIndex)
+
+    fun acceptPredicted(px: Float, py: Float, pp: Float): Boolean {
+        if (!px.isFinite() || !py.isFinite() || (px == 0f && py == 0f) || (px == curX && py == curY)) {
+            return false
+        }
+        setPredictedScreenPoint(px, py)
+        predictedPressure = if (pp.isFinite()) pp.coerceIn(0.01f, 1f) else 1f
+        return true
+    }
+
+    val hp = huaweiPredictor
+    if (hp != null && hp.isValid) {
+        try {
+            if (hp.predictPoint(event, pointerIndex, tempOemPoint) &&
+                acceptPredicted(tempOemPoint[0], tempOemPoint[1], tempOemPoint[2])
+            ) {
+                return true
+            }
+        } catch (_: Throwable) {}
+    }
+
+    val xp = xiaomiPredictor
+    if (xp != null && xp.isValid) {
+        try {
+            if (xp.predictPoint(event, pointerIndex, tempOemPoint) &&
+                acceptPredicted(tempOemPoint[0], tempOemPoint[1], tempOemPoint[2])
+            ) {
+                return true
+            }
+        } catch (_: Throwable) {}
+    }
+
+    val ax = androidxMotionPredictor
+    if (ax != null) {
+        try {
+            if (ax.predictPoint(event, pointerIndex, tempOemPoint) &&
+                acceptPredicted(tempOemPoint[0], tempOemPoint[1], tempOemPoint[2])
+            ) {
+                return true
+            }
+        } catch (_: Throwable) {}
+    }
+
+    return false
+}

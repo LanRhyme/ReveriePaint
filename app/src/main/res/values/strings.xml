@@ -2538,7 +2538,7 @@
     <string name="stylus_samsung_features">Side button mappings &amp; haptic feedback config</string>
     <string name="stylus_xiaomi_features">Writing, screenshot and focus button mapping, hold-to-erase and tactile feedback</string>
     <string name="stylus_vivo_features">Body double-tap, writing vibration and ultra-low-latency stroke prediction</string>
-    <string name="stylus_generic_features">Standard Android pressure and tilt protocol</string>
+    <string name="stylus_generic_features">Standard Android pressure, tilt, 3 side/tail buttons &amp; double-tap protocol</string>
     <string name="stylus_cursor_mode_none">Hidden</string>
     <string name="stylus_cursor_mode_drawing">While Painting</string>
     <string name="stylus_cursor_mode_hover">While Hovering</string>
@@ -2662,15 +2662,34 @@
     <!-- Generic Stylus -->
     <string name="stylus_generic_title">Generic Stylus Settings</string>
     <string name="stylus_generic_enable_protocol">Enable Generic Button Mapping</string>
-    <string name="stylus_generic_enable_protocol_desc">Enable barrel buttons and hold-to-erase for third-party standard styluses, disabled by default to prevent conflicts with Samsung, Huawei, Xiaomi, etc.</string>
+    <string name="stylus_generic_enable_protocol_desc">Enable 3-button, tail key, double-tap, and hold-to-erase mapping for third-party Android / EMR / HID styluses; takes over button dispatch when enabled</string>
     <string name="stylus_generic_side_key">Side Button Behavior</string>
-    <string name="stylus_generic_key_mapping">Button Actions</string>
-    <string name="stylus_generic_primary_action">Primary Button (Barrel 1)</string>
-    <string name="stylus_generic_secondary_action">Secondary Button (Barrel 2 / Tail)</string>
+    <string name="stylus_generic_key_mapping">Buttons &amp; Double-Tap Mappings</string>
+    <string name="stylus_generic_primary_action">Button 1 Single-Click (Barrel 1)</string>
+    <string name="stylus_generic_secondary_action">Button 2 Single-Click (Barrel 2)</string>
+    <string name="stylus_generic_tertiary_action">Button 3 / Tail Click (Barrel 3 / Tail)</string>
+    <string name="stylus_generic_double_tap_action">Barrel Double-Tap / Button 1 Double-Click</string>
+    <string name="stylus_generic_long_press_action">Button 1 Hover Long-Press</string>
     <string name="stylus_generic_hold_eraser">Hold Side Button to Erase</string>
-    <string name="stylus_generic_hold_eraser_desc">Hold barrel button while contacting screen to temporarily switch to eraser</string>
+    <string name="stylus_generic_hold_eraser_desc">Hold any barrel button while contacting screen to temporarily switch to eraser</string>
+    <string name="stylus_generic_haptics">Haptic Feedback on Trigger</string>
+    <string name="stylus_generic_haptics_desc">Provide transient tactile feedback when a side button or double-tap action fires</string>
     <string name="stylus_generic_physical_eraser">Physical Eraser Tip (TOOL_TYPE_ERASER)</string>
     <string name="stylus_generic_physical_eraser_desc">Supports styluses with physical eraser tail (e.g. Staedtler Noris Digital, Surface Pen, Wacom EMR) flip-to-erase</string>
+    <string name="stylus_generic_hw_status">Detected Stylus Telemetry</string>
+    <string name="stylus_generic_hw_device">Stylus Device</string>
+    <string name="stylus_generic_hw_not_connected">No active stylus detected (touch screen with pen or pair Bluetooth stylus to inspect)</string>
+    <string name="stylus_generic_hw_battery">Battery Level</string>
+    <string name="stylus_generic_hw_battery_charging">%d%% (Charging)</string>
+    <string name="stylus_generic_hw_battery_pct">%d%%</string>
+    <string name="stylus_generic_hw_battery_unknown">Not reported by system</string>
+    <string name="stylus_generic_hw_axes">Supported Axes</string>
+    <string name="stylus_generic_hw_axis_pressure">Pressure</string>
+    <string name="stylus_generic_hw_axis_tilt">Tilt</string>
+    <string name="stylus_generic_hw_axis_orientation">Orientation</string>
+    <string name="stylus_generic_hw_axis_rotation">Barrel Rotation (RZ)</string>
+    <string name="stylus_generic_hw_axis_distance">Hover Distance</string>
+    <string name="stylus_generic_hint">Tip: Double-tap supports both hardware barrel double-tap keys and fast double-clicks on Button 1 (set to None for zero-delay Button 1 single clicks; unmapped keys pass through to app shortcuts)</string>
 
     <!-- HUAWEI M-Pencil -->
     <string name="stylus_huawei_title">HUAWEI M-Pencil Settings</string>

@@ -2538,7 +2538,7 @@
     <string name="stylus_samsung_features">侧键动作映射与触觉微震专属配置</string>
     <string name="stylus_xiaomi_features">书写键、截图键与焦点键自定义，按住切换橡皮与手感优化</string>
     <string name="stylus_vivo_features">笔身双击、书写振动与超低延迟笔迹预测专属配置</string>
-    <string name="stylus_generic_features">标准 Android 压感与倾角触控协议</string>
+    <string name="stylus_generic_features">标准 Android 压感、倾角、三侧键/尾键与笔身双击协议</string>
     <string name="stylus_cursor_mode_none">不显示</string>
     <string name="stylus_cursor_mode_drawing">绘画时显示</string>
     <string name="stylus_cursor_mode_hover">悬空显示</string>
@@ -2662,15 +2662,34 @@
     <!-- 通用触控手写笔 -->
     <string name="stylus_generic_title">通用触控手写笔设置</string>
     <string name="stylus_generic_enable_protocol">启用通用协议按键映射</string>
-    <string name="stylus_generic_enable_protocol_desc">为第三方标准触控协议手写笔启用侧键自定义与按住擦除，默认关闭以避免与三星、华为、小米等品牌原生手写笔产生按键冲突</string>
-    <string name="stylus_generic_side_key">侧键行为</string>
-    <string name="stylus_generic_key_mapping">按键动作映射</string>
-    <string name="stylus_generic_primary_action">主按键 (Barrel 1)</string>
-    <string name="stylus_generic_secondary_action">副按键 / 尾部按键 (Barrel 2 / Tail)</string>
+    <string name="stylus_generic_enable_protocol_desc">为第三方标准 Android / EMR / 蓝牙手写笔启用三侧键、尾键、笔身双击与按住擦除映射，开启后优先接管侧键分发</string>
+    <string name="stylus_generic_side_key">侧键行为与反馈</string>
+    <string name="stylus_generic_key_mapping">按键与双击映射</string>
+    <string name="stylus_generic_primary_action">第一侧键单击 (Barrel 1)</string>
+    <string name="stylus_generic_secondary_action">第二侧键单击 (Barrel 2)</string>
+    <string name="stylus_generic_tertiary_action">第三侧键 / 尾键单击 (Barrel 3 / Tail)</string>
+    <string name="stylus_generic_double_tap_action">笔身双击 / 第一侧键双击</string>
+    <string name="stylus_generic_long_press_action">第一侧键悬空长按</string>
     <string name="stylus_generic_hold_eraser">按住侧键切换橡皮</string>
-    <string name="stylus_generic_hold_eraser_desc">按住侧键接触屏幕时临时作为橡皮擦擦除，抬起后恢复原画笔</string>
+    <string name="stylus_generic_hold_eraser_desc">按住任意侧键接触屏幕时临时作为橡皮擦擦除，抬起后恢复原画笔</string>
+    <string name="stylus_generic_haptics">按键触发微震反馈</string>
+    <string name="stylus_generic_haptics_desc">侧键或双击动作触发时提供瞬态触觉确认反馈</string>
     <string name="stylus_generic_physical_eraser">物理橡皮末端 (TOOL_TYPE_ERASER)</string>
     <string name="stylus_generic_physical_eraser_desc">支持带有物理橡皮擦末端的手写笔（如施德楼 Noris Digital、Surface Pen、Wacom EMR 笔尾）倒转直接擦除</string>
+    <string name="stylus_generic_hw_status">硬件能力与遥测</string>
+    <string name="stylus_generic_hw_device">已识别手写笔</string>
+    <string name="stylus_generic_hw_not_connected">暂未检测到手写笔输入设备（用笔触屏或配对蓝牙手写笔后可实时读取）</string>
+    <string name="stylus_generic_hw_battery">手写笔电量</string>
+    <string name="stylus_generic_hw_battery_charging">%d%% (充电中)</string>
+    <string name="stylus_generic_hw_battery_pct">%d%%</string>
+    <string name="stylus_generic_hw_battery_unknown">系统未上报</string>
+    <string name="stylus_generic_hw_axes">已声明输入轴</string>
+    <string name="stylus_generic_hw_axis_pressure">压感</string>
+    <string name="stylus_generic_hw_axis_tilt">倾角</string>
+    <string name="stylus_generic_hw_axis_orientation">方位</string>
+    <string name="stylus_generic_hw_axis_rotation">笔身侧旋 (RZ)</string>
+    <string name="stylus_generic_hw_axis_distance">悬停高度</string>
+    <string name="stylus_generic_hint">提示：双击同时支持硬件笔身双击键与快速双击第一侧键；若保持“无操作”，第一侧键单击将零延迟即时触发，未配置的按键仍可透传到应用快捷键</string>
 
     <!-- HUAWEI M-Pencil -->
     <string name="stylus_huawei_title">HUAWEI M-Pencil 专属设置</string>

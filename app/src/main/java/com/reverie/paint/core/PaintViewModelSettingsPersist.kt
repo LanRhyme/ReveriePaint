@@ -331,7 +331,11 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         genericStylusEnabled = prefs.getBoolean("genericStylusEnabled", false)
         genericPrimaryButtonAction = prefs.getString("genericPrimaryButtonAction", "toggle_eraser") ?: "toggle_eraser"
         genericSecondaryButtonAction = prefs.getString("genericSecondaryButtonAction", "undo") ?: "undo"
+        genericTertiaryButtonAction = prefs.getString("genericTertiaryButtonAction", "tool_picker") ?: "tool_picker"
+        genericDoubleTapAction = prefs.getString("genericDoubleTapAction", "none") ?: "none"
+        genericLongPressAction = prefs.getString("genericLongPressAction", "none") ?: "none"
         genericSideButtonErase = prefs.getBoolean("genericSideButtonErase", true)
+        genericHapticsEnabled = prefs.getBoolean("genericHapticsEnabled", true)
         gestureTwoFingerUndo = prefs.getBoolean("gestureTwoFingerUndo", true)
         gestureThreeFingerRedo = prefs.getBoolean("gestureThreeFingerRedo", true)
         gestureThreeFingerEditMenu = prefs.getBoolean("gestureThreeFingerEditMenu", true)

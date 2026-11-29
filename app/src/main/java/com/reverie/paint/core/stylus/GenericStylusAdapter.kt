@@ -6,51 +6,80 @@ package com.reverie.paint.core.stylus
 
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.reverie.paint.core.PaintViewModel
-import kotlin.math.hypot
 import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.model.GenericButtonKind
+import com.reverie.paint.model.GenericButtonReleaseOutcome
+import com.reverie.paint.model.GenericSideButtonTracker
+import com.reverie.paint.model.GenericStylusProtocol
+import com.reverie.paint.model.GenericStylusSlot
+import java.util.EnumMap
 
 /**
- * Enhanced fallback adapter for generic Android styluses, Wacom EMR digitizers,
- * Ugee / XP-Pen digitizers, and third-party active capacitive pens adhering to standard Android touch/pen protocols.
- * Supports primary barrel button, secondary button, tail button, and hold-to-erase.
+ * 通用触控手写笔协议适配器:
+ * 支持标准 Android / Wacom EMR / Ugee / XP-Pen / Huion / USI / 蓝牙 HID 手写笔。
+ *
+ * 完整支持:
+ * - 第一、第二、第三侧键 / 尾键 (KeyEvent 与 MotionEvent 双通道自动防重)
+ * - 主侧键双击、笔身独立双击手势与悬空长按
+ * - 按住侧键临时切换橡皮擦及松键动作抑制
+ * - 未映射为本地动作的按键透传全局快捷键系统
  */
 class GenericStylusAdapter : StylusBrandAdapter {
     override val brand: StylusBrand = StylusBrand.GENERIC
 
-    private var isPrimaryCurrentlyDown: Boolean = false
-    private var isSecondaryCurrentlyDown: Boolean = false
-
-    private var primaryDownTime: Long = 0L
-    private var primaryDownX: Float = 0f
-    private var primaryDownY: Float = 0f
-    private var strokeHappenedSincePrimaryPress: Boolean = false
-    private var lastPrimaryReleaseTime: Long = 0L
-
-    private var secondaryDownTime: Long = 0L
-    private var secondaryDownX: Float = 0f
-    private var secondaryDownY: Float = 0f
-    private var strokeHappenedSinceSecondaryPress: Boolean = false
-    private var lastSecondaryReleaseTime: Long = 0L
+    private val handler = Handler(Looper.getMainLooper())
+    private val trackers = EnumMap<GenericButtonKind, GenericSideButtonTracker>(GenericButtonKind::class.java).apply {
+        GenericButtonKind.entries.forEach { put(it, GenericSideButtonTracker()) }
+    }
+    private var pendingPrimarySingleClickRunnable: Runnable? = null
+    private var lastStylusChannelDeviceId: Int = Int.MIN_VALUE
+    private var rememberedStylusChannel: Boolean = false
+    private var lastDoubleTapKeyTime: Long = 0L
 
     companion object {
-        private const val MIN_CLICK_INTERVAL_MS = 150L
-        private const val STROKE_DRAG_THRESHOLD_PX = 24f
+        private const val DOUBLE_CLICK_TIMEOUT_MS = 280L
+        private const val DOUBLE_TAP_KEY_DEDUP_MS = 180L
     }
 
     override val isSideButtonPressed: Boolean
-        get() = isPrimaryCurrentlyDown || isSecondaryCurrentlyDown
+        get() = trackers.values.any { it.isDown }
+
+    private fun trackerFor(kind: GenericButtonKind): GenericSideButtonTracker =
+        trackers[kind] ?: GenericSideButtonTracker().also { trackers[kind] = it }
 
     override fun detect(context: Context, vm: PaintViewModel): StylusDeviceDetected {
+        val hw = StylusHardwareInspector.inspect(context)
+        val connectedPenName = hw.deviceName
+        val batterySuffix = hw.batteryPercent?.let { " · $it%" } ?: ""
+        val deviceName = when {
+            vm.genericStylusEnabled && connectedPenName != null ->
+                "通用触控手写笔 ($connectedPenName$batterySuffix · 已启用映射)"
+            vm.genericStylusEnabled ->
+                "通用触控手写笔 (已启用三键/双击映射)"
+            connectedPenName != null ->
+                "通用触控手写笔 ($connectedPenName$batterySuffix · 未启用按键)"
+            else ->
+                "通用触控手写笔 (标准触控协议·未启用按键)"
+        }
         return StylusDeviceDetected(
             brand = StylusBrand.GENERIC,
             isCurrentDeviceSupported = true,
             isConnected = vm.genericStylusEnabled,
-            deviceName = if (vm.genericStylusEnabled) "通用触控手写笔 (已启用按键映射)" else "通用触控手写笔 (标准触控协议·未启用按键)",
+            deviceName = deviceName,
         )
+    }
+
+    override fun syncSettings(vm: PaintViewModel, feedbackManager: StylusFeedbackManager) {
+        if (!vm.genericStylusEnabled) {
+            resetState()
+        }
     }
 
     override fun onStylusKeyEvent(
@@ -59,57 +88,40 @@ class GenericStylusAdapter : StylusBrandAdapter {
         feedbackManager: StylusFeedbackManager,
     ): Boolean {
         if (!vm.genericStylusEnabled) return false
-        val keyCode = event.keyCode
+        val isStylusDev = isStylusInputKeyEvent(event)
+        val slot = GenericStylusProtocol.classifyKeyCode(event.keyCode, isStylusDev) ?: return false
         val now = SystemClock.uptimeMillis()
 
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY,
-                KeyEvent.KEYCODE_BUTTON_1,
-                KeyEvent.KEYCODE_BUTTON_A,
-                304,
-                308 -> {
-                    isPrimaryCurrentlyDown = true
-                    return true
-                }
-                KeyEvent.KEYCODE_STYLUS_BUTTON_SECONDARY,
-                KeyEvent.KEYCODE_BUTTON_2,
-                KeyEvent.KEYCODE_BUTTON_B,
-                305,
-                309,
-                KeyEvent.KEYCODE_BUTTON_3,
-                KeyEvent.KEYCODE_STYLUS_BUTTON_TERTIARY,
-                KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL,
-                310,
-                311 -> {
-                    isSecondaryCurrentlyDown = true
-                    return true
-                }
+        if (slot == GenericStylusSlot.DOUBLE_TAP) {
+            if (isNoneAction(vm.genericDoubleTapAction)) return false
+            if (event.action == KeyEvent.ACTION_DOWN) return true
+            if (event.action == KeyEvent.ACTION_UP) {
+                if (now - lastDoubleTapKeyTime < DOUBLE_TAP_KEY_DEDUP_MS) return true
+                lastDoubleTapKeyTime = now
+                return dispatchAction(vm.genericDoubleTapAction, vm, feedbackManager)
             }
-        } else if (event.action == KeyEvent.ACTION_UP) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY,
-                KeyEvent.KEYCODE_BUTTON_1,
-                KeyEvent.KEYCODE_BUTTON_A,
-                304,
-                308 -> {
-                    return onPrimaryButtonReleased(now, vm, feedbackManager)
-                }
-                KeyEvent.KEYCODE_STYLUS_BUTTON_SECONDARY,
-                KeyEvent.KEYCODE_BUTTON_2,
-                KeyEvent.KEYCODE_BUTTON_B,
-                305,
-                309,
-                KeyEvent.KEYCODE_BUTTON_3,
-                KeyEvent.KEYCODE_STYLUS_BUTTON_TERTIARY,
-                KeyEvent.KEYCODE_STYLUS_BUTTON_TAIL,
-                310,
-                311 -> {
-                    return onSecondaryButtonReleased(now, vm, feedbackManager)
-                }
-            }
+            return false
         }
-        return false
+
+        val kind = when (slot) {
+            GenericStylusSlot.PRIMARY -> GenericButtonKind.PRIMARY
+            GenericStylusSlot.SECONDARY -> GenericButtonKind.SECONDARY
+            GenericStylusSlot.TERTIARY -> GenericButtonKind.TERTIARY
+            GenericStylusSlot.DOUBLE_TAP -> return false
+        }
+        val tracker = trackerFor(kind)
+        if (!shouldIntercept(kind, tracker, vm)) return false
+
+        return when (event.action) {
+            KeyEvent.ACTION_DOWN -> {
+                if (event.repeatCount == 0) {
+                    tracker.onPressed(now)
+                }
+                true
+            }
+            KeyEvent.ACTION_UP -> handleButtonReleased(kind, tracker, now, vm, feedbackManager)
+            else -> false
+        }
     }
 
     override fun onStylusMotionEvent(
@@ -123,158 +135,204 @@ class GenericStylusAdapter : StylusBrandAdapter {
         val action = event.actionMasked
         val actionBtn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) event.actionButton else 0
 
-        // 识别设备按键通道：
-        // 标准手写笔专用按键位 (BUTTON_STYLUS_PRIMARY = 32, BUTTON_STYLUS_SECONDARY = 64)
-        // 数位板 / EMR 驱动兼容键位 (BUTTON_SECONDARY = 2, BUTTON_TERTIARY = 4 / BACK / FORWARD)
-        // 注意：绝不将 BUTTON_PRIMARY (1) 视作侧键，因其在触控协议中对应笔尖触屏 (BTN_TOUCH / 左键)
-        val hasStylusSpecific = (buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY)) != 0 ||
-                actionBtn == MotionEvent.BUTTON_STYLUS_PRIMARY || actionBtn == MotionEvent.BUTTON_STYLUS_SECONDARY
-
-        val isPrimaryBtnDown = if (hasStylusSpecific) {
-            (buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0 ||
-                    (action == MotionEvent.ACTION_BUTTON_PRESS && actionBtn == MotionEvent.BUTTON_STYLUS_PRIMARY)
-        } else {
-            (buttonState and MotionEvent.BUTTON_SECONDARY) != 0 ||
-                    (action == MotionEvent.ACTION_BUTTON_PRESS && actionBtn == MotionEvent.BUTTON_SECONDARY)
+        if (event.deviceId != lastStylusChannelDeviceId) {
+            lastStylusChannelDeviceId = event.deviceId
+            rememberedStylusChannel = false
         }
-
-        val isSecondaryBtnDown = if (hasStylusSpecific) {
-            (buttonState and MotionEvent.BUTTON_STYLUS_SECONDARY) != 0 ||
-                    (action == MotionEvent.ACTION_BUTTON_PRESS && actionBtn == MotionEvent.BUTTON_STYLUS_SECONDARY)
-        } else {
-            (buttonState and (MotionEvent.BUTTON_TERTIARY or MotionEvent.BUTTON_BACK or MotionEvent.BUTTON_FORWARD)) != 0 ||
-                    (action == MotionEvent.ACTION_BUTTON_PRESS && (actionBtn == MotionEvent.BUTTON_TERTIARY || actionBtn == MotionEvent.BUTTON_BACK || actionBtn == MotionEvent.BUTTON_FORWARD))
+        val useStylusChannel = GenericStylusProtocol.isStylusSpecificChannel(
+            buttonState = buttonState,
+            actionButton = actionBtn,
+            rememberedStylusChannel = rememberedStylusChannel,
+        )
+        if (useStylusChannel) {
+            rememberedStylusChannel = true
         }
 
         val now = SystemClock.uptimeMillis()
+        val isContact = event.pointerCount > 0 && (
+            event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS ||
+                event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
+            )
+        val pressure = if (event.pointerCount > 0) event.getPressure(0) else 0f
         var handled = false
 
-        // 1. Primary button (下侧键 / 笔身第 1 键)
-        if (isPrimaryBtnDown && !isPrimaryCurrentlyDown) {
-            if (now - lastPrimaryReleaseTime >= MIN_CLICK_INTERVAL_MS) {
-                isPrimaryCurrentlyDown = true
-                primaryDownTime = now
-                primaryDownX = event.x
-                primaryDownY = event.y
-                strokeHappenedSincePrimaryPress = false
-                handled = true
-            }
-        } else if (isPrimaryBtnDown && isPrimaryCurrentlyDown) {
-            // 仅在真实带压感运笔且位移超过阈值时判定为在画临时橡皮笔画
-            if (action == MotionEvent.ACTION_MOVE && event.getPressure(0) > 0.01f) {
-                val dx = event.x - primaryDownX
-                val dy = event.y - primaryDownY
-                if (hypot(dx, dy) > STROKE_DRAG_THRESHOLD_PX) {
-                    strokeHappenedSincePrimaryPress = true
+        for (kind in GenericButtonKind.entries) {
+            val tracker = trackerFor(kind)
+            val isBtnDown = GenericStylusProtocol.isMotionButtonDown(
+                kind = kind,
+                buttonState = buttonState,
+                actionMasked = action,
+                actionButton = actionBtn,
+                useStylusChannel = useStylusChannel,
+            )
+            if (isBtnDown && !tracker.isDown) {
+                if (shouldIntercept(kind, tracker, vm) && tracker.onPressed(now, event.x, event.y)) {
+                    handled = true
                 }
-            }
-        } else if (!isPrimaryBtnDown && isPrimaryCurrentlyDown) {
-            if (onPrimaryButtonReleased(now, vm, feedbackManager)) {
-                handled = true
-            }
-        } else if (action == MotionEvent.ACTION_BUTTON_RELEASE &&
-            (actionBtn == MotionEvent.BUTTON_STYLUS_PRIMARY || (!hasStylusSpecific && actionBtn == MotionEvent.BUTTON_SECONDARY))
-        ) {
-            if (onPrimaryButtonReleased(now, vm, feedbackManager)) {
-                handled = true
-            }
-        }
-
-        // 2. Secondary button (上侧键 / 笔身第 2 键 / 尾部按键)
-        if (isSecondaryBtnDown && !isSecondaryCurrentlyDown) {
-            if (now - lastSecondaryReleaseTime >= MIN_CLICK_INTERVAL_MS) {
-                isSecondaryCurrentlyDown = true
-                secondaryDownTime = now
-                secondaryDownX = event.x
-                secondaryDownY = event.y
-                strokeHappenedSinceSecondaryPress = false
-                handled = true
-            }
-        } else if (isSecondaryBtnDown && isSecondaryCurrentlyDown) {
-            if (action == MotionEvent.ACTION_MOVE && event.getPressure(0) > 0.01f) {
-                val dx = event.x - secondaryDownX
-                val dy = event.y - secondaryDownY
-                if (hypot(dx, dy) > STROKE_DRAG_THRESHOLD_PX) {
-                    strokeHappenedSinceSecondaryPress = true
+            } else if (isBtnDown && tracker.isDown) {
+                if (action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_DOWN) {
+                    tracker.recordTouchMove(event.x, event.y, pressure, isContact)
                 }
-            }
-        } else if (!isSecondaryBtnDown && isSecondaryCurrentlyDown) {
-            if (onSecondaryButtonReleased(now, vm, feedbackManager)) {
-                handled = true
-            }
-        } else if (action == MotionEvent.ACTION_BUTTON_RELEASE &&
-            (actionBtn == MotionEvent.BUTTON_STYLUS_SECONDARY || (!hasStylusSpecific && (actionBtn == MotionEvent.BUTTON_TERTIARY || actionBtn == MotionEvent.BUTTON_BACK || actionBtn == MotionEvent.BUTTON_FORWARD)))
-        ) {
-            if (onSecondaryButtonReleased(now, vm, feedbackManager)) {
-                handled = true
+            } else if (!isBtnDown && tracker.isDown) {
+                if (handleButtonReleased(kind, tracker, now, vm, feedbackManager)) {
+                    handled = true
+                }
+            } else if (GenericStylusProtocol.isMotionButtonRelease(kind, action, actionBtn, useStylusChannel)) {
+                if (shouldIntercept(kind, tracker, vm) &&
+                    handleButtonReleased(kind, tracker, now, vm, feedbackManager)
+                ) {
+                    handled = true
+                }
             }
         }
 
         return handled
     }
 
-    private fun onPrimaryButtonReleased(
+    private fun handleButtonReleased(
+        kind: GenericButtonKind,
+        tracker: GenericSideButtonTracker,
         now: Long,
         vm: PaintViewModel,
         feedbackManager: StylusFeedbackManager,
     ): Boolean {
-        isPrimaryCurrentlyDown = false
-        if (now - lastPrimaryReleaseTime < MIN_CLICK_INTERVAL_MS) {
-            return true
-        }
-        lastPrimaryReleaseTime = now
+        val supportsDoubleClick = kind == GenericButtonKind.PRIMARY && !isNoneAction(vm.genericDoubleTapAction)
+        val supportsLongPress = kind == GenericButtonKind.PRIMARY && !isNoneAction(vm.genericLongPressAction)
+        val outcome = tracker.onReleased(
+            now = now,
+            holdToEraseEnabled = vm.genericSideButtonErase,
+            supportsDoubleClick = supportsDoubleClick,
+            supportsLongPress = supportsLongPress,
+        )
 
-        // 若按住侧键时在屏幕上画过实质性橡皮笔画且开启了临时橡皮功能，则抑制松开时的动作映射
-        if (strokeHappenedSincePrimaryPress && vm.genericSideButtonErase) {
-            strokeHappenedSincePrimaryPress = false
-            return true
+        return when (outcome) {
+            GenericButtonReleaseOutcome.IGNORED_DEBOUNCE -> true
+            GenericButtonReleaseOutcome.SUPPRESSED_BY_ERASE_STROKE -> {
+                if (kind == GenericButtonKind.PRIMARY) cancelPendingSingleClick()
+                true
+            }
+            GenericButtonReleaseOutcome.LONG_PRESS -> {
+                cancelPendingSingleClick()
+                dispatchAction(vm.genericLongPressAction, vm, feedbackManager)
+            }
+            GenericButtonReleaseOutcome.DOUBLE_CLICK -> {
+                cancelPendingSingleClick()
+                dispatchAction(vm.genericDoubleTapAction, vm, feedbackManager)
+            }
+            GenericButtonReleaseOutcome.PENDING_SINGLE_CLICK -> {
+                schedulePendingPrimarySingleClick(tracker, vm, feedbackManager)
+                true
+            }
+            GenericButtonReleaseOutcome.SINGLE_CLICK -> {
+                val actionId = when (kind) {
+                    GenericButtonKind.PRIMARY -> vm.genericPrimaryButtonAction
+                    GenericButtonKind.SECONDARY -> vm.genericSecondaryButtonAction
+                    GenericButtonKind.TERTIARY -> vm.genericTertiaryButtonAction
+                }
+                dispatchAction(actionId, vm, feedbackManager)
+            }
         }
-        strokeHappenedSincePrimaryPress = false
-
-        val action = StylusAction.fromActionId(vm.genericPrimaryButtonAction)
-        if (action != StylusAction.NONE) {
-            feedbackManager.triggerActionConfirmation()
-            vm.executeStylusAction(action)
-            return true
-        }
-        return false
     }
 
-    private fun onSecondaryButtonReleased(
-        now: Long,
+    private fun schedulePendingPrimarySingleClick(
+        tracker: GenericSideButtonTracker,
+        vm: PaintViewModel,
+        feedbackManager: StylusFeedbackManager,
+    ) {
+        cancelPendingSingleClick()
+        val runnable = Runnable {
+            pendingPrimarySingleClickRunnable = null
+            if (tracker.consumePendingSingleClick()) {
+                dispatchAction(vm.genericPrimaryButtonAction, vm, feedbackManager)
+            }
+        }
+        pendingPrimarySingleClickRunnable = runnable
+        handler.postDelayed(runnable, DOUBLE_CLICK_TIMEOUT_MS)
+    }
+
+    private fun cancelPendingSingleClick() {
+        pendingPrimarySingleClickRunnable?.let { handler.removeCallbacks(it) }
+        pendingPrimarySingleClickRunnable = null
+    }
+
+    private fun shouldIntercept(
+        kind: GenericButtonKind,
+        tracker: GenericSideButtonTracker,
+        vm: PaintViewModel,
+    ): Boolean {
+        if (tracker.isDown || vm.genericSideButtonErase) return true
+        return when (kind) {
+            GenericButtonKind.PRIMARY -> !isNoneAction(vm.genericPrimaryButtonAction) ||
+                !isNoneAction(vm.genericDoubleTapAction) ||
+                !isNoneAction(vm.genericLongPressAction)
+            GenericButtonKind.SECONDARY -> !isNoneAction(vm.genericSecondaryButtonAction)
+            GenericButtonKind.TERTIARY -> !isNoneAction(vm.genericTertiaryButtonAction)
+        }
+    }
+
+    private fun dispatchAction(
+        actionId: String,
         vm: PaintViewModel,
         feedbackManager: StylusFeedbackManager,
     ): Boolean {
-        isSecondaryCurrentlyDown = false
-        if (now - lastSecondaryReleaseTime < MIN_CLICK_INTERVAL_MS) {
-            return true
-        }
-        lastSecondaryReleaseTime = now
-
-        if (strokeHappenedSinceSecondaryPress && vm.genericSideButtonErase) {
-            strokeHappenedSinceSecondaryPress = false
-            return true
-        }
-        strokeHappenedSinceSecondaryPress = false
-
-        val action = StylusAction.fromActionId(vm.genericSecondaryButtonAction)
-        if (action != StylusAction.NONE) {
+        if (isNoneAction(actionId)) return false
+        val action = StylusAction.fromActionId(actionId)
+        if (action == StylusAction.NONE) return false
+        if (vm.genericHapticsEnabled) {
             feedbackManager.triggerActionConfirmation()
-            vm.executeStylusAction(action)
+        }
+        vm.executeStylusAction(action)
+        return true
+    }
+
+    private fun isStylusInputKeyEvent(event: KeyEvent): Boolean {
+        val dev = event.device ?: if (event.deviceId > 0) InputDevice.getDevice(event.deviceId) else null
+        if (dev != null && dev.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC) {
+            return false
+        }
+        if ((event.source and (InputDevice.SOURCE_STYLUS or InputDevice.SOURCE_BLUETOOTH_STYLUS)) != 0) {
             return true
+        }
+        if (dev != null) {
+            if ((dev.sources and (InputDevice.SOURCE_STYLUS or InputDevice.SOURCE_BLUETOOTH_STYLUS)) != 0) {
+                return true
+            }
+            val name = dev.name.lowercase()
+            if (!name.contains("tablet") && !name.contains("pad")) {
+                if (name.contains("stylus") || name.contains("pen") || name.contains("pencil") ||
+                    name.contains("wacom") || name.contains("emr") || name.contains("ugee") ||
+                    name.contains("xp-pen") || name.contains("huion")
+                ) {
+                    return true
+                }
+            }
         }
         return false
     }
+
+    private fun isNoneAction(actionId: String): Boolean =
+        actionId.trim().isEmpty() || actionId.trim().equals("none", ignoreCase = true)
 
     override fun onStylusHoverExited(vm: PaintViewModel, feedbackManager: StylusFeedbackManager) {
         val now = SystemClock.uptimeMillis()
-        if (isPrimaryCurrentlyDown) {
-            onPrimaryButtonReleased(now, vm, feedbackManager)
+        for (kind in GenericButtonKind.entries) {
+            val tracker = trackerFor(kind)
+            if (tracker.isDown) {
+                handleButtonReleased(kind, tracker, now, vm, feedbackManager)
+            }
+            tracker.clearStrokeFlag()
         }
-        if (isSecondaryCurrentlyDown) {
-            onSecondaryButtonReleased(now, vm, feedbackManager)
-        }
-        strokeHappenedSincePrimaryPress = false
-        strokeHappenedSinceSecondaryPress = false
+    }
+
+    private fun resetState() {
+        cancelPendingSingleClick()
+        trackers.values.forEach { it.resetAll() }
+        lastStylusChannelDeviceId = Int.MIN_VALUE
+        rememberedStylusChannel = false
+        lastDoubleTapKeyTime = 0L
+    }
+
+    override fun release() {
+        resetState()
     }
 }

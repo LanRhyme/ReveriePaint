@@ -917,7 +917,11 @@ class PaintViewModel : ViewModel() {
     var genericStylusEnabled by mutableStateOf(false)
     var genericPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var genericSecondaryButtonAction by mutableStateOf("undo")
+    var genericTertiaryButtonAction by mutableStateOf("tool_picker")
+    var genericDoubleTapAction by mutableStateOf("none")
+    var genericLongPressAction by mutableStateOf("none")
     var genericSideButtonErase by mutableStateOf(true)
+    var genericHapticsEnabled by mutableStateOf(true)
 
     // 触控预测与输入延迟优化
     var motionPredictorEnabled by mutableStateOf(true)

@@ -88,7 +88,7 @@ internal fun StylusSettingsSubPage(
     var activeConfigBrand by remember { mutableStateOf<StylusBrand?>(null) }
 
     val stylusDriver = remember { vm.getOrCreateStylusDriver(context) }
-    val detectedDevices = remember { stylusDriver.detectDevices() }
+    val detectedDevices = remember(vm.genericStylusEnabled) { stylusDriver.detectDevices() }
 
     val cursorModeOptions = listOf(
         stringResource(R.string.stylus_cursor_mode_none),

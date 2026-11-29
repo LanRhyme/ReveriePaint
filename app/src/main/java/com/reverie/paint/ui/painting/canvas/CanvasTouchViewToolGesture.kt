@@ -886,41 +886,8 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 }
 
                 // 2. 笔尖前向超前预测计算 (分级放行：TIER_1/2/STAMP 放行，NONE 已在外层拦截)
-                var predictionObtained = false
-
-                val hp = huaweiPredictor
-                if (!predictionObtained && hp != null && hp.isValid) {
-                    try {
-                        if (hp.predictPoint(event, pointerIndex, tempOemPoint)) {
-                            val hx = tempOemPoint[0]
-                            val hy = tempOemPoint[1]
-                            val hpVal = tempOemPoint[2]
-                            if (hx.isFinite() && hy.isFinite() && (hx != 0f || hy != 0f) &&
-                                (hx != event.getX(pointerIndex) || hy != event.getY(pointerIndex))) {
-                                setPredictedScreenPoint(hx, hy)
-                                predictedPressure = if (hpVal.isFinite()) hpVal.coerceIn(0.01f, 1f) else 1f
-                                predictionObtained = true
-                            }
-                        }
-                    } catch (_: Throwable) {}
-                }
-
-                val xp = xiaomiPredictor
-                if (!predictionObtained && xp != null && xp.isValid) {
-                    try {
-                        if (xp.predictPoint(event, pointerIndex, tempOemPoint)) {
-                            val xx = tempOemPoint[0]
-                            val xy = tempOemPoint[1]
-                            val xpVal = tempOemPoint[2]
-                            if (xx.isFinite() && xy.isFinite() && (xx != 0f || xy != 0f) &&
-                                (xx != event.getX(pointerIndex) || xy != event.getY(pointerIndex))) {
-                                setPredictedScreenPoint(xx, xy)
-                                predictedPressure = if (xpVal.isFinite()) xpVal.coerceIn(0.01f, 1f) else 1f
-                                predictionObtained = true
-                            }
-                        }
-                    } catch (_: Throwable) {}
-                }
+                androidxMotionPredictor?.record(event)
+                var predictionObtained = tryOemOrSystemPrediction(event, pointerIndex)
 
                 // 通用 4 阶卡尔曼前向预测（纯 Kotlin 几何外推兜底）
                 if (!predictionObtained) {
@@ -1014,71 +981,30 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                     }
                 }
             } else if (!v.frontBufferPredictionEnabled && isStylus && v.isCurrentBrushPredictionEligible) {
-                // OEM 反射 / 系统前向预测尾线 (抵消 144Hz 屏幕 1~2 帧物理上屏延迟)
-                val hp = huaweiPredictor
-                if (hp != null && hp.isValid) {
+                // OEM 反射 / AndroidX 系统前向预测尾线 (抵消 144Hz 屏幕 1~2 帧物理上屏延迟)
+                androidxMotionPredictor?.record(event)
+                if (!tryOemOrSystemPrediction(event, pointerIndex)) {
+                    var predicted = false
                     try {
-                        if (hp.predictPoint(event, pointerIndex, tempOemPoint)) {
-                            val hx = tempOemPoint[0]
-                            val hy = tempOemPoint[1]
-                            val hpVal = tempOemPoint[2]
-                            if (hx.isFinite() && hy.isFinite() && (hx != 0f || hy != 0f) &&
-                                (hx != event.getX(pointerIndex) || hy != event.getY(pointerIndex))) {
-                                setPredictedScreenPoint(hx, hy)
-                                predictedPressure = if (hpVal.isFinite()) hpVal.coerceIn(0.01f, 1f) else 1f
-                            } else {
-                                clearPredictedScreenPoint()
-                            }
-                        } else {
-                            clearPredictedScreenPoint()
-                        }
-                    } catch (_: Throwable) {
-                        clearPredictedScreenPoint()
-                    }
-                } else {
-                    val xp = xiaomiPredictor
-                    if (xp != null && xp.isValid) {
-                        try {
-                            if (xp.predictPoint(event, pointerIndex, tempOemPoint)) {
-                                val xx = tempOemPoint[0]
-                                val xy = tempOemPoint[1]
-                                val xpVal = tempOemPoint[2]
-                                if (xx.isFinite() && xy.isFinite() && (xx != 0f || xy != 0f) &&
-                                    (xx != event.getX(pointerIndex) || xy != event.getY(pointerIndex))) {
-                                    setPredictedScreenPoint(xx, xy)
-                                    predictedPressure = if (xpVal.isFinite()) xpVal.coerceIn(0.01f, 1f) else 1f
-                                } else {
-                                    clearPredictedScreenPoint()
-                                }
-                            } else {
-                                clearPredictedScreenPoint()
-                            }
-                        } catch (_: Throwable) {
-                            clearPredictedScreenPoint()
-                        }
-                    } else {
-                        var predicted = false
-                        try {
-                            if (pointerIndex in 0 until event.pointerCount) {
-                                val curX = event.getX(pointerIndex)
-                                val curY = event.getY(pointerIndex)
-                                if (curX.isFinite() && curY.isFinite()) {
-                                    if (universalPredictor.predictTouchPointScalar(tempScalarPredPoint)) {
-                                        val px = tempScalarPredPoint[0]
-                                        val py = tempScalarPredPoint[1]
-                                        val pp = tempScalarPredPoint[2]
-                                        if (px.isFinite() && py.isFinite() && (px != 0f || py != 0f) && (px != curX || py != curY)) {
-                                            setPredictedScreenPoint(px, py)
-                                            predictedPressure = if (pp.isFinite()) pp.coerceIn(0.01f, 1f) else 1f
-                                            predicted = true
-                                        }
+                        if (pointerIndex in 0 until event.pointerCount) {
+                            val curX = event.getX(pointerIndex)
+                            val curY = event.getY(pointerIndex)
+                            if (curX.isFinite() && curY.isFinite()) {
+                                if (universalPredictor.predictTouchPointScalar(tempScalarPredPoint)) {
+                                    val px = tempScalarPredPoint[0]
+                                    val py = tempScalarPredPoint[1]
+                                    val pp = tempScalarPredPoint[2]
+                                    if (px.isFinite() && py.isFinite() && (px != 0f || py != 0f) && (px != curX || py != curY)) {
+                                        setPredictedScreenPoint(px, py)
+                                        predictedPressure = if (pp.isFinite()) pp.coerceIn(0.01f, 1f) else 1f
+                                        predicted = true
                                     }
                                 }
                             }
-                        } catch (_: Throwable) {}
-                        if (!predicted) {
-                            clearPredictedScreenPoint()
                         }
+                    } catch (_: Throwable) {}
+                    if (!predicted) {
+                        clearPredictedScreenPoint()
                     }
                 }
                 if (frontBufferOverlay != null) {

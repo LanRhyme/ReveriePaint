@@ -24,7 +24,9 @@ object BackupPreferenceKeys {
         "xiaomiSqueezeAction", "xiaomiSlideAction", "xiaomiSlideSensitivity", "xiaomiInPenHapticsEnabled",
         "vivoPencilModelMode", "vivoDoubleTapAction", "vivoPrimaryClickAction", "vivoSecondaryClickAction",
         "vivoSideButtonErase", "vivoWritingVibrateEnabled",
-        "genericStylusEnabled", "genericPrimaryButtonAction", "genericSecondaryButtonAction", "genericSideButtonErase",
+        "genericStylusEnabled", "genericPrimaryButtonAction", "genericSecondaryButtonAction",
+        "genericTertiaryButtonAction", "genericDoubleTapAction", "genericLongPressAction",
+        "genericSideButtonErase", "genericHapticsEnabled",
     )
 
     // 保留旧备份的命名；不要按整个品牌前缀匹配，免得把未来无关配置也带入此模块。

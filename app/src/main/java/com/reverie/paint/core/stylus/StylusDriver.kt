@@ -149,6 +149,9 @@ class StylusDriver(
      * Prevents cross-brand event leakage (e.g. HUAWEI M-Pencil intercepting Samsung S Pen KeyEvents).
      */
     fun getActiveAdapter(): StylusBrandAdapter? {
+        if (vm.genericStylusEnabled) {
+            return getAdapterForBrand(StylusBrand.GENERIC)
+        }
         val brand = cachedPrimaryBrand ?: run {
             val d = detectDevices().firstOrNull()
             cachedPrimaryBrand = d?.brand
@@ -156,9 +159,6 @@ class StylusDriver(
         }
         if (hasDedicatedActiveStylus && brand != null && brand != StylusBrand.GENERIC) {
             return getAdapterForBrand(brand)
-        }
-        if (vm.genericStylusEnabled) {
-            return getAdapterForBrand(StylusBrand.GENERIC)
         }
         return null
     }
@@ -213,6 +213,9 @@ class StylusDriver(
             return true
         }
         val btn = event.buttonState
+        if (vm.genericStylusEnabled || brand == StylusBrand.GENERIC) {
+            return com.reverie.paint.model.GenericStylusProtocol.hasAnySideButtonBit(btn)
+        }
         return (btn and (MotionEvent.BUTTON_STYLUS_PRIMARY or
                 MotionEvent.BUTTON_STYLUS_SECONDARY or
                 MotionEvent.BUTTON_SECONDARY or
@@ -284,8 +287,11 @@ class StylusDriver(
             keyCode == KeyEvent.KEYCODE_BUTTON_1 ||
             keyCode == KeyEvent.KEYCODE_BUTTON_2 ||
             keyCode == KeyEvent.KEYCODE_BUTTON_3 ||
+            keyCode == KeyEvent.KEYCODE_BUTTON_4 ||
             keyCode == KeyEvent.KEYCODE_BUTTON_A ||
             keyCode == KeyEvent.KEYCODE_BUTTON_B ||
+            keyCode == KeyEvent.KEYCODE_BUTTON_X ||
+            keyCode == KeyEvent.KEYCODE_FORWARD ||
             keyCode == 304 || keyCode == 305 ||
             keyCode == 308 || keyCode == 309 || keyCode == 310 || keyCode == 311 ||
             keyCode == KeyEvent.KEYCODE_CAMERA ||
@@ -348,6 +354,7 @@ class StylusDriver(
             StylusBrand.XIAOMI_STYLUS -> vm.xiaomiDoubleTapAction
             StylusBrand.OPPO_ONEPLUS -> vm.oppoDoubleTapAction
             StylusBrand.VIVO_PENCIL -> vm.vivoDoubleTapAction
+            StylusBrand.GENERIC -> if (vm.genericStylusEnabled) vm.genericDoubleTapAction else "none"
             else -> "none"
         }
         if (actionId.trim().equals("none", ignoreCase = true)) return false

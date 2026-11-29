@@ -921,6 +921,8 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var huaweiPredictor: com.reverie.paint.core.stylus.HuaweiMotionPredictor? = null
     // 小米 官方笔迹预测引擎 (MiuiStrokeEstimate 反射包装)
     internal var xiaomiPredictor: com.reverie.paint.core.stylus.XiaomiMotionPredictor? = null
+    // Android 14+ 官方 Jetpack MotionEventPredictor 包装 (系统 HAL 可用时启用)
+    internal var androidxMotionPredictor: com.reverie.paint.core.stylus.AndroidXMotionPredictor? = null
 
     internal val tempOemPoint = FloatArray(3)
 
@@ -1233,6 +1235,9 @@ class CanvasTouchView(context: Context) : View(context) {
                 android.util.Log.w("ReveriePerf", "Failed to init XiaomiMotionPredictor: ${t.message}")
             }
         }
+        if (androidxMotionPredictor == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            androidxMotionPredictor = com.reverie.paint.core.stylus.AndroidXMotionPredictor(this)
+        }
         post { updateSystemGestureExclusion() }
     }
 
@@ -1306,6 +1311,7 @@ class CanvasTouchView(context: Context) : View(context) {
         huaweiPredictor = null
         xiaomiPredictor?.destroy()
         xiaomiPredictor = null
+        androidxMotionPredictor = null
         clearPredictionState(triggerInvalidate = false)
         safeEndSymmetryUndoMacro()
         resetMirrorBranches()
@@ -1948,11 +1954,26 @@ class CanvasTouchView(context: Context) : View(context) {
             MotionEvent.TOOL_TYPE_MOUSE -> "mouse"
             else -> "other(${event.getToolType(pointerIndex)})"
         }
+        val batterySummary = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val bs = device.batteryState
+                if (bs.isPresent && bs.capacity.isFinite() && bs.capacity >= 0f) {
+                    " battery=${(bs.capacity * 100f).toInt()}%"
+                } else {
+                    ""
+                }
+            } catch (_: Exception) {
+                ""
+            }
+        } else {
+            ""
+        }
         android.util.Log.i(
             "ReverieStylus",
             "stylus-axes device=${device.name} id=${event.deviceId} tool=$toolType " +
                 "tilt=${range(MotionEvent.AXIS_TILT)} orientation=${range(MotionEvent.AXIS_ORIENTATION)} " +
-                "rz=${range(MotionEvent.AXIS_RZ)} pressure=${range(MotionEvent.AXIS_PRESSURE)}",
+                "rz=${range(MotionEvent.AXIS_RZ)} dist=${range(MotionEvent.AXIS_DISTANCE)} " +
+                "pressure=${range(MotionEvent.AXIS_PRESSURE)}$batterySummary",
         )
     }
 
