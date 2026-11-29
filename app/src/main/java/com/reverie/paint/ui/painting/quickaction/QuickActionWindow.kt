@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -102,6 +103,7 @@ fun QuickActionWindow(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
@@ -131,7 +133,7 @@ fun QuickActionWindow(
             actionToastIcon = toastIcon
         } else {
             val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-            actionToastText = if (titleRes != null) context.getString(titleRes) else actionId
+            actionToastText = if (titleRes != null) resources.getString(titleRes) else actionId
             actionToastIcon = R.drawable.ic_shortcut
         }
         actionToastRevision++
