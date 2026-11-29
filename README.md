@@ -98,9 +98,9 @@ ReveriePaint's collaborative painting uses EasyTier for P2P networking, when dir
 
 | Region / Route | Protocol & Port | Provider / Issue |
 |---|---|---|
-| Official Default Node | TCP / UDP `11010` | Official |
+| Official Default Node | TCP / UDP `11010` | LanRhyme |
 | Hong Kong (NHK) | TCP / UDP `11010` | Arminosi ([#251](https://github.com/LanRhyme/ReveriePaint/issues/251)) |
-| Hong Kong (Azure East Asia) | TCP / UDP `11010` | [@chinsaa](https://matrix.to/#/@chinsaa:mozilla.org) ([#252](https://github.com/LanRhyme/ReveriePaint/issues/252)) |
+| Hong Kong (Azure East Asia) | TCP / UDP `11010` | [Chinsaa](https://matrix.to/#/@chinsaa:mozilla.org) ([#252](https://github.com/LanRhyme/ReveriePaint/issues/252)) |
 
 If you have an idle VPS and would like to contribute bandwidth to the community, please follow [docs/COLLAB-RELAY-CONTRIBUTE_EN.md](docs/COLLAB-RELAY-CONTRIBUTE_EN.md) and submit your node via the [Relay Node Issue Template](https://github.com/LanRhyme/ReveriePaint/issues/new?template=relay_node_en.yml)
 
