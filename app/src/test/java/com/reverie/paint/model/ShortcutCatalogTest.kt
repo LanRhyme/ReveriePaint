@@ -72,6 +72,7 @@ class ShortcutCatalogTest {
         Tool.entries.forEach { tool ->
             assertEquals("Tool.${tool.name} 的名称映射与 UI 不一致", tool.labelRes(), toolShortcutNameRes(tool))
         }
+        assertNull("倒计时是面板开关，不应暴露为键盘工具快捷键", findShortcutDefinition("tool_${Tool.COUNTDOWN.id}"))
     }
 
     @Test
