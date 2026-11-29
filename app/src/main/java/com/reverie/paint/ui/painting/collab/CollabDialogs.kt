@@ -1887,7 +1887,9 @@ internal fun CollabRoomSheet(
                                                 relayHost = peer.relayHost,
                                                 relayMeta = collab.relayMetaMap,
                                                 customRelayHosts = customHosts,
-                                                preferEnglish = java.util.Locale.getDefault().language != "zh",
+                                                preferEnglish = androidx.core.os.ConfigurationCompat.getLocales(
+                                                    androidx.compose.ui.platform.LocalConfiguration.current,
+                                                )[0]?.language != "zh",
                                             )
                                         } else {
                                             null
@@ -2278,7 +2280,9 @@ internal fun CollabRoomSheet(
                                     relayHost = effectiveRelayHost,
                                     relayMeta = collab.relayMetaMap,
                                     customRelayHosts = customRelayHosts,
-                                    preferEnglish = java.util.Locale.getDefault().language != "zh",
+                                    preferEnglish = androidx.core.os.ConfigurationCompat.getLocales(
+                                        androidx.compose.ui.platform.LocalConfiguration.current,
+                                    )[0]?.language != "zh",
                                 )
                             } else {
                                 null
