@@ -4037,7 +4037,7 @@ private:
                         m_core->bumpLayerThumbGen(pl);
                         pushUiEvent(QJsonObject{
                             {"type", QStringLiteral("thumb_dirty")},
-                            {"layerId", static_cast<qint64>(reinterpret_cast<quintptr>(pl.data()))},
+                            {"layerId", static_cast<qint64>(reinterpret_cast<quintptr>(pl))},
                         });
                         updated = true;
                     }
@@ -4353,10 +4353,9 @@ private:
     {
         qint64 bytes = 64;
         for (const CollabLocalSubOp &sub : step.ops) {
+            // 本地步骤只保存前后像素块 (笔画样本只存在 CollabHistoryOp 里), 不要引用不存在的字段
             bytes += sub.beforeCompressed.size()
                    + sub.afterCompressed.size()
-                   + sub.maskCompressed.size()
-                   + qint64(sub.samples.size()) * qint64(sizeof(CollabSample))
                    + 64;
         }
         return bytes;
