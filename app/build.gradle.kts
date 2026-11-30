@@ -326,8 +326,9 @@ dependencies {
     //   - surface 重建期的冗余绘制/卡顿, 以及不保留缓冲内容设备上的显示异常
     // 现场: 华为鸿蒙机型 SIGSEGV @ libgraphics-core.so (系统 libgui NdkDelegator 事务完成线程)
     implementation("androidx.graphics:graphics-core:$graphicsCoreVersion")
-    // Android 原生系统级运动预测库 (适用于华为、三星、通用及各家 Android 平板)
-    implementation("androidx.input:input-motionprediction:1.0.0")
+    // 已永久移除 androidx.input:input-motionprediction: 其 native MotionPredictor 在预测模型
+    // 缺失/损坏的机型上走 LOG_ALWAYS_FATAL 直接 abort 整个进程, Java 侧 catch 无法拦截。
+    // 详见 docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md, 禁令由 scripts/check_architecture.sh 守护。
     // ONNX Runtime Mobile 端侧轻量神经网络推理引擎 (用于智能阴影辅助等端侧 AI 特性)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // 桌面小组件 (Jetpack Glance 声明式组件与 Material 3 动态取色)

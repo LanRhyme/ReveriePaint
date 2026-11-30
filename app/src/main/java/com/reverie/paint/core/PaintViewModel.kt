@@ -945,9 +945,6 @@ class PaintViewModel : ViewModel() {
     var tabletGlobalCursorEraser by mutableStateOf(false)
     var tabletGlobalCursorPressed by mutableStateOf(false)
 
-    // 触控预测与输入延迟优化
-    var motionPredictorEnabled by mutableStateOf(true)
-
     /**
      * 笔刷低延迟前向预测保真度分级 (Fidelity Tiering)
      * 严格依据 docs/WET-INK-EXPERIMENT.md 历史教训，避免图像笔尖替换跳变与粗劣生硬假线：

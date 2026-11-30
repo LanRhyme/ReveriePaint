@@ -9,7 +9,7 @@ cd "$ROOT_DIR"
 
 ERRORS=0
 
-echo "[1/3] Checking unidirectional dependencies (ui -> core -> model)..."
+echo "[1/4] Checking unidirectional dependencies (ui -> core -> model)..."
 
 # Rule: model must not depend on core or ui
 if grep -rnE "import com\.reverie\.paint\.(core|ui)" app/src/main/java/com/reverie/paint/model/ 2>/dev/null; then
@@ -23,7 +23,7 @@ if grep -rnE "import com\.reverie\.paint\.ui" app/src/main/java/com/reverie/pain
     ERRORS=$((ERRORS + 1))
 fi
 
-echo "[2/3] Checking JNI boundary encapsulation..."
+echo "[2/4] Checking JNI boundary encapsulation..."
 
 # Rule: JNI native methods can only be declared in ReverieCoreBridge.kt
 ILLEGAL_NATIVE=$(grep -rn "external fun " app/src/main/java/ 2>/dev/null | grep -v "ReverieCoreBridge.kt" || true)
@@ -33,7 +33,7 @@ if [ -n "$ILLEGAL_NATIVE" ]; then
     ERRORS=$((ERRORS + 1))
 fi
 
-echo "[3/3] Checking C++ SPDX license headers..."
+echo "[3/4] Checking C++ SPDX license headers..."
 
 # Rule: C++ files must contain SPDX GPL header
 for f in $(find app/src/main/cpp -type f \( -name "*.cpp" -o -name "*.h" \)); do
@@ -42,6 +42,28 @@ for f in $(find app/src/main/cpp -type f \( -name "*.cpp" -o -name "*.h" \)); do
         ERRORS=$((ERRORS + 1))
     fi
 done
+
+echo "[4/4] Checking banned process-aborting system APIs..."
+
+# Rule: never (re)introduce Android's system motion predictor. Its native libinput
+# MotionPredictor::initializeObjects() calls LOG_ALWAYS_FATAL_IF(!mModel) -> abort() the
+# whole process when the device ROM lacks/corrupts the prediction model, so Kotlin-side
+# try/catch cannot intercept it. This crashed v1.4.0 (commit dcb5af0a) and v1.11.4 on
+# vivo PA2473. See docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md
+BANNED_PREDICTOR=$(grep -rnE "androidx\.input\.motionprediction|android\.view\.MotionPredictor|MotionEventPredictor" app/src/main/java/ 2>/dev/null \
+    | grep -vE "^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)" || true)
+if [ -n "$BANNED_PREDICTOR" ]; then
+    echo "ERROR: Banned API: Android system MotionPredictor aborts the process on model-less ROMs:"
+    echo "$BANNED_PREDICTOR"
+    echo "       Use the OEM reflection predictors or UniversalKalmanPredictor instead."
+    ERRORS=$((ERRORS + 1))
+fi
+
+# Rule: the corresponding Jetpack dependency must not come back either
+if grep -qE 'implementation\("androidx\.input:input-motionprediction' app/build.gradle.kts 2>/dev/null; then
+    echo "ERROR: Banned dependency androidx.input:input-motionprediction in app/build.gradle.kts"
+    ERRORS=$((ERRORS + 1))
+fi
 
 if [ "$ERRORS" -gt 0 ]; then
     echo "Architecture check failed with $ERRORS error(s)"

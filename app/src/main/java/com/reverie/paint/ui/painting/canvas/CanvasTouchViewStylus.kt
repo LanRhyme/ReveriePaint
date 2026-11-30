@@ -102,7 +102,13 @@ internal fun isPointerCanceledEvent(event: MotionEvent): Boolean =
     GenericStylusProtocol.isPointerCanceled(event.actionMasked, event.flags, android.os.Build.VERSION.SDK_INT)
 
 /**
- * 统一尝试硬件 / 系统前向预测链: Huawei -> Xiaomi -> AndroidX [AndroidXMotionPredictor]。
+ * 统一尝试 OEM 硬件前向预测链: Huawei -> Xiaomi, 全部为厂商 SDK 反射包装, 失败仅回落。
+ *
+ * 刻意不接入 Android 官方的 android.view.MotionPredictor / Jetpack MotionEventPredictor:
+ * 其 native 实现 (libinput MotionPredictor) 在未内置预测模型的机型上以 LOG_ALWAYS_FATAL
+ * 直接 abort() 整个进程 (本仓库已两次踩坑: v1.4.0 `dcb5af0a`、v1.11.4), try/catch 无法拦截。
+ * 详见 docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md。
+ *
  * @return true 表示已写入有效预测屏幕点与压感; false 表示由调用方回落至通用卡尔曼预测。
  */
 internal fun CanvasTouchView.tryOemOrSystemPrediction(event: MotionEvent, pointerIndex: Int): Boolean {
@@ -134,17 +140,6 @@ internal fun CanvasTouchView.tryOemOrSystemPrediction(event: MotionEvent, pointe
     if (xp != null && xp.isValid) {
         try {
             if (xp.predictPoint(event, pointerIndex, tempOemPoint) &&
-                acceptPredicted(tempOemPoint[0], tempOemPoint[1], tempOemPoint[2])
-            ) {
-                return true
-            }
-        } catch (_: Throwable) {}
-    }
-
-    val ax = androidxMotionPredictor
-    if (ax != null) {
-        try {
-            if (ax.predictPoint(event, pointerIndex, tempOemPoint) &&
                 acceptPredicted(tempOemPoint[0], tempOemPoint[1], tempOemPoint[2])
             ) {
                 return true

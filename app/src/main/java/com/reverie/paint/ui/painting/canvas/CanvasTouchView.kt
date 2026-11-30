@@ -922,8 +922,10 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var huaweiPredictor: com.reverie.paint.core.stylus.HuaweiMotionPredictor? = null
     // 小米 官方笔迹预测引擎 (MiuiStrokeEstimate 反射包装)
     internal var xiaomiPredictor: com.reverie.paint.core.stylus.XiaomiMotionPredictor? = null
-    // Android 14+ 官方 Jetpack MotionEventPredictor 包装 (系统 HAL 可用时启用)
-    internal var androidxMotionPredictor: com.reverie.paint.core.stylus.AndroidXMotionPredictor? = null
+    // 注意: 严禁再接入 androidx.input:input-motionprediction / android.view.MotionPredictor。
+    // 其 native 侧 MotionPredictor::initializeObjects() 在未内置预测模型的机型上直接
+    // LOG_ALWAYS_FATAL -> abort() 杀进程 (vivo PA2473 实机 SIGABRT), Kotlin 侧 try/catch 无效。
+    // 见 docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md。
 
     internal val tempOemPoint = FloatArray(3)
 
@@ -1236,9 +1238,6 @@ class CanvasTouchView(context: Context) : View(context) {
                 android.util.Log.w("ReveriePerf", "Failed to init XiaomiMotionPredictor: ${t.message}")
             }
         }
-        if (androidxMotionPredictor == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            androidxMotionPredictor = com.reverie.paint.core.stylus.AndroidXMotionPredictor(this)
-        }
         post { updateSystemGestureExclusion() }
     }
 
@@ -1313,7 +1312,6 @@ class CanvasTouchView(context: Context) : View(context) {
         huaweiPredictor = null
         xiaomiPredictor?.destroy()
         xiaomiPredictor = null
-        androidxMotionPredictor = null
         clearPredictionState(triggerInvalidate = false)
         safeEndSymmetryUndoMacro()
         resetMirrorBranches()

@@ -290,7 +290,6 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             "frontBufferPredictionEnabled",
             prefs.getBoolean("stylusFrontBufferPreviewEnabled", false),
         )
-        motionPredictorEnabled = stylusStrokePredictionEnabled
         samsungSingleClickAction = prefs.getString("samsungSingleClickAction", "toggle_eraser") ?: "toggle_eraser"
         samsungDoubleClickAction = prefs.getString("samsungDoubleClickAction", "undo") ?: "undo"
         samsungLongPressAction = prefs.getString("samsungLongPressAction", "tool_picker") ?: "tool_picker"

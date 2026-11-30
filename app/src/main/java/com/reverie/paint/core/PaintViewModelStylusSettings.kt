@@ -359,7 +359,6 @@ internal fun PaintViewModel.updateStylusAudioType(type: StylusAudioType) {
 
 internal fun PaintViewModel.updateStylusStrokePredictionEnabled(enabled: Boolean) {
     stylusStrokePredictionEnabled = enabled
-    motionPredictorEnabled = enabled
     if (enabled && frontBufferPredictionEnabled) {
         // 对称互斥: 打开旧开关时关闭新开关, 两者永不同时开启 (last wins)。
         updateFrontBufferPredictionEnabled(false)

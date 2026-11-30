@@ -886,7 +886,6 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 }
 
                 // 2. 笔尖前向超前预测计算 (分级放行：TIER_1/2/STAMP 放行，NONE 已在外层拦截)
-                androidxMotionPredictor?.record(event)
                 var predictionObtained = tryOemOrSystemPrediction(event, pointerIndex)
 
                 // 通用 4 阶卡尔曼前向预测（纯 Kotlin 几何外推兜底）
@@ -981,8 +980,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                     }
                 }
             } else if (!v.frontBufferPredictionEnabled && isStylus && v.isCurrentBrushPredictionEligible) {
-                // OEM 反射 / AndroidX 系统前向预测尾线 (抵消 144Hz 屏幕 1~2 帧物理上屏延迟)
-                androidxMotionPredictor?.record(event)
+                // OEM 反射前向预测尾线 (抵消 144Hz 屏幕 1~2 帧物理上屏延迟)
                 if (!tryOemOrSystemPrediction(event, pointerIndex)) {
                     var predicted = false
                     try {

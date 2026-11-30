@@ -2,13 +2,17 @@
 
 日期: 2026-10-07
 状态: 已实现并通过真机验收 (vivo Pad2 (PA2373) + vivo Pencil2, 笔迹预测 / 双击切换 / 书写振动 三项实测通过)
+追加 (2026-11-30): vivo PA2473 / Android 15 上系统级 `input-motionprediction` 触发
+`libinput MotionPredictor::record` 原生 abort (SIGABRT), 该路径已移除, 详见
+`docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md`
 
 ## 1. 架构合规改造 (GPL-3.0 兼容与纯反射解耦)
 
 为遵守 GPL-3.0 许可规范并杜绝分发第三方闭源二进制, 仓库已彻底剥离闭源 JAR 与 SO 文件:
 - 移除 `vivo-penengine-simplify-1.0.0.7.jar` / `libtrack_prediction.so` / `optparam*.cfg`
 - 手写笔手势与书写振动全面重构为**纯反射动态调用** (`Class.forName` + 动态代理), 运行时探测宿主系统类
-- 笔迹预测收口至开源 `UniversalKalmanPredictor` (卡尔曼滤波) 与 AndroidX `input-motionprediction`
+- 笔迹预测收口至开源 `UniversalKalmanPredictor` (卡尔曼滤波); 系统级 `input-motionprediction`
+  已因原生 abort 缺陷永久移除 (见 `docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md`)
 - 清单保留 `<queries>` (`com.vivo.penwrite` / `com.vivo.penalgoengine`), 未安装服务时安全降级零崩溃
 
 ## 2. 已核对的 SDK 真实 API (javap 反编译, 非文档推测)
@@ -38,7 +42,7 @@
 
 | 能力 | 接入点 |
 |---|---|
-| 笔迹预测 | 统一由 `UniversalKalmanPredictor` / `androidx.input:input-motionprediction` 接管, 门控沿用 `vm.isCurrentBrushPredictionEligible` |
+| 笔迹预测 | 统一由 `UniversalKalmanPredictor` 接管 (系统 `input-motionprediction` 已于 1.11.4 移除, 见 `docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md`), 门控沿用 `vm.isCurrentBrushPredictionEligible` |
 | 双击/按键切换 | `VivoStylusAdapter.handleGesture` → `vm.executeStylusAction(...)`; 动作映射存于 `paint_prefs` 的 `vivoDoubleTapAction` / `vivoPrimaryClickAction` / `vivoSecondaryClickAction` |
 | 书写振动 | `StylusFeedbackManager.vivoWritingVibrateHook` (由 `VivoStylusAdapter` 注册), 挂在既有落笔/抬笔调用点; 适配器内做状态去重, 每次书写仅 2 次 binder 调用 |
 | 按键切换 (按住变橡皮) | 复用 `StylusDriver.isSideButtonEraseActive` 的 `VIVO_PENCIL` 分支 + 画布层 `tempEraseActive` |

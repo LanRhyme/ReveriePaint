@@ -13,7 +13,9 @@ import android.view.MotionEvent
  * OEM Native Motion Predictor for Huawei Devices (HarmonyOS / EMUI).
  * Dynamically resolves Huawei Stylus PenEngine estimation APIs via reflection.
  * If the proprietary SDK classes are not available or not supported on the device,
- * it safely falls back so that the caller can seamlessly delegate to AndroidX MotionEventPredictor.
+ * the caller falls back to the in-house UniversalKalmanPredictor.
+ * Do not reintroduce AndroidX MotionEventPredictor as the fallback: its native
+ * implementation aborts the process when the prediction model is missing.
  */
 class HuaweiMotionPredictor(context: Context) {
 

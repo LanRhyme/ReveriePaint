@@ -540,14 +540,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 val downP = pressure.coerceIn(0.01f, 1f)
                 val hasSymmetry = v.drawingGuide.mode == GuideMode.SYMMETRY && v.drawingGuide.assistedDrawing
                 if (!hasSymmetry && v.frontBufferPredictionEnabled && RealInkHoldPolicy.isRealInkTool(tool, effTool()) && screenPos.x.isFinite() && screenPos.y.isFinite()) {
-                    androidxMotionPredictor?.record(event)
                     universalPredictor.addPoint(screenPos.x, screenPos.y, downP, event.eventTime)
                     recordTouchSample(screenPos.x, screenPos.y, event.eventTime)
-                } else if (!v.frontBufferPredictionEnabled &&
-                    stylusPointerIndex in 0 until event.pointerCount &&
-                    event.getToolType(stylusPointerIndex) != MotionEvent.TOOL_TYPE_MOUSE
-                ) {
-                    androidxMotionPredictor?.record(event)
                 }
                 firstDocPos = docPos
                 currentStrokeDocPos = docPos
@@ -735,7 +729,6 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     return true
                 }
 
-                androidxMotionPredictor?.record(event)
                 clearPredictionState(triggerInvalidate = true)
                 cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
                 cachedDriver?.feedbackManager?.stopStrokeSound()
