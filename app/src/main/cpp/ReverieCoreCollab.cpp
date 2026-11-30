@@ -3839,6 +3839,15 @@ private:
         if (!isEraser && s->preset->settings()) {
             brushCompositeOp = s->preset->settings()->effectivePaintOpCompositeOp();
         }
+        // 画笔层不可用的 Porter-Duff 模式 (issue #260): 协议版本号目前只发不校验, 旧版本对手端仍可能
+        // 把 copy / destination-in / destination-atop 随预设送进来, 这里做与 Kotlin
+        // BrushCompositeIds.forStroke 一致的等价降级, 避免重放把"方块清空"重新复现出来
+        static const QHash<QString, QString> kStrokeUnsafeOps = {
+            {QStringLiteral("copy"), QStringLiteral("normal")},
+            {QStringLiteral("destination-atop"), QStringLiteral("behind")},
+            {QStringLiteral("destination-in"), QStringLiteral("normal")},
+        };
+        brushCompositeOp = kStrokeUnsafeOps.value(brushCompositeOp, brushCompositeOp);
         s->previewCompositeOp = isEraser
             ? QStringLiteral("erase")
             : (brushCompositeOp.isEmpty() || brushCompositeOp == QLatin1String("erase")
