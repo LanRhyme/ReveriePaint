@@ -26,6 +26,10 @@ destination-atop: dst = dst × srcA + src × (1 − dstA)
 所以撤销/重做结果不一致。
 
 这不是 RP 独有: 只要引擎把 Porter-Duff 模式当作"逐 dab 画笔模式"使用就会这样。
+**Krita 上游同样如此** —— 它的画笔编辑器也挂同一套混合模式控件 (`KisCompositeOpOptionWidget`,
+列表来自 `KoCompositeOpRegistry::getCompositeOps()` 全量注册表, 未按画笔过滤), 生效链路是
+`CompositeOp` 预设属性 → `CurrentEffectiveCompositeOp` 资源 → 笔画 painter / 间接临时图层,
+作用域同样是一个 dab 矩形, 因此用 `copy` 画也会清空方块。RP 这次是主动做了比上游更严格的修正。
 
 ## 3. 为什么不能"逐 dab 正确实现"
 
@@ -56,6 +60,21 @@ destination-atop: dst = dst × srcA + src × (1 − dstA)
 2. **选择器隐藏**: 画笔混合模式弹窗只展示可用项 (`BrushCompositeIds.STROKE_UNSUPPORTED` 被过滤),
    避免用户选了却与显示不符。旧预设里若带这三种 id, 属性行仍显示原名字, 但绘制已走安全模式。
 3. 图层混合模式**完全不受影响**, 这三种语义在图层上完整保留 (图层是整层合成, 本就是它们的主场)。
+
+
+## 4.1 目录标记 (2026-11-30 追加)
+
+画笔混合模式目录用两种徽标把"能不能当画笔模式用"直接标在 UI 上:
+
+| 徽标 | 条目 | 依据 |
+|---|---|---|
+| 笔刷专用 | behind / greater / alphadarken / marker | Krita 官方手册: Alpha Darken 是冲刷(Wash)模式的内部合成; Marker 适合堆积模式与马克笔; Greater 取更高不透明度、避免同笔内部叠深(适合平涂铺色); Behind 画在已有笔触之后 |
+| 画笔不适用 | copy / destination-in / destination-atop | 整块目标的 Porter-Duff 合成, 无逐 dab 语义, 会被降级为等价安全模式 |
+
+首组分类名从「常用与笔刷专用」改为「常用」, 避免分类名继续暗示"这些就是笔刷专用模式"。
+`isBrushSpecial` / `isBrushUnsupported` 均为 RP 自有编辑性标记, Krita 里没有对应概念
+(`KoCompositeOp` 只有 categoryMix/categoryMisc 分类)。旧预设带这三种模式时, 属性行会显示
+「画笔不适用」并附实际降级后的行为说明。
 
 ## 5. 验证
 

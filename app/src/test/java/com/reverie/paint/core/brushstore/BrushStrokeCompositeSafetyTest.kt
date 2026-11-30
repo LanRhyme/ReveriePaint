@@ -45,13 +45,22 @@ class BrushStrokeCompositeSafetyTest {
     }
 
     @Test
-    fun `unsafe porter-duff ids are not advertised as brush-special`() {
-        // 徽标「笔刷专用」会让人误以为这三种是为画笔设计的 (issue #260 的认知来源)
-        val advertised = BRUSH_BLEND_ALL
-            .filter { it.id in BrushCompositeIds.STROKE_UNSUPPORTED }
-            .filter { it.isBrushSpecial }
-            .map { it.id }
-        assertTrue("不应把画笔层不可用的模式标成笔刷专用: $advertised", advertised.isEmpty())
+    fun `unsafe porter-duff ids carry the not-for-brush badge, genuine ones keep the brush badge`() {
+        val unsafe = BRUSH_BLEND_ALL.filter { it.id in BrushCompositeIds.STROKE_UNSUPPORTED }
+        assertTrue("应覆盖三种 Porter-Duff 模式", unsafe.map { it.id }.toSet() ==
+            setOf("copy", "destination-in", "destination-atop"))
+        assertTrue(
+            "画笔层不可用的模式必须标「画笔不适用」: ${unsafe.filterNot { it.isBrushUnsupported }.map { it.id }}",
+            unsafe.all { it.isBrushUnsupported },
+        )
+        assertTrue(
+            "画笔层不可用的模式不得标「笔刷专用」: ${unsafe.filter { it.isBrushSpecial }.map { it.id }}",
+            unsafe.none { it.isBrushSpecial },
+        )
+
+        // 真正只对画笔有意义的模式仍保留「笔刷专用」徽标 (Krita 文档明确说明的四种)
+        val genuine = BRUSH_BLEND_ALL.filter { it.isBrushSpecial }.map { it.id }.toSet()
+        assertEquals(setOf("behind", "greater", "alphadarken", "marker"), genuine)
     }
 
     @Test

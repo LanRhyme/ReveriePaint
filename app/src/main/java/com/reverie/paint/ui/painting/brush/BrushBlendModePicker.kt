@@ -156,16 +156,14 @@ internal fun BrushBlendModeSelectorRow(
                     tint = if (eraserModeActive) textSub else Morandi.accent,
                     modifier = Modifier.size(14.dp),
                 )
-                if (entry?.isBrushSpecial == true) {
-                    Text(
+                when {
+                    entry?.isBrushUnsupported == true -> BlendBadge(
+                        text = stringResource(R.string.blend_badge_brush_unsupported),
+                        tint = textSub,
+                    )
+                    entry?.isBrushSpecial == true -> BlendBadge(
                         text = stringResource(R.string.blend_badge_brush_special),
-                        color = Morandi.accent,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(Morandi.accent.copy(alpha = 0.16f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                        tint = Morandi.accent,
                     )
                 }
                 Text(
@@ -529,16 +527,14 @@ internal fun BrushBlendModePickerDialog(
                                                         fontSize = 13.sp,
                                                         fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                                     )
-                                                    if (entry.isBrushSpecial) {
-                                                        Text(
+                                                    when {
+                                                        entry.isBrushUnsupported -> BlendBadge(
+                                                            text = stringResource(R.string.blend_badge_brush_unsupported),
+                                                            tint = Morandi.subText,
+                                                        )
+                                                        entry.isBrushSpecial -> BlendBadge(
                                                             text = stringResource(R.string.blend_badge_brush_special),
-                                                            color = Morandi.accent,
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            modifier = Modifier
-                                                                .clip(RoundedCornerShape(4.dp))
-                                                                .background(Morandi.accent.copy(alpha = 0.15f))
-                                                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                                                            tint = Morandi.accent,
                                                         )
                                                     }
                                                 }
@@ -598,4 +594,19 @@ private fun BlendCategoryChip(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
     }
+}
+
+/** 混合模式小徽标: 笔刷专用 / 画笔不适用 */
+@Composable
+private fun BlendBadge(text: String, tint: Color) {
+    Text(
+        text = text,
+        color = tint,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(tint.copy(alpha = 0.16f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
 }

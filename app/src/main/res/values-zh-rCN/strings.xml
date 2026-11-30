@@ -87,7 +87,7 @@
     <string name="blend_category_contrast">对比</string>
     <string name="blend_category_inversion">差值</string>
     <string name="blend_category_component">色彩</string>
-    <string name="blend_cat_brush">常用与笔刷专用</string>
+    <string name="blend_cat_brush">常用</string>
     <string name="blend_cat_darken">变暗</string>
     <string name="blend_cat_lighten">变亮与发光</string>
     <string name="blend_cat_contrast">对比与光效</string>
@@ -202,6 +202,7 @@
     <string name="blend_converse">逆蕴含 (CONVERSE)</string>
     <string name="blend_not_converse">非逆蕴含 (NOT CONVERSE)</string>
     <string name="blend_badge_brush_special">笔刷专用</string>
+    <string name="blend_badge_brush_unsupported">画笔不适用</string>
     <string name="blend_hint_behind">仅在透明区域后方上色，不覆盖已有笔触</string>
     <string name="blend_hint_greater">取更高不透明度避免同笔内部叠深，适合平涂铺色</string>
     <string name="blend_hint_alphadarken">Krita 冲刷模式专用低叠深柔边合成</string>
