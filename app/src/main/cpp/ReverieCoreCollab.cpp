@@ -3832,7 +3832,18 @@ private:
         } else {
             s->previewDev = baseLayerDev->createCompositionSourceDevice();
         }
-        s->previewCompositeOp = isEraser ? QStringLiteral("erase") : QStringLiteral("normal");
+        // 混合模式随预设一起序列化并随笔画传输, 合成 scratch 时必须沿用它:
+        // 否则茶绘里任何非 normal 的笔刷混合模式在撤销/重做/历史重放后都会退化成 normal
+        // (个人绘画走 Krita memento 历史, 因此不受影响) — issue #261
+        QString brushCompositeOp;
+        if (!isEraser && s->preset->settings()) {
+            brushCompositeOp = s->preset->settings()->effectivePaintOpCompositeOp();
+        }
+        s->previewCompositeOp = isEraser
+            ? QStringLiteral("erase")
+            : (brushCompositeOp.isEmpty() || brushCompositeOp == QLatin1String("erase")
+                   ? QStringLiteral("normal")
+                   : brushCompositeOp);
 
         const KoColorSpace *cs = m_core->m_document->colorSpace();
         s->painter = new KisPainter(s->previewDev);
@@ -4496,6 +4507,11 @@ private:
         if (!preparePaintSession(&tmp, preset, workingDev, layerNode)) {
             return false;
         }
+        RPC_LOG("RPC collabReplay opId=%u preset=%s composite=%s samples=%d",
+                op.clientOpId,
+                op.presetMd5.toUtf8().constData(),
+                tmp.previewCompositeOp.toUtf8().constData(),
+                int(op.samples.size()));
         paintRemoteSessionSamples(&tmp, op.samples, false);
 
         const QRect ext = tmp.isFullDeviceCopy
