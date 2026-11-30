@@ -206,9 +206,9 @@
     <string name="blend_hint_greater">取更高不透明度避免同笔内部叠深，适合平涂铺色</string>
     <string name="blend_hint_alphadarken">Krita 冲刷模式专用低叠深柔边合成</string>
     <string name="blend_hint_marker">模拟酒精马克笔叠加特性，浅色不覆黑、多次涂抹逐层加深</string>
-    <string name="blend_hint_copy">直接替换目标像素与 Alpha，无视下方原有颜色</string>
-    <string name="blend_hint_destination_in">仅保留与笔刷形状重叠的原有像素</string>
-    <string name="blend_hint_destination_atop">保持笔刷不透明度并把下方图像限定在笔刷区域内</string>
+    <string name="blend_hint_copy">画笔层不适用（整块矩形会被替换），实际按正常合成绘制</string>
+    <string name="blend_hint_destination_in">画笔层不适用，实际按正常合成绘制</string>
+    <string name="blend_hint_destination_atop">画笔层不适用，实际按后方（Behind）绘制</string>
     <string name="blend_picker_title">选择笔刷混合模式</string>
     <string name="blend_picker_search_hint">搜索混合模式名称或英文 ID</string>
     <string name="blend_picker_quick_label">常用快捷</string>

@@ -206,9 +206,9 @@
     <string name="blend_hint_greater">Uses greater alpha to prevent overlapping stroke darkening</string>
     <string name="blend_hint_alphadarken">Soft low-buildup composite tailored for wash strokes</string>
     <string name="blend_hint_marker">Alcohol marker ink behavior without harsh edge buildup</string>
-    <string name="blend_hint_copy">Directly replaces destination color and alpha</string>
-    <string name="blend_hint_destination_in">Keeps existing pixels only within the brush mask</string>
-    <string name="blend_hint_destination_atop">Combines destination pixels atop the brush alpha</string>
+    <string name="blend_hint_copy">Not usable as a brush blend mode (it replaces the whole dab rect); paints like Normal</string>
+    <string name="blend_hint_destination_in">Not usable as a brush blend mode; paints like Normal</string>
+    <string name="blend_hint_destination_atop">Not usable as a brush blend mode; paints like Behind</string>
     <string name="blend_picker_title">Select Brush Blend Mode</string>
     <string name="blend_picker_search_hint">Search blend modes by name or ID</string>
     <string name="blend_picker_quick_label">Quick Picks</string>

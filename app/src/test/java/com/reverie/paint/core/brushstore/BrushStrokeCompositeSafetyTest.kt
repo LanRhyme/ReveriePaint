@@ -6,6 +6,7 @@ package com.reverie.paint.core.brushstore
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import com.reverie.paint.ui.painting.brush.BRUSH_BLEND_ALL
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -41,6 +42,16 @@ class BrushStrokeCompositeSafetyTest {
         for (id in listOf("normal", "multiply", "behind", "alphadarken", "diff", "luminize", "erase")) {
             assertEquals(id, BrushCompositeIds.forStroke(id))
         }
+    }
+
+    @Test
+    fun `unsafe porter-duff ids are not advertised as brush-special`() {
+        // 徽标「笔刷专用」会让人误以为这三种是为画笔设计的 (issue #260 的认知来源)
+        val advertised = BRUSH_BLEND_ALL
+            .filter { it.id in BrushCompositeIds.STROKE_UNSUPPORTED }
+            .filter { it.isBrushSpecial }
+            .map { it.id }
+        assertTrue("不应把画笔层不可用的模式标成笔刷专用: $advertised", advertised.isEmpty())
     }
 
     @Test

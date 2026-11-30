@@ -36,9 +36,11 @@ val BRUSH_BLEND_CATEGORIES: List<BrushBlendCategory> = listOf(
             BrushBlendEntry("greater", R.string.blend_greater, "Greater", isBrushSpecial = true, hintRes = R.string.blend_hint_greater),
             BrushBlendEntry("alphadarken", R.string.blend_alphadarken, "Alpha Darken", isBrushSpecial = true, hintRes = R.string.blend_hint_alphadarken),
             BrushBlendEntry("marker", R.string.blend_marker, "Marker", isBrushSpecial = true, hintRes = R.string.blend_hint_marker),
-            BrushBlendEntry("copy", R.string.blend_copy, "Copy", isBrushSpecial = true, hintRes = R.string.blend_hint_copy),
-            BrushBlendEntry("destination-in", R.string.blend_destination_in, "Destination In", isBrushSpecial = true, hintRes = R.string.blend_hint_destination_in),
-            BrushBlendEntry("destination-atop", R.string.blend_destination_atop, "Destination Atop", isBrushSpecial = true, hintRes = R.string.blend_hint_destination_atop),
+            // 以下三种是作用于整块目标的 Porter-Duff 合成, 画笔层无逐 dab 语义 (issue #260):
+            // 仍保留条目以正确显示旧预设, 但选择器隐藏、下发引擎前降级, 因此不再标「笔刷专用」
+            BrushBlendEntry("copy", R.string.blend_copy, "Copy", hintRes = R.string.blend_hint_copy),
+            BrushBlendEntry("destination-in", R.string.blend_destination_in, "Destination In", hintRes = R.string.blend_hint_destination_in),
+            BrushBlendEntry("destination-atop", R.string.blend_destination_atop, "Destination Atop", hintRes = R.string.blend_hint_destination_atop),
         ),
     ),
     BrushBlendCategory(
