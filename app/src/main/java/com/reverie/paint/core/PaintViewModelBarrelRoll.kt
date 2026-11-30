@@ -4,6 +4,10 @@ package com.reverie.paint.core
 import android.view.MotionEvent
 import com.reverie.paint.core.brushstore.BrushApply
 import com.reverie.paint.model.BarrelRollState
+import kotlin.math.abs
+
+/** 推给 UI (光标朝向) 的最小角度步进: 传感器可达数百 Hz, 逐样本推会造成失效风暴 (issue #262) */
+private const val CURSOR_ROLL_UI_STEP = 2.0
 
 /** 加载笔刷预设或调整 Pro 笔尖角度时，在渲染线程调用。 */
 internal fun PaintViewModel.tipAngleForBase(base: Double, sensor: String = brushRotationSensor): Double {
@@ -17,7 +21,12 @@ internal fun PaintViewModel.applyBarrelRoll(degrees: Double) {
         // 由笔身旋转驱动的预设已经通过动态曲线处理每次落印的角度。
         if (!renderUsesRotationSensor) BrushApply.engine.setBrushAngle(renderBrushBaseAngle + degrees)
         renderBarrelRoll = degrees
-        mainHandler.post { appliedBarrelRoll = degrees }
+        // 引擎角度逐样本更新 (笔迹精度优先); 只有变化超过阈值才推给 UI 驱动光标朝向,
+        // 2° 的量化在 10dp 级光标刻度上完全不可见, 但能把高频失效压到最低。
+        if (degrees == 0.0 || abs(degrees - cursorPostedRoll) >= CURSOR_ROLL_UI_STEP) {
+            cursorPostedRoll = degrees
+            mainHandler.post { appliedBarrelRoll = degrees }
+        }
     }
 }
 

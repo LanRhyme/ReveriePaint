@@ -724,31 +724,65 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
                 }
             }
 
+            // 光标与笔迹同源的方向角 (issue #262): roll 无条件参与, 不再按 rotation 传感器置零
+            val tipAngleDeg = StylusCursorRotation.degrees(
+                brushAngle = v.brushAngle,
+                brushRotation = v.brushRotation,
+                barrelRoll = cursorBarrelRoll,
+                motionDegrees = if (v.brushFollowDirection || v.brushRotationSensor == "drawingangle") {
+                    localCursorAngle
+                } else {
+                    0f
+                },
+                canvasRotation = canvasRotation,
+            )
+
+            // 圆环/点类光标的方向刻度: 圆本身没有方向性, 从环外缘向外划一小段体现笔身朝向
+            fun drawTipAngleTick(c: Canvas, angleDeg: Float, radius: Float) {
+                // 刻度画在环内侧, 保证不超出光标脏区 (prevCursorRect 只按环半径 + 4dp 留边)
+                val tickLen = minOf(5f * density, radius)
+                if (tickLen <= 0.5f) return
+                c.save()
+                c.rotate(angleDeg, effectiveCursorPos.x, effectiveCursorPos.y)
+                val x0 = effectiveCursorPos.x + radius - 0.8f
+                val x1 = x0 - tickLen
+                c.drawLine(x0, effectiveCursorPos.y, x1, effectiveCursorPos.y, cursorPaintBlack)
+                c.drawLine(x0, effectiveCursorPos.y, x1, effectiveCursorPos.y, cursorPaintWhite)
+                c.restore()
+            }
+
             fun drawBrushCursor(c: Canvas) {
                 when (v.cursorStyleMode) {
-                    0 -> { // 双对比圆环
+                    0 -> { // 双对比圆环 + 朝向刻度 (圆本身无方向性, 用刻度体现侧旋)
                         c.drawCircle(effectiveCursorPos.x, effectiveCursorPos.y, brushRadiusScreen + 0.8f, cursorPaintBlack)
                         c.drawCircle(effectiveCursorPos.x, effectiveCursorPos.y, brushRadiusScreen, cursorPaintWhite)
+                        drawTipAngleTick(c, tipAngleDeg, brushRadiusScreen)
                     }
-                    1 -> { // 十字准星 (极细发丝相交线)
+                    1 -> { // 十字准星 (极细发丝相交线), 整体随笔身朝向旋转
                         val len = 7f * density
+                        c.save()
+                        c.rotate(tipAngleDeg, effectiveCursorPos.x, effectiveCursorPos.y)
                         c.drawLine(effectiveCursorPos.x - len, effectiveCursorPos.y, effectiveCursorPos.x + len, effectiveCursorPos.y, crosshairPaintBlack)
                         c.drawLine(effectiveCursorPos.x, effectiveCursorPos.y - len, effectiveCursorPos.x, effectiveCursorPos.y + len, crosshairPaintBlack)
                         c.drawLine(effectiveCursorPos.x - len, effectiveCursorPos.y, effectiveCursorPos.x + len, effectiveCursorPos.y, crosshairPaintWhite)
                         c.drawLine(effectiveCursorPos.x, effectiveCursorPos.y - len, effectiveCursorPos.x, effectiveCursorPos.y + len, crosshairPaintWhite)
+                        c.restore()
                     }
                     2 -> { // 精确点
                         c.drawCircle(effectiveCursorPos.x, effectiveCursorPos.y, 3f * density, cursorPaintBlack)
                         c.drawCircle(effectiveCursorPos.x, effectiveCursorPos.y, 1.8f * density, cursorPaintWhite)
                     }
-                    5 -> { // 圆 + 十字
+                    5 -> { // 圆 + 十字 (十字随笔身朝向旋转)
                         c.drawCircle(effectiveCursorPos.x, effectiveCursorPos.y, brushRadiusScreen + 0.8f, cursorPaintBlack)
                         c.drawCircle(effectiveCursorPos.x, effectiveCursorPos.y, brushRadiusScreen, cursorPaintWhite)
                         val len = 4.5f * density
+                        c.save()
+                        c.rotate(tipAngleDeg, effectiveCursorPos.x, effectiveCursorPos.y)
                         c.drawLine(effectiveCursorPos.x - len, effectiveCursorPos.y, effectiveCursorPos.x + len, effectiveCursorPos.y, crosshairPaintBlack)
                         c.drawLine(effectiveCursorPos.x, effectiveCursorPos.y - len, effectiveCursorPos.x, effectiveCursorPos.y + len, crosshairPaintBlack)
                         c.drawLine(effectiveCursorPos.x - len, effectiveCursorPos.y, effectiveCursorPos.x + len, effectiveCursorPos.y, crosshairPaintWhite)
                         c.drawLine(effectiveCursorPos.x, effectiveCursorPos.y - len, effectiveCursorPos.x, effectiveCursorPos.y + len, crosshairPaintWhite)
+                        c.restore()
                     }
                     6 -> { // 笔刷真实轮廓 (Brush Outline)
                         val polys = v.brushOutlinePolygons
@@ -768,15 +802,9 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
                                     brushOutlinePath.close()
                                 }
                             }
-                            val sensor = v.brushRotationSensor
-                            val roll = if (sensor == "rotation") 0.0 else cursorBarrelRoll
-                            val baseRot = (v.brushAngle + v.brushRotation + roll).toFloat()
-                            val motionRot = if (v.brushFollowDirection || sensor == "drawingangle") localCursorAngle else 0f
-                            val totalRot = baseRot + motionRot + canvasRotation
-
                             c.save()
                             c.translate(effectiveCursorPos.x, effectiveCursorPos.y)
-                            c.rotate(totalRot)
+                            c.rotate(tipAngleDeg)
                             c.drawPath(brushOutlinePath, brushOutlinePaintBlack)
                             c.restore()
                         } else {

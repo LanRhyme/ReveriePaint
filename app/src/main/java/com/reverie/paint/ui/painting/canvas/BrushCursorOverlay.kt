@@ -21,6 +21,9 @@ import com.reverie.paint.core.brushAngle
 import com.reverie.paint.core.brushRotation
 import com.reverie.paint.core.brushSize
 
+// ⚠️ 未接线 (dead code): 当前没有任何调用点, 真正在画光标的是
+// CanvasTouchViewRender.drawBrushCursor。若要重新启用本覆盖层, 必须先复用
+// model/StylusCursorRotation 的同一角度源, 否则会再现 issue #262「侧旋只转笔迹、不转光标」。
 /**
  * Brush cursor ring in its OWN Canvas layer above the image canvas.
  * cursorScreenPos / livePressure change at input rate while drawing; sharing

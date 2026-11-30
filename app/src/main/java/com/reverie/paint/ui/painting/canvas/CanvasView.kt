@@ -324,7 +324,7 @@ fun CanvasView(
                 touchView.vm = vm
                 if (touchView.cursorBarrelRoll != vm.appliedBarrelRoll) {
                     touchView.cursorBarrelRoll = vm.appliedBarrelRoll
-                    touchView.invalidate()
+                    touchView.invalidateCursorForTipRotation()
                 }
                 touchView.tool = tool
                 touchView.tfState = tfState

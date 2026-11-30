@@ -911,6 +911,8 @@ class PaintViewModel : ViewModel() {
     // 笔刷预设加载和侧旋角度更新在渲染线程按顺序读取和写入。
     internal var renderBrushBaseAngle = brushParams.angle
     internal var renderBarrelRoll = 0.0
+    // 最近一次推给 UI 的侧旋角度 (仅用于光标朝向, 带阈值节流)
+    internal var cursorPostedRoll = 0.0
     internal var renderUsesRotationSensor = false
     var xiaomiPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var xiaomiSecondaryButtonAction by mutableStateOf("tool_picker")

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.home.stylus
 
+import android.annotation.SuppressLint
 import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -85,7 +86,10 @@ internal fun StylusTipCalibrationDialog(
     val hostView = LocalView.current
     val configuration = LocalConfiguration.current
     val rotation = remember(hostView, configuration) { hostView.display?.rotation ?: 0 }
-    // 屏幕够宽才把两块面板并排 (窄屏并排会挤到没法点按)
+    // 屏幕够宽才把两块面板并排 (窄屏并排会挤到没法点按)。
+    // 刻意用 screenWidthDp 而非 LocalWindowInfo.containerSize: Dialog 首帧 containerSize
+    // 可能还是 0, 会导致"先堆叠再并排"的跳变; 这个弹窗宽度本就按屏幕宽度算 (0.92f 封顶 720dp)。
+    @SuppressLint("ConfigurationScreenWidthHeight")
     val widePads = configuration.screenWidthDp >= 720
     val offset = vm.stylusTipOffsetForDisplay(rotation)
 

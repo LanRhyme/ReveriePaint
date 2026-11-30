@@ -225,6 +225,17 @@ internal fun CanvasTouchView.invalidateCursor(newX: Float, newY: Float, cursorRa
     }
 }
 
+/**
+ * 侧旋角变化时的局部重绘: 光标位置没变, 只有朝向变了 —— 只重绘光标脏区,
+ * 不能 invalidate() 整屏 (issue #262 §2.4: 高频角度更新会导致掉帧/撕裂)。
+ */
+internal fun CanvasTouchView.invalidateCursorForTipRotation() {
+    val cx = localCursorX
+    val cy = localCursorY
+    if (!cx.isFinite() || !cy.isFinite()) return
+    invalidateCursor(cx, cy, if (lqRingR > 0f) lqRingR else 8f * density)
+}
+
 internal fun CanvasTouchView.invalidateCursor(newPos: Offset?, cursorRadiusPx: Float = 0f) {
     if (newPos != null) {
         invalidateCursor(newPos.x, newPos.y, cursorRadiusPx)

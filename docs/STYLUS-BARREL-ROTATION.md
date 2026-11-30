@@ -42,3 +42,30 @@ I/ReverieStylus: stylus-axes device=<name> id=<id> tool=stylus tilt=<min..max> o
 
 - 除上述通道外，走厂商私有通道的手写笔仍需要对应的适配。
 - 录制/回放目前不带 rotation：回放里的自转取不到录制时的值（`BrushApply.applyReplayExt` 只回放静态「附加旋转偏角」）。
+
+## 侧旋光标同步 (issue #262, 2026-11-30)
+
+现象: 开启手写笔侧旋后, 笔迹随笔身转动, **笔刷光标不转** (转笔时光标保持原角度)。
+
+根因与修法:
+
+1. **角度不同源**: 光标朝向原先取"笔刷静态角度 (+ 运镜方向)", 而笔迹取"实时侧旋 roll";
+   更糟的是笔刷 rotation sensor 选 `rotation` 时, 旧代码把光标里的 roll 显式置 0
+   (`if (sensor == "rotation") 0.0`), 于是该分支下光标必然不转。
+   现在方向角统一由 `model/StylusCursorRotation.degrees()` 计算: 笔刷角度 + 笔刷旋转 + roll +
+   (跟随方向/drawingangle 时的运笔角) + 画布旋转, **roll 无条件参与**。
+2. **光标几何无方向性**: 圆环/圆点本身看不出旋转。现在:
+   - 双对比圆环: 环内侧加一段朝向刻度;
+   - 十字准星 / 圆+十字: 十字整体随角度旋转 (角度为 0 时与旧观感一致);
+   - 笔刷轮廓: 沿用同一方向角 (此前漏了 roll 的两种情形已覆盖);
+   - 精确点: 刻意保持纯点, 不带方向标记 (最小干扰), 需要看朝向请切到其它样式。
+3. **高频角度更新**: 侧旋来自传感器, 可达数百 Hz。现在 `applyBarrelRoll` 仍逐样本写引擎角度
+   (笔迹精度优先), 但推给 UI 的角度带 2° 阈值节流, 且角度变化只重绘光标脏区
+   (`invalidateCursorForTipRotation`), 不再 `invalidate()` 整屏。
+
+验证: 悬停转笔 → 光标朝向实时跟随; 书写中转笔 → 笔迹与光标同步且不闪; 改笔刷角度 → 两者一起偏;
+快速连续转笔 → 光标局部重绘无撕裂。`StylusCursorRotationTest` 固化了"rotation 传感器下 still 含 roll"。
+
+注: `BrushCursorOverlay.kt` 是无调用的历史副本, 已加警示头; 真正生效的是
+`CanvasTouchViewRender.drawBrushCursor`, 改光标请只改这一处。
+
