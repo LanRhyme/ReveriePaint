@@ -21,4 +21,28 @@ internal object BrushCompositeIds {
         val t = op.trim()
         return ALIASES[t] ?: t
     }
+
+    /**
+     * 画笔层不能用的 Porter-Duff 类模式 → 等价安全模式 (issue #260)。
+     *
+     * Krita 的画笔合成以 dab 的**矩形**为作用域: `copy` / `destination-in` / `destination-atop`
+     * 会把矩形内笔尖以外的像素一起改写, 表现为"下笔处一块方形橡皮", 强度还随笔刷不透明度变化。
+     * 它们无法按逐 dab 正确表达, 但画笔目录仍镜像 Krita 全量 op (便于显示旧预设/导入物的真实值),
+     * 因此在**下发引擎之前**做一次等价降级:
+     * - copy            → normal  (按覆盖率加权的 copy 与 over 等价)
+     * - destination-atop→ behind  (只在不透明区域之外上色, 与遮罩后的 atop 等价)
+     * - destination-in  → normal  (无逐 dab 语义, 仅保证不破坏画面)
+     * 图层混合模式不经过这里, 这三种语义在图层上完整保留。
+     */
+    private val STROKE_UNSAFE_TO_SAFE = mapOf(
+        "copy" to "normal",
+        "destination-atop" to "behind",
+        "destination-in" to "normal",
+    )
+
+    /** 画笔选择器里应隐藏的 id (仍保留在目录中, 以正确显示旧预设) */
+    val STROKE_UNSUPPORTED: Set<String> = STROKE_UNSAFE_TO_SAFE.keys
+
+    /** 下发引擎前的最后一道闸: 见 [STROKE_UNSAFE_TO_SAFE] */
+    fun forStroke(op: String): String = STROKE_UNSAFE_TO_SAFE[op] ?: op
 }

@@ -214,7 +214,16 @@ internal fun BrushBlendModePickerDialog(
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
 
-    val categoryLabels = BRUSH_BLEND_CATEGORIES.associate { cat ->
+    // issue #260: copy / destination-in / destination-atop 在画笔层按 dab 矩形合成会清空方块像素,
+    // 下发引擎时已等价降级 (BrushCompositeIds.forStroke), 这里同步从选择器隐藏, 避免"选了没效果"。
+    val visibleCategories = remember {
+        BRUSH_BLEND_CATEGORIES.map { cat ->
+            cat.copy(entries = cat.entries.filterNot { it.id in BrushCompositeIds.STROKE_UNSUPPORTED })
+        }.filter { it.entries.isNotEmpty() }
+    }
+    val visibleEntries = remember { visibleCategories.flatMap { it.entries } }
+
+    val categoryLabels = visibleCategories.associate { cat ->
         cat.id to stringResource(cat.labelRes)
     }
     val localizedLabels = BRUSH_BLEND_ALL.associate { entry ->
@@ -225,7 +234,7 @@ internal fun BrushBlendModePickerDialog(
     val rows: List<BlendPickerRow> = remember(trimmedQuery, selectedCategoryId, categoryLabels, localizedLabels) {
         if (trimmedQuery.isNotEmpty()) {
             val q = trimmedQuery.lowercase()
-            BRUSH_BLEND_ALL.mapNotNull { entry ->
+            visibleEntries.mapNotNull { entry ->
                 val label = localizedLabels[entry.id] ?: entry.englishName
                 val matched = label.lowercase().contains(q) ||
                     entry.englishName.lowercase().contains(q) ||
@@ -234,9 +243,9 @@ internal fun BrushBlendModePickerDialog(
             }
         } else {
             val cats = if (selectedCategoryId == null) {
-                BRUSH_BLEND_CATEGORIES
+                visibleCategories
             } else {
-                BRUSH_BLEND_CATEGORIES.filter { it.id == selectedCategoryId }
+                visibleCategories.filter { it.id == selectedCategoryId }
             }
             buildList {
                 for (cat in cats) {
@@ -420,7 +429,7 @@ internal fun BrushBlendModePickerDialog(
                                     onClick = { selectedCategoryId = null },
                                 )
                             }
-                            items(BRUSH_BLEND_CATEGORIES, key = { it.id }) { cat ->
+                            items(visibleCategories, key = { it.id }) { cat ->
                                 val active = selectedCategoryId == cat.id
                                 BlendCategoryChip(
                                     label = categoryLabels[cat.id].orEmpty(),

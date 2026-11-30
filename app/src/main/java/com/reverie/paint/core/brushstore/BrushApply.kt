@@ -79,7 +79,8 @@ object BrushApply {
         override fun currentTipResolved(): Boolean = ReverieCoreBridge.currentTipResolved()
         override fun loadPatternResources(path: String): Int = ReverieCoreBridge.loadPatternResources(path)
         override fun setPresetIsEraser(isEraser: Boolean) = ReverieCoreBridge.setPresetIsEraser(isEraser)
-        override fun setBrushCompositeOp(op: String) = ReverieCoreBridge.setBrushCompositeOp(BrushCompositeIds.canonical(op))
+        override fun setBrushCompositeOp(op: String) =
+            ReverieCoreBridge.setBrushCompositeOp(BrushCompositeIds.forStroke(BrushCompositeIds.canonical(op)))
         override fun setBrushColor(color: String) = ReverieCoreBridge.setBrushColor(color)
         override fun setBrushSecondaryColor(color: String) = ReverieCoreBridge.setBrushSecondaryColor(color)
         override fun setBrushSize(v: Double) = ReverieCoreBridge.setBrushSize(v)
