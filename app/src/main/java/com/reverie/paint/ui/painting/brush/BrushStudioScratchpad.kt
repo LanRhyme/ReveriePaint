@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -453,71 +454,95 @@ internal fun ScratchpadCanvas(
     // （见 PointerInteropUtils.toMotionEventScope 的 offsetLocation），可直接作为 ScratchPoint 坐标。
     val state = remember { ScratchpadPointerState() }
 
+    // 笔尖落点校准: 与主画布一致地补偿磁吸壳/磁化笔造成的固定偏差
+    val tipOffset = vm.stylusTipOffsetForDisplay(LocalView.current.display?.rotation ?: 0)
+
     Canvas(
         modifier = modifier.pointerInteropFilter { event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    val idx = event.actionIndex
-                    state.pointerId = event.getPointerId(idx)
-                    val raw = scratchpadRawPressure(event.getPressure(idx), 1f)
-                    state.initPressure = raw
-                    state.lastX = event.getX(idx)
-                    state.lastY = event.getY(idx)
-                    vm.scratchpadLiveInput = raw
-                    onStrokeStart(scratchpadPoint(vm, state, event, idx, raw))
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val idx = event.findPointerIndex(state.pointerId)
-                    if (idx < 0) return@pointerInteropFilter state.pointerId >= 0
-                    val x = event.getX(idx)
-                    val y = event.getY(idx)
-                    if (event.historySize == 0 && x == state.lastX && y == state.lastY) {
-                        return@pointerInteropFilter true
+            // 与主画布同一套补偿: 试画板也要按真实笔尖落点落笔, 否则校准后这里仍会偏
+            // 只补偿手写笔 (EMR 层偏差), 与主画布一条规则; 未校准时先短路, 不做指针遍历
+            var applyTipOffset = false
+            if (!tipOffset.isZero) {
+                for (i in 0 until event.pointerCount) {
+                    val toolType = event.getToolType(i)
+                    if (toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER) {
+                        applyTipOffset = true
+                        break
                     }
-                    val curRaw = scratchpadRawPressure(event.getPressure(idx), state.initPressure)
-                    val batch = ArrayList<ScratchPoint>(event.historySize + 1)
-                    for (h in 0 until event.historySize) {
-                        // 历史点带自己的压力（>0 时），只有丢弃值（<=0）才回退当前点值
-                        batch.add(
-                            scratchpadHistoricalPoint(
-                                vm,
-                                state,
-                                event,
-                                idx,
-                                h,
-                                scratchpadRawPressure(event.getHistoricalAxisValue(MotionEvent.AXIS_PRESSURE, idx, h), curRaw),
-                            ),
-                        )
-                    }
-                    state.lastX = x
-                    state.lastY = y
-                    vm.scratchpadLiveInput = curRaw
-                    batch.add(scratchpadPoint(vm, state, event, idx, curRaw))
-                    onStrokeAddPoints(batch)
-                    true
                 }
-                MotionEvent.ACTION_POINTER_UP -> {
-                    if (event.getPointerId(event.actionIndex) == state.pointerId) {
-                        val canceled = com.reverie.paint.ui.painting.canvas.isPointerCanceledEvent(event)
-                        state.reset()
-                        vm.scratchpadLiveInput = -1f
-                        vm.scratchpadLiveOutput = -1f
-                        if (canceled) onStrokeCancel() else onStrokeEnd()
+            }
+            if (applyTipOffset) {
+                event.offsetLocation(tipOffset.x.toFloat(), tipOffset.y.toFloat())
+            }
+            try {
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        val idx = event.actionIndex
+                        state.pointerId = event.getPointerId(idx)
+                        val raw = scratchpadRawPressure(event.getPressure(idx), 1f)
+                        state.initPressure = raw
+                        state.lastX = event.getX(idx)
+                        state.lastY = event.getY(idx)
+                        vm.scratchpadLiveInput = raw
+                        onStrokeStart(scratchpadPoint(vm, state, event, idx, raw))
+                        true
                     }
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (state.pointerId >= 0) {
-                        val canceled = event.actionMasked == MotionEvent.ACTION_CANCEL
-                        state.reset()
-                        vm.scratchpadLiveInput = -1f
-                        vm.scratchpadLiveOutput = -1f
-                        if (canceled) onStrokeCancel() else onStrokeEnd()
+                    MotionEvent.ACTION_MOVE -> {
+                        val idx = event.findPointerIndex(state.pointerId)
+                        if (idx < 0) return@pointerInteropFilter state.pointerId >= 0
+                        val x = event.getX(idx)
+                        val y = event.getY(idx)
+                        if (event.historySize == 0 && x == state.lastX && y == state.lastY) {
+                            return@pointerInteropFilter true
+                        }
+                        val curRaw = scratchpadRawPressure(event.getPressure(idx), state.initPressure)
+                        val batch = ArrayList<ScratchPoint>(event.historySize + 1)
+                        for (h in 0 until event.historySize) {
+                            // 历史点带自己的压力（>0 时），只有丢弃值（<=0）才回退当前点值
+                            batch.add(
+                                scratchpadHistoricalPoint(
+                                    vm,
+                                    state,
+                                    event,
+                                    idx,
+                                    h,
+                                    scratchpadRawPressure(event.getHistoricalAxisValue(MotionEvent.AXIS_PRESSURE, idx, h), curRaw),
+                                ),
+                            )
+                        }
+                        state.lastX = x
+                        state.lastY = y
+                        vm.scratchpadLiveInput = curRaw
+                        batch.add(scratchpadPoint(vm, state, event, idx, curRaw))
+                        onStrokeAddPoints(batch)
+                        true
                     }
-                    true
+                    MotionEvent.ACTION_POINTER_UP -> {
+                        if (event.getPointerId(event.actionIndex) == state.pointerId) {
+                            val canceled = com.reverie.paint.ui.painting.canvas.isPointerCanceledEvent(event)
+                            state.reset()
+                            vm.scratchpadLiveInput = -1f
+                            vm.scratchpadLiveOutput = -1f
+                            if (canceled) onStrokeCancel() else onStrokeEnd()
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (state.pointerId >= 0) {
+                            val canceled = event.actionMasked == MotionEvent.ACTION_CANCEL
+                            state.reset()
+                            vm.scratchpadLiveInput = -1f
+                            vm.scratchpadLiveOutput = -1f
+                            if (canceled) onStrokeCancel() else onStrokeEnd()
+                        }
+                        true
+                    }
+                    else -> state.pointerId >= 0
                 }
-                else -> state.pointerId >= 0
+            } finally {
+                if (applyTipOffset) {
+                    event.offsetLocation(-tipOffset.x.toFloat(), -tipOffset.y.toFloat())
+                }
             }
         },
     ) {

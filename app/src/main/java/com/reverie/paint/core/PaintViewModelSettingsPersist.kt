@@ -278,6 +278,13 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         stylusAudioEnabled = prefs.getBoolean("stylusAudioEnabled", false)
         stylusAudioVolume = prefs.getFloat("stylusAudioVolume", 0.6f)
         stylusAudioType = StylusAudioType.fromOrdinal(prefs.getInt("stylusAudioType", StylusAudioType.PENCIL.ordinal))
+        // 笔尖落点校准: 旧版本没有该偏好时为 0 (不补偿); 异常值收敛到 ±MAX_PX
+        val tipOffset = StylusTipOffset(
+            prefs.getInt("stylusTipOffsetX", 0),
+            prefs.getInt("stylusTipOffsetY", 0),
+        ).clamped()
+        stylusTipOffsetX = tipOffset.x
+        stylusTipOffsetY = tipOffset.y
         samsungSideButtonErase = prefs.getBoolean("samsungSideButtonErase", true)
         // 首次安装 (预测开关都没存过) 默认关闭低延迟，防止某些机型不适配；
         // 存过的老用户保留原选择与原默认 (不改他们已有的体验)。

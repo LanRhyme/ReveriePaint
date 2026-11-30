@@ -1539,6 +1539,79 @@ class CanvasTouchView(context: Context) : View(context) {
         postInvalidate(l, t, r, b)
     }
 
+    // ---- 笔尖落点校准: 输入坐标常量偏差补偿 (磁吸壳/磁化笔, 见 model/StylusTipOffset.kt) ----
+    // 缓存"自然方向校准值 + 屏幕朝向"解析出的实际修正量: 逐事件只做三个 Int 比较, 仅在用户改动
+    // 设置或屏幕旋转时才重新解析 (热路径零分配, AGENTS.md §4.4)。鼠标是绝对定位设备, 不参与补偿。
+    private var tipOffsetCacheRawX = Int.MIN_VALUE
+    private var tipOffsetCacheRawY = Int.MIN_VALUE
+    private var tipOffsetCacheRotation = Int.MIN_VALUE
+    private var tipOffsetCacheX = 0
+    private var tipOffsetCacheY = 0
+    private var appliedTipOffsetX = 0
+    private var appliedTipOffsetY = 0
+
+    private fun currentDisplayRotation(): Int = try {
+        display?.rotation ?: 0
+    } catch (_: Throwable) {
+        0
+    }
+
+    /** @return true 表示当前存在非零修正量 */
+    private fun ensureTipOffsetCache(): Boolean {
+        val v = vm ?: return false
+        val rawX = v.stylusTipOffsetX
+        val rawY = v.stylusTipOffsetY
+        // 默认(未校准)路径必须零开销: 不读 display 也不做解析, 只比较两个 Int
+        if (rawX == 0 && rawY == 0) {
+            if (tipOffsetCacheRawX != 0 || tipOffsetCacheRawY != 0) {
+                tipOffsetCacheRawX = 0
+                tipOffsetCacheRawY = 0
+                tipOffsetCacheX = 0
+                tipOffsetCacheY = 0
+            }
+            return false
+        }
+        val rotation = currentDisplayRotation()
+        if (rawX != tipOffsetCacheRawX || rawY != tipOffsetCacheRawY || rotation != tipOffsetCacheRotation) {
+            val resolved = StylusTipOffset(rawX, rawY).toDisplay(rotation)
+            tipOffsetCacheRawX = rawX
+            tipOffsetCacheRawY = rawY
+            tipOffsetCacheRotation = rotation
+            tipOffsetCacheX = resolved.x
+            tipOffsetCacheY = resolved.y
+        }
+        return tipOffsetCacheX != 0 || tipOffsetCacheY != 0
+    }
+
+    /**
+     * 只补偿手写笔: 磁化/磁吸壳影响的是电磁笔 (EMR) 那层的坐标标定, 电容层的手指触摸没有这个偏差;
+     * 若把修正平移到手指上, 单指平移与面板点按会整体错位。鼠标是绝对定位设备, 同样豁免。
+     */
+    private fun hasStylusPointer(event: MotionEvent): Boolean {
+        for (i in 0 until event.pointerCount) {
+            val toolType = event.getToolType(i)
+            if (toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /** 施加修正; 返回 true 时调用方必须在 finally 中调用 [undoTipOffset] 精确还原共享事件对象 */
+    private fun applyTipOffset(event: MotionEvent): Boolean {
+        // 先做最便宜的零值判断, 未校准的用户不该为一层指针遍历买单
+        if (!ensureTipOffsetCache() || !hasStylusPointer(event)) return false
+        appliedTipOffsetX = tipOffsetCacheX
+        appliedTipOffsetY = tipOffsetCacheY
+        event.offsetLocation(appliedTipOffsetX.toFloat(), appliedTipOffsetY.toFloat())
+        return true
+    }
+
+    private fun undoTipOffset(event: MotionEvent, applied: Boolean) {
+        if (!applied) return
+        event.offsetLocation(-appliedTipOffsetX.toFloat(), -appliedTipOffsetY.toFloat())
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         // B4: 真实输入 ⇒ 帧率请求立刻提到最高(静止 1.5s 后自动降回 60Hz)
         when (event.actionMasked) {
@@ -1548,20 +1621,29 @@ class CanvasTouchView(context: Context) : View(context) {
             -> markInteractionFrameRate()
             else -> Unit
         }
-        return super.dispatchTouchEvent(event)
+        val tipApplied = applyTipOffset(event)
+        try {
+            return super.dispatchTouchEvent(event)
+        } finally {
+            undoTipOffset(event, tipApplied)
+        }
     }
 
-    fun onDirectHover(localX: Float, localY: Float, actionMasked: Int) {
+    fun onDirectHover(localX: Float, localY: Float, actionMasked: Int, correctTipOffset: Boolean = true) {
         val v = vm ?: return
+        // Activity 顶层转发的悬停同样要过落点校准, 否则开关面板时游标会相对画笔位置跳动
+        val tipApplied = correctTipOffset && ensureTipOffsetCache()
+        val hoverX = if (tipApplied) localX + tipOffsetCacheX else localX
+        val hoverY = if (tipApplied) localY + tipOffsetCacheY else localY
         val hideCursor = (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY) &&
             v.cursorStyleMode != 4
 
         when (actionMasked) {
             MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
-                val predPos = calculatePredictedHoverPos(localX, localY, android.os.SystemClock.uptimeMillis())
+                val predPos = calculatePredictedHoverPos(hoverX, hoverY, android.os.SystemClock.uptimeMillis())
                 setLocalCursorPos(predPos.x, predPos.y)
-                val overUi = isHoverOverUi(localX, localY)
+                val overUi = isHoverOverUi(hoverX, hoverY)
                 localIsHovering = !overUi
                 localIsTouching = false
                 localPressure = 1f
@@ -1596,6 +1678,15 @@ class CanvasTouchView(context: Context) : View(context) {
     }
 
     public override fun dispatchHoverEvent(event: MotionEvent): Boolean {
+        val tipApplied = applyTipOffset(event)
+        try {
+            return dispatchHoverEventInner(event)
+        } finally {
+            undoTipOffset(event, tipApplied)
+        }
+    }
+
+    private fun dispatchHoverEventInner(event: MotionEvent): Boolean {
         if (isInteracting || isTransformActive) {
             if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
                 return super.dispatchHoverEvent(event)
@@ -1611,6 +1702,15 @@ class CanvasTouchView(context: Context) : View(context) {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val tipApplied = applyTipOffset(event)
+        try {
+            return dispatchGenericMotionEventInner(event)
+        } finally {
+            undoTipOffset(event, tipApplied)
+        }
+    }
+
+    private fun dispatchGenericMotionEventInner(event: MotionEvent): Boolean {
         if (isInteracting || isTransformActive) {
             if (event.actionMasked == MotionEvent.ACTION_HOVER_MOVE) {
                 if (event.pointerCount > 0 && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER) {

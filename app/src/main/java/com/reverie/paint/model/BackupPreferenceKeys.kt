@@ -10,6 +10,8 @@ object BackupPreferenceKeys {
         "stylusHapticsEnabled", "stylusHapticsIntensity",
         "stylusAudioEnabled", "stylusAudioVolume", "stylusAudioType",
         "stylusStrokePredictionEnabled", "stylusFrontBufferPreviewEnabled",
+        // 笔尖落点校准 (设备/笔个体固定偏差); 同机备份恢复应保留, 换机恢复用户可一键复位
+        "stylusTipOffsetX", "stylusTipOffsetY",
         "frontBufferPredictionEnabled", "stylusPredictionLastAlgorithm",
         "oppoPencilModelMode", "oppoDoubleTapAction", "oppoSlideAction",
         "oppoSlideSensitivity", "oppoInPenHapticsEnabled",

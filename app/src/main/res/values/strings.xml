@@ -2505,6 +2505,27 @@
     <string name="stylus_prediction_algo_software_desc">Built-in stroke prediction, no SDK needed, keeps ink closer to the pen tip</string>
     <string name="stylus_front_buffer_prediction_title">Low-Latency Inking</string>
     <string name="stylus_front_buffer_prediction_desc">Front-buffered direct on-screen presentation, ink stays closer to the pen tip</string>
+    <!-- Tip position calibration (magnetized pen / magnetic case offset compensation) -->
+    <string name="stylus_tip_offset_badge">Calib</string>
+    <string name="stylus_tip_offset_title">Tip Position Calibration</string>
+    <string name="stylus_tip_offset_desc">A magnetic case or a long-magnetized pen can shift the reported pen position away from the real nib, so ink and cursor drift apart. Compensate that fixed offset here</string>
+    <string name="stylus_tip_offset_pad_section">Tap to calibrate</string>
+    <string name="stylus_tip_offset_pad_hint">Place the nib exactly on the crosshair and tap once. The marker follows the corrected landing point, so nudging until it sits on the crosshair also works</string>
+    <string name="stylus_tip_offset_fine_section">Fine tune</string>
+    <string name="stylus_tip_offset_test_section">Test pad</string>
+    <string name="stylus_tip_offset_test_hint">Scribble here to check: ink is drawn with the current offset, and the ring marks where the app believes the nib is, so the ring should sit right on your tip</string>
+    <string name="stylus_tip_offset_test_clear">Clear</string>
+    <string name="stylus_tip_offset_readout">Offset  X %1$d   Y %2$d  px</string>
+    <string name="stylus_tip_offset_reset">Reset</string>
+    <string name="stylus_tip_offset_step">Step</string>
+    <string name="stylus_tip_offset_step_unit">%1$d px</string>
+    <string name="stylus_tip_offset_fine_hint">Press the arrows to shift the landing point. Applies to the stylus only, never to a mouse or a finger</string>
+    <string name="stylus_tip_offset_up">Move landing point up</string>
+    <string name="stylus_tip_offset_down">Move landing point down</string>
+    <string name="stylus_tip_offset_left">Move landing point left</string>
+    <string name="stylus_tip_offset_right">Move landing point right</string>
+    <string name="stylus_tip_offset_row_title">Tip Position Calibration</string>
+    <string name="stylus_tip_offset_row_summary">Compensate a fixed nib offset caused by a magnetic case or a magnetized pen</string>
     <string name="auto_hide_panels_on_stroke_title">Translucent panel evasion while drawing</string>
     <string name="auto_hide_panels_on_stroke_desc">Fade panel content to 50% while keeping borders when the brush approaches, and restore immediately on exit</string>
     <string name="stylus_brush_cursor">Brush Cursor</string>

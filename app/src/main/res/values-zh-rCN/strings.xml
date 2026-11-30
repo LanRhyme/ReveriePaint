@@ -2505,6 +2505,27 @@
     <string name="stylus_prediction_algo_software_desc">APP自带笔迹预测算法，无需SDK，让墨迹更贴近笔尖</string>
     <string name="stylus_front_buffer_prediction_title">低延迟笔迹</string>
     <string name="stylus_front_buffer_prediction_desc">前缓冲低延迟直出上屏，笔迹更贴近笔尖</string>
+    <!-- 笔尖落点校准 (磁吸壳/磁化笔造成的固定偏移补偿) -->
+    <string name="stylus_tip_offset_badge">校准</string>
+    <string name="stylus_tip_offset_title">笔尖落点校准</string>
+    <string name="stylus_tip_offset_desc">磁吸保护壳或长期被磁化的笔会让系统上报位置偏离真实笔尖，墨迹与光标因此错开。这里补偿这段固定偏差</string>
+    <string name="stylus_tip_offset_pad_section">点按校准</string>
+    <string name="stylus_tip_offset_pad_hint">把笔尖对准十字中心轻点一次即可自动校准；十字上的标记点会跟随修正后的落点，用方向键把它推到十字上同样有效</string>
+    <string name="stylus_tip_offset_fine_section">手动微调</string>
+    <string name="stylus_tip_offset_test_section">测试面板</string>
+    <string name="stylus_tip_offset_test_hint">在这里随手画几笔验证：墨迹按当前修正量绘制，圆环表示 App 认为的笔尖位置，圆环压住笔尖即为对齐</string>
+    <string name="stylus_tip_offset_test_clear">清空</string>
+    <string name="stylus_tip_offset_readout">修正  X %1$d   Y %2$d  px</string>
+    <string name="stylus_tip_offset_reset">复位</string>
+    <string name="stylus_tip_offset_step">步进</string>
+    <string name="stylus_tip_offset_step_unit">%1$d px</string>
+    <string name="stylus_tip_offset_fine_hint">方向键用于平移落点，只作用于手写笔，鼠标与手指不受影响</string>
+    <string name="stylus_tip_offset_up">落点上移</string>
+    <string name="stylus_tip_offset_down">落点下移</string>
+    <string name="stylus_tip_offset_left">落点左移</string>
+    <string name="stylus_tip_offset_right">落点右移</string>
+    <string name="stylus_tip_offset_row_title">笔尖落点校准</string>
+    <string name="stylus_tip_offset_row_summary">补偿磁吸保护壳或磁化笔造成的固定落点偏差</string>
     <string name="auto_hide_panels_on_stroke_title">运笔靠近面板时半透明避让</string>
     <string name="auto_hide_panels_on_stroke_desc">笔尖进入面板外围时内容变为 50% 半透明并保留边框，离开后立即恢复</string>
     <string name="stylus_brush_cursor">画笔光标</string>

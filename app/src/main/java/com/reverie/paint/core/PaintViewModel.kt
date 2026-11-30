@@ -845,6 +845,17 @@ class PaintViewModel : ViewModel() {
     var stylusAudioVolume by mutableFloatStateOf(0.6f)
     var stylusAudioType by mutableStateOf(StylusAudioType.PENCIL)
     var stylusStrokePredictionEnabled by mutableStateOf(false)
+
+    /**
+     * 笔尖落点校准 (固定偏差补偿, 单位屏幕 px, 以设备自然方向存储)。
+     *
+     * 场景: 平板长期吸附磁吸保护壳或笔身被磁化后, 数字化仪上报位置相对真实笔尖出现常量偏移,
+     * 表现为"墨迹与笔尖错开, 不开光标估不准落点"。存储值为自然方向下的修正量, 应用时按当前
+     * display rotation 旋转到屏幕坐标 (见 model/StylusTipOffset.kt)。
+     */
+    var stylusTipOffsetX by mutableIntStateOf(0)
+    var stylusTipOffsetY by mutableIntStateOf(0)
+
     /**
      * 前缓冲预测 (本次低延迟技术的总开关, 默认关防止机型不适配, 用户可在设置中随时手动开启)。
      * 开启时启用: 卡尔曼运动预测 + 墨迹空窗回填 + 前缓冲直出 + 光标跟随 + 悬停前瞻;

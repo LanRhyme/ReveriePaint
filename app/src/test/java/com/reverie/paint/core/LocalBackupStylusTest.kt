@@ -40,6 +40,8 @@ class LocalBackupStylusTest {
                 "genericSideButtonErase" to false,
                 "genericHapticsEnabled" to false,
                 "stylusHapticsIntensity" to 0.25f,
+                "stylusTipOffsetX" to 12,
+                "stylusTipOffsetY" to -7,
                 "frontBufferPredictionEnabled" to true,
                 "pressureCurvePreset" to 4,
                 "pressureControlPoints" to "[{\"x\":0,\"y\":0},{\"x\":1,\"y\":1}]",
