@@ -192,11 +192,8 @@ def main():
         print("=== SUMMARY ===", summary)
         print(run(["git", "diff"]).stdout[:4000])
         return
-    if changed > MAX_LINES:
-        run(["git", "checkout", "--", "."], check=False)
-        bot.add_label("ai:fix-too-large")
-        print("skip: too large", changed)
-        return
+    # 超过预算也照常提交，只是保持草稿等维护者审查
+    is_draft = changed > MAX_LINES
 
     run(["git", "config", "user.name", "reverie-bot"])
     run(["git", "config", "user.email", "reverie-bot@users.noreply.github.com"])
@@ -205,11 +202,14 @@ def main():
     run(["git", "commit", "-m", "fix: auto patch for #%s" % ISSUE])
     run(["git", "-c", "http.extraheader=Authorization: Bearer %s" % TOKEN,
          "push", "origin", "HEAD:refs/heads/%s" % branch])
+    body = "自动生成的修复，关联 #%s。\n\n计划：%s\n改动行数：%s\n\n**需人工审核，CI 必须通过。**" % (
+        ISSUE, plan.get("plan", ""), changed)
+    if is_draft:
+        body += "\n\n改动超过 300 行预算，保持草稿，等维护者确认后再转正式审查。"
     pr = bot.api(f"/repos/{REPO}/pulls", method="POST", data={
-        "title": "fix: %s (AI draft)" % title[:80],
-        "head": branch, "base": "main", "draft": True,
-        "body": "自动生成的修复草稿，关联 #%s。\n\n计划：%s\n改动行数：%s\n\n**需人工审核，CI 必须通过。**" % (
-            ISSUE, plan.get("plan", ""), changed),
+        "title": "fix: %s (AI)" % title[:80],
+        "head": branch, "base": "main", "draft": is_draft,
+        "body": body,
     })
     print("PR", pr.get("html_url"))
     bot.post_comment("已根据 triage 自动提交草稿 PR：%s（AI 生成，需人工审核）" % pr.get("html_url"))
