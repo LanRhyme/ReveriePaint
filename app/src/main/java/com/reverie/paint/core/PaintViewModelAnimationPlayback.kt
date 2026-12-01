@@ -37,8 +37,12 @@ internal fun PaintViewModel.animationPlay() {
         ReverieCoreBridge.setOnionSkinSuppressed(true)
         // 播放期间画布看整图 displayBitmap (帧缓存也按整图存), 瓦片网格整体让位。
         clearDisplayTileGrid()
-        val interval = 1000L / anim.framerate.coerceIn(1, 240)
-        renderHandler?.postDelayed({ animationStep(gen) }, interval)
+        val intervalNanos = 1_000_000_000L / anim.framerate.coerceIn(1, 240)
+        val firstDeadlineNanos = System.nanoTime() + intervalNanos
+        renderHandler?.postDelayed(
+            { animationStep(gen, firstDeadlineNanos) },
+            intervalNanos / 1_000_000L,
+        )
     }
 }
 
@@ -242,11 +246,8 @@ internal fun PaintViewModel.playbackEndFrame(): Int {
 }
 
 /** 单步播放。运行在 reverie-render 线程上 (由 animationPlay 投递)。 */
-private fun PaintViewModel.animationStep(gen: Int) {
+private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
     if (gen != anim.playGen || !anim.isPlaying) return
-    // 本步的起始时刻: 步进周期从这里开始算(见函数末尾的续期), 不能把本步
-    // 的渲染耗时再加到一个完整帧间隔之上。
-    val stepStartNanos = System.nanoTime()
     // 兜底: 步进链只能在绘画页运行。离开绘画页的路径都会显式停播, 这里再挡
     // 一次, 保证页面外的异常路径也不会残留按帧率渲染的"静音视频"式活动。
     if (currentPage != Page.PAINTING) {
@@ -308,12 +309,13 @@ private fun PaintViewModel.animationStep(gen: Int) {
         return
     }
 
-    // 按帧率换算步进间隔: 帧动画跟随文档帧率 (12fps = 83ms)。
-    // 本步的渲染/合成已占用周期内的一段时间, 必须从间隔里扣掉再续期, 否则
-    // 实际周期 = 渲染耗时 + 间隔, 预览帧率会低于设置值 (常见为设置的一半)。
-    val interval = 1000L / anim.framerate.coerceIn(1, 240)
-    val elapsedMs = (System.nanoTime() - stepStartNanos) / 1_000_000L
-    renderHandler?.postDelayed({ animationStep(gen) }, (interval - elapsedMs).coerceAtLeast(0L))
+    // 按纳秒绝对截止时间步进 (如 24fps = 41.67ms), 消除 1000/fps 整数截断与
+    // Handler 唤醒抖动的累积漂移; 若首轮重帧超时则从当前时刻重新锚定, 避免突发连跳帧。
+    val intervalNanos = 1_000_000_000L / anim.framerate.coerceIn(1, 240)
+    val nowNanos = System.nanoTime()
+    val nextDeadlineNanos = (targetDeadlineNanos + intervalNanos).coerceAtLeast(nowNanos)
+    val delayMs = (nextDeadlineNanos - nowNanos) / 1_000_000L
+    renderHandler?.postDelayed({ animationStep(gen, nextDeadlineNanos) }, delayMs)
 }
 
 // ============================================================
