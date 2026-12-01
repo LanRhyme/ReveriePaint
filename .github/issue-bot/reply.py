@@ -287,8 +287,15 @@ def call_model(cfg, system, user, max_tokens=900):
     req.add_header("x-opencode-session", "reverie-issue-%s" % ISSUE)
     with urllib.request.urlopen(req, timeout=120) as r:
         payload = json.loads(r.read().decode())
-    msg = payload["choices"][0]["message"]
-    return (msg.get("content") or msg.get("reasoning_content") or "").strip()
+    choice = payload["choices"][0]
+    msg = choice.get("message", {})
+    finish = choice.get("finish_reason")
+    content = (msg.get("content") or "").strip()
+    if not content and finish == "length" and max_tokens < 3000:
+        print("retry: finish_reason=length, raising max_tokens")
+        return call_model(cfg, system, user, max_tokens=3000)
+    print("model finish=%s len=%s" % (finish, len(content)))
+    return content
 
 
 def add_label(name):
@@ -388,7 +395,7 @@ def compose(cfg, title, body, ctx, tri):
 分诊结论：{json.dumps(tri, ensure_ascii=False)}
 
 {evidence_block(ctx)}"""
-    return call_model(cfg, system, user, max_tokens=700)
+    return call_model(cfg, system, user, max_tokens=2000)
 
 
 def handle_issue(opened):
