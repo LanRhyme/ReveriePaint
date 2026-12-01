@@ -23,6 +23,7 @@ import com.reverie.paint.core.export.AudioMuxInput
 import com.reverie.paint.core.export.Mp4AudioMuxer
 import com.reverie.paint.core.export.Mp4VideoEncoder
 import com.reverie.paint.core.export.PngSequenceZipEncoder
+import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.AnimationExportModel
 import java.io.File
 import java.io.FileOutputStream
@@ -402,7 +403,11 @@ internal fun PaintViewModel.exportAnimation(
         val originalTime = anim.currentTime
         val s = options.startFrame.coerceAtLeast(0)
         val e = options.endFrame.coerceAtLeast(s)
-        var frameList = (s..e).toList()
+        // 曝光循环段: 与播放一致按展开序列出帧 (无循环段时等价逐帧区间)
+        var frameList =
+            if (anim.cycles.isEmpty()) (s..e).toList()
+            else AnimationCycleModel.expand(s, e, anim.cycles).toList()
+        val cycleExpandedCount = frameList.size
 
         if (frameList.isEmpty()) {
             val msg = getString(R.string.replay_export_err_empty_frames)
@@ -417,7 +422,7 @@ internal fun PaintViewModel.exportAnimation(
         }
 
         val totalFrames = frameList.size
-        val singleLoopFrameCount = e - s + 1
+        val singleLoopFrameCount = cycleExpandedCount
 
         val audioInputs: List<AudioMuxInput> =
             if (fmt == "mp4") {
