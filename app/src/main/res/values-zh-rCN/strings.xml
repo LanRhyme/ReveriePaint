@@ -1224,6 +1224,7 @@
     <string name="painting_dialog_discard_desc">退出后，工程将恢复至上次保存的状态；若继续退出，当前画布上的所有新绘制内容都将被永久丢弃</string>
     <string name="painting_dialog_continue_editing">继续编辑</string>
     <string name="painting_dialog_discard_and_exit">丢弃修改并退出</string>
+    <string name="painting_dialog_hold_to_discard">长按放弃并退出</string>
     <string name="painting_dialog_import_image_title">外部图片导入</string>
     <string name="painting_dialog_import_image_desc">检测到从外部拖入或分享的图片，请选择处理方式：</string>
     <string name="painting_dialog_import_as_layer">插入为新图层</string>

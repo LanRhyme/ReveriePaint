@@ -1224,6 +1224,7 @@
     <string name="painting_dialog_discard_desc">Upon exit, the project reverts to the last saved state. All new drawings will be permanently lost</string>
     <string name="painting_dialog_continue_editing">Continue Editing</string>
     <string name="painting_dialog_discard_and_exit">Discard and Exit</string>
+    <string name="painting_dialog_hold_to_discard">Hold to Discard</string>
     <string name="painting_dialog_import_image_title">Import External Image</string>
     <string name="painting_dialog_import_image_desc">External image detected. Choose how to import:</string>
     <string name="painting_dialog_import_as_layer">Insert as New Layer</string>

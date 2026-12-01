@@ -26,6 +26,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
@@ -147,124 +149,170 @@ internal fun DiscardConfirmDialog(
     onDiscard: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = onDismiss,
-            properties = androidx.compose.ui.window.DialogProperties(
-                usePlatformDefaultWidth = false
-            )
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val holdProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    val errorColor = Color(0xFFFF5252)
+
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+        ),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .width(320.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = onDismiss
-                    ),
-                contentAlignment = Alignment.BottomCenter
+                        onClick = {},
+                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Morandi.panel)
+                    .glassBorder(RoundedCornerShape(16.dp))
+                    .padding(20.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {} // Consume click on modal content
-                        )
-                        .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                        .background(Morandi.panel)
-                        .glassBorder(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                        .navigationBarsPadding()
-                        .padding(horizontal = 24.dp, vertical = 20.dp)
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        // Top Drag Handle Indicator
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .width(36.dp)
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp))
-                                .background(Morandi.border.copy(alpha = 0.8f))
-                        )
-                        Spacer(Modifier.height(16.dp))
-
-                        // Warning Header
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(errorColor.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFFF5252).copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_trash),
-                                    contentDescription = null,
-                                    tint = Color(0xFFFF5252),
-                                    modifier = Modifier.size(22.dp)
-                                )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_trash),
+                                contentDescription = null,
+                                tint = errorColor,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = stringResource(R.string.painting_dialog_discard_title),
+                                color = Morandi.text,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.painting_dialog_discard_subtitle),
+                                color = Morandi.subText,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = stringResource(R.string.painting_dialog_discard_desc),
+                        color = Morandi.subText,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+
+                    Spacer(Modifier.height(20.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val btnShape = RoundedCornerShape(18.dp)
+                        // 左侧：与 ReTextButton 一致的胶囊样式，长按 0.6s 填充触发
+                        Box(
+                            modifier = Modifier
+                                .clip(btnShape)
+                                .background(Morandi.panelHi.copy(alpha = 0.55f))
+                                .glassBorder(btnShape)
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onPress = {
+                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                            val job = scope.launch {
+                                                holdProgress.snapTo(0f)
+                                                holdProgress.animateTo(
+                                                    targetValue = 1f,
+                                                    animationSpec = tween(
+                                                        durationMillis = 600,
+                                                        easing = androidx.compose.animation.core.LinearEasing,
+                                                    ),
+                                                )
+                                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                onDiscard()
+                                            }
+                                            try {
+                                                tryAwaitRelease()
+                                            } finally {
+                                                if (job.isActive) {
+                                                    job.cancel()
+                                                    scope.launch {
+                                                        holdProgress.animateTo(0f, tween(140))
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (holdProgress.value > 0f) {
+                                Box(
+                                    modifier = Modifier
+                                        .matchParentSize()
+                                        .align(Alignment.CenterStart),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth(holdProgress.value.coerceIn(0f, 1f))
+                                            .background(errorColor),
+                                    )
+                                }
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.painting_dialog_discard_title),
-                                    color = Morandi.text,
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = stringResource(R.string.painting_dialog_discard_subtitle),
-                                    color = Morandi.subText,
-                                    fontSize = 12.sp
-                                )
-                            }
+                            val fgColor = androidx.compose.ui.graphics.lerp(
+                                errorColor,
+                                Color.White,
+                                (holdProgress.value * 1.6f).coerceIn(0f, 1f),
+                            )
+                            Text(
+                                text = stringResource(R.string.painting_dialog_hold_to_discard),
+                                color = fgColor,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            )
                         }
 
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = stringResource(R.string.painting_dialog_discard_desc),
-                            color = Morandi.subText,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Spacer(Modifier.width(8.dp))
 
-                        Spacer(Modifier.height(22.dp))
-
-                        // Top Action: Continue Editing (Cancel)
+                        // 右侧：继续编辑（与第一个弹窗主按钮同款 ReTextButton）
                         ReTextButton(
-                            stringResource(R.string.painting_dialog_continue_editing),
-                            onDismiss,
-                            modifier = Modifier.fillMaxWidth(),
-                            containerColor = Morandi.border.copy(alpha = 0.4f),
-                            contentColor = Morandi.text,
-                            fontSize = 14.sp,
-                        )
-
-                        Spacer(Modifier.height(10.dp))
-
-                        // Bottom Action: Discard Changes & Exit (Pushed to bottom of screen)
-                        ReTextButton(
-                            stringResource(R.string.painting_dialog_discard_and_exit),
-                            onDiscard,
-                            modifier = Modifier.fillMaxWidth(),
-                            icon = R.drawable.ic_trash,
-                            containerColor = Color(0xFFFF5252),
-                            contentColor = Color.White,
-                            fontSize = 14.sp,
+                            text = stringResource(R.string.painting_dialog_continue_editing),
+                            onClick = onDismiss,
+                            textColor = Morandi.accent,
                             fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
                         )
                     }
                 }
             }
         }
+    }
 }
 
 @Composable
