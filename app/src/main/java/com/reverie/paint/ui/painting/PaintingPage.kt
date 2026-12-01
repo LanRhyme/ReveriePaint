@@ -1892,8 +1892,8 @@ fun PaintingPage(
                 }
             }
 
-        // ---- Dynamic bottom padding for bottom-docked tool panels (avoid overlapping with floating panels docked at BOTTOM) ----
-        val bottomDockPadding = remember(vm.floatingUiConfig) {
+        // ---- Dynamic bottom padding for bottom-docked tool panels (avoid overlapping with floating panels docked at BOTTOM & animation timeline) ----
+        val baseBottomDockPadding = remember(vm.floatingUiConfig) {
             if (vm.floatingUiConfig.enabled) {
                 val bottomPanels = listOf(
                     vm.floatingUiConfig.topBarPosition,
@@ -1912,6 +1912,36 @@ fun PaintingPage(
                 24.dp
             }
         }
+        var animTimelineHeightPx by remember { mutableIntStateOf(0) }
+        var animCollapsedPillHeightPx by remember { mutableIntStateOf(0) }
+        val timelineAvoidanceDp = with(androidx.compose.ui.platform.LocalDensity.current) {
+            when {
+                !vm.anim.enabled || !chromeEntered -> 0.dp
+                vm.anim.panelOpen -> animTimelineHeightPx.toDp() + 10.dp
+                else -> animCollapsedPillHeightPx.toDp() + 8.dp
+            }
+        }
+        val maxBottomAvoidance = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.45f).dp
+        val targetBottomDockPadding = if (vm.anim.enabled && chromeEntered) {
+            val anchorBase = if (vm.floatingUiConfig.enabled) {
+                val hasBottomBar = listOf(
+                    vm.floatingUiConfig.topBarPosition,
+                    vm.floatingUiConfig.toolRailPosition,
+                    vm.floatingUiConfig.sliderRailPosition,
+                ).any { it.edge == com.reverie.paint.model.PanelEdge.BOTTOM }
+                if (hasBottomBar) baseBottomDockPadding else vm.floatingUiConfig.marginDp.dp
+            } else {
+                0.dp
+            }
+            (anchorBase + timelineAvoidanceDp).coerceAtMost(maxBottomAvoidance)
+        } else {
+            baseBottomDockPadding
+        }
+        val bottomDockPadding by androidx.compose.animation.core.animateDpAsState(
+            targetValue = targetBottomDockPadding,
+            animationSpec = Motion.enterSpring(),
+            label = "bottomDockPadding",
+        )
 
         // ---- Dynamic top padding for top-docked tool panels & pills (avoid overlapping with floating panels docked at TOP + CENTER) ----
         val topDockPadding = remember(vm.floatingUiConfig) {
@@ -2499,7 +2529,7 @@ fun PaintingPage(
 
             val startPadding = if (hasLeftPanel) (baseMargin + railWidth + 8.dp) else baseMargin
             val endPadding = if (hasRightPanel) (baseMargin + railWidth + 8.dp) else baseMargin
-            val bottomPadding = if (bottomPanels.isNotEmpty()) bottomDockPadding else baseMargin
+            val bottomPadding = if (bottomPanels.isNotEmpty()) baseBottomDockPadding else baseMargin
 
             Modifier
                 .align(Alignment.BottomCenter)
@@ -2520,7 +2550,13 @@ fun PaintingPage(
             exit = fadeOut(Motion.exitTween(200)) + slideOutVertically(Motion.exitTween(200)) { it },
             modifier = animTimelineModifier,
         ) {
-            AnimationTimelinePanel(vm = vm, hazeState = hazeState)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { animTimelineHeightPx = it.height },
+            ) {
+                AnimationTimelinePanel(vm = vm, hazeState = hazeState)
+            }
         }
 
         // 时间轴被完全关闭时保留一个可见入口: 之前只能靠顶栏同一个小图标重新打开,
@@ -2536,6 +2572,7 @@ fun PaintingPage(
         ) {
             Box(
                 modifier = Modifier
+                    .onSizeChanged { animCollapsedPillHeightPx = it.height }
                     .clip(RoundedCornerShape(14.dp))
                     .background(Morandi.panel.copy(alpha = 0.92f))
                     .clickable { vm.anim.panelOpen = true }
