@@ -1046,6 +1046,9 @@
     <string name="anim_end_frame">结束帧</string>
     <string name="anim_view_flipbook">翻书视图</string>
     <string name="anim_view_timeline">多轨视图</string>
+    <string name="anim_view_xsheet">摄影表视图</string>
+    <string name="anim_xsheet_frame_column">帧</string>
+    <string name="anim_xsheet_empty_tracks">暂无动画轨道</string>
     <string name="anim_clear_frame">清空画面</string>
     <string name="anim_ripple_delete_frame">波纹删除</string>
     <string name="anim_onion_track_toggle">切换轨道洋葱皮</string>

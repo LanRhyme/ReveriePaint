@@ -98,10 +98,11 @@ internal fun AnimationTimelinePanel(
     val minPx = MIN_PANEL_H * d
     val maxPx = maxPanelHDp * d
 
-    // 三种视图形态 (持久化镜像在 vm.anim.timelineViewMode):
+    // 四种视图形态 (持久化镜像在 vm.anim.timelineViewMode):
     //   BAR      —— 只留顶部小横条 (把手拖到最底部松手进入, 点击恢复多轨)
     //   FLIPBOOK —— 翻书视图 (紧凑单轨卡片条 + 操作栏)
     //   TIMELINE —— 完整多轨时间轴 (刻度尺 + 轨道区 + 内嵌音频轨 + 操作栏)
+    //   XSHEET   —— X-sheet 摄影表 (纵向曝光表 + 操作栏)
     val viewMode = vm.anim.timelineViewMode
     var panelHeightPx by remember { mutableFloatStateOf(240f * d) }
     var scrollY by remember { mutableFloatStateOf(0f) }
@@ -156,6 +157,7 @@ internal fun AnimationTimelinePanel(
         TimelineViewMode.BAR -> if (isFloating) 28.dp else HANDLE_H
         TimelineViewMode.FLIPBOOK -> (if (isFloating) 24.dp else HANDLE_H) + FLIPBOOK_BAR_H + CONTROL_H
         TimelineViewMode.TIMELINE -> (panelHeightPx / d).dp
+        TimelineViewMode.XSHEET -> (panelHeightPx / d).dp
     }
     val panelHeight by animateDpAsState(
         targetValue = targetHeightDp,
@@ -310,11 +312,15 @@ private fun TimelinePanelSurface(
                     TimelineViewMode.TIMELINE -> {
                         onViewModeChange(TimelineViewMode.FLIPBOOK)
                     }
+                    TimelineViewMode.XSHEET -> {
+                        onViewModeChange(TimelineViewMode.TIMELINE)
+                        onPanelHeightPxChange((mediumHeightDp.value * d).coerceIn(minPx, maxPx))
+                    }
                 }
             },
             onDragStart = {
                 onDraggingChange(true)
-                val basePx = if (viewMode != TimelineViewMode.TIMELINE) {
+                val basePx = if (viewMode != TimelineViewMode.TIMELINE && viewMode != TimelineViewMode.XSHEET) {
                     val oldPx = when (viewMode) {
                         TimelineViewMode.FLIPBOOK -> (HANDLE_H.value + FLIPBOOK_BAR_H.value + CONTROL_H.value) * d
                         else -> HANDLE_H.value * d
@@ -407,6 +413,38 @@ private fun TimelinePanelSurface(
                             .togetherWith(slideOutVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeOut())
                     },
                     label = "bottomBarTransition",
+                ) { isMulti ->
+                    if (isMulti) {
+                        TimelineBatchBar(
+                            vm = vm,
+                            modifier = Modifier.fillMaxWidth().height(CONTROL_H),
+                        )
+                    } else {
+                        TimelineControls(
+                            vm = vm,
+                            modifier = Modifier.fillMaxWidth().height(CONTROL_H),
+                            onToggleSettings = onToggleSettings,
+                        )
+                    }
+                }
+
+                FramesToLayersProgressOverlay(vm = vm)
+            }
+
+            TimelineViewMode.XSHEET -> {
+                TimelineXSheet(
+                    vm = vm,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+
+                AnimatedContent(
+                    targetState = vm.anim.isMultiSelectMode,
+                    transitionSpec = {
+                        val enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeIn()
+                        val exit = slideOutVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeOut()
+                        enter togetherWith exit
+                    },
+                    label = "xsheetBottomBarTransition",
                 ) { isMulti ->
                     if (isMulti) {
                         TimelineBatchBar(

@@ -1046,6 +1046,9 @@
     <string name="anim_end_frame">End Frame</string>
     <string name="anim_view_flipbook">Flipbook View</string>
     <string name="anim_view_timeline">Timeline View</string>
+    <string name="anim_view_xsheet">X-sheet View</string>
+    <string name="anim_xsheet_frame_column">Frame</string>
+    <string name="anim_xsheet_empty_tracks">No animated tracks yet</string>
     <string name="anim_clear_frame">Clear Frame</string>
     <string name="anim_ripple_delete_frame">Ripple Delete</string>
     <string name="anim_onion_track_toggle">Toggle Track Onion Skin</string>
