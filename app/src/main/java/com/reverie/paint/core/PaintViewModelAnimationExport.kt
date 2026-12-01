@@ -23,6 +23,7 @@ import com.reverie.paint.core.export.AudioMuxInput
 import com.reverie.paint.core.export.Mp4AudioMuxer
 import com.reverie.paint.core.export.Mp4VideoEncoder
 import com.reverie.paint.core.export.PngSequenceZipEncoder
+import com.reverie.paint.model.AnimationExportModel
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
@@ -100,6 +101,8 @@ internal class FrameEncodingSession(
     val fps: Int,
     private val loopGif: Boolean = true,
     private val transparentGif: Boolean = false,
+    private val gifRepeatOverride: Int? = null,
+    private val ditherGif: Boolean = false,
 ) {
     private var gifEncoder: AnimatedGifEncoder? = null
     private var gifFos: FileOutputStream? = null
@@ -111,7 +114,10 @@ internal class FrameEncodingSession(
             "gif" -> {
                 val encoder = AnimatedGifEncoder()
                 encoder.setFramerate(fps)
-                encoder.setRepeat(if (loopGif) 0 else -1)
+                encoder.setRepeat(gifRepeatOverride ?: if (loopGif) 0 else -1)
+                if (ditherGif) {
+                    encoder.setDither(true)
+                }
                 if (transparentGif) {
                     encoder.setTransparent(0)
                 }
@@ -210,9 +216,11 @@ internal fun PaintViewModel.saveExportFileToGalleryAsync(
     isGif: Boolean,
     onSuccess: (Uri) -> Unit,
     onError: (String) -> Unit,
+    mimeTypeOverride: String? = null,
 ) {
-    val mimeType = if (isGif) "image/gif" else "video/mp4"
-    val relDir = if (isGif) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DCIM
+    val mimeType = mimeTypeOverride ?: if (isGif) "image/gif" else "video/mp4"
+    val isImage = mimeType.startsWith("image/")
+    val relDir = if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DCIM
 
     Thread(
         {
@@ -257,7 +265,7 @@ internal fun PaintViewModel.saveExportFileToGalleryAsync(
                     }
 
                 val tableUri =
-                    if (isGif) {
+                    if (isImage) {
                         MediaStore.Images.Media.EXTERNAL_CONTENT_URI
                     } else {
                         MediaStore.Video.Media.EXTERNAL_CONTENT_URI
@@ -362,6 +370,9 @@ internal data class AnimationExportOptions(
     val startFrame: Int = 0,
     val endFrame: Int = 0,
     val transparentBg: Boolean = false,
+    val backgroundColor: Int? = null, // 每帧铺底颜色 (ARGB); null = 保持现有透明/原背景行为
+    val gifRepeatCount: Int? = null, // GIF 循环次数: null = 跟随播放循环开关, 0 = 无限, >0 = 指定次数
+    val gifDither: Boolean = false, // GIF Floyd–Steinberg 误差扩散抖动
 )
 
 /**
@@ -384,7 +395,8 @@ internal fun PaintViewModel.exportAnimation(
     }
     val fmt = options.format.lowercase()
     val scale = options.scale.coerceIn(0.1f, 1.0f)
-    val transparentBg = options.transparentBg && fmt != "mp4" // MP4 不支持 Alpha 通道
+    // 背景方案: MP4 不支持 Alpha; 指定底色时强制不透明并优先于透明模式
+    val bgPlan = AnimationExportModel.resolveBackgroundPlan(fmt, options.transparentBg, options.backgroundColor)
 
     runCore(render = false) {
         val originalTime = anim.currentTime
@@ -400,16 +412,8 @@ internal fun PaintViewModel.exportAnimation(
 
         // 对于 MP4 格式，若有效动画时长过短 (如 < 1.0 秒)，许多播放器及相册无法正常缓冲或循环展示
         // 自动循环倍增帧序列至至少 1.0 秒，保证 MP4 生成具有合法可播时长
-        if (fmt == "mp4" && anim.framerate > 0) {
-            val minFrames = anim.framerate
-            if (frameList.size < minFrames) {
-                val repeatTimes = (minFrames + frameList.size - 1) / frameList.size
-                val expandedList = mutableListOf<Int>()
-                repeat(repeatTimes) {
-                    expandedList.addAll(frameList)
-                }
-                frameList = expandedList
-            }
+        if (fmt == "mp4") {
+            frameList = AnimationExportModel.expandFramesForMp4MinDuration(frameList, anim.framerate)
         }
 
         val totalFrames = frameList.size
@@ -449,7 +453,7 @@ internal fun PaintViewModel.exportAnimation(
         val bgIndex = bgLayer?.index ?: -1
         val wasBgVisible = if (bgIndex >= 0) ReverieCoreBridge.layerVisible(bgIndex) else false
 
-        if (transparentBg && bgIndex >= 0 && wasBgVisible) {
+        if (bgPlan.hideBackgroundLayer && bgIndex >= 0 && wasBgVisible) {
             ReverieCoreBridge.setLayerVisible(bgIndex, false)
         }
 
@@ -469,7 +473,10 @@ internal fun PaintViewModel.exportAnimation(
                 targetH = targetH,
                 fps = anim.framerate.coerceAtLeast(1),
                 loopGif = anim.loopPlayback,
-                transparentGif = transparentBg,
+                transparentGif = bgPlan.gifTransparent,
+                gifRepeatOverride =
+                    AnimationExportModel.normalizeGifRepeatCount(options.gifRepeatCount, anim.loopPlayback),
+                ditherGif = options.gifDither && fmt == "gif",
             )
 
         try {
@@ -484,6 +491,9 @@ internal fun PaintViewModel.exportAnimation(
             val scalePaint = if (needScale) Paint(Paint.FILTER_BITMAP_FLAG) else null
             val srcRect = Rect(0, 0, w, h)
             val dstRect = Rect(0, 0, targetW, targetH)
+            // 底色合成像素缓冲 (输出尺寸, 循环外一次分配, 逐帧复用)
+            val fillColor = bgPlan.fillColor
+            val bgPixels = if (fillColor != null) IntArray(targetW * targetH) else null
 
             // 参考画面只用于作画，所有动画格式都输出实际帧内容。
             ReverieCoreBridge.setOnionSkinSuppressed(true)
@@ -511,6 +521,17 @@ internal fun PaintViewModel.exportAnimation(
                     } else {
                         fullFrameBmp
                     }
+
+                // 背景色模式: 每帧先铺用户选定底色再叠画布 (SRC_OVER, 对 gif/mp4/zip 统一生效)
+                if (fillColor != null && bgPixels != null) {
+                    val outW = outBitmap.width
+                    val outH = outBitmap.height
+                    outBitmap.getPixels(bgPixels, 0, outW, 0, 0, outW, outH)
+                    for (px in bgPixels.indices) {
+                        bgPixels[px] = AnimationExportModel.compositeOverBackground(bgPixels[px], fillColor)
+                    }
+                    outBitmap.setPixels(bgPixels, 0, outW, 0, 0, outW, outH)
+                }
 
                 encodeSession.addFrame(outBitmap, isCancelled, frameTime)
             }
@@ -564,7 +585,7 @@ internal fun PaintViewModel.exportAnimation(
             fullFrameBmp?.recycle()
             scaledFrameBmp?.recycle()
             // 恢复背景层可见性
-            if (transparentBg && bgIndex >= 0 && wasBgVisible) {
+            if (bgPlan.hideBackgroundLayer && bgIndex >= 0 && wasBgVisible) {
                 ReverieCoreBridge.setLayerVisible(bgIndex, true)
             }
             // 恢复原始帧号
@@ -643,4 +664,48 @@ internal fun PaintViewModel.shareAnimation(
         onSuccess = onSuccess,
         onError = onError,
     )
+}
+
+/**
+ * 导出当前动画帧为全分辨率 PNG 并存入系统相册。
+ * 复用 exportDocument 单帧导出原语 (引擎全分辨率合并渲染) 与动画相册后台 IO 路径;
+ * 导出前临时抑制洋葱皮避免参考残影混入成片, 导出后按播放/移画状态恢复。
+ * 三个引擎操作按 FIFO 依次进入渲染线程: 抑制洋葱皮 → 导出 PNG → 恢复洋葱皮。
+ */
+internal fun PaintViewModel.exportAnimationFramePngToGallery(
+    onSuccess: (Uri) -> Unit,
+    onError: (String) -> Unit = {},
+) {
+    if (isCollabFullSaveRestricted()) {
+        val msg = getString(R.string.collab_own_only_in_room_blocked)
+        showActionToast(msg, R.drawable.ic_lock)
+        onError(msg)
+        return
+    }
+    val safeName = sanitizeExportFileName(docName)
+    val fileName = "${safeName}_frame_${anim.currentTime + 1}_${System.currentTimeMillis()}.png"
+    val tempFile = File(appContext.cacheDir, fileName)
+
+    runCore(render = false) {
+        ReverieCoreBridge.setOnionSkinSuppressed(true)
+    }
+    exportDocument(
+        format = "png",
+        targetFile = tempFile,
+        onSuccess = { file ->
+            saveExportFileToGalleryAsync(
+                tempFile = file,
+                fileName = fileName,
+                isGif = false,
+                onSuccess = onSuccess,
+                onError = onError,
+                mimeTypeOverride = "image/png",
+            )
+        },
+        onError = onError,
+    )
+    runCore(render = false) {
+        ReverieCoreBridge.setOnionSkinSuppressed(anim.isPlaying || anim.shiftTraceActive)
+        displayBufferInvalid = true
+    }
 }
