@@ -32,6 +32,7 @@ jobs:
           sparse-checkout: |
             app/src/main
             docs
+            .github/issue-bot
 
       - name: Restore root metadata
         run: |
