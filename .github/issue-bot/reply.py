@@ -24,9 +24,9 @@ TOKEN = os.environ.get("GITHUB_TOKEN", "")
 WS = os.environ.get("GITHUB_WORKSPACE", ".")
 SITE_DOCS = os.environ.get("SITE_DOCS", "/tmp/docs-site/docs")
 REPO_DOCS = os.environ.get("REPO_DOCS", os.path.join(WS, "docs"))
-DRY = os.environ.get("DRY_RUN", "false").lower() == "true"
+DRY = os.environ.get("DRY_RUN", "false").strip().lower()
 MODEL = os.environ.get("OPENCODE_MODEL", "deepseek-v4.1-flash")
-BASE = os.environ.get("OPENCODE_BASE_URL", "https://opencode.ai/zen/go/v1").rstrip("/")
+BASE = os.environ.get("OPENCODE_BASE_URL", "https://opencode.ai/inference/go/v1").rstrip("/")
 KEY = os.environ.get("OPENCODE_API_KEY", "")
 ISSUE = int(os.environ.get("ISSUE_NUMBER", "0"))
 DOC_BASE = "https://reveriepaint.lanrhyme.top/docs/guide/"
@@ -350,7 +350,7 @@ def main():
 {chr(10).join(code) or '(无)'}
 """
 
-    if DRY:
+    if DRY == "true":
         print("=== PROMPT (dry run) ===")
         print(user)
         return
@@ -358,22 +358,31 @@ def main():
         print("skip: no OPENCODE_API_KEY")
         return
 
+    session = "reverie-issue-%s-%s" % (ISSUE, abs(hash(REPO)) % 100000)
     req = urllib.request.Request(
         BASE + "/chat/completions", method="POST",
         data=json.dumps({
             "model": MODEL,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": 0.2,
-            "max_tokens": 600,
+            "max_tokens": 1500,
         }).encode(),
     )
     req.add_header("Authorization", "Bearer " + KEY)
     req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, timeout=90) as r:
+    req.add_header("User-Agent", "ReveriePaint-IssueBot/1.0")
+    req.add_header("x-opencode-session", session)
+    with urllib.request.urlopen(req, timeout=120) as r:
         payload = json.loads(r.read().decode())
-    reply = payload["choices"][0]["message"]["content"].strip()
+    msg = payload["choices"][0]["message"]
+    reply = (msg.get("content") or "").strip()
+    if not reply and msg.get("reasoning_content"):
+        reply = msg["reasoning_content"].strip()
     print("=== REPLY ===")
     print(reply)
+    if DRY == "gen":
+        print("(gen only, not posted)")
+        return
     api(f"/repos/{REPO}/issues/{ISSUE}/comments", method="POST",
         data={"body": reply + "\n\n<!-- issue-bot -->"})
     print("posted")
