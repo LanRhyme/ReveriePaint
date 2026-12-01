@@ -19,6 +19,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // 拆分自 CanvasTouchView.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
@@ -256,22 +257,8 @@ internal fun CanvasTouchView.handleToolDown(
             pickerInitialColor?.value = parseColor(refHex)
             sampleColorAtScreenPos(previousSinglePos)
         }
-        Tool.FILL -> {
-            if (isStylus) {
-                v.floodFill(docPos.x, docPos.y, fillTolerance)
-            }
-        }
-        Tool.MAGICWAND -> {
-            if (isStylus) {
-                wandFlash?.value = docPos
-                v.selectContiguous(docPos.x.toInt(), docPos.y.toInt())
-            }
-        }
-        Tool.SELECT_SIMILAR -> {
-            if (isStylus) {
-                wandFlash?.value = docPos
-                v.selectSimilar(docPos.x.toInt(), docPos.y.toInt())
-            }
+        Tool.FILL, Tool.MAGICWAND, Tool.SELECT_SIMILAR -> {
+            // 统一在抬起时轻点触发，或在水平拖动超过阈值后进入实时容差调节
         }
         Tool.SELECT_POLYGON -> {
             onPolyPoint?.invoke(docPos)
@@ -1151,6 +1138,34 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
         Tool.GRADIENT -> {
             handleGradientMove(docPos)
         }
+        Tool.FILL, Tool.MAGICWAND, Tool.SELECT_SIMILAR -> {
+            if (!isStylus && maxTouchPointers > 1) return
+            val idx = pointerIndex.coerceIn(0, event.pointerCount - 1)
+            val sx = event.getX(idx)
+            val sy = event.getY(idx)
+            if (!liveToleranceAdjusting) {
+                val dist = hypot(sx - tapToolDownScreenPos.x, sy - tapToolDownScreenPos.y)
+                if (dist >= 12f * density) {
+                    val activeTool = effTool()
+                    liveToleranceAdjusting = true
+                    strokeTool = activeTool
+                    strokeStarted = true
+                    liveToleranceAnchorScreenX = sx
+                    val baseTol = if (activeTool == Tool.FILL) fillTolerance else v.selectionTolerance
+                    liveToleranceBase = baseTol.coerceIn(1, 100)
+                    liveToleranceCurrent = liveToleranceBase
+                    v.beginLiveTolerancePreview(activeTool, firstDocPos.x, firstDocPos.y, liveToleranceBase)
+                }
+            } else {
+                val dpPerUnit = 2.5f * density
+                val deltaUnits = ((sx - liveToleranceAnchorScreenX) / dpPerUnit).roundToInt()
+                val newTol = (liveToleranceBase + deltaUnits).coerceIn(1, 100)
+                if (newTol != liveToleranceCurrent) {
+                    liveToleranceCurrent = newTol
+                    v.updateLiveTolerancePreview(newTol)
+                }
+            }
+        }
         Tool.SELECT_RECT, Tool.SELECT_ELLIPSE -> {
             shapeEndDocPos = docPos
             liveShapeEnd?.value = docPos
@@ -1953,9 +1968,15 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
             }
         }
         Tool.FILL -> {
-            if (isStylus) {
-                // 笔尖已在 handleToolDown 中触发
-            } else if (!isCancel && maxTouchPointers <= 1) {
+            if (liveToleranceAdjusting) {
+                liveToleranceAdjusting = false
+                strokeStarted = false
+                if (isCancel) {
+                    v.cancelLiveTolerancePreview()
+                } else {
+                    v.commitLiveTolerancePreview(Tool.FILL, liveToleranceCurrent)
+                }
+            } else if (!isCancel && (isStylus || maxTouchPointers <= 1)) {
                 val dragDist = hypot(docPos.x - firstDocPos.x, docPos.y - firstDocPos.y)
                 val currentScale = maxOf(0.001f, canvasZoom * canvasFitScale)
                 if (dragDist < (12f * density) / currentScale) {
@@ -1964,9 +1985,16 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
             }
         }
         Tool.MAGICWAND -> {
-            if (isStylus) {
-                // 笔尖已在 handleToolDown 中触发
-            } else if (!isCancel && maxTouchPointers <= 1) {
+            if (liveToleranceAdjusting) {
+                liveToleranceAdjusting = false
+                strokeStarted = false
+                if (isCancel) {
+                    v.cancelLiveTolerancePreview()
+                } else {
+                    wandFlash?.value = firstDocPos
+                    v.commitLiveTolerancePreview(Tool.MAGICWAND, liveToleranceCurrent)
+                }
+            } else if (!isCancel && (isStylus || maxTouchPointers <= 1)) {
                 val dragDist = hypot(docPos.x - firstDocPos.x, docPos.y - firstDocPos.y)
                 val currentScale = maxOf(0.001f, canvasZoom * canvasFitScale)
                 if (dragDist < (12f * density) / currentScale) {
@@ -1976,9 +2004,16 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
             }
         }
         Tool.SELECT_SIMILAR -> {
-            if (isStylus) {
-                // 笔尖已在 handleToolDown 中触发
-            } else if (!isCancel && maxTouchPointers <= 1) {
+            if (liveToleranceAdjusting) {
+                liveToleranceAdjusting = false
+                strokeStarted = false
+                if (isCancel) {
+                    v.cancelLiveTolerancePreview()
+                } else {
+                    wandFlash?.value = firstDocPos
+                    v.commitLiveTolerancePreview(Tool.SELECT_SIMILAR, liveToleranceCurrent)
+                }
+            } else if (!isCancel && (isStylus || maxTouchPointers <= 1)) {
                 val dragDist = hypot(docPos.x - firstDocPos.x, docPos.y - firstDocPos.y)
                 val currentScale = maxOf(0.001f, canvasZoom * canvasFitScale)
                 if (dragDist < (12f * density) / currentScale) {

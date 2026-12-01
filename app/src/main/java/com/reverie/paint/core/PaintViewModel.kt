@@ -1050,6 +1050,15 @@ class PaintViewModel : ViewModel() {
     internal var lastFillDocX = -9999f
     internal var lastFillDocY = -9999f
 
+    // 实时容差调节 HUD 与防堆积状态 (魔棒 / 相似选区 / 油漆桶)
+    var liveToleranceHudVisible by mutableStateOf(false)
+    var liveToleranceValue by mutableIntStateOf(16)
+    var liveToleranceTool by mutableStateOf(Tool.FILL)
+    internal val liveTolPending = java.util.concurrent.atomic.AtomicInteger(16)
+    internal val liveTolUpdating = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile internal var liveTolSessionActive = false
+    @Volatile internal var liveTolApplied = -1
+
     var gradientType by mutableIntStateOf(0) // 0: 线性, 1: 径向, 2: 角度
     var gradientRepeat by mutableIntStateOf(0) // 0: 无, 1: 重复, 2: 往返
     var gradientReverse by mutableStateOf(false)

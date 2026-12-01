@@ -829,6 +829,137 @@ void ReverieCore::floodFillAt(int x, int y, int tolerance, bool sampleMerged, in
     }
 }
 
+bool ReverieCore::beginFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap)
+{
+    ensureRgbU8DifferenceHook();
+    KisImageSP image = m_document ? m_document : KisImageSP();
+    if (!image) return false;
+    if (!collabCanEditLayerIndex(m_currentLayer)) return false;
+    if (x < 0 || y < 0 || x >= image->width() || y >= image->height()) return false;
+    KisPaintDeviceSP targetDevice = currentPaintDevice();
+    if (!targetDevice) return false;
+    KisPaintDeviceSP srcDevice = sampleMerged ? mergedProjectionDevice() : targetDevice;
+    if (!srcDevice) return false;
+
+    if (m_fillPreview.active) {
+        cancelFillPreview();
+    }
+
+    m_fillPreview.active = true;
+    m_fillPreview.isPattern = false;
+    m_fillPreview.x = x;
+    m_fillPreview.y = y;
+    m_fillPreview.sampleMerged = sampleMerged;
+    m_fillPreview.expand = expand;
+    m_fillPreview.feather = feather;
+    m_fillPreview.closeGap = closeGap;
+    m_fillPreview.srcSnapshot = new KisPaintDevice(*srcDevice);
+    m_fillPreview.collabBefore = collabSnapshotLayerBefore(m_currentLayer);
+
+    updateFillPreview(tolerance);
+    return true;
+}
+
+void ReverieCore::updateFillPreview(int tolerance)
+{
+    if (!m_fillPreview.active || !m_document) return;
+    KisPaintDeviceSP targetDevice = currentPaintDevice();
+    if (!targetDevice || !m_fillPreview.srcSnapshot) return;
+
+    if (m_fillPreview.txn) {
+        m_fillPreview.txn->revert();
+        delete m_fillPreview.txn;
+        m_fillPreview.txn = nullptr;
+    }
+
+    const int clampedTol = qBound(1, tolerance, 100);
+    m_fillPreview.txn = new KisTransaction(
+        kundo2_i18n(m_fillPreview.isPattern ? "Pattern Fill" : "Fill"),
+        targetDevice);
+
+    KisFillPainter painter(targetDevice);
+    painter.setWidth(m_document->width());
+    painter.setHeight(m_document->height());
+    painter.setCareForSelection(true);
+    painter.setUseCompositing(true);
+    painter.setOpacitySpread(100);
+    painter.setAntiAlias(true);
+    painter.setFillThreshold(clampedTol);
+    painter.setSizemod(qBound(-32, m_fillPreview.expand, 64));
+    painter.setFeather(qBound(0, m_fillPreview.feather, 32));
+    painter.setCloseGap(qBound(0, m_fillPreview.closeGap, 32));
+    if (m_selection) {
+        painter.setSelection(m_selection);
+    }
+    KisPaintLayer *pl = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node)
+        : nullptr;
+    if (pl && pl->alphaLocked()) {
+        painter.setChannelFlags(pl->channelLockFlags());
+    } else {
+        painter.setChannelFlags(QBitArray());
+    }
+
+    if (m_fillPreview.isPattern) {
+        painter.setOpacityF(qBound(0.0, m_fillPreview.opacity, 1.0));
+        const QString effectiveOp = (m_fillPreview.compositeOp == "normal") ? COMPOSITE_OVER :
+                                    ((m_fillPreview.compositeOp == "difference") ? COMPOSITE_DIFF : m_fillPreview.compositeOp);
+        painter.setCompositeOpId(effectiveOp);
+        painter.setPattern(KoPatternSP(new KoPattern(m_fillPreview.patternImg, "Pattern", "pattern.png")));
+        painter.fillPattern(m_fillPreview.x, m_fillPreview.y, m_fillPreview.srcSnapshot);
+    } else {
+        QColor qColor(m_brushColor);
+        if (!qColor.isValid()) qColor = Qt::black;
+        KoColor koColor(qColor, m_document->colorSpace());
+        painter.setPaintColor(koColor);
+        painter.setOpacityF(m_brushOpacity);
+        painter.setCompositeOpId(COMPOSITE_OVER);
+        painter.fillColor(m_fillPreview.x, m_fillPreview.y, m_fillPreview.srcSnapshot);
+    }
+
+    targetDevice->setDirty();
+    recompositeProjection();
+    markDirty();
+}
+
+void ReverieCore::commitFillPreview()
+{
+    if (!m_fillPreview.active) return;
+    if (m_fillPreview.txn) {
+        finishPixelTransactionPtr(m_fillPreview.txn);
+        m_fillPreview.txn = nullptr;
+    }
+    collabRecordLayerPixelEdit(m_currentLayer, m_fillPreview.collabBefore, QRect());
+    m_fillPreview.active = false;
+    m_fillPreview.isPattern = false;
+    m_fillPreview.srcSnapshot.clear();
+    m_fillPreview.collabBefore.clear();
+    m_fillPreview.patternImg = QImage();
+}
+
+void ReverieCore::cancelFillPreview()
+{
+    if (!m_fillPreview.active) return;
+    KisPaintDeviceSP targetDevice = currentPaintDevice();
+    if (m_fillPreview.txn) {
+        m_fillPreview.txn->revert();
+        delete m_fillPreview.txn;
+        m_fillPreview.txn = nullptr;
+    }
+    if (targetDevice) {
+        targetDevice->setDirty();
+    }
+    if (m_document) {
+        recompositeProjection();
+        markDirty();
+    }
+    m_fillPreview.active = false;
+    m_fillPreview.isPattern = false;
+    m_fillPreview.srcSnapshot.clear();
+    m_fillPreview.collabBefore.clear();
+    m_fillPreview.patternImg = QImage();
+}
+
 void ReverieCore::encloseAndFill(const QVector<QPoint> &points,
                                  int tolerance,
                                  bool sampleMerged,

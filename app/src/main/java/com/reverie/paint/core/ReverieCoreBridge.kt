@@ -526,6 +526,22 @@ object ReverieCoreBridge {
         closeGap: Int = 4,
     )
 
+    external fun beginFillPreview(
+        x: Int,
+        y: Int,
+        tolerance: Int,
+        sampleMerged: Boolean = true,
+        expand: Int = 0,
+        feather: Int = 0,
+        closeGap: Int = 4,
+    ): Boolean
+
+    external fun updateFillPreview(tolerance: Int)
+
+    external fun commitFillPreview()
+
+    external fun cancelFillPreview()
+
     external fun encloseAndFill(
         xs: IntArray,
         ys: IntArray,
@@ -943,6 +959,23 @@ object ReverieCoreBridge {
         sampleMerged: Boolean = true,
     )
 
+    external fun beginSelectionPreview(
+        isSimilar: Boolean,
+        x: Int,
+        y: Int,
+        tolerance: Int,
+        sampleMerged: Boolean = true,
+        expand: Int = 0,
+        feather: Int = 0,
+        closeGap: Int = 4,
+    ): Boolean
+
+    external fun updateSelectionPreview(tolerance: Int)
+
+    external fun commitSelectionPreview()
+
+    external fun cancelSelectionPreview()
+
     external fun lassoFill(
         xs: IntArray,
         ys: IntArray,
@@ -1255,6 +1288,11 @@ object ReverieCoreBridge {
         closeGap: Int, opacity: Double, compositeOp: String, png: ByteArray,
     ): Boolean
 
+    external fun beginPatternFillPreview(
+        x: Int, y: Int, tolerance: Int, sampleMerged: Boolean, expand: Int, feather: Int,
+        closeGap: Int, opacity: Double, compositeOp: String, png: ByteArray,
+    ): Boolean
+
     external fun layerDepth(index: Int): Int
 
     external fun layerBackground(index: Int): Boolean
@@ -1513,6 +1551,8 @@ object ReverieCoreBridge {
     external fun expandSelection(px: Int)
 
     external fun contractSelection(px: Int)
+
+    external fun applySelectionExpandContract(px: Int)
 
     external fun smoothSelection(radius: Int)
 

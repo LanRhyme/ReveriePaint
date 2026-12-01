@@ -237,6 +237,167 @@ void ReverieCore::selectSimilarAt(int x, int y, int tolerance, bool sampleMerged
     markDirty();
 }
 
+bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, bool sampleMerged,
+                                        int expand, int feather, int closeGap)
+{
+    ensureRgbU8DifferenceHook();
+    KisImageSP image = m_document;
+    if (!image) return false;
+    const int iw = image->width();
+    const int ih = image->height();
+    if (x < 0 || y < 0 || x >= iw || y >= ih) return false;
+
+    KisPaintDeviceSP targetDevice = currentPaintDevice();
+    if (!targetDevice) return false;
+    KisPaintDeviceSP sourceDevice = sampleMerged ? mergedProjectionDevice() : targetDevice;
+    if (!sourceDevice) return false;
+
+    if (m_selPreview.active) {
+        cancelSelectionPreview();
+    }
+
+    m_selPreview.active = true;
+    m_selPreview.isSimilar = isSimilar;
+    m_selPreview.x = x;
+    m_selPreview.y = y;
+    m_selPreview.sampleMerged = sampleMerged;
+    m_selPreview.expand = expand;
+    m_selPreview.feather = feather;
+    m_selPreview.closeGap = closeGap;
+    m_selPreview.oldSel = m_selection;
+    m_selPreview.oldMask = readSelectionMaskBytes(image, m_selection);
+    m_selPreview.sourceDevice = sourceDevice;
+    m_selPreview.similarSourceBytes.clear();
+
+    if (isSimilar) {
+        if (!sampleMerged && reverie::mayWaitForImage(image->locked())) {
+            image->waitForDone();
+        }
+        m_selPreview.similarSourceBytes.resize(size_t(iw) * ih * 4);
+        sourceDevice->readBytes(m_selPreview.similarSourceBytes.data(), 0, 0, iw, ih);
+    }
+
+    updateSelectionPreview(tolerance);
+    return true;
+}
+
+void ReverieCore::updateSelectionPreview(int tolerance)
+{
+    if (!m_selPreview.active || !m_document) return;
+    KisImageSP image = m_document;
+    const int iw = image->width();
+    const int ih = image->height();
+    KisPaintDeviceSP targetDevice = currentPaintDevice();
+    if (!targetDevice || !m_selPreview.sourceDevice) return;
+
+    // Restore pre-preview selection so setSelectionFromMask / createFloodSelection
+    // combines against the original selection state rather than the previous preview.
+    if (!m_selPreview.oldSel) {
+        setSelection(KisSelectionSP());
+    } else {
+        KisPixelSelectionSP ps = m_selPreview.oldSel->pixelSelection();
+        if (ps && !m_selPreview.oldMask.isEmpty()) {
+            ps->writeBytes(m_selPreview.oldMask.constData(), 0, 0, iw, ih);
+        }
+        setSelection(m_selPreview.oldSel);
+    }
+
+    const int clampedTol = qBound(1, tolerance, 100);
+    if (!m_selPreview.isSimilar) {
+        KisPixelSelectionSP newPixelSel = new KisPixelSelection(new KisSelectionDefaultBounds(targetDevice));
+        KisFillPainter fillPainter(targetDevice);
+        fillPainter.setWidth(iw);
+        fillPainter.setHeight(ih);
+        fillPainter.setFillThreshold(clampedTol);
+        fillPainter.setOpacitySpread(100);
+        fillPainter.setAntiAlias(true);
+        fillPainter.setFeather(qBound(0, m_selPreview.feather, 32));
+        fillPainter.setCloseGap(qBound(0, m_selPreview.closeGap, 32));
+        fillPainter.setSizemod(qBound(-32, m_selPreview.expand, 64));
+        fillPainter.setUseCompositing(true);
+
+        fillPainter.createFloodSelection(
+            newPixelSel, m_selPreview.x, m_selPreview.y, m_selPreview.sourceDevice,
+            (m_selection ? m_selection->pixelSelection() : KisPixelSelectionSP()));
+
+        QVector<quint8> mask(size_t(iw) * ih, 0);
+        newPixelSel->readBytes(mask.data(), 0, 0, iw, ih);
+        setSelectionFromMask(this, image, mask, int(m_selectionMode));
+    } else {
+        const QVector<quint8> &bytes = m_selPreview.similarSourceBytes;
+        const size_t nPix = size_t(iw) * ih;
+        if (bytes.size() < int(nPix * 4)) return;
+        const int tolSq = clampedTol * clampedTol;
+        const int o0 = (m_selPreview.y * iw + m_selPreview.x) * 4;
+        const int sR = bytes[o0 + 2];
+        const int sG = bytes[o0 + 1];
+        const int sB = bytes[o0];
+        const int sA = bytes[o0 + 3];
+
+        QVector<quint8> mask(nPix, 0);
+        size_t matched = 0;
+        for (size_t i = 0; i < nPix; ++i) {
+            const int o = int(i * 4);
+            const int tA = bytes[o + 3];
+            if (sA == 0 && tA == 0) {
+                mask[i] = 255;
+                ++matched;
+                continue;
+            }
+            const int dr = bytes[o + 2] - sR;
+            const int dg = bytes[o + 1] - sG;
+            const int db = bytes[o] - sB;
+            const int da = tA - sA;
+            if (dr * dr + dg * dg + db * db + da * da <= tolSq) {
+                mask[i] = 255;
+                ++matched;
+            }
+        }
+        if (matched == nPix && int(m_selectionMode) == int(SelReplace)) {
+            setSelection(selectionFromMask(image, mask, true));
+        } else {
+            setSelectionFromMask(this, image, mask, int(m_selectionMode));
+        }
+    }
+    markDirty();
+}
+
+void ReverieCore::commitSelectionPreview()
+{
+    if (!m_selPreview.active || !m_document) return;
+    pushUndoCommand(new ReverieSelectionCommand(
+        this, m_selPreview.oldSel, m_selPreview.oldMask,
+        m_document->width(), m_document->height(), m_selection));
+    m_selPreview.active = false;
+    m_selPreview.oldSel.clear();
+    m_selPreview.oldMask.clear();
+    m_selPreview.sourceDevice.clear();
+    m_selPreview.similarSourceBytes.clear();
+}
+
+void ReverieCore::cancelSelectionPreview()
+{
+    if (!m_selPreview.active) return;
+    if (m_document) {
+        if (!m_selPreview.oldSel) {
+            setSelection(KisSelectionSP());
+        } else {
+            KisPixelSelectionSP ps = m_selPreview.oldSel->pixelSelection();
+            if (ps && !m_selPreview.oldMask.isEmpty()) {
+                ps->writeBytes(m_selPreview.oldMask.constData(), 0, 0,
+                               m_document->width(), m_document->height());
+            }
+            setSelection(m_selPreview.oldSel);
+        }
+        markDirty();
+    }
+    m_selPreview.active = false;
+    m_selPreview.oldSel.clear();
+    m_selPreview.oldMask.clear();
+    m_selPreview.sourceDevice.clear();
+    m_selPreview.similarSourceBytes.clear();
+}
+
 void ReverieCore::moveLayerContent(int dx, int dy)
 {
     KisImageSP image = m_document;

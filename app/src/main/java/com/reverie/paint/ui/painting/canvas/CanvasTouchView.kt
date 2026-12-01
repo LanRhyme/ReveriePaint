@@ -425,6 +425,11 @@ class CanvasTouchView(context: Context) : View(context) {
 
     internal var firstDocPos = Offset.Zero
     internal var shapeEndDocPos = Offset.Zero
+    internal var tapToolDownScreenPos = Offset.Zero
+    internal var liveToleranceAdjusting = false
+    internal var liveToleranceAnchorScreenX = 0f
+    internal var liveToleranceBase = 16
+    internal var liveToleranceCurrent = 16
     internal var previousSinglePos = Offset.Zero
     internal var priorStrokeScreenPos = Offset.Zero
     // 本帧已用于避让评估的屏幕包络（含历史/辅助点），供预测点并入后二次评估。
@@ -1963,6 +1968,13 @@ class CanvasTouchView(context: Context) : View(context) {
                 liquifyBasePolicy.reset()
                 liquifyDrawRect = null
                 v.liquifyCancel()
+                strokeStarted = false
+            }
+            Tool.FILL, Tool.MAGICWAND, Tool.SELECT_SIMILAR -> {
+                if (liveToleranceAdjusting) {
+                    v.cancelLiveTolerancePreview()
+                    liveToleranceAdjusting = false
+                }
                 strokeStarted = false
             }
             else -> {

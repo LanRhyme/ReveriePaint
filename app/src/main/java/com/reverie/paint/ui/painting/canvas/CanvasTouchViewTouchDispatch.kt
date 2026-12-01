@@ -546,6 +546,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 firstDocPos = docPos
                 currentStrokeDocPos = docPos
                 shapeEndDocPos = docPos
+                tapToolDownScreenPos = screenPos
+                liveToleranceAdjusting = false
                 dismissPickerOverlay()
 
                 if (checkHitGuideHandle(screenPos)) {
@@ -1580,6 +1582,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             firstDocPos = docPos
             currentStrokeDocPos = docPos
             shapeEndDocPos = docPos
+            tapToolDownScreenPos = screenPos
+            liveToleranceAdjusting = false
             updateCursorAngleFromDocMove(docPos.x, docPos.y, true)
             dismissPickerOverlay()
             removeCallbacks(longPressRunnable)

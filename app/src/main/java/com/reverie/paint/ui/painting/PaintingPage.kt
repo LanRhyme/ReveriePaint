@@ -2642,6 +2642,84 @@ fun PaintingPage(
                     .zIndex(20f),
         )
 
+        // ---- Live Tolerance HUD (tap-and-drag tolerance adjustment for Fill / Magic Wand / Similar) ----
+        androidx.compose.animation.AnimatedVisibility(
+            visible = vm.liveToleranceHudVisible && chromeEntered,
+            enter =
+                androidx.compose.animation.fadeIn(
+                    androidx.compose.animation.core
+                        .spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                ) +
+                    androidx.compose.animation.slideInVertically(
+                        androidx.compose.animation.core
+                            .spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                    ) { -it },
+            exit =
+                androidx.compose.animation.fadeOut(
+                    androidx.compose.animation.core.tween(160),
+                ) +
+                    androidx.compose.animation.slideOutVertically(
+                        androidx.compose.animation.core.tween(160),
+                    ) { -it },
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = topDockPadding)
+                    .zIndex(26f),
+        ) {
+            val isFillHud = vm.liveToleranceTool == Tool.FILL
+            val hudIcon = if (isFillHud) R.drawable.ic_fill else R.drawable.ic_magicwand
+            val hudLabel = stringResource(if (isFillHud) R.string.fill_tolerance else R.string.selection_tolerance)
+            val fraction = (vm.liveToleranceValue.coerceIn(1, 100) / 100f)
+            Row(
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Morandi.panelHi.copy(alpha = 0.94f))
+                        .glassBorder(RoundedCornerShape(10.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    painter = painterResource(hudIcon),
+                    contentDescription = hudLabel,
+                    tint = Morandi.text,
+                    modifier = Modifier.size(15.dp),
+                )
+                Text(
+                    text = hudLabel,
+                    color = Morandi.text,
+                    fontSize = 11.5.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                )
+                Box(
+                    modifier =
+                        Modifier
+                            .width(120.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(2.5.dp))
+                            .background(Morandi.text.copy(alpha = 0.14f)),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .clip(RoundedCornerShape(2.5.dp))
+                                .background(Morandi.accent),
+                    )
+                }
+                Text(
+                    text = "${vm.liveToleranceValue}%",
+                    color = Morandi.accent,
+                    fontSize = 12.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    modifier = Modifier.width(36.dp),
+                )
+            }
+        }
+
         // ---- Shift & Trace 对位悬浮胶囊 (透光台临时偏移动画对齐) ----
         ShiftTraceCapsule(
             vm = vm,

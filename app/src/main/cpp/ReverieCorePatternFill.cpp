@@ -185,3 +185,42 @@ bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, bool sampleMer
     collabRecordLayerPixelEdit(m_currentLayer, collabBefore, QRect());
     return true;
 }
+
+bool ReverieCore::beginPatternFillPreview(int x, int y, int tolerance, bool sampleMerged,
+                                          int expand, int feather, int closeGap, double opacity,
+                                          const QString &compositeOp, const QByteArray &png)
+{
+    if (!m_document || !m_document->bounds().contains(x, y) || !std::isfinite(opacity)) return false;
+    if (m_currentLayer < 0 || m_currentLayer >= m_layers.size()) return false;
+    if (!collabCanEditLayerIndex(m_currentLayer)) return false;
+    const auto node = m_layers[m_currentLayer].node;
+    if (!node || !node->isEditable()) return false;
+    auto target = currentPaintDevice();
+    if (!target) return false;
+    const QImage image = decodePattern(png);
+    if (image.isNull()) return false;
+    KisPaintDeviceSP srcDev = sampleMerged ? mergedProjectionDevice() : target;
+    if (!srcDev) return false;
+
+    ensureRgbU8DifferenceHook();
+    if (m_fillPreview.active) {
+        cancelFillPreview();
+    }
+
+    m_fillPreview.active = true;
+    m_fillPreview.isPattern = true;
+    m_fillPreview.x = x;
+    m_fillPreview.y = y;
+    m_fillPreview.sampleMerged = sampleMerged;
+    m_fillPreview.expand = expand;
+    m_fillPreview.feather = feather;
+    m_fillPreview.closeGap = closeGap;
+    m_fillPreview.opacity = opacity;
+    m_fillPreview.compositeOp = compositeOp;
+    m_fillPreview.patternImg = image;
+    m_fillPreview.srcSnapshot = new KisPaintDevice(*srcDev);
+    m_fillPreview.collabBefore = collabSnapshotLayerBefore(m_currentLayer);
+
+    updateFillPreview(tolerance);
+    return true;
+}

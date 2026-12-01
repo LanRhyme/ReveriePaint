@@ -58,6 +58,19 @@ internal fun PaintViewModel.contractSelection(px: Int) {
     }
 }
 
+internal fun PaintViewModel.applySelectionExpandContract(px: Int) {
+    var ov: android.graphics.Bitmap? = null
+    runCore(render = false, after = {
+        selectionOverlayBitmap = ov
+        selectionOutlinePath = pendingSelectionOutlinePath
+        hasSelection = ov != null
+        refreshUndoCounts()
+    }) {
+        ReverieCoreBridge.applySelectionExpandContract(px)
+        ov = buildSelectionOverlayLocked()
+    }
+}
+
 internal fun PaintViewModel.smoothSelection(radius: Int) {
     var ov: android.graphics.Bitmap? = null
     runCore(render = false, after = {
@@ -718,6 +731,192 @@ internal fun PaintViewModel.floodFill(
         ReverieCoreBridge.floodFillAt(x.toInt(), y.toInt(), tolerance, sampleMerged, expand, feather, closeGap)
         // 填充直接改了当前帧像素, 洋葱皮缓存要失效 (它不感知帧内改动)
         ReverieCoreBridge.flushOnionSkinCaches()
+    }
+}
+
+internal fun PaintViewModel.beginLiveTolerancePreview(
+    tool: Tool,
+    docX: Float,
+    docY: Float,
+    initialTolerance: Int,
+) {
+    val tol = initialTolerance.coerceIn(1, 100)
+    if (tool == Tool.FILL) {
+        if (isLayerEffectivelyHidden(currentLayerIndex)) {
+            showActionToast(R.string.canvas_toast_layer_hidden, com.reverie.paint.R.drawable.ic_eye_off)
+            return
+        }
+        if (!ensureCollabLayerEditable()) return
+        commitColorCompareBaseline()
+    } else {
+        discardTransientTransformSelection()
+    }
+
+    liveToleranceTool = tool
+    liveToleranceValue = tol
+    liveToleranceHudVisible = true
+    liveTolPending.set(tol)
+    liveTolApplied = -1
+    liveTolSessionActive = true
+    liveTolUpdating.set(true)
+
+    val isFill = tool == Tool.FILL
+    val isSimilar = tool == Tool.SELECT_SIMILAR
+    val ix = docX.toInt()
+    val iy = docY.toInt()
+    val pattern = if (isFill) fillPattern else null
+    val patternOp = if (fillCompositeOp == "difference") "diff" else fillCompositeOp
+    val patternOpacity = fillOpacity.coerceIn(0.0, 1.0)
+    val fillMerged = fillSampleLayers == 1
+    val fExpand = fillExpand
+    val fFeather = fillFeather
+    val fCloseGap = fillCloseGap
+    val selMerged = selectionSampleLayers == 1
+    val sExpand = selectionExpand
+    val sFeather = selectionFeatherRadius
+    val sCloseGap = selectionCloseGap
+
+    var ov: android.graphics.Bitmap? = null
+    var started = false
+    runCore(render = isFill, after = {
+        if (!started) {
+            liveToleranceHudVisible = false
+            liveTolSessionActive = false
+        } else if (!isFill) {
+            selectionOverlayBitmap = ov
+            selectionOutlinePath = pendingSelectionOutlinePath
+            hasSelection = ov != null
+        }
+        liveTolUpdating.set(false)
+        if (started && liveTolSessionActive && liveTolPending.get() != liveTolApplied) {
+            drainLiveToleranceUpdates()
+        }
+    }) {
+        if (!liveTolSessionActive) return@runCore
+        started = if (isFill) {
+            if (pattern != null) {
+                ReverieCoreBridge.beginPatternFillPreview(
+                    ix, iy, tol, fillMerged, fExpand, fFeather, fCloseGap,
+                    patternOpacity, patternOp, pattern.png,
+                )
+            } else {
+                ReverieCoreBridge.beginFillPreview(ix, iy, tol, fillMerged, fExpand, fFeather, fCloseGap)
+            }
+        } else {
+            ReverieCoreBridge.beginSelectionPreview(
+                isSimilar, ix, iy, tol, selMerged, sExpand, sFeather, sCloseGap,
+            ).also { ok ->
+                if (ok) ov = buildSelectionOverlayLocked()
+            }
+        }
+        if (started) {
+            liveTolApplied = tol
+        }
+    }
+}
+
+internal fun PaintViewModel.updateLiveTolerancePreview(tolerance: Int) {
+    val tol = tolerance.coerceIn(1, 100)
+    liveToleranceValue = tol
+    liveTolPending.set(tol)
+    if (liveTolSessionActive) {
+        drainLiveToleranceUpdates()
+    }
+}
+
+private fun PaintViewModel.drainLiveToleranceUpdates() {
+    if (!liveTolUpdating.compareAndSet(false, true)) return
+    if (!liveTolSessionActive) {
+        liveTolUpdating.set(false)
+        return
+    }
+    val isFill = liveToleranceTool == Tool.FILL
+    var ov: android.graphics.Bitmap? = null
+    var updated = false
+    runCore(render = isFill, after = {
+        if (updated && !isFill && liveTolSessionActive) {
+            selectionOverlayBitmap = ov
+            selectionOutlinePath = pendingSelectionOutlinePath
+            hasSelection = ov != null
+        }
+        liveTolUpdating.set(false)
+        if (liveTolSessionActive && liveTolPending.get() != liveTolApplied) {
+            drainLiveToleranceUpdates()
+        }
+    }) {
+        if (!liveTolSessionActive) return@runCore
+        val targetTol = liveTolPending.get()
+        if (targetTol == liveTolApplied) return@runCore
+        if (isFill) {
+            ReverieCoreBridge.updateFillPreview(targetTol)
+        } else {
+            ReverieCoreBridge.updateSelectionPreview(targetTol)
+            ov = buildSelectionOverlayLocked()
+        }
+        liveTolApplied = targetTol
+        updated = true
+    }
+}
+
+internal fun PaintViewModel.commitLiveTolerancePreview(tool: Tool, finalTolerance: Int) {
+    val tol = finalTolerance.coerceIn(1, 100)
+    liveToleranceHudVisible = false
+    liveTolSessionActive = false
+    val isFill = tool == Tool.FILL
+    if (isFill) {
+        updateFillTolerance(tol)
+    } else {
+        updateSelectionTolerance(tol)
+    }
+
+    var ov: android.graphics.Bitmap? = null
+    runCore(render = isFill, after = {
+        if (isFill) {
+            refreshLayerThumbs(force = false)
+            triggerTimelapseCapture(isChanged = true)
+            refreshUndoCounts()
+        } else {
+            selectionOverlayBitmap = ov
+            selectionOutlinePath = pendingSelectionOutlinePath
+            hasSelection = ov != null
+            refreshUndoCounts()
+        }
+    }) {
+        if (isFill) {
+            if (liveTolApplied != tol) {
+                ReverieCoreBridge.updateFillPreview(tol)
+            }
+            ReverieCoreBridge.commitFillPreview()
+            ReverieCoreBridge.flushOnionSkinCaches()
+        } else {
+            if (liveTolApplied != tol) {
+                ReverieCoreBridge.updateSelectionPreview(tol)
+            }
+            ReverieCoreBridge.commitSelectionPreview()
+            ov = buildSelectionOverlayLocked()
+        }
+    }
+}
+
+internal fun PaintViewModel.cancelLiveTolerancePreview() {
+    if (!liveToleranceHudVisible && !liveTolSessionActive) return
+    val isFill = liveToleranceTool == Tool.FILL
+    liveToleranceHudVisible = false
+    liveTolSessionActive = false
+    var ov: android.graphics.Bitmap? = null
+    runCore(render = isFill, after = {
+        if (!isFill) {
+            selectionOverlayBitmap = ov
+            selectionOutlinePath = pendingSelectionOutlinePath
+            hasSelection = ov != null
+        }
+    }) {
+        if (isFill) {
+            ReverieCoreBridge.cancelFillPreview()
+        } else {
+            ReverieCoreBridge.cancelSelectionPreview()
+            ov = buildSelectionOverlayLocked()
+        }
     }
 }
 

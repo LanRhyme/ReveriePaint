@@ -265,6 +265,12 @@ void ReverieCore::closeDocument()
     // Liquify owns transactions, tile snapshots and raw layer pointers. Release
     // them while their document is still alive, including an interrupted gesture.
     liquifyCancel();
+    cancelFillPreview();
+    cancelSelectionPreview();
+    m_expandBaselineValid = false;
+    m_expandBaselineSel.clear();
+    m_expandBaselineMask.clear();
+    m_expandBaselineResultSel.clear();
     if (!m_document && !m_undoStore && m_layers.isEmpty()) {
         return; // already closed (idempotent, safe to call repeatedly)
     }

@@ -306,12 +306,7 @@ internal fun SelectionFloatPanel(
                         value = expandContractR,
                         onValue = { expandContractR = it },
                         onRelease = {
-                            val r = expandContractR.toInt()
-                            if (r > 0) {
-                                vm.expandSelection(r)
-                            } else if (r < 0) {
-                                vm.contractSelection(-r)
-                            }
+                            vm.applySelectionExpandContract(expandContractR.toInt())
                         },
                         labelWidth = 56.dp,
                     )

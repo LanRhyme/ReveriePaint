@@ -487,6 +487,7 @@ public:
     void featherSelection(int radius);
     void expandSelection(int px);
     void contractSelection(int px);
+    void applySelectionExpandContract(int px);
     void smoothSelection(int radius);
     // Internal helpers used by file-scope selection functions
     KisPixelSelectionSP currentSelectionPixelSelection() const;
@@ -581,6 +582,13 @@ public:
 
     // Fill the current layer's region (or whole layer) with the brush color
     void floodFillAt(int x, int y, int tolerance = 16, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 0);
+    // Live tolerance preview session for flood fill (solid color & pattern)
+    bool beginFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap);
+    bool beginPatternFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap,
+                                 double opacity, const QString &compositeOp, const QByteArray &png);
+    void updateFillPreview(int tolerance);
+    void commitFillPreview();
+    void cancelFillPreview();
     // Enclose and Fill: fills closed regions bounded by points (Krita KisEncloseAndFillPainter)
     void encloseAndFill(const QVector<QPoint> &points,
                         int tolerance = 16,
@@ -615,6 +623,12 @@ public:
     QVector<QPoint> magneticLasso(const QPoint &from, const QPoint &to, int radius);
     void selectContiguousAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 4);
     void selectSimilarAt(int x, int y, int tolerance = 24, bool sampleMerged = true);
+    // Live tolerance preview session for magic wand & similar-color selection
+    bool beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, bool sampleMerged,
+                               int expand = 0, int feather = 0, int closeGap = 4);
+    void updateSelectionPreview(int tolerance);
+    void commitSelectionPreview();
+    void cancelSelectionPreview();
     void moveLayerContent(int dx, int dy);
     // Krita transform tool: apply scale/shear/rotation/translate around the
     // content bounding-box centre. With an active selection only the selected
@@ -1954,6 +1968,46 @@ private:
     QVector<quint8> m_filterWorkBuffer;
     QVector<quint8> m_filterOrigBuffer;
     void ensureFilterBuffers(int width, int height);
+
+    struct FillPreviewSession {
+        bool active = false;
+        bool isPattern = false;
+        int x = 0;
+        int y = 0;
+        bool sampleMerged = true;
+        int expand = 0;
+        int feather = 0;
+        int closeGap = 0;
+        double opacity = 1.0;
+        QString compositeOp;
+        QImage patternImg;
+        KisTransaction *txn = nullptr;
+        KisPaintDeviceSP srcSnapshot;
+        KisPaintDeviceSP collabBefore;
+    };
+    FillPreviewSession m_fillPreview;
+
+    struct SelectionPreviewSession {
+        bool active = false;
+        bool isSimilar = false;
+        int x = 0;
+        int y = 0;
+        bool sampleMerged = true;
+        int expand = 0;
+        int feather = 0;
+        int closeGap = 4;
+        KisSelectionSP oldSel;
+        QVector<quint8> oldMask;
+        KisPaintDeviceSP sourceDevice;
+        QVector<quint8> similarSourceBytes;
+    };
+    SelectionPreviewSession m_selPreview;
+
+    // Baseline for non-compounding expand/contract slider
+    bool m_expandBaselineValid = false;
+    KisSelectionSP m_expandBaselineSel;
+    QVector<quint8> m_expandBaselineMask;
+    KisSelectionSP m_expandBaselineResultSel;
 
     // Wrap a command push through the image's undo adapter and clear redo
     void pushUndoCommand(KUndo2Command *cmd);

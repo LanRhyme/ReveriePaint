@@ -209,6 +209,33 @@ void ReverieCore::contractSelection(int px)
     pushUndoCommand(new ReverieSelectionCommand(this, oldSel, oldMask, iw, ih, m_selection));
 }
 
+void ReverieCore::applySelectionExpandContract(int px)
+{
+    KisImageSP image = m_document;
+    if (!image || !m_selection) {
+        return;
+    }
+    const int iw = image->width();
+    const int ih = image->height();
+    if (!m_expandBaselineValid || m_selection != m_expandBaselineResultSel) {
+        m_expandBaselineSel = m_selection;
+        m_expandBaselineMask = readSelectionMaskBytes(image, m_selection);
+        m_expandBaselineValid = true;
+    }
+    const KisSelectionSP oldSel = m_selection;
+    const QVector<quint8> oldMask = readSelectionMaskBytes(image, oldSel);
+    QVector<quint8> mask = m_expandBaselineMask;
+    if (px > 0) {
+        dilateMaskFast(mask, iw, ih, px);
+    } else if (px < 0) {
+        erodeMaskFast(mask, iw, ih, -px);
+    }
+    KisSelectionSP sel = selectionFromMask(image, mask);
+    m_expandBaselineResultSel = sel;
+    setSelection(sel);
+    pushUndoCommand(new ReverieSelectionCommand(this, oldSel, oldMask, iw, ih, m_selection));
+}
+
 void ReverieCore::smoothSelection(int radius)
 {
     KisImageSP image = m_document;
