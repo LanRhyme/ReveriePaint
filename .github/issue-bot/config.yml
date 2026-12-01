@@ -6,7 +6,7 @@
 mode: guarded
 
 # 自动回复的置信度门槛 (0~1)
-confidence_threshold: 0.75
+confidence_threshold: 0.6
 
 # 允许使用 /ai-draft /ai-post /ai-ignore 命令的维护者
 maintainers:
