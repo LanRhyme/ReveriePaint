@@ -12,6 +12,7 @@
 #include <QVector>
 #include <QtMath>
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace
@@ -150,6 +151,100 @@ QVector<quint8> binarize(const QImage &image)
     return binary;
 }
 
+// ============================================================
+// 旋转/缩放感知中割 (ReveriePaint 扩展)
+//
+// 纯 DT 最近点对应在旋转/缩放下会指到错误部位, 插值向质心塌缩。这里用图像
+// 矩估计 A→B 的全局相似变换 (质心平移 + 主轴旋转 + 面积缩放), 先把 A 完整
+// 变换到 B 做 IoU 自校验: 只有刚体/相似运动 (校验通过) 才用变换插值走圆弧,
+// 非刚体场景 (多部件各自运动) 校验失败, 行为与旧版 DT 完全一致。
+// ============================================================
+
+struct GlobalMotion
+{
+    bool valid = false;
+    float cAx = 0, cAy = 0, cBx = 0, cBy = 0;
+    float cosF = 1, sinF = 0, sF = 1;   // A→mid: R(t*dTheta), k(t)=1+t(s-1)
+    float cosB = 1, sinB = 0, sB = 1;   // B→mid: R((t-1)*dTheta), k(t)/s
+    float weight = 0;
+};
+
+struct Moments
+{
+    double n = 0, cx = 0, cy = 0, mu20 = 0, mu02 = 0, mu11 = 0;
+};
+
+Moments computeMoments(const QVector<quint8> &bin, int w, int h)
+{
+    Moments m;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (bin[y * w + x]) { m.n += 1; m.cx += x; m.cy += y; }
+        }
+    }
+    if (m.n <= 0) return m;
+    m.cx /= m.n; m.cy /= m.n;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (bin[y * w + x]) {
+                const double dx = x - m.cx, dy = y - m.cy;
+                m.mu20 += dx * dx; m.mu02 += dy * dy; m.mu11 += dx * dy;
+            }
+        }
+    }
+    return m;
+}
+
+GlobalMotion fitGlobalMotion(const QVector<quint8> &binA, const QVector<quint8> &binB,
+                             int w, int h, qreal t)
+{
+    GlobalMotion g;
+    const Moments ma = computeMoments(binA, w, h);
+    const Moments mb = computeMoments(binB, w, h);
+    if (ma.n < 16 || mb.n < 16) return g;
+    const double scale = std::sqrt(mb.n / ma.n);
+    if (scale < 0.25 || scale > 4.0) return g;
+    const double thetaA = 0.5 * std::atan2(2 * ma.mu11, ma.mu20 - ma.mu02);
+    const double thetaB = 0.5 * std::atan2(2 * mb.mu11, mb.mu20 - mb.mu02);
+    double dTheta = thetaB - thetaA;
+    // 主轴方向模 pi: 取最短旋转路径
+    while (dTheta > M_PI / 2) dTheta -= M_PI;
+    while (dTheta < -M_PI / 2) dTheta += M_PI;
+
+    // 自校验: 把 A 完整变换到 B, 与 B 二值图求 IoU
+    const double cs = std::cos(dTheta), sn = std::sin(dTheta);
+    QVector<quint8> warped(static_cast<size_t>(w) * h, 0);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (!binA[y * w + x]) continue;
+            const double vx = x - ma.cx, vy = y - ma.cy;
+            const double tx = mb.cx + scale * (cs * vx - sn * vy);
+            const double ty = mb.cy + scale * (sn * vx + cs * vy);
+            const int ix = qRound(tx), iy = qRound(ty);
+            if (ix >= 0 && ix < w && iy >= 0 && iy < h) warped[iy * w + ix] = 1;
+        }
+    }
+    int inter = 0, uni = 0;
+    for (int i = 0; i < w * h; ++i) {
+        const bool a = warped[i] != 0, b = binB[i] != 0;
+        if (a && b) ++inter;
+        if (a || b) ++uni;
+    }
+    const qreal iou = uni > 0 ? qreal(inter) / uni : 0;
+    if (iou < 0.55) return g;   // 非刚体/对应不可靠: 回退旧 DT 路径
+
+    g.valid = true;
+    g.cAx = float(ma.cx); g.cAy = float(ma.cy);
+    g.cBx = float(mb.cx); g.cBy = float(mb.cy);
+    const double k = 1.0 + t * (scale - 1.0);
+    const double tf = t * dTheta;
+    g.cosF = float(std::cos(tf)); g.sinF = float(std::sin(tf)); g.sF = float(k);
+    const double tb = (t - 1.0) * dTheta;
+    g.cosB = float(std::cos(tb)); g.sinB = float(std::sin(tb)); g.sB = float(k / scale);
+    g.weight = float(qBound(qreal(0), (iou - 0.55) / 0.25, qreal(1)));
+    return g;
+}
+
 } // namespace
 
 namespace ReverieInbetween
@@ -168,9 +263,14 @@ QImage interpolate(const QImage &a, const QImage &b, qreal t, const Options &opt
     const QImage ia = (a.format() == QImage::Format_ARGB32_Premultiplied) ? a : a.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     const QImage ib = (b.format() == QImage::Format_ARGB32_Premultiplied) ? b : b.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 
+    const QVector<quint8> binA = binarize(ia);
+    const QVector<quint8> binB = binarize(ib);
     QVector<DtEntry> nearB, nearA;
-    chamferWithSources(binarize(ib), w, h, nearB);
-    chamferWithSources(binarize(ia), w, h, nearA);
+    chamferWithSources(binB, w, h, nearB);
+    chamferWithSources(binA, w, h, nearA);
+
+    // 全局相似变换 (旋转/缩放感知); 自校验不通过时 invalid, 走纯 DT 旧路径
+    const GlobalMotion gm = fitGlobalMotion(binA, binB, w, h, t);
 
     QVector<qreal> alpha(static_cast<size_t>(w) * h, 0.0);
     const qreal radius = qMax(0.6, options.epsilon);
@@ -196,7 +296,17 @@ QImage interpolate(const QImage &a, const QImage &b, qreal t, const Options &opt
             if (qAlpha(lineA[x]) <= 16) continue;
             const DtEntry &e = nearB[y * w + x];
             if (e.srcX < 0) continue;
-            stamp(x + t * (e.srcX - x), y + t * (e.srcY - y));
+            qreal px = x + t * (e.srcX - x);
+            qreal py = y + t * (e.srcY - y);
+            const GlobalMotion &m = gm;
+            if (m.valid) {
+                const qreal vx = x - m.cAx, vy = y - m.cAy;
+                const qreal mx = m.cAx + t * (m.cBx - m.cAx) + m.sF * (m.cosF * vx - m.sinF * vy);
+                const qreal my = m.cAy + t * (m.cBy - m.cAy) + m.sF * (m.sinF * vx + m.cosF * vy);
+                px += m.weight * (mx - px);
+                py += m.weight * (my - py);
+            }
+            stamp(px, py);
         }
     }
 
@@ -206,7 +316,17 @@ QImage interpolate(const QImage &a, const QImage &b, qreal t, const Options &opt
             if (qAlpha(lineB[x]) <= 16) continue;
             const DtEntry &e = nearA[y * w + x];
             if (e.srcX < 0) continue;
-            stamp(x + (1.0 - t) * (e.srcX - x), y + (1.0 - t) * (e.srcY - y));
+            qreal px = x + (1.0 - t) * (e.srcX - x);
+            qreal py = y + (1.0 - t) * (e.srcY - y);
+            const GlobalMotion &m = gm;
+            if (m.valid) {
+                const qreal vx = x - m.cBx, vy = y - m.cBy;
+                const qreal mx = m.cAx + t * (m.cBx - m.cAx) + m.sB * (m.cosB * vx - m.sinB * vy);
+                const qreal my = m.cAy + t * (m.cBy - m.cAy) + m.sB * (m.sinB * vx + m.cosB * vy);
+                px += m.weight * (mx - px);
+                py += m.weight * (my - py);
+            }
+            stamp(px, py);
         }
     }
 
