@@ -1059,6 +1059,24 @@ class PaintViewModel : ViewModel() {
     @Volatile internal var liveTolSessionActive = false
     @Volatile internal var liveTolApplied = -1
 
+    // 画布居中浮动圆形预览 (笔刷大小 / 不透明度 / 液化大小)
+    enum class CanvasCirclePreviewKind { BRUSH_SIZE, BRUSH_OPACITY, LIQUIFY_SIZE }
+    var canvasCirclePreviewKind by mutableStateOf<CanvasCirclePreviewKind?>(null)
+    var canvasCirclePreviewRevision by mutableLongStateOf(0L)
+    var canvasCirclePreviewPinned by mutableStateOf(false)
+
+    internal fun triggerCanvasCirclePreview(kind: CanvasCirclePreviewKind, pinned: Boolean = false) {
+        canvasCirclePreviewKind = kind
+        canvasCirclePreviewPinned = pinned
+        canvasCirclePreviewRevision++
+    }
+
+    internal fun releaseCanvasCirclePreview() {
+        canvasCirclePreviewPinned = false
+        canvasCirclePreviewKind = null
+        canvasCirclePreviewRevision++
+    }
+
     var gradientType by mutableIntStateOf(0) // 0: 线性, 1: 径向, 2: 角度
     var gradientRepeat by mutableIntStateOf(0) // 0: 无, 1: 重复, 2: 往返
     var gradientReverse by mutableStateOf(false)

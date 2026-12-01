@@ -1607,7 +1607,14 @@ fun PaintingPage(
                         canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
                         onBrushSize = { size, commit -> vm.updateBrushSize(size, commit) },
                         brushOpacity = vm.brushOpacity,
-                        onOpacity = { op, commit -> vm.updateBrushOpacity(op, commit) },
+                        onOpacity = { op, commit ->
+                            vm.updateBrushOpacity(op, commit)
+                            if (commit) {
+                                vm.releaseCanvasCirclePreview()
+                            } else {
+                                vm.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
+                            }
+                        },
                         brushColor = vm.brushColor,
                         onOpenColor = {
                             colorPanelOpen = true
@@ -1794,7 +1801,14 @@ fun PaintingPage(
                         onBrushSize = { size, commit -> vm.updateBrushSize(size, commit) },
                         popupOpacity = vm.popupPanelOpacity,
                         brushOpacity = vm.brushOpacity,
-                        onOpacity = { op, commit -> vm.updateBrushOpacity(op, commit) },
+                        onOpacity = { op, commit ->
+                            vm.updateBrushOpacity(op, commit)
+                            if (commit) {
+                                vm.releaseCanvasCirclePreview()
+                            } else {
+                                vm.triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY, pinned = true)
+                            }
+                        },
                         brushColor = vm.brushColor,
                         onOpenBrush = {
                             brushPanelOpen = true
@@ -2230,7 +2244,8 @@ fun PaintingPage(
                 // 上限跟画笔大小一致: 随画布自适应 (大画布可以给到 canvas/2)
                 maxBrushSize = liquifyMaxSize,
                 hazeState = hazeState,
-                onBrushSize = { vm.updateLiquifyBrushSize(it) },
+                onBrushSize = { vm.updateLiquifyBrushSize(it, pinnedPreview = true) },
+                onBrushSizeRelease = { vm.releaseCanvasCirclePreview() },
             )
         }
         androidx.compose.animation.AnimatedVisibility(
@@ -2640,6 +2655,17 @@ fun PaintingPage(
                     .align(Alignment.TopCenter)
                     .padding(top = (topDockPadding - 8.dp).coerceAtLeast(16.dp))
                     .zIndex(20f),
+        )
+
+        // ---- Canvas Circle Preview (Brush Size / Opacity / Liquify Size) ----
+        com.reverie.paint.ui.painting.canvas.CanvasCirclePreviewOverlay(
+            vm = vm,
+            canvasScale = (zoomState.floatValue * fitScale).coerceAtLeast(0.001f),
+            suppressed = !chromeEntered,
+            modifier =
+                Modifier
+                    .align(Alignment.Center)
+                    .zIndex(24f),
         )
 
         // ---- Live Tolerance HUD (tap-and-drag tolerance adjustment for Fill / Magic Wand / Similar) ----

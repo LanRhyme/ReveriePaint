@@ -42,15 +42,23 @@ private fun PaintViewModel.executeBrushShortcutAction(id: String, ephemeral: Boo
         "brush_size_inc" -> {
             val maxL = effectiveBrushMaxSize
             updateBrushSize((brushSize * 1.25).coerceAtMost(maxL))
+            triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_SIZE)
         }
 
         "brush_size_dec" -> {
             val minL = brushMinSizeLimit.coerceAtLeast(0.5)
             updateBrushSize((brushSize / 1.25).coerceAtLeast(minL))
+            triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_SIZE)
         }
 
-        "brush_opacity_inc" -> updateBrushOpacity((brushOpacity + 0.1).coerceAtMost(1.0))
-        "brush_opacity_dec" -> updateBrushOpacity((brushOpacity - 0.1).coerceAtLeast(0.01))
+        "brush_opacity_inc" -> {
+            updateBrushOpacity((brushOpacity + 0.1).coerceAtMost(1.0))
+            triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY)
+        }
+        "brush_opacity_dec" -> {
+            updateBrushOpacity((brushOpacity - 0.1).coerceAtLeast(0.01))
+            triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.BRUSH_OPACITY)
+        }
         "brush_flow_inc" -> updateBrushFlow((brushFlow + 0.1).coerceAtMost(1.0))
         "brush_flow_dec" -> updateBrushFlow((brushFlow - 0.1).coerceAtLeast(0.01))
         "brush_prev_preset" -> stepBrushPreset(-1)

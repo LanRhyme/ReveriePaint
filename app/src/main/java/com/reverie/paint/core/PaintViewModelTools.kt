@@ -2036,10 +2036,11 @@ internal fun PaintViewModel.updateLiquifyMode(value: Int) {
     saveToolOptions()
 }
 
-internal fun PaintViewModel.updateLiquifyBrushSize(value: Float) {
+internal fun PaintViewModel.updateLiquifyBrushSize(value: Float, pinnedPreview: Boolean = false) {
     liquifyBrushSize = value.coerceAtLeast(8f)
     saveToolOptions()
     setLiquifyBrushSize(liquifyBrushSize.toDouble())
+    triggerCanvasCirclePreview(PaintViewModel.CanvasCirclePreviewKind.LIQUIFY_SIZE, pinned = pinnedPreview)
 }
 
 /** Layers an edit should apply to: the multi-selected set when any layer is

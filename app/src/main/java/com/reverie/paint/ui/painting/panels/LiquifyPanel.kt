@@ -34,6 +34,7 @@ fun LiquifyPanel(
     onMode: (Int) -> Unit,
     brushSize: Float,
     onBrushSize: (Float) -> Unit,
+    onBrushSizeRelease: () -> Unit = {},
     hardness: Float = .5f,
     onHardness: (Float) -> Unit = {},
     /** 笔刷直径上限: 与画笔大小同一口径 (随画布尺寸自适应), 面板不再写死 300px */
@@ -71,6 +72,7 @@ fun LiquifyPanel(
                     range = 8f..maxBrushSize.coerceAtLeast(16f),
                     value = brushSize,
                     onValue = onBrushSize,
+                    onRelease = onBrushSizeRelease,
                     // 与画笔大小滑杆同款对数刻度: 8~40px 这段不再挤在滑杆最左边
                     logScale = true,
                 )
