@@ -349,6 +349,12 @@ internal class AnimationState {
     /** 代理渲染脏区回传 scratch (热路径零分配) */
     val proxyDirty = IntArray(4)
 
+    /** 音频主时钟采样: 最近一次采样得到的音频对应帧号 (-1 = 无活跃音频) */
+    var audioClockFrame = -1
+    var audioClockAtMs = 0L
+    /** 音频时钟采样器代际 (= playGen), 防止重复启动 */
+    var audioClockGen = -1
+
     /** 多轨音频归一化波形振幅数据: assetName -> samples (0f ~ 1f) */
     var audioWaveforms by mutableStateOf<Map<String, List<Float>>>(emptyMap())
 
@@ -472,6 +478,9 @@ internal class AnimationState {
         playbackProxyH = 0
         playbackCacheRev = -1
         prefetchGen++
+        audioClockFrame = -1
+        audioClockAtMs = 0L
+        audioClockGen = -1
         audioWaveforms = emptyMap()
         cachedAudioFiles = emptyMap()
         extractingAudioWaveforms.clear()

@@ -36,6 +36,7 @@ internal fun PaintViewModel.animationPlay() {
     anim.playGen++
     val gen = anim.playGen
     startAnimAudio(initialFrame)
+    startAudioClockSampler(gen)
     renderHandler?.post {
         // 播放时不显示洋葱皮: 与引擎同线程串行下发, 保证第一帧渲染前生效;
         // 暂停/停止经 animationPause 投递还原。
@@ -287,6 +288,7 @@ private fun PaintViewModel.launchAnimAudioPlayers(
 /** 往返反向播放时暂停当前活跃音频播放器并撤销待触发回调。 */
 private fun PaintViewModel.pauseAnimAudioPlayers() {
     anim.audioSyncGen++
+    anim.audioClockFrame = -1
     cancelScheduledAudioRunnables()
     for (mp in animAudioPlayers) {
         runCatching { if (mp.isPlaying) mp.pause() }
@@ -329,6 +331,44 @@ private fun PaintViewModel.stopAnimAudio() {
 
 internal fun PaintViewModel.animationTogglePlay() {
     if (anim.isPlaying) animationPause() else animationPlay()
+}
+
+/**
+ * 音频主时钟采样器: 主线程每 200ms 读一次活跃 MediaPlayer 的位置并换算成帧号,
+ * 供渲染线程步进校正 (getCurrentPosition 是 binder IPC, 不能上渲染热路径)。
+ * 代际 = playGen: 循环回绕的音频 resync 不杀采样器, 暂停/停止后自行退出。
+ */
+private fun PaintViewModel.startAudioClockSampler(gen: Int) {
+    if (anim.audioClockGen == gen) return
+    anim.audioClockGen = gen
+    val sampler = object : Runnable {
+        override fun run() {
+            if (!anim.isPlaying || gen != anim.playGen) {
+                anim.audioClockFrame = -1
+                return
+            }
+            sampleAudioClock()
+            mainHandler.postDelayed(this, 200L)
+        }
+    }
+    mainHandler.postDelayed(sampler, 200L)
+}
+
+private fun PaintViewModel.sampleAudioClock() {
+    val fps = anim.framerate.coerceIn(1, 240)
+    for (mp in animAudioPlayers) {
+        if (!runCatching { mp.isPlaying }.getOrDefault(false)) continue
+        val name = anim.activeAudioPlayerNames[mp] ?: continue
+        val clip = anim.audioClips.firstOrNull { it.name == name } ?: continue
+        val posMs = runCatching { mp.currentPosition.toLong() }.getOrNull() ?: continue
+        val trim = clip.trimOffsetFrames.coerceAtLeast(0)
+        // 起播 seek 偏移 = (frame - startFrame + trim) * 1000 / fps, 反解帧号
+        val frame = clip.startFrame - trim + posMs * fps / 1000L
+        anim.audioClockFrame = frame.toInt()
+        anim.audioClockAtMs = android.os.SystemClock.elapsedRealtime()
+        return
+    }
+    anim.audioClockFrame = -1
 }
 
 /** 设置播放模式 (循环 / 往返 / 单次) */
@@ -491,7 +531,23 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
     // Handler 唤醒抖动的累积漂移; 若首轮重帧超时则从当前时刻重新锚定, 避免突发连跳帧。
     val intervalNanos = 1_000_000_000L / anim.framerate.coerceIn(1, 240)
     val nowNanos = System.nanoTime()
-    val nextDeadlineNanos = (targetDeadlineNanos + intervalNanos).coerceAtLeast(nowNanos)
+    var nextDeadlineNanos = (targetDeadlineNanos + intervalNanos).coerceAtLeast(nowNanos)
+    // 音频主时钟校正: 渲染超时/唤醒抖动会让视频步进逐渐落后音频。以最近一次音频
+    // 采样外推的"音频当前帧"为基准, 微调下一帧截止时间 (每步最多收敛半个帧间隔,
+    // 渐变追平不跳帧); 无活跃音频 (audioClockFrame < 0) 时完全不介入。
+    val clockFrame = anim.audioClockFrame
+    if (clockFrame >= 0) {
+        val fps = anim.framerate.coerceIn(1, 240)
+        val elapsedMs = android.os.SystemClock.elapsedRealtime() - anim.audioClockAtMs
+        val audioNowFrame = clockFrame + elapsedMs * fps / 1000.0
+        val driftFrames = audioNowFrame - next
+        if (kotlin.math.abs(driftFrames) >= 1.0) {
+            val halfIntervalMs = intervalNanos / 2_000_000.0
+            val corrMs = (driftFrames * 1000.0 / fps).coerceIn(-halfIntervalMs, halfIntervalMs)
+            nextDeadlineNanos = (nextDeadlineNanos - (corrMs * 1_000_000).toLong()).coerceAtLeast(nowNanos)
+            PerfTrace.tick("anim.audio.correct")
+        }
+    }
     val delayMs = (nextDeadlineNanos - nowNanos) / 1_000_000L
     renderHandler?.postDelayed({ animationStep(gen, nextDeadlineNanos) }, delayMs)
 }
