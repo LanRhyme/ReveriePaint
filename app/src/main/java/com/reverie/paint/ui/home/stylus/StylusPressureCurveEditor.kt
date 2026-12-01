@@ -680,8 +680,10 @@ internal fun PressureCurveEditor(
                                         p.x < -outThresh || p.x > w + outThresh
                             }
 
-                            val minX = if (activeIdx == 0) 0f else (curList[activeIdx - 1].x + 0.02f).coerceAtMost(1f)
-                            val maxX = if (activeIdx == curList.size - 1) 1f else (curList[activeIdx + 1].x - 0.02f).coerceAtLeast(0f)
+                            val rawMinX = if (activeIdx == 0) 0f else (curList[activeIdx - 1].x + 0.02f).coerceAtMost(1f)
+                            val rawMaxX = if (activeIdx == curList.size - 1) 1f else (curList[activeIdx + 1].x - 0.02f).coerceAtLeast(0f)
+                            val minX = minOf(rawMinX, rawMaxX)
+                            val maxX = maxOf(rawMinX, rawMaxX)
                             val curX = if (activeIdx == 0) 0f else if (activeIdx == curList.size - 1) 1f else (change.position.x / w).coerceIn(minX, maxX)
                             val curY = (1f - change.position.y / h).coerceIn(0f, 1f)
                             curList[activeIdx] = Offset(curX, curY)

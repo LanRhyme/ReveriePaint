@@ -54,7 +54,9 @@ internal object CanvasDecorDraw {
         }
     }
 
-    private val threadLocalAntsState = ThreadLocal.withInitial { AntsDrawState() }
+    private val threadLocalAntsState = object : ThreadLocal<AntsDrawState>() {
+        override fun initialValue(): AntsDrawState = AntsDrawState()
+    }
 
     /**
      * 选区边界黑白交替蚂蚁线。[scale] = zoom * fitScale (已 coerceAtLeast(0.001f)),

@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
@@ -52,21 +54,26 @@ internal fun AudioReferenceBars(vm: PaintViewModel, headerWidth: androidx.compos
             val density = LocalDensity.current
             val frameWidth = vm.anim.frameWidthPx
             val widthPx = (clip.durationFrames * frameWidth).coerceAtLeast(with(density) { 60.dp.toPx() })
-            val widthDp = with(density) { widthPx.toDp() }
             val xPx = clip.startFrame * frameWidth - vm.anim.scrollPx
             val label = clip.name.substringAfterLast('/').takeLast(24)
+            var trackWidthPx by remember { mutableFloatStateOf(0f) }
+            val maxVisibleW = if (trackWidthPx > 0f) trackWidthPx else 4096f
+            val visStartPx = xPx.coerceAtLeast(0f)
+            val visEndPx = (xPx + widthPx).coerceAtMost(maxVisibleW)
+            val visWidthDp = with(density) { (visEndPx - visStartPx).coerceAtLeast(0f).toDp() }
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(30.dp)
+                    .onSizeChanged { trackWidthPx = it.width.toFloat() }
                     .clipToBounds()
                     .background(Morandi.panel),
             ) {
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(xPx.roundToInt(), 0) }
-                        .width(widthDp)
+                        .offset { IntOffset(visStartPx.roundToInt(), 0) }
+                        .width(visWidthDp)
                         .fillMaxHeight()
                         .padding(vertical = 2.dp)
                         .clip(RoundedCornerShape(6.dp))
