@@ -340,6 +340,38 @@ internal fun DrawScope.drawGlyphMultiTrack(color: Color = Morandi.text) {
     drawRoundRect(color.copy(alpha = 0.75f), Offset(w * 0.44f, h * 0.68f), Size(w * 0.44f, barH), cr)
 }
 
+/** X-sheet 摄影表: 左侧帧号列 + 纵向排列的轨道列格 (与多轨图标横竖互为镜像) */
+internal fun DrawScope.drawGlyphXSheet(color: Color = Morandi.text) {
+    val w = size.width
+    val h = size.height
+    val cellW = w * 0.16f
+    val cellH = h * 0.16f
+    val cr = CornerRadius(1.8f, 1.8f)
+    val cols = listOf(0.34f, 0.56f, 0.78f)
+    val rows = listOf(0.16f, 0.42f, 0.68f)
+    // 左侧帧号列: 三条短横杠
+    for (y in rows) {
+        drawRoundRect(
+            color.copy(alpha = 0.45f),
+            Offset(w * 0.08f, h * y + cellH * 0.25f),
+            Size(w * 0.16f, cellH * 0.5f),
+            cr,
+        )
+    }
+    // 轨道列格: 关键帧实心, hold 延续淡化
+    for (c in cols.indices) {
+        for (r in rows.indices) {
+            val isKey = (c + r) % 3 == 0
+            drawRoundRect(
+                if (isKey) color else color.copy(alpha = 0.30f),
+                Offset(w * cols[c], h * rows[r]),
+                Size(cellW, cellH),
+                cr,
+            )
+        }
+    }
+}
+
 internal fun DrawScope.drawGlyphOnionBulb(
     color: Color = Morandi.text,
     filled: Boolean = false,

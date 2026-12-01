@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -179,6 +181,23 @@ internal fun TimelineControls(
             ) {
                 val glyphColor = if (isFlipbook) Morandi.accent else Morandi.text
                 if (isFlipbook) drawGlyphMultiTrack(glyphColor) else drawGlyphFlipbook(glyphColor)
+            }
+
+            // X-sheet 摄影表视图开关 (纵向曝光表; 再点一次回到多轨时间轴)
+            val isXSheet = vm.anim.timelineViewMode == TimelineViewMode.XSHEET
+            val xsheetLabel = stringResource(R.string.anim_view_xsheet)
+            GlyphButton(
+                onClick = {
+                    vm.anim.timelineViewMode = if (isXSheet) {
+                        TimelineViewMode.TIMELINE
+                    } else {
+                        TimelineViewMode.XSHEET
+                    }
+                },
+                active = isXSheet,
+                modifier = Modifier.semantics { contentDescription = xsheetLabel },
+            ) {
+                drawGlyphXSheet(if (isXSheet) Morandi.accent else Morandi.text)
             }
 
             // 分组微线

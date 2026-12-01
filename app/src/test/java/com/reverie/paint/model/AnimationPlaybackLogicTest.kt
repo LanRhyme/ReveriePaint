@@ -177,9 +177,14 @@ class AnimationPlaybackLogicTest {
             AnimationPlaybackMode.entries,
         )
         assertEquals(
-            listOf(TimelineViewMode.BAR, TimelineViewMode.FLIPBOOK, TimelineViewMode.TIMELINE),
+            listOf(
+                TimelineViewMode.BAR,
+                TimelineViewMode.FLIPBOOK,
+                TimelineViewMode.TIMELINE,
+                TimelineViewMode.XSHEET,
+            ),
             TimelineViewMode.entries,
         )
-        assertTrue(TimelineViewMode.entries.size == 3)
+        assertTrue(TimelineViewMode.entries.size == 4)
     }
 }

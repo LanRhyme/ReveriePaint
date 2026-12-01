@@ -11,11 +11,12 @@ enum class AnimationPlaybackMode {
     ONCE,
 }
 
-/** 时间轴视图模式: 底栏 / 翻页书 / 多轨时间轴 */
+/** 时间轴视图模式: 底栏 / 翻页书 / 多轨时间轴 / X-sheet 摄影表 */
 enum class TimelineViewMode {
     BAR,
     FLIPBOOK,
     TIMELINE,
+    XSHEET,
 }
 
 /** 单步播放推进计算结果 */
