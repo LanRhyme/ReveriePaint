@@ -436,7 +436,9 @@ void ReverieCore::applyOnionSkinGate(bool refreshCaches)
     for (int i = 0; i < m_layers.size(); ++i) {
         KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[i].node);
         if (!pl) continue;
-        const bool target = m_onionSkinActive && !m_onionSkinSuppressed && (i == m_currentLayer);
+        const int mode = m_onionSkinLayerOverrides.value(pl, 0);
+        const bool layerAllowed = (mode > 0) || (mode == 0 && i == m_currentLayer);
+        const bool target = m_onionSkinActive && !m_onionSkinSuppressed && layerAllowed;
         const bool wasEnabled = pl->onionSkinEnabled();
         if (wasEnabled != target) {
             pl->setOnionSkinEnabled(target);
@@ -459,6 +461,55 @@ void ReverieCore::applyOnionSkinGate(bool refreshCaches)
             pl->setDirty(KisOnionSkinCompositor::instance()->calculateExtent(pl->paintDevice()));
         }
     }
+}
+
+void ReverieCore::setLayerOnionSkinMode(int layerIndex, int mode)
+{
+    if (layerIndex < 0 || layerIndex >= m_layers.size()) return;
+    KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[layerIndex].node);
+    if (!pl) return;
+    mode = qBound(-1, mode, 1);
+    if (mode == 0) {
+        m_onionSkinLayerOverrides.remove(pl);
+    } else {
+        m_onionSkinLayerOverrides.insert(pl, mode);
+    }
+    invalidateStrokeOnionCache();
+    applyOnionSkinGate(false);
+    markRegionDirty(QRect(0, 0, m_docWidth, m_docHeight));
+}
+
+QVector<int> ReverieCore::allLayerOnionSkinModes() const
+{
+    QVector<int> out;
+    for (int i = 0; i < m_layers.size(); ++i) {
+        KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[i].node);
+        if (!pl) continue;
+        const int mode = m_onionSkinLayerOverrides.value(pl, 0);
+        if (mode != 0) {
+            out.append(i);
+            out.append(mode);
+        }
+    }
+    return out;
+}
+
+QVector<int> ReverieCore::animationEmptyKeyframes() const
+{
+    QVector<int> out;
+    for (int i = 0; i < m_layers.size(); ++i) {
+        KisRasterKeyframeChannel *channel = rasterChannelOf(nodeAtIndex(m_layers, i), false);
+        if (!channel) continue;
+        const QSet<int> times = channel->allKeyframeTimes();
+        for (int t : times) {
+            KisRasterKeyframeSP key = channel->keyframeAt<KisRasterKeyframe>(t);
+            if (key && !key->hasContent()) {
+                out.append(i);
+                out.append(t);
+            }
+        }
+    }
+    return out;
 }
 
 bool ReverieCore::anyLayerOnionSkin() const

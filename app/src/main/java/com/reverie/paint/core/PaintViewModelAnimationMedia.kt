@@ -205,8 +205,6 @@ internal fun PaintViewModel.animationImportAudio(uri: android.net.Uri, name: Str
                 anim.hiddenAssets = anim.hiddenAssets - name
                 anim.audioAssets = (anim.audioAssets + name).distinct()
                 anim.audioClips = AnimationAudioClips.reconcile(anim.audioClips, anim.audioAssets, fps)
-                anim.cachedAudioFile = null
-                anim.audioWaveform = emptyList()
                 isModified = true
                 showActionToast(R.string.anim_audio_imported)
             }
@@ -221,7 +219,20 @@ internal fun PaintViewModel.animationImportAudio(uri: android.net.Uri, name: Str
                 fps,
             ).filterNot { it.name == name }.toMutableList()
             ReverieCoreBridge.storeRevAsset(name, bytes)
-            if (clips.none { it.name == name }) clips += AudioClip(name, 0, durationFrames)
+            java.io.File(appContext.cacheDir, "anim_audio")
+                .resolve(name.replace('/', '_'))
+                .delete()
+            anim.cachedAudioFiles = anim.cachedAudioFiles - name
+            anim.audioWaveforms = anim.audioWaveforms - name
+            anim.extractingAudioWaveforms.remove(name)
+            if (clips.none { it.name == name }) {
+                clips += AudioClip(
+                    name = name,
+                    startFrame = 0,
+                    durationFrames = durationFrames,
+                    sourceDurationFrames = durationFrames,
+                )
+            }
             saveAudioClipsOnRenderThread(clips)
             syncAnimationFromNative()
             added = true
@@ -233,6 +244,7 @@ internal fun PaintViewModel.animationImportAudio(uri: android.net.Uri, name: Str
 internal fun PaintViewModel.animationRemoveAudio(name: String) {
     if (name !in anim.audioAssets) return
     animationPause()
+    AudioWaveformExtractor.stopScrub()
     val generation = anim.storyboard.generation
     var removed = false
     runCore(after = {
@@ -240,8 +252,9 @@ internal fun PaintViewModel.animationRemoveAudio(name: String) {
             anim.hiddenAssets = anim.hiddenAssets + name
             anim.audioAssets = anim.audioAssets - name
             anim.audioClips = AnimationAudioClips.without(anim.audioClips, name)
-            anim.cachedAudioFile = null
-            anim.audioWaveform = emptyList()
+            anim.cachedAudioFiles = anim.cachedAudioFiles - name
+            anim.audioWaveforms = anim.audioWaveforms - name
+            anim.extractingAudioWaveforms.remove(name)
             isModified = true
             showActionToast(R.string.anim_audio_removed)
             viewModelScope.launch(Dispatchers.IO) {
@@ -264,6 +277,69 @@ internal fun PaintViewModel.animationMoveAudioClip(name: String, startFrame: Int
     val generation = anim.storyboard.generation
     val clips = AnimationAudioClips.withStart(anim.audioClips, name, startFrame)
     anim.audioClips = clips
+    runCore(after = {
+        if (generation == anim.storyboard.generation) isModified = true
+    }) {
+        if (generation != anim.storyboard.generation) return@runCore
+        saveAudioClipsOnRenderThread(clips)
+    }
+}
+
+/** 左边缘裁剪音频片段 (同步调整起始帧、裁剪偏移与持续帧数)。 */
+internal fun PaintViewModel.animationTrimAudioClipLeft(name: String, deltaFrames: Int) {
+    if (deltaFrames == 0) return
+    val generation = anim.storyboard.generation
+    val clips = AnimationAudioClips.withTrimLeft(anim.audioClips, name, deltaFrames)
+    if (clips == anim.audioClips) return
+    anim.audioClips = clips
+    runCore(after = {
+        if (generation == anim.storyboard.generation) isModified = true
+    }) {
+        if (generation != anim.storyboard.generation) return@runCore
+        saveAudioClipsOnRenderThread(clips)
+    }
+}
+
+/** 右边缘裁剪音频片段 (调整片段持续帧数)。 */
+internal fun PaintViewModel.animationTrimAudioClipRight(name: String, newDurationFrames: Int) {
+    val generation = anim.storyboard.generation
+    val clips = AnimationAudioClips.withTrimRight(anim.audioClips, name, newDurationFrames)
+    if (clips == anim.audioClips) return
+    anim.audioClips = clips
+    runCore(after = {
+        if (generation == anim.storyboard.generation) isModified = true
+    }) {
+        if (generation != anim.storyboard.generation) return@runCore
+        saveAudioClipsOnRenderThread(clips)
+    }
+}
+
+/** 切换指定音频轨道的静音状态。 */
+internal fun PaintViewModel.animationToggleAudioMute(name: String) {
+    val current = anim.audioClips.firstOrNull { it.name == name } ?: return
+    val generation = anim.storyboard.generation
+    val clips = AnimationAudioClips.withMuted(anim.audioClips, name, !current.muted)
+    anim.audioClips = clips
+    if (anim.isPlaying) {
+        updateLiveAudioPlayerState(name)
+    }
+    runCore(after = {
+        if (generation == anim.storyboard.generation) isModified = true
+    }) {
+        if (generation != anim.storyboard.generation) return@runCore
+        saveAudioClipsOnRenderThread(clips)
+    }
+}
+
+/** 设置指定音频轨道音量 (0f ~ 1f)。 */
+internal fun PaintViewModel.animationSetAudioVolume(name: String, volume: Float) {
+    val generation = anim.storyboard.generation
+    val clips = AnimationAudioClips.withVolume(anim.audioClips, name, volume)
+    if (clips == anim.audioClips) return
+    anim.audioClips = clips
+    if (anim.isPlaying) {
+        updateLiveAudioPlayerState(name)
+    }
     runCore(after = {
         if (generation == anim.storyboard.generation) isModified = true
     }) {

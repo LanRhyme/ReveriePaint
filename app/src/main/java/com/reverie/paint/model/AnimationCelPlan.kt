@@ -1,6 +1,20 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.model
 
+/** 关键帧删除动作: 清空画面 / 仅删除关键帧 / 波纹删除(后续帧左移) */
+enum class FrameDeleteAction {
+    CLEAR,
+    DELETE,
+    RIPPLE_DELETE,
+}
+
+/** 波纹删除计划: 剩余关键帧原时间、平移后的新时间及新的末帧保持时长 */
+data class RippleDeletePlan(
+    val remainingOldTimes: List<Int>,
+    val remainingNewTimes: List<Int>,
+    val newLastHold: Int,
+)
+
 /** Edits are bounded before changing pixels, so Krita's held exposure cannot leak to neighbours. */
 internal object AnimationCelPlan {
     data class Range(val start: Int, val endExclusive: Int)
@@ -51,5 +65,46 @@ internal object AnimationCelPlan {
                 else Edit.Blank(range.start)
         }
         return result
+    }
+
+    /**
+     * 计算删除 [removeTime] 后的波纹平移计划:
+     * - 仅剩 1 帧或目标不在关键帧列表中时返回 null
+     * - 删除非末帧时, 后续帧整体左移该帧占用的跨度, [lastHold] 保持不变
+     * - 删除末帧时, 其余帧位置不变且新末帧保持时长重置为 1
+     */
+    fun computeRippleDeletePlan(
+        times: List<Int>,
+        removeTime: Int,
+        lastHold: Int,
+    ): RippleDeletePlan? {
+        val sorted = times.distinct().sorted()
+        if (sorted.size <= 1) return null
+        val idx = sorted.indexOf(removeTime)
+        if (idx < 0) return null
+
+        if (idx == sorted.lastIndex) {
+            val remaining = sorted.subList(0, idx).toList()
+            return RippleDeletePlan(
+                remainingOldTimes = remaining,
+                remainingNewTimes = remaining,
+                newLastHold = 1,
+            )
+        }
+
+        val removedSpan = sorted[idx + 1] - sorted[idx]
+        val oldTimes = ArrayList<Int>(sorted.size - 1)
+        val newTimes = ArrayList<Int>(sorted.size - 1)
+        for (i in sorted.indices) {
+            if (i == idx) continue
+            val t = sorted[i]
+            oldTimes.add(t)
+            newTimes.add(if (i > idx) t - removedSpan else t)
+        }
+        return RippleDeletePlan(
+            remainingOldTimes = oldTimes,
+            remainingNewTimes = newTimes,
+            newLastHold = lastHold.coerceAtLeast(1),
+        )
     }
 }

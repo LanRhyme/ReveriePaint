@@ -335,6 +335,12 @@ public:
                                     int tintForwardArgb = 0);
     // 是否有任一图层开着洋葱皮 (打开动画项目后 UI 同步开关状态用)
     bool anyLayerOnionSkin() const;
+    // 每轨道独立洋葱皮覆盖模式: 0=自动(跟随当前层), 1=常开(Pinned ON), -1=常关(Pinned OFF)
+    void setLayerOnionSkinMode(int layerIndex, int mode);
+    // 返回非零覆盖条目, 交替 [layerIndex, mode, ...]
+    QVector<int> allLayerOnionSkinModes() const;
+    // 查询所有空白关键帧, 交替 [layerIndex, time, ...]
+    QVector<int> animationEmptyKeyframes() const;
     // 读回当前全局洋葱皮配置 (打开项目后 UI 还原色板/强度用)。
     // 输出参数按 ARGB 传回, 与 configureOnionSkin 的入参同一格式。
     // 播放期间临时压掉洋葱皮: 只动 per-layer node property (渲染门, 经
@@ -1356,6 +1362,8 @@ private:
     // 洋葱皮全局开关的生效值 (configureOnionSkin 写入), applyOnionSkinGate
     // 据此 + 当前层索引算每层的目标状态; 换层/结构重排时重放渲染门。
     bool m_onionSkinActive = false;
+    // 每轨道洋葱皮模式覆盖: 1=常开(Pinned ON), -1=常关(Pinned OFF), 缺省/0=自动跟随当前层
+    QHash<KisPaintLayer *, int> m_onionSkinLayerOverrides;
 
     // 导入资源 (音频/视频等二进制), 保存 .revp 时写入 assets/ 条目
     QMap<QString, QByteArray> m_revAssets;

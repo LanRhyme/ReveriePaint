@@ -411,11 +411,7 @@ private fun PaintViewModel.executeAnimationShortcutAction(id: String): Boolean {
 
         "anim_loop" -> {
             if (!anim.enabled) return true
-            anim.loopPlayback = !anim.loopPlayback
-            showActionToast(
-                if (anim.loopPlayback) R.string.anim_loop else R.string.anim_single_play,
-                R.drawable.ic_clock,
-            )
+            animationCyclePlaybackMode()
         }
 
         "anim_timeline" -> {

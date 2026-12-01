@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -54,6 +52,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.refreshFrameThumbs
 import com.reverie.paint.model.AnimationLayerOps
+import com.reverie.paint.model.TimelineViewMode
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
@@ -63,10 +62,11 @@ import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val TRACK_HEADER_W = 104.dp
-private val RULER_H = 22.dp
+private val TRACK_HEADER_W = 118.dp
+private val RULER_H = 24.dp
 private val HANDLE_H = 20.dp
 private val CONTROL_H = 42.dp
+private val FLIPBOOK_BAR_H = 74.dp
 private const val MIN_PANEL_H = 28f
 private const val MAX_PANEL_H = 460f
 
@@ -92,24 +92,23 @@ internal fun AnimationTimelinePanel(
     val d = density.density
     val config = LocalConfiguration.current
     val isPortrait = config.screenWidthDp < config.screenHeightDp || config.screenWidthDp < 600
-    val defaultHeaderW = if (isPortrait) 64.dp else 104.dp
+    val defaultHeaderW = if (isPortrait) 88.dp else TRACK_HEADER_W
     val trackHeaderW = if (vm.anim.trackHeaderWidthDp > 0f) vm.anim.trackHeaderWidthDp.dp else defaultHeaderW
     val maxPanelHDp = if (isPortrait) (config.screenHeightDp * 0.52f).coerceAtLeast(260f) else MAX_PANEL_H
     val minPx = MIN_PANEL_H * d
     val maxPx = maxPanelHDp * d
 
-    // 三种形态:
-    //   bar   —— 只留顶部小横条 (把手拖到最底部松手进入, 点击展开)
-    //   mini  —— 把手 + 当前选中帧所在的那一行 + 操作栏 (点击收起进入)
-    //   custom—— 完整面板, 高度由拖动自由调整 (默认/展开目标 = 滑块面板同高)
-    var mode by remember { mutableStateOf("custom") }
+    // 三种视图形态 (持久化镜像在 vm.anim.timelineViewMode):
+    //   BAR      —— 只留顶部小横条 (把手拖到最底部松手进入, 点击恢复多轨)
+    //   FLIPBOOK —— 翻书视图 (紧凑单轨卡片条 + 操作栏)
+    //   TIMELINE —— 完整多轨时间轴 (刻度尺 + 轨道区 + 内嵌音频轨 + 操作栏)
+    val viewMode = vm.anim.timelineViewMode
     var panelHeightPx by remember { mutableFloatStateOf(240f * d) }
     var scrollY by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
 
     // 行高 = 帧宽 × 5/7: 帧格固定 7:5, 不随画布宽高比变化
     val rowPx = vm.anim.frameWidthPx * (CELL_RATIO_H / CELL_RATIO_W)
-    val rowDp = with(density) { rowPx.toDp() }
 
     var trackViewportPx by remember { mutableFloatStateOf(0f) }
     val timelineTracks = remember(vm.layers, vm.anim.timelineCollapsedGroups) {
@@ -153,10 +152,10 @@ internal fun AnimationTimelinePanel(
 
     val isFloating = vm.floatingUiConfig.enabled
 
-    val targetHeightDp = when (mode) {
-        "bar" -> if (isFloating) 28.dp else HANDLE_H
-        "mini" -> (if (isFloating) 24.dp else HANDLE_H) + rowDp + CONTROL_H + 32.dp
-        else -> (panelHeightPx / d).dp
+    val targetHeightDp = when (viewMode) {
+        TimelineViewMode.BAR -> if (isFloating) 28.dp else HANDLE_H
+        TimelineViewMode.FLIPBOOK -> (if (isFloating) 24.dp else HANDLE_H) + FLIPBOOK_BAR_H + CONTROL_H
+        TimelineViewMode.TIMELINE -> (panelHeightPx / d).dp
     }
     val panelHeight by animateDpAsState(
         targetValue = targetHeightDp,
@@ -174,7 +173,7 @@ internal fun AnimationTimelinePanel(
         contentAlignment = Alignment.BottomCenter,
     ) {
         val maxAvailableWidth = maxWidth
-        val targetWidthDp = if (isFloating && mode == "bar") 180.dp else maxAvailableWidth
+        val targetWidthDp = if (isFloating && viewMode == TimelineViewMode.BAR) 180.dp else maxAvailableWidth
         val panelWidth by animateDpAsState(
             targetValue = targetWidthDp,
             animationSpec = spring(dampingRatio = 0.78f, stiffness = 400f),
@@ -186,7 +185,7 @@ internal fun AnimationTimelinePanel(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AnimatedVisibility(
-                visible = vm.anim.toolbarExpanded && mode == "custom",
+                visible = vm.anim.toolbarExpanded && viewMode != TimelineViewMode.BAR,
                 enter = fadeIn(spring(stiffness = 500f)) + slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 400f)) { it / 2 },
                 exit = fadeOut(spring(stiffness = 500f)) + slideOutHorizontally(spring(dampingRatio = 0.8f, stiffness = 400f)) { it / 2 },
                 modifier = Modifier.fillMaxWidth(),
@@ -208,9 +207,8 @@ internal fun AnimationTimelinePanel(
                     .reportUiSlot(vm, UiPanelSlot.ANIMATION_TIMELINE),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (mode != "bar") {
+                if (viewMode != TimelineViewMode.BAR) {
                     StoryboardReferenceBar(vm)
-                    AudioReferenceBars(vm, trackHeaderW)
                 }
 
                 TimelinePanelSurface(
@@ -219,18 +217,16 @@ internal fun AnimationTimelinePanel(
                     panelHeight = panelHeight,
                     useHaze = useHaze,
                     panelAlpha = panelAlpha,
-                    rowDp = rowDp,
                     rowPx = rowPx,
                     maxScrollY = maxScrollY,
                     scrollY = scrollY,
                     onScrollYChange = { scrollY = it },
                     onTrackViewportChange = { trackViewportPx = it },
                     onToggleSettings = { vm.anim.toolbarExpanded = !vm.anim.toolbarExpanded },
-                    mode = mode,
-                    onModeChange = { mode = it },
+                    viewMode = viewMode,
+                    onViewModeChange = { vm.anim.timelineViewMode = it },
                     panelHeightPx = panelHeightPx,
                     onPanelHeightPxChange = { panelHeightPx = it },
-                    dragging = dragging,
                     onDraggingChange = { dragging = it },
                     d = d,
                     minPx = minPx,
@@ -256,18 +252,16 @@ private fun TimelinePanelSurface(
     panelHeight: Dp,
     useHaze: Boolean,
     panelAlpha: Float,
-    rowDp: Dp,
     rowPx: Float,
     maxScrollY: Float,
     scrollY: Float,
     onScrollYChange: (Float) -> Unit,
     onTrackViewportChange: (Float) -> Unit = {},
     onToggleSettings: () -> Unit,
-    mode: String,
-    onModeChange: (String) -> Unit,
+    viewMode: TimelineViewMode,
+    onViewModeChange: (TimelineViewMode) -> Unit,
     panelHeightPx: Float,
     onPanelHeightPxChange: (Float) -> Unit,
-    dragging: Boolean,
     onDraggingChange: (Boolean) -> Unit,
     d: Float,
     minPx: Float,
@@ -304,23 +298,29 @@ private fun TimelinePanelSurface(
 
         TimelineHandle(
             onTap = {
-                when (mode) {
-                    "bar", "mini" -> {
-                        onModeChange("custom")
+                when (viewMode) {
+                    TimelineViewMode.BAR -> {
+                        onViewModeChange(TimelineViewMode.TIMELINE)
                         onPanelHeightPxChange((mediumHeightDp.value * d).coerceIn(minPx, maxPx))
                     }
-                    else -> onModeChange("mini")
+                    TimelineViewMode.FLIPBOOK -> {
+                        onViewModeChange(TimelineViewMode.TIMELINE)
+                        onPanelHeightPxChange((mediumHeightDp.value * d).coerceIn(minPx, maxPx))
+                    }
+                    TimelineViewMode.TIMELINE -> {
+                        onViewModeChange(TimelineViewMode.FLIPBOOK)
+                    }
                 }
             },
             onDragStart = {
                 onDraggingChange(true)
-                val basePx = if (mode != "custom") {
-                    val oldPx = when (mode) {
-                        "mini" -> (HANDLE_H.value + rowDp.value + CONTROL_H.value + 32f) * d
+                val basePx = if (viewMode != TimelineViewMode.TIMELINE) {
+                    val oldPx = when (viewMode) {
+                        TimelineViewMode.FLIPBOOK -> (HANDLE_H.value + FLIPBOOK_BAR_H.value + CONTROL_H.value) * d
                         else -> HANDLE_H.value * d
                     }
                     val clamped = oldPx.coerceIn(minPx, maxPx).roundToInt().toFloat()
-                    onModeChange("custom")
+                    onViewModeChange(TimelineViewMode.TIMELINE)
                     onPanelHeightPxChange(clamped)
                     clamped
                 } else {
@@ -330,7 +330,7 @@ private fun TimelinePanelSurface(
             },
             onDragEnd = {
                 onDraggingChange(false)
-                if (panelHeightPx <= BAR_SNAP_DP * d) onModeChange("bar")
+                if (panelHeightPx <= BAR_SNAP_DP * d) onViewModeChange(TimelineViewMode.BAR)
             },
             onDragCancel = { onDraggingChange(false) },
             onDrag = { totalTravelY ->
@@ -339,30 +339,19 @@ private fun TimelinePanelSurface(
                 )
             },
             onDoubleTap = {
-                onModeChange("custom")
+                onViewModeChange(TimelineViewMode.TIMELINE)
                 onPanelHeightPxChange(((MAX_PANEL_H - 60f) * d).coerceIn(minPx, maxPx))
             },
-            modifier = Modifier.fillMaxWidth().height(if (isFloating && mode == "bar") 28.dp else HANDLE_H),
+            modifier = Modifier.fillMaxWidth().height(if (isFloating && viewMode == TimelineViewMode.BAR) 28.dp else HANDLE_H),
         )
 
-        when (mode) {
-            "bar" -> Unit
+        when (viewMode) {
+            TimelineViewMode.BAR -> Unit
 
-            "mini" -> {
-                val selTrack =
-                    if (vm.anim.selectedTrack >= 0) vm.anim.selectedTrack else vm.currentLayerIndex
-                val row = timelineTracks.indexOfFirst { it.index == selTrack }
-                    .coerceAtLeast(0)
-                val miniScrollY = (row * rowPx).coerceIn(0f, maxScrollY)
-                TimelineTrackArea(
+            TimelineViewMode.FLIPBOOK -> {
+                TimelineFlipbookBar(
                     vm = vm,
-                    rowPx = rowPx,
-                    scrollY = miniScrollY,
-                    onScrollYChange = {},
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    trackHeaderW = trackHeaderW,
-                    timelineTracks = timelineTracks,
-                    onTrackHeaderWChange = onTrackHeaderWChange,
                 )
                 AnimatedContent(
                     targetState = vm.anim.isMultiSelectMode,
@@ -370,19 +359,22 @@ private fun TimelinePanelSurface(
                         (slideInVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeIn())
                             .togetherWith(slideOutVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeOut())
                     },
-                    label = "miniBottomBarTransition",
+                    label = "flipbookBottomBarTransition",
                 ) { isMulti ->
                     if (isMulti) {
                         TimelineBatchBar(vm = vm, modifier = Modifier.fillMaxWidth().height(CONTROL_H))
                     } else {
-                        TimelineControls(vm = vm, modifier = Modifier.fillMaxWidth().height(CONTROL_H))
+                        TimelineControls(
+                            vm = vm,
+                            modifier = Modifier.fillMaxWidth().height(CONTROL_H),
+                            onToggleSettings = onToggleSettings,
+                        )
                     }
-                    // 帧转图层进度浮层: 挂在两种布局共用位置, 从哪个入口启动都能看到
-                    FramesToLayersProgressOverlay(vm = vm)
                 }
+                FramesToLayersProgressOverlay(vm = vm)
             }
 
-            else -> {
+            TimelineViewMode.TIMELINE -> {
                 Row(modifier = Modifier.fillMaxWidth().height(RULER_H)) {
                     Spacer(modifier = Modifier.width(trackHeaderW))
                     TimelineRuler(vm = vm, modifier = Modifier.weight(1f).fillMaxSize())
@@ -401,6 +393,11 @@ private fun TimelinePanelSurface(
                     trackHeaderW = trackHeaderW,
                     timelineTracks = timelineTracks,
                     onTrackHeaderWChange = onTrackHeaderWChange,
+                )
+
+                TimelineAudioTracks(
+                    vm = vm,
+                    trackHeaderW = trackHeaderW,
                 )
 
                 AnimatedContent(
@@ -425,8 +422,6 @@ private fun TimelinePanelSurface(
                     }
                 }
 
-                // 帧转图层进度浮层: 挂在**两种布局共用**的位置, 面板收起时也在 ——
-                // 收起状态下正在拆帧的话, 用户连"正在动"都看不到。
                 FramesToLayersProgressOverlay(vm = vm)
             }
         }

@@ -34,6 +34,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationAddKeyframe
 import com.reverie.paint.core.animationApplyOnionSkin
+import com.reverie.paint.core.animationCyclePlaybackMode
 import com.reverie.paint.core.animationSetPreviousFrameReference
 import com.reverie.paint.core.previousFrameReference
 import com.reverie.paint.core.animationEndFlipPeek
@@ -43,9 +44,10 @@ import com.reverie.paint.core.animationSeek
 import com.reverie.paint.core.animationStartFlipPeek
 import com.reverie.paint.core.animationStartTemporaryOnionSkin
 import com.reverie.paint.core.animationToggleFrameSelection
-import com.reverie.paint.core.animationToggleLoop
 import com.reverie.paint.core.animationTogglePlay
 import com.reverie.paint.core.animationToggleShiftTrace
+import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.model.TimelineViewMode
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
@@ -135,13 +137,48 @@ internal fun TimelineControls(
 
             GlyphButton(onClick = { vm.animationSeek(vm.anim.currentTime + 1) }) { drawGlyphNext() }
 
-            IconButtonBox(onClick = { vm.animationToggleLoop() }) {
-                Icon(
-                    painter = painterResource(if (vm.anim.loopPlayback) R.drawable.ic_repeat_loop else R.drawable.ic_repeat_none),
-                    contentDescription = if (vm.anim.loopPlayback) stringResource(R.string.anim_loop) else stringResource(R.string.anim_single_play),
-                    tint = if (vm.anim.loopPlayback) Morandi.accent else Morandi.subText,
-                    modifier = Modifier.size(16.dp),
-                )
+            // 三态播放模式: 循环 / 往返 / 单次
+            val playbackMode = vm.anim.playbackMode
+            IconButtonBox(
+                onClick = { vm.animationCyclePlaybackMode() },
+                active = playbackMode == AnimationPlaybackMode.PING_PONG,
+            ) {
+                when (playbackMode) {
+                    AnimationPlaybackMode.LOOP -> Icon(
+                        painter = painterResource(R.drawable.ic_repeat_loop),
+                        contentDescription = stringResource(R.string.anim_loop),
+                        tint = Morandi.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    AnimationPlaybackMode.PING_PONG -> {
+                        val pingColor = Morandi.accent
+                        Canvas(modifier = Modifier.size(16.dp)) {
+                            drawGlyphPingPong(pingColor)
+                        }
+                    }
+                    AnimationPlaybackMode.ONCE -> Icon(
+                        painter = painterResource(R.drawable.ic_repeat_none),
+                        contentDescription = stringResource(R.string.anim_single_play),
+                        tint = Morandi.subText,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            // 视图模式一键切换 (翻书视图 <-> 多轨时间轴)
+            val isFlipbook = vm.anim.timelineViewMode == TimelineViewMode.FLIPBOOK
+            GlyphButton(
+                onClick = {
+                    vm.anim.timelineViewMode = if (isFlipbook) {
+                        TimelineViewMode.TIMELINE
+                    } else {
+                        TimelineViewMode.FLIPBOOK
+                    }
+                },
+                active = isFlipbook,
+            ) {
+                val glyphColor = if (isFlipbook) Morandi.accent else Morandi.text
+                if (isFlipbook) drawGlyphMultiTrack(glyphColor) else drawGlyphFlipbook(glyphColor)
             }
 
             // 分组微线

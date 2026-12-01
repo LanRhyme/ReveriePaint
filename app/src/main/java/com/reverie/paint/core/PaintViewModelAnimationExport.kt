@@ -19,6 +19,8 @@ import android.provider.MediaStore
 import androidx.core.content.ContextCompat
 import com.reverie.paint.R
 import com.reverie.paint.core.export.AnimatedGifEncoder
+import com.reverie.paint.core.export.AudioMuxInput
+import com.reverie.paint.core.export.Mp4AudioMuxer
 import com.reverie.paint.core.export.Mp4VideoEncoder
 import com.reverie.paint.core.export.PngSequenceZipEncoder
 import java.io.File
@@ -411,6 +413,36 @@ internal fun PaintViewModel.exportAnimation(
         }
 
         val totalFrames = frameList.size
+        val singleLoopFrameCount = e - s + 1
+
+        val audioInputs: List<AudioMuxInput> =
+            if (fmt == "mp4") {
+                val activeClips = anim.audioClips.filter { !it.muted && it.volume > 0f }
+                if (activeClips.isNotEmpty()) {
+                    val audioDir = File(appContext.cacheDir, "anim_audio").apply { mkdirs() }
+                    activeClips.mapNotNull { clip ->
+                        val f = File(audioDir, clip.name.replace('/', '_'))
+                        if (!f.exists() || f.length() == 0L) {
+                            val bytes = runCatching { ReverieCoreBridge.revAssetBytes(clip.name) }.getOrNull()
+                            if (bytes != null && bytes.isNotEmpty()) {
+                                runCatching { f.writeBytes(bytes) }
+                            }
+                        }
+                        if (f.exists() && f.length() > 0L) AudioMuxInput(f, clip) else null
+                    }
+                } else {
+                    emptyList()
+                }
+            } else {
+                emptyList()
+            }
+        val videoOnlyFile: File? =
+            if (fmt == "mp4" && audioInputs.isNotEmpty()) {
+                File(targetFile.parentFile ?: appContext.cacheDir, "${targetFile.nameWithoutExtension}_video.mp4")
+            } else {
+                null
+            }
+        val encodeTargetFile = videoOnlyFile ?: targetFile
 
         // 查找背景层并处理透明背景
         val bgLayer = layers.firstOrNull { it.isBackground } ?: layers.firstOrNull()
@@ -432,7 +464,7 @@ internal fun PaintViewModel.exportAnimation(
             FrameEncodingSession(
                 vm = this,
                 format = fmt,
-                targetFile = targetFile,
+                targetFile = encodeTargetFile,
                 targetW = targetW,
                 targetH = targetH,
                 fps = anim.framerate.coerceAtLeast(1),
@@ -489,12 +521,41 @@ internal fun PaintViewModel.exportAnimation(
             }
 
             encodeSession.finish(isCancelled)
+            if (videoOnlyFile != null && audioInputs.isNotEmpty()) {
+                val muxOk =
+                    Mp4AudioMuxer.mux(
+                        videoOnlyMp4 = videoOnlyFile,
+                        audioInputs = audioInputs,
+                        exportStartFrame = s,
+                        singleLoopFrameCount = singleLoopFrameCount,
+                        totalExportedFrames = totalFrames,
+                        fps = anim.framerate.coerceAtLeast(1),
+                        outputMp4 = targetFile,
+                        isCancelled = isCancelled,
+                    )
+                if (muxOk && targetFile.exists() && targetFile.length() > 0L) {
+                    videoOnlyFile.delete()
+                } else {
+                    if (isCancelled()) {
+                        videoOnlyFile.delete()
+                        targetFile.delete()
+                        throw InterruptedException(getString(R.string.replay_export_err_cancelled))
+                    }
+                    targetFile.delete()
+                    if (!videoOnlyFile.renameTo(targetFile)) {
+                        videoOnlyFile.copyTo(targetFile, overwrite = true)
+                        videoOnlyFile.delete()
+                    }
+                }
+            }
             mainHandler.post { onSuccess(targetFile) }
         } catch (e: InterruptedException) {
+            videoOnlyFile?.delete()
             targetFile.delete()
             val msg = getString(R.string.replay_export_err_cancelled)
             mainHandler.post { onError(msg) }
         } catch (e: Exception) {
+            videoOnlyFile?.delete()
             targetFile.delete()
             val msg = getString(R.string.replay_export_err_failed, e.message ?: e.javaClass.simpleName)
             mainHandler.post { onError(msg) }

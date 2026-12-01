@@ -3,6 +3,7 @@ package com.reverie.paint.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.util.TreeMap
 
@@ -134,5 +135,82 @@ class AnimationCelPlanTest {
             for (time in 0..30) assertEquals("delete $start, sample $time",
                 if (time == start) "" else original[time], track.at(time))
         }
+    }
+
+    @Test fun `波纹删除中间关键帧使后续帧左移并保持末帧保持时长`() {
+        val plan = AnimationCelPlan.computeRippleDeletePlan(
+            times = listOf(0, 3, 7, 10),
+            removeTime = 3,
+            lastHold = 4,
+        )
+        assertEquals(
+            RippleDeletePlan(
+                remainingOldTimes = listOf(0, 7, 10),
+                remainingNewTimes = listOf(0, 3, 6),
+                newLastHold = 4,
+            ),
+            plan,
+        )
+    }
+
+    @Test fun `波纹删除首帧使后续帧左移至原首帧起点`() {
+        assertEquals(
+            RippleDeletePlan(
+                remainingOldTimes = listOf(3, 7),
+                remainingNewTimes = listOf(0, 4),
+                newLastHold = 2,
+            ),
+            AnimationCelPlan.computeRippleDeletePlan(listOf(0, 3, 7), removeTime = 0, lastHold = 2),
+        )
+        assertEquals(
+            RippleDeletePlan(
+                remainingOldTimes = listOf(5, 9),
+                remainingNewTimes = listOf(2, 6),
+                newLastHold = 3,
+            ),
+            AnimationCelPlan.computeRippleDeletePlan(listOf(2, 5, 9), removeTime = 2, lastHold = 3),
+        )
+    }
+
+    @Test fun `波纹删除末帧不移动前序帧并将新末帧保持时长重置为1`() {
+        val plan = AnimationCelPlan.computeRippleDeletePlan(
+            times = listOf(0, 3, 7),
+            removeTime = 7,
+            lastHold = 5,
+        )
+        assertEquals(
+            RippleDeletePlan(
+                remainingOldTimes = listOf(0, 3),
+                remainingNewTimes = listOf(0, 3),
+                newLastHold = 1,
+            ),
+            plan,
+        )
+    }
+
+    @Test fun `单帧或目标帧不存在时波纹删除返回null`() {
+        assertNull(AnimationCelPlan.computeRippleDeletePlan(emptyList(), 0, 1))
+        assertNull(AnimationCelPlan.computeRippleDeletePlan(listOf(0), 0, 2))
+        assertNull(AnimationCelPlan.computeRippleDeletePlan(listOf(0, 5), 2, 1))
+    }
+
+    @Test fun `波纹删除可容忍乱序与重复关键帧并规范化非法lastHold`() {
+        val plan = AnimationCelPlan.computeRippleDeletePlan(
+            times = listOf(10, 0, 3, 3, 7),
+            removeTime = 3,
+            lastHold = 0,
+        )
+        assertEquals(
+            RippleDeletePlan(
+                remainingOldTimes = listOf(0, 7, 10),
+                remainingNewTimes = listOf(0, 3, 6),
+                newLastHold = 1,
+            ),
+            plan,
+        )
+        assertEquals(
+            listOf(FrameDeleteAction.CLEAR, FrameDeleteAction.DELETE, FrameDeleteAction.RIPPLE_DELETE),
+            FrameDeleteAction.entries,
+        )
     }
 }

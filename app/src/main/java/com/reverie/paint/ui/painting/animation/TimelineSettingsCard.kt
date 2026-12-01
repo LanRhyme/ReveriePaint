@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,11 +55,19 @@ import com.reverie.paint.core.animationClearLayerMarker
 import com.reverie.paint.core.animationImportAudio
 import com.reverie.paint.core.animationImportImages
 import com.reverie.paint.core.animationImportVideo
+import com.reverie.paint.core.animationRemoveAudio
+import com.reverie.paint.core.animationResetAutoPlaybackRange
 import com.reverie.paint.core.animationSetFramerate
 import com.reverie.paint.core.animationSetLayerMarker
+import com.reverie.paint.core.animationSetPlaybackMode
+import com.reverie.paint.core.animationSetPlaybackRange
+import com.reverie.paint.core.animationToggleAudioMute
 import com.reverie.paint.core.persistCompositionGuides
+import com.reverie.paint.core.playbackEndFrame
+import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.toggleCompositionGuide
 import com.reverie.paint.core.updateCompositionHorizon
+import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.CompositionGuide
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReChip
@@ -191,6 +200,116 @@ internal fun TimelineSettings(
                     vm.animationSetFramerate(it)
                     showFpsInput = false
                 },
+            )
+        }
+
+        // 播放模式三段选择器 (循环 / 往返 / 单次)
+        CompactSettingRow(label = stringResource(R.string.anim_playback_mode)) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Morandi.panelHi)
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                listOf(
+                    AnimationPlaybackMode.LOOP to stringResource(R.string.anim_mode_loop_short),
+                    AnimationPlaybackMode.PING_PONG to stringResource(R.string.anim_mode_ping_pong_short),
+                    AnimationPlaybackMode.ONCE to stringResource(R.string.anim_mode_once_short),
+                ).forEach { (mode, title) ->
+                    val sel = vm.anim.playbackMode == mode
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (sel) Morandi.accent.copy(alpha = 0.22f) else Color.Transparent)
+                            .clickable { vm.animationSetPlaybackMode(mode) }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = title,
+                            color = if (sel) Morandi.accent else Morandi.subText,
+                            fontSize = 11.sp,
+                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 自动播放范围开关
+        val playStart = vm.playbackStartFrame()
+        val playEnd = vm.playbackEndFrame()
+        CompactSettingRow(label = stringResource(R.string.anim_auto_range)) {
+            ReSwitch(
+                checked = !vm.anim.hasCustomPlaybackRange,
+                onChecked = { auto ->
+                    if (auto) {
+                        vm.animationResetAutoPlaybackRange()
+                    } else {
+                        vm.animationSetPlaybackRange(playStart, playEnd)
+                    }
+                },
+            )
+        }
+
+        // 起始帧 / 结束帧微调器 (1-based 显示)
+        CompactSettingRow(label = stringResource(R.string.anim_start_frame)) {
+            ReIconButton(
+                icon = R.drawable.ic_minus,
+                desc = stringResource(R.string.common_decrease),
+                onTap = {
+                    val nextStart = (playStart - 1).coerceAtLeast(0)
+                    vm.animationSetPlaybackRange(nextStart, playEnd)
+                },
+                size = 26.dp,
+                iconSize = 13.dp,
+            )
+            Text(
+                text = "${playStart + 1}",
+                color = Morandi.text,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(36.dp),
+            )
+            ReIconButton(
+                icon = R.drawable.ic_plus,
+                desc = stringResource(R.string.common_increase),
+                onTap = {
+                    val nextStart = (playStart + 1).coerceAtMost(playEnd)
+                    vm.animationSetPlaybackRange(nextStart, playEnd)
+                },
+                size = 26.dp,
+                iconSize = 13.dp,
+            )
+        }
+
+        CompactSettingRow(label = stringResource(R.string.anim_end_frame)) {
+            ReIconButton(
+                icon = R.drawable.ic_minus,
+                desc = stringResource(R.string.common_decrease),
+                onTap = {
+                    val nextEnd = (playEnd - 1).coerceAtLeast(playStart)
+                    vm.animationSetPlaybackRange(playStart, nextEnd)
+                },
+                size = 26.dp,
+                iconSize = 13.dp,
+            )
+            Text(
+                text = "${playEnd + 1}",
+                color = Morandi.text,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(36.dp),
+            )
+            ReIconButton(
+                icon = R.drawable.ic_plus,
+                desc = stringResource(R.string.common_increase),
+                onTap = {
+                    vm.animationSetPlaybackRange(playStart, playEnd + 1)
+                },
+                size = 26.dp,
+                iconSize = 13.dp,
             )
         }
 
@@ -372,12 +491,80 @@ internal fun TimelineSettings(
             )
         }
 
-        if (vm.anim.audioAssets.isNotEmpty()) {
+        if (vm.anim.audioClips.isNotEmpty()) {
+            var removingAudioName by remember { mutableStateOf<String?>(null) }
             CompactSettingRow(label = stringResource(R.string.anim_settings_audio)) {
                 Text(
-                    text = stringResource(R.string.anim_audio_with_playback, vm.anim.audioAssets.size),
+                    text = stringResource(R.string.anim_audio_with_playback, vm.anim.audioClips.size),
                     color = Morandi.subText,
                     fontSize = 12.sp,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                vm.anim.audioClips.forEach { clip ->
+                    val shortName = clip.name.substringAfterLast('/').substringBeforeLast('.').ifBlank { clip.name }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Morandi.panelHi.copy(alpha = 0.65f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = shortName,
+                            color = if (clip.muted) Morandi.subText.copy(alpha = 0.6f) else Morandi.text,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ReChip(
+                            text = if (clip.muted) {
+                                stringResource(R.string.anim_audio_unmute)
+                            } else {
+                                stringResource(R.string.anim_audio_mute)
+                            },
+                            onTap = { vm.animationToggleAudioMute(clip.name) },
+                            selected = clip.muted,
+                        )
+                        ReChip(
+                            text = stringResource(R.string.anim_audio_remove_confirm),
+                            onTap = { removingAudioName = clip.name },
+                        )
+                    }
+                }
+            }
+            removingAudioName?.let { targetName ->
+                val targetLabel = targetName.substringAfterLast('/').substringBeforeLast('.').ifBlank { targetName }
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { removingAudioName = null },
+                    containerColor = Morandi.panel,
+                    title = { Text(stringResource(R.string.anim_audio_remove_title), color = Morandi.text) },
+                    text = { Text(stringResource(R.string.anim_audio_remove_message, targetLabel), color = Morandi.subText) },
+                    confirmButton = {
+                        ReTextButton(
+                            text = stringResource(R.string.anim_audio_remove_confirm),
+                            onClick = {
+                                removingAudioName = null
+                                vm.animationRemoveAudio(targetName)
+                            },
+                            textColor = Morandi.error,
+                        )
+                    },
+                    dismissButton = {
+                        ReTextButton(
+                            text = stringResource(R.string.common_cancel),
+                            onClick = { removingAudioName = null },
+                            textColor = Morandi.subText,
+                        )
+                    },
                 )
             }
         }

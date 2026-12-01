@@ -9,6 +9,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.reverie.paint.model.AnimationLayerOps
+import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.model.TimelineViewMode
+import java.io.File
 
 class AnimationStateResetTest {
 
@@ -25,16 +28,23 @@ class AnimationStateResetTest {
         anim.playbackStart = 5
         anim.playbackEnd = 30
         anim.isPlaying = true
+        anim.playbackMode = AnimationPlaybackMode.PING_PONG
+        anim.playbackDirection = -1
+        anim.timelineViewMode = TimelineViewMode.FLIPBOOK
         anim.hasCustomPlaybackRange = true
         anim.selectedTrack = 2
         anim.selectedFrames = setOf(1, 2, 3)
         anim.isMultiSelectMode = true
         anim.scrollPx = 500f
         anim.pendingAddedFrame = 10
+        anim.emptyKeyframes = setOf(frameThumbKey(1, 3), frameThumbKey(2, 5))
+        anim.layerOnionModes = mapOf(1 to 1, 2 to -1)
         anim.thumbRevision = 5
         anim.onionSkin = true
         anim.shiftTraceActive = true
         anim.audioAssets = listOf("bgm.mp3")
+        anim.audioWaveforms = mapOf("bgm.mp3" to listOf(0.2f, 0.8f))
+        anim.cachedAudioFiles = mapOf("bgm.mp3" to File("/tmp/bgm.mp3"))
         anim.keyframeCache = mapOf(1 to listOf(0, 5, 10))
         anim.lastFrameHold = mapOf(1 to 5)
         anim.keyframeTags = mapOf(1L to 2)
@@ -78,17 +88,24 @@ class AnimationStateResetTest {
         assertEquals(0, anim.playbackStart)
         assertEquals(0, anim.playbackEnd)
         assertFalse(anim.isPlaying)
+        assertEquals(AnimationPlaybackMode.LOOP, anim.playbackMode)
         assertTrue(anim.loopPlayback)
+        assertEquals(1, anim.playbackDirection)
+        assertEquals(TimelineViewMode.TIMELINE, anim.timelineViewMode)
         assertFalse(anim.hasCustomPlaybackRange)
         assertEquals(-1, anim.selectedTrack)
         assertTrue(anim.selectedFrames.isEmpty())
         assertFalse(anim.isMultiSelectMode)
         assertEquals(0f, anim.scrollPx, 0.001f)
         assertEquals(-1, anim.pendingAddedFrame)
+        assertTrue(anim.emptyKeyframes.isEmpty())
+        assertTrue(anim.layerOnionModes.isEmpty())
         assertEquals(0, anim.thumbRevision)
         assertFalse(anim.onionSkin)
         assertFalse(anim.shiftTraceActive)
         assertTrue(anim.audioAssets.isEmpty())
+        assertTrue(anim.audioWaveforms.isEmpty())
+        assertTrue(anim.cachedAudioFiles.isEmpty())
         assertTrue(anim.keyframeCache.isEmpty())
         assertTrue(anim.lastFrameHold.isEmpty())
         assertTrue(anim.keyframeTags.isEmpty())

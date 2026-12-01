@@ -73,6 +73,7 @@ internal fun PaintViewModel.initializeNewAnimationCel() {
 }
 
 /** A tap creates a bounded cel in this slot; selecting an existing cel keeps its drawing. */
+@Deprecated("Timeline tap now seeks directly without mutating cels")
 internal fun PaintViewModel.animationOpenCel(layerIndex: Int, time: Int) {
     if (anim.isPlaying || layerIndex < 0 || time < 0) return
     val id = layers.getOrNull(layerIndex)?.id ?: return

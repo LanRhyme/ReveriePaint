@@ -7,13 +7,11 @@ package com.reverie.paint.core
 import android.graphics.Bitmap
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.model.AnimationPlaybackMode
+import com.reverie.paint.model.AnimationPlaybackModel
 import com.reverie.paint.model.AudioClip
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 internal fun PaintViewModel.animationPlay() {
     if (anim.isPlaying) return
@@ -23,14 +21,21 @@ internal fun PaintViewModel.animationPlay() {
         showActionToast(R.string.toast_single_frame, R.drawable.ic_repeat_none)
         return
     }
+    AudioWaveformExtractor.stopScrub()
+    anim.playbackDirection = 1
     // 若当前播放头在已有帧块范围外或正好在末尾, 从起点开始播放
-    if (anim.currentTime >= end || anim.currentTime < start) {
-        animationSeek(start)
-    }
+    val initialFrame =
+        if (anim.currentTime >= end || anim.currentTime < start) {
+            anim.currentTime = start
+            animationSeek(start)
+            start
+        } else {
+            anim.currentTime
+        }
     anim.isPlaying = true
     anim.playGen++
     val gen = anim.playGen
-    startAnimAudio()
+    startAnimAudio(initialFrame)
     renderHandler?.post {
         // 播放时不显示洋葱皮: 与引擎同线程串行下发, 保证第一帧渲染前生效;
         // 暂停/停止经 animationPause 投递还原。
@@ -77,6 +82,7 @@ internal fun PaintViewModel.animationPause() {
 internal fun PaintViewModel.stopAnimationPlaybackForPageExit() {
     if (anim.isPlaying) animationPause()
     stopAnimAudio()
+    AudioWaveformExtractor.stopScrub()
 }
 
 /** 清理循环播放帧 RAM 缓存 (释放位图堆内存) */
@@ -108,21 +114,43 @@ internal fun PaintViewModel.resetAnimationState() {
 }
 
 // ============================================================
-// 动画音频: 导入的资源在播放时同步播放 (循环), 暂停/停止即停
+// 动画音频: 导入的资源在播放时按片段范围/裁剪偏移/音量同步播放, 暂停/停止即停
 // ============================================================
 
-/** 按各音频条的时间位置播放。引擎资源只在渲染线程读取, 文件写入放 IO 线程。 */
-private fun PaintViewModel.startAnimAudio() {
-    stopAnimAudio()
-    val clips = anim.audioClips
-    if (clips.isEmpty()) return
-    val generation = anim.playGen
-    val fps = anim.framerate.coerceIn(1, 240)
-    val payloads = mutableListOf<Pair<AudioClip, ByteArray>>()
+private fun PaintViewModel.cancelScheduledAudioRunnables() {
+    for (runnable in anim.scheduledAudioRunnables) {
+        mainHandler.removeCallbacks(runnable)
+    }
+    anim.scheduledAudioRunnables.clear()
+}
 
-    // ReverieCoreBridge 只在引擎渲染线程调用, 不能从播放按钮的 UI 线程读取资源。
+/** 按各音频条的时间位置播放。引擎资源只在渲染线程读取, 文件写入放 IO 线程。 */
+private fun PaintViewModel.startAnimAudio(startFrame: Int = anim.currentTime) {
+    resyncAnimAudioForFrame(startFrame, anim.playGen)
+}
+
+/** 在给定帧号处重新同步全部未静音音轨 (用于首次起播、循环回绕与往返切回正向)。 */
+internal fun PaintViewModel.resyncAnimAudioForFrame(frame: Int, generation: Int) {
+    stopAnimAudio()
+    if (!anim.isPlaying || generation != anim.playGen) return
+    val activeClips = anim.audioClips.filter { !it.muted && it.volume > 0f }
+    if (activeClips.isEmpty()) return
+
+    val syncGen = anim.audioSyncGen
+    val fps = anim.framerate.coerceIn(1, 240)
+    val cachedPairs = activeClips.mapNotNull { clip ->
+        val file = anim.cachedAudioFiles[clip.name]
+        if (file != null && file.exists() && file.length() > 0L) clip to file else null
+    }
+    if (cachedPairs.size == activeClips.size) {
+        launchAnimAudioPlayers(cachedPairs, frame, generation, syncGen, fps)
+        return
+    }
+
+    val payloads = mutableListOf<Pair<AudioClip, ByteArray>>()
+    // ReverieCoreBridge 只在引擎渲染线程调用, 不能从 UI 线程读取资源。
     renderHandler?.post {
-        for (clip in clips) {
+        for (clip in activeClips) {
             val bytes = runCatching { ReverieCoreBridge.revAssetBytes(clip.name) }
                 .getOrNull()?.takeIf { it.isNotEmpty() } ?: continue
             payloads += clip to bytes
@@ -135,76 +163,200 @@ private fun PaintViewModel.startAnimAudio() {
                 }.getOrNull()
             }
             mainHandler.post {
-                if (!anim.isPlaying || generation != anim.playGen) return@post
-                for ((clip, file) in files) {
-                    runCatching {
-                        val player = android.media.MediaPlayer()
-                        player.setDataSource(file.absolutePath)
-                        player.isLooping = anim.loopPlayback
-                        animAudioPlayers.add(player)
-                        player.setOnPreparedListener { prepared ->
-                            if (!anim.isPlaying || generation != anim.playGen) {
-                                animAudioPlayers.remove(prepared)
-                                runCatching { prepared.release() }
-                                return@setOnPreparedListener
-                            }
-                            val currentFrame = anim.currentTime
-                            if (currentFrame >= clip.startFrame + clip.durationFrames) {
-                                animAudioPlayers.remove(prepared)
-                                runCatching { prepared.release() }
-                                return@setOnPreparedListener
-                            }
-                            if (currentFrame > clip.startFrame) {
-                                val offsetMs = (currentFrame - clip.startFrame) * 1000L / fps
-                                prepared.seekTo(offsetMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-                                prepared.start()
-                            } else {
-                                val delayMs = (clip.startFrame - currentFrame) * 1000L / fps
-                                mainHandler.postDelayed({
-                                    if (anim.isPlaying && generation == anim.playGen &&
-                                        animAudioPlayers.contains(prepared)
-                                    ) {
-                                        runCatching { prepared.start() }
-                                    }
-                                }, delayMs)
-                            }
-                        }
-                        player.setOnErrorListener { failed, _, _ ->
-                            animAudioPlayers.remove(failed)
-                            runCatching { failed.release() }
-                            true
-                        }
-                        player.prepareAsync()
+                if (!anim.isPlaying || generation != anim.playGen || syncGen != anim.audioSyncGen) return@post
+                if (files.isNotEmpty()) {
+                    val updated = HashMap<String, java.io.File>(anim.cachedAudioFiles)
+                    for ((clip, file) in files) {
+                        updated[clip.name] = file
                     }
+                    anim.cachedAudioFiles = updated
                 }
+                launchAnimAudioPlayers(files, anim.currentTime, generation, syncGen, fps)
             }
         }
     }
 }
 
+private fun PaintViewModel.launchAnimAudioPlayers(
+    files: List<Pair<AudioClip, java.io.File>>,
+    startFrame: Int,
+    generation: Int,
+    syncGen: Int,
+    fps: Int,
+) {
+    if (!anim.isPlaying || generation != anim.playGen || syncGen != anim.audioSyncGen) return
+    if (anim.playbackMode == AnimationPlaybackMode.PING_PONG && anim.playbackDirection < 0) return
+
+    for ((clip, file) in files) {
+        if (clip.muted || clip.volume <= 0f) continue
+        if (startFrame >= clip.startFrame + clip.durationFrames) continue
+        runCatching {
+            val player = android.media.MediaPlayer()
+            player.setDataSource(file.absolutePath)
+            player.isLooping = false
+            val initialVol = clip.volume.coerceIn(0f, 1f)
+            player.setVolume(initialVol, initialVol)
+            animAudioPlayers.add(player)
+            anim.activeAudioPlayerNames[player] = clip.name
+            player.setOnPreparedListener { prepared ->
+                if (!anim.isPlaying || generation != anim.playGen || syncGen != anim.audioSyncGen ||
+                    !animAudioPlayers.contains(prepared)
+                ) {
+                    animAudioPlayers.remove(prepared)
+                    anim.activeAudioPlayerNames.remove(prepared)
+                    runCatching { prepared.release() }
+                    return@setOnPreparedListener
+                }
+                if (anim.playbackMode == AnimationPlaybackMode.PING_PONG && anim.playbackDirection < 0) {
+                    return@setOnPreparedListener
+                }
+                val liveClip = anim.audioClips.firstOrNull { it.name == clip.name } ?: clip
+                if (liveClip.muted || liveClip.volume <= 0f) {
+                    animAudioPlayers.remove(prepared)
+                    anim.activeAudioPlayerNames.remove(prepared)
+                    runCatching { prepared.release() }
+                    return@setOnPreparedListener
+                }
+                val liveVol = liveClip.volume.coerceIn(0f, 1f)
+                prepared.setVolume(liveVol, liveVol)
+
+                val currentFrame = anim.currentTime
+                val clipEndFrame = liveClip.startFrame + liveClip.durationFrames
+                if (currentFrame >= clipEndFrame) {
+                    animAudioPlayers.remove(prepared)
+                    anim.activeAudioPlayerNames.remove(prepared)
+                    runCatching { prepared.release() }
+                    return@setOnPreparedListener
+                }
+
+                val scheduleStop: (Long) -> Unit = { playDurationMs ->
+                    val stopRunnable = Runnable {
+                        if (syncGen == anim.audioSyncGen && animAudioPlayers.contains(prepared)) {
+                            runCatching { if (prepared.isPlaying) prepared.pause() }
+                        }
+                    }
+                    anim.scheduledAudioRunnables.add(stopRunnable)
+                    mainHandler.postDelayed(stopRunnable, playDurationMs.coerceAtLeast(1L))
+                }
+
+                if (currentFrame >= liveClip.startFrame) {
+                    val offsetFrames = (currentFrame - liveClip.startFrame + liveClip.trimOffsetFrames).coerceAtLeast(0)
+                    val offsetMs = offsetFrames * 1000L / fps
+                    val remainingMs = (clipEndFrame - currentFrame) * 1000L / fps
+                    prepared.seekTo(offsetMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                    prepared.start()
+                    scheduleStop(remainingMs)
+                } else {
+                    val delayMs = (liveClip.startFrame - currentFrame) * 1000L / fps
+                    val trimOffsetMs = liveClip.trimOffsetFrames.coerceAtLeast(0) * 1000L / fps
+                    val playDurationMs = liveClip.durationFrames.coerceAtLeast(1) * 1000L / fps
+                    val startRunnable = Runnable {
+                        if (anim.isPlaying && generation == anim.playGen && syncGen == anim.audioSyncGen &&
+                            animAudioPlayers.contains(prepared) &&
+                            !(anim.playbackMode == AnimationPlaybackMode.PING_PONG && anim.playbackDirection < 0)
+                        ) {
+                            runCatching {
+                                if (trimOffsetMs > 0L) {
+                                    prepared.seekTo(trimOffsetMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                                }
+                                prepared.start()
+                                scheduleStop(playDurationMs)
+                            }
+                        }
+                    }
+                    anim.scheduledAudioRunnables.add(startRunnable)
+                    mainHandler.postDelayed(startRunnable, delayMs)
+                }
+            }
+            player.setOnErrorListener { failed, _, _ ->
+                animAudioPlayers.remove(failed)
+                anim.activeAudioPlayerNames.remove(failed)
+                runCatching { failed.release() }
+                true
+            }
+            player.prepareAsync()
+        }
+    }
+}
+
+/** 往返反向播放时暂停当前活跃音频播放器并撤销待触发回调。 */
+private fun PaintViewModel.pauseAnimAudioPlayers() {
+    anim.audioSyncGen++
+    cancelScheduledAudioRunnables()
+    for (mp in animAudioPlayers) {
+        runCatching { if (mp.isPlaying) mp.pause() }
+    }
+}
+
+/** 播放期间实时同步单条音轨的静音或音量变更。 */
+internal fun PaintViewModel.updateLiveAudioPlayerState(name: String) {
+    if (!anim.isPlaying) return
+    val clip = anim.audioClips.firstOrNull { it.name == name }
+    val matching = animAudioPlayers.filter { anim.activeAudioPlayerNames[it] == name }
+    if (clip == null || clip.muted || clip.volume <= 0f) {
+        for (mp in matching) {
+            runCatching { if (mp.isPlaying) mp.stop() }
+            runCatching { mp.release() }
+            animAudioPlayers.remove(mp)
+            anim.activeAudioPlayerNames.remove(mp)
+        }
+    } else if (matching.isNotEmpty()) {
+        val vol = clip.volume.coerceIn(0f, 1f)
+        for (mp in matching) {
+            runCatching { mp.setVolume(vol, vol) }
+        }
+    } else if (!(anim.playbackMode == AnimationPlaybackMode.PING_PONG && anim.playbackDirection < 0)) {
+        resyncAnimAudioForFrame(anim.currentTime, anim.playGen)
+    }
+}
+
 /** 停止动画音频播放并释放播放器 */
 private fun PaintViewModel.stopAnimAudio() {
+    anim.audioSyncGen++
+    cancelScheduledAudioRunnables()
     for (mp in animAudioPlayers) {
         runCatching { if (mp.isPlaying) mp.stop() }
         runCatching { mp.release() }
     }
     animAudioPlayers.clear()
+    anim.activeAudioPlayerNames.clear()
 }
 
 internal fun PaintViewModel.animationTogglePlay() {
     if (anim.isPlaying) animationPause() else animationPlay()
 }
 
-/** 切换单次 / 循环播放 */
-internal fun PaintViewModel.animationToggleLoop() {
-    anim.loopPlayback = !anim.loopPlayback
-    for (mp in animAudioPlayers) {
-        runCatching { mp.isLooping = anim.loopPlayback }
+/** 设置播放模式 (循环 / 往返 / 单次) */
+internal fun PaintViewModel.animationSetPlaybackMode(mode: AnimationPlaybackMode) {
+    val prevDirection = anim.playbackDirection
+    anim.playbackMode = mode
+    if (mode != AnimationPlaybackMode.PING_PONG) {
+        anim.playbackDirection = 1
+        if (anim.isPlaying && prevDirection < 0) {
+            resyncAnimAudioForFrame(anim.currentTime, anim.playGen)
+        }
     }
-    showActionToast(
-        if (anim.loopPlayback) R.string.anim_loop else R.string.anim_single_play,
-        if (anim.loopPlayback) R.drawable.ic_repeat_loop else R.drawable.ic_repeat_none,
-    )
+}
+
+/** 循环切换播放模式: 循环 -> 往返 -> 单次 -> 循环 */
+internal fun PaintViewModel.animationCyclePlaybackMode() {
+    val next = when (anim.playbackMode) {
+        AnimationPlaybackMode.LOOP -> AnimationPlaybackMode.PING_PONG
+        AnimationPlaybackMode.PING_PONG -> AnimationPlaybackMode.ONCE
+        AnimationPlaybackMode.ONCE -> AnimationPlaybackMode.LOOP
+    }
+    animationSetPlaybackMode(next)
+    val (strRes, iconRes) = when (next) {
+        AnimationPlaybackMode.LOOP -> R.string.anim_loop to R.drawable.ic_repeat_loop
+        AnimationPlaybackMode.PING_PONG -> R.string.anim_ping_pong to R.drawable.ic_repeat_mirror
+        AnimationPlaybackMode.ONCE -> R.string.anim_single_play to R.drawable.ic_repeat_none
+    }
+    showActionToast(strRes, iconRes)
+}
+
+/** 切换播放模式 (兼容旧入口, 委托给三态模式循环切换) */
+internal fun PaintViewModel.animationToggleLoop() {
+    animationCyclePlaybackMode()
 }
 
 /** 播放时跳回起点并停止 */
@@ -218,12 +370,15 @@ internal fun PaintViewModel.animationStop() {
 // ============================================================
 
 /**
- * 实际用于播放的起始帧号: 优先用范围勾选时的起点, 否则是整个时间轴已有帧起点。
+ * 实际用于播放的起始帧号: 优先用范围勾选时的起点, 否则自动取时间轴已有关键帧起点。
  */
 internal fun PaintViewModel.playbackStartFrame(): Int {
-    if (anim.hasCustomPlaybackRange && anim.playbackEnd > anim.playbackStart) return anim.playbackStart
-    val allTimes = anim.keyframeCache.values.flatten()
-    return allTimes.minOrNull() ?: 0
+    if (anim.hasCustomPlaybackRange && anim.playbackEnd >= anim.playbackStart) return anim.playbackStart
+    return AnimationPlaybackModel.computeAutoPlaybackRange(
+        anim.keyframeCache,
+        anim.lastFrameHold,
+        anim.length,
+    ).first
 }
 
 /**
@@ -231,18 +386,12 @@ internal fun PaintViewModel.playbackStartFrame(): Int {
  * 优先用范围勾选时的终点; 若未设置, 取各轨道关键帧终点 (含末帧 hold)。
  */
 internal fun PaintViewModel.playbackEndFrame(): Int {
-    if (anim.hasCustomPlaybackRange && anim.playbackEnd > anim.playbackStart) return anim.playbackEnd
-
-    var maxKey = -1
-    for ((layer, times) in anim.keyframeCache) {
-        if (times.isNotEmpty()) {
-            val lastT = times.last()
-            val hold = anim.lastFrameHold[layer] ?: 1
-            val end = lastT + hold - 1
-            if (end > maxKey) maxKey = end
-        }
-    }
-    return if (maxKey >= 0) maxKey else maxOf(0, anim.length - 1)
+    if (anim.hasCustomPlaybackRange && anim.playbackEnd >= anim.playbackStart) return anim.playbackEnd
+    return AnimationPlaybackModel.computeAutoPlaybackRange(
+        anim.keyframeCache,
+        anim.lastFrameHold,
+        anim.length,
+    ).last
 }
 
 /** 单步播放。运行在 reverie-render 线程上 (由 animationPlay 投递)。 */
@@ -257,19 +406,35 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
 
     val start = playbackStartFrame()
     val end = playbackEndFrame()
-    if (start >= end) {
+    val cur = anim.currentTime
+    val prevDirection = anim.playbackDirection
+    val step = AnimationPlaybackModel.stepPlaybackFrame(
+        current = cur,
+        start = start,
+        end = end,
+        mode = anim.playbackMode,
+        direction = prevDirection,
+    )
+    anim.playbackDirection = step.nextDirection
+    if (step.shouldStop) {
         mainHandler.post { animationPause() }
         return
     }
+    val next = step.nextFrame
 
-    val cur = anim.currentTime
-    if (cur >= end) {
-        if (!anim.loopPlayback) {
-            mainHandler.post { animationPause() }
-            return
+    if (anim.playbackMode == AnimationPlaybackMode.PING_PONG && step.nextDirection < 0 && prevDirection >= 0) {
+        mainHandler.post {
+            if (anim.isPlaying && gen == anim.playGen) {
+                pauseAnimAudioPlayers()
+            }
+        }
+    } else if (step.wrapped) {
+        mainHandler.post {
+            if (anim.isPlaying && gen == anim.playGen) {
+                resyncAnimAudioForFrame(next, gen)
+            }
         }
     }
-    val next = if (cur >= end || cur < start) start else cur + 1
 
     ReverieCoreBridge.setAnimationCurrentTime(next, false)
     anim.currentTime = next
@@ -303,7 +468,7 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
         }
     }
 
-    if (!anim.loopPlayback && next >= end) {
+    if (anim.playbackMode == AnimationPlaybackMode.ONCE && next >= end) {
         // 单次播放到达终点: 渲染完此最后一帧后停在最后一帧并暂停
         mainHandler.post { animationPause() }
         return

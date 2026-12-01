@@ -15,7 +15,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
-import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.max
@@ -27,6 +26,7 @@ internal object AudioWaveformExtractor {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private var scrubPlayer: MediaPlayer? = null
+    private var scrubFilePath: String? = null
     private var lastScrubTimeMs = -1L
     private val pauseScrubRunnable = Runnable {
         runCatching {
@@ -152,23 +152,42 @@ internal object AudioWaveformExtractor {
     /**
      * 声音擦除 (Audio Scrubbing): 当手指拖拽时间轴到特定帧时发声
      */
-    fun scrub(context: Context, audioFile: File?, timeMs: Long) {
+    fun scrub(context: Context, audioFile: File?, timeMs: Long, volume: Float = 1.0f) {
         if (audioFile == null || !audioFile.exists()) return
-        if (abs(timeMs - lastScrubTimeMs) < 40L) return
-        lastScrubTimeMs = timeMs
+        val clampedTimeMs = timeMs.coerceAtLeast(0L)
+        val vol = if (volume.isNaN()) 0f else volume.coerceIn(0f, 1f)
+        if (vol <= 0f) {
+            stopScrub()
+            return
+        }
+
+        val targetPath = audioFile.absolutePath
+        if (targetPath == scrubFilePath && lastScrubTimeMs >= 0L && abs(clampedTimeMs - lastScrubTimeMs) < 40L) {
+            return
+        }
+        lastScrubTimeMs = clampedTimeMs
 
         mainHandler.removeCallbacks(pauseScrubRunnable)
         try {
             var player = scrubPlayer
-            if (player == null) {
+            if (player == null || targetPath != scrubFilePath) {
+                releasePlayerOnly()
                 player = MediaPlayer().apply {
-                    setDataSource(audioFile.absolutePath)
+                    setDataSource(targetPath)
                     isLooping = false
                     prepare()
                 }
                 scrubPlayer = player
+                scrubFilePath = targetPath
             }
-            player.seekTo(timeMs.toInt())
+            player.setVolume(vol, vol)
+            val durationMs = player.duration
+            val seekTargetMs = if (durationMs > 0) {
+                clampedTimeMs.coerceAtMost(durationMs.toLong()).toInt()
+            } else {
+                clampedTimeMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            }
+            player.seekTo(seekTargetMs)
             if (!player.isPlaying) {
                 player.start()
             }
@@ -176,15 +195,35 @@ internal object AudioWaveformExtractor {
             mainHandler.postDelayed(pauseScrubRunnable, 75L)
         } catch (e: Throwable) {
             android.util.Log.e("RP_Scrub", "scrub failed", e)
+            releasePlayerOnly()
+        }
+    }
+
+    /** 立即暂停声音擦除 (如开始播放或切换文档时调用) */
+    fun stopScrub() {
+        mainHandler.removeCallbacks(pauseScrubRunnable)
+        lastScrubTimeMs = -1L
+        runCatching {
+            if (scrubPlayer?.isPlaying == true) {
+                scrubPlayer?.pause()
+            }
         }
     }
 
     fun release() {
         mainHandler.removeCallbacks(pauseScrubRunnable)
+        lastScrubTimeMs = -1L
+        releasePlayerOnly()
+    }
+
+    private fun releasePlayerOnly() {
         runCatching {
-            scrubPlayer?.stop()
-            scrubPlayer?.release()
+            if (scrubPlayer?.isPlaying == true) {
+                scrubPlayer?.stop()
+            }
         }
+        runCatching { scrubPlayer?.release() }
         scrubPlayer = null
+        scrubFilePath = null
     }
 }

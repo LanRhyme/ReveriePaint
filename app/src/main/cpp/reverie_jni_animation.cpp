@@ -121,6 +121,39 @@ Java_com_reverie_paint_core_ReverieCoreBridge_anyLayerOnionSkin(JNIEnv *, jobjec
     return core()->anyLayerOnionSkin() ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setLayerOnionSkinMode(
+    JNIEnv *, jobject, jint layerIndex, jint mode)
+{
+    core()->setLayerOnionSkinMode(layerIndex, mode);
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_allLayerOnionSkinModes(JNIEnv *env, jobject)
+{
+    const QVector<int> modes = core()->allLayerOnionSkinModes();
+    jintArray out = env->NewIntArray(jsize(modes.size()));
+    if (!out) return nullptr;
+    if (!modes.isEmpty()) {
+        env->SetIntArrayRegion(out, 0, jsize(modes.size()),
+                               reinterpret_cast<const jint *>(modes.constData()));
+    }
+    return out;
+}
+
+JNIEXPORT jintArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_animationEmptyKeyframes(JNIEnv *env, jobject)
+{
+    const QVector<int> emptyFrames = core()->animationEmptyKeyframes();
+    jintArray out = env->NewIntArray(jsize(emptyFrames.size()));
+    if (!out) return nullptr;
+    if (!emptyFrames.isEmpty()) {
+        env->SetIntArrayRegion(out, 0, jsize(emptyFrames.size()),
+                               reinterpret_cast<const jint *>(emptyFrames.constData()));
+    }
+    return out;
+}
+
 // 读回洋葱皮全局配置: [backwardArgb, forwardArgb, tintFactor]
 JNIEXPORT jintArray JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_onionSkinConfig(JNIEnv *env, jobject)

@@ -157,6 +157,9 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
     // document's stroke buffer / painter / undo snapshots - that left stale
     // devices bound and made painting fail on the second open.
     reverie::clearLayerProperties();  // 换文档: 附加属性按节点指针索引, 不能跨文档残留
+    m_onionSuppressedPrev.clear();
+    m_onionSkinLayerOverrides.clear();
+    m_onionSkinActive = false;
     m_strokeParamsDragStarts.clear();
     m_backgroundColorDragging = false;
     endStrokeBatch();               // delete m_strokePainter
@@ -317,6 +320,8 @@ void ReverieCore::closeDocument()
     m_soloedNode = nullptr;
     m_thumbCache.clear();
     m_onionSuppressedPrev.clear();
+    m_onionSkinLayerOverrides.clear();
+    m_onionSkinActive = false;
 
     // Display pipeline: force full re-init on the next open (same as newDocument)
     m_renderBufW = -1;

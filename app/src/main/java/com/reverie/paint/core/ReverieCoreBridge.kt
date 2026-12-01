@@ -203,6 +203,12 @@ object ReverieCoreBridge {
 
     external fun anyLayerOnionSkin(): Boolean
 
+    external fun setLayerOnionSkinMode(layerIndex: Int, mode: Int)
+
+    external fun allLayerOnionSkinModes(): IntArray
+
+    external fun animationEmptyKeyframes(): IntArray
+
     /** 读回洋葱皮全局配置: [过去色 ARGB, 未来色 ARGB, 着色强度 0~255] */
     external fun onionSkinConfig(): IntArray
 

@@ -26,7 +26,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -288,7 +290,224 @@ internal fun DrawScope.drawGlyphShiftTrace() {
         color = Morandi.text,
         topLeft = Offset(w * 0.33f, h * 0.33f),
         size = Size(w * 0.55f, h * 0.55f),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.5f, 2.5f),
-        style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeWidth),
+        cornerRadius = CornerRadius(2.5f, 2.5f),
+        style = Stroke(width = strokeWidth),
     )
+}
+
+internal fun DrawScope.drawGlyphPingPong(color: Color = Morandi.accent) {
+    val w = size.width
+    val h = size.height
+    val sw = (w * 0.11f).coerceAtLeast(1.5f)
+    // Top arrow pointing right ->
+    val topY = h * 0.33f
+    drawLine(color, Offset(w * 0.18f, topY), Offset(w * 0.80f, topY), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.62f, h * 0.16f), Offset(w * 0.82f, topY), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.62f, h * 0.50f), Offset(w * 0.82f, topY), strokeWidth = sw, cap = StrokeCap.Round)
+    // Bottom arrow pointing left <-
+    val botY = h * 0.67f
+    drawLine(color, Offset(w * 0.82f, botY), Offset(w * 0.20f, botY), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.38f, h * 0.50f), Offset(w * 0.18f, botY), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.38f, h * 0.84f), Offset(w * 0.18f, botY), strokeWidth = sw, cap = StrokeCap.Round)
+}
+
+internal fun DrawScope.drawGlyphFlipbook(color: Color = Morandi.text) {
+    val w = size.width
+    val h = size.height
+    val cardW = w * 0.25f
+    val cardH = h * 0.58f
+    val top = h * 0.21f
+    val cr = CornerRadius(2f, 2f)
+    drawRoundRect(color.copy(alpha = 0.45f), Offset(w * 0.06f, top), Size(cardW, cardH), cr)
+    drawRoundRect(color, Offset(w * 0.375f, top), Size(cardW, cardH), cr)
+    drawRoundRect(color.copy(alpha = 0.45f), Offset(w * 0.69f, top), Size(cardW, cardH), cr)
+}
+
+internal fun DrawScope.drawGlyphMultiTrack(color: Color = Morandi.text) {
+    val w = size.width
+    val h = size.height
+    val barH = h * 0.16f
+    val cr = CornerRadius(1.8f, 1.8f)
+    // 3 stacked horizontal tracks with staggered clips
+    drawRoundRect(color.copy(alpha = 0.45f), Offset(w * 0.10f, h * 0.16f), Size(w * 0.16f, barH), cr)
+    drawRoundRect(color, Offset(w * 0.32f, h * 0.16f), Size(w * 0.56f, barH), cr)
+
+    drawRoundRect(color.copy(alpha = 0.45f), Offset(w * 0.10f, h * 0.42f), Size(w * 0.16f, barH), cr)
+    drawRoundRect(color, Offset(w * 0.32f, h * 0.42f), Size(w * 0.36f, barH), cr)
+    drawRoundRect(color.copy(alpha = 0.65f), Offset(w * 0.72f, h * 0.42f), Size(w * 0.18f, barH), cr)
+
+    drawRoundRect(color.copy(alpha = 0.45f), Offset(w * 0.10f, h * 0.68f), Size(w * 0.16f, barH), cr)
+    drawRoundRect(color.copy(alpha = 0.75f), Offset(w * 0.44f, h * 0.68f), Size(w * 0.44f, barH), cr)
+}
+
+internal fun DrawScope.drawGlyphOnionBulb(
+    color: Color = Morandi.text,
+    filled: Boolean = false,
+    crossed: Boolean = false,
+    stroke: Stroke? = null,
+) {
+    val w = size.width
+    val h = size.height
+    val cx = w * 0.5f
+    val bulbCy = h * 0.40f
+    val bulbR = w * 0.25f
+    val sw = (w * 0.10f).coerceAtLeast(1.3f)
+    val st = stroke ?: Stroke(width = sw, cap = StrokeCap.Round)
+    if (filled) {
+        drawCircle(color = color.copy(alpha = 0.32f), radius = bulbR * 1.18f, center = Offset(cx, bulbCy))
+        drawCircle(color = color, radius = bulbR, center = Offset(cx, bulbCy))
+    } else {
+        drawCircle(color = color, radius = bulbR, center = Offset(cx, bulbCy), style = st)
+    }
+    // Bulb neck and base lines
+    drawLine(color, Offset(cx - w * 0.14f, h * 0.72f), Offset(cx + w * 0.14f, h * 0.72f), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(cx - w * 0.10f, h * 0.85f), Offset(cx + w * 0.10f, h * 0.85f), strokeWidth = sw, cap = StrokeCap.Round)
+    if (crossed) {
+        drawLine(color, Offset(w * 0.16f, h * 0.16f), Offset(w * 0.84f, h * 0.84f), strokeWidth = sw * 1.1f, cap = StrokeCap.Round)
+    }
+}
+
+internal fun DrawScope.drawGlyphClear(color: Color = Morandi.text) {
+    val w = size.width
+    val h = size.height
+    val sw = (w * 0.11f).coerceAtLeast(1.5f)
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(w * 0.16f, h * 0.18f),
+        size = Size(w * 0.68f, h * 0.52f),
+        cornerRadius = CornerRadius(2.5f, 2.5f),
+        style = Stroke(width = sw),
+    )
+    drawLine(color, Offset(w * 0.34f, h * 0.34f), Offset(w * 0.66f, h * 0.54f), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.66f, h * 0.34f), Offset(w * 0.34f, h * 0.54f), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.14f, h * 0.84f), Offset(w * 0.86f, h * 0.84f), strokeWidth = sw, cap = StrokeCap.Round)
+}
+
+internal fun DrawScope.drawGlyphMoreDots(color: Color = Morandi.subText) {
+    val cx = size.width * 0.5f
+    val r = (size.width * 0.095f).coerceAtLeast(1.4f)
+    drawCircle(color = color, radius = r, center = Offset(cx, size.height * 0.24f))
+    drawCircle(color = color, radius = r, center = Offset(cx, size.height * 0.50f))
+    drawCircle(color = color, radius = r, center = Offset(cx, size.height * 0.76f))
+}
+
+internal fun DrawScope.drawGlyphVolumeOn(color: Color = Morandi.text) {
+    val w = size.width
+    val h = size.height
+    val sw = (w * 0.10f).coerceAtLeast(1.4f)
+    // Speaker body
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(w * 0.10f, h * 0.36f),
+        size = Size(w * 0.22f, h * 0.28f),
+        cornerRadius = CornerRadius(1.5f, 1.5f),
+    )
+    // Speaker cone (two thick diagonal lines + vertical)
+    drawLine(color, Offset(w * 0.28f, h * 0.38f), Offset(w * 0.52f, h * 0.20f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.28f, h * 0.62f), Offset(w * 0.52f, h * 0.80f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.52f, h * 0.20f), Offset(w * 0.52f, h * 0.80f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+    // Sound wave arcs
+    drawArc(
+        color = color,
+        startAngle = -50f,
+        sweepAngle = 100f,
+        useCenter = false,
+        topLeft = Offset(w * 0.44f, h * 0.30f),
+        size = Size(w * 0.28f, h * 0.40f),
+        style = Stroke(width = sw, cap = StrokeCap.Round),
+    )
+    drawArc(
+        color = color.copy(alpha = 0.70f),
+        startAngle = -55f,
+        sweepAngle = 110f,
+        useCenter = false,
+        topLeft = Offset(w * 0.48f, h * 0.18f),
+        size = Size(w * 0.42f, h * 0.64f),
+        style = Stroke(width = sw, cap = StrokeCap.Round),
+    )
+}
+
+internal fun DrawScope.drawGlyphVolumeOff(color: Color = Morandi.subText) {
+    val w = size.width
+    val h = size.height
+    val sw = (w * 0.10f).coerceAtLeast(1.4f)
+    // Speaker body
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(w * 0.10f, h * 0.36f),
+        size = Size(w * 0.22f, h * 0.28f),
+        cornerRadius = CornerRadius(1.5f, 1.5f),
+    )
+    drawLine(color, Offset(w * 0.28f, h * 0.38f), Offset(w * 0.50f, h * 0.22f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.28f, h * 0.62f), Offset(w * 0.50f, h * 0.78f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.50f, h * 0.22f), Offset(w * 0.50f, h * 0.78f), strokeWidth = sw * 1.2f, cap = StrokeCap.Round)
+    // Mute X
+    drawLine(color, Offset(w * 0.64f, h * 0.36f), Offset(w * 0.90f, h * 0.64f), strokeWidth = sw * 1.1f, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.90f, h * 0.36f), Offset(w * 0.64f, h * 0.64f), strokeWidth = sw * 1.1f, cap = StrokeCap.Round)
+}
+
+internal fun DrawScope.drawGlyphAudioWave(color: Color = Morandi.accent) {
+    val w = size.width
+    val h = size.height
+    val sw = (w * 0.13f).coerceAtLeast(1.6f)
+    drawLine(color, Offset(w * 0.22f, h * 0.34f), Offset(w * 0.22f, h * 0.66f), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.50f, h * 0.18f), Offset(w * 0.50f, h * 0.82f), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(w * 0.78f, h * 0.30f), Offset(w * 0.78f, h * 0.70f), strokeWidth = sw, cap = StrokeCap.Round)
+}
+
+internal fun DrawScope.drawOnionBulbAt(
+    cx: Float,
+    cy: Float,
+    iconSize: Float,
+    color: Color,
+    filled: Boolean,
+    crossed: Boolean,
+    stroke: Stroke,
+) {
+    val half = iconSize / 2f
+    val bulbCy = cy - iconSize * 0.10f
+    val bulbR = iconSize * 0.25f
+    val sw = stroke.width
+    if (filled) {
+        drawCircle(color = color.copy(alpha = 0.26f), radius = bulbR * 1.25f, center = Offset(cx, bulbCy))
+        drawCircle(color = color, radius = bulbR, center = Offset(cx, bulbCy))
+    } else {
+        drawCircle(color = color, radius = bulbR, center = Offset(cx, bulbCy), style = stroke)
+    }
+    drawLine(
+        color = color,
+        start = Offset(cx - iconSize * 0.14f, cy + iconSize * 0.22f),
+        end = Offset(cx + iconSize * 0.14f, cy + iconSize * 0.22f),
+        strokeWidth = sw,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = color,
+        start = Offset(cx - iconSize * 0.10f, cy + iconSize * 0.35f),
+        end = Offset(cx + iconSize * 0.10f, cy + iconSize * 0.35f),
+        strokeWidth = sw,
+        cap = StrokeCap.Round,
+    )
+    if (crossed) {
+        drawLine(
+            color = color,
+            start = Offset(cx - half * 0.68f, cy - half * 0.68f),
+            end = Offset(cx + half * 0.68f, cy + half * 0.68f),
+            strokeWidth = sw * 1.1f,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+internal fun DrawScope.drawMoreDotsAt(
+    cx: Float,
+    cy: Float,
+    iconSize: Float,
+    color: Color,
+) {
+    val r = (iconSize * 0.095f).coerceAtLeast(1.4f)
+    val dy = iconSize * 0.26f
+    drawCircle(color = color, radius = r, center = Offset(cx, cy - dy))
+    drawCircle(color = color, radius = r, center = Offset(cx, cy))
+    drawCircle(color = color, radius = r, center = Offset(cx, cy + dy))
 }

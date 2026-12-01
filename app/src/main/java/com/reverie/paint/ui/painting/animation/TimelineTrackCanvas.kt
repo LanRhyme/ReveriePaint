@@ -9,10 +9,8 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,7 +28,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
@@ -60,19 +59,18 @@ import com.reverie.paint.core.FRAME_THUMB_H
 import com.reverie.paint.core.FRAME_THUMB_W
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.PerfTrace
+import com.reverie.paint.core.animationAddBlankKeyframeAt
 import com.reverie.paint.core.animationBatchAdjustExposure
 import com.reverie.paint.core.animationRippleMoveFrame
 import com.reverie.paint.core.animationRippleResizeFrame
-import com.reverie.paint.core.animationOpenCel
-import com.reverie.paint.core.animationRequestDeleteTrack
 import com.reverie.paint.core.animationSeek
 import com.reverie.paint.core.animationToggleFrameSelection
+import com.reverie.paint.core.animationToggleLayerOnionMode
 import com.reverie.paint.core.frameThumbKey
 import com.reverie.paint.core.playbackEndFrame
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.core.toggleLayerVisible
 import com.reverie.paint.model.AnimationLayerOps
-import com.reverie.paint.model.FramesToLayersOps
 import com.reverie.paint.model.TimelineReorderHelper
 import com.reverie.paint.ui.theme.Morandi
 import kotlinx.coroutines.launch
@@ -114,141 +112,6 @@ internal class FrameDragState(
     val fromTime: Int,
     val thumbBitmap: ImageBitmap? = null,
 )
-
-// ============================================================
-// 刻度尺
-// ============================================================
-
-@Composable
-internal fun TimelineRuler(
-    vm: PaintViewModel,
-    modifier: Modifier = Modifier,
-) {
-    val frameW = vm.anim.frameWidthPx
-    val scroll = vm.anim.scrollPx
-    val count = maxOf(vm.anim.length, vm.playbackEndFrame() + 1)
-    val textMeasurer = rememberTextMeasurer()
-
-    Canvas(
-        modifier = modifier
-            .pointerInput(vm) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val seek = { x: Float ->
-                            val f = ((vm.anim.scrollPx + x) / vm.anim.frameWidthPx).toInt().coerceAtLeast(0)
-                            vm.animationSeek(f)
-                        }
-                        seek(down.position.x)
-                        var lastDistance = 0f
-                        var lastCentroid = down.position
-                        var wasMultiTouch = false
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val pressed = event.changes.filter { it.pressed }
-                            if (pressed.isEmpty()) break
-                            if (pressed.size >= 2) {
-                                wasMultiTouch = true
-                                val p0 = pressed[0].position
-                                val p1 = pressed[1].position
-                                val centroid = Offset((p0.x + p1.x) / 2f, (p0.y + p1.y) / 2f)
-                                val dx = p0.x - p1.x
-                                val dy = p0.y - p1.y
-                                val distance = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                                if (lastDistance > 0f) {
-                                    val oldWidth = vm.anim.frameWidthPx
-                                    val newWidth = (oldWidth * (distance / lastDistance).coerceIn(0.85f, 1.15f))
-                                        .coerceIn(96f, 480f)
-                                    val frameAtPivot = (vm.anim.scrollPx + centroid.x) / oldWidth
-                                    vm.anim.scrollPx = (frameAtPivot * newWidth - centroid.x).coerceAtLeast(0f)
-                                    vm.anim.frameWidthPx = newWidth
-                                    vm.anim.scrollPx = (vm.anim.scrollPx - (centroid.x - lastCentroid.x))
-                                        .coerceAtLeast(0f)
-                                }
-                                lastDistance = distance
-                                lastCentroid = centroid
-                                event.changes.forEach { it.consume() }
-                                continue
-                            }
-                            if (wasMultiTouch) {
-                                // 第二根手指抬起后, 不把剩下的手指误识别成一次跳帧点击。
-                                lastDistance = 0f
-                                event.changes.forEach { it.consume() }
-                                continue
-                            }
-                            val c = pressed.firstOrNull { it.id == down.id } ?: pressed.first()
-                            seek(c.position.x)
-                            c.consume()
-                        }
-                    }
-                }
-            },
-    ) {
-        val first = ((scroll / frameW).toInt() - 2).coerceAtLeast(0)
-        val last = ((scroll + size.width) / frameW).toInt() + 2
-
-        val waveform = vm.anim.audioWaveform
-        val waveformClip = vm.anim.audioClips.firstOrNull()
-        if (waveform.isNotEmpty() && waveformClip != null) {
-            val rulerMidY = size.height * 0.58f
-            val maxAmpH = size.height * 0.35f
-            for (f in first..last) {
-                val clipFrame = f - waveformClip.startFrame
-                if (clipFrame !in 0 until waveformClip.durationFrames) continue
-                val screenX = f * frameW - scroll
-                val sIdx = (
-                    clipFrame.toFloat() / waveformClip.durationFrames * waveform.size
-                ).toInt().coerceIn(0, waveform.size - 1)
-                val amp = waveform[sIdx]
-                val barH = amp * maxAmpH
-                if (barH > 0.8f) {
-                    drawRoundRect(
-                        color = Morandi.accent.copy(alpha = 0.35f),
-                        topLeft = Offset(screenX + 2f, rulerMidY - barH),
-                        size = Size((frameW - 4f).coerceAtLeast(2f), barH * 2f),
-                        cornerRadius = CornerRadius(2f, 2f),
-                    )
-                }
-            }
-        }
-
-        for (f in first..last) {
-            if (f < 0) continue
-            val screenX = f * frameW - scroll
-            val isDrawn = f < count
-            val textColor = if (isDrawn) Morandi.text else Morandi.subText.copy(alpha = 0.65f)
-            val lineColor = if (f % 5 == 0) {
-                if (isDrawn) Morandi.subText else Morandi.subText.copy(alpha = 0.5f)
-            } else {
-                if (isDrawn) Morandi.border else Morandi.border.copy(alpha = 0.45f)
-            }
-            if (f % 5 == 0 || frameW > 26f) {
-                drawText(
-                    textMeasurer = textMeasurer,
-                    text = f.toString(),
-                    topLeft = Offset(screenX + 3f, 4f),
-                    style = TextStyle(color = textColor, fontSize = 9.sp),
-                    size = Size.Unspecified,
-                )
-            }
-            drawLine(
-                color = lineColor,
-                start = Offset(screenX, size.height - 5f),
-                end = Offset(screenX, size.height),
-                strokeWidth = 1f,
-            )
-        }
-
-        val headScreenX = vm.anim.currentTime * frameW + frameW / 2f - scroll
-        if (headScreenX in -10f..(size.width + 10f)) {
-            drawCircle(
-                color = Morandi.accent,
-                radius = 3.dp.toPx(),
-                center = Offset(headScreenX, size.height - 4.dp.toPx()),
-            )
-        }
-    }
-}
 
 // ============================================================
 // 轨道区 (轨道头 + 帧块 + 播放头, 可缩放平移, 支持推挤与多选)
@@ -314,28 +177,36 @@ internal fun TimelineTrackArea(
     val eyePainter = painterResource(R.drawable.ic_eye)
     val eyeOffPainter = painterResource(R.drawable.ic_eye_off)
     val headerW = with(density) { trackHeaderW.toPx() }
-    val isCompactHeader = trackHeaderW < 80.dp
-    val headPadPx = with(density) { (if (isCompactHeader) 4.dp else 6.dp).toPx() }
-    val eyeZonePx = with(density) { (if (isCompactHeader) 20.dp else 24.dp).toPx() }
-    val eyeIconSizePx = with(density) { (if (isCompactHeader) 15.dp else 17.dp).toPx() }
-    val eyeBgSizePx = with(density) { (if (isCompactHeader) 18.dp else 22.dp).toPx() }
+    val isCompactHeader = trackHeaderW < 84.dp
+    val headPadPx = with(density) { (if (isCompactHeader) 3.dp else 5.dp).toPx() }
+    val eyeZonePx = with(density) { (if (isCompactHeader) 18.dp else 22.dp).toPx() }
+    val eyeIconSizePx = with(density) { (if (isCompactHeader) 14.dp else 16.dp).toPx() }
+    val eyeBgSizePx = with(density) { (if (isCompactHeader) 17.dp else 20.dp).toPx() }
+    val onionZonePx = with(density) { (if (isCompactHeader) 16.dp else 20.dp).toPx() }
+    val onionIconSizePx = with(density) { (if (isCompactHeader) 13.dp else 15.dp).toPx() }
+    val moreZonePx = with(density) { (if (isCompactHeader) 18.dp else 20.dp).toPx() }
+    val moreIconSizePx = with(density) { (if (isCompactHeader) 13.dp else 15.dp).toPx() }
     val textGapPx = with(density) { (if (isCompactHeader) 2.dp else 4.dp).toPx() }
-    val textX = headPadPx + eyeZonePx + textGapPx
 
     val textMeasurer = rememberTextMeasurer()
     val childIndentStepPx = with(density) { 8.dp.toPx() }
     val childIndentOffsetPx = with(density) { 9.dp.toPx() }
-    val groupIndentPx = with(density) { 15.dp.toPx() }
-    val nameLayouts = remember(layers, textMeasurer, density, headerW) {
+    val groupIndentPx = with(density) { 14.dp.toPx() }
+    val rightControlsReservePx = moreZonePx + headPadPx
+    val bgMarkerIdx = vm.anim.backgroundLayerIndex
+    val fgMarkerIdx = vm.anim.foregroundLayerIndex
+    val nameLayouts = remember(layers, textMeasurer, density, headerW, bgMarkerIdx, fgMarkerIdx) {
         layers.associate { layer ->
+            val hasOnionBtn = !layer.isGroup && layer.index != bgMarkerIdx && layer.index != fgMarkerIdx
+            val leftIconsEnd = headPadPx + eyeZonePx + if (hasOnionBtn) onionZonePx else 0f
             val curTextX = if (layer.isGroup) {
-                headPadPx + eyeZonePx + groupIndentPx
+                leftIconsEnd + groupIndentPx
             } else if (layer.depth > 0) {
-                headPadPx + eyeZonePx + (layer.depth.coerceAtMost(3) - 0.5f) * childIndentStepPx + childIndentOffsetPx
+                leftIconsEnd + (layer.depth.coerceAtMost(3) - 0.5f) * childIndentStepPx + childIndentOffsetPx
             } else {
-                textX
+                leftIconsEnd + textGapPx
             }
-            val availW = (headerW - curTextX - headPadPx).coerceAtLeast(1f)
+            val availW = (headerW - curTextX - rightControlsReservePx).coerceAtLeast(1f)
             layer.index to textMeasurer.measure(
                 text = layer.name,
                 style = TextStyle(
@@ -365,6 +236,37 @@ internal fun TimelineTrackArea(
     val liveLayers = rememberUpdatedState(layers)
     val liveRowPx = rememberUpdatedState(rowPx)
     val liveHeaderW = rememberUpdatedState(headerW)
+    val liveEyeEndX = rememberUpdatedState(headPadPx + eyeZonePx)
+    val liveOnionEndX = rememberUpdatedState(headPadPx + eyeZonePx + onionZonePx)
+    val liveMoreStartX = rememberUpdatedState(headerW - rightControlsReservePx)
+
+    // 预构建 Stroke 避免 Canvas 绘制循环内每帧分配
+    val blankDashStroke = remember(density) {
+        val dash = with(density) { 4.dp.toPx() }
+        val gap = with(density) { 3.dp.toPx() }
+        Stroke(
+            width = with(density) { 1.3.dp.toPx() },
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, gap), 0f),
+        )
+    }
+    val blankCircleStroke = remember(density) {
+        Stroke(width = with(density) { 1.3.dp.toPx() })
+    }
+    val tailDashStroke = remember(density) {
+        val dash = with(density) { 4.dp.toPx() }
+        val gap = with(density) { 3.5.dp.toPx() }
+        Stroke(
+            width = with(density) { 1.2.dp.toPx() },
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, gap), 0f),
+        )
+    }
+    val bulbStroke = remember(density) {
+        Stroke(width = with(density) { 1.35.dp.toPx() }, cap = StrokeCap.Round)
+    }
+    val thinBorderStroke = remember { Stroke(width = 1f) }
+    val gapOutlineStroke = remember { Stroke(width = 1.8f) }
+    val tipOutlineStroke = remember { Stroke(width = 1.2f) }
+    val multiSelStroke = remember(density) { Stroke(width = with(density) { 2.5.dp.toPx() } * 1.2f) }
 
     var frameMenu by remember { mutableStateOf<FrameMenuState?>(null) }
     var trackMenu by remember { mutableStateOf<TrackMenuState?>(null) }
@@ -461,9 +363,6 @@ internal fun TimelineTrackArea(
                         // 前景/背景帧是常驻层, 整行视为一条带: 不做帧块命中 (不弹帧菜单、不启动拖拽),
                         // 但仍返回所在帧号, 保证点击能正常定位播放头。
                         if (markerColorOf(vm, layer) != null) return Triple(layer, frame, false)
-                        if (layer != vm.anim.storyboard.trackIndex &&
-                            frameThumbKey(layer, hit) in vm.anim.emptyFrameThumbs
-                        ) return Triple(layer, frame, false)
                         return if (inBlock) Triple(layer, hit, true) else Triple(layer, frame, false)
                     }
 
@@ -488,9 +387,6 @@ internal fun TimelineTrackArea(
                         val activeTime = vm.anim.currentTime
                         for (i in times.indices) {
                             val t = times[i]
-                            if (layer != vm.anim.storyboard.trackIndex &&
-                                frameThumbKey(layer, t) in vm.anim.emptyFrameThumbs
-                            ) continue
                             val nxt = if (i + 1 < times.size) times[i + 1] else (t + (vm.anim.lastFrameHold[layer] ?: 1))
                             val isTarget = if (vm.anim.isMultiSelectMode) {
                                 vm.anim.selectedFrames.contains(t)
@@ -518,28 +414,48 @@ internal fun TimelineTrackArea(
                         if (x < hw) {
                             if (row in ls.indices) {
                                 val layer = ls[row]
-                                if (x < headPadPx + eyeZonePx) {
-                                    vm.toggleLayerVisible(layer.index)
-                                } else if (layer.isGroup) {
-                                    // 点击组头行: 直接切换该组展开/折叠
-                                    val isCollapsed = layer.name in vm.anim.timelineCollapsedGroups
-                                    vm.anim.timelineCollapsedGroups = if (isCollapsed) {
-                                        vm.anim.timelineCollapsedGroups - layer.name
-                                    } else {
-                                        vm.anim.timelineCollapsedGroups + layer.name
+                                val hasOnionBtn = !layer.isGroup && markerColorOf(vm, layer.index) == null
+                                val moreStart = liveMoreStartX.value
+                                val eyeEnd = liveEyeEndX.value
+                                val onionEnd = liveOnionEndX.value
+                                when {
+                                    x >= moreStart -> {
+                                        if (!vm.anim.isPlaying) {
+                                            val rowTop = row * rpx - liveScroll.value
+                                            trackMenu = TrackMenuState(layer.index, layer.name, moreStart, rowTop)
+                                        }
                                     }
-                                    vm.setCurrentLayer(layer.index)
-                                } else {
-                                    vm.setCurrentLayer(layer.index)
+                                    x < eyeEnd -> {
+                                        vm.toggleLayerVisible(layer.index)
+                                    }
+                                    hasOnionBtn && x < onionEnd -> {
+                                        vm.animationToggleLayerOnionMode(layer.index)
+                                    }
+                                    layer.isGroup -> {
+                                        // 点击组头行: 直接切换该组展开/折叠
+                                        val isCollapsed = layer.name in vm.anim.timelineCollapsedGroups
+                                        vm.anim.timelineCollapsedGroups = if (isCollapsed) {
+                                            vm.anim.timelineCollapsedGroups - layer.name
+                                        } else {
+                                            vm.anim.timelineCollapsedGroups + layer.name
+                                        }
+                                        vm.setCurrentLayer(layer.index)
+                                    }
+                                    else -> {
+                                        vm.setCurrentLayer(layer.index)
+                                        vm.anim.selectedTrack = layer.index
+                                    }
                                 }
                             }
                         } else {
-                            val frame = ((vm.anim.scrollPx + x - hw) / vm.anim.frameWidthPx).toInt()
+                            val frame = ((vm.anim.scrollPx + x - hw) / vm.anim.frameWidthPx).toInt().coerceAtLeast(0)
                             if (row in ls.indices) {
-                                val lIdx = ls[row].index
+                                val layer = ls[row]
+                                val lIdx = layer.index
+                                val prevActiveTrack = if (vm.anim.selectedTrack >= 0) vm.anim.selectedTrack else vm.currentLayerIndex
                                 vm.setCurrentLayer(lIdx)
                                 vm.anim.selectedTrack = lIdx
-                                if (!ls[row].isGroup && vm.anim.isMultiSelectMode) {
+                                if (!layer.isGroup && vm.anim.isMultiSelectMode) {
                                     val times = vm.anim.keyframeCache[lIdx].orEmpty()
                                     var hit = -1
                                     for (t in times) {
@@ -550,14 +466,21 @@ internal fun TimelineTrackArea(
                                     vm.animationSeek(targetT)
                                     return
                                 }
+                                // 点击当前活动轨道末尾 "+" 快捷建帧槽
+                                if (lIdx == prevActiveTrack && !layer.isGroup && !vm.anim.isPlaying &&
+                                    markerColorOf(vm, lIdx) == null
+                                ) {
+                                    val times = vm.anim.keyframeCache[lIdx].orEmpty()
+                                    val tailFrame = if (times.isEmpty()) 0 else times.last() + (vm.anim.lastFrameHold[lIdx] ?: 1)
+                                    if (frame == tailFrame) {
+                                        vm.animationAddBlankKeyframeAt(lIdx, tailFrame, exactSlot = true)
+                                        vm.animationSeek(tailFrame)
+                                        return
+                                    }
+                                }
                             }
-                            if (row in ls.indices && !ls[row].isGroup && !vm.anim.isPlaying &&
-                                markerColorOf(vm, ls[row].index) == null
-                            ) {
-                                vm.animationOpenCel(ls[row].index, frame)
-                            } else {
-                                vm.animationSeek(frame)
-                            }
+                            // #239 修复: 点击任意轨道格仅定位播放头与活动层, 绝不暗中建帧
+                            vm.animationSeek(frame)
                         }
                     }
 
@@ -631,7 +554,7 @@ internal fun TimelineTrackArea(
                                     }
                                     val c = pressed.firstOrNull { it.id == first.id } ?: pressed.first()
                                     val deltaX = c.position.x - downPos.x
-                                    val minW = with(density) { 54.dp.toPx() }
+                                    val minW = with(density) { 76.dp.toPx() }
                                     val maxW = (canvasWpx * 0.48f).coerceIn(with(density) { 160.dp.toPx() }, with(density) { 260.dp.toPx() })
                                     val targetPx = (startW + deltaX).coerceIn(minW, maxW)
                                     if (abs(targetPx - lastW) >= 1f) {
@@ -731,13 +654,8 @@ internal fun TimelineTrackArea(
                                 if (!vm.anim.isPlaying && downPos.x < hw && row in ls.indices) {
                                     val layer = ls[row]
                                     liveHaptics.value.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (downPos.x >= headPadPx + eyeZonePx) {
-                                        vm.animationRequestDeleteTrack(layer.index)
-                                    } else {
-                                        // Keep track-management commands accessible beside the title.
-                                        val rowTop = row * rpx - liveScroll.value
-                                        trackMenu = TrackMenuState(layer.index, layer.name, hw / 2f, rowTop)
-                                    }
+                                    val rowTop = row * rpx - liveScroll.value
+                                    trackMenu = TrackMenuState(layer.index, layer.name, hw / 2f, rowTop)
                                     while (true) {
                                         val ev = awaitPointerEvent()
                                         val pressed = ev.changes.filter { it.pressed }
@@ -1062,13 +980,8 @@ internal fun TimelineTrackArea(
                                 }
                                 val next = if (idx + 1 < times.size) times[idx + 1] else t + lastHold
                                 var span = (next - t).coerceAtLeast(1)
-                                val emptySlot = !layer.isGroup && markerColor == null &&
-                                    layer.index != vm.anim.storyboard.trackIndex &&
-                                    frameThumbKey(layer.index, t) in vm.anim.emptyFrameThumbs
-                                if (emptySlot) {
-                                    if (t != currentTime || layer.index != vm.currentLayerIndex) continue
-                                    span = 1
-                                }
+                                val isBlankKeyframe = !layer.isGroup && markerColor == null &&
+                                    frameThumbKey(layer.index, t) in vm.anim.emptyKeyframes
                                 // 前景/背景帧: 强制铺到动画末尾, 画出来就是一条贯穿整行的常驻条。
                                 // 但**不必超过可视范围**: 画布已经 clip 过, 画到视口外只是白白让 Skia
                                 // 每次重绘都去构造一个几百万像素宽的圆角矩形路径 —— 那是纯浪费。
@@ -1113,10 +1026,11 @@ internal fun TimelineTrackArea(
                                 val cellY = top + 4f
                                 val cellH = rowPx - 8f
 
-                                // 底色 (前景/背景帧用各自的标识色, 多选高亮优先级最高)
+                                // 底色 (前景/背景帧用各自的标识色, 多选高亮优先级最高; 空白关键帧显式淡底)
                                 val baseColor = when {
                                     isMultiSelected -> Morandi.accent.copy(alpha = 0.38f)
                                     markerColor != null -> markerColor.copy(alpha = if (active) 0.52f else 0.34f)
+                                    isBlankKeyframe -> Morandi.panelHi.copy(alpha = if (active) 0.62f else 0.38f)
                                     active -> Morandi.subText.copy(alpha = 0.42f)
                                     else -> Morandi.subText.copy(alpha = 0.30f)
                                 }
@@ -1126,8 +1040,54 @@ internal fun TimelineTrackArea(
                                     size = Size(cellW, cellH),
                                 )
 
-                                // 缩略图
-                                if (showThumbs) {
+                                // 显式空白关键帧绘制: 虚线外框 + 细斜纹 + 空心圆 (绝不隐形)
+                                if (isBlankKeyframe) {
+                                    val dashInset = 1.5f
+                                    drawRoundRect(
+                                        color = if (active) Morandi.accent.copy(alpha = 0.72f) else Morandi.subText.copy(alpha = 0.55f),
+                                        topLeft = Offset(cellX + dashInset, cellY + dashInset),
+                                        size = Size((cellW - dashInset * 2f).coerceAtLeast(1f), (cellH - dashInset * 2f).coerceAtLeast(1f)),
+                                        cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                                        style = blankDashStroke,
+                                    )
+                                    val hatchColor = Morandi.subText.copy(alpha = 0.16f)
+                                    val hatchStep = 12.dp.toPx()
+                                    val hLeft = cellX + 3f
+                                    val hRight = cellX + cellW - 3f
+                                    val hTop = cellY + 3f
+                                    val hBot = cellY + cellH - 3f
+                                    val hH = (hBot - hTop).coerceAtLeast(0f)
+                                    if (hRight > hLeft && hH > 2f) {
+                                        var hx = hLeft - hH
+                                        while (hx < hRight) {
+                                            val x1 = hx.coerceAtLeast(hLeft)
+                                            val y1 = (hTop + (x1 - hx)).coerceIn(hTop, hBot)
+                                            val x2 = (hx + hH).coerceAtMost(hRight)
+                                            val y2 = (hTop + (x2 - hx)).coerceIn(hTop, hBot)
+                                            if (x2 > x1 && y2 > y1) {
+                                                drawLine(
+                                                    color = hatchColor,
+                                                    start = Offset(x1, y1),
+                                                    end = Offset(x2, y2),
+                                                    strokeWidth = 1f,
+                                                )
+                                            }
+                                            hx += hatchStep
+                                        }
+                                    }
+                                    val circleR = (minOf(frameW, cellH) * 0.14f).coerceIn(3.5f, 7.dp.toPx())
+                                    val circleCx = cellX + minOf(frameW - 4f, cellW) / 2f
+                                    val circleCy = cellY + cellH / 2f
+                                    drawCircle(
+                                        color = if (active) Morandi.accent.copy(alpha = 0.85f) else Morandi.subText.copy(alpha = 0.62f),
+                                        radius = circleR,
+                                        center = Offset(circleCx, circleCy),
+                                        style = blankCircleStroke,
+                                    )
+                                }
+
+                                // 缩略图 (空白关键帧已由上方虚线+斜纹+空心圆指示, 不叠画缩略图)
+                                if (showThumbs && !isBlankKeyframe) {
                                     val slotW = frameW - 4f
                                     val iw = slotW - thumbInset * 2f
                                     val ih = cellH - thumbInset * 2f
@@ -1196,7 +1156,7 @@ internal fun TimelineTrackArea(
                                         topLeft = Offset(cellX, cellY),
                                         size = Size(cellW, cellH),
                                         cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                                        style = Stroke(width = selBorderPx * 1.2f),
+                                        style = multiSelStroke,
                                     )
                                 } else if (active) {
                                     val tFactor = selPop.value
@@ -1317,7 +1277,7 @@ internal fun TimelineTrackArea(
                                             (handleH - 1f).coerceAtLeast(1f),
                                         ),
                                         cornerRadius = CornerRadius(trimHandleRadius, trimHandleRadius),
-                                        style = Stroke(width = 1f),
+                                        style = thinBorderStroke,
                                     )
                                 }
                             }
@@ -1351,9 +1311,61 @@ internal fun TimelineTrackArea(
                                         topLeft = Offset(gapX, gapY),
                                         size = Size(gapW, gapH),
                                         cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
-                                        style = Stroke(width = 1.8f),
+                                        style = gapOutlineStroke,
                                     )
                                 }
+                            }
+                        }
+
+                        // 末尾 "+" 快捷建帧槽 (仅在当前活动且非组/非常驻轨道末帧之后绘制)
+                        val activeTrackForTail = if (vm.anim.selectedTrack >= 0) vm.anim.selectedTrack else vm.currentLayerIndex
+                        if (layer.index == activeTrackForTail && !layer.isGroup && markerColor == null &&
+                            !vm.anim.isPlaying && !vm.anim.isMultiSelectMode &&
+                            frameDrag == null && trimDrag == null
+                        ) {
+                            val tailEndFrame = if (times.isNullOrEmpty()) {
+                                0
+                            } else {
+                                times.last() + (vm.anim.lastFrameHold[layer.index] ?: 1)
+                            }
+                            if (tailEndFrame in (firstFrame - 1)..(lastFrame + 1)) {
+                                val slotX = tailEndFrame * frameW + 2f
+                                val slotW = (frameW - 4f).coerceAtLeast(2f)
+                                val slotY = top + 4f
+                                val slotH = rowPx - 8f
+                                val slotCorner = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx())
+                                drawRoundRect(
+                                    color = Morandi.panelHi.copy(alpha = 0.24f),
+                                    topLeft = Offset(slotX, slotY),
+                                    size = Size(slotW, slotH),
+                                    cornerRadius = slotCorner,
+                                )
+                                drawRoundRect(
+                                    color = Morandi.subText.copy(alpha = 0.48f),
+                                    topLeft = Offset(slotX + 1f, slotY + 1f),
+                                    size = Size((slotW - 2f).coerceAtLeast(1f), (slotH - 2f).coerceAtLeast(1f)),
+                                    cornerRadius = slotCorner,
+                                    style = tailDashStroke,
+                                )
+                                val plusCx = slotX + slotW / 2f
+                                val plusCy = slotY + slotH / 2f
+                                val plusHalf = (minOf(slotW, slotH) * 0.16f).coerceIn(4f, 8.dp.toPx())
+                                val plusStrokeW = 1.6.dp.toPx()
+                                val plusColor = Morandi.accent.copy(alpha = 0.85f)
+                                drawLine(
+                                    color = plusColor,
+                                    start = Offset(plusCx - plusHalf, plusCy),
+                                    end = Offset(plusCx + plusHalf, plusCy),
+                                    strokeWidth = plusStrokeW,
+                                    cap = StrokeCap.Round,
+                                )
+                                drawLine(
+                                    color = plusColor,
+                                    start = Offset(plusCx, plusCy - plusHalf),
+                                    end = Offset(plusCx, plusCy + plusHalf),
+                                    strokeWidth = plusStrokeW,
+                                    cap = StrokeCap.Round,
+                                )
                             }
                         }
                     }
@@ -1473,7 +1485,7 @@ internal fun TimelineTrackArea(
                                 topLeft = Offset(bx, by),
                                 size = Size(bubbleW, bubbleH),
                                 cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
-                                style = Stroke(width = 1.2f),
+                                style = tipOutlineStroke,
                             )
                             drawText(
                                 textLayoutResult = tipLayout,
@@ -1484,20 +1496,21 @@ internal fun TimelineTrackArea(
                 }
             }
 
-            // —— 左侧轨道头 ——
+            // —— 左侧轨道头 (显式控件: 眼睛 + 每轨道洋葱皮灯泡 + 图层名 + ⋮ 菜单按钮) ——
             if (layers.isNotEmpty()) {
+                val onionModes = vm.anim.layerOnionModes
+                val globalOnionOn = vm.anim.onionSkin || vm.anim.isTemporaryOnionSkin
                 clipRect(left = 0f, top = 0f, right = headerW, bottom = size.height) {
                     translate(top = -scrollY) {
-                        // coerceIn(min, max) 在 min > max 时**先抛异常**, 不看被钳的值:
-                        // layers 为空时区间是 0..-1, 直接 IllegalArgumentException 崩掉。
-                        // 空表下 firstRow/lastRow 取 -1 即可 —— firstRow..lastRow 成空区间,
-                        // 循环不执行, layers[i] 也不会被索引。
                         val firstRow = (scrollY / rowPx).toInt().coerceAtLeast(0)
                         val lastRow = ((scrollY + size.height) / rowPx).toInt().coerceAtMost(layers.size - 1)
                         for (i in firstRow..lastRow) {
                             val layer = layers[i]
                             val rowCenterY = i * rowPx + rowPx / 2f
                             val isCurLayer = (layer.index == vm.currentLayerIndex)
+                            val headerMarkerColor = markerColorOf(vm, layer.index)
+                            val hasOnionBtn = !layer.isGroup && headerMarkerColor == null
+                            val leftIconsEnd = headPadPx + eyeZonePx + if (hasOnionBtn) onionZonePx else 0f
 
                             if (layer.isGroup) {
                                 // 组头底色与上下发丝边框
@@ -1519,35 +1532,45 @@ internal fun TimelineTrackArea(
                                     strokeWidth = 1f,
                                 )
 
-                                // 展开/折叠箭头 (▸ 折叠 / ▾ 展开)
+                                // 展开/折叠折线箭头 (零分配 drawLine)
                                 val isCollapsed = layer.name in vm.anim.timelineCollapsedGroups
-                                val triCx = headPadPx + eyeZonePx + 6.dp.toPx()
-                                val triR = 3.5f.dp.toPx()
+                                val triCx = leftIconsEnd + 5.dp.toPx()
+                                val triR = 3.2f.dp.toPx()
+                                val triSw = 1.6f.dp.toPx()
                                 if (isCollapsed) {
-                                    drawPath(
-                                        path = Path().apply {
-                                            moveTo(triCx - triR * 0.6f, rowCenterY - triR)
-                                            lineTo(triCx + triR * 0.8f, rowCenterY)
-                                            lineTo(triCx - triR * 0.6f, rowCenterY + triR)
-                                            close()
-                                        },
+                                    drawLine(
                                         color = Morandi.accent,
+                                        start = Offset(triCx - triR * 0.45f, rowCenterY - triR),
+                                        end = Offset(triCx + triR * 0.65f, rowCenterY),
+                                        strokeWidth = triSw,
+                                        cap = StrokeCap.Round,
+                                    )
+                                    drawLine(
+                                        color = Morandi.accent,
+                                        start = Offset(triCx + triR * 0.65f, rowCenterY),
+                                        end = Offset(triCx - triR * 0.45f, rowCenterY + triR),
+                                        strokeWidth = triSw,
+                                        cap = StrokeCap.Round,
                                     )
                                 } else {
-                                    drawPath(
-                                        path = Path().apply {
-                                            moveTo(triCx - triR, rowCenterY - triR * 0.6f)
-                                            lineTo(triCx + triR, rowCenterY - triR * 0.6f)
-                                            lineTo(triCx, rowCenterY + triR * 0.8f)
-                                            close()
-                                        },
+                                    drawLine(
                                         color = Morandi.subText,
+                                        start = Offset(triCx - triR, rowCenterY - triR * 0.45f),
+                                        end = Offset(triCx, rowCenterY + triR * 0.65f),
+                                        strokeWidth = triSw,
+                                        cap = StrokeCap.Round,
+                                    )
+                                    drawLine(
+                                        color = Morandi.subText,
+                                        start = Offset(triCx, rowCenterY + triR * 0.65f),
+                                        end = Offset(triCx + triR, rowCenterY - triR * 0.45f),
+                                        strokeWidth = triSw,
+                                        cap = StrokeCap.Round,
                                     )
                                 }
                             } else if (layer.depth > 0) {
                                 // 子图层树形引导线 (直角拐角连接)
-                                val indentStep = 8.dp.toPx()
-                                val guideX = headPadPx + eyeZonePx + (layer.depth.coerceAtMost(3) - 0.5f) * indentStep
+                                val guideX = leftIconsEnd + (layer.depth.coerceAtMost(3) - 0.5f) * childIndentStepPx
                                 val branchEndX = guideX + 5.dp.toPx()
                                 val guideColor = Morandi.subText.copy(alpha = 0.35f)
                                 val lw = 1.2f.dp.toPx()
@@ -1565,6 +1588,7 @@ internal fun TimelineTrackArea(
                                 )
                             }
 
+                            // 1. 可见性眼睛图标
                             if (!layer.visible) {
                                 drawRoundRect(
                                     color = Morandi.panel.copy(alpha = 0.7f),
@@ -1590,8 +1614,51 @@ internal fun TimelineTrackArea(
                                 }
                             }
 
+                            // 2. 每轨道独立洋葱皮灯泡图标 (仅可动画非组/非常驻图层)
+                            if (hasOnionBtn) {
+                                val mode = onionModes[layer.index] ?: 0
+                                val bulbCx = headPadPx + eyeZonePx + onionZonePx / 2f
+                                val bulbFilled: Boolean
+                                val bulbCrossed: Boolean
+                                val bulbColor: Color
+                                when {
+                                    mode > 0 -> {
+                                        // 固定开启 (Pinned ON)
+                                        bulbFilled = true
+                                        bulbCrossed = false
+                                        bulbColor = if (globalOnionOn) Morandi.accent else Morandi.accent.copy(alpha = 0.55f)
+                                    }
+                                    mode < 0 -> {
+                                        // 固定关闭 (Pinned OFF)
+                                        bulbFilled = false
+                                        bulbCrossed = true
+                                        bulbColor = Morandi.subText.copy(alpha = 0.45f)
+                                    }
+                                    isCurLayer && globalOnionOn -> {
+                                        // 自动跟随当前层激活 (Auto active)
+                                        bulbFilled = true
+                                        bulbCrossed = false
+                                        bulbColor = Morandi.accent.copy(alpha = 0.68f)
+                                    }
+                                    else -> {
+                                        // 未激活 (Inactive subtle outline)
+                                        bulbFilled = false
+                                        bulbCrossed = false
+                                        bulbColor = Morandi.subText.copy(alpha = 0.38f)
+                                    }
+                                }
+                                drawOnionBulbAt(
+                                    cx = bulbCx,
+                                    cy = rowCenterY,
+                                    iconSize = onionIconSizePx,
+                                    color = bulbColor,
+                                    filled = bulbFilled,
+                                    crossed = bulbCrossed,
+                                    stroke = bulbStroke,
+                                )
+                            }
+
                             // 前景/背景帧: 轨道头右缘竖条, 与轨道区整行底纹连成一体
-                            val headerMarkerColor = markerColorOf(vm, layer.index)
                             if (headerMarkerColor != null) {
                                 val barW = 3.dp.toPx()
                                 drawRoundRect(
@@ -1602,14 +1669,15 @@ internal fun TimelineTrackArea(
                                 )
                             }
 
-                            if (rowPx > 36f) {
+                            // 3. 图层名称
+                            if (rowPx > 32f) {
                                 nameLayouts[layer.index]?.let { layout ->
                                     val curTextX = if (layer.isGroup) {
-                                        headPadPx + eyeZonePx + 15.dp.toPx()
+                                        leftIconsEnd + groupIndentPx
                                     } else if (layer.depth > 0) {
-                                        headPadPx + eyeZonePx + (layer.depth.coerceAtMost(3) - 0.5f) * 8.dp.toPx() + 9.dp.toPx()
+                                        leftIconsEnd + (layer.depth.coerceAtMost(3) - 0.5f) * childIndentStepPx + childIndentOffsetPx
                                     } else {
-                                        textX
+                                        leftIconsEnd + textGapPx
                                     }
                                     drawText(
                                         textLayoutResult = layout,
@@ -1618,6 +1686,15 @@ internal fun TimelineTrackArea(
                                     )
                                 }
                             }
+
+                            // 4. 轨道右侧可见 "⋮" 轨道菜单按钮
+                            val moreCx = headerW - headPadPx - moreZonePx / 2f
+                            drawMoreDotsAt(
+                                cx = moreCx,
+                                cy = rowCenterY,
+                                iconSize = moreIconSizePx,
+                                color = if (isCurLayer) Morandi.text.copy(alpha = 0.78f) else Morandi.subText.copy(alpha = 0.60f),
+                            )
                         }
                     }
                 }
@@ -1650,7 +1727,7 @@ internal fun TimelineTrackArea(
                         topLeft = Offset(headerW - handleW / 2f + 0.5f, handleY + 0.5f),
                         size = Size(handleW - 1f, handleH - 1f),
                         cornerRadius = CornerRadius(handleW / 2f, handleW / 2f),
-                        style = Stroke(width = 1f),
+                        style = thinBorderStroke,
                     )
                 }
             }

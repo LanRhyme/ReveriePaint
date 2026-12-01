@@ -51,18 +51,19 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationRequestDeleteTrack
 import com.reverie.paint.core.animationAddBlankKeyframeAt
+import com.reverie.paint.core.animationClearKeyframe
 import com.reverie.paint.core.animationClearLayerMarker
 import com.reverie.paint.core.animationCopyCurrentFrameTo
 import com.reverie.paint.core.animationFramesToLayers
 import com.reverie.paint.core.animationGenerateInbetween
-import com.reverie.paint.core.animationSetLayerMarker
 import com.reverie.paint.core.animationRemoveKeyframe
+import com.reverie.paint.core.animationRippleDeleteKeyframe
 import com.reverie.paint.core.animationSeek
 import com.reverie.paint.core.animationSetKeyframeTag
+import com.reverie.paint.core.animationSetLayerMarker
 import com.reverie.paint.core.clearLayer
 import com.reverie.paint.core.copyLayer
 import com.reverie.paint.core.frameThumbKey
-import com.reverie.paint.core.removeLayer
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.roundToInt
@@ -160,7 +161,7 @@ internal fun FrameMenuPopup(
     onDismiss: () -> Unit,
 ) {
     val menuShape = RoundedCornerShape(14.dp)
-    val menuW = 160.dp
+    val menuW = 176.dp
 
     val canPaste = frameClipboard?.let { (cl, ct) ->
         vm.anim.keyframeCache[cl].orEmpty().contains(ct)
@@ -179,17 +180,23 @@ internal fun FrameMenuPopup(
 
     val strInbetween = androidx.compose.ui.res.stringResource(R.string.timeline_inbetween)
     val strNewFrame = androidx.compose.ui.res.stringResource(R.string.timeline_new_frame)
+    val strNewFrameHere = androidx.compose.ui.res.stringResource(R.string.timeline_new_frame_here)
+    val strDupPrevHere = androidx.compose.ui.res.stringResource(R.string.timeline_dup_prev_here)
     val strDupFrame = androidx.compose.ui.res.stringResource(R.string.timeline_duplicate_frame)
     val strCopy = androidx.compose.ui.res.stringResource(R.string.timeline_copy_frame)
     val strCut = androidx.compose.ui.res.stringResource(R.string.timeline_cut_frame)
     val strPaste = androidx.compose.ui.res.stringResource(R.string.timeline_paste_frame)
+    val strClearFrame = androidx.compose.ui.res.stringResource(R.string.anim_clear_frame)
     val strDeleteFrame = androidx.compose.ui.res.stringResource(R.string.timeline_delete_frame)
+    val strRippleDelete = androidx.compose.ui.res.stringResource(R.string.anim_ripple_delete_frame)
+
+    val trackTimes = vm.anim.keyframeCache[menu.layer].orEmpty()
+    val isSrtPrimaryTrack = menu.layer == vm.anim.storyboard.trackIndex
 
     val items: List<Pair<String, () -> Unit>> = buildList {
         if (menu.onBlock) {
-            val times = vm.anim.keyframeCache[menu.layer].orEmpty()
-            val curIdx = times.indexOf(menu.time)
-            val hasNextKey = curIdx in times.indices && curIdx + 1 < times.size
+            val curIdx = trackTimes.indexOf(menu.time)
+            val hasNextKey = curIdx in trackTimes.indices && curIdx + 1 < trackTimes.size
             if (hasNextKey) {
                 add(strInbetween to {
                     vm.animationGenerateInbetween(menu.layer, menu.time)
@@ -216,27 +223,66 @@ internal fun FrameMenuPopup(
                 frameClipboard = menu.layer to menu.time
                 vm.animationRemoveKeyframe(menu.layer, menu.time)
             })
-        }
-        if (canPaste) {
-            val clip = frameClipboard
-            if (clip != null) {
-                val clipTime = clip.second
-                val target = if (menu.onBlock) nextFreeSlot(menu.layer, menu.time + 1) else menu.time
-                add(strPaste to {
-                    vm.animationCopyCurrentFrameTo(
-                        target,
-                        menu.layer,
-                        share = false,
-                        fromTime = clipTime,
-                    )
-                    vm.animationSeek(target)
-                })
+            if (canPaste) {
+                val clip = frameClipboard
+                if (clip != null) {
+                    val clipTime = clip.second
+                    val target = nextFreeSlot(menu.layer, menu.time + 1)
+                    add(strPaste to {
+                        vm.animationCopyCurrentFrameTo(
+                            target,
+                            menu.layer,
+                            share = false,
+                            fromTime = clipTime,
+                        )
+                        vm.animationSeek(target)
+                    })
+                }
             }
-        }
-        if (menu.onBlock) {
+            add(strClearFrame to {
+                vm.animationClearKeyframe(menu.layer, menu.time)
+            })
             add(strDeleteFrame to {
                 vm.animationRemoveKeyframe(menu.layer, menu.time)
             })
+            if (trackTimes.size > 1 && !isSrtPrimaryTrack) {
+                add(strRippleDelete to {
+                    vm.animationRippleDeleteKeyframe(menu.layer, menu.time)
+                })
+            }
+        } else {
+            // 真正无关键帧的空白格: 保证菜单永不为空
+            add(strNewFrameHere to {
+                vm.animationAddBlankKeyframeAt(menu.layer, menu.time, exactSlot = true)
+                vm.animationSeek(menu.time)
+            })
+            val prevTime = trackTimes.lastOrNull { it < menu.time }
+            if (prevTime != null) {
+                add(strDupPrevHere to {
+                    vm.animationCopyCurrentFrameTo(
+                        menu.time,
+                        menu.layer,
+                        share = true,
+                        fromTime = prevTime,
+                    )
+                    vm.animationSeek(menu.time)
+                })
+            }
+            if (canPaste) {
+                val clip = frameClipboard
+                if (clip != null) {
+                    val clipTime = clip.second
+                    add(strPaste to {
+                        vm.animationCopyCurrentFrameTo(
+                            menu.time,
+                            menu.layer,
+                            share = false,
+                            fromTime = clipTime,
+                        )
+                        vm.animationSeek(menu.time)
+                    })
+                }
+            }
         }
     }
 
@@ -363,11 +409,11 @@ internal fun FrameMenuPopup(
                 )
             }
             items.forEach { (label, action) ->
-                val isDelete = label == strDeleteFrame
+                val isDestructive = label == strDeleteFrame || label == strRippleDelete
                 val isAi = label == strInbetween
                 FrameMenuItem(
                     text = label,
-                    isDestructive = isDelete,
+                    isDestructive = isDestructive,
                     badge = if (isAi) "AI" else null,
                 ) {
                     onDismiss()
