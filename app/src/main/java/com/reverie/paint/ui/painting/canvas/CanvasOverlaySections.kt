@@ -97,6 +97,11 @@ internal class SelectionOverlayCache {
         shader = zebraShader
     }
     val zebraShaderMatrix = android.graphics.Matrix()
+    var cachedSelBmp: android.graphics.Bitmap? = null
+    var cachedSelBmpShader: android.graphics.BitmapShader? = null
+    var cachedComposeShader: android.graphics.ComposeShader? = null
+    val selBmpMatrix = android.graphics.Matrix()
+    val composePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
     val selMaskPaint = android.graphics.Paint(
         android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG,
     ).apply {
@@ -998,7 +1003,33 @@ private fun DrawScope.drawSelectionZebraMask(
     cache.zebraShader.setLocalMatrix(cache.zebraShaderMatrix)
 
     val opacityScale = (vm.selectionMaskOpacity / 0.47f).coerceIn(0.2f, 2.0f)
-    cache.zebraPaint.alpha = (opacityScale * 255).toInt().coerceIn(20, 255)
+    val zebraAlpha = (opacityScale * 255).toInt().coerceIn(20, 255)
+    cache.zebraPaint.alpha = zebraAlpha
+
+    if (!isSelecting && vm.hasSelection && selBmp != null && !selBmp.isRecycled) {
+        if (cache.cachedSelBmp !== selBmp || cache.cachedComposeShader == null) {
+            cache.cachedSelBmp = selBmp
+            val bmpShader = android.graphics.BitmapShader(
+                selBmp,
+                android.graphics.Shader.TileMode.CLAMP,
+                android.graphics.Shader.TileMode.CLAMP,
+            )
+            cache.cachedSelBmpShader = bmpShader
+            cache.cachedComposeShader = android.graphics.ComposeShader(
+                cache.zebraShader,
+                bmpShader,
+                android.graphics.PorterDuff.Mode.DST_IN,
+            )
+            cache.composePaint.shader = cache.cachedComposeShader
+        }
+        cache.selBmpMatrix.reset()
+        cache.selBmpMatrix.setScale(bmpW.toFloat() / selBmp.width, bmpH.toFloat() / selBmp.height)
+        cache.selBmpMatrix.postTranslate(docLeft, docTop)
+        cache.cachedSelBmpShader?.setLocalMatrix(cache.selBmpMatrix)
+        cache.composePaint.alpha = zebraAlpha
+        nativeCanvas.drawRect(visLeft, visTop, visRight, visBottom, cache.composePaint)
+        return
+    }
 
     val saveCount = nativeCanvas.saveLayer(visLeft, visTop, visRight, visBottom, null)
     nativeCanvas.drawRect(visLeft, visTop, visRight, visBottom, cache.zebraPaint)

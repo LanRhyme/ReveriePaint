@@ -131,13 +131,34 @@ internal fun PaintViewModel.buildSelectionOverlayLocked(): android.graphics.Bitm
             if (idx >= outlineData.size) break
             val count = outlineData[idx++]
             if (count > 0 && idx + count * 2 <= outlineData.size) {
-                val startX = outlineData[idx].toFloat() * scX - halfW
-                val startY = outlineData[idx + 1].toFloat() * scY - halfH
-                path.moveTo(startX, startY)
+                var prevX = outlineData[idx]
+                var prevY = outlineData[idx + 1]
+                path.moveTo(prevX.toFloat() * scX - halfW, prevY.toFloat() * scY - halfH)
+                var prevDx = 0
+                var prevDy = 0
+                var hasDir = false
                 for (i in 1 until count) {
-                    val x = outlineData[idx + i * 2].toFloat() * scX - halfW
-                    val y = outlineData[idx + i * 2 + 1].toFloat() * scY - halfH
-                    path.lineTo(x, y)
+                    val curX = outlineData[idx + i * 2]
+                    val curY = outlineData[idx + i * 2 + 1]
+                    val dx = curX - prevX
+                    val dy = curY - prevY
+                    if (dx == 0 && dy == 0) continue
+                    if (hasDir && (prevDx.toLong() * dy - prevDy.toLong() * dx) == 0L) {
+                        prevX = curX
+                        prevY = curY
+                        continue
+                    }
+                    if (hasDir) {
+                        path.lineTo(prevX.toFloat() * scX - halfW, prevY.toFloat() * scY - halfH)
+                    }
+                    prevDx = dx
+                    prevDy = dy
+                    hasDir = true
+                    prevX = curX
+                    prevY = curY
+                }
+                if (hasDir) {
+                    path.lineTo(prevX.toFloat() * scX - halfW, prevY.toFloat() * scY - halfH)
                 }
                 path.close()
                 idx += count * 2
