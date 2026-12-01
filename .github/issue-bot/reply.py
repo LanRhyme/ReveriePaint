@@ -291,9 +291,9 @@ def call_model(cfg, system, user, max_tokens=900):
     msg = choice.get("message", {})
     finish = choice.get("finish_reason")
     content = (msg.get("content") or "").strip()
-    if not content and finish == "length" and max_tokens < 3000:
+    if not content and finish == "length" and max_tokens < 12000:
         print("retry: finish_reason=length, raising max_tokens")
-        return call_model(cfg, system, user, max_tokens=3000)
+        return call_model(cfg, system, user, max_tokens=12000)
     print("model finish=%s len=%s" % (finish, len(content)))
     return content
 
@@ -360,7 +360,8 @@ def triage(cfg, title, body, ctx):
     system = """你是 ReveriePaint 的 issue 分诊器。只输出 JSON，不要解释。
 JSON 结构：
 {"kind":"bug|feature|question","can_answer":true/false,"confidence":0.0-1.0,
- "has_code_evidence":true/false,"missing_info":["..."],"diagnosis":"一句话原因或结论"}
+ "has_code_evidence":true/false,"est_loc":预计改动行数(整数,估算),
+ "missing_info":["..."],"diagnosis":"一句话原因或结论"}
 判断规则：
 - can_answer 只有在依据足够回答时才为 true（文档/CHANGELOG 有明确依据，或代码片段能定位原因）。
 - bug 类只有代码片段能定位到具体文件/方法时 has_code_evidence 才为 true。
@@ -381,6 +382,7 @@ JSON 结构：
     data.setdefault("has_code_evidence", False)
     data.setdefault("missing_info", [])
     data.setdefault("diagnosis", "")
+    data.setdefault("est_loc", 999)
     return data
 
 
@@ -429,6 +431,14 @@ def handle_issue(opened):
         cfg.get("confidence_threshold", 0.75))
     if tri.get("kind") == "bug" and not tri.get("has_code_evidence"):
         confident = False
+
+    # 自动 PR 判定: bug + 高置信 + 改动可控
+    want_fix = (DRY == "false" and tri.get("kind") == "bug" and float(tri.get("confidence") or 0) >= 0.9
+                and int(tri.get("est_loc") or 999) <= 300 and tri.get("has_code_evidence"))
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            f.write("fix=%s\n" % ("true" if want_fix else "false"))
+    print("fix_trigger=%s est_loc=%s" % (want_fix, tri.get("est_loc")))
 
     if mode == "shadow" or not confident:
         if DRY == "false":

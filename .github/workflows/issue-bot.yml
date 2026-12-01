@@ -15,6 +15,10 @@ on:
         type: choice
         options: [prompt, gen, post]
         default: prompt
+      fix_only:
+        description: 只跑自动修复 job(跳过回复)
+        type: boolean
+        default: false
 
 permissions:
   issues: write
@@ -26,8 +30,10 @@ concurrency:
 
 jobs:
   run:
-    if: ${{ github.event_name != 'issue_comment' || startsWith(github.event.comment.body, '/ai-') }}
+    if: ${{ !inputs.fix_only && (github.event_name != 'issue_comment' || startsWith(github.event.comment.body, '/ai-')) }}
     runs-on: ubuntu-latest
+    outputs:
+      fix: ${{ steps.bot.outputs.fix }}
     steps:
       - name: Checkout (sparse)
         uses: actions/checkout@v4
@@ -66,6 +72,7 @@ jobs:
           fi
 
       - name: Run bot
+        id: bot
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
@@ -77,3 +84,36 @@ jobs:
           COMMENT_USER: ${{ github.event.comment.user.login }}
           SITE_DOCS: /tmp/docs-site/docs
         run: python .github/issue-bot/reply.py
+  autofix:
+    needs: run
+    if: ${{ !cancelled() && (needs.run.outputs.fix == 'true' || inputs.fix_only == true) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Checkout (sparse)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            app/src/main
+            .github/issue-bot
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: pip install -q jieba pyyaml
+
+      - name: Auto fix
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_BASE_URL: ${{ vars.OPENCODE_BASE_URL || 'https://opencode.ai/inference/go/v1' }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL || 'deepseek-v4.1-flash' }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || github.event.inputs.issue_number }}
+          DRY_RUN: "false"
+        run: python .github/issue-bot/fix_issue.py
