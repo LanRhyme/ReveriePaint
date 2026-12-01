@@ -2406,7 +2406,7 @@ internal fun PaintViewModel.startTransformPreview() {
                 transformPreviewBitmap = b.asImageBitmap()
             } else {
                 transformPreviewBitmap = null
-        clipboardTransformBounds = null
+                clipboardTransformBounds = null
                 notifyLayerChanged(forceThumbs = true, immediateRender = true)
             }
         }
