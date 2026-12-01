@@ -1176,6 +1176,8 @@ object ReverieCoreBridge {
         copyOnly: Boolean,
     ): Boolean
 
+    external fun startClipboardTransformPreview(bitmap: Bitmap): IntArray?
+
     external fun cancelTransformPreview()
 
     external fun docWidth(): Int

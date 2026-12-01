@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.core
 
+import androidx.compose.ui.graphics.asImageBitmap
 import com.reverie.paint.R
+import com.reverie.paint.model.Tool
 
 /** Only capabilities cross into UI state; pixels stay in the native document-local clipboard. */
 internal fun PaintViewModel.refreshCanvasEditCapabilities() {
@@ -23,15 +25,36 @@ internal fun PaintViewModel.refreshCanvasEditCapabilities() {
 internal fun PaintViewModel.editCanvasClipboard(cut: Boolean = false, paste: Boolean = false) {
     if (canvasEditBusy || renderHandler == null) return
     val required = if (paste) 4 else if (cut) 2 else 1
-    if (canvasEditCapabilities and required == 0) return
     canvasEditBusy = true
     var success = false
+    var pasteBmp: android.graphics.Bitmap? = null
+    var pasteBounds: IntArray? = null
+    var createdNewLayer = false
     val pastedName = appContext.getString(R.string.canvas_edit_pasted_layer)
-    runCore(render = cut || paste, after = {
+    runCore(render = cut || (paste && pasteBmp == null), after = {
         canvasEditBusy = false
         if (success) {
-            if (cut || paste) {
-                if (paste) selectedLayerIndices = emptySet()
+            if (paste) {
+                if (pasteBmp != null && pasteBounds != null) {
+                    transformSessionToken++
+                    transformCopyOnly = false
+                    isSelectionTransformPending = false
+                    clipboardTransformBounds = pasteBounds
+                    transformPreviewBitmap = pasteBmp!!.asImageBitmap()
+                    currentToolId = Tool.TRANSFORM.id
+                } else {
+                    if (createdNewLayer) {
+                        selectedLayerIndices = emptySet()
+                    }
+                    notifyLayerChanged(pixelChanged = true)
+                    if (createdNewLayer) {
+                        transformSessionToken++
+                        transformCopyOnly = false
+                        isSelectionTransformPending = false
+                        currentToolId = Tool.TRANSFORM.id
+                    }
+                }
+            } else if (cut) {
                 notifyLayerChanged(pixelChanged = true)
             }
             showActionToast(
@@ -47,10 +70,33 @@ internal fun PaintViewModel.editCanvasClipboard(cut: Boolean = false, paste: Boo
         }
         refreshCanvasEditCapabilities()
     }) {
+        val caps = ReverieCoreBridge.canvasClipboardCapabilities()
+        if (caps and required == 0) {
+            success = false
+            return@runCore
+        }
         if (paste) {
-            val index = ReverieCoreBridge.pasteCanvasClipboard()
-            success = index >= 0
-            if (success) ReverieCoreBridge.setLayerName(index, pastedName)
+            val (previewW, previewH) = com.reverie.paint.model.TransformPreviewPolicy.previewSize(docWidth, docHeight)
+            val b = android.graphics.Bitmap.createBitmap(
+                previewW.coerceAtLeast(1),
+                previewH.coerceAtLeast(1),
+                android.graphics.Bitmap.Config.ARGB_8888,
+            )
+            b.setPremultiplied(true)
+            val bounds = ReverieCoreBridge.startClipboardTransformPreview(b)
+            if (bounds != null && bounds.size == 4 && bounds[2] > 0 && bounds[3] > 0) {
+                pasteBmp = b
+                pasteBounds = bounds
+                success = true
+            } else {
+                b.recycle()
+                val index = ReverieCoreBridge.pasteCanvasClipboard()
+                success = index >= 0
+                if (success) {
+                    createdNewLayer = true
+                    ReverieCoreBridge.setLayerName(index, pastedName)
+                }
+            }
         } else {
             success = ReverieCoreBridge.copyCanvasToClipboard(cut)
         }

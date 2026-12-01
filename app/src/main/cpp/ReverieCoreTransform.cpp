@@ -158,6 +158,16 @@ bool ReverieCore::applyPerspectiveTransformLayers(
     if (!tf.isInvertible()) {
         return false;
     }
+    if (m_isClipboardTransform && m_previewTempDevice) {
+        KisPaintDeviceSP tmp = new KisPaintDevice(*m_previewTempDevice);
+        if (!tf.isIdentity()) {
+            tmp->setDefaultBounds(new KisDefaultBounds(image));
+            KisPerspectiveTransformWorker worker(tmp, tf, false, 0);
+            worker.setForceSubPixelTranslation(true);
+            worker.run(KisPerspectiveTransformWorker::Bilinear);
+        }
+        return commitClipboardTransformDevice(tmp);
+    }
     if (tf.isIdentity()) {
         return true;
     }
@@ -316,6 +326,13 @@ bool ReverieCore::applyWarpMeshTransformLayers(
         0
     );
 
+    if (m_isClipboardTransform && m_previewTempDevice) {
+        KisPaintDeviceSP dstTemp = new KisPaintDevice(image->colorSpace());
+        dstTemp->setDefaultBounds(new KisDefaultBounds(image));
+        worker.run(m_previewTempDevice, dstTemp);
+        return commitClipboardTransformDevice(dstTemp);
+    }
+
     QVector<KUndo2Command *> children;
     QVector<QPair<int, KisPaintDeviceSP>> collabBatch;
     {
@@ -450,6 +467,39 @@ bool ReverieCore::applyTransform(double xscale, double yscale,
         !std::isfinite(rotationRad) || !std::isfinite(xtranslate) || !std::isfinite(ytranslate)) {
         return false;
     }
+
+    if (m_isClipboardTransform && m_previewTempDevice) {
+        const QRect canvasRect(0, 0, image->width(), image->height());
+        QRect b = m_previewTempDevice->exactBounds().intersected(canvasRect);
+        if (b.isEmpty()) b = canvasRect;
+        QPointF center = (originX >= 0 && originY >= 0) ? QPointF(originX, originY) : b.center();
+        QTransform SC = QTransform::fromScale(xscale, yscale);
+        QTransform S;
+        S.shear(0, yshear);
+        S.shear(xshear, 0);
+        QTransform R;
+        R.rotateRadians(rotationRad);
+        QTransform tfWorkerNoTrans = SC * S * R;
+        QPointF mappedC = tfWorkerNoTrans.map(center);
+        const double effectiveTx = center.x() - mappedC.x() + xtranslate;
+        const double effectiveTy = center.y() - mappedC.y() + ytranslate;
+
+        KisPaintDeviceSP tmp = new KisPaintDevice(*m_previewTempDevice);
+        const bool isIdentity = qFuzzyCompare(xscale, 1.0) && qFuzzyCompare(yscale, 1.0) &&
+            qFuzzyIsNull(xshear) && qFuzzyIsNull(yshear) && qFuzzyIsNull(rotationRad) &&
+            qFuzzyIsNull(effectiveTx) && qFuzzyIsNull(effectiveTy);
+        if (!isIdentity) {
+            KisTransformWorker worker(tmp,
+                                      xscale, yscale,
+                                      xshear, yshear,
+                                      rotationRad,
+                                      effectiveTx, effectiveTy,
+                                      0,
+                                      KisFilterStrategyRegistry::instance()->value("Bicubic"));
+            worker.run();
+        }
+        return commitClipboardTransformDevice(tmp);
+    }
     if (!collabCanEditLayerIndex(m_currentLayer)) return false;
     KisPaintDeviceSP device = currentPaintDevice();
     if (!device) return false;
@@ -580,6 +630,39 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
     if (!hasValidTransformScale(xscale, yscale) || !std::isfinite(xshear) || !std::isfinite(yshear) ||
         !std::isfinite(rotationRad) || !std::isfinite(xtranslate) || !std::isfinite(ytranslate)) {
         return false;
+    }
+
+    if (m_isClipboardTransform && m_previewTempDevice) {
+        const QRect canvasRect(0, 0, image->width(), image->height());
+        QRect b = m_previewTempDevice->exactBounds().intersected(canvasRect);
+        if (b.isEmpty()) b = canvasRect;
+        QPointF center = (originX >= 0 && originY >= 0) ? QPointF(originX, originY) : b.center();
+        QTransform SC = QTransform::fromScale(xscale, yscale);
+        QTransform S;
+        S.shear(0, yshear);
+        S.shear(xshear, 0);
+        QTransform R;
+        R.rotateRadians(rotationRad);
+        QTransform tfWorkerNoTrans = SC * S * R;
+        QPointF mappedC = tfWorkerNoTrans.map(center);
+        const double effectiveTx = center.x() - mappedC.x() + xtranslate;
+        const double effectiveTy = center.y() - mappedC.y() + ytranslate;
+
+        KisPaintDeviceSP tmp = new KisPaintDevice(*m_previewTempDevice);
+        const bool isIdentity = qFuzzyCompare(xscale, 1.0) && qFuzzyCompare(yscale, 1.0) &&
+            qFuzzyIsNull(xshear) && qFuzzyIsNull(yshear) && qFuzzyIsNull(rotationRad) &&
+            qFuzzyIsNull(effectiveTx) && qFuzzyIsNull(effectiveTy);
+        if (!isIdentity) {
+            KisTransformWorker worker(tmp,
+                                      xscale, yscale,
+                                      xshear, yshear,
+                                      rotationRad,
+                                      effectiveTx, effectiveTy,
+                                      0,
+                                      KisFilterStrategyRegistry::instance()->value("Bicubic"));
+            worker.run();
+        }
+        return commitClipboardTransformDevice(tmp);
     }
 
     QVector<KisPaintDeviceSP> devices;
@@ -854,6 +937,81 @@ bool ReverieCore::startTransformPreview(const QVector<int> &layers, QImage* outI
     return true;
 }
 
+bool ReverieCore::startClipboardTransformPreview(QImage *outImage, QVector<int> *outBounds)
+{
+    KisImageSP image = m_document;
+    if (!image || !m_canvasClipboard) return false;
+    if (m_currentLayer < 0 || m_currentLayer >= m_layers.size()) return false;
+    KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node);
+    if (!pl || !pl->isEditable() || !collabCanEditLayerIndex(m_currentLayer)) return false;
+
+    const int iw = image->width();
+    const int ih = image->height();
+    const QRect ext = m_canvasClipboard->exactBounds().intersected(QRect(0, 0, iw, ih));
+    if (ext.isEmpty()) return false;
+
+    if (!m_previewTransactions.isEmpty() || m_previewTransaction || m_isClipboardTransform) {
+        cancelTransformPreview();
+    }
+
+    m_isClipboardTransform = true;
+    m_clipboardTransformLayer = m_currentLayer;
+    m_previewTempDevice = new KisPaintDevice(*m_canvasClipboard);
+    m_previewDevices.clear();
+
+    if (outBounds) {
+        *outBounds = { ext.x(), ext.y(), ext.width(), ext.height() };
+    }
+    if (outImage) {
+        QImage qimg(iw, ih, QImage::Format_RGBA8888_Premultiplied);
+        qimg.fill(0);
+        QByteArray raw;
+        raw.resize(size_t(ext.width()) * ext.height() * 4);
+        m_previewTempDevice->readBytes(reinterpret_cast<quint8 *>(raw.data()), ext.x(), ext.y(), ext.width(), ext.height());
+        quint8 *dst = qimg.bits() + size_t(ext.y()) * (iw * 4) + size_t(ext.x()) * 4;
+        blitBgraToRgbaPremultipliedFast(reinterpret_cast<const quint8 *>(raw.constData()), ext.width() * 4,
+                                       dst, iw * 4, ext.width(), ext.height());
+        *outImage = qimg;
+    }
+    return true;
+}
+
+bool ReverieCore::commitClipboardTransformDevice(KisPaintDeviceSP transformed)
+{
+    KisImageSP image = m_document;
+    const int idx = m_clipboardTransformLayer;
+    m_isClipboardTransform = false;
+    m_clipboardTransformLayer = -1;
+    m_previewTempDevice = nullptr;
+    m_previewDevices.clear();
+    if (!image || !transformed || idx < 0 || idx >= m_layers.size()) return false;
+    KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[idx].node);
+    if (!pl || !pl->isEditable() || !collabCanEditLayerIndex(idx)) return false;
+    KisPaintDeviceSP targetDev = pl->paintDevice();
+    if (!targetDev) return false;
+
+    const QRect canvasRect(0, 0, image->width(), image->height());
+    const QRect pasteBounds = transformed->exactBounds().intersected(canvasRect);
+    if (pasteBounds.isEmpty()) return false;
+
+    KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(idx);
+    invalidateRedoState("clipboard-paste-transform");
+    {
+        ScopedImageBarrierLock lock(image);
+        KisTransaction txn(kundo2_i18n("Paste"), targetDev);
+        KisPainter painter(targetDev);
+        painter.setCompositeOpId(COMPOSITE_OVER);
+        painter.bitBlt(pasteBounds.topLeft(), transformed, pasteBounds);
+        painter.end();
+        targetDev->setDirty(pasteBounds);
+        finishPixelTransaction(txn);
+    }
+    recompositeProjection();
+    markDirty();
+    collabRecordLayerPixelEdit(idx, collabBefore, pasteBounds);
+    return true;
+}
+
 bool ReverieCore::isTransformPreviewOpen() const
 {
     return m_previewTransaction != nullptr || !m_previewTransactions.isEmpty();
@@ -878,6 +1036,8 @@ void ReverieCore::cancelTransformPreview()
             m_previewTransaction = nullptr;
         }
         m_previewTempDevice = nullptr;
+        m_isClipboardTransform = false;
+        m_clipboardTransformLayer = -1;
         // 预览事务被 revert() 之后, 引擎的 cancelled 列表里会多出一条"不进撤销栈"的
         // 本地 revision; 撤销栈的重做区必须一起作废, 否则下一次重做会把它当目标滚进文档
         // (笔仙) 并解引用已释放的 KisMemento (SIGABRT)。

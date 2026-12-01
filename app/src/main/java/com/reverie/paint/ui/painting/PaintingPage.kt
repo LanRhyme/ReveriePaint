@@ -797,7 +797,7 @@ fun PaintingPage(
             if (!vm.isSelectionTransformPending) {
                 vm.transformCopyOnly = false
             }
-            val b = vm.contentBounds()
+            val b = vm.clipboardTransformBounds ?: vm.contentBounds()
             if (b != null && b[2] > 0 && b[3] > 0) {
                 tfState.reset(
                     androidx.compose.ui.geometry.Rect(

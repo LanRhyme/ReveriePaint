@@ -1077,6 +1077,9 @@ class PaintViewModel : ViewModel() {
         canvasCirclePreviewRevision++
     }
 
+    // 剪贴板粘贴到当前图层后自动进入变换的边界 [x, y, w, h]
+    var clipboardTransformBounds by mutableStateOf<IntArray?>(null)
+
     var gradientType by mutableIntStateOf(0) // 0: 线性, 1: 径向, 2: 角度
     var gradientRepeat by mutableIntStateOf(0) // 0: 无, 1: 重复, 2: 往返
     var gradientReverse by mutableStateOf(false)

@@ -673,6 +673,7 @@ public:
     
     // Transform preview mechanism (extracts target pixels and hides them in C++)
     bool startTransformPreview(const QVector<int> &layers, QImage* outImage, bool copyOnly = false);
+    bool startClipboardTransformPreview(QImage *outImage, QVector<int> *outBounds);
     void cancelTransformPreview();
     // 变换轴心兜底: 有选区时把跑到选区外的轴心拉回选区中心 (见 ReverieCoreTransform.cpp)
     void clampTransformPivotToSelection(QPointF &center, const char *where);
@@ -1377,6 +1378,9 @@ private:
 
     KisTransaction *m_previewTransaction = nullptr;
     KisPaintDeviceSP m_previewTempDevice;
+    bool m_isClipboardTransform = false;
+    int m_clipboardTransformLayer = -1;
+    bool commitClipboardTransformDevice(KisPaintDeviceSP transformed);
     KisPaintDeviceSP m_canvasClipboard;
     // Multi-layer preview: one transaction per targeted device so a
     // cancel/commit reverts every hidden layer (Kotlin passes the multi-

@@ -815,6 +815,37 @@ Java_com_reverie_paint_core_ReverieCoreBridge_startTransformPreviewLayersEx(
     return JNI_FALSE;
 }
 
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_startClipboardTransformPreview(
+    JNIEnv *env, jobject, jobject bitmap)
+{
+    if (!bitmap) return nullptr;
+    QImage outImage;
+    QVector<int> outBounds;
+    if (!core()->startClipboardTransformPreview(&outImage, &outBounds) ||
+        outImage.isNull() || outBounds.size() != 4) {
+        return nullptr;
+    }
+    AndroidBitmapInfo info;
+    void *pixels;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) >= 0 &&
+        info.format == ANDROID_BITMAP_FORMAT_RGBA_8888 &&
+        AndroidBitmap_lockPixels(env, bitmap, &pixels) >= 0) {
+        copyTransformPreviewToBitmap(outImage, pixels, info);
+        AndroidBitmap_unlockPixels(env, bitmap);
+        jintArray arr = env->NewIntArray(4);
+        if (!arr) {
+            core()->cancelTransformPreview();
+            return nullptr;
+        }
+        jint buf[4] = { outBounds[0], outBounds[1], outBounds[2], outBounds[3] };
+        env->SetIntArrayRegion(arr, 0, 4, buf);
+        return arr;
+    }
+    core()->cancelTransformPreview();
+    return nullptr;
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_cancelTransformPreview(JNIEnv *env, jobject)
 {

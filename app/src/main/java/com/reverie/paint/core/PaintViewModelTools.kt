@@ -1460,6 +1460,7 @@ internal fun PaintViewModel.applyTransform(
         notifyLayerChanged(pixelChanged = true)
         transformPreviewPending = false
         transformPreviewBitmap = null
+        clipboardTransformBounds = null
         transformCopyOnly = false
         isSelectionTransformPending = false
         if (!applied && copyOnly) {
@@ -1540,6 +1541,7 @@ internal fun PaintViewModel.applyPerspectiveTransform(
         notifyLayerChanged(pixelChanged = true)
         transformPreviewPending = false
         transformPreviewBitmap = null
+        clipboardTransformBounds = null
         isSelectionTransformPending = false
         if (wasSelectionPending) {
             clearSelection()
@@ -1610,6 +1612,7 @@ internal fun PaintViewModel.applyWarpMeshTransform(
         notifyLayerChanged(pixelChanged = true)
         transformPreviewPending = false
         transformPreviewBitmap = null
+        clipboardTransformBounds = null
         isSelectionTransformPending = false
         if (wasSelectionPending) {
             clearSelection()
@@ -2374,6 +2377,7 @@ internal fun PaintViewModel.liquify(
 // ---- Selection state (mirrored from C++ for the canvas overlay) ----
 
 internal fun PaintViewModel.startTransformPreview() {
+    if (clipboardTransformBounds != null && transformPreviewBitmap != null) return
     if (docWidth <= 0 || docHeight <= 0) return
     val targets = editTargetLayers().toIntArray()
     if (targets.isEmpty() || !ensureCollabLayerEditable(targets.first())) return
@@ -2402,6 +2406,7 @@ internal fun PaintViewModel.startTransformPreview() {
                 transformPreviewBitmap = b.asImageBitmap()
             } else {
                 transformPreviewBitmap = null
+        clipboardTransformBounds = null
                 notifyLayerChanged(forceThumbs = true, immediateRender = true)
             }
         }
@@ -2417,6 +2422,7 @@ internal fun PaintViewModel.cancelTransformPreview(resetCopyOnly: Boolean = true
     runCore(render = true, after = {
         transformPreviewPending = false
         transformPreviewBitmap = null
+        clipboardTransformBounds = null
         if (resetCopyOnly && token == transformSessionToken) {
             transformCopyOnly = false
             isSelectionTransformPending = false

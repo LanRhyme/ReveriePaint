@@ -285,6 +285,8 @@ void ReverieCore::closeDocument()
     m_previewTransactions.clear();
     m_previewDevices.clear();
     m_previewTempDevice = nullptr;
+    m_isClipboardTransform = false;
+    m_clipboardTransformLayer = -1;
 
     // Document + undo history. KisImage owns the node tree: clearing the SP
     // frees all layers and their tiles.
