@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
 """ReveriePaint issue bot.
 
-Pipeline: fetch issue -> skip checks -> BM25 over user docs (Website-ReveriePaint)
-+ internal docs (ReveriePaint/docs) + CHANGELOG + code grep -> DeepSeek reply.
+nob-style: repository-grounded retrieval -> triage JSON -> confidence gate ->
+policy/style-driven reply. Modes: shadow / guarded / full.
 
-Env:
-  GITHUB_TOKEN, GITHUB_REPOSITORY, ISSUE_NUMBER
-  OPENCODE_API_KEY, OPENCODE_BASE_URL (default https://opencode.ai/zen/go/v1), OPENCODE_MODEL
-  SITE_DOCS (default /tmp/docs-site/docs), REPO_DOCS (default $GITHUB_WORKSPACE/docs)
-  DRY_RUN=true -> print prompt only
+Env: GITHUB_TOKEN, GITHUB_REPOSITORY, ISSUE_NUMBER, EVENT_NAME, COMMENT_BODY,
+     COMMENT_USER, DRY_RUN(true|gen|false), OPENCODE_API_KEY, OPENCODE_MODEL
 """
-import json, os, re, subprocess, sys, urllib.request
+import base64, json, os, re, subprocess, urllib.request
 
 try:
+    import yaml
+except ImportError:
+    yaml = None
+try:
     import jieba
-except ImportError:  # pragma: no cover
+except ImportError:
     jieba = None
 
 API = "https://api.github.com"
@@ -22,26 +23,27 @@ REPO = os.environ.get("GITHUB_REPOSITORY", "LanRhyme/ReveriePaint")
 OWNER = REPO.split("/")[0]
 TOKEN = os.environ.get("GITHUB_TOKEN", "")
 WS = os.environ.get("GITHUB_WORKSPACE", ".")
+HERE = os.path.join(WS, ".github", "issue-bot")
 SITE_DOCS = os.environ.get("SITE_DOCS", "/tmp/docs-site/docs")
 REPO_DOCS = os.environ.get("REPO_DOCS", os.path.join(WS, "docs"))
 DRY = os.environ.get("DRY_RUN", "false").strip().lower()
-MODEL = os.environ.get("OPENCODE_MODEL", "deepseek-v4.1-flash")
-BASE = os.environ.get("OPENCODE_BASE_URL", "https://opencode.ai/inference/go/v1").rstrip("/")
 KEY = os.environ.get("OPENCODE_API_KEY", "")
 ISSUE = int(os.environ.get("ISSUE_NUMBER", "0"))
+EVENT = os.environ.get("EVENT_NAME", "issues")
+COMMENT_BODY = os.environ.get("COMMENT_BODY", "")
+COMMENT_USER = os.environ.get("COMMENT_USER", "")
 DOC_BASE = "https://reveriepaint.lanrhyme.top/docs/guide/"
 
-STOP = set("""the and for with that this from have will your you are not but can could should would please thanks thank
-issue bug feature app device android version using also just very much more most some any all what when where which
-how why is are was were be been being do does did done get got use used has have had it its of to in on at by as""".split())
+STOP = set("the and for with that this from have will your you are not but can could should would please thanks thank issue bug feature app device android version using also just very much more most some any all what when where which how why is are was were be been being do does did done get got use used has have had it its of to in on at by as".split())
 STOP_ZH = set("的 了 是 在 我 有 和 就 不 人 都 一 一个 上 也 很 到 说 要 去 你 会 着 没有 看 好 自己 这 那 里 吗 呢 吧 啊 呀 么 什么 怎么 为什么 可以 不能 这个 那个 现在 还是 已经 但是 所以 如果 因为 然后 而且 或者 以及 一个 一些 希望 建议 增加 支持 功能 问题 出现 时候 使用 需要 感觉 应该 觉得 有点 比较 真的 就是 不是 这样 那样 一直 每次 需要 可是 我们 你们 他们 它".split())
-
-
 GENERIC = set("""设置 使用 支持 功能 问题 希望 建议 增加 可以 需要 感觉 现在 已经 但是 所以 时候 出现 一直 有点 比较 真的
 就是 不是 这样 那样 每次 可是 我们 你们 他们 一个 一些 应用 版本 设备 系统 手机 平板 软件 内容 里面 这里 那里
 之后 之前 然后 而且 或者 以及 还有 没有 不能 不会 还是 只是 如果 因为 应该 觉得 这种 那种 什么 怎么 为什么 哪个
-视频 图片 文件 时间 地方 东西 感觉 操作 点击 选择 打开 关闭 显示 看到 知道 可能 其实 一点 一下""".split())
-
+视频 图片 文件 时间 地方 东西 操作 点击 选择 打开 关闭 显示 看到 知道 可能 其实 一点 一下""".split())
+DOMAIN = """帧率 帧 动画 播放 预览 视频 导出 导入 笔刷 画笔 压感 手写笔 笔尖 光标 选区 变换 套索 魔棒 液化
+对称 辅助线 分格 图层 蒙版 滤镜 剪贴 涂层 调色板 取色 吸色 色彩 渐变 文字 快捷键 手势 撤销 重做 历史
+保存 工程 备份 协同 茶绘 联机 音频 时间轴 关键帧 洋葱皮 透视 描边 填充 油漆桶 形状 网格 参考 设置 性能
+卡顿 闪退 崩溃 内存 发热 耗电 触控 缩放 旋转 翻转 画布 界面 面板 按钮 菜单 工具 快捷操作 启动器 回放""".split()
 ZH2EN = {
  "帧率": ["fps", "framerate"], "动画": ["anim", "animation"], "播放": ["playback", "play", "anim"],
  "预览": ["preview"], "导出": ["export"], "导入": ["import"], "图层": ["layer"], "笔刷": ["brush"],
@@ -49,19 +51,32 @@ ZH2EN = {
  "快捷键": ["shortcut", "key"], "撤销": ["undo", "history"], "重做": ["redo"], "蒙版": ["mask"],
  "剪贴": ["clipping", "mask"], "滤镜": ["filter"], "液化": ["liquify"], "对称": ["symmetry"],
  "压感": ["pressure", "stylus"], "手写笔": ["stylus"], "吸色": ["picker", "color"], "取色": ["picker", "color"],
- "颜色": ["color"], "色彩": ["color"], "画布": ["canvas"], "触控": ["touch"], "手势": ["gesture"],
- "缩放": ["zoom", "scale"], "旋转": ["rotate"], "翻转": ["flip"], "时间轴": ["timeline", "anim"],
- "关键帧": ["keyframe", "anim"], "变焦": ["zoom"], "性能": ["perf", "performance"], "卡顿": ["jank", "perf"],
- "闪退": ["crash", "exception"], "崩溃": ["crash"], "内存": ["memory", "oom"], "保存": ["save"],
- "工程": ["project", "document"], "备份": ["backup"], "同步": ["sync"], "联机": ["collab"],
- "音频": ["audio"], "首选项": ["preference", "settings"], "设置": ["settings"],
+ "颜色": ["color"], "色彩": ["color"], "画布": ["canvas"], "触控": ["touch"], "缩放": ["zoom", "scale"],
+ "旋转": ["rotate"], "翻转": ["flip"], "时间轴": ["timeline", "anim"], "关键帧": ["keyframe", "anim"],
+ "性能": ["perf", "performance"], "卡顿": ["jank", "perf"], "闪退": ["crash", "exception"], "崩溃": ["crash"],
+ "内存": ["memory", "oom"], "保存": ["save"], "工程": ["project", "document"], "备份": ["backup"],
+ "同步": ["sync"], "联机": ["collab"], "音频": ["audio"], "设置": ["settings"],
 }
 
 
-DOMAIN = """帧率 帧 动画 播放 预览 视频 导出 导入 笔刷 画笔 压感 手写笔 笔尖 光标 选区 变换 套索 魔棒 液化
-对称 辅助线 分格 图层 蒙版 滤镜 剪贴 涂层 调色板 取色 吸色 色彩 渐变 文字 快捷键 手势 撤销 重做 历史
-保存 工程 备份 协同 茶绘 联机 音频 时间轴 关键帧 洋葱皮 透视 描边 填充 油漆桶 形状 网格 参考 设置 性能
-卡顿 闪退 崩溃 内存 发热 耗电 触控 缩放 旋转 翻转 画布 界面 面板 按钮 菜单 工具 快捷操作 启动器 回放""".split()
+def tokenize(text):
+    text = text or ""
+    out = []
+    if jieba is not None:
+        for w in jieba.cut(text):
+            w = w.strip().lower()
+            if not w or w in STOP or w in STOP_ZH:
+                continue
+            if re.fullmatch(r"[a-z0-9][a-z0-9_\-]{2,}", w) or re.fullmatch(r"[\u4e00-\u9fff]{2,}", w):
+                out.append(w)
+    else:
+        for w in re.findall(r"[A-Za-z][A-Za-z0-9_\-]{2,}", text):
+            w = w.lower()
+            if w not in STOP:
+                out.append(w)
+        cjk = re.sub(r"[^\u4e00-\u9fff]", "", text)
+        out += [cjk[i:i + 2] for i in range(len(cjk) - 1)]
+    return out
 
 
 def salient(text):
@@ -77,26 +92,6 @@ def salient(text):
     return out
 
 
-def tokenize(text):
-    text = text or ""
-    out = []
-    if jieba is not None:
-        for w in jieba.cut(text):
-            w = w.strip().lower()
-            if not w or w in STOP or w in STOP_ZH:
-                continue
-            if re.fullmatch(r"[a-z0-9][a-z0-9_\-]{2,}", w) or re.fullmatch(r"[\u4e00-\u9fff]{2,}", w):
-                out.append(w)
-    else:  # fallback: latin words + CJK bigrams
-        for w in re.findall(r"[A-Za-z][A-Za-z0-9_\-]{2,}", text):
-            w = w.lower()
-            if w not in STOP:
-                out.append(w)
-        cjk = re.sub(r"[^\u4e00-\u9fff]", "", text)
-        out += [cjk[i:i + 2] for i in range(len(cjk) - 1)]
-    return out
-
-
 def api(path, method="GET", data=None):
     req = urllib.request.Request(API + path, method=method)
     req.add_header("Authorization", "Bearer " + TOKEN)
@@ -106,8 +101,29 @@ def api(path, method="GET", data=None):
     if data is not None:
         body = json.dumps(data).encode()
         req.add_header("Content-Type", "application/json")
-    with urllib.request.urlopen(req, body, timeout=40) as r:
+    with urllib.request.urlopen(req, body, timeout=60) as r:
         return json.loads(r.read().decode() or "{}")
+
+
+def load_config():
+    cfg = {"mode": "guarded", "confidence_threshold": 0.75, "maintainers": [OWNER],
+           "skip_labels": ["bot:skip"], "review_label": "ai:needs-review",
+           "model": "deepseek-v4.1-flash", "base_url": "https://opencode.ai/inference/go/v1"}
+    path = os.path.join(HERE, "config.yml")
+    if yaml and os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            cfg.update(yaml.safe_load(f) or {})
+    cfg["model"] = os.environ.get("OPENCODE_MODEL") or cfg["model"]
+    cfg["base_url"] = (os.environ.get("OPENCODE_BASE_URL") or cfg["base_url"]).rstrip("/")
+    return cfg
+
+
+def read_text(name):
+    path = os.path.join(HERE, name)
+    try:
+        return open(path, encoding="utf-8").read()
+    except OSError:
+        return ""
 
 
 def read_chunks(root, url_prefix):
@@ -124,8 +140,7 @@ def read_chunks(root, url_prefix):
             except OSError:
                 continue
             rel = os.path.relpath(path, root)
-            page = rel[:-3]
-            url = url_prefix + page.replace(os.sep, "/")
+            url = url_prefix + rel[:-3].replace(os.sep, "/")
             head, buf = "", []
             for line in text.splitlines():
                 if line.startswith("#"):
@@ -142,7 +157,6 @@ def read_chunks(root, url_prefix):
 
 
 def rank(chunks, query, top_k, per_page=1):
-    """BM25 over chunks; query is list of tokens (already weighted by repetition)."""
     import math
     docs = [tokenize(c["head"] + " " + c["text"]) for c in chunks]
     n = len(docs)
@@ -171,8 +185,7 @@ def rank(chunks, query, top_k, per_page=1):
             s += qw * idf * (tf[t] * (k1 + 1)) / (tf[t] + k1 * (1 - b + b * len(toks) / (avgdl or 1)))
         if s > 0:
             page = c["src"].rstrip("/").split("/")[-1]
-            s *= GENERIC_PAGES.get(page, 1.0)
-            scored.append((s, c))
+            scored.append((s * GENERIC_PAGES.get(page, 1.0), c))
     scored.sort(key=lambda x: -x[0])
     out, per = [], {}
     for s, c in scored:
@@ -190,8 +203,8 @@ def changelog_hits(title, body, limit=6):
     if not os.path.exists(path):
         return []
     version, hits = "", []
-    ttoks = salient(title)
-    btoks = salient(body)[:10]
+    tt = salient(title)
+    bt = salient(body)[:10]
     for line in open(path, encoding="utf-8", errors="ignore"):
         line = line.strip()
         m = re.match(r"^##+\s+([vV]?\d[\w.\-]*)", line)
@@ -201,22 +214,14 @@ def changelog_hits(title, body, limit=6):
         if not (line.startswith("- **") or line.startswith("- ")):
             continue
         toks = set(tokenize(line))
-        s = 0
-        for t in ttoks:
-            if t in toks:
-                s += 3
-        for t in btoks:
-            if t in toks:
-                s += 1
+        s = sum(3 for t in tt if t in toks) + sum(1 for t in bt if t in toks)
         if s >= 3:
             hits.append((s, version, line[:220]))
     hits.sort(key=lambda x: -x[0])
     return hits[:limit]
 
 
-def code_context(title, body, limit_files=8):
-    """Pick files by EN filename keys mapped from the issue's domain terms, then pull
-    the lines around matching identifiers/keywords so the model sees real code."""
+def code_context(title, limit_files=8):
     root = os.path.join(WS, "app", "src", "main")
     if not os.path.isdir(root):
         return []
@@ -239,9 +244,8 @@ def code_context(title, body, limit_files=8):
             if score:
                 files.append((score, os.path.join(dirpath, fn)))
     files.sort(key=lambda x: (-x[0], 0 if x[1].endswith(".kt") else 1, x[1]))
-    picked = [p for _s, p in files[:limit_files]]
     out = []
-    for path in picked:
+    for path in [p for _s, p in files[:limit_files]]:
         try:
             lines = open(path, encoding="utf-8", errors="ignore").read().splitlines()
         except OSError:
@@ -250,146 +254,238 @@ def code_context(title, body, limit_files=8):
         scored = []
         for i, line in enumerate(lines):
             low = line.lower()
-            sc = 0
-            for t in zh_terms:
-                if t in line:
-                    sc += 3
-            for k in en_keys:
-                if len(k) >= 4 and k in low:
-                    sc += 1
+            sc = sum(3 for t in zh_terms if t in line) + sum(1 for k in en_keys if len(k) >= 4 and k in low)
             if sc and i > 30:
                 scored.append((sc, i))
         scored.sort(key=lambda x: (-x[0], x[1]))
-        hits = [i for _sc, i in scored[:2]]
         snippets = []
-        for i in hits:
+        for _sc, i in scored[:2]:
             lo, hi = max(0, i - 2), min(len(lines), i + 3)
             snippets.append("\n".join(f"{n+1:>5}| {lines[n]}" for n in range(lo, hi)))
-        if not snippets:
-            continue
-        out.append("### " + os.path.relpath(path, WS) + "\n" + "\n---\n".join(snippets))
+        if snippets:
+            out.append("### " + os.path.relpath(path, WS) + "\n" + "\n---\n".join(snippets))
     return out
 
 
-def is_chinese(text):
-    return len(re.findall(r"[\u4e00-\u9fff]", text or "")) >= 4
-
-
 def fmt_docs(hits):
-    out = []
-    for s, c in hits:
-        out.append(f"[{s}] {c['src']} · {c['head']}\n{c['text'][:420]}")
-    return "\n\n".join(out) or "(无)"
+    return "\n\n".join(f"[{s}] {c['src']} · {c['head']}\n{c['text'][:420]}" for s, c in hits) or "(无)"
 
 
-def main():
-    issue = api(f"/repos/{REPO}/issues/{ISSUE}")
-    title, body = issue.get("title", ""), issue.get("body") or ""
-    labels = [l["name"] for l in issue.get("labels", [])]
-    author = issue.get("user", {}).get("login", "")
-
-    if author == OWNER:
-        print("skip: opened by maintainer")
-        return
-    if {"bot:skip", "skip"} & set(labels):
-        print("skip: label")
-        return
-    existing = api(f"/repos/{REPO}/issues/{ISSUE}/comments?per_page=100")
-    for c in existing:
-        if c.get("user", {}).get("login") == OWNER:
-            print("skip: maintainer already replied")
-            return
-        if "<!-- issue-bot -->" in (c.get("body") or ""):
-            print("skip: bot already replied")
-            return
-
-    text = title + "\n" + body
-    title_toks = tokenize(title)
-    body_toks = tokenize(body)
-    query = title_toks * 3 + body_toks  # title-weighted
-
-    site = read_chunks(os.path.join(SITE_DOCS, "guide"), DOC_BASE)
-    site += read_chunks(os.path.join(SITE_DOCS, "reference"), DOC_BASE)
-    repo_docs = read_chunks(REPO_DOCS, "docs/")
-    doc_hits = rank(site, query, 4)
-    repo_hits = rank(repo_docs, query, 3)
-    ch_hits = changelog_hits(title, body)
-    code = code_context(title, body)
-
-    is_bug = bool(re.search(r"\[bug\]|缺陷|闪退|崩溃|报错|异常|crash|error|不生效|没反应|失效", text, re.I))
-    lang = "中文" if is_chinese(text) else "英文"
-
-    system = f"""你是 ReveriePaint（Android 绘画应用：Kotlin/Compose + C++ 引擎 + Krita 内核，GPL-3.0）维护者的助手，替维护者在 issue 里回复。
-
-规则：
-- 语言：issue 是{lang}就回{lang}。
-- 语气：短、直接，像维护者本人；不要寒暄、不要客套、不要分点罗列（最多一个短列表），中文最多带一个「喵」。
-- 只能依据下面资料：用户文档、内部文档、CHANGELOG、代码检索。
-- 功能请求：已有功能能解决就直接指路（功能名+入口+文档链接）；CHANGELOG 显示已实现/已修复就说明版本。
-- {'Bug：先看「相关代码片段」里有没有直接证据。证据够就下结论：用 2~3 句说清「现象 → 机制（引用具体文件/方法/那一行）→ 会怎么改」，并直接说明修复方向（例如按绝对时间排帧），不要反问别人帮忙验证；证据不足时才问 1~2 个关键信息（版本/机型/日志/复现步骤），不要空泛地要信息。' if is_bug else '如果不是 bug：给结论或追问关键信息。'}
-- 禁止使用「理论上」「可能是」「大概」来搪塞有代码证据的结论；证据够就直说。
-- 不要复述 issue 内容，不要描述检索过程，不要写「我查了文档」这类话。
-- 不确定就说不确定；绝不编造功能名、设置项、版本号、排期。
-- 长度：中文 2~3 句、80~140 字；英文 2~3 句。不要标题、不要 emoji、不要代码块，只输出评论正文。
-- 风格参考（学结构和语气，不要照抄内容）：
-  「预览的步进是「渲染完当前帧再等一个帧间隔」（animationStep 末尾才 postDelayed），渲染耗时被叠进间隔里了，所以实际帧率≈1/(渲染时间+1/fps)，看着只有一半；导出走独立编码管线，不受影响。这个回头按绝对时间排帧改掉就好喵」"""
-
-    user = f"""## Issue #{ISSUE}：{title}
-作者：{author}
-标签：{labels}
-类型：{'bug' if is_bug else '非 bug'}
-
-{body[:2200]}
-
-## 用户文档检索
-{fmt_docs(doc_hits)}
-
-## 内部文档检索
-{fmt_docs(repo_hits)}
-
-## CHANGELOG
-{chr(10).join(f'[{s}] {v}: {l}' for s, v, l in ch_hits) or '(无)'}
-
-## 相关代码片段
-{chr(10).join(code) or '(无)'}
-"""
-
-    if DRY == "true":
-        print("=== PROMPT (dry run) ===")
-        print(user)
-        return
-    if not KEY:
-        print("skip: no OPENCODE_API_KEY")
-        return
-
-    session = "reverie-issue-%s-%s" % (ISSUE, abs(hash(REPO)) % 100000)
+def call_model(cfg, system, user, max_tokens=900):
     req = urllib.request.Request(
-        BASE + "/chat/completions", method="POST",
+        cfg["base_url"] + "/chat/completions", method="POST",
         data=json.dumps({
-            "model": MODEL,
+            "model": cfg["model"],
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
             "temperature": 0,
-            "max_tokens": 1500,
+            "max_tokens": max_tokens,
         }).encode(),
     )
     req.add_header("Authorization", "Bearer " + KEY)
     req.add_header("Content-Type", "application/json")
     req.add_header("User-Agent", "ReveriePaint-IssueBot/1.0")
-    req.add_header("x-opencode-session", session)
+    req.add_header("x-opencode-session", "reverie-issue-%s" % ISSUE)
     with urllib.request.urlopen(req, timeout=120) as r:
         payload = json.loads(r.read().decode())
     msg = payload["choices"][0]["message"]
-    reply = (msg.get("content") or "").strip()
-    if not reply and msg.get("reasoning_content"):
-        reply = msg["reasoning_content"].strip()
+    return (msg.get("content") or msg.get("reasoning_content") or "").strip()
+
+
+def add_label(name):
+    try:
+        api(f"/repos/{REPO}/labels", method="POST", data={"name": name, "color": "ededed",
+            "description": "issue bot"})
+    except Exception:
+        pass
+    try:
+        api(f"/repos/{REPO}/issues/{ISSUE}/labels", method="POST", data={"labels": [name]})
+    except Exception:
+        pass
+
+
+def post_comment(body):
+    api(f"/repos/{REPO}/issues/{ISSUE}/comments", method="POST",
+        data={"body": body + "\n\n<!-- issue-bot -->"})
+    print("posted")
+
+
+def has_bot_comment(comments):
+    return any("<!-- issue-bot -->" in (c.get("body") or "") for c in comments)
+
+
+def maintainer_replied(comments, cfg):
+    names = set(cfg.get("maintainers") or [])
+    return any(c.get("user", {}).get("login") in names for c in comments)
+
+
+def gather(title, body):
+    title_toks = tokenize(title)
+    body_toks = tokenize(body)
+    query = title_toks * 3 + body_toks
+    site = read_chunks(os.path.join(SITE_DOCS, "guide"), DOC_BASE)
+    site += read_chunks(os.path.join(SITE_DOCS, "reference"), DOC_BASE)
+    repo_docs = read_chunks(REPO_DOCS, "docs/")
+    return {
+        "docs": rank(site, query, 4),
+        "repo_docs": rank(repo_docs, query, 3),
+        "changelog": changelog_hits(title, body),
+        "code": code_context(title),
+    }
+
+
+def evidence_block(ctx):
+    ch = "\n".join(f"[{s}] {v}: {l}" for s, v, l in ctx["changelog"]) or "(无)"
+    return f"""## 用户文档
+{fmt_docs(ctx['docs'])}
+
+## 内部文档
+{fmt_docs(ctx['repo_docs'])}
+
+## CHANGELOG
+{ch}
+
+## 相关代码片段
+{chr(10).join(ctx['code']) or '(无)'}
+"""
+
+
+def triage(cfg, title, body, ctx):
+    system = """你是 ReveriePaint 的 issue 分诊器。只输出 JSON，不要解释。
+JSON 结构：
+{"kind":"bug|feature|question","can_answer":true/false,"confidence":0.0-1.0,
+ "has_code_evidence":true/false,"missing_info":["..."],"diagnosis":"一句话原因或结论"}
+判断规则：
+- can_answer 只有在依据足够回答时才为 true（文档/CHANGELOG 有明确依据，或代码片段能定位原因）。
+- bug 类只有代码片段能定位到具体文件/方法时 has_code_evidence 才为 true。
+- 依据不足时 can_answer=false，missing_info 最多 2 条真正关键的信息。
+- confidence 反映你回答的正确把握。"""
+    user = f"标题：{title}\n\n正文：{body[:2000]}\n\n{evidence_block(ctx)}"
+    raw = call_model(cfg, system, user, max_tokens=500)
+    m = re.search(r"\{.*\}", raw, re.S)
+    data = {}
+    if m:
+        try:
+            data = json.loads(m.group(0))
+        except json.JSONDecodeError:
+            data = {}
+    data.setdefault("kind", "question")
+    data.setdefault("can_answer", False)
+    data.setdefault("confidence", 0.0)
+    data.setdefault("has_code_evidence", False)
+    data.setdefault("missing_info", [])
+    data.setdefault("diagnosis", "")
+    return data
+
+
+def compose(cfg, title, body, ctx, tri):
+    policy = read_text("policy.md")
+    style = read_text("response-style.md")
+    lang = "中文" if len(re.findall(r"[\u4e00-\u9fff]", title + body)) >= 4 else "英文"
+    system = policy + "\n\n" + style + f"\n\nissue 是{lang}，就用{lang}回复。只输出评论正文。"
+    user = f"""标题：{title}
+正文：{body[:2000]}
+
+分诊结论：{json.dumps(tri, ensure_ascii=False)}
+
+{evidence_block(ctx)}"""
+    return call_model(cfg, system, user, max_tokens=700)
+
+
+def handle_issue(opened):
+    cfg = load_config()
+    issue = api(f"/repos/{REPO}/issues/{ISSUE}")
+    title, body = issue.get("title", ""), issue.get("body") or ""
+    labels = [l["name"] for l in issue.get("labels", [])]
+    author = issue.get("user", {}).get("login", "")
+    comments = api(f"/repos/{REPO}/issues/{ISSUE}/comments?per_page=100")
+
+    if author in (cfg.get("maintainers") or []):
+        print("skip: opened by maintainer")
+        return
+    if set(cfg.get("skip_labels") or []) & set(labels):
+        print("skip: label")
+        return
+    ctx = gather(title, body)
+    tri = triage(cfg, title, body, ctx)
+    print("TRIAGE", json.dumps(tri, ensure_ascii=False))
+
+    if DRY == "true":
+        print("dry-run prompt only; triage above")
+        return
+
+    if opened and (has_bot_comment(comments) or maintainer_replied(comments, cfg)):
+        print("skip: already answered")
+        return
+
+    mode = cfg.get("mode", "guarded")
+    confident = tri.get("can_answer") and float(tri.get("confidence") or 0) >= float(
+        cfg.get("confidence_threshold", 0.75))
+    if tri.get("kind") == "bug" and not tri.get("has_code_evidence"):
+        confident = False
+
+    if mode == "shadow" or not confident:
+        if DRY == "false":
+            add_label(cfg.get("review_label", "ai:needs-review"))
+        print("mode=%s confident=%s -> escalate (no public reply)" % (mode, confident))
+        if DRY == "gen" and not confident:
+            print("(would escalate; no draft generated)")
+        return
+
+    reply = compose(cfg, title, body, ctx, tri)
     print("=== REPLY ===")
     print(reply)
-    if DRY == "gen":
-        print("(gen only, not posted)")
+    if DRY in ("gen", "true"):
+        print("(not posted)")
         return
-    api(f"/repos/{REPO}/issues/{ISSUE}/comments", method="POST",
-        data={"body": reply + "\n\n<!-- issue-bot -->"})
-    print("posted")
+    post_comment(reply)
+
+
+def handle_command(cmd):
+    cfg = load_config()
+    issue = api(f"/repos/{REPO}/issues/{ISSUE}")
+    title, body = issue.get("title", ""), issue.get("body") or ""
+    user = COMMENT_USER
+    allowed = user in (cfg.get("maintainers") or [])
+    if not allowed:
+        try:
+            perm = api(f"/repos/{REPO}/collaborators/{user}/permission").get("permission")
+        except Exception:
+            perm = None
+        allowed = perm in ("admin", "write", "maintain")
+    if not allowed:
+        print("skip: command by non-maintainer", user)
+        return
+
+    if cmd == "ignore":
+        add_label("bot:skip")
+        print("ignored issue")
+        return
+
+    ctx = gather(title, body)
+    tri = triage(cfg, title, body, ctx)
+    reply = compose(cfg, title, body, ctx, tri)
+    print("=== REPLY ===")
+    print(reply)
+    if DRY != "false":
+        print("(not posted)")
+        return
+    post_comment(("%s\n\n---\n<sub>AI 草稿，维护者确认后使用</sub>" % reply) if cmd == "draft" else reply)
+
+
+def main():
+    if not ISSUE:
+        print("skip: no issue number")
+        return
+    opened = EVENT == "issues"
+    if EVENT == "issue_comment":
+        body = COMMENT_BODY.strip()
+        for cmd in ("ai-post", "ai-draft", "ai-ignore"):
+            if body.startswith("/" + cmd):
+                handle_command(cmd.replace("ai-", ""))
+                return
+        print("skip: not a bot command")
+        return
+    handle_issue(opened)
 
 
 if __name__ == "__main__":

@@ -3,26 +3,30 @@ name: Issue Reply Bot
 on:
   issues:
     types: [opened]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       issue_number:
-        description: Issue number to test
+        description: Issue number
         required: true
-      dry_run:
-        description: Only print the reply, do not post a comment
-        type: boolean
-        default: true
+      mode:
+        description: prompt = 只打印提示词 / gen = 生成但不发送 / post = 真正发送
+        type: choice
+        options: [prompt, gen, post]
+        default: prompt
 
 permissions:
   issues: write
   contents: read
 
 concurrency:
-  group: issue-bot-${{ github.event.issue.number || inputs.issue_number }}
+  group: issue-bot-${{ github.event.issue.number || github.event.inputs.issue_number }}
   cancel-in-progress: false
 
 jobs:
-  reply:
+  run:
+    if: ${{ github.event_name != 'issue_comment' || startsWith(github.event.comment.body, '/ai-') }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (sparse)
@@ -47,15 +51,29 @@ jobs:
           python-version: "3.12"
 
       - name: Install deps
-        run: pip install -q jieba
+        run: pip install -q jieba pyyaml
 
-      - name: Generate reply
+      - name: Resolve mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            case "${{ inputs.mode }}" in
+              post) echo "DRY_RUN=false" >> "$GITHUB_ENV" ;;
+              gen)  echo "DRY_RUN=gen"   >> "$GITHUB_ENV" ;;
+              *)    echo "DRY_RUN=true"  >> "$GITHUB_ENV" ;;
+            esac
+          else
+            echo "DRY_RUN=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Run bot
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           OPENCODE_BASE_URL: ${{ vars.OPENCODE_BASE_URL || 'https://opencode.ai/inference/go/v1' }}
           OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL || 'deepseek-v4.1-flash' }}
-          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || github.event.inputs.issue_number }}
+          EVENT_NAME: ${{ github.event_name }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_USER: ${{ github.event.comment.user.login }}
           SITE_DOCS: /tmp/docs-site/docs
-          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
         run: python .github/issue-bot/reply.py

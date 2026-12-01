@@ -1,22 +1,28 @@
 # Issue Reply Bot
 
-自动给新 issue 写回复：先查用户文档（Website-ReveriePaint）、仓库内部文档、CHANGELOG，再按关键词挑相关代码文件读片段，最后让模型用维护者的口吻写一条短回复。
+参考 [nob](https://github.com/hetpatel-11/nob) 的思路：仓库内放策略/风格文件，检索代码与文档，先分诊再决定是否回复，拿不准就不公开发言。
 
-## 怎么开
+## 文件
 
-1. 仓库 Settings → Secrets and variables → Actions 里加 secret `OPENCODE_API_KEY`（OpenCode Go 的 key）。
-2. 可选变量：
-   - `OPENCODE_BASE_URL`（默认 `https://opencode.ai/zen/go/v1`）
-   - `OPENCODE_MODEL`（默认 `deepseek-v4.1-flash`）
-3. 手动测试：Actions → Issue Reply Bot → Run workflow，填 issue 编号，`dry_run` 打勾只打印不发送。
+- `config.yml`：模式、置信度门槛、维护者名单、标签
+- `policy.md`：什么时候能回答、什么时候不要回答
+- `response-style.md`：语气、长度、格式
+- `reply.py`：检索 + 分诊 + 生成
 
-## 行为
+## 模式（`config.yml` 的 `mode`）
 
-- 只在 issue 打开时触发一次
-- 跳过：维护者自己开的 issue、带 `bot:skip` 标签、维护者已经回复过的、机器人已经回复过的
-- 评论以 `github-actions[bot]` 身份发出，末尾带 `<!-- issue-bot -->` 标记
-- 回复风格：短、直接、指路已有功能或文档；bug 尽量从代码里找可疑原因，找不到就只问关键信息
+- `shadow`：永不自动发评论，只打 `ai:needs-review`
+- `guarded`（默认）：置信度达标且有代码/文档证据才自动回复，否则打标签
+- `full`：总是自动回复
 
-## 关掉
+## 维护者命令（在 issue 里评论）
 
-删除或禁用 `.github/workflows/issue-bot.yml` 即可。
+- `/ai-draft`：生成并发送带“AI 草稿”标注的回复
+- `/ai-post`：生成并发送正式回复
+- `/ai-ignore`：打 `bot:skip` 标签，之后不再自动处理
+
+## 部署
+
+1. 仓库 secret：`OPENCODE_API_KEY`（OpenCode Go）
+2. 可选变量：`OPENCODE_BASE_URL`、`OPENCODE_MODEL`（默认 `deepseek-v4.1-flash`）
+3. 手动调试：Actions → Issue Reply Bot → Run workflow，`mode=prompt` 只打印提示词，`gen` 生成不发，`post` 发送

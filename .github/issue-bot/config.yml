@@ -1,0 +1,25 @@
+# issue-bot 配置
+# mode:
+#   shadow  - 永不自动发评论，只打 ai:needs-review 标签等维护者处理
+#   guarded - 只有在置信度达标且有代码/文档证据时才自动回复（默认）
+#   full    - 总是自动回复
+mode: guarded
+
+# 自动回复的置信度门槛 (0~1)
+confidence_threshold: 0.75
+
+# 允许使用 /ai-draft /ai-post /ai-ignore 命令的维护者
+maintainers:
+  - LanRhyme
+
+# 这些标签存在时跳过
+skip_labels:
+  - bot:skip
+  - ai:ignore
+
+# 低置信度时打的标签
+review_label: ai:needs-review
+
+# 模型
+model: deepseek-v4.1-flash
+base_url: https://opencode.ai/inference/go/v1
