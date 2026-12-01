@@ -21,6 +21,7 @@ import kotlin.math.roundToInt
 import com.reverie.paint.R
 import com.reverie.paint.model.AnimationAudioClips
 import com.reverie.paint.model.AnimationCelPlan
+import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AnimationPlaybackModel
@@ -355,6 +356,17 @@ internal class AnimationState {
     /** 音频时钟采样器代际 (= playGen), 防止重复启动 */
     var audioClockGen = -1
 
+    /** 曝光循环段 (cycle): 播放/导出按展开序列走帧; 持久化在 reverie.anim.cycles */
+    var cycles by mutableStateOf<List<AnimationCycle>>(emptyList())
+    internal var cyclesProbeDone = false
+
+    /** 循环段展开后的播放序列; 空数组 = 无循环段, 走原逐帧步进 */
+    var playbackSequence: IntArray = IntArray(0)
+    var playbackIndex = 0
+
+    /** 循环段对话框请求: [start, end] 基础帧区间; null = 不显示 */
+    var cycleDialogRange by mutableStateOf<IntArray?>(null)
+
     /** 多轨音频归一化波形振幅数据: assetName -> samples (0f ~ 1f) */
     var audioWaveforms by mutableStateOf<Map<String, List<Float>>>(emptyMap())
 
@@ -481,6 +493,11 @@ internal class AnimationState {
         audioClockFrame = -1
         audioClockAtMs = 0L
         audioClockGen = -1
+        cycles = emptyList()
+        cyclesProbeDone = false
+        playbackSequence = IntArray(0)
+        playbackIndex = 0
+        cycleDialogRange = null
         audioWaveforms = emptyMap()
         cachedAudioFiles = emptyMap()
         extractingAudioWaveforms.clear()
@@ -566,6 +583,7 @@ internal fun PaintViewModel.syncAnimationFromNative() {
 
     syncAnimationLayerMarkers()
     syncStoryboardFromNative()
+    syncAnimationCycles()
 
     anim.revision++
     if (anim.shiftTraceActive) {

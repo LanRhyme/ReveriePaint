@@ -64,6 +64,8 @@ import com.reverie.paint.core.animationSetLayerMarker
 import com.reverie.paint.core.clearLayer
 import com.reverie.paint.core.copyLayer
 import com.reverie.paint.core.frameThumbKey
+import com.reverie.paint.core.playbackEndFrame
+import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.roundToInt
@@ -497,6 +499,15 @@ internal fun TrackMenuPopup(
                 if (vm.anim.isMultiSelectMode) vm.anim.selectedFrames.toList()
                 else emptyList()
             vm.animationFramesToLayers(menu.layerIndex, picked)
+        },
+        androidx.compose.ui.res.stringResource(R.string.anim_cycle_menu) to {
+            val sel = vm.anim.selectedFrames
+            vm.anim.cycleDialogRange =
+                if (vm.anim.isMultiSelectMode && sel.isNotEmpty()) {
+                    intArrayOf(sel.min(), sel.max())
+                } else {
+                    intArrayOf(vm.playbackStartFrame(), vm.playbackEndFrame())
+                }
         },
         strCopyLayer to { vm.copyLayer(menu.layerIndex) },
         strClearLayer to { vm.clearLayer(menu.layerIndex) },

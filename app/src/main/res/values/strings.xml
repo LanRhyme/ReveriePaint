@@ -1078,6 +1078,13 @@
     <string name="anim_batch_select_all">Select All</string>
     <string name="anim_batch_invert_selection">Invert</string>
     <string name="anim_batch_clear_selection">Clear</string>
+    <string name="anim_cycle_menu">Cycle…</string>
+    <string name="anim_cycle_title">Exposure cycle</string>
+    <string name="anim_cycle_range">Frames %1$d–%2$d</string>
+    <string name="anim_cycle_plays">×%1$d</string>
+    <string name="anim_cycle_existing">Existing cycles</string>
+    <string name="anim_cycle_item">%1$d–%2$d ×%3$d</string>
+    <string name="anim_cycle_remove">Remove</string>
     <string name="anim_fps">Framerate</string>
     <string name="anim_status_full">%1$dfps · %2$d frames · Frame %3$d</string>
     <string name="anim_status_compact">%1$df · %2$d/%3$d</string>

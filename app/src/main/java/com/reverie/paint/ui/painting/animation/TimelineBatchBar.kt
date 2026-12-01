@@ -191,6 +191,20 @@ internal fun TimelineBatchBar(
             draw = { drawGlyphTrash() },
         )
 
+        Spacer(modifier = Modifier.width(4.dp))
+
+        // 曝光循环段: 选中帧区间重复曝光 N 次 (TVPaint cycle 语义)
+        GlyphTextButton(
+            text = stringResource(R.string.anim_cycle_menu),
+            onClick = {
+                val sel = vm.anim.selectedFrames
+                if (sel.isNotEmpty()) {
+                    vm.anim.cycleDialogRange = intArrayOf(sel.min(), sel.max())
+                }
+            },
+            draw = { drawGlyphCycle() },
+        )
+
         Spacer(modifier = Modifier.width(12.dp))
 
         // 全选 / 反选 / 清空

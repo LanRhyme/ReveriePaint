@@ -311,6 +311,30 @@ internal fun DrawScope.drawGlyphPingPong(color: Color = Morandi.accent) {
     drawLine(color, Offset(w * 0.38f, h * 0.84f), Offset(w * 0.18f, botY), strokeWidth = sw, cap = StrokeCap.Round)
 }
 
+/** 曝光循环段: 环形箭头 (cycle) */
+internal fun DrawScope.drawGlyphCycle(color: Color = Morandi.accent) {
+    val w = size.width
+    val h = size.height
+    val sw = (w * 0.11f).coerceAtLeast(1.5f)
+    val d = w * 0.62f
+    val left = (w - d) / 2f
+    val top = (h - d) / 2f
+    drawArc(
+        color = color,
+        startAngle = -60f,
+        sweepAngle = 300f,
+        useCenter = false,
+        topLeft = Offset(left, top),
+        size = Size(d, d),
+        style = Stroke(width = sw, cap = StrokeCap.Round),
+    )
+    // 箭头 (弧线终点在右上, 朝顺时针方向)
+    val ax = left + d * 0.86f
+    val ay = top + d * 0.16f
+    drawLine(color, Offset(ax - w * 0.16f, ay - h * 0.04f), Offset(ax, ay), strokeWidth = sw, cap = StrokeCap.Round)
+    drawLine(color, Offset(ax - w * 0.02f, ay + h * 0.16f), Offset(ax, ay), strokeWidth = sw, cap = StrokeCap.Round)
+}
+
 internal fun DrawScope.drawGlyphFlipbook(color: Color = Morandi.text) {
     val w = size.width
     val h = size.height

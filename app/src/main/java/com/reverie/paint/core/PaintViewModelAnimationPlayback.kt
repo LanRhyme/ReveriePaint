@@ -35,6 +35,10 @@ internal fun PaintViewModel.animationPlay() {
     anim.isPlaying = true
     anim.playGen++
     val gen = anim.playGen
+    // 曝光循环段: 展开成实际播放序列, 步进按序列下标走 (无循环段时为空数组, 走原逐帧路径)
+    val seq = buildPlaybackSequence(start, end)
+    anim.playbackSequence = seq
+    anim.playbackIndex = if (seq.isNotEmpty()) maxOf(0, seq.indexOf(initialFrame)) else 0
     startAnimAudio(initialFrame)
     startAudioClockSampler(gen)
     renderHandler?.post {
@@ -453,19 +457,32 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
     val end = playbackEndFrame()
     val cur = anim.currentTime
     val prevDirection = anim.playbackDirection
-    val step = AnimationPlaybackModel.stepPlaybackFrame(
-        current = cur,
-        start = start,
-        end = end,
-        mode = anim.playbackMode,
-        direction = prevDirection,
-    )
+    val seq = anim.playbackSequence
+    val step = if (seq.isNotEmpty()) {
+        // 循环段展开序列: 复用同一套三态步进逻辑, 只是坐标换成序列下标
+        AnimationPlaybackModel.stepPlaybackFrame(
+            current = anim.playbackIndex,
+            start = 0,
+            end = seq.size - 1,
+            mode = anim.playbackMode,
+            direction = prevDirection,
+        )
+    } else {
+        AnimationPlaybackModel.stepPlaybackFrame(
+            current = cur,
+            start = start,
+            end = end,
+            mode = anim.playbackMode,
+            direction = prevDirection,
+        )
+    }
     anim.playbackDirection = step.nextDirection
     if (step.shouldStop) {
         mainHandler.post { animationPause() }
         return
     }
-    val next = step.nextFrame
+    val next = if (seq.isNotEmpty()) seq[step.nextFrame] else step.nextFrame
+    if (seq.isNotEmpty()) anim.playbackIndex = step.nextFrame
 
     if (anim.playbackMode == AnimationPlaybackMode.PING_PONG && step.nextDirection < 0 && prevDirection >= 0) {
         mainHandler.post {
@@ -536,7 +553,7 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
     // 采样外推的"音频当前帧"为基准, 微调下一帧截止时间 (每步最多收敛半个帧间隔,
     // 渐变追平不跳帧); 无活跃音频 (audioClockFrame < 0) 时完全不介入。
     val clockFrame = anim.audioClockFrame
-    if (clockFrame >= 0) {
+    if (clockFrame >= 0 && anim.playbackSequence.isEmpty()) {
         val fps = anim.framerate.coerceIn(1, 240)
         val elapsedMs = android.os.SystemClock.elapsedRealtime() - anim.audioClockAtMs
         val audioNowFrame = clockFrame + elapsedMs * fps / 1000.0

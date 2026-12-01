@@ -1078,6 +1078,13 @@
     <string name="anim_batch_select_all">全选</string>
     <string name="anim_batch_invert_selection">反选</string>
     <string name="anim_batch_clear_selection">清空</string>
+    <string name="anim_cycle_menu">循环段…</string>
+    <string name="anim_cycle_title">曝光循环段</string>
+    <string name="anim_cycle_range">第 %1$d–%2$d 帧</string>
+    <string name="anim_cycle_plays">×%1$d</string>
+    <string name="anim_cycle_existing">已有循环段</string>
+    <string name="anim_cycle_item">%1$d–%2$d ×%3$d</string>
+    <string name="anim_cycle_remove">移除</string>
     <string name="anim_fps">帧率</string>
     <string name="anim_status_full">%1$dfps · %2$d帧 · 第 %3$d 帧</string>
     <string name="anim_status_compact">%1$df · %2$d/%3$d</string>
