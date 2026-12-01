@@ -22,6 +22,7 @@ internal class AnimatedGifEncoder {
     private var transparentIndex: Int = -1
     private var repeatCount: Int = 0 // 0 = 无限循环
     private var delayCentiseconds: Int = 8 // 100 / 12fps ≈ 8 (单位: 1/100 秒)
+    private var ditherEnabled: Boolean = false
     private var isStarted: Boolean = false
     private var out: OutputStream? = null
 
@@ -34,6 +35,11 @@ internal class AnimatedGifEncoder {
     /** 设定循环次数 (0 = 循环播放, -1 = 不循环, >0 = 指定次数) */
     fun setRepeat(repeat: Int) {
         repeatCount = repeat
+    }
+
+    /** 设定 Floyd–Steinberg 误差扩散抖动 (可选, 改善渐变色彩断层, 代价是压缩率略降) */
+    fun setDither(enabled: Boolean) {
+        ditherEnabled = enabled
     }
 
     /** 设定透明色匹配 (ARGB 颜色值, null 表示不启用透明背景) */
@@ -104,7 +110,12 @@ internal class AnimatedGifEncoder {
 
         // 索引映射 (使用 15-bit RGB 缓存极大加速大图查找)
         val indexedPixels = ByteArray(totalPixels)
-        if (hasAlpha) {
+        if (ditherEnabled) {
+            transparentIndex = if (hasAlpha) 0 else -1
+            if (!mapPixelsWithDither(pixels, indexedPixels, w, h, quantizer, palette, hasAlpha, isCancelled)) {
+                return false
+            }
+        } else if (hasAlpha) {
             transparentIndex = 0
             for (i in pixels.indices) {
                 if (i % 32768 == 0 && isCancelled()) return false
@@ -153,6 +164,73 @@ internal class AnimatedGifEncoder {
         } catch (e: Exception) {
             false
         }
+    }
+
+    /**
+     * Floyd–Steinberg 误差扩散抖动映射: 量化误差按 7/16、3/16、5/16、1/16 扩散至
+     * 右、左下、下、右下邻域。两行滚动误差缓冲避免整图浮点分配;
+     * 透明像素 (hasAlpha 时) 直接映射透明索引且不参与误差扩散。取消时返回 false。
+     */
+    private fun mapPixelsWithDither(
+        pixels: IntArray,
+        indexed: ByteArray,
+        w: Int,
+        h: Int,
+        quantizer: NeuQuant,
+        palette: ByteArray,
+        hasAlpha: Boolean,
+        isCancelled: () -> Boolean,
+    ): Boolean {
+        var curErr = FloatArray(w * 3)
+        var nextErr = FloatArray(w * 3)
+        for (y in 0 until h) {
+            if (y % 64 == 0 && isCancelled()) return false
+            val rowBase = y * w
+            for (x in 0 until w) {
+                val i = rowBase + x
+                val p = pixels[i]
+                if (hasAlpha && (p ushr 24) < 128) {
+                    indexed[i] = 0
+                    continue
+                }
+                val e = x * 3
+                val r = (((p shr 16) and 0xFF) + curErr[e]).roundToInt().coerceIn(0, 255)
+                val g = (((p shr 8) and 0xFF) + curErr[e + 1]).roundToInt().coerceIn(0, 255)
+                val b = ((p and 0xFF) + curErr[e + 2]).roundToInt().coerceIn(0, 255)
+                val idx = quantizer.lookup(r, g, b, hasAlpha)
+                indexed[i] = idx.toByte()
+                val pi = idx * 3
+                val er = (r - (palette[pi].toInt() and 0xFF)).toFloat()
+                val eg = (g - (palette[pi + 1].toInt() and 0xFF)).toFloat()
+                val eb = (b - (palette[pi + 2].toInt() and 0xFF)).toFloat()
+                if (x + 1 < w) {
+                    curErr[e + 3] += er * (7f / 16f)
+                    curErr[e + 4] += eg * (7f / 16f)
+                    curErr[e + 5] += eb * (7f / 16f)
+                }
+                if (y + 1 < h) {
+                    if (x > 0) {
+                        nextErr[e - 3] += er * (3f / 16f)
+                        nextErr[e - 2] += eg * (3f / 16f)
+                        nextErr[e - 1] += eb * (3f / 16f)
+                    }
+                    nextErr[e] += er * (5f / 16f)
+                    nextErr[e + 1] += eg * (5f / 16f)
+                    nextErr[e + 2] += eb * (5f / 16f)
+                    if (x + 1 < w) {
+                        nextErr[e + 3] += er * (1f / 16f)
+                        nextErr[e + 4] += eg * (1f / 16f)
+                        nextErr[e + 5] += eb * (1f / 16f)
+                    }
+                }
+            }
+            // 滚动到下一行: 交换缓冲并清零新的误差累积行
+            val tmp = curErr
+            curErr = nextErr
+            nextErr = tmp
+            java.util.Arrays.fill(nextErr, 0f)
+        }
+        return true
     }
 
     private fun writeHeader(os: OutputStream) {
