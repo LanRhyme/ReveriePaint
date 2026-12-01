@@ -3191,6 +3191,17 @@
     <string name="export_alpha_channel_tip">隐藏画布背景层并导出 Alpha 通道</string>
     <string name="export_anim_preparing">准备中…</string>
     <string name="export_anim_frame_progress_format">%1$d / %2$d 帧</string>
+    <string name="export_anim_range_playback">播放范围</string>
+    <string name="export_anim_playback_range_format">播放范围：第 %1$d ~ %2$d 帧 (共 %3$d 帧)</string>
+    <string name="export_anim_bg_color">背景颜色</string>
+    <string name="export_anim_bg_color_tip">每帧先铺底色再叠加画布内容</string>
+    <string name="export_anim_bg_default">默认</string>
+    <string name="export_anim_bg_reset">重置</string>
+    <string name="export_anim_gif_loop">循环次数</string>
+    <string name="export_anim_gif_loop_tip">0 表示无限循环</string>
+    <string name="export_anim_gif_dither">颜色抖动</string>
+    <string name="export_anim_gif_dither_tip">误差扩散可减少渐变色彩断层</string>
+    <string name="export_anim_frame_png">导出当前帧 PNG</string>
 
     <!-- Gradient Editor -->
     <string name="gradient_preset_sunset_gold">日落暖金</string>
