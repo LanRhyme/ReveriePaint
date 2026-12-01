@@ -271,15 +271,18 @@ def fmt_docs(hits):
     return "\n\n".join(f"[{s}] {c['src']} · {c['head']}\n{c['text'][:420]}" for s, c in hits) or "(无)"
 
 
-def call_model(cfg, system, user, max_tokens=900):
+def call_model(cfg, system, user, max_tokens=900, effort=None):
+    payload = {
+        "model": cfg["model"],
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        "temperature": 0,
+        "max_tokens": max_tokens,
+    }
+    if effort:
+        payload["reasoning_effort"] = effort
     req = urllib.request.Request(
         cfg["base_url"] + "/chat/completions", method="POST",
-        data=json.dumps({
-            "model": cfg["model"],
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "temperature": 0,
-            "max_tokens": max_tokens,
-        }).encode(),
+        data=json.dumps(payload).encode(),
     )
     req.add_header("Authorization", "Bearer " + KEY)
     req.add_header("Content-Type", "application/json")
@@ -360,16 +363,25 @@ def triage(cfg, title, body, ctx):
     system = """你是 ReveriePaint 的 issue 分诊器。只输出 JSON，不要解释。
 JSON 结构：
 {"kind":"bug|feature|question","can_answer":true/false,"confidence":0.0-1.0,
- "has_code_evidence":true/false,"est_loc":预计改动行数(整数,估算),
- "missing_info":["..."],"diagnosis":"一句话原因或结论"}
-判断规则：
-- can_answer 只有在依据足够回答时才为 true（文档/CHANGELOG 有明确依据，或代码片段能定位原因）。
-- bug 类只有代码片段能定位到具体文件/方法时 has_code_evidence 才为 true。
-- 依据不足时 can_answer=false，missing_info 最多 2 条真正关键的信息。
-- confidence 反映你回答的正确把握。"""
+ "has_code_evidence":true/false,"evidence":["支撑结论的原文片段(最多3条,来自给定资料)"],
+ "est_loc":预计修复改动行数(整数,不能修就填999),"missing_info":["..."],
+ "diagnosis":"一句话原因或结论"}
+
+置信度标准（必须严格套用）：
+- 0.90~1.00：能指出具体代码文件+方法/行，或 CHANGELOG 明确写了「已修复」
+- 0.75~0.89：文档/CHANGELOG 有直接对应的功能说明或入口
+- 0.55~0.74：只有间接相关依据，需要推断
+- <0.55：凭经验猜测
+can_answer 只有 confidence>=0.6 且 evidence 非空时才为 true。
+has_code_evidence 只有资料里出现具体文件/方法名时才为 true。
+bug 类若不能指出具体代码位置，has_code_evidence=false，est_loc=999。
+missing_info 最多 2 条真正关键的信息（版本/机型/日志/复现步骤/期望行为）。"""
     user = f"标题：{title}\n\n正文：{body[:2000]}\n\n{evidence_block(ctx)}"
-    raw = call_model(cfg, system, user, max_tokens=500)
+    raw = call_model(cfg, system, user, max_tokens=800, effort="none")
     m = re.search(r"\{.*\}", raw, re.S)
+    if not m:
+        raw = call_model(cfg, system, "只输出 JSON，不要任何解释。\n\n" + user, max_tokens=1200, effort="none")
+        m = re.search(r"\{.*\}", raw, re.S)
     data = {}
     if m:
         try:
@@ -386,18 +398,62 @@ JSON 结构：
     return data
 
 
+def allowed_sources(ctx):
+    urls = {c["src"] for _s, c in ctx["docs"]} | {c["src"] for _s, c in ctx["repo_docs"]}
+    files = set()
+    for block in ctx["code"]:
+        first = block.splitlines()[0].replace("### ", "").strip()
+        files.add(os.path.basename(first))
+    for s, _v, line in ctx["changelog"]:
+        files.update(re.findall(r"[\w\-]+\.(?:kt|java|cpp|h|md)", line))
+    return urls, files
+
+
+def verify_reply(cfg, reply, ctx, lang):
+    """轻量校验：长度、引用越界；不合格就让模型重写一次。"""
+    text = reply.strip()
+    urls, files = allowed_sources(ctx)
+    problems = []
+    cjk = len(re.findall(r"[\u4e00-\u9fff]", text))
+    if lang == "中文" and cjk > 220:
+        problems.append("太长：压缩到 2~3 句、120 字以内")
+    for m in re.findall(r"https?://[^\s)）]+", text):
+        if "reveriepaint.lanrhyme.top/docs" in m and m.rstrip(".,，。)") not in urls:
+            problems.append("引用了未命中的文档链接：%s（删掉或换成命中的）" % m)
+    for name in re.findall(r"[A-Za-z0-9_\-]+\.(?:kt|java|cpp|h)", text):
+        if name not in files:
+            problems.append("提到了资料里没有的文件：%s（删掉或换成资料里的）" % name)
+    for bad in ("理论上", "大概", "可能吧"):
+        if bad in text:
+            problems.append("不要用「%s」这种模糊措辞" % bad)
+    if not problems:
+        return text
+    fix_prompt = "上一版回复有问题：" + "；".join(problems[:3]) + "。请重写，保持事实与结构不变，只修正这些问题。只输出评论正文。"
+    return call_model(cfg, "你是严格的编辑，只输出修正后的评论正文。", "上一版：\n" + text + "\n\n" + fix_prompt, max_tokens=1200, effort="none")
+
+
 def compose(cfg, title, body, ctx, tri):
     policy = read_text("policy.md")
     style = read_text("response-style.md")
     lang = "中文" if len(re.findall(r"[\u4e00-\u9fff]", title + body)) >= 4 else "英文"
-    system = policy + "\n\n" + style + f"\n\nissue 是{lang}，就用{lang}回复。只输出评论正文。"
+    system = policy + "\n\n" + style + f"""
+
+补充硬性规则：
+- issue 是{lang}，就用{lang}回复。
+- 只写资料里有的东西：提到的功能名、设置项、文件、版本必须能在「用户文档/内部文档/CHANGELOG/代码片段」里找到原文依据；找不到就不要提。
+- 提到用户文档时附带链接：https://reveriepaint.lanrhyme.top/docs/guide/<页面>（只能用命中的页面）。
+- bug 且有代码证据时，必须说清「哪里导致 → 怎么改」；不要用「理论上/可能/大概」下结论。
+- 功能请求已实现就直说入口，没实现就说「记下了」，都不承诺排期。
+- 不要复述 issue 内容，不要写「我查了文档」这类过程描述，不要客套结尾。
+- 只输出评论正文。"""
     user = f"""标题：{title}
 正文：{body[:2000]}
 
 分诊结论：{json.dumps(tri, ensure_ascii=False)}
 
 {evidence_block(ctx)}"""
-    return call_model(cfg, system, user, max_tokens=2000)
+    reply = call_model(cfg, system, user, max_tokens=1400, effort="none")
+    return verify_reply(cfg, reply, ctx, lang)
 
 
 def handle_issue(opened):

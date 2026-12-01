@@ -58,16 +58,19 @@ def list_files():
     return files
 
 
-def ask(cfg, system, user, max_tokens=2000):
-    return bot.call_model(cfg, system, user, max_tokens=max_tokens)
+def ask(cfg, system, user, max_tokens=2000, effort=None):
+    return bot.call_model(cfg, system, user, max_tokens=max_tokens, effort=effort)
 
 
 def plan_files(cfg, title, body, ctx, files_listing):
     system = """你是 ReveriePaint 的修复代理。只输出 JSON：
-{"plan":"一两句话说明打算改哪里","files":["需要阅读的文件路径"],"est_loc":预计改动行数}
-规则：最多 6 个文件；路径必须是仓库里真实存在的 app/src/main 下的文件；改动要小，尽量只碰一个文件。"""
+{"root_cause":"对 bug 根因的具体假设(要能落到函数/行为)","plan":"打算怎么改","files":["需要阅读的文件路径"],"est_loc":预计改动行数}
+规则：
+- 最多 6 个文件，路径必须是 app/src/main 下真实存在的文件；尽量只碰一个文件
+- root_cause 必须具体，不能是「可能有问题」这种空话
+- 如果读完资料仍无法定位，输出 {"root_cause":"无法定位","files":[],"est_loc":999}"""
     user = f"Issue: {title}\n\n{body[:1800]}\n\n## 检索到的相关代码\n{chr(10).join(ctx['code'])[:4000]}\n\n## 文件列表(节选)\n" + "\n".join(files_listing[:400])
-    raw = ask(cfg, system, user, 600)
+    raw = ask(cfg, system, user, 700, effort="none")
     m = re.search(r"\{.*\}", raw, re.S)
     data = {"plan": "", "files": [], "est_loc": 999}
     if m:
@@ -81,18 +84,18 @@ def plan_files(cfg, title, body, ctx, files_listing):
 def make_edits(cfg, title, body, plan, file_blobs, error_note=""):
     files_txt = "\n\n".join(f"### {p}\n```\n{t}\n```" for p, t in file_blobs.items())
     system = """你是 ReveriePaint 的修复代理。只输出 JSON：
-{"summary":"一句话说明改了什么","edits":[{"path":"app/src/main/...","old":"原文片段","new":"替换后的片段"}]}
+{"summary":"先说根因，再说改了什么(一句话)","edits":[{"path":"app/src/main/...","old":"原文片段","new":"替换后的片段"}]}
 
 硬性要求：
-- old 必须是文件里真实存在、且只出现一次的原文片段（不要太长，包含足够上下文即可，保留原缩进）
-- new 是替换后的内容，只做最小修改
-- 改动总行数（新增+删除）不超过 300
-- 只改 app/src/main 下的文件
-- 只输出 JSON，不要 markdown 代码块，不要解释"""
+- old 必须是文件里真实存在、且只出现一次的原文片段；保留原缩进，长度不超过 40 行
+- new 是替换后的内容；能少改就少改，禁止格式化整文件、禁止改无关代码
+- 需要新 import/常量时，把改动一并放进对应文件的 edit
+- 改动要能直接解决 root_cause；修不了就输出 {"summary":"skip","edits":[]}
+- 只改 app/src/main 下的文件；只输出 JSON，不要 markdown 代码块，不要解释"""
     user = f"## Issue\n{title}\n\n{body[:1800]}\n\n## 计划\n{json.dumps(plan, ensure_ascii=False)}\n\n{files_txt}"
     if error_note:
         user += f"\n\n## 上一次编辑失败\n{error_note[:1500]}\n请修正 old 片段或更换方案后重新输出 JSON。"
-    return ask(cfg, system, user, 8000)
+    return ask(cfg, system, user, 8000, effort="low")
 
 
 def parse_edits(text):
@@ -106,6 +109,13 @@ def parse_edits(text):
     edits = data.get("edits")
     if not isinstance(edits, list) or not edits:
         return None, "no edits"
+    for e in edits:
+        old = e.get("old") or ""
+        new = e.get("new") or ""
+        if not old:
+            return None, "empty old"
+        if old.count("\n") > 40 or new.count("\n") > 40:
+            return None, "snippet too long (max 40 lines)"
     return edits, data.get("summary", "")
 
 
