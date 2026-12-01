@@ -1,0 +1,60 @@
+name: Issue Reply Bot
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Issue number to test
+        required: true
+      dry_run:
+        description: Only print the reply, do not post a comment
+        type: boolean
+        default: true
+
+permissions:
+  issues: write
+  contents: read
+
+concurrency:
+  group: issue-bot-${{ github.event.issue.number || inputs.issue_number }}
+  cancel-in-progress: false
+
+jobs:
+  reply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (sparse)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: |
+            app/src/main
+            docs
+
+      - name: Restore root metadata
+        run: |
+          git show HEAD:CHANGELOG_ZH.md > CHANGELOG_ZH.md || true
+          git show HEAD:README_ZH.md > README_ZH.md || true
+
+      - name: Checkout user docs
+        run: git clone --depth 1 --filter=blob:none --sparse https://github.com/LanRhyme/Website-ReveriePaint.git /tmp/docs-site && cd /tmp/docs-site && git sparse-checkout set docs
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: pip install -q jieba
+
+      - name: Generate reply
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_BASE_URL: ${{ vars.OPENCODE_BASE_URL || 'https://opencode.ai/zen/go/v1' }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL || 'deepseek-v4.1-flash' }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue_number }}
+          SITE_DOCS: /tmp/docs-site/docs
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: python .github/issue-bot/reply.py
