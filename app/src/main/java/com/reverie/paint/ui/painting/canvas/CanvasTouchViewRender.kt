@@ -279,8 +279,12 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         } else {
             (v.displayBitmap ?: docBitmap)?.takeIf { !it.isRecycled }
         }
-    val sceneW = tiles?.grid?.width ?: (bmp?.width ?: 0)
-    val sceneH = tiles?.grid?.height ?: (bmp?.height ?: 0)
+    // 动画播放代理帧: 位图是降采样预览, 场景尺寸仍按文档算, 绘制时拉伸回文档矩形,
+    // 棋盘格/像素网格/覆盖层的文档坐标语义保持不变。
+    val proxyPlayback = v.anim.isPlaying && bmp != null &&
+        (bmp.width != v.renderW || bmp.height != v.renderH)
+    val sceneW = tiles?.grid?.width ?: if (proxyPlayback) v.renderW else (bmp?.width ?: 0)
+    val sceneH = tiles?.grid?.height ?: if (proxyPlayback) v.renderH else (bmp?.height ?: 0)
     if (sceneW > 0 && sceneH > 0) {
         val imgW = sceneW.toFloat()
         val imgH = sceneH.toFloat()
@@ -318,7 +322,13 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             v.displayBitmap?.let { v.onLiquifyBitmapDrawn(it) }
         } else if (bmp != null) {
             clampedTiles.clear()
-            if (LargeBitmapTilingPolicy.isLargeBitmap(bmp.byteCount.toLong())) {
+            if (proxyPlayback) {
+                if (largeBitmapTiles != null) {
+                    releaseLargeBitmapTiles()
+                }
+                proxyDrawRect.set(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
+                canvas.drawBitmap(bmp, null, proxyDrawRect, directBitmapPaint)
+            } else if (LargeBitmapTilingPolicy.isLargeBitmap(bmp.byteCount.toLong())) {
                 drawLargeBitmapTiled(canvas, bmp, -imgW / 2f, -imgH / 2f, directBitmapPaint)
             } else {
                 if (largeBitmapTiles != null) {

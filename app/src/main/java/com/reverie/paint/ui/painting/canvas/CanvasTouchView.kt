@@ -1079,6 +1079,9 @@ class CanvasTouchView(context: Context) : View(context) {
     // 512 显示瓦片: 视口命中的瓦片列表 (复用) 与边缘 clamp 的着色器缓存
     internal var tileDrawScratch = IntArray(0)
     internal val clampedTiles = ClampedTileDrawer()
+
+    /** 动画播放代理帧拉伸目标矩形 scratch (onDraw 热路径零分配) */
+    internal val proxyDrawRect = android.graphics.RectF()
     internal var gridLinesBuffer = FloatArray(4096)
     internal val renderBoundsScratch = IntArray(4)
     internal val pixelScratch = IntArray(1)

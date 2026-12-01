@@ -336,6 +336,19 @@ internal class AnimationState {
     /** 播放帧缓存 (RAM Playback Cache: 循环播放 JIT 缓存) */
     val playbackRamCache = HashMap<Int, Bitmap>()
 
+    /** 播放代理帧尺寸 (长边 ≤ PROXY_LONG_EDGE); 播放开始时按文档尺寸计算 */
+    var playbackProxyW = 0
+    var playbackProxyH = 0
+
+    /** 代理缓存对应的内容修订号; 与 [revision] 不一致时整体作废 (渲染线程读写) */
+    var playbackCacheRev = -1
+
+    /** 空闲预取代际令牌: 每次重新调度自增, 旧批次自行失效 */
+    var prefetchGen = 0
+
+    /** 代理渲染脏区回传 scratch (热路径零分配) */
+    val proxyDirty = IntArray(4)
+
     /** 多轨音频归一化波形振幅数据: assetName -> samples (0f ~ 1f) */
     var audioWaveforms by mutableStateOf<Map<String, List<Float>>>(emptyMap())
 
@@ -455,6 +468,10 @@ internal class AnimationState {
         isTemporaryOnionSkin = false
         isFlipPeeking = false
         flipOriginalTime = -1
+        playbackProxyW = 0
+        playbackProxyH = 0
+        playbackCacheRev = -1
+        prefetchGen++
         audioWaveforms = emptyMap()
         cachedAudioFiles = emptyMap()
         extractingAudioWaveforms.clear()
@@ -545,6 +562,7 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     if (anim.shiftTraceActive) {
         mainHandler.post { animationFetchShiftTraceBitmaps() }
     }
+    schedulePlaybackPrefetch()
     // 洋葱皮开关与音频资源: 与引擎/文档保持一致 (打开动画项目后还原保存时的状态)。
     // 播放/透光台抑制期间，或当前层被单独置为 Pinned OFF (-1) 导致所有层暂时无洋葱皮时，
     // 不能把全局 anim.onionSkin 覆盖为 false，否则 UI 与 C++ m_onionSkinActive 会失步。
@@ -667,6 +685,7 @@ internal fun PaintViewModel.animationSeek(
             if (anim.shiftTraceActive) {
                 animationFetchShiftTraceBitmaps()
             }
+            schedulePlaybackPrefetch()
         },
     ) {
         ReverieCoreBridge.setAnimationCurrentTime(t, recordUndo)

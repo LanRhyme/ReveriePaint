@@ -28,6 +28,25 @@ data class PlaybackStepResult(
 
 /** 纯 Kotlin 动画播放范围与逐帧推进逻辑 */
 object AnimationPlaybackModel {
+    /** 播放代理帧长边上限: 预览用降采样分辨率, 暂停后恢复全分辨率 */
+    const val PROXY_LONG_EDGE = 1280
+
+    /**
+     * 计算播放代理帧尺寸: 长边不超过 [longEdgeCap], 保持文档宽高比, 绝不放大。
+     * 非法输入 (<=0) 返回 1x1, 保证调用方拿到的尺寸永远可分配。
+     */
+    fun proxySize(docW: Int, docH: Int, longEdgeCap: Int = PROXY_LONG_EDGE): Pair<Int, Int> {
+        val w = docW.coerceAtLeast(1)
+        val h = docH.coerceAtLeast(1)
+        val cap = longEdgeCap.coerceAtLeast(1)
+        val longEdge = maxOf(w, h)
+        if (longEdge <= cap) return w to h
+        return if (w >= h) {
+            cap to maxOf(1, Math.round(h.toFloat() * cap / w))
+        } else {
+            maxOf(1, Math.round(w.toFloat() * cap / h)) to cap
+        }
+    }
     /**
      * 根据所有非空轨道的关键帧与末帧保持时长计算自动播放区间 (闭区间)。
      * 无非空轨道时回退到 `0..maxOf(0, fallbackLength - 1)`。
