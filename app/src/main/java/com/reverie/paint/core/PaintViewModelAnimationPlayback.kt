@@ -93,6 +93,8 @@ internal fun PaintViewModel.stopAnimationPlaybackForPageExit() {
     if (anim.isPlaying) animationPause()
     stopAnimAudio()
     AudioWaveformExtractor.stopScrub()
+    // 代理帧缓存跨暂停保留供续播, 但离页必须释放: 否则画廊/回放页期间仍占着帧缓存预算
+    clearPlaybackRamCache()
 }
 
 /** 清理循环播放帧 RAM 缓存 (释放位图堆内存) */
