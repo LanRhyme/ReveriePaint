@@ -52,7 +52,20 @@ object BrushImportPipeline {
     private fun isArchive(n: String) = n.endsWith(".bundle", true) || n.endsWith(".zip", true)
 
     /**
-     * 解析 bundle/zip：`paintoppresets/` 子目录或根目录下的 .kpp/.myb、`brushes/`、`patterns/` 资源；
+     * 预设条目所属分组：根目录 / `paintoppresets/` 平铺 → ""（无分组），
+     * `paintoppresets/<组>/...` → 组名（Krita bundle 允许用子目录给预设分组）。
+     * 不在预设位置返回 null。
+     */
+    internal fun presetGroup(path: String, parent: String): String? {
+        if (parent.isEmpty() || parent.equals("paintoppresets", true)) return ""
+        val idx = path.indexOf("paintoppresets/", ignoreCase = true)
+        if (idx < 0 || (idx > 0 && path[idx - 1] != '/')) return null
+        val rel = path.substring(idx + "paintoppresets/".length)
+        return if (rel.contains('/')) rel.substringBefore('/') else ""
+    }
+
+    /**
+     * 解析 bundle/zip：`paintoppresets/`（含分组子目录）或根目录下的 .kpp/.myb、`brushes/`、`patterns/` 资源；
      * 嵌套 .bundle/.zip 递归（深度 ≤ [MAX_DEPTH]）。`_prev.png` 等其它条目忽略。
      */
     fun parseArchive(bytes: ByteArray, pack: String, depth: Int = 0): Parsed {
@@ -68,6 +81,7 @@ object BrushImportPipeline {
                 if (!e.isDirectory && !path.contains("../") && !path.startsWith("__MACOSX/")) {
                     val file = path.substringAfterLast('/')
                     val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
+                    val group = presetGroup(path, parent)
                     val brushIdx = path.indexOf("brushes/", ignoreCase = true)
                     val isBrush = brushIdx == 0 || (brushIdx > 0 && path[brushIdx - 1] == '/')
                     val patIdx = path.indexOf("patterns/", ignoreCase = true)
@@ -75,11 +89,17 @@ object BrushImportPipeline {
                     when {
                         file.isBlank() || file.startsWith(".") -> Unit
                         path.equals(MANIFEST_PATH, true) -> tags = parseManifestTags(zin.readBytes())
-                        isPreset(file) && (parent.isEmpty() || parent.equals("paintoppresets", true)) -> {
+                        isPreset(file) && group != null -> {
                             own += presets.size
                             val raw = zin.readBytes()
                             val clean = if (file.endsWith(".kpp", true)) KppHelper.stripKpp(raw) else raw
-                            presets += Incoming(file.substringBeforeLast('.'), file.substringAfterLast('.').lowercase(), clean, pack)
+                            presets += Incoming(
+                                file.substringBeforeLast('.'),
+                                file.substringAfterLast('.').lowercase(),
+                                clean,
+                                pack,
+                                group.ifEmpty { null },
+                            )
                         }
                         isBrush -> {
                             val relPath = path.substring(brushIdx + 8)
@@ -102,7 +122,7 @@ object BrushImportPipeline {
                 e = zin.nextEntry
             }
         }
-        for (i in own) presets[i] = presets[i].let { it.copy(tag = tags[it.wantedName]) }
+        for (i in own) presets[i] = presets[i].let { it.copy(tag = tags[it.wantedName] ?: it.tag) }
         return Parsed(presets, resources, skipped)
     }
 
@@ -515,8 +535,9 @@ object BrushImportPipeline {
                         val file = path.substringAfterLast('/')
                         val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
                         if (file.isBlank() || file.startsWith(".")) continue
+                        val group = presetGroup(path, parent)
 
-                        if (isPreset(file) && (parent.isEmpty() || parent.equals("paintoppresets", true))) {
+                        if (isPreset(file) && group != null) {
                             val wantedName = file.substringBeforeLast('.')
                             val ext = file.substringAfterLast('.').lowercase()
                             val rawBytes = zip.getInputStream(e).use { it.readBytes() }
@@ -535,7 +556,7 @@ object BrushImportPipeline {
                                 }
                             }
                             val cleanBytes = if (ext == "kpp") KppHelper.stripKpp(rawBytes) else rawBytes
-                            val tag = tags[wantedName]
+                            val tag = tags[wantedName] ?: group.ifEmpty { null }
 
                             val name = BrushIdentity.uniqueDisplayName(wantedName, fileName, taken)
                             taken += name

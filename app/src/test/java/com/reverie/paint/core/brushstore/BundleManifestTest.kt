@@ -102,4 +102,32 @@ class BundleManifestTest {
         assertEquals("我的画笔", p.presets.first { it.wantedName == a }.tag)
         assertEquals("默认", p.presets.first { it.wantedName == b }.tag)
     }
+
+    @Test
+    fun nestedPresetSubdirDerivesTagAndManifestTakesPrecedence() {
+        val (a, b, c) = stems
+        val mf = manifest("paintoppresets/05 INK LP/$b.kpp" to "显式标签")
+        val bytes = zip(
+            "paintoppresets/05 INK LP/$a.kpp" to KppFixtures.bytes(a),
+            "paintoppresets/05 INK LP/$b.kpp" to KppFixtures.bytes(b),
+            "mypaintoppresets/05 INK LP/$c.kpp" to KppFixtures.bytes(c),
+            "META-INF/manifest.xml" to mf,
+        )
+
+        val parsed = BrushImportPipeline.parseArchive(bytes, "INK.bundle")
+        assertEquals(mapOf(a to "05 INK LP", b to "显式标签"), parsed.presets.associate { it.wantedName to it.tag })
+
+        val presetDir = File(root, "presets").apply { mkdirs() }
+        val brushDir = File(root, "brushes").apply { mkdirs() }
+        val patternDir = File(root, "patterns").apply { mkdirs() }
+        BrushStoreBootstrap.run(root, presetDir, true, "1", { emptyMap() }, migrate = { true })
+        val bundleFile = File(root, "INK.bundle").apply { writeBytes(bytes) }
+        val imported = BrushImportPipeline.importArchive(
+            archiveFile = bundleFile,
+            presetDir = presetDir,
+            brushDir = brushDir,
+            patternDir = patternDir,
+        )
+        assertEquals(mapOf(a to "05 INK LP", b to "显式标签"), imported.imported.associate { it.wantedName to it.tag })
+    }
 }
