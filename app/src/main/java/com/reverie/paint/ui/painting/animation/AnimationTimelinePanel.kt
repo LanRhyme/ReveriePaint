@@ -65,7 +65,7 @@ import kotlin.math.roundToInt
 private val TRACK_HEADER_W = 118.dp
 private val RULER_H = 24.dp
 private val HANDLE_H = 20.dp
-private val CONTROL_H = 42.dp
+private val CONTROL_H = 60.dp
 private val FLIPBOOK_BAR_H = 74.dp
 private const val MIN_PANEL_H = 28f
 private const val MAX_PANEL_H = 460f
@@ -203,22 +203,6 @@ internal fun AnimationTimelinePanel(
                 }
             }
 
-            AnimatedVisibility(
-                visible = vm.anim.cameraPanelOpen && viewMode != TimelineViewMode.BAR,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                    AnimationCameraPanel(
-                        vm = vm,
-                        hazeState = hazeState,
-                        onClose = { vm.anim.cameraPanelOpen = false },
-                        maxHeight = (config.screenHeightDp.dp - panelHeight - 64.dp).coerceAtLeast(100.dp),
-                    )
-                }
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -315,23 +299,13 @@ private fun TimelinePanelSurface(
         var dragStartHeightPx by remember { mutableFloatStateOf(0f) }
 
         TimelineHandle(
+            // 单击 = 收起/展开 (可预测); 视图切换交给控制条分段按钮, 双击 = 最高, 拖拽 = 调高
             onTap = {
-                when (viewMode) {
-                    TimelineViewMode.BAR -> {
-                        onViewModeChange(TimelineViewMode.TIMELINE)
-                        onPanelHeightPxChange((mediumHeightDp.value * d).coerceIn(minPx, maxPx))
-                    }
-                    TimelineViewMode.FLIPBOOK -> {
-                        onViewModeChange(TimelineViewMode.TIMELINE)
-                        onPanelHeightPxChange((mediumHeightDp.value * d).coerceIn(minPx, maxPx))
-                    }
-                    TimelineViewMode.TIMELINE -> {
-                        onViewModeChange(TimelineViewMode.FLIPBOOK)
-                    }
-                    TimelineViewMode.XSHEET -> {
-                        onViewModeChange(TimelineViewMode.TIMELINE)
-                        onPanelHeightPxChange((mediumHeightDp.value * d).coerceIn(minPx, maxPx))
-                    }
+                if (viewMode == TimelineViewMode.BAR) {
+                    onViewModeChange(TimelineViewMode.TIMELINE)
+                    onPanelHeightPxChange((mediumHeightDp.value * d).coerceIn(minPx, maxPx))
+                } else {
+                    onViewModeChange(TimelineViewMode.BAR)
                 }
             },
             onDragStart = {
