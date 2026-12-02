@@ -1107,6 +1107,7 @@
     <string name="anim_toast_frame_created">Blank frame created at %1$d</string>
     <string name="anim_camera_current">Current lens</string>
     <string name="anim_camera_hint">Frames the export &amp; playback image; drawing view stays untouched</string>
+    <string name="anim_camera_box_label">Export frame</string>
     <string name="anim_autocolor_menu">Propagate colors</string>
     <string name="anim_autocolor_done">Colors propagated</string>
     <string name="anim_autocolor_none">No regions to fill</string>

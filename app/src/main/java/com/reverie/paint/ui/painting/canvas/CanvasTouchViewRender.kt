@@ -346,7 +346,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             val cosr = kotlin.math.cos(rr)
             val sinr = kotlin.math.sin(rr)
             val invS = 1f / cam.scale
-            cameraBoxPath.rewind()
+            val pts = ArrayList<Offset>(4)
             for (i in 0 until 4) {
                 val qx = if (i == 1 || i == 2) dw else 0f
                 val qy = if (i >= 2) dh else 0f
@@ -354,11 +354,31 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
                 val vy = (qy - ccy) * invS + cam.ty
                 val px = ccx + (cosr * vx - sinr * vy).toFloat()
                 val py = ccy + (sinr * vx + cosr * vy).toFloat()
-                val sp = docToScreen(Offset(px, py))
-                if (i == 0) cameraBoxPath.moveTo(sp.x, sp.y) else cameraBoxPath.lineTo(sp.x, sp.y)
+                pts.add(docToScreen(Offset(px, py)))
+            }
+            // 向外扩 10px: 单位变换时框与纸边重合会"看不见", 外扩后任何状态都可见
+            val cxr = pts.sumOf { it.x.toDouble() }.toFloat() / 4f
+            val cyr = pts.sumOf { it.y.toDouble() }.toFloat() / 4f
+            cameraBoxPath.rewind()
+            for (i in 0 until 4) {
+                val dx = pts[i].x - cxr
+                val dy = pts[i].y - cyr
+                val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                val ox = pts[i].x + dx / len * 10f
+                val oy = pts[i].y + dy / len * 10f
+                if (i == 0) cameraBoxPath.moveTo(ox, oy) else cameraBoxPath.lineTo(ox, oy)
             }
             cameraBoxPath.close()
             canvas.drawPath(cameraBoxPath, cameraBoxPaint)
+            cameraBoxPaint.style = android.graphics.Paint.Style.FILL
+            cameraBoxPaint.textSize = 22f
+            canvas.drawText(
+                v.appContext.getString(R.string.anim_camera_box_label),
+                pts.minOf { it.x } + 12f,
+                pts.minOf { it.y } - 14f,
+                cameraBoxPaint,
+            )
+            cameraBoxPaint.style = android.graphics.Paint.Style.STROKE
         }
             } else if (proxyPlayback) {
                 if (largeBitmapTiles != null) {
