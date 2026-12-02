@@ -56,6 +56,7 @@ import com.reverie.paint.core.animationClearLayerMarker
 import com.reverie.paint.core.animationCopyCurrentFrameTo
 import com.reverie.paint.core.animationFramesToLayers
 import com.reverie.paint.core.animationGenerateInbetween
+import com.reverie.paint.core.animationPropagateColorFrom
 import com.reverie.paint.core.animationRemoveKeyframe
 import com.reverie.paint.core.animationRippleDeleteKeyframe
 import com.reverie.paint.core.animationSeek
@@ -181,6 +182,7 @@ internal fun FrameMenuPopup(
     }
 
     val strInbetween = androidx.compose.ui.res.stringResource(R.string.timeline_inbetween)
+    val strPropagate = androidx.compose.ui.res.stringResource(R.string.anim_autocolor_menu)
     val strNewFrame = androidx.compose.ui.res.stringResource(R.string.timeline_new_frame)
     val strNewFrameHere = androidx.compose.ui.res.stringResource(R.string.timeline_new_frame_here)
     val strDupPrevHere = androidx.compose.ui.res.stringResource(R.string.timeline_dup_prev_here)
@@ -202,6 +204,11 @@ internal fun FrameMenuPopup(
             if (hasNextKey) {
                 add(strInbetween to {
                     vm.animationGenerateInbetween(menu.layer, menu.time)
+                })
+            }
+            if (curIdx > 0) {
+                add(strPropagate to {
+                    vm.animationPropagateColorFrom(trackTimes[curIdx - 1], menu.time, menu.layer)
                 })
             }
             add(strNewFrame to {

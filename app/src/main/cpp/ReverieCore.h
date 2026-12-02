@@ -426,6 +426,8 @@ public:
     bool renderKeyframeThumb(int layerIndex, int time, int w, int h, void *dstPixels, int dstStride);
     // 渲染关键帧完整画布内容到指定像素缓冲区 (供透光台对位 Shift & Trace 使用)
     bool renderKeyframeFull(int layerIndex, int time, void *dstPixels, int dstW, int dstH, int dstStride);
+    int animationPropagateColor(int layerIndex, int fromTime, int toTime);
+    bool uploadKeyframeImage(int layerIndex, int time, const QImage &img);
 
     // 帧缩略图缓存代际自增: 笔画落笔 / 关键帧增删改后调用, 使 UI 侧
     // (layerIndex, time) 缓存整体失效。

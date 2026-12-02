@@ -454,6 +454,14 @@ Java_com_reverie_paint_core_ReverieCoreBridge_animationGenerateInbetween(
     return core()->generateInbetween(layerIndex, timeA, timeB, targetTime, t) ? JNI_TRUE : JNI_FALSE;
 }
 
+// 跨帧自动上色传播
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_animationPropagateColor(
+    JNIEnv *, jobject, jint layerIndex, jint fromTime, jint toTime)
+{
+    return core()->animationPropagateColor(layerIndex, fromTime, toTime);
+}
+
 // 关键帧色标与标签
 JNIEXPORT jint JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_animationKeyframeTag(
