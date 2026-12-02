@@ -22,6 +22,7 @@ import com.reverie.paint.R
 import com.reverie.paint.model.AnimationAudioClips
 import com.reverie.paint.model.AnimationCelPlan
 import com.reverie.paint.model.AnimationCycle
+import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.AnimationPlaybackModel
@@ -367,6 +368,14 @@ internal class AnimationState {
     /** 循环段对话框请求: [start, end] 基础帧区间; null = 不显示 */
     var cycleDialogRange by mutableStateOf<IntArray?>(null)
 
+    /** 摄影机关键帧 (播放/导出级 animatics), 持久化在 reverie.anim.camera */
+    var cameraKeys by mutableStateOf<List<CameraKey>>(emptyList())
+    var cameraEnabled by mutableStateOf(false)
+    var cameraPanelOpen by mutableStateOf(false)
+    internal var cameraProbeDone = false
+    /** onDraw 摄影机插值 scratch (热路径零分配) */
+    val drawCameraScratch = CameraKey(0)
+
     /** 多轨音频归一化波形振幅数据: assetName -> samples (0f ~ 1f) */
     var audioWaveforms by mutableStateOf<Map<String, List<Float>>>(emptyMap())
 
@@ -498,6 +507,10 @@ internal class AnimationState {
         playbackSequence = IntArray(0)
         playbackIndex = 0
         cycleDialogRange = null
+        cameraKeys = emptyList()
+        cameraEnabled = false
+        cameraPanelOpen = false
+        cameraProbeDone = false
         audioWaveforms = emptyMap()
         cachedAudioFiles = emptyMap()
         extractingAudioWaveforms.clear()
@@ -584,6 +597,7 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     syncAnimationLayerMarkers()
     syncStoryboardFromNative()
     syncAnimationCycles()
+    syncAnimationCamera()
 
     anim.revision++
     if (anim.shiftTraceActive) {

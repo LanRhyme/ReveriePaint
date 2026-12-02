@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
@@ -158,6 +159,17 @@ internal fun TimelineSettings(
 
         TimelineWorkflowSettings(vm)
 
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            TextButton(onClick = {
+                vm.anim.cameraPanelOpen = true
+                vm.anim.toolbarExpanded = false
+            }) {
+                Text(stringResource(R.string.anim_camera_open), color = Morandi.accent, fontSize = 12.sp)
+            }
+        }
         ReSectionTitle(text = stringResource(R.string.anim_settings_play), modifier = Modifier.padding(start = 12.dp))
 
         CompactSettingRow(label = stringResource(R.string.anim_fps)) {

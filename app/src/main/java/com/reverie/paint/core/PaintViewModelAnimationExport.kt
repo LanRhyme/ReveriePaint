@@ -468,6 +468,7 @@ internal fun PaintViewModel.exportAnimation(
         val needScale = targetW != w || targetH != h
 
         var fullFrameBmp: Bitmap? = null
+        var camBitmap: Bitmap? = null
         var scaledFrameBmp: Bitmap? = null
         val encodeSession =
             FrameEncodingSession(
@@ -499,6 +500,13 @@ internal fun PaintViewModel.exportAnimation(
             // 底色合成像素缓冲 (输出尺寸, 循环外一次分配, 逐帧复用)
             val fillColor = bgPlan.fillColor
             val bgPixels = if (fillColor != null) IntArray(targetW * targetH) else null
+            // 摄影机导出缓冲 (与播放一致的 animatics 变换)
+            val camActive = anim.cameraEnabled && anim.cameraKeys.isNotEmpty()
+            camBitmap =
+                if (camActive) Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888) else null
+            val camCanvas = camBitmap?.let { Canvas(it) }
+            val camMatrix = android.graphics.Matrix()
+            val camPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
             // 参考画面只用于作画，所有动画格式都输出实际帧内容。
             ReverieCoreBridge.setOnionSkinSuppressed(true)
@@ -527,18 +535,36 @@ internal fun PaintViewModel.exportAnimation(
                         fullFrameBmp
                     }
 
+                // 摄影机: 先应用与播放一致的平移/旋转/缩放, 再铺底色 (保证移出画面的边缘也是底色)
+                val cam = cameraAtFrame(frameTime)
+                val framedBitmap: Bitmap =
+                    if (cam != null && camBitmap != null && camCanvas != null) {
+                        camCanvas.drawColor(0, PorterDuff.Mode.CLEAR)
+                        camMatrix.reset()
+                        val cx = targetW / 2f
+                        val cy = targetH / 2f
+                        val k = targetW.toFloat() / w
+                        camMatrix.setRotate(cam.rotDeg, cx, cy)
+                        camMatrix.postScale(cam.scale, cam.scale, cx, cy)
+                        camMatrix.postTranslate(cam.tx * k, cam.ty * k)
+                        camCanvas.drawBitmap(outBitmap, camMatrix, camPaint)
+                        camBitmap
+                    } else {
+                        outBitmap
+                    }
+
                 // 背景色模式: 每帧先铺用户选定底色再叠画布 (SRC_OVER, 对 gif/mp4/zip 统一生效)
                 if (fillColor != null && bgPixels != null) {
-                    val outW = outBitmap.width
-                    val outH = outBitmap.height
-                    outBitmap.getPixels(bgPixels, 0, outW, 0, 0, outW, outH)
+                    val outW = framedBitmap.width
+                    val outH = framedBitmap.height
+                    framedBitmap.getPixels(bgPixels, 0, outW, 0, 0, outW, outH)
                     for (px in bgPixels.indices) {
                         bgPixels[px] = AnimationExportModel.compositeOverBackground(bgPixels[px], fillColor)
                     }
-                    outBitmap.setPixels(bgPixels, 0, outW, 0, 0, outW, outH)
+                    framedBitmap.setPixels(bgPixels, 0, outW, 0, 0, outW, outH)
                 }
 
-                encodeSession.addFrame(outBitmap, isCancelled, frameTime)
+                encodeSession.addFrame(framedBitmap, isCancelled, frameTime)
             }
 
             val finalizeMsg = getString(R.string.replay_export_stage_finalizing)
@@ -589,6 +615,7 @@ internal fun PaintViewModel.exportAnimation(
             encodeSession.closeQuietly()
             fullFrameBmp?.recycle()
             scaledFrameBmp?.recycle()
+            camBitmap?.recycle()
             // 恢复背景层可见性
             if (bgPlan.hideBackgroundLayer && bgIndex >= 0 && wasBgVisible) {
                 ReverieCoreBridge.setLayerVisible(bgIndex, true)

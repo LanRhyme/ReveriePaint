@@ -296,6 +296,13 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         canvas.translate(centerX, centerY)
         canvas.rotate(canvasRotation)
         canvas.scale(scale, scale)
+        // 摄影机 (播放级 animatics): 场景整体平移/旋转/缩放; 仅播放态生效, 作画坐标不受影响
+        if (v.anim.isPlaying && v.fillDrawCamera(v.anim.currentTime)) {
+            val cam = v.anim.drawCameraScratch
+            canvas.translate(cam.tx, cam.ty)
+            canvas.rotate(cam.rotDeg)
+            canvas.scale(cam.scale, cam.scale)
+        }
         // 视图翻转: 在当前原点(=画布中心)上做轴镜像, 与 CanvasViewTransform 的
         // signX/signY 完全同源 —— 位图、棋盘格、像素网格一起镜像, 而缩放/旋转
         // 手势的语义不变 (镜像只作用于显示, 不改任何一层的像素)。

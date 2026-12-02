@@ -203,6 +203,22 @@ internal fun AnimationTimelinePanel(
                 }
             }
 
+            AnimatedVisibility(
+                visible = vm.anim.cameraPanelOpen && viewMode != TimelineViewMode.BAR,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    AnimationCameraPanel(
+                        vm = vm,
+                        hazeState = hazeState,
+                        onClose = { vm.anim.cameraPanelOpen = false },
+                        maxHeight = (config.screenHeightDp.dp - panelHeight - 64.dp).coerceAtLeast(100.dp),
+                    )
+                }
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
