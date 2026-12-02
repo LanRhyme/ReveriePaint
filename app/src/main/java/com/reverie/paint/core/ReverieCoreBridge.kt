@@ -277,6 +277,18 @@ object ReverieCoreBridge {
         toTime: Int,
     ): Boolean
 
+    external fun copyKeyframeToClipboard(
+        layerIndex: Int,
+        time: Int,
+    ): Boolean
+
+    external fun pasteKeyframeFromClipboard(
+        layerIndex: Int,
+        toTime: Int,
+    ): Boolean
+
+    external fun hasKeyframeClipboard(): Boolean
+
     external fun moveKeyframe(
         layerIndex: Int,
         fromTime: Int,

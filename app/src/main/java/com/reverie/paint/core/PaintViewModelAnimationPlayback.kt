@@ -653,6 +653,7 @@ private fun PaintViewModel.runPlaybackPrefetch(gen: Int) {
     val center = ReverieCoreBridge.animationCurrentTime()
     val start = playbackStartFrame()
     val end = playbackEndFrame()
+    var switchedTime = false
     try {
         for (f in (center - 1)..(center + 3)) {
             if (gen != anim.prefetchGen || anim.isPlaying || isStrokeRenderActive()) return
@@ -663,6 +664,7 @@ private fun PaintViewModel.runPlaybackPrefetch(gen: Int) {
             ) {
                 continue
             }
+            switchedTime = true
             ReverieCoreBridge.setAnimationCurrentTime(f, false)
             val proxy = renderPlaybackProxyFrame() ?: continue
             val stale = anim.playbackRamCache[f]
@@ -671,9 +673,11 @@ private fun PaintViewModel.runPlaybackPrefetch(gen: Int) {
             trimPlaybackRamCache(f)
         }
     } finally {
-        // 引擎时间必须还原: 预取只是借道切帧渲染, 落笔/洋葱皮/Shift-Trace 都依赖当前时间
-        ReverieCoreBridge.setAnimationCurrentTime(center, false)
-        displayBufferInvalid = true
+        if (switchedTime) {
+            // 引擎时间必须还原: 预取只是借道切帧渲染, 落笔/洋葱皮/Shift-Trace 都依赖当前时间
+            ReverieCoreBridge.setAnimationCurrentTime(center, false)
+            displayBufferInvalid = true
+        }
     }
 }
 

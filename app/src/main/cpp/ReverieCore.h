@@ -392,6 +392,9 @@ public:
     bool removeKeyframe(int layerIndex, int time);
     bool copyKeyframe(int layerIndex, int fromTime, int toTime);   // 独立像素副本
     bool cloneKeyframe(int layerIndex, int fromTime, int toTime);  // 共享同一份像素
+    bool copyKeyframeToClipboard(int layerIndex, int time);        // 拷入引擎级帧剪贴板 (跨轨道/跨剪切)
+    bool pasteKeyframeFromClipboard(int layerIndex, int toTime);   // 从引擎级帧剪贴板粘贴独立副本
+    bool hasKeyframeClipboard() const;
     bool moveKeyframe(int layerIndex, int fromTime, int toTime);
     int previousKeyframeTime(int layerIndex, int time) const;   // 无则 -1
     int nextKeyframeTime(int layerIndex, int time) const;       // 无则 -1
@@ -1373,6 +1376,9 @@ private:
     QMap<QString, QByteArray> m_revAssets;
     // 关键帧色标与标签: (图层, 帧号) -> 标签值
     QHash<quint64, int> m_keyframeTags;
+    // 引擎级动画帧剪贴板: 独立像素设备快照与对应色标 (脱离源帧/源轨道生命周期)
+    KisPaintDeviceSP m_keyframeClipboard;
+    int m_keyframeClipboardTag = 0;
     // 轨道末帧保持时长 (Hold Duration): 图层索引 -> 持续帧数 (默认 1)
     QHash<int, int> m_lastFrameHold;
     int m_currentLayer = 0;

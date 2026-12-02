@@ -301,6 +301,24 @@ Java_com_reverie_paint_core_ReverieCoreBridge_cloneKeyframe(JNIEnv *, jobject, j
 }
 
 JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_copyKeyframeToClipboard(JNIEnv *, jobject, jint layerIndex, jint time)
+{
+    return core()->copyKeyframeToClipboard(layerIndex, time) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pasteKeyframeFromClipboard(JNIEnv *, jobject, jint layerIndex, jint toTime)
+{
+    return core()->pasteKeyframeFromClipboard(layerIndex, toTime) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_hasKeyframeClipboard(JNIEnv *, jobject)
+{
+    return core()->hasKeyframeClipboard() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_moveKeyframe(JNIEnv *, jobject, jint layerIndex, jint fromTime, jint toTime)
 {
     return core()->moveKeyframe(layerIndex, fromTime, toTime) ? JNI_TRUE : JNI_FALSE;

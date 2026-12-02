@@ -351,8 +351,11 @@ internal class AnimationState {
     /** 代理渲染脏区回传 scratch (热路径零分配) */
     val proxyDirty = IntArray(4)
 
-    /** 缩略图竞态重试集合: 引擎报有内容但渲染返回全透明 (笔画像素尚未落盘) 的帧 */
-    val thumbRetry = HashSet<Long>()
+    /** 缩略图竞态重试集合: 引擎报有内容但渲染返回全透明 (笔画像素尚未落盘) 的帧 -> 已重试次数 */
+    val thumbRetry = HashMap<Long, Int>()
+
+    /** 引擎级帧剪贴板是否非空 (用于粘贴按钮可用性) */
+    var hasFrameClipboard by mutableStateOf(false)
 
     /** 音频主时钟采样: 最近一次采样得到的音频对应帧号 (-1 = 无活跃音频) */
     var audioClockFrame = -1
@@ -504,6 +507,7 @@ internal class AnimationState {
         playbackCacheRev = -1
         prefetchGen++
         thumbRetry.clear()
+        hasFrameClipboard = false
         audioClockFrame = -1
         audioClockAtMs = 0L
         audioClockGen = -1
@@ -1229,12 +1233,12 @@ internal fun PaintViewModel.animationRippleDeleteKeyframe(layerIndex: Int, time:
 /**
  * 把 [fromTime] 处的帧复制到 [toTime]; [fromTime] < 0 时用引擎当前帧。
  *
- * @param share true = 共享像素 (clone, 更省内存, 首次落笔才分叉), false = 独立副本
+ * @param share false = 独立深拷贝副本 (默认, 兼顾编辑独立性与底层 COW 瓦片共享), true = 共享像素克隆帧
  */
 internal fun PaintViewModel.animationCopyCurrentFrameTo(
     toTime: Int,
     layerIndex: Int = -1,
-    share: Boolean = true,
+    share: Boolean = false,
     fromTime: Int = -1,
 ) {
     runCore(after = { syncAnimationFromNativeAfter() }) {
@@ -1250,6 +1254,63 @@ internal fun PaintViewModel.animationCopyCurrentFrameTo(
         } else {
             ReverieCoreBridge.copyKeyframe(layer, from, toTime)
         }
+    }
+}
+
+/** 拷入引擎级帧剪贴板 (脱离源帧/源轨道生命周期, 支持跨轨道与剪切后粘贴) */
+internal fun PaintViewModel.animationCopyKeyframeToClipboard(
+    layerIndex: Int,
+    time: Int,
+) {
+    var ok = false
+    runCore(after = {
+        if (ok) anim.hasFrameClipboard = true
+    }) {
+        val layer = if (layerIndex >= 0) layerIndex else selectedTrackIndex()
+        if (layer < 0 || time < 0) return@runCore
+        ok = ReverieCoreBridge.copyKeyframeToClipboard(layer, time)
+    }
+}
+
+/** 剪切帧到引擎剪贴板 (单条串行投递保证先拷贝再删除, 末帧或分镜轨道自动清空内容) */
+internal fun PaintViewModel.animationCutKeyframeToClipboard(
+    layerIndex: Int,
+    time: Int,
+) {
+    var hasClip = false
+    runCore(after = {
+        if (hasClip) anim.hasFrameClipboard = true
+        syncAnimationFromNativeAfter()
+    }) {
+        val layer = if (layerIndex >= 0) layerIndex else selectedTrackIndex()
+        if (layer < 0 || time < 0) return@runCore
+        hasClip = ReverieCoreBridge.copyKeyframeToClipboard(layer, time)
+        if (!hasClip) return@runCore
+        val removed = if (!isStoryboardTrackOnRenderThread(layer) && ReverieCoreBridge.keyframeCount(layer) > 1) {
+            ReverieCoreBridge.removeKeyframe(layer, time)
+        } else {
+            prepareAnimationCel(layer, time, erase = true)
+        }
+        if (removed && !anim.isPlaying) {
+            ReverieCoreBridge.flushOnionSkinCaches()
+        }
+        syncAnimationFromNative()
+    }
+}
+
+/** 从引擎级帧剪贴板粘贴独立副本到指定轨道的 [toTime] */
+internal fun PaintViewModel.animationPasteKeyframeFromClipboard(
+    layerIndex: Int,
+    toTime: Int,
+) {
+    if (toTime < 0) return
+    runCore(after = { syncAnimationFromNativeAfter() }) {
+        val layer = if (layerIndex >= 0) layerIndex else selectedTrackIndex()
+        if (layer < 0) return@runCore
+        if (anim.storyboard.cues.isNotEmpty() && !isStoryboardTrackOnRenderThread(layer)) {
+            prepareAnimationCel(layer, toTime)
+        }
+        ReverieCoreBridge.pasteKeyframeFromClipboard(layer, toTime)
     }
 }
 
@@ -1624,7 +1685,7 @@ internal fun PaintViewModel.animationBatchDuplicateSelected(
     } else 1
 
     val insertBase = lastSelected + spanAfter
-    val totalSpan = (selected.last() - selected.first() + 1).coerceAtLeast(count)
+    val totalSpan = (insertBase - selected.first()).coerceAtLeast(count)
 
     runCore(after = {
         syncAnimationFromNativeAfter()
@@ -2048,6 +2109,9 @@ internal const val FRAME_THUMB_H = 120
 /** 帧缩略图缓存上限 (张)。超出时丢弃最旧的, 避免长时间作画后 OOM。 */
 private const val MAX_FRAME_THUMBS = 512
 
+/** 缩略图竞态重试次数上限 (达到上限后接受当前结果, 防止死循环)。 */
+private const val MAX_THUMB_RETRIES = 4
+
 /** (图层, 帧号) -> 缓存键 */
 internal fun frameThumbKey(
     layerIndex: Int,
@@ -2124,8 +2188,15 @@ internal fun PaintViewModel.refreshFrameThumbs() {
     val currentGen = anim.thumbGen
     val existing = anim.frameThumbs
     val emptySnapshot = anim.emptyKeyframes
-    val retrySnapshot = HashSet(anim.thumbRetry)
-    val retryAdd = HashSet<Long>()
+    val retrySnapshot = HashMap<Long, Int>()
+    for ((k, tries) in anim.thumbRetry) {
+        val li = (k ushr 32).toInt()
+        val t = (k and 0xFFFFFFFFL).toInt()
+        if (cache[li]?.contains(t) == true) {
+            retrySnapshot[k] = tries
+        }
+    }
+    val retryAdd = HashMap<Long, Int>()
     val retryDone = HashSet<Long>()
 
     // 收集可见范围内的所有 (图层, 帧); 是否需要真正渲染留到渲染线程按代际判断
@@ -2155,7 +2226,7 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             if (active != null) visible.add(layerIndex to active)
         }
     }
-    for (k in retrySnapshot) {
+    for (k in retrySnapshot.keys) {
         visible.add((k ushr 32).toInt() to (k and 0xFFFFFFFFL).toInt())
     }
     if (visible.isEmpty()) return
@@ -2183,6 +2254,7 @@ internal fun PaintViewModel.refreshFrameThumbs() {
         if (dirty.isNotEmpty()) merged.keys.removeAll(dirty)
         for ((layerIndex, time) in visible) {
             val key = frameThumbKey(layerIndex, time)
+            if (key in retryAdd || key in retryDone) continue
             // 代际一致且不是脏帧时沿用旧位图, 只在内容变了以后重画
             if (sameGen && key !in dirty && key !in retrySnapshot && merged[key]?.isRecycled == false) continue
             val bmp = Bitmap.createBitmap(FRAME_THUMB_W, FRAME_THUMB_H, Bitmap.Config.ARGB_8888)
@@ -2195,10 +2267,18 @@ internal fun PaintViewModel.refreshFrameThumbs() {
                 }
                 val hasContent = key !in emptySnapshot
                 if (hasContent && isBitmapTransparent(bmp)) {
-                    // 竞态: 笔画像素尚未落盘 → 不缓存透明结果, 进重试集合延迟重刷
-                    retryAdd.add(key)
-                    bmp.recycle()
-                    failed++
+                    val prevTries = retrySnapshot[key] ?: 0
+                    if (prevTries < MAX_THUMB_RETRIES) {
+                        // 竞态: 笔画像素尚未落盘 → 不缓存透明结果, 进重试集合延迟重刷
+                        retryAdd[key] = prevTries + 1
+                        bmp.recycle()
+                        failed++
+                    } else {
+                        // 达到重试上限: 接受当前结果并退出重试, 避免死循环
+                        retryDone.add(key)
+                        merged[key] = bmp
+                        rendered++
+                    }
                 } else {
                     retryDone.add(key)
                     merged[key] = bmp
@@ -2255,10 +2335,17 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             bitmapsForImages[k] = bmp
         }
         mainHandler.post {
-            anim.thumbRetry.addAll(retryAdd)
-            anim.thumbRetry.removeAll(retryDone)
-            if (anim.thumbRetry.isNotEmpty()) {
-                mainHandler.postDelayed({ refreshFrameThumbs() }, 120L)
+            anim.thumbRetry.keys.retainAll(retrySnapshot.keys)
+            anim.thumbRetry.putAll(retryAdd)
+            anim.thumbRetry.keys.removeAll(retryDone)
+            val maxTries = anim.thumbRetry.values.maxOrNull() ?: 0
+            if (maxTries > 0) {
+                val delayMs = when {
+                    maxTries <= 1 -> 120L
+                    maxTries == 2 -> 250L
+                    else -> 500L
+                }
+                mainHandler.postDelayed({ refreshFrameThumbs() }, delayMs)
             }
             anim.thumbGen = gen
             anim.frameThumbs = snapshot

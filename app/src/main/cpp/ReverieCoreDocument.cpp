@@ -373,6 +373,8 @@ void ReverieCore::closeDocument()
     ++m_keyframeThumbGen;
     m_keyframeThumbCache.clear();
     m_dirtyKeyframeThumbs.clear();
+    m_keyframeClipboard.clear();
+    m_keyframeClipboardTag = 0;
 
     // Cosmetic defaults for the next document (newDocument re-sets these)
     m_backgroundColor = Qt::white;

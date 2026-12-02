@@ -604,7 +604,11 @@ bool ReverieCore::importKeyframeFromBitmap(int layerIndex, int time, int w, int 
 
 void ReverieCore::storeRevAsset(const QString &name, const QByteArray &data)
 {
-    if (name.isEmpty() || data.isEmpty()) return;
+    if (name.isEmpty()) return;
+    if (data.isEmpty()) {
+        m_revAssets.remove(name);
+        return;
+    }
     m_revAssets[name] = data;
 }
 
@@ -717,7 +721,8 @@ bool ReverieCore::addDuplicateKeyframe(int layerIndex, int time)
 
     KUndo2Command *cmd = new KUndo2Command(kundo2_noi18n("Duplicate Keyframe"));
     if (srcTime >= 0 && channel->keyframeAt(srcTime)) {
-        channel->cloneKeyframe(srcTime, time, cmd);  // 共享像素, 首次落笔才分叉
+        // 独立 frameID 深拷贝 (Krita 瓦片引擎底层自动 COW 共享未修改瓦片, 兼顾编辑独立性与内存占用)
+        KisKeyframeChannel::copyKeyframe(channel, srcTime, channel, time, cmd);
     } else {
         channel->addKeyframe(time, cmd);
     }
@@ -975,9 +980,11 @@ bool ReverieCore::renderKeyframeThumb(
 
     // 取该图层指定时刻的关键帧内容。writeToDevice 会把目标关键帧拷进
     // 一块独立设备, 不触碰文档 currentTime, 所以画布当前帧不会被带偏。
+    bool shouldCache = true;
     KisRasterKeyframeChannel *channel =
         rasterChannelOf(nodeAtIndex(m_layers, layerIndex), false);
     if (channel && time >= 0 && channel->keyframeAt(time)) {
+        KisRasterKeyframeSP key = channel->keyframeAt<KisRasterKeyframe>(time);
         KisPaintDeviceWSP srcDevice = channel->paintDevice();
         const KoColorSpace *cs = srcDevice ? srcDevice->colorSpace()
                                            : m_document->colorSpace();
@@ -1002,12 +1009,17 @@ bool ReverieCore::renderKeyframeThumb(
                         thumb);
                     p.end();
                 }
+            } else if (key && key->hasContent()) {
+                // 引擎报有内容但画布交集内像素仍空 (落盘竞态): 不写入 C++ 缓存以便重试真正重读
+                shouldCache = false;
             }
         }
     }
 
-    cache.img = out;
-    cache.gen = m_keyframeThumbGen;
+    if (shouldCache) {
+        cache.img = out;
+        cache.gen = m_keyframeThumbGen;
+    }
 
     const int copyH = qMin(h, out.height());
     for (int y = 0; y < copyH; ++y) {
@@ -1061,8 +1073,8 @@ namespace {
 
 class KeyframeTagCommand : public KUndo2Command {
 public:
-    KeyframeTagCommand(ReverieCore *core, int layer, int time, int oldTag, int newTag)
-        : KUndo2Command(kundo2_noi18n("Set Keyframe Tag")), m_core(core), m_layer(layer), m_time(time), m_oldTag(oldTag), m_newTag(newTag) {}
+    KeyframeTagCommand(ReverieCore *core, int layer, int time, int oldTag, int newTag, KUndo2Command *parent = nullptr)
+        : KUndo2Command(kundo2_noi18n("Set Keyframe Tag"), parent), m_core(core), m_layer(layer), m_time(time), m_oldTag(oldTag), m_newTag(newTag) {}
     void redo() override { m_core->loadKeyframeTag(m_layer, m_time, m_newTag); }
     void undo() override { m_core->loadKeyframeTag(m_layer, m_time, m_oldTag); }
 private:
@@ -1132,6 +1144,66 @@ void ReverieCore::setLastFrameHold(int layerIndex, int hold, bool recordUndo)
 void ReverieCore::loadLastFrameHold(int layerIndex, int hold)
 {
     m_lastFrameHold[layerIndex] = qMax(1, hold);
+}
+
+bool ReverieCore::copyKeyframeToClipboard(int layerIndex, int time)
+{
+    if (!m_document || time < 0) return false;
+    KisRasterKeyframeChannel *channel = rasterChannelOf(nodeAtIndex(m_layers, layerIndex), false);
+    if (!channel || !channel->keyframeAt(time)) return false;
+    KisPaintDeviceWSP srcDevice = channel->paintDevice();
+    const KoColorSpace *cs = srcDevice ? srcDevice->colorSpace() : m_document->colorSpace();
+    if (!cs) return false;
+
+    KisPaintDeviceSP clip = new KisPaintDevice(cs);
+    channel->writeToDevice(time, clip);
+    m_keyframeClipboard = clip;
+    m_keyframeClipboardTag = keyframeTag(layerIndex, time);
+    return true;
+}
+
+bool ReverieCore::pasteKeyframeFromClipboard(int layerIndex, int toTime)
+{
+    if (!m_document || !m_keyframeClipboard || toTime < 0 || !layerAnimatable(layerIndex)) return false;
+    KisRasterKeyframeChannel *channel = rasterChannelOf(nodeAtIndex(m_layers, layerIndex), true);
+    if (!channel) return false;
+
+    KUndo2Command *macro = new KUndo2Command(kundo2_noi18n("Paste Keyframe"));
+    if (channel->keyframeAt(toTime)) {
+        channel->removeKeyframe(toTime, macro);
+    }
+    if (!channel->keyframeAt(toTime)) {
+        channel->addKeyframe(toTime, macro);
+    }
+    KisRasterKeyframeSP key = channel->keyframeAt<KisRasterKeyframe>(toTime);
+    if (!key) {
+        delete macro;
+        return false;
+    }
+
+    KisPaintDeviceSP tmp = new KisPaintDevice(*m_keyframeClipboard);
+    const KoColorSpace *cs = channel->paintDevice()->colorSpace();
+    if (cs && tmp->colorSpace() != cs) {
+        tmp->convertTo(cs);
+    }
+    channel->paintDevice()->framesInterface()->uploadFrame(key->frameID(), tmp);
+    channel->paintDevice()->setDirty();
+
+    const int oldTag = keyframeTag(layerIndex, toTime);
+    if (m_keyframeClipboardTag != 0 && oldTag != m_keyframeClipboardTag) {
+        new KeyframeTagCommand(this, layerIndex, toTime, oldTag, m_keyframeClipboardTag, macro);
+    }
+
+    pushUndoCommand(macro);
+    invalidateStrokeOnionCache();
+    markRegionDirty(QRect(0, 0, m_docWidth, m_docHeight));
+    dirtyKeyframeThumb(layerIndex, toTime);
+    return true;
+}
+
+bool ReverieCore::hasKeyframeClipboard() const
+{
+    return m_keyframeClipboard != nullptr;
 }
 
 // ============================================================

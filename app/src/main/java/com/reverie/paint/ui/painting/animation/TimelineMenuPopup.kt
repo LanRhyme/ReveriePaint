@@ -54,8 +54,11 @@ import com.reverie.paint.core.animationAddBlankKeyframeAt
 import com.reverie.paint.core.animationClearKeyframe
 import com.reverie.paint.core.animationClearLayerMarker
 import com.reverie.paint.core.animationCopyCurrentFrameTo
+import com.reverie.paint.core.animationCopyKeyframeToClipboard
+import com.reverie.paint.core.animationCutKeyframeToClipboard
 import com.reverie.paint.core.animationFramesToLayers
 import com.reverie.paint.core.animationGenerateInbetween
+import com.reverie.paint.core.animationPasteKeyframeFromClipboard
 import com.reverie.paint.core.animationPropagateColorFrom
 import com.reverie.paint.core.animationRemoveKeyframe
 import com.reverie.paint.core.animationRippleDeleteKeyframe
@@ -89,9 +92,6 @@ internal class TrackMenuState(
     val anchorX: Float,
     val anchorY: Float,
 )
-
-/** 帧剪贴板 (Kotlin 层记录) */
-internal var frameClipboard: Pair<Int, Int>? = null
 
 /** 长按上下文菜单里的单行 (支持按下动效与徽标) */
 @Composable
@@ -166,9 +166,7 @@ internal fun FrameMenuPopup(
     val menuShape = RoundedCornerShape(14.dp)
     val menuW = 176.dp
 
-    val canPaste = frameClipboard?.let { (cl, ct) ->
-        vm.anim.keyframeCache[cl].orEmpty().contains(ct)
-    } == true
+    val canPaste = vm.anim.hasFrameClipboard
 
     fun nextFreeSlot(layer: Int, from: Int): Int {
         val times = vm.anim.keyframeCache[layer].orEmpty()
@@ -219,34 +217,24 @@ internal fun FrameMenuPopup(
                 vm.animationCopyCurrentFrameTo(
                     t2,
                     menu.layer,
-                    share = true,
+                    share = false,
                     fromTime = menu.time,
                 )
                 vm.animationSeek(t2)
             })
             add(strCopy to {
-                frameClipboard = menu.layer to menu.time
+                vm.animationCopyKeyframeToClipboard(menu.layer, menu.time)
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             })
             add(strCut to {
-                frameClipboard = menu.layer to menu.time
-                vm.animationRemoveKeyframe(menu.layer, menu.time)
+                vm.animationCutKeyframeToClipboard(menu.layer, menu.time)
             })
             if (canPaste) {
-                val clip = frameClipboard
-                if (clip != null) {
-                    val clipTime = clip.second
-                    val target = nextFreeSlot(menu.layer, menu.time + 1)
-                    add(strPaste to {
-                        vm.animationCopyCurrentFrameTo(
-                            target,
-                            menu.layer,
-                            share = false,
-                            fromTime = clipTime,
-                        )
-                        vm.animationSeek(target)
-                    })
-                }
+                val target = nextFreeSlot(menu.layer, menu.time + 1)
+                add(strPaste to {
+                    vm.animationPasteKeyframeFromClipboard(menu.layer, target)
+                    vm.animationSeek(target)
+                })
             }
             add(strClearFrame to {
                 vm.animationClearKeyframe(menu.layer, menu.time)
@@ -271,26 +259,17 @@ internal fun FrameMenuPopup(
                     vm.animationCopyCurrentFrameTo(
                         menu.time,
                         menu.layer,
-                        share = true,
+                        share = false,
                         fromTime = prevTime,
                     )
                     vm.animationSeek(menu.time)
                 })
             }
             if (canPaste) {
-                val clip = frameClipboard
-                if (clip != null) {
-                    val clipTime = clip.second
-                    add(strPaste to {
-                        vm.animationCopyCurrentFrameTo(
-                            menu.time,
-                            menu.layer,
-                            share = false,
-                            fromTime = clipTime,
-                        )
-                        vm.animationSeek(menu.time)
-                    })
-                }
+                add(strPaste to {
+                    vm.animationPasteKeyframeFromClipboard(menu.layer, menu.time)
+                    vm.animationSeek(menu.time)
+                })
             }
         }
     }

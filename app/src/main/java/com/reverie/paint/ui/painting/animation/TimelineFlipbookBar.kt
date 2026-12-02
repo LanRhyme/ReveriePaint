@@ -233,7 +233,7 @@ internal fun TimelineFlipbookBar(
                                 vm.animationCopyCurrentFrameTo(
                                     tailFrame,
                                     activeTrack,
-                                    share = true,
+                                    share = false,
                                     fromTime = times.last(),
                                 )
                             } else {
