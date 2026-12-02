@@ -159,6 +159,7 @@ object HidReportDescriptorParser {
     private const val PAGE_BUTTON = 0x09
     private const val PAGE_DIGITIZER = 0x0D
 
+    private const val USAGE_DIGITIZER = 0x01
     private const val USAGE_PEN = 0x02
     private const val USAGE_X = 0x30
     private const val USAGE_Y = 0x31
@@ -246,7 +247,7 @@ object HidReportDescriptorParser {
                                 val firstUsage = usages.firstOrNull() ?: if (hasRange) usageMin else 0
                                 val fullUsage = if ((firstUsage ushr 16) != 0) firstUsage else (global.usagePage shl 16) or firstUsage
                                 topIsPen = fullUsage == ((PAGE_DIGITIZER shl 16) or USAGE_PEN) ||
-                                    global.usagePage == PAGE_DIGITIZER
+                                    fullUsage == ((PAGE_DIGITIZER shl 16) or USAGE_DIGITIZER)
                             }
                             collectionDepth++
                             usages.clear()
@@ -299,9 +300,9 @@ object HidReportDescriptorParser {
                     when (tag) {
                         0x00 -> global.usagePage = unsignedVal
                         0x01 -> global.logicalMin = signedVal
-                        0x02 -> global.logicalMax = signedVal
+                        0x02 -> global.logicalMax = if (global.logicalMin >= 0 && signedVal < 0) unsignedVal else signedVal
                         0x03 -> global.physicalMin = signedVal
-                        0x04 -> global.physicalMax = signedVal
+                        0x04 -> global.physicalMax = if (global.physicalMin >= 0 && signedVal < 0) unsignedVal else signedVal
                         0x07 -> global.reportSize = unsignedVal
                         0x08 -> global.reportId = unsignedVal
                         0x09 -> global.reportCount = unsignedVal
@@ -325,7 +326,9 @@ object HidReportDescriptorParser {
             }
         }
 
-        val best = builders.values.firstOrNull { it.inPenCollection && it.x != null && it.y != null }
+        val best = builders.values.firstOrNull {
+            it.inPenCollection && it.x != null && it.y != null && (it.pressure != null || it.tipSwitch != null)
+        } ?: builders.values.firstOrNull { it.inPenCollection && it.x != null && it.y != null }
             ?: return null
         val xField = best.x ?: return null
         val yField = best.y ?: return null
@@ -422,6 +425,26 @@ object TabletVendorRegistry {
             vendorId == VID_UCLOGIC ||
             vendorId == VID_WACOM ||
             vendorId == VID_VEIKK
+
+    fun friendlyProductName(vendorId: Int, productId: Int, rawName: String?): String? {
+        val known: String? = when (vendorId) {
+            VID_UGEE_XPPEN -> when (productId) {
+                0x0075 -> "XP-Pen Star 03"
+                0x0905 -> "XP-Pen Deco 01 V2"
+                0x090D -> "XP-Pen Artist 15.6 Pro"
+                0x0914 -> "XP-Pen Star G640"
+                0x091F -> "XP-Pen Artist 12 Pro"
+                0x0920 -> "XP-Pen Artist 13.3 Pro"
+                0x0928 -> "XP-Pen Deco Mini 7"
+                0x0934 -> "XP-Pen Deco Fun XS"
+                0x0935 -> "XP-Pen Deco Fun S"
+                0x0936 -> "XP-Pen Deco Fun L"
+                else -> null
+            }
+            else -> null
+        }
+        return known ?: rawName?.trim()?.takeIf { it.isNotEmpty() }
+    }
 
     fun classifyVendor(vendorId: Int, productName: String?): TabletVendorFamily = when (vendorId) {
         VID_UGEE_XPPEN -> TabletVendorFamily.UGEE_XPPEN

@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +44,7 @@ import com.reverie.paint.ui.home.HomePage
 import com.reverie.paint.ui.painting.PaintingPage
 import com.reverie.paint.ui.replay.ReplayPage
 import com.reverie.paint.ui.painting.canvas.applyHighRefreshRateAndUnbuffered
+import com.reverie.paint.ui.painting.canvas.showsOwnBrushCursorAtWindowPos
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -480,6 +482,10 @@ class MainActivity : ComponentActivity() {
                     false
                 }
             }
+            tabletMgr.isCanvasCursorActiveProvider = { winX, winY ->
+                com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+                    ?.showsOwnBrushCursorAtWindowPos(winX, winY) == true
+            }
             tabletMgr.onActivityResume(this)
             val shouldImmerse = (vm.currentPage == Page.PAINTING)
             applyImmersive(shouldImmerse, vm.extendToCutout)
@@ -494,6 +500,7 @@ class MainActivity : ComponentActivity() {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
             driver.onActivityPause(this)
             vm.tabletManager?.canvasBoundsProvider = null
+            vm.tabletManager?.isCanvasCursorActiveProvider = null
             vm.tabletManager?.onActivityPause()
         }
     }
@@ -738,7 +745,15 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
     // Global indication override: every clickable / M3 component that did not
     // explicitly opt out renders a touch-point light glow (LiquidIndication)
     // instead of the Material ripple. See docs spec 2026-08-25.
-    com.reverie.paint.ui.components.transition.DistortionWaveStage(vm = vm) {
+    val stageHoverModifier = if (vm.tabletSystemPointerHidden) {
+        Modifier.pointerHoverIcon(
+            com.reverie.paint.ui.theme.systemNullPointerIcon(context),
+            overrideDescendants = true,
+        )
+    } else {
+        Modifier
+    }
+    com.reverie.paint.ui.components.transition.DistortionWaveStage(vm = vm, modifier = stageHoverModifier) {
         androidx.compose.animation.AnimatedContent(
             targetState = vm.currentPage,
             transitionSpec = {

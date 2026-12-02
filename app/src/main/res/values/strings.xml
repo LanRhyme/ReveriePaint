@@ -2800,10 +2800,13 @@
     <string name="tablet_channel_usb_active">USB Host Direct (Android 15+ hover block bypassed)</string>
     <string name="tablet_channel_motion">System MotionEvent (%s)</string>
     <string name="tablet_driver_mode">Driver Mode</string>
-    <string name="tablet_driver_auto">Auto (Prefer USB Direct)</string>
-    <string name="tablet_driver_usb">USB Host Direct (Root-free bypass)</string>
-    <string name="tablet_driver_system">System MotionEvent</string>
+    <string name="tablet_driver_auto">Auto (System First, USB Fallback)</string>
+    <string name="tablet_driver_usb">USB Host Direct (Experimental)</string>
+    <string name="tablet_driver_system">System Native Stylus (Recommended)</string>
     <string name="tablet_usb_grant_btn">Grant USB Permission &amp; Start Direct Mode</string>
+    <string name="tablet_usb_error_unsupported">USB direct capture stopped because the tablet HID report format is unsupported. Switch to System Native mode and replug the USB cable to restore normal input</string>
+    <string name="tablet_usb_error_claim">Could not claim USB interface (%s). Use System Native mode; if unresponsive, replug the USB cable</string>
+    <string name="tablet_usb_error_denied">USB permission denied. Using System Native mode</string>
     <string name="tablet_mapping_section">Orientation &amp; Workspace Mapping</string>
     <string name="tablet_rotation_mode">Tablet Orientation</string>
     <string name="tablet_rotation_auto">Auto Match Screen</string>

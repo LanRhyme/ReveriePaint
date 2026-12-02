@@ -342,6 +342,23 @@ object DiagnosticsManager {
         val saveFailures = SaveFailureRecorder.formatForDiagnostics(context)
         sb.append(saveFailures)
 
+        // 6.6 外接数位板 / USB HID 诊断
+        sb.append("\n--- [External Graphics Tablet / USB HID] ---\n")
+        val prefs = try {
+            context.getSharedPreferences("paint_prefs", Context.MODE_PRIVATE)
+        } catch (_: Throwable) {
+            null
+        }
+        if (prefs != null) {
+            val enabled = prefs.getBoolean("tabletAdapterEnabled", true)
+            val driverMode = prefs.getString("tabletDriverMode", "SYSTEM_MOTION")
+            val rotMode = prefs.getString("tabletRotationMode", "DEG_0")
+            val scopeMode = prefs.getString("tabletMappingScope", "FULL_WINDOW")
+            val aspectMode = prefs.getString("tabletAspectMode", "STRETCH_FILL")
+            sb.append("Prefs: enabled=$enabled, driver=$driverMode, rot=$rotMode, scope=$scopeMode, aspect=$aspectMode\n")
+        }
+        sb.append(com.reverie.paint.core.tablet.TabletDeviceDetector.collectDiagnosticsSummary(context))
+
         // 7. 笔刷存储日志尾部 (brush_diag/brush.log)
         val brushLog = com.reverie.paint.core.brushstore.BrushDiagnostics.tail()
         if (brushLog.isNotBlank()) {

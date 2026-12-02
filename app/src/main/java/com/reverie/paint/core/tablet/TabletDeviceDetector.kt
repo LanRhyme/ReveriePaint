@@ -57,7 +57,10 @@ internal object TabletDeviceDetector {
         if (dev.getMotionRange(MotionEvent.AXIS_X) == null || dev.getMotionRange(MotionEvent.AXIS_Y) == null) {
             return false
         }
-        return isExternal || isLikelyExternalTabletName(dev.name)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return isExternal || (dev.vendorId > 0 && TabletVendorRegistry.isKnownTabletVendor(dev.vendorId))
+        }
+        return isLikelyExternalTabletName(dev.name)
     }
 
     fun isHidTabletUsbDevice(device: UsbDevice): Boolean {
@@ -141,7 +144,11 @@ internal object TabletDeviceDetector {
             } else null
         }
         val inputName = matchedInput?.name?.trim()?.takeIf { it.isNotEmpty() }
-        val displayName = usbName ?: inputName
+        val displayName = TabletVendorRegistry.friendlyProductName(
+            vendorId ?: 0,
+            productId ?: 0,
+            usbName ?: inputName,
+        )
 
         val rx = matchedInput?.getMotionRange(MotionEvent.AXIS_X)
         val ry = matchedInput?.getMotionRange(MotionEvent.AXIS_Y)
@@ -184,5 +191,70 @@ internal object TabletDeviceDetector {
         }
         val dev = event.device ?: return false
         return isExternalTabletInputDevice(dev)
+    }
+
+    fun collectDiagnosticsSummary(context: Context): String {
+        val sb = StringBuilder()
+        val snap = inspect(context)
+        sb.append("Detected: connected=${snap.connected}, name=${snap.displayName}, ")
+        sb.append("vid=${snap.vendorId?.let { "0x%04X".format(it) } ?: "null"}, ")
+        sb.append("pid=${snap.productId?.let { "0x%04X".format(it) } ?: "null"}, ")
+        sb.append("family=${snap.vendorFamily}, inputId=${snap.inputDeviceId}, ")
+        sb.append("hasMotionBounds=${snap.hasMotionBounds}, hasUsbPerm=${snap.hasUsbPermission}\n")
+
+        val inputManager = try {
+            context.getSystemService(Context.INPUT_SERVICE) as? InputManager
+        } catch (_: Throwable) {
+            null
+        }
+        if (inputManager != null) {
+            for (id in inputManager.inputDeviceIds) {
+                val dev = try {
+                    inputManager.getInputDevice(id)
+                } catch (_: Throwable) {
+                    null
+                } ?: continue
+                val sources = dev.sources
+                val hasStylus = (sources and InputDevice.SOURCE_STYLUS) == InputDevice.SOURCE_STYLUS ||
+                    (sources and InputDevice.SOURCE_BLUETOOTH_STYLUS) == InputDevice.SOURCE_BLUETOOTH_STYLUS
+                if (hasStylus || isLikelyExternalTabletName(dev.name)) {
+                    val isExt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) dev.isExternal else null
+                    sb.append("  Input[$id]: name='${dev.name}', vid=0x%04X, pid=0x%04X, external=$isExt, sources=0x%X\n".format(dev.vendorId, dev.productId, sources))
+                }
+            }
+        }
+
+        val usbManager = try {
+            context.getSystemService(Context.USB_SERVICE) as? UsbManager
+        } catch (_: Throwable) {
+            null
+        }
+        if (usbManager != null) {
+            val devs = try {
+                usbManager.deviceList.values
+            } catch (_: Throwable) {
+                emptyList()
+            }
+            for (d in devs) {
+                val perm = try {
+                    usbManager.hasPermission(d)
+                } catch (_: Throwable) {
+                    false
+                }
+                val pName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) d.productName else null
+                sb.append("  USB[${d.deviceName}]: name='$pName', vid=0x%04X, pid=0x%04X, perm=$perm, ifaces=${d.interfaceCount}\n".format(d.vendorId, d.productId))
+                for (i in 0 until d.interfaceCount) {
+                    val iface = d.getInterface(i)
+                    if (iface.interfaceClass != UsbConstants.USB_CLASS_HID) continue
+                    for (e in 0 until iface.endpointCount) {
+                        val ep = iface.getEndpoint(e)
+                        if (ep.direction == UsbConstants.USB_DIR_IN && ep.type == UsbConstants.USB_ENDPOINT_XFER_INT) {
+                            sb.append("    HID iface=${iface.id} proto=${iface.interfaceProtocol} ep=0x%02X maxPkt=${ep.maxPacketSize}\n".format(ep.address))
+                        }
+                    }
+                }
+            }
+        }
+        return sb.toString()
     }
 }

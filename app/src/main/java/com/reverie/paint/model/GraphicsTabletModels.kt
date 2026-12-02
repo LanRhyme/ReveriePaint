@@ -17,7 +17,7 @@ enum class TabletDriverMode(val prefValue: String) {
 
     companion object {
         fun fromPref(value: String?): TabletDriverMode =
-            entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: AUTO
+            entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: SYSTEM_MOTION
     }
 }
 
@@ -36,7 +36,7 @@ enum class TabletRotationMode(val prefValue: String, val fixedDegrees: Int?) {
 
     companion object {
         fun fromPref(value: String?): TabletRotationMode =
-            entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: AUTO
+            entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: DEG_0
     }
 }
 
@@ -62,7 +62,7 @@ enum class TabletAspectMode(val prefValue: String) {
 
     companion object {
         fun fromPref(value: String?): TabletAspectMode =
-            entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: KEEP_RATIO
+            entries.firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: STRETCH_FILL
     }
 }
 

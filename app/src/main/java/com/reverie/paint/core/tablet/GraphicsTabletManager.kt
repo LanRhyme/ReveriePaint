@@ -47,12 +47,26 @@ internal class GraphicsTabletManager(
     @Volatile
     var canvasBoundsProvider: ((IntArray) -> Boolean)? = null
 
+    /** 由 UI 宿主注入的画布自绘光标激活查询 `(windowX, windowY) -> Boolean`, 防止与全局光标叠加出双光标。 */
+    @Volatile
+    var isCanvasCursorActiveProvider: ((Float, Float) -> Boolean)? = null
+
+    private var syncingSettings = false
+
     private val usbSession = UsbTabletHostSession(
         context = appContext,
         onStateChanged = {
             refreshSnapshot()
             vm.tabletUsbStreaming = isUsbStreaming
             vm.tabletStatusRevision++
+        },
+        onPermissionResolved = { granted ->
+            if (granted) {
+                syncSettings()
+            } else {
+                refreshSnapshot()
+                vm.tabletStatusRevision++
+            }
         },
         onFrame = ::handleUsbFrame,
     )
@@ -90,6 +104,7 @@ internal class GraphicsTabletManager(
         cancelSyntheticUsbStream()
         usbSession.stop()
         vm.tabletGlobalCursorVisible = false
+        vm.tabletSystemPointerHidden = false
         vm.tabletUsbStreaming = false
         hostActivity = null
     }
@@ -99,6 +114,7 @@ internal class GraphicsTabletManager(
         usbSession.stop()
         usbSession.unregisterReceiver()
         vm.tabletGlobalCursorVisible = false
+        vm.tabletSystemPointerHidden = false
         vm.tabletUsbStreaming = false
         hostActivity = null
     }
@@ -117,24 +133,38 @@ internal class GraphicsTabletManager(
     }
 
     fun syncSettings() {
-        val snap = refreshSnapshot()
-        val mode = TabletDriverMode.fromPref(vm.tabletDriverMode)
-        val shouldUseUsb = activityResumed &&
-            vm.tabletAdapterEnabled &&
-            (mode == TabletDriverMode.AUTO || mode == TabletDriverMode.USB_DIRECT) &&
-            snap.usbDevice != null &&
-            snap.hasUsbPermission
+        if (syncingSettings) return
+        syncingSettings = true
+        try {
+            val snap = refreshSnapshot()
+            val mode = TabletDriverMode.fromPref(vm.tabletDriverMode)
+            val usbPreferred = mode == TabletDriverMode.USB_DIRECT ||
+                (mode == TabletDriverMode.AUTO && !snap.isMotionEventSource)
+            val usbDev = snap.usbDevice
+            val shouldUseUsb = activityResumed &&
+                vm.tabletAdapterEnabled &&
+                usbPreferred &&
+                usbDev != null &&
+                snap.hasUsbPermission
 
-        if (shouldUseUsb && snap.usbDevice != null) {
-            usbSession.start(snap.usbDevice)
-        } else {
-            if (usbSession.isStreaming) {
-                cancelSyntheticUsbStream()
-                usbSession.stop()
+            if (shouldUseUsb && usbDev != null) {
+                vm.tabletSystemPointerHidden = false
+                usbSession.start(usbDev)
+            } else {
+                if (usbSession.isStreaming) {
+                    cancelSyntheticUsbStream()
+                    usbSession.stop()
+                }
+                if (!vm.tabletAdapterEnabled) {
+                    vm.tabletGlobalCursorVisible = false
+                    vm.tabletSystemPointerHidden = false
+                }
             }
+            vm.tabletUsbStreaming = usbSession.isStreaming
+            vm.tabletStatusRevision++
+        } finally {
+            syncingSettings = false
         }
-        vm.tabletUsbStreaming = usbSession.isStreaming
-        vm.tabletStatusRevision++
     }
 
     /**
@@ -143,9 +173,10 @@ internal class GraphicsTabletManager(
      */
     fun remapSystemMotionEventIfNeeded(ev: MotionEvent, decorView: View): MotionEvent? {
         if (syntheticDispatchDepth > 0) return null
-        if (!vm.tabletAdapterEnabled || usbSession.isStreaming) return null
-        val mode = TabletDriverMode.fromPref(vm.tabletDriverMode)
-        if (mode == TabletDriverMode.USB_DIRECT && usbSession.isStreaming) return null
+        if (!vm.tabletAdapterEnabled || usbSession.isStreaming) {
+            if (vm.tabletSystemPointerHidden) vm.tabletSystemPointerHidden = false
+            return null
+        }
         if (ev.pointerCount <= 0) return null
         if (!TabletDeviceDetector.isExternalTabletEvent(ev, snapshot.inputDeviceId)) return null
 
@@ -153,16 +184,17 @@ internal class GraphicsTabletManager(
         val scope = TabletMappingScope.fromPref(vm.tabletMappingScope)
         val aspectMode = TabletAspectMode.fromPref(vm.tabletAspectMode)
 
-        val needGeometryChange = rotMode != TabletRotationMode.DEG_0 ||
-            aspectMode != TabletAspectMode.STRETCH_FILL ||
+        val target = resolveTargetRect(decorView, scope) ?: return null
+        val snap = snapshot
+        val deg = GraphicsTabletMapper.resolveRotationDegrees(rotMode, snap.aspectRatio, target.width, target.height)
+        val needGeometryChange = deg != 0 ||
+            aspectMode == TabletAspectMode.KEEP_RATIO ||
             (scope == TabletMappingScope.CANVAS_ONLY && vm.currentPage == Page.PAINTING)
         if (!needGeometryChange) {
             if (vm.tabletGlobalCursorVisible) vm.tabletGlobalCursorVisible = false
+            if (vm.tabletSystemPointerHidden) vm.tabletSystemPointerHidden = false
             return null
         }
-
-        val target = resolveTargetRect(decorView, scope) ?: return null
-        val snap = snapshot
         val nx: Float
         val ny: Float
         if (snap.hasMotionBounds) {
@@ -207,16 +239,23 @@ internal class GraphicsTabletManager(
         val rotTiltY = mappedOut[3]
 
         val action = ev.actionMasked
-        if (scope == TabletMappingScope.FULL_WINDOW) {
-            val isExit = action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_CANCEL
-            vm.tabletGlobalCursorVisible = !isExit
-            vm.tabletGlobalCursorX = outX
-            vm.tabletGlobalCursorY = outY
-            vm.tabletGlobalCursorEraser = ev.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
-            vm.tabletGlobalCursorPressed = ev.getPressure(0) > 0.01f && !isExit
-            lastMotionRemappedCursorTime = SystemClock.uptimeMillis()
-        } else {
+        val isExit = action == MotionEvent.ACTION_HOVER_EXIT || action == MotionEvent.ACTION_CANCEL
+        if (isExit) {
             vm.tabletGlobalCursorVisible = false
+            vm.tabletSystemPointerHidden = false
+        } else {
+            vm.tabletSystemPointerHidden = true
+            if (scope == TabletMappingScope.FULL_WINDOW) {
+                val canvasHandlesCursor = isCanvasCursorActiveProvider?.invoke(outX, outY) == true
+                vm.tabletGlobalCursorVisible = !canvasHandlesCursor
+                vm.tabletGlobalCursorX = outX
+                vm.tabletGlobalCursorY = outY
+                vm.tabletGlobalCursorEraser = ev.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
+                vm.tabletGlobalCursorPressed = ev.getPressure(0) > 0.01f
+                lastMotionRemappedCursorTime = SystemClock.uptimeMillis()
+            } else {
+                vm.tabletGlobalCursorVisible = false
+            }
         }
 
         val copy = MotionEvent.obtain(ev)
@@ -224,7 +263,6 @@ internal class GraphicsTabletManager(
         val dy = outY - ev.y
         copy.offsetLocation(dx, dy)
         // 如果旋转角不为 0, 通过重构 PointerCoords 确保 tilt/orientation 对齐新方向
-        val deg = GraphicsTabletMapper.resolveRotationDegrees(rotMode, snap.aspectRatio, target.width, target.height)
         if (deg != 0 && tiltDeg > 0.05f) {
             val newOrient = atan2(rotTiltX.toDouble(), -rotTiltY.toDouble()).toFloat()
             val newTiltRad = Math.toRadians(hypot(rotTiltX, rotTiltY).coerceIn(0f, 60f).toDouble()).toFloat()
@@ -332,12 +370,15 @@ internal class GraphicsTabletManager(
                 wasUsbInRange = false
             }
             vm.tabletGlobalCursorVisible = false
+            vm.tabletSystemPointerHidden = false
             vm.tabletGlobalCursorPressed = false
             return
         }
 
+        vm.tabletSystemPointerHidden = false
         if (scope == TabletMappingScope.FULL_WINDOW) {
-            vm.tabletGlobalCursorVisible = true
+            val canvasHandlesCursor = isCanvasCursorActiveProvider?.invoke(screenX, screenY) == true
+            vm.tabletGlobalCursorVisible = !canvasHandlesCursor
             vm.tabletGlobalCursorX = screenX
             vm.tabletGlobalCursorY = screenY
             vm.tabletGlobalCursorEraser = frame.eraser

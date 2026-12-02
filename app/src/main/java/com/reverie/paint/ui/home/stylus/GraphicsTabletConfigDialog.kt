@@ -122,9 +122,9 @@ internal fun GraphicsTabletConfigDialog(
     }
 
     val driverOptions = listOf(
+        "SYSTEM_MOTION" to R.string.tablet_driver_system,
         "AUTO" to R.string.tablet_driver_auto,
         "USB_DIRECT" to R.string.tablet_driver_usb,
-        "SYSTEM_MOTION" to R.string.tablet_driver_system,
     )
     val driverLabels = driverOptions.map { stringResource(it.second) }
     val curDriverLabel = driverOptions.indexOfFirst { it.first == vm.tabletDriverMode }
@@ -225,7 +225,9 @@ internal fun GraphicsTabletConfigDialog(
                             options = driverLabels,
                             onSelect = { idx -> vm.updateTabletDriverMode(driverOptions[idx].first) },
                         )
-                        if (snap.usbDevice != null && !snap.hasUsbPermission && vm.tabletDriverMode != "SYSTEM_MOTION") {
+                        val usbNeeded = vm.tabletDriverMode == "USB_DIRECT" ||
+                            (vm.tabletDriverMode == "AUTO" && !snap.isMotionEventSource)
+                        if (snap.usbDevice != null && !snap.hasUsbPermission && usbNeeded) {
                             StylusDialogDivider()
                             Box(
                                 modifier = Modifier
@@ -244,6 +246,26 @@ internal fun GraphicsTabletConfigDialog(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
+                        }
+                        val statusDetail = manager.usbSessionStatusDetail
+                        val errorMessage = when (statusDetail) {
+                            "unsupported_report_format" -> stringResource(R.string.tablet_usb_error_unsupported)
+                            "claim_failed", "no_hid_endpoint" -> stringResource(R.string.tablet_usb_error_claim, statusDetail)
+                            "usb_permission_denied" -> stringResource(R.string.tablet_usb_error_denied)
+                            else -> null
+                        }
+                        if (errorMessage != null && !vm.tabletUsbStreaming && vm.tabletDriverMode != "SYSTEM_MOTION") {
+                            StylusDialogDivider()
+                            Text(
+                                text = errorMessage,
+                                color = colors.error,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(colors.error.copy(alpha = 0.08f))
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
                         }
                     }
                 }

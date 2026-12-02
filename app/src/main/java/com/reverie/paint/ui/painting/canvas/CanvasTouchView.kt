@@ -1364,6 +1364,9 @@ class CanvasTouchView(context: Context) : View(context) {
 
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? {
         val v = vm ?: return super.onResolvePointerIcon(event, pointerIndex)
+        if (v.tabletSystemPointerHidden && systemNullPointer != null) {
+            return systemNullPointer
+        }
         val hideCursor = (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY) &&
             v.cursorStyleMode != 4
         val overUi = isHoverOverUi(event.x, event.y)

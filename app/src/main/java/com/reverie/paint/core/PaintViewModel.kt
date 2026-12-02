@@ -943,16 +943,17 @@ class PaintViewModel : ViewModel() {
 
     // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态
     var tabletAdapterEnabled by mutableStateOf(true)
-    var tabletDriverMode by mutableStateOf("AUTO") // "AUTO", "USB_DIRECT", "SYSTEM_MOTION"
-    var tabletRotationMode by mutableStateOf("AUTO") // "AUTO", "DEG_0", "DEG_90", "DEG_180", "DEG_270"
+    var tabletDriverMode by mutableStateOf("SYSTEM_MOTION") // "AUTO", "USB_DIRECT", "SYSTEM_MOTION"
+    var tabletRotationMode by mutableStateOf("DEG_0") // "AUTO", "DEG_0", "DEG_90", "DEG_180", "DEG_270"
     var tabletMappingScope by mutableStateOf("FULL_WINDOW") // "FULL_WINDOW", "CANVAS_ONLY"
-    var tabletAspectMode by mutableStateOf("KEEP_RATIO") // "KEEP_RATIO", "STRETCH_FILL"
+    var tabletAspectMode by mutableStateOf("STRETCH_FILL") // "KEEP_RATIO", "STRETCH_FILL"
     var tabletAntiTouchBypassEnabled by mutableStateOf(false)
 
     var tabletBannerDismissedDeviceKey by mutableStateOf<String?>(null)
     var tabletStatusRevision by mutableIntStateOf(0)
     var tabletUsbStreaming by mutableStateOf(false)
     var tabletGlobalCursorVisible by mutableStateOf(false)
+    var tabletSystemPointerHidden by mutableStateOf(false)
     var tabletGlobalCursorX by mutableFloatStateOf(0f)
     var tabletGlobalCursorY by mutableFloatStateOf(0f)
     var tabletGlobalCursorEraser by mutableStateOf(false)

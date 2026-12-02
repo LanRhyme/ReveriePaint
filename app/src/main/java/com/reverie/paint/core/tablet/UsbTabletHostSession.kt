@@ -35,12 +35,15 @@ import com.reverie.paint.model.UcLogicDeviceBounds
 internal class UsbTabletHostSession(
     context: Context,
     private val onStateChanged: () -> Unit,
+    private val onPermissionResolved: (Boolean) -> Unit,
     private val onFrame: (MutableTabletHidFrame) -> Unit,
 ) {
     companion object {
         private const val TAG = "ReverieUsbTablet"
         private const val ACTION_USB_PERMISSION = "com.reverie.paint.USB_TABLET_PERMISSION"
         private const val RING_SIZE = 32
+        private const val PERMISSION_DEBOUNCE_MS = 6_000L
+        private const val UNDECODED_WATCHDOG_LIMIT = 25
     }
 
     private val appContext = context.applicationContext
@@ -74,6 +77,8 @@ internal class UsbTabletHostSession(
     @Volatile
     private var running = false
     private var receiverRegistered = false
+    @Volatile
+    private var permissionRequestInFlightAt = 0L
 
     // 预分配环形缓冲区: reader 线程写入, mainHandler 消费, 全程零堆分配
     private val ring = Array(RING_SIZE) { MutableTabletHidFrame() }
@@ -114,14 +119,14 @@ internal class UsbTabletHostSession(
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 ACTION_USB_PERMISSION -> {
+                    permissionRequestInFlightAt = 0L
                     val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                    val dev = usbDeviceExtra(intent)
-                    if (granted && dev != null) {
-                        start(dev)
-                    } else {
+                    if (!granted) {
                         lastStatusDetail = "usb_permission_denied"
+                    } else if (lastStatusDetail == "usb_permission_denied") {
+                        lastStatusDetail = null
                     }
-                    onStateChanged()
+                    onPermissionResolved(granted)
                 }
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
                     onStateChanged()
@@ -175,9 +180,15 @@ internal class UsbTabletHostSession(
     fun requestPermission(device: UsbDevice) {
         val mgr = usbManager ?: return
         if (mgr.hasPermission(device)) {
-            start(device)
+            permissionRequestInFlightAt = 0L
+            onPermissionResolved(true)
             return
         }
+        val now = System.currentTimeMillis()
+        if (now - permissionRequestInFlightAt in 0L until PERMISSION_DEBOUNCE_MS) {
+            return
+        }
+        permissionRequestInFlightAt = now
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_MUTABLE
         } else {
@@ -188,6 +199,7 @@ internal class UsbTabletHostSession(
         try {
             mgr.requestPermission(device, pi)
         } catch (t: Throwable) {
+            permissionRequestInFlightAt = 0L
             Log.w(TAG, "requestPermission failed: ${t.message}")
         }
     }
@@ -206,46 +218,76 @@ internal class UsbTabletHostSession(
             null
         } ?: return false
 
-        val candidate = findBestPenInterfaceAndEndpoint(device)
-        if (candidate == null) {
+        val candidates = collectPenInterfaceCandidates(device)
+        if (candidates.isEmpty()) {
             conn.close()
             lastStatusDetail = "no_hid_endpoint"
             onStateChanged()
             return false
         }
 
-        val (iface, endpoint) = candidate
-        if (!conn.claimInterface(iface, true)) {
-            conn.close()
-            lastStatusDetail = "claim_failed"
-            onStateChanged()
-            return false
+        var selectedIface: UsbInterface? = null
+        var selectedEp: UsbEndpoint? = null
+        var selectedDesc: ByteArray? = null
+        var parsedLayout: ParsedDigitizerLayout? = null
+        var firstClaimable: Pair<UsbInterface, UsbEndpoint>? = null
+        var firstClaimableDesc: ByteArray? = null
+
+        for ((iface, ep) in candidates) {
+            if (!conn.claimInterface(iface, true)) continue
+            val desc = readHidReportDescriptor(conn, iface.id)
+            val layout = desc?.let { HidReportDescriptorParser.parsePenLayout(it) }
+            if (layout != null) {
+                selectedIface = iface
+                selectedEp = ep
+                selectedDesc = desc
+                parsedLayout = layout
+                break
+            }
+            if (firstClaimable == null) {
+                firstClaimable = iface to ep
+                firstClaimableDesc = desc
+            }
+            try {
+                conn.releaseInterface(iface)
+            } catch (_: Throwable) {}
         }
 
-        val vendorFamily = TabletVendorRegistry.classifyVendor(
-            device.vendorId,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) device.productName else null,
-        )
-        val hidDescriptor = readHidReportDescriptor(conn, iface.id)
-        val parsedLayout = hidDescriptor?.let { HidReportDescriptorParser.parsePenLayout(it) }
+        if (selectedIface == null || selectedEp == null) {
+            val fb = firstClaimable
+            if (fb == null) {
+                conn.close()
+                lastStatusDetail = "claim_failed"
+                onStateChanged()
+                return false
+            }
+            if (!conn.claimInterface(fb.first, true)) {
+                conn.close()
+                lastStatusDetail = "claim_failed"
+                onStateChanged()
+                return false
+            }
+            selectedIface = fb.first
+            selectedEp = fb.second
+            selectedDesc = firstClaimableDesc
+        }
+
+        val iface = selectedIface
+        val endpoint = selectedEp
+        val rawUsbName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) device.productName else null
+        val vendorFamily = TabletVendorRegistry.classifyVendor(device.vendorId, rawUsbName)
         val vendorBounds = probeVendorBounds(conn, vendorFamily) ?: UcLogicDeviceBounds(
             maxX = parsedLayout?.x?.logicalMax ?: 32767,
             maxY = parsedLayout?.y?.logicalMax ?: 32767,
             maxPressure = parsedLayout?.pressure?.logicalMax ?: 8191,
         )
-        if (parsedLayout == null && vendorFamily == TabletVendorFamily.UGEE_XPPEN) {
-            tryEnableUgeePenMode(conn, iface.id)
-        }
 
         activeAspectRatio = parsedLayout?.aspectRatio ?: vendorBounds.aspectRatio
         activeDevice = device
         connection = conn
         claimedInterface = iface
-        activeDeviceName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            device.productName?.trim()?.takeIf { it.isNotEmpty() } ?: vendorFamily.displayName
-        } else {
-            vendorFamily.displayName
-        }
+        activeDeviceName = TabletVendorRegistry.friendlyProductName(device.vendorId, device.productId, rawUsbName)
+            ?: vendorFamily.displayName
         running = true
         isStreaming = true
         lastStatusDetail = if (parsedLayout != null) "hid_descriptor" else "vendor_${vendorFamily.name.lowercase()}"
@@ -255,7 +297,14 @@ internal class UsbTabletHostSession(
         }, "ReverieUsbTablet")
         readerThread = t
         t.start()
-        Log.i(TAG, "Started USB direct tablet session: ${activeDeviceName}, mode=$lastStatusDetail, aspect=$activeAspectRatio")
+        Log.i(
+            TAG,
+            "Started USB tablet session: $activeDeviceName (${String.format("%04X:%04X", device.vendorId, device.productId)}), " +
+                "iface=${iface.id} proto=${iface.interfaceProtocol} ep=0x%02X maxPkt=${endpoint.maxPacketSize}, ".format(endpoint.address) +
+                "descLen=${selectedDesc?.size ?: 0}, mode=$lastStatusDetail, " +
+                "layout=${parsedLayout?.let { "id=${it.reportId} x=${it.x.logicalMax} y=${it.y.logicalMax} p=${it.pressure?.logicalMax}" } ?: "fallback"}, " +
+                "aspect=$activeAspectRatio",
+        )
         onStateChanged()
         return true
     }
@@ -302,10 +351,13 @@ internal class UsbTabletHostSession(
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_DISPLAY)
         } catch (_: Throwable) {}
 
-        val pktSize = endpoint.maxPacketSize.coerceIn(8, 64)
+        val pktSize = endpoint.maxPacketSize.coerceIn(8, 128)
         val buf = ByteArray(pktSize)
         val scratch = MutableTabletHidFrame()
         var consecutiveErrors = 0
+        var decodedFrames = 0L
+        var undecodedPackets = 0
+        var loggedRawSamples = 0
 
         while (running) {
             val read = try {
@@ -338,7 +390,23 @@ internal class UsbTabletHostSession(
                 )
             }
             if (decoded) {
+                decodedFrames++
+                undecodedPackets = 0
                 enqueueFrame(scratch)
+            } else {
+                undecodedPackets++
+                if (loggedRawSamples < 3) {
+                    loggedRawSamples++
+                    val hex = buf.take(read.coerceAtMost(16)).joinToString(" ") { "%02X".format(it) }
+                    Log.i(TAG, "Undecoded USB HID packet ($read B): $hex")
+                }
+                if (undecodedPackets >= UNDECODED_WATCHDOG_LIMIT && decodedFrames == 0L) {
+                    Log.w(TAG, "Stopping USB session after $undecodedPackets undecoded packets with 0 decoded frames")
+                    lastStatusDetail = "unsupported_report_format"
+                    running = false
+                    mainHandler.post { stop() }
+                    break
+                }
             }
         }
     }
@@ -378,27 +446,30 @@ internal class UsbTabletHostSession(
         }
     }
 
-    private fun findBestPenInterfaceAndEndpoint(device: UsbDevice): Pair<UsbInterface, UsbEndpoint>? {
-        var fallback: Pair<UsbInterface, UsbEndpoint>? = null
+    private fun collectPenInterfaceCandidates(device: UsbDevice): List<Pair<UsbInterface, UsbEndpoint>> {
+        val result = ArrayList<Pair<UsbInterface, UsbEndpoint>>()
         for (i in 0 until device.interfaceCount) {
             val iface = device.getInterface(i)
             if (iface.interfaceClass != UsbConstants.USB_CLASS_HID) continue
             for (e in 0 until iface.endpointCount) {
                 val ep = iface.getEndpoint(e)
-                if (ep.direction == UsbConstants.USB_DIR_IN && ep.type == UsbConstants.USB_ENDPOINT_XFER_INT) {
-                    // 优先选取 protocol == 0 (非标准鼠标/键盘接口) 的大包数位板端点
-                    if (iface.interfaceProtocol == 0 && ep.maxPacketSize >= 8) {
-                        return iface to ep
-                    }
-                    if (fallback == null) fallback = iface to ep
+                if (ep.direction == UsbConstants.USB_DIR_IN &&
+                    ep.type == UsbConstants.USB_ENDPOINT_XFER_INT &&
+                    ep.maxPacketSize >= 8
+                ) {
+                    result.add(iface to ep)
                 }
             }
         }
-        return fallback
+        result.sortWith(
+            compareBy<Pair<UsbInterface, UsbEndpoint>> { if (it.first.interfaceProtocol == 0) 0 else 1 }
+                .thenByDescending { it.second.maxPacketSize },
+        )
+        return result
     }
 
     private fun readHidReportDescriptor(conn: UsbDeviceConnection, interfaceId: Int): ByteArray? {
-        val buf = ByteArray(512)
+        val buf = ByteArray(2048)
         val n = try {
             conn.controlTransfer(0x81, 0x06, 0x2200, interfaceId, buf, buf.size, 300)
         } catch (_: Throwable) {
@@ -425,12 +496,5 @@ internal class UsbTabletHostSession(
             }
         }
         return null
-    }
-
-    private fun tryEnableUgeePenMode(conn: UsbDeviceConnection, interfaceId: Int) {
-        try {
-            val cmd = byteArrayOf(0x02, 0xB0.toByte(), 0x04)
-            conn.controlTransfer(0x21, 0x09, 0x0202, interfaceId, cmd, cmd.size, 200)
-        } catch (_: Throwable) {}
     }
 }

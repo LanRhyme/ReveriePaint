@@ -289,4 +289,59 @@ class GraphicsTabletModelsTest {
         assertFalse(frame.hasPenData)
         assertEquals(3, frame.padButtonIndex)
     }
+
+    @Test
+    fun `HidReportDescriptorParser decodes unsigned 16-bit logicalMax above 0x7FFF and skips non-pen collections`() {
+        // Descriptor with:
+        // 1) Touch Screen (0x0D, 0x04) dummy collection first (must be ignored)
+        // 2) Pen (0x0D, 0x02) with Report ID 2, X max = 50800 (0xC670), Y max = 40000 (0x9C40), Pressure max = 8191
+        val desc = intArrayOf(
+            // Non-pen collection (Touch Screen 0x04)
+            0x05, 0x0D, 0x09, 0x04, 0xA1, 0x01,
+            0x85, 0x01,
+            0x05, 0x01, 0x09, 0x30, 0x09, 0x31, 0x15, 0x00, 0x26, 0x00, 0x10, 0x75, 0x10, 0x95, 0x02, 0x81, 0x02,
+            0xC0,
+            // Pen collection (0x02)
+            0x05, 0x0D, 0x09, 0x02, 0xA1, 0x01,
+            0x85, 0x02,
+            0x09, 0x42, 0x09, 0x32, 0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x02, 0x81, 0x02,
+            0x75, 0x06, 0x95, 0x01, 0x81, 0x03, // padding
+            0x05, 0x01,
+            0x09, 0x30, 0x15, 0x00, 0x26, 0x70, 0xC6, 0x75, 0x10, 0x95, 0x01, 0x81, 0x02, // X = 50800
+            0x09, 0x31, 0x26, 0x40, 0x9C, 0x81, 0x02, // Y = 40000
+            0x05, 0x0D, 0x09, 0x30, 0x26, 0xFF, 0x1F, 0x81, 0x02, // Pressure = 8191
+            0xC0,
+        ).map { it.toByte() }.toByteArray()
+
+        val layout = HidReportDescriptorParser.parsePenLayout(desc)
+        assertNotNull(layout)
+        layout!!
+        assertEquals(2, layout.reportId)
+        assertEquals(50800, layout.x.logicalMax)
+        assertEquals(40000, layout.y.logicalMax)
+        assertEquals(8191, layout.pressure?.logicalMax)
+
+        // Midpoint packet: X=25400 (0x6338), Y=20000 (0x4E20), P=4096 (0x1000)
+        val pkt = byteArrayOf(0x02, 0x03, 0x38, 0x63, 0x20, 0x4E, 0x00, 0x10)
+        val frame = MutableTabletHidFrame()
+        assertTrue(layout.decode(pkt, pkt.size, frame))
+        assertEquals(0.5f, frame.nx, 0.001f)
+        assertEquals(0.5f, frame.ny, 0.001f)
+    }
+
+    @Test
+    fun `safe defaults and friendlyProductName work as expected`() {
+        assertEquals(TabletDriverMode.SYSTEM_MOTION, TabletDriverMode.fromPref(null))
+        assertEquals(TabletRotationMode.DEG_0, TabletRotationMode.fromPref(null))
+        assertEquals(TabletAspectMode.STRETCH_FILL, TabletAspectMode.fromPref(null))
+
+        assertEquals(
+            "XP-Pen Deco Fun L",
+            TabletVendorRegistry.friendlyProductName(0x28BD, 0x0936, "10 inch tablet"),
+        )
+        assertEquals(
+            "Custom Pad",
+            TabletVendorRegistry.friendlyProductName(0x1234, 0x5678, " Custom Pad "),
+        )
+    }
 }

@@ -2800,10 +2800,13 @@
     <string name="tablet_channel_usb_active">USB Host 独占直连（已免 Root 绕过系统悬停屏蔽）</string>
     <string name="tablet_channel_motion">系统 MotionEvent (%s)</string>
     <string name="tablet_driver_mode">驱动模式</string>
-    <string name="tablet_driver_auto">自动（优先 USB 直连）</string>
-    <string name="tablet_driver_usb">USB Host 独占直连（免 Root 绕过防误触）</string>
-    <string name="tablet_driver_system">系统 MotionEvent 模式</string>
+    <string name="tablet_driver_auto">自动（系统优先，无识别时转 USB）</string>
+    <string name="tablet_driver_usb">USB 独占直连（实验性）</string>
+    <string name="tablet_driver_system">系统原生手写笔（推荐）</string>
     <string name="tablet_usb_grant_btn">授权并启用 USB 独占直连</string>
+    <string name="tablet_usb_error_unsupported">USB 直连因数位板报告格式不兼容已自动断开, 请切换回系统原生模式并重新插拔连接线恢复输入</string>
+    <string name="tablet_usb_error_claim">未能接管 USB 接口 (%s), 请切换回系统原生模式, 若数位板无响应请重新插拔连接线</string>
+    <string name="tablet_usb_error_denied">未授予 USB 权限, 将继续使用系统原生模式</string>
     <string name="tablet_mapping_section">横向/竖向旋转与区域映射</string>
     <string name="tablet_rotation_mode">数位板摆放方向</string>
     <string name="tablet_rotation_auto">自动匹配屏幕横竖向</string>

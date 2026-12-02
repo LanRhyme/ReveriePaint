@@ -3510,9 +3510,11 @@ private fun TabletUsbPermissionBanner(
     val deviceKey = remember(usbDev, snap.vendorId, snap.productId) {
         usbDev?.deviceName ?: "${snap.vendorId}:${snap.productId}"
     }
+    val usbNeeded = vm.tabletDriverMode == "USB_DIRECT" ||
+        (vm.tabletDriverMode == "AUTO" && !snap.isMotionEventSource)
     val showBanner = vm.tabletAdapterEnabled &&
         !vm.tabletUsbStreaming &&
-        vm.tabletDriverMode != "SYSTEM_MOTION" &&
+        usbNeeded &&
         usbDev != null &&
         !snap.hasUsbPermission &&
         vm.tabletBannerDismissedDeviceKey != deviceKey

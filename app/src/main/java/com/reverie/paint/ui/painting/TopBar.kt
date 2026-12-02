@@ -79,7 +79,14 @@ fun TopBar(
         .then(sizeModifier)
         // 顶栏真实屏幕边界 (root 坐标) 回写 ViewModel, 供 CanvasTouchView 做前缓冲的 UI 避让
         .reportUiSlot(vm, UiPanelSlot.TOP_BAR)
-        .pointerHoverIcon(com.reverie.paint.ui.theme.systemDefaultPointerIcon(context), overrideDescendants = true)
+        .pointerHoverIcon(
+            if (vm.tabletSystemPointerHidden) {
+                com.reverie.paint.ui.theme.systemNullPointerIcon(context)
+            } else {
+                com.reverie.paint.ui.theme.systemDefaultPointerIcon(context)
+            },
+            overrideDescendants = true,
+        )
         .clip(shape)
         .then(
             if (vm.blurBackground && hazeState != null) {
