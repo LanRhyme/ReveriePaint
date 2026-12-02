@@ -62,106 +62,29 @@ import com.reverie.paint.ui.theme.Morandi
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 时间轴底部常态控制条 (两行分组, 职责清晰):
- * - 第一行: 播放运输组 (固定) | 帧操作组 (可滚动) | 设置入口 (固定)
- * - 第二行: 视图分段切换 (固定) | 叠层参考组 (洋葱皮/透光台) | 状态信息 (右对齐)
+ * 时间轴底部常态控制条, 按宽度自适应两种形态:
+ * - compact (竖屏窄屏): 单行 42dp —— 播放运输固定 | 帧操作+叠层+状态滚动 | 视图分段固定 | 设置固定
+ * - 宽屏: 两行 60dp —— 第一行播放运输|帧操作|设置; 第二行视图分段|叠层|状态右对齐
  *
- * 播放与视图切换永远可见, 不随横向滚动隐藏; 帧操作在窄屏下滚动但分组不变。
+ * 两种形态下播放与视图切换都固定可见, 不随横向滚动隐藏; 竖屏不额外占用垂直空间。
  */
 @Composable
 internal fun TimelineControls(
     vm: PaintViewModel,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     onToggleSettings: () -> Unit = { vm.anim.toolbarExpanded = !vm.anim.toolbarExpanded },
 ) {
-    val config = LocalConfiguration.current
-    val isPortrait = config.screenWidthDp < config.screenHeightDp || config.screenWidthDp < 600
-    val playing = vm.anim.isPlaying
     val isFloating = vm.floatingUiConfig.enabled
+    val pad = if (isFloating) 12.dp else 6.dp
 
-    Column(
-        modifier = modifier.padding(horizontal = if (isFloating) 12.dp else 6.dp),
-    ) {
-        // ---- 第一行: 播放运输 | 帧操作 (滚动) | 设置 ----
+    if (compact) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(30.dp),
+            modifier = modifier.padding(horizontal = pad).height(42.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                // 上一帧 (点击跳上一帧, 长按110ms极速进入翻帧比对)
-                val flipActive = vm.anim.isFlipPeeking
-                val prevBg by animateColorAsState(
-                    targetValue = if (flipActive) Morandi.accent.copy(alpha = 0.28f)
-                    else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
-                    animationSpec = spring(stiffness = 500f),
-                    label = "prevBtnBg",
-                )
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(prevBg)
-                        .pointerInput(vm) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                val up = withTimeoutOrNull(110L) {
-                                    waitForUpOrCancellation()
-                                }
-                                if (up == null) {
-                                    vm.animationStartFlipPeek()
-                                    waitForUpOrCancellation()
-                                    vm.animationEndFlipPeek()
-                                } else {
-                                    vm.animationSeek((vm.anim.currentTime - 1).coerceAtLeast(0))
-                                }
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Canvas(modifier = Modifier.size(16.dp)) { drawGlyphPrev() }
-                }
-
-                GlyphButton(onClick = { vm.animationTogglePlay() }) {
-                    if (playing) drawGlyphPause() else drawGlyphPlay()
-                }
-
-                GlyphButton(onClick = { vm.animationSeek(vm.anim.currentTime + 1) }) { drawGlyphNext() }
-
-                // 三态播放模式: 循环 / 往返 / 单次
-                val playbackMode = vm.anim.playbackMode
-                IconButtonBox(
-                    onClick = { vm.animationCyclePlaybackMode() },
-                    active = playbackMode == AnimationPlaybackMode.PING_PONG,
-                ) {
-                    when (playbackMode) {
-                        AnimationPlaybackMode.LOOP -> Icon(
-                            painter = painterResource(R.drawable.ic_repeat_loop),
-                            contentDescription = stringResource(R.string.anim_loop),
-                            tint = Morandi.accent,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        AnimationPlaybackMode.PING_PONG -> {
-                            val pingColor = Morandi.accent
-                            Canvas(modifier = Modifier.size(16.dp)) {
-                                drawGlyphPingPong(pingColor)
-                            }
-                        }
-                        AnimationPlaybackMode.ONCE -> Icon(
-                            painter = painterResource(R.drawable.ic_repeat_none),
-                            contentDescription = stringResource(R.string.anim_single_play),
-                            tint = Morandi.subText,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-
+            TransportGroup(vm)
             GroupDivider()
-
-            // 帧操作组: 窄屏下水平滚动, 分组顺序不变
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -169,131 +92,224 @@ internal fun TimelineControls(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                if (vm.anim.manualKeyframes) {
-                    GlyphTextButton(
-                        text = stringResource(R.string.anim_new_blank_keyframe),
-                        onClick = { vm.animationAddKeyframe(duplicate = false) },
-                    ) { drawGlyphPlus() }
-                    GlyphTextButton(
-                        text = stringResource(R.string.anim_previous_frame_reference),
-                        onClick = { vm.animationSetPreviousFrameReference(!vm.anim.previousFrameReference) },
-                        active = vm.anim.previousFrameReference,
-                    ) { drawGlyphOnionSkin() }
-                } else {
-                    GlyphTextButton(
-                        text = stringResource(R.string.anim_new_keyframe),
-                        onClick = { vm.animationAddKeyframe(duplicate = false) },
-                    ) { drawGlyphPlus() }
-                }
-                GlyphTextButton(
-                    text = stringResource(R.string.anim_duplicate_frame),
-                    onClick = { vm.animationAddKeyframe(duplicate = true) },
-                ) { drawGlyphDuplicate() }
-                GlyphTextButton(
-                    text = stringResource(R.string.anim_delete_frame),
-                    onClick = { vm.animationRemoveKeyframe() },
-                ) { drawGlyphTrash() }
-                GlyphTextButton(
-                    text = stringResource(R.string.anim_multi_select),
-                    onClick = {
-                        vm.anim.isMultiSelectMode = true
-                        vm.animationToggleFrameSelection(vm.anim.currentTime)
-                    },
-                    draw = { drawGlyphSelect() },
-                )
+                FrameOpsGroup(vm)
+                OverlayGroup(vm)
+                StatusText(vm, compact = true)
             }
-
             GroupDivider()
-
-            GlyphButton(onClick = onToggleSettings) {
-                if (vm.anim.toolbarExpanded) drawGlyphClose() else drawGlyphSettings()
-            }
+            ViewSegment(vm)
+            Spacer(modifier = Modifier.width(4.dp))
+            SettingsButton(vm, onToggleSettings)
         }
-
-        // ---- 第二行: 视图分段 | 叠层参考 | 状态 ----
-        Row(
-            modifier = Modifier.fillMaxWidth().height(30.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    } else {
+        Column(modifier = modifier.padding(horizontal = pad)) {
             Row(
+                modifier = Modifier.fillMaxWidth().height(30.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                ViewModeButton(vm, TimelineViewMode.TIMELINE, R.string.anim_view_timeline) {
-                    drawGlyphMultiTrack(it)
+                TransportGroup(vm)
+                GroupDivider()
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    FrameOpsGroup(vm)
                 }
-                ViewModeButton(vm, TimelineViewMode.FLIPBOOK, R.string.anim_view_flipbook) {
-                    drawGlyphFlipbook(it)
-                }
-                ViewModeButton(vm, TimelineViewMode.XSHEET, R.string.anim_view_xsheet) {
-                    drawGlyphXSheet(it)
-                }
+                GroupDivider()
+                SettingsButton(vm, onToggleSettings)
             }
-
-            GroupDivider()
-
-            // 洋葱皮快捷开关 (点击常开/关, 长按临时透光)
-            val onionActive = vm.anim.onionSkin || vm.anim.isTemporaryOnionSkin
-            val onionBg by animateColorAsState(
-                targetValue = if (onionActive) Morandi.accent.copy(alpha = 0.28f)
-                else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
-                animationSpec = spring(stiffness = 500f),
-                label = "onionBtnBg",
-            )
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(onionBg)
-                    .pointerInput(vm) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            val up = withTimeoutOrNull(160L) {
-                                waitForUpOrCancellation()
-                            }
-                            if (up == null) {
-                                vm.animationStartTemporaryOnionSkin()
-                                waitForUpOrCancellation()
-                                vm.animationEndTemporaryOnionSkin()
-                            } else {
-                                vm.anim.onionSkin = !vm.anim.onionSkin
-                                vm.animationApplyOnionSkin()
-                            }
-                        }
-                    },
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth().height(30.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Canvas(modifier = Modifier.size(14.dp)) { drawGlyphOnionSkin() }
+                ViewSegment(vm)
+                GroupDivider()
+                OverlayGroup(vm)
+                Spacer(modifier = Modifier.weight(1f))
+                StatusText(vm, compact = false)
             }
-
-            Spacer(modifier = Modifier.width(5.dp))
-
-            // 透光台对位快捷开关 (Shift & Trace)
-            GlyphButton(
-                onClick = { vm.animationToggleShiftTrace() },
-                active = vm.anim.shiftTraceActive,
-            ) {
-                drawGlyphShiftTrace()
-            }
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            Text(
-                text = if (isPortrait) {
-                    stringResource(R.string.anim_status_compact, vm.anim.framerate, vm.anim.currentTime + 1, vm.anim.length)
-                } else {
-                    stringResource(R.string.anim_status_full, vm.anim.framerate, vm.anim.length, vm.anim.currentTime + 1)
-                },
-                color = Morandi.subText,
-                fontSize = if (isPortrait) 9.5.sp else 10.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
 
-/** 视图分段按钮: 直接落位到目标视图 (不再来回 toggle), 当前视图高亮 */
+/** 播放运输组: 上一帧(长按翻帧比对)/播放/下一帧/三态播放模式 */
+@Composable
+private fun TransportGroup(vm: PaintViewModel) {
+    val playing = vm.anim.isPlaying
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        val flipActive = vm.anim.isFlipPeeking
+        val prevBg by animateColorAsState(
+            targetValue = if (flipActive) Morandi.accent.copy(alpha = 0.28f)
+            else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
+            animationSpec = spring(stiffness = 500f),
+            label = "prevBtnBg",
+        )
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(prevBg)
+                .pointerInput(vm) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        val up = withTimeoutOrNull(110L) {
+                            waitForUpOrCancellation()
+                        }
+                        if (up == null) {
+                            vm.animationStartFlipPeek()
+                            waitForUpOrCancellation()
+                            vm.animationEndFlipPeek()
+                        } else {
+                            vm.animationSeek((vm.anim.currentTime - 1).coerceAtLeast(0))
+                        }
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(16.dp)) { drawGlyphPrev() }
+        }
+
+        GlyphButton(onClick = { vm.animationTogglePlay() }) {
+            if (playing) drawGlyphPause() else drawGlyphPlay()
+        }
+
+        GlyphButton(onClick = { vm.animationSeek(vm.anim.currentTime + 1) }) { drawGlyphNext() }
+
+        val playbackMode = vm.anim.playbackMode
+        IconButtonBox(
+            onClick = { vm.animationCyclePlaybackMode() },
+            active = playbackMode == AnimationPlaybackMode.PING_PONG,
+        ) {
+            when (playbackMode) {
+                AnimationPlaybackMode.LOOP -> Icon(
+                    painter = painterResource(R.drawable.ic_repeat_loop),
+                    contentDescription = stringResource(R.string.anim_loop),
+                    tint = Morandi.accent,
+                    modifier = Modifier.size(16.dp),
+                )
+                AnimationPlaybackMode.PING_PONG -> {
+                    val pingColor = Morandi.accent
+                    Canvas(modifier = Modifier.size(16.dp)) {
+                        drawGlyphPingPong(pingColor)
+                    }
+                }
+                AnimationPlaybackMode.ONCE -> Icon(
+                    painter = painterResource(R.drawable.ic_repeat_none),
+                    contentDescription = stringResource(R.string.anim_single_play),
+                    tint = Morandi.subText,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+/** 帧操作组: 新建/复制/删除/多选 (手动建帧态额外含空白帧与旧帧参考) */
+@Composable
+private fun FrameOpsGroup(vm: PaintViewModel) {
+    if (vm.anim.manualKeyframes) {
+        GlyphTextButton(
+            text = stringResource(R.string.anim_new_blank_keyframe),
+            onClick = { vm.animationAddKeyframe(duplicate = false) },
+        ) { drawGlyphPlus() }
+        GlyphTextButton(
+            text = stringResource(R.string.anim_previous_frame_reference),
+            onClick = { vm.animationSetPreviousFrameReference(!vm.anim.previousFrameReference) },
+            active = vm.anim.previousFrameReference,
+        ) { drawGlyphOnionSkin() }
+    } else {
+        GlyphTextButton(
+            text = stringResource(R.string.anim_new_keyframe),
+            onClick = { vm.animationAddKeyframe(duplicate = false) },
+        ) { drawGlyphPlus() }
+    }
+    GlyphTextButton(
+        text = stringResource(R.string.anim_duplicate_frame),
+        onClick = { vm.animationAddKeyframe(duplicate = true) },
+    ) { drawGlyphDuplicate() }
+    GlyphTextButton(
+        text = stringResource(R.string.anim_delete_frame),
+        onClick = { vm.animationRemoveKeyframe() },
+    ) { drawGlyphTrash() }
+    GlyphTextButton(
+        text = stringResource(R.string.anim_multi_select),
+        onClick = {
+            vm.anim.isMultiSelectMode = true
+            vm.animationToggleFrameSelection(vm.anim.currentTime)
+        },
+        draw = { drawGlyphSelect() },
+    )
+}
+
+/** 叠层参考组: 洋葱皮 (长按临时透光) + 透光台对位 */
+@Composable
+private fun OverlayGroup(vm: PaintViewModel) {
+    val onionActive = vm.anim.onionSkin || vm.anim.isTemporaryOnionSkin
+    val onionBg by animateColorAsState(
+        targetValue = if (onionActive) Morandi.accent.copy(alpha = 0.28f)
+        else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
+        animationSpec = spring(stiffness = 500f),
+        label = "onionBtnBg",
+    )
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(onionBg)
+            .pointerInput(vm) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    val up = withTimeoutOrNull(160L) {
+                        waitForUpOrCancellation()
+                    }
+                    if (up == null) {
+                        vm.animationStartTemporaryOnionSkin()
+                        waitForUpOrCancellation()
+                        vm.animationEndTemporaryOnionSkin()
+                    } else {
+                        vm.anim.onionSkin = !vm.anim.onionSkin
+                        vm.animationApplyOnionSkin()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(16.dp)) { drawGlyphOnionSkin() }
+    }
+    Spacer(modifier = Modifier.width(5.dp))
+    GlyphButton(
+        onClick = { vm.animationToggleShiftTrace() },
+        active = vm.anim.shiftTraceActive,
+    ) {
+        drawGlyphShiftTrace()
+    }
+}
+
+/** 视图分段: 多轨/翻书/摄影表 直落, 当前高亮 */
+@Composable
+private fun ViewSegment(vm: PaintViewModel) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        ViewModeButton(vm, TimelineViewMode.TIMELINE, R.string.anim_view_timeline) {
+            drawGlyphMultiTrack(it)
+        }
+        ViewModeButton(vm, TimelineViewMode.FLIPBOOK, R.string.anim_view_flipbook) {
+            drawGlyphFlipbook(it)
+        }
+        ViewModeButton(vm, TimelineViewMode.XSHEET, R.string.anim_view_xsheet) {
+            drawGlyphXSheet(it)
+        }
+    }
+}
+
 @Composable
 private fun ViewModeButton(
     vm: PaintViewModel,
@@ -310,6 +326,30 @@ private fun ViewModeButton(
     ) {
         draw(if (active) Morandi.accent else Morandi.text)
     }
+}
+
+@Composable
+private fun SettingsButton(vm: PaintViewModel, onToggleSettings: () -> Unit) {
+    GlyphButton(onClick = onToggleSettings) {
+        if (vm.anim.toolbarExpanded) drawGlyphClose() else drawGlyphSettings()
+    }
+}
+
+@Composable
+private fun StatusText(vm: PaintViewModel, compact: Boolean) {
+    val config = LocalConfiguration.current
+    val isPortrait = config.screenWidthDp < config.screenHeightDp || config.screenWidthDp < 600
+    Text(
+        text = if (isPortrait || compact) {
+            stringResource(R.string.anim_status_compact, vm.anim.framerate, vm.anim.currentTime + 1, vm.anim.length)
+        } else {
+            stringResource(R.string.anim_status_full, vm.anim.framerate, vm.anim.length, vm.anim.currentTime + 1)
+        },
+        color = Morandi.subText,
+        fontSize = if (isPortrait) 9.5.sp else 10.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 /** 分组微线: 统一间距与透明度 */
