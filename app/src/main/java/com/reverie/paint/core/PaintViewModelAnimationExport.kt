@@ -579,7 +579,7 @@ internal fun PaintViewModel.exportAnimation(
                         val k = targetW.toFloat() / w
                         camMatrix.setRotate(cam.rotDeg, cx, cy)
                         camMatrix.postScale(cam.scale, cam.scale, cx, cy)
-                        camMatrix.postTranslate(cam.tx * k, cam.ty * k)
+                        camMatrix.postTranslate(-cam.tx * k, -cam.ty * k)
                         camCanvas.drawBitmap(outBitmap, camMatrix, camPaint)
                         camBitmap
                     } else {

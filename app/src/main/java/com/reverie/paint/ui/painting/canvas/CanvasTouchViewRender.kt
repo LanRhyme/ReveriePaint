@@ -329,7 +329,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
                 cameraFrameMatrix.reset()
                 cameraFrameMatrix.setRotate(cam.rotDeg, imgW / 2f * k, imgH / 2f * k)
                 cameraFrameMatrix.postScale(cam.scale, cam.scale, imgW / 2f * k, imgH / 2f * k)
-                cameraFrameMatrix.postTranslate(cam.tx * k, cam.ty * k)
+                cameraFrameMatrix.postTranslate(-cam.tx * k, -cam.ty * k)
                 canvas.save()
                 canvas.clipRect(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
                 canvas.drawBitmap(bmp, cameraFrameMatrix, directBitmapPaint)
@@ -350,8 +350,8 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             for (i in 0 until 4) {
                 val qx = if (i == 1 || i == 2) dw else 0f
                 val qy = if (i >= 2) dh else 0f
-                val vx = (qx - cam.tx - ccx) * invS
-                val vy = (qy - cam.ty - ccy) * invS
+                val vx = (qx - ccx) * invS + cam.tx
+                val vy = (qy - ccy) * invS + cam.ty
                 val px = ccx + (cosr * vx - sinr * vy).toFloat()
                 val py = ccy + (sinr * vx + cosr * vy).toFloat()
                 val sp = docToScreen(Offset(px, py))

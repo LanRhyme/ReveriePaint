@@ -2108,6 +2108,12 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             visible.add(layerIndex to t)
         }
     }
+    // 保底: 每轨首关键帧与当前播放头活动帧永远入列, 不受视口窗口数学影响
+    for ((layerIndex, times) in cache) {
+        times.firstOrNull()?.let { visible.add(layerIndex to it) }
+        val active = times.lastOrNull { it <= anim.currentTime }
+        if (active != null) visible.add(layerIndex to active)
+    }
     if (visible.isEmpty()) return
 
     runCore(after = {}) {
