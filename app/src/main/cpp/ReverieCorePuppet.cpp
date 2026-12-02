@@ -111,6 +111,9 @@ bool ReverieCore::puppetWarpBuildMesh(int density, float expansion,
 
     outNumVerts = m_puppetEngine->numVerts();
     outNumTris = m_puppetEngine->numTris();
+    RPC_LOG("PuppetWarp buildMesh: src=(%d,%d %dx%d) density=%d verts=%d tris=%d comps=%d fbQuads=%d",
+            srcRect.x(), srcRect.y(), sw, sh, density, outNumVerts, outNumTris,
+            m_puppetEngine->numComponents(), m_puppetEngine->fallbackQuadsAdded());
     const auto &rv = m_puppetEngine->restVerts();
     outVerts.resize(int(rv.size()));
     std::memcpy(outVerts.data(), rv.data(), rv.size() * sizeof(float));

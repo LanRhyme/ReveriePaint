@@ -17,6 +17,7 @@
 #include <cstring>
 #include <queue>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 /**
@@ -102,10 +103,10 @@ public:
         std::vector<int> maskTris;
         std::vector<int> maskTriComps;
 
-        if (!triangulateContours(loops, targetSpacing, mw, mh, maskVerts, maskTris, maskTriComps) ||
+        if (!triangulateContours(loops, occ, mw, mh, targetSpacing, maskVerts, maskTris, maskTriComps) ||
             maskVerts.empty() || maskTris.empty()) {
-            // Fallback: cover srcBounds with a regular triangulated grid
-            buildFallbackGrid(srcBounds, clampedDensity);
+            // Minimal occupied-bounds fallback (only if contour extraction/triangulation fails completely)
+            buildMinimalBboxFallback(occ, mw, mh, pad, maskScale, srcBounds);
         } else {
             m_restVerts.resize(maskVerts.size() * 2);
             for (size_t i = 0; i < maskVerts.size(); ++i) {
@@ -129,10 +130,8 @@ public:
             }
         }
 
-        // Verify all non-transparent regions in srcBounds are covered; if any pixel lies
-        // completely outside all triangles (e.g. tiny speckle dropped by contour filter),
-        // append a small quad covering its bounding box so no pixels disappear on commit.
-        ensureFullPixelCoverage(bgra, strideBytes, srcBounds, clampedExp);
+        // Safety net: verify non-transparent regions in srcBounds are covered so no pixels vanish on commit.
+        m_fallbackQuadsAdded = ensureFullPixelCoverage(bgra, strideBytes, srcBounds, clampedExp);
 
         buildSolverStructure();
         return !m_tris.empty() && !m_restVerts.empty();
@@ -140,6 +139,8 @@ public:
 
     int numVerts() const { return int(m_restVerts.size()) / 2; }
     int numTris() const { return int(m_tris.size()); }
+    int numComponents() const { return int(m_components.size()); }
+    int fallbackQuadsAdded() const { return m_fallbackQuadsAdded; }
     const std::vector<float> &restVerts() const { return m_restVerts; }
     const std::vector<float> &deformedVerts() const { return m_deformedVerts; }
     const std::vector<Tri> &tris() const { return m_tris; }
@@ -156,6 +157,7 @@ public:
         m_components.clear();
         m_cachedPinSig.clear();
         m_cachedBindings.clear();
+        m_fallbackQuadsAdded = 0;
     }
 
     bool solve(const std::vector<Pin> &pins, int iterations)
@@ -496,6 +498,7 @@ private:
     std::vector<Component> m_components;
     std::vector<PinSig> m_cachedPinSig;
     std::vector<BoundPin> m_cachedBindings;
+    int m_fallbackQuadsAdded = 0;
 
     static void sampleBgraBilinearPremul(const uint8_t *bgra, int stride, int w, int h,
                                          double u, double v,
@@ -732,19 +735,23 @@ private:
         return dx * dx + dy * dy;
     }
 
-    static bool pointInPoly(const Vec2 &p, const std::vector<Vec2> &poly)
+    static double sampleOccBilinear(const std::vector<uint8_t> &occ, int mw, int mh, double x, double y)
     {
-        bool inside = false;
-        const size_t n = poly.size();
-        for (size_t i = 0, j = n - 1; i < n; j = i++) {
-            const Vec2 &pi = poly[i];
-            const Vec2 &pj = poly[j];
-            if (((pi.y > p.y) != (pj.y > p.y)) &&
-                (p.x < (pj.x - pi.x) * (p.y - pi.y) / (pj.y - pi.y) + pi.x)) {
-                inside = !inside;
-            }
+        if (x < 0.0 || y < 0.0 || x > double(mw - 1) || y > double(mh - 1)) {
+            const int ix = std::max(0, std::min(mw - 1, int(std::lround(x))));
+            const int iy = std::max(0, std::min(mh - 1, int(std::lround(y))));
+            return double(occ[size_t(iy) * mw + ix]);
         }
-        return inside;
+        const int x0 = std::min(mw - 2, std::max(0, int(std::floor(x))));
+        const int y0 = std::min(mh - 2, std::max(0, int(std::floor(y))));
+        const double fx = x - x0;
+        const double fy = y - y0;
+        const double v00 = double(occ[size_t(y0) * mw + x0]);
+        const double v10 = double(occ[size_t(y0) * mw + x0 + 1]);
+        const double v01 = double(occ[size_t(y0 + 1) * mw + x0]);
+        const double v11 = double(occ[size_t(y0 + 1) * mw + x0 + 1]);
+        return (v00 * (1.0 - fx) + v10 * fx) * (1.0 - fy) +
+               (v01 * (1.0 - fx) + v11 * fx) * fy;
     }
 
     static void dpRange(const std::vector<Vec2> &pts, int a, int b, double epsSq, std::vector<uint8_t> &keep)
@@ -766,218 +773,8 @@ private:
         }
     }
 
-    static std::vector<Vec2> simplifyAndResampleLoop(const std::vector<Vec2> &loop, double targetSpacing)
-    {
-        const int n = int(loop.size());
-        if (n <= 4) return loop;
-
-        // Find farthest pair to split closed loop safely for Douglas-Peucker
-        int aIdx = 0;
-        int bIdx = n / 2;
-        double bestD = -1.0;
-        for (int i = 1; i < n; ++i) {
-            const double dx = loop[i].x - loop[0].x;
-            const double dy = loop[i].y - loop[0].y;
-            const double d2 = dx * dx + dy * dy;
-            if (d2 > bestD) {
-                bestD = d2;
-                bIdx = i;
-            }
-        }
-        // Build open chain rotated at aIdx
-        std::vector<Vec2> chain;
-        chain.reserve(n + 1);
-        for (int i = 0; i <= n; ++i) chain.push_back(loop[(aIdx + i) % n]);
-
-        std::vector<uint8_t> keep(chain.size(), 0);
-        keep[0] = 1;
-        keep[bIdx] = 1;
-        keep[n] = 1;
-        const double epsSq = 0.75 * 0.75;
-        dpRange(chain, 0, bIdx, epsSq, keep);
-        dpRange(chain, bIdx, n, epsSq, keep);
-
-        std::vector<Vec2> simplified;
-        simplified.reserve(chain.size());
-        for (int i = 0; i < n; ++i) {
-            if (keep[i]) simplified.push_back(chain[i]);
-        }
-        if (simplified.size() < 3) {
-            simplified = loop;
-        }
-
-        // Remove nearly zero-length edges and subdivide long edges
-        std::vector<Vec2> resampled;
-        resampled.reserve(simplified.size() * 2);
-        const size_t sn = simplified.size();
-        for (size_t i = 0; i < sn; ++i) {
-            const Vec2 &p0 = simplified[i];
-            const Vec2 &p1 = simplified[(i + 1) % sn];
-            const double len = std::hypot(p1.x - p0.x, p1.y - p0.y);
-            if (len < 0.5) continue;
-            const int steps = std::max(1, int(std::round(len / targetSpacing)));
-            for (int s = 0; s < steps; ++s) {
-                const double t = double(s) / double(steps);
-                resampled.push_back({p0.x + (p1.x - p0.x) * t, p0.y + (p1.y - p0.y) * t});
-            }
-        }
-        return (resampled.size() >= 3) ? resampled : simplified;
-    }
-
-    // Bridge a negative-area hole into positive-area outer loop using Eberly's mutually visible vertex algorithm
-    static bool bridgeHoleIntoOuter(std::vector<Vec2> &outer, const std::vector<Vec2> &hole)
-    {
-        if (outer.size() < 3 || hole.size() < 3) return false;
-
-        // Find rightmost hole vertex M
-        size_t hIdx = 0;
-        for (size_t i = 1; i < hole.size(); ++i) {
-            if (hole[i].x > hole[hIdx].x || (hole[i].x == hole[hIdx].x && hole[i].y < hole[hIdx].y)) {
-                hIdx = i;
-            }
-        }
-        const Vec2 &M = hole[hIdx];
-
-        // Ray (+1, 0) from M to find closest intersection with outer edges
-        double bestT = 1e18;
-        size_t bestEdge = SIZE_MAX;
-        Vec2 I{M.x, M.y};
-        const size_t on = outer.size();
-        for (size_t i = 0; i < on; ++i) {
-            const Vec2 &a = outer[i];
-            const Vec2 &b = outer[(i + 1) % on];
-            // Only edges crossing horizontal ray y = M.y with downward/upward separation
-            if ((a.y <= M.y && b.y > M.y) || (b.y <= M.y && a.y > M.y)) {
-                const double t = (M.y - a.y) / (b.y - a.y);
-                const double ix = a.x + t * (b.x - a.x);
-                if (ix >= M.x - 1e-6 && (ix - M.x) < bestT) {
-                    bestT = ix - M.x;
-                    bestEdge = i;
-                    I = {ix, M.y};
-                }
-            }
-        }
-        if (bestEdge == SIZE_MAX) return false;
-
-        // Candidate endpoint P on bestEdge with larger x
-        const Vec2 &ea = outer[bestEdge];
-        const Vec2 &eb = outer[(bestEdge + 1) % on];
-        size_t pIdx = (ea.x >= eb.x) ? bestEdge : ((bestEdge + 1) % on);
-        Vec2 P = outer[pIdx];
-
-        // Check if any reflex vertex of outer lies inside triangle (M, I, P); pick smallest angle to M->I
-        auto pointInTri = [](const Vec2 &pt, const Vec2 &a, const Vec2 &b, const Vec2 &c) {
-            const double c1 = cross2(a, b, pt);
-            const double c2 = cross2(b, c, pt);
-            const double c3 = cross2(c, a, pt);
-            const bool hasNeg = (c1 < -1e-9) || (c2 < -1e-9) || (c3 < -1e-9);
-            const bool hasPos = (c1 > 1e-9) || (c2 > 1e-9) || (c3 > 1e-9);
-            return !(hasNeg && hasPos);
-        };
-
-        double minCos = -1.0;
-        for (size_t i = 0; i < on; ++i) {
-            if (i == pIdx) continue;
-            const Vec2 &v = outer[i];
-            if (v.x < M.x - 1e-9) continue;
-            if (pointInTri(v, M, I, P)) {
-                const double dx = v.x - M.x;
-                const double dy = v.y - M.y;
-                const double len = std::hypot(dx, dy);
-                if (len > 1e-9) {
-                    const double cosA = dx / len;
-                    if (cosA > minCos) {
-                        minCos = cosA;
-                        pIdx = i;
-                    }
-                }
-            }
-        }
-
-        // Splice: outer[0..pIdx], hole[hIdx..end..hIdx], outer[pIdx..end]
-        // Give duplicate bridge endpoints a tiny sub-epsilon offset or duplicate vertices;
-        // duplicate indices share vertex id after vertex compaction or keep exact position!
-        // Keeping exact position lets edge-flip avoid zero-area issues and merge duplicate verts later cleanly.
-        std::vector<Vec2> merged;
-        merged.reserve(on + hole.size() + 2);
-        for (size_t i = 0; i <= pIdx; ++i) merged.push_back(outer[i]);
-        const size_t hn = hole.size();
-        for (size_t k = 0; k <= hn; ++k) merged.push_back(hole[(hIdx + k) % hn]);
-        for (size_t i = pIdx; i < on; ++i) merged.push_back(outer[i]);
-        outer = std::move(merged);
-        return true;
-    }
-
-    static bool earClipPolygon(const std::vector<Vec2> &poly, std::vector<int> &outTris)
-    {
-        outTris.clear();
-        const int n = int(poly.size());
-        if (n < 3) return false;
-        std::vector<int> idx(n);
-        for (int i = 0; i < n; ++i) idx[i] = i;
-
-        auto inTriStrict = [](const Vec2 &p, const Vec2 &a, const Vec2 &b, const Vec2 &c) {
-            const double c1 = cross2(a, b, p);
-            const double c2 = cross2(b, c, p);
-            const double c3 = cross2(c, a, p);
-            return c1 > 1e-9 && c2 > 1e-9 && c3 > 1e-9;
-        };
-
-        int guard = n * 4;
-        while (int(idx.size()) > 3 && guard-- > 0) {
-            const int m = int(idx.size());
-            bool clipped = false;
-            for (int i = 0; i < m; ++i) {
-                const int prev = idx[(i + m - 1) % m];
-                const int curr = idx[i];
-                const int next = idx[(i + 1) % m];
-                const Vec2 &A = poly[prev];
-                const Vec2 &B = poly[curr];
-                const Vec2 &C = poly[next];
-                const double c = cross2(A, B, C);
-                if (c <= 1e-7) continue; // reflex or collinear in positive-area Y-down poly
-
-                bool containsAny = false;
-                for (int j = 0; j < m; ++j) {
-                    const int v = idx[j];
-                    if (v == prev || v == curr || v == next) continue;
-                    const Vec2 &P = poly[v];
-                    // Ignore duplicate bridge endpoints at exact vertex position
-                    if ((std::abs(P.x - A.x) < 1e-7 && std::abs(P.y - A.y) < 1e-7) ||
-                        (std::abs(P.x - B.x) < 1e-7 && std::abs(P.y - B.y) < 1e-7) ||
-                        (std::abs(P.x - C.x) < 1e-7 && std::abs(P.y - C.y) < 1e-7)) {
-                        continue;
-                    }
-                    if (inTriStrict(P, A, B, C)) {
-                        containsAny = true;
-                        break;
-                    }
-                }
-                if (!containsAny) {
-                    outTris.push_back(prev);
-                    outTris.push_back(curr);
-                    outTris.push_back(next);
-                    idx.erase(idx.begin() + i);
-                    clipped = true;
-                    break;
-                }
-            }
-            if (!clipped) break;
-        }
-        if (idx.size() == 3) {
-            if (std::abs(cross2(poly[idx[0]], poly[idx[1]], poly[idx[2]])) > 1e-7) {
-                outTris.push_back(idx[0]);
-                outTris.push_back(idx[1]);
-                outTris.push_back(idx[2]);
-            }
-            return !outTris.empty();
-        }
-        return false;
-    }
-
     static bool inCircleCCW(const Vec2 &a, const Vec2 &b, const Vec2 &c, const Vec2 &d)
     {
-        // Positive when d is strictly inside circumcircle of positively oriented (a, b, c)
         const double ax = a.x - d.x, ay = a.y - d.y;
         const double bx = b.x - d.x, by = b.y - d.y;
         const double cx = c.x - d.x, cy = c.y - d.y;
@@ -987,11 +784,23 @@ private:
         const double det = a2 * (bx * cy - by * cx) -
                            b2 * (ax * cy - ay * cx) +
                            c2 * (ax * by - ay * bx);
-        return det > 1e-7;
+        return det > 0.0;
     }
 
-    bool triangulateContours(const std::vector<std::vector<Vec2>> &rawLoops, double targetSpacing,
-                             int mw, int mh,
+    static Vec2 bwJitteredPoint(const Vec2 &p, uint32_t seed)
+    {
+        uint32_t h = seed * 747796405u + 2891336453u;
+        h ^= (h >> 16);
+        h *= 2246822519u;
+        h ^= (h >> 13);
+        const double jx = (double(int(h & 0xFFu) - 128) / 128.0) * 1e-4;
+        const double jy = (double(int((h >> 8) & 0xFFu) - 128) / 128.0) * 1e-4;
+        return {p.x + jx, p.y + jy};
+    }
+
+    bool triangulateContours(const std::vector<std::vector<Vec2>> &rawLoops,
+                             const std::vector<uint8_t> &occ, int mw, int mh,
+                             double targetSpacing,
                              std::vector<Vec2> &outVerts,
                              std::vector<int> &outTris,
                              std::vector<int> &outTriComps)
@@ -999,319 +808,553 @@ private:
         outVerts.clear();
         outTris.clear();
         outTriComps.clear();
-        if (rawLoops.empty()) return false;
+        if (rawLoops.empty() || mw < 2 || mh < 2) return false;
 
-        struct LoopInfo {
-            std::vector<Vec2> pts;
-            double area = 0.0;
-            bool isHole = false;
-            int parentOuter = -1;
+        auto edgeKey = [](int a, int b) -> uint64_t {
+            const int lo = std::min(a, b);
+            const int hi = std::max(a, b);
+            return (uint64_t(uint32_t(lo)) << 32) | uint32_t(hi);
         };
-        std::vector<LoopInfo> outers;
-        std::vector<LoopInfo> holes;
+        auto packCell = [](int gx, int gy) -> uint64_t {
+            return (uint64_t(uint32_t(gx)) << 32) | uint32_t(gy);
+        };
+
+        // Super-triangle vertices occupy indices 0, 1, 2
+        const double maxDim = double(std::max(mw, mh));
+        const double M = std::max(32.0, 6.0 * maxDim);
+        std::vector<Vec2> exactPts;
+        exactPts.reserve(1024);
+        exactPts.push_back({-M, -M});
+        exactPts.push_back({3.0 * M, -M});
+        exactPts.push_back({-M, 3.0 * M});
+
+        // Deduplicate boundary points within 0.25 mask px using spatial hash
+        const double dedupCell = 0.5;
+        const double dedupRadSq = 0.25 * 0.25;
+        std::unordered_map<uint64_t, std::vector<int>> dedupGrid;
+        auto addUniqueBoundaryPt = [&](const Vec2 &p) -> int {
+            const int gx = int(std::floor(p.x / dedupCell));
+            const int gy = int(std::floor(p.y / dedupCell));
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    auto it = dedupGrid.find(packCell(gx + dx, gy + dy));
+                    if (it == dedupGrid.end()) continue;
+                    for (int id : it->second) {
+                        const double ex = exactPts[id].x - p.x;
+                        const double ey = exactPts[id].y - p.y;
+                        if (ex * ex + ey * ey <= dedupRadSq) {
+                            return id;
+                        }
+                    }
+                }
+            }
+            const int id = int(exactPts.size());
+            exactPts.push_back(p);
+            dedupGrid[packCell(gx, gy)].push_back(id);
+            return id;
+        };
+
+        // 1. Simplify closed Marching Squares loops with tight DP and resample edges to <= targetSpacing * 1.15
+        const double dpEps = std::max(0.45, std::min(0.65, targetSpacing * 0.05));
+        const double dpEpsSq = dpEps * dpEps;
+        const double maxSegLen = targetSpacing * 1.15;
+
+        struct SegIdx {
+            int u;
+            int v;
+        };
+        std::vector<SegIdx> boundaryEdges;
+        std::unordered_set<uint64_t> boundaryEdgeSet;
+
         for (const auto &raw : rawLoops) {
-            double rawArea = signedArea(raw);
-            if (std::abs(rawArea) < 4.0) continue;
-            LoopInfo info;
-            info.pts = simplifyAndResampleLoop(raw, targetSpacing);
-            info.area = signedArea(info.pts);
-            if (std::abs(info.area) < 4.0 || info.pts.size() < 3) continue;
-            if (info.area > 0.0) {
-                outers.push_back(std::move(info));
-            } else {
-                info.isHole = true;
-                holes.push_back(std::move(info));
+            const int n = int(raw.size());
+            if (n < 3 || std::abs(signedArea(raw)) < 0.5) continue;
+
+            // Split closed loop across farthest pair for DP
+            int bIdx = n / 2;
+            double bestD2 = -1.0;
+            for (int i = 1; i < n; ++i) {
+                const double dx = raw[i].x - raw[0].x;
+                const double dy = raw[i].y - raw[0].y;
+                const double d2 = dx * dx + dy * dy;
+                if (d2 > bestD2) {
+                    bestD2 = d2;
+                    bIdx = i;
+                }
+            }
+            std::vector<Vec2> chain;
+            chain.reserve(n + 1);
+            for (int i = 0; i <= n; ++i) chain.push_back(raw[i % n]);
+            std::vector<uint8_t> keep(chain.size(), 0);
+            keep[0] = 1;
+            keep[bIdx] = 1;
+            keep[n] = 1;
+            dpRange(chain, 0, bIdx, dpEpsSq, keep);
+            dpRange(chain, bIdx, n, dpEpsSq, keep);
+
+            std::vector<Vec2> simp;
+            simp.reserve(n);
+            for (int i = 0; i < n; ++i) {
+                if (keep[i]) simp.push_back(chain[i]);
+            }
+            if (simp.size() < 3) simp = raw;
+
+            const size_t sn = simp.size();
+            for (size_t i = 0; i < sn; ++i) {
+                const Vec2 &P = simp[i];
+                const Vec2 &Q = simp[(i + 1) % sn];
+                const double len = std::hypot(Q.x - P.x, Q.y - P.y);
+                const int sub = (len > maxSegLen) ? std::max(1, int(std::ceil(len / targetSpacing))) : 1;
+                int prevId = addUniqueBoundaryPt(P);
+                for (int s = 1; s <= sub; ++s) {
+                    const double t = double(s) / double(sub);
+                    const Vec2 sp = (s == sub) ? Q : Vec2{P.x + (Q.x - P.x) * t, P.y + (Q.y - P.y) * t};
+                    const int curId = addUniqueBoundaryPt(sp);
+                    if (curId != prevId) {
+                        const uint64_t ek = edgeKey(prevId, curId);
+                        if (boundaryEdgeSet.insert(ek).second) {
+                            boundaryEdges.push_back({prevId, curId});
+                        }
+                        prevId = curId;
+                    }
+                }
             }
         }
-        if (outers.empty()) return false;
 
-        // Assign each hole to smallest enclosing outer contour
-        for (auto &h : holes) {
-            const Vec2 probe = h.pts[0];
-            double bestArea = 1e18;
-            int bestOuter = -1;
-            for (int oi = 0; oi < int(outers.size()); ++oi) {
-                if (outers[oi].area < bestArea && pointInPoly(probe, outers[oi].pts)) {
-                    bestArea = outers[oi].area;
-                    bestOuter = oi;
-                }
-            }
-            h.parentOuter = bestOuter;
+        const int numBoundaryVerts = int(exactPts.size());
+        if (numBoundaryVerts < 6) { // < 3 real vertices beyond super-triangle
+            return false;
         }
 
-        int nextCompId = 0;
-        for (int oi = 0; oi < int(outers.size()); ++oi) {
-            std::vector<Vec2> mergedPoly = outers[oi].pts;
-            std::vector<std::vector<Vec2>> compBoundaries;
-            compBoundaries.push_back(outers[oi].pts);
-
-            std::vector<int> compHoles;
-            for (int hi = 0; hi < int(holes.size()); ++hi) {
-                if (holes[hi].parentOuter == oi) {
-                    compHoles.push_back(hi);
-                    compBoundaries.push_back(holes[hi].pts);
+        // 2. Build spatial grid of boundary segments & add staggered hexagonal interior points
+        const double segCell = std::max(2.0, targetSpacing);
+        const double minDist = 0.50 * targetSpacing;
+        const double minDistSq = minDist * minDist;
+        std::unordered_map<uint64_t, std::vector<int>> segGrid;
+        segGrid.reserve(boundaryEdges.size() * 2 + 16);
+        for (int ei = 0; ei < int(boundaryEdges.size()); ++ei) {
+            const Vec2 &a = exactPts[boundaryEdges[ei].u];
+            const Vec2 &b = exactPts[boundaryEdges[ei].v];
+            const int gx0 = int(std::floor((std::min(a.x, b.x) - minDist) / segCell));
+            const int gx1 = int(std::floor((std::max(a.x, b.x) + minDist) / segCell));
+            const int gy0 = int(std::floor((std::min(a.y, b.y) - minDist) / segCell));
+            const int gy1 = int(std::floor((std::max(a.y, b.y) + minDist) / segCell));
+            for (int gy = gy0; gy <= gy1; ++gy) {
+                for (int gx = gx0; gx <= gx1; ++gx) {
+                    segGrid[packCell(gx, gy)].push_back(ei);
                 }
             }
-            // Bridge holes sorted by rightmost X descending
-            std::sort(compHoles.begin(), compHoles.end(), [&](int a, int b) {
-                auto maxX = [](const std::vector<Vec2> &p) {
-                    double mx = -1e18;
-                    for (const auto &v : p) mx = std::max(mx, v.x);
-                    return mx;
-                };
-                return maxX(holes[a].pts) > maxX(holes[b].pts);
-            });
-            for (int hi : compHoles) {
-                bridgeHoleIntoOuter(mergedPoly, holes[hi].pts);
-            }
+        }
 
-            std::vector<int> localTris;
-            if (!earClipPolygon(mergedPoly, localTris) || localTris.empty()) {
-                // Component bbox grid fallback
-                double minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
-                for (const Vec2 &p : outers[oi].pts) {
-                    minX = std::min(minX, p.x); minY = std::min(minY, p.y);
-                    maxX = std::max(maxX, p.x); maxY = std::max(maxY, p.y);
-                }
-                const int gx = std::max(1, int(std::ceil((maxX - minX) / targetSpacing)));
-                const int gy = std::max(1, int(std::ceil((maxY - minY) / targetSpacing)));
-                const int baseV = int(outVerts.size());
-                for (int j = 0; j <= gy; ++j) {
-                    for (int i = 0; i <= gx; ++i) {
-                        outVerts.push_back({minX + (maxX - minX) * double(i) / gx,
-                                            minY + (maxY - minY) * double(j) / gy});
-                    }
-                }
-                const int cId = nextCompId++;
-                for (int j = 0; j < gy; ++j) {
-                    for (int i = 0; i < gx; ++i) {
-                        const int a = baseV + j * (gx + 1) + i;
-                        const int b = a + 1;
-                        const int c = a + gx + 1;
-                        const int d = c + 1;
-                        outTris.insert(outTris.end(), {a, b, d, a, d, c});
-                        outTriComps.push_back(cId);
-                        outTriComps.push_back(cId);
-                    }
-                }
-                continue;
-            }
+        std::unordered_map<uint64_t, std::vector<int>> allPtGrid;
+        allPtGrid.reserve(exactPts.size());
+        for (int i = 3; i < numBoundaryVerts; ++i) {
+            const int gx = int(std::floor(exactPts[i].x / segCell));
+            const int gy = int(std::floor(exactPts[i].y / segCell));
+            allPtGrid[packCell(gx, gy)].push_back(i);
+        }
 
-            // Deduplicate identical bridge vertices inside this component
-            std::vector<Vec2> compVerts;
-            std::vector<int> remap(mergedPoly.size(), -1);
-            for (size_t i = 0; i < mergedPoly.size(); ++i) {
-                int found = -1;
-                for (size_t j = 0; j < compVerts.size(); ++j) {
-                    if (std::abs(compVerts[j].x - mergedPoly[i].x) < 1e-5 &&
-                        std::abs(compVerts[j].y - mergedPoly[i].y) < 1e-5) {
-                        found = int(j);
-                        break;
-                    }
-                }
-                if (found < 0) {
-                    found = int(compVerts.size());
-                    compVerts.push_back(mergedPoly[i]);
-                }
-                remap[i] = found;
-            }
+        const double stepX = targetSpacing;
+        const double stepY = targetSpacing * 0.8660254;
+        int rowIdx = 0;
+        for (double y = 1.0 + stepY * 0.5; y <= double(mh) - 2.0; y += stepY, ++rowIdx) {
+            const double xOff = (rowIdx & 1) ? (stepX * 0.5) : 0.0;
+            for (double x = 1.0 + stepX * 0.5 + xOff; x <= double(mw) - 2.0; x += stepX) {
+                if (int(exactPts.size()) >= 2600) break;
+                if (sampleOccBilinear(occ, mw, mh, x, y) < 0.99) continue;
 
-            // Normalize winding & filter zero-area tris
-            struct LocalTri { int v[3]; };
-            std::vector<LocalTri> cTris;
-            cTris.reserve(localTris.size() / 3 + 64);
-            for (size_t t = 0; t + 2 < localTris.size(); t += 3) {
-                int v0 = remap[localTris[t]];
-                int v1 = remap[localTris[t + 1]];
-                int v2 = remap[localTris[t + 2]];
-                if (v0 == v1 || v1 == v2 || v2 == v0) continue;
-                double area = cross2(compVerts[v0], compVerts[v1], compVerts[v2]);
-                if (std::abs(area) < 1e-5) continue;
-                if (area < 0.0) std::swap(v1, v2);
-                cTris.push_back({v0, v1, v2});
-            }
-            if (cTris.empty()) continue;
+                const Vec2 cand{x, y};
+                const int gx = int(std::floor(cand.x / segCell));
+                const int gy = int(std::floor(cand.y / segCell));
+                bool tooClose = false;
 
-            // Mark true boundary edges (constrained edges that must never be flipped)
-            auto edgeKey = [](int a, int b) -> uint64_t {
-                const int lo = std::min(a, b);
-                const int hi = std::max(a, b);
-                return (uint64_t(uint32_t(lo)) << 32) | uint32_t(hi);
-            };
-            std::unordered_map<uint64_t, bool> isConstrained;
-            for (const auto &loopPts : compBoundaries) {
-                std::vector<int> bVerts;
-                bVerts.reserve(loopPts.size());
-                for (const Vec2 &p : loopPts) {
-                    int found = -1;
-                    for (size_t j = 0; j < compVerts.size(); ++j) {
-                        if (std::abs(compVerts[j].x - p.x) < 1e-4 &&
-                            std::abs(compVerts[j].y - p.y) < 1e-4) {
-                            found = int(j);
+                auto segIt = segGrid.find(packCell(gx, gy));
+                if (segIt != segGrid.end()) {
+                    for (int ei : segIt->second) {
+                        const SegIdx &s = boundaryEdges[ei];
+                        if (distPtSegSq(cand, exactPts[s.u], exactPts[s.v]) < minDistSq) {
+                            tooClose = true;
                             break;
                         }
                     }
-                    bVerts.push_back(found);
                 }
-                for (size_t i = 0; i < bVerts.size(); ++i) {
-                    const int a = bVerts[i];
-                    const int b = bVerts[(i + 1) % bVerts.size()];
-                    if (a >= 0 && b >= 0 && a != b) {
-                        isConstrained[edgeKey(a, b)] = true;
-                    }
-                }
-            }
+                if (tooClose) continue;
 
-            // Generate staggered interior Steiner points inside component silhouette
-            double minX = 1e18, minY = 1e18, maxX = -1e18, maxY = -1e18;
-            for (const Vec2 &p : outers[oi].pts) {
-                minX = std::min(minX, p.x); minY = std::min(minY, p.y);
-                maxX = std::max(maxX, p.x); maxY = std::max(maxY, p.y);
-            }
-            const double minBndDistSq = (0.42 * targetSpacing) * (0.42 * targetSpacing);
-            const double stepY = targetSpacing * 0.8660254;
-            int rowIdx = 0;
-            for (double y = minY + stepY * 0.5; y < maxY - 0.1; y += stepY, ++rowIdx) {
-                const double xOff = (rowIdx & 1) ? (targetSpacing * 0.5) : 0.0;
-                for (double x = minX + targetSpacing * 0.5 + xOff; x < maxX - 0.1; x += targetSpacing) {
-                    if (x < 0.0 || y < 0.0 || x >= mw || y >= mh) continue;
-                    const Vec2 pt{x, y};
-                    if (!pointInPoly(pt, outers[oi].pts)) continue;
-                    bool inHole = false;
-                    for (int hi : compHoles) {
-                        if (pointInPoly(pt, holes[hi].pts)) { inHole = true; break; }
-                    }
-                    if (inHole) continue;
-                    bool tooClose = false;
-                    for (const auto &bnd : compBoundaries) {
-                        for (size_t k = 0; k < bnd.size(); ++k) {
-                            if (distPtSegSq(pt, bnd[k], bnd[(k + 1) % bnd.size()]) < minBndDistSq) {
+                for (int dy = -1; dy <= 1 && !tooClose; ++dy) {
+                    for (int dx = -1; dx <= 1 && !tooClose; ++dx) {
+                        auto ptIt = allPtGrid.find(packCell(gx + dx, gy + dy));
+                        if (ptIt == allPtGrid.end()) continue;
+                        for (int id : ptIt->second) {
+                            const double ex = exactPts[id].x - cand.x;
+                            const double ey = exactPts[id].y - cand.y;
+                            if (ex * ex + ey * ey < minDistSq) {
                                 tooClose = true;
                                 break;
                             }
                         }
-                        if (tooClose) break;
                     }
-                    if (tooClose) continue;
+                }
+                if (tooClose) continue;
 
-                    // Locate containing triangle strictly inside
-                    for (int ti = 0; ti < int(cTris.size()); ++ti) {
-                        const int a = cTris[ti].v[0], b = cTris[ti].v[1], c = cTris[ti].v[2];
-                        if (cross2(compVerts[a], compVerts[b], pt) > 1e-4 &&
-                            cross2(compVerts[b], compVerts[c], pt) > 1e-4 &&
-                            cross2(compVerts[c], compVerts[a], pt) > 1e-4) {
-                            const int pIdx = int(compVerts.size());
-                            compVerts.push_back(pt);
-                            cTris[ti] = {a, b, pIdx};
-                            cTris.push_back({b, c, pIdx});
-                            cTris.push_back({c, a, pIdx});
-                            break;
-                        }
+                const int id = int(exactPts.size());
+                exactPts.push_back(cand);
+                allPtGrid[packCell(gx, gy)].push_back(id);
+            }
+            if (int(exactPts.size()) >= 2600) break;
+        }
+
+        // Jittered coordinates used strictly inside Bowyer-Watson to eliminate co-circular / collinear ties
+        std::vector<Vec2> bwPts(exactPts.size());
+        bwPts[0] = exactPts[0];
+        bwPts[1] = exactPts[1];
+        bwPts[2] = exactPts[2];
+        for (size_t i = 3; i < exactPts.size(); ++i) {
+            bwPts[i] = bwJitteredPoint(exactPts[i], uint32_t(i));
+        }
+
+        // 3. Incremental Bowyer-Watson 2D Delaunay triangulation
+        struct BwTri {
+            int v[3] = {0, 0, 0};
+            bool alive = true;
+            double cx = 0.0;
+            double cy = 0.0;
+            double rPad = 0.0;
+        };
+        auto computeCircleBox = [&](BwTri &t) {
+            const Vec2 &a = bwPts[t.v[0]];
+            const Vec2 &b = bwPts[t.v[1]];
+            const Vec2 &c = bwPts[t.v[2]];
+            const double d = 2.0 * (a.x * (b.y - c.y) + b.x * (c.y - a.y) + c.x * (a.y - b.y));
+            if (std::abs(d) > 1e-12) {
+                const double a2 = a.x * a.x + a.y * a.y;
+                const double b2 = b.x * b.x + b.y * b.y;
+                const double c2 = c.x * c.x + c.y * c.y;
+                t.cx = (a2 * (b.y - c.y) + b2 * (c.y - a.y) + c2 * (a.y - b.y)) / d;
+                t.cy = (a2 * (c.x - b.x) + b2 * (a.x - c.x) + c2 * (b.x - a.x)) / d;
+                t.rPad = std::hypot(a.x - t.cx, a.y - t.cy) * 1.02 + 1e-2;
+            } else {
+                t.cx = (a.x + b.x + c.x) / 3.0;
+                t.cy = (a.y + b.y + c.y) / 3.0;
+                t.rPad = 1e12;
+            }
+        };
+
+        std::vector<BwTri> btris;
+        btris.reserve(exactPts.size() * 2 + 16);
+        {
+            BwTri superT;
+            superT.v[0] = 0;
+            superT.v[1] = 1;
+            superT.v[2] = 2;
+            computeCircleBox(superT);
+            btris.push_back(superT);
+        }
+
+        struct HalfEdge {
+            uint64_t key;
+            int u;
+            int v;
+        };
+        std::vector<int> badTris;
+        std::vector<HalfEdge> halfEdges;
+        std::vector<std::pair<int, int>> cavityEdges;
+        badTris.reserve(32);
+        halfEdges.reserve(96);
+        cavityEdges.reserve(32);
+
+        auto insertPoint = [&](int pIdx) -> bool {
+            const Vec2 &P = bwPts[pIdx];
+            badTris.clear();
+            const int nTris = int(btris.size());
+            for (int ti = 0; ti < nTris; ++ti) {
+                const BwTri &t = btris[ti];
+                if (!t.alive) continue;
+                if (std::abs(P.x - t.cx) > t.rPad || std::abs(P.y - t.cy) > t.rPad) continue;
+                if (inCircleCCW(bwPts[t.v[0]], bwPts[t.v[1]], bwPts[t.v[2]], P)) {
+                    badTris.push_back(ti);
+                }
+            }
+            if (badTris.empty()) {
+                for (int ti = 0; ti < nTris; ++ti) {
+                    const BwTri &t = btris[ti];
+                    if (!t.alive) continue;
+                    const Vec2 &a = bwPts[t.v[0]];
+                    const Vec2 &b = bwPts[t.v[1]];
+                    const Vec2 &c = bwPts[t.v[2]];
+                    if (cross2(a, b, P) >= -1e-9 &&
+                        cross2(b, c, P) >= -1e-9 &&
+                        cross2(c, a, P) >= -1e-9) {
+                        badTris.push_back(ti);
+                        break;
                     }
                 }
             }
-
-            // Constrained Delaunay edge flips on non-boundary interior edges
-            for (int sweep = 0; sweep < 6; ++sweep) {
-                bool anyFlipped = false;
-                struct EdgeTri { int t0 = -1, opp0 = -1, t1 = -1, opp1 = -1; };
-                std::unordered_map<uint64_t, EdgeTri> edgeAdj;
-                edgeAdj.reserve(cTris.size() * 2);
-                for (int ti = 0; ti < int(cTris.size()); ++ti) {
-                    const LocalTri &tr = cTris[ti];
-                    for (int e = 0; e < 3; ++e) {
-                        const int u = tr.v[e];
-                        const int w = tr.v[(e + 1) % 3];
-                        const int opp = tr.v[(e + 2) % 3];
-                        const uint64_t k = edgeKey(u, w);
-                        auto &et = edgeAdj[k];
-                        if (et.t0 < 0) { et.t0 = ti; et.opp0 = opp; }
-                        else if (et.t1 < 0) { et.t1 = ti; et.opp1 = opp; }
-                    }
-                }
-                for (const auto &kv : edgeAdj) {
-                    if (isConstrained.count(kv.first)) continue;
-                    const EdgeTri &et = kv.second;
-                    if (et.t0 < 0 || et.t1 < 0) continue;
-                    const int u = int(kv.first >> 32);
-                    const int w = int(kv.first & 0xFFFFFFFFULL);
-                    // Order (p, q) matching triangle t0 CCW orientation around edge
-                    const LocalTri &tr0 = cTris[et.t0];
-                    int p = u, q = w;
-                    for (int e = 0; e < 3; ++e) {
-                        if (tr0.v[(e + 2) % 3] == et.opp0) {
-                            p = tr0.v[e];
-                            q = tr0.v[(e + 1) % 3];
-                            break;
-                        }
-                    }
-                    const int r = et.opp0;
-                    const int s = et.opp1;
-                    if (r == s) continue;
-                    // Quad (p, s, q, r) must be strictly convex in CCW order
-                    if (cross2(compVerts[r], compVerts[p], compVerts[s]) <= 1e-6 ||
-                        cross2(compVerts[p], compVerts[s], compVerts[q]) <= 1e-6 ||
-                        cross2(compVerts[s], compVerts[q], compVerts[r]) <= 1e-6 ||
-                        cross2(compVerts[q], compVerts[r], compVerts[p]) <= 1e-6) {
-                        continue;
-                    }
-                    if (inCircleCCW(compVerts[p], compVerts[q], compVerts[r], compVerts[s])) {
-                        cTris[et.t0] = {r, p, s};
-                        cTris[et.t1] = {s, q, r};
-                        anyFlipped = true;
-                        break; // rebuild adjacency cleanly next pass/sweep or continue safely
-                    }
-                }
-                if (!anyFlipped) break;
+            if (badTris.empty()) {
+                return false;
             }
 
-            const int baseV = int(outVerts.size());
-            outVerts.insert(outVerts.end(), compVerts.begin(), compVerts.end());
-            const int cId = nextCompId++;
-            for (const LocalTri &tr : cTris) {
-                outTris.push_back(baseV + tr.v[0]);
-                outTris.push_back(baseV + tr.v[1]);
-                outTris.push_back(baseV + tr.v[2]);
-                outTriComps.push_back(cId);
+            halfEdges.clear();
+            for (int ti : badTris) {
+                const BwTri &t = btris[ti];
+                for (int e = 0; e < 3; ++e) {
+                    const int u = t.v[e];
+                    const int v = t.v[(e + 1) % 3];
+                    halfEdges.push_back({edgeKey(u, v), u, v});
+                }
+            }
+            std::sort(halfEdges.begin(), halfEdges.end(),
+                      [](const HalfEdge &a, const HalfEdge &b) { return a.key < b.key; });
+
+            cavityEdges.clear();
+            const size_t heN = halfEdges.size();
+            for (size_t i = 0; i < heN; ++i) {
+                const bool prevSame = (i > 0 && halfEdges[i].key == halfEdges[i - 1].key);
+                const bool nextSame = (i + 1 < heN && halfEdges[i].key == halfEdges[i + 1].key);
+                if (!prevSame && !nextSame) {
+                    cavityEdges.push_back({halfEdges[i].u, halfEdges[i].v});
+                }
+            }
+            if (cavityEdges.size() < 3) {
+                return false;
+            }
+            for (const auto &ce : cavityEdges) {
+                if (cross2(bwPts[ce.first], bwPts[ce.second], P) <= 1e-9) {
+                    return false;
+                }
+            }
+
+            for (int ti : badTris) {
+                btris[ti].alive = false;
+            }
+            for (const auto &ce : cavityEdges) {
+                BwTri nt;
+                nt.v[0] = ce.first;
+                nt.v[1] = ce.second;
+                nt.v[2] = pIdx;
+                computeCircleBox(nt);
+                btris.push_back(nt);
+            }
+            return true;
+        };
+
+        // Deterministic shuffled order avoids O(N^2) worst-case along sorted contour marches
+        auto shuffleAndInsert = [&](int beginIdx, int endIdx, uint32_t seedBase) {
+            std::vector<int> order;
+            order.reserve(size_t(std::max(0, endIdx - beginIdx)));
+            for (int i = beginIdx; i < endIdx; ++i) order.push_back(i);
+            uint32_t rng = 0x9E3779B9u ^ seedBase;
+            for (int i = int(order.size()) - 1; i > 0; --i) {
+                rng = rng * 1664525u + 1013904223u;
+                const int j = int((rng >> 8) % uint32_t(i + 1));
+                std::swap(order[i], order[j]);
+            }
+            for (int id : order) {
+                insertPoint(id);
+            }
+        };
+        shuffleAndInsert(3, numBoundaryVerts, 1u);
+        shuffleAndInsert(numBoundaryVerts, int(exactPts.size()), 2u);
+
+        // 4. Conforming boundary edge recovery (midpoint splitting up to 4 passes)
+        for (int pass = 0; pass < 4 && int(exactPts.size()) < 2800; ++pass) {
+            std::unordered_set<uint64_t> triEdges;
+            triEdges.reserve(btris.size() * 2);
+            for (const BwTri &t : btris) {
+                if (!t.alive) continue;
+                triEdges.insert(edgeKey(t.v[0], t.v[1]));
+                triEdges.insert(edgeKey(t.v[1], t.v[2]));
+                triEdges.insert(edgeKey(t.v[2], t.v[0]));
+            }
+
+            std::vector<SegIdx> nextBoundaryEdges;
+            nextBoundaryEdges.reserve(boundaryEdges.size() + 32);
+            bool splitAny = false;
+            for (const SegIdx &seg : boundaryEdges) {
+                if (triEdges.count(edgeKey(seg.u, seg.v)) || int(exactPts.size()) >= 2800) {
+                    nextBoundaryEdges.push_back(seg);
+                    continue;
+                }
+                const Vec2 &pu = exactPts[seg.u];
+                const Vec2 &pv = exactPts[seg.v];
+                if (std::hypot(pv.x - pu.x, pv.y - pu.y) <= 1.8) {
+                    nextBoundaryEdges.push_back(seg);
+                    continue;
+                }
+                const int mIdx = int(exactPts.size());
+                const Vec2 mid{(pu.x + pv.x) * 0.5, (pu.y + pv.y) * 0.5};
+                exactPts.push_back(mid);
+                bwPts.push_back(bwJitteredPoint(mid, uint32_t(mIdx)));
+                if (insertPoint(mIdx)) {
+                    nextBoundaryEdges.push_back({seg.u, mIdx});
+                    nextBoundaryEdges.push_back({mIdx, seg.v});
+                    splitAny = true;
+                } else {
+                    exactPts.pop_back();
+                    bwPts.pop_back();
+                    nextBoundaryEdges.push_back(seg);
+                }
+            }
+            boundaryEdges = std::move(nextBoundaryEdges);
+            if (!splitAny) break;
+        }
+
+        // 5. Super-triangle removal & exact bilinear mask filtering
+        std::unordered_set<uint64_t> activeBoundaryEdges;
+        activeBoundaryEdges.reserve(boundaryEdges.size() * 2 + 16);
+        for (const SegIdx &seg : boundaryEdges) {
+            activeBoundaryEdges.insert(edgeKey(seg.u, seg.v));
+        }
+
+        std::vector<int> keptTris;
+        keptTris.reserve(btris.size() * 3);
+        auto sampleBary = [&](const Vec2 &a, const Vec2 &b, const Vec2 &c,
+                              double w0, double w1, double w2) -> double {
+            return sampleOccBilinear(occ, mw, mh,
+                                     a.x * w0 + b.x * w1 + c.x * w2,
+                                     a.y * w0 + b.y * w1 + c.y * w2);
+        };
+        auto checkEdgeInside = [&](const Vec2 &p, const Vec2 &q, const Vec2 &opp,
+                                   int uIdx, int vIdx) -> bool {
+            const bool isBnd = activeBoundaryEdges.count(edgeKey(uIdx, vIdx)) > 0;
+            if (isBnd) {
+                return sampleBary(p, q, opp, 0.41, 0.41, 0.18) >= 0.40;
+            }
+            if (sampleBary(p, q, opp, 0.46, 0.46, 0.08) < 0.38) return false;
+            if (std::hypot(q.x - p.x, q.y - p.y) > 3.0) {
+                if (sampleBary(p, q, opp, 0.70, 0.24, 0.06) < 0.30 ||
+                    sampleBary(p, q, opp, 0.24, 0.70, 0.06) < 0.30) {
+                    return false;
+                }
+            }
+            return true;
+        };
+
+        for (const BwTri &t : btris) {
+            if (!t.alive) continue;
+            if (t.v[0] < 3 || t.v[1] < 3 || t.v[2] < 3) continue;
+
+            int v0 = t.v[0], v1 = t.v[1], v2 = t.v[2];
+            double area = cross2(exactPts[v0], exactPts[v1], exactPts[v2]);
+            if (std::abs(area) <= 1e-4) continue;
+            if (area < 0.0) std::swap(v1, v2);
+
+            const Vec2 &A = exactPts[v0];
+            const Vec2 &B = exactPts[v1];
+            const Vec2 &C = exactPts[v2];
+
+            if (sampleBary(A, B, C, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0) < 0.42) continue;
+            if (!checkEdgeInside(A, B, C, v0, v1)) continue;
+            if (!checkEdgeInside(B, C, A, v1, v2)) continue;
+            if (!checkEdgeInside(C, A, B, v2, v0)) continue;
+
+            keptTris.push_back(v0);
+            keptTris.push_back(v1);
+            keptTris.push_back(v2);
+        }
+
+        if (keptTris.empty()) return false;
+
+        // 6. Compact surviving vertices & discover connected components via BFS
+        std::vector<int> vRemap(exactPts.size(), -1);
+        for (int vi : keptTris) {
+            if (vRemap[vi] < 0) {
+                vRemap[vi] = int(outVerts.size());
+                outVerts.push_back(exactPts[vi]);
+            }
+        }
+        const int nVerts = int(outVerts.size());
+        const int nTris = int(keptTris.size()) / 3;
+        outTris.resize(keptTris.size());
+        std::vector<std::vector<int>> vertTris{size_t(nVerts)};
+        for (int ti = 0; ti < nTris; ++ti) {
+            for (int k = 0; k < 3; ++k) {
+                const int nv = vRemap[keptTris[ti * 3 + k]];
+                outTris[ti * 3 + k] = nv;
+                vertTris[nv].push_back(ti);
+            }
+        }
+
+        outTriComps.assign(nTris, -1);
+        int nextComp = 0;
+        std::queue<int> q;
+        for (int st = 0; st < nTris; ++st) {
+            if (outTriComps[st] >= 0) continue;
+            const int cid = nextComp++;
+            outTriComps[st] = cid;
+            q.push(st);
+            while (!q.empty()) {
+                const int cur = q.front();
+                q.pop();
+                for (int k = 0; k < 3; ++k) {
+                    const int v = outTris[cur * 3 + k];
+                    for (int nb : vertTris[v]) {
+                        if (outTriComps[nb] < 0) {
+                            outTriComps[nb] = cid;
+                            q.push(nb);
+                        }
+                    }
+                }
             }
         }
 
         return !outVerts.empty() && !outTris.empty();
     }
 
-    void buildFallbackGrid(const QRect &srcBounds, int density)
+    void buildMinimalBboxFallback(const std::vector<uint8_t> &occ, int mw, int mh, int pad,
+                                  double maskScale, const QRect &srcBounds)
     {
-        const int subdiv = (density == 0) ? 4 : (density == 1 ? 7 : 10);
-        m_restVerts.reserve(size_t(subdiv + 1) * (subdiv + 1) * 2);
-        for (int j = 0; j <= subdiv; ++j) {
-            const float y = float(srcBounds.y() + srcBounds.height() * (double(j) / subdiv));
-            for (int i = 0; i <= subdiv; ++i) {
-                const float x = float(srcBounds.x() + srcBounds.width() * (double(i) / subdiv));
-                m_restVerts.push_back(x);
-                m_restVerts.push_back(y);
+        int minX = mw, minY = mh, maxX = -1, maxY = -1;
+        for (int y = 0; y < mh; ++y) {
+            const uint8_t *row = occ.data() + size_t(y) * mw;
+            for (int x = 0; x < mw; ++x) {
+                if (row[x]) {
+                    minX = std::min(minX, x);
+                    minY = std::min(minY, y);
+                    maxX = std::max(maxX, x);
+                    maxY = std::max(maxY, y);
+                }
             }
         }
-        for (int j = 0; j < subdiv; ++j) {
-            for (int i = 0; i < subdiv; ++i) {
-                const int a = j * (subdiv + 1) + i;
-                const int b = a + 1;
-                const int c = a + subdiv + 1;
-                const int d = c + 1;
-                m_tris.push_back({{a, b, d}, 0});
-                m_tris.push_back({{a, d, c}, 0});
-            }
+        if (maxX < minX || maxY < minY) {
+            minX = pad; minY = pad;
+            maxX = mw - pad - 1; maxY = mh - pad - 1;
         }
+        auto toDocX = [&](double mx) { return float(srcBounds.x() + (mx - pad) / maskScale); };
+        auto toDocY = [&](double my) { return float(srcBounds.y() + (my - pad) / maskScale); };
+        const float x0 = toDocX(minX - 0.5);
+        const float y0 = toDocY(minY - 0.5);
+        const float x1 = toDocX(maxX + 1.5);
+        const float y1 = toDocY(maxY + 1.5);
+        m_restVerts = {x0, y0, x1, y0, x1, y1, x0, y1};
         m_deformedVerts = m_restVerts;
-        m_triOrder.resize(m_tris.size());
-        for (int t = 0; t < int(m_tris.size()); ++t) m_triOrder[t] = t;
+        m_tris = {{{0, 1, 2}, 0}, {{0, 2, 3}, 0}};
+        m_triOrder = {0, 1};
     }
 
-    void ensureFullPixelCoverage(const uint8_t *bgra, int strideBytes, const QRect &srcBounds, double padDoc)
+    int ensureFullPixelCoverage(const uint8_t *bgra, int strideBytes, const QRect &srcBounds, double padDoc)
     {
-        if (m_tris.empty() || m_restVerts.empty()) return;
-        // Sample sparsely (every ~8 px) to check if any visible pixel fell outside all triangles
-        const int step = std::max(1, std::max(srcBounds.width(), srcBounds.height()) / 128);
-        int missMinX = INT_MAX, missMinY = INT_MAX, missMaxX = INT_MIN, missMaxY = INT_MIN;
+        if (m_tris.empty() || m_restVerts.empty()) return 0;
+        const int step = std::max(4, std::max(srcBounds.width(), srcBounds.height()) / 96);
+        int maxComp = 0;
+        for (const Tri &tr : m_tris) maxComp = std::max(maxComp, tr.compId + 1);
+        const int origTriCount = numTris();
+
+        struct TriBox { float minX, minY, maxX, maxY; };
+        std::vector<TriBox> boxes{size_t(origTriCount)};
+        for (int ti = 0; ti < origTriCount; ++ti) {
+            const Tri &tr = m_tris[ti];
+            const float ax = m_restVerts[tr.v[0] * 2], ay = m_restVerts[tr.v[0] * 2 + 1];
+            const float bx = m_restVerts[tr.v[1] * 2], by = m_restVerts[tr.v[1] * 2 + 1];
+            const float cx = m_restVerts[tr.v[2] * 2], cy = m_restVerts[tr.v[2] * 2 + 1];
+            boxes[ti] = {
+                std::min(ax, std::min(bx, cx)) - 0.1f,
+                std::min(ay, std::min(by, cy)) - 0.1f,
+                std::max(ax, std::max(bx, cx)) + 0.1f,
+                std::max(ay, std::max(by, cy)) + 0.1f,
+            };
+        }
+
+        int quadsAdded = 0;
         for (int y = 0; y < srcBounds.height(); y += step) {
             const uint8_t *row = bgra + size_t(y) * strideBytes;
             for (int x = 0; x < srcBounds.width(); x += step) {
@@ -1319,7 +1362,10 @@ private:
                 const double px = srcBounds.x() + x + 0.5;
                 const double py = srcBounds.y() + y + 0.5;
                 bool covered = false;
-                for (const Tri &tr : m_tris) {
+                for (int ti = 0; ti < origTriCount; ++ti) {
+                    const TriBox &tb = boxes[ti];
+                    if (px < tb.minX || px > tb.maxX || py < tb.minY || py > tb.maxY) continue;
+                    const Tri &tr = m_tris[ti];
                     const Vec2 a{m_restVerts[tr.v[0] * 2], m_restVerts[tr.v[0] * 2 + 1]};
                     const Vec2 b{m_restVerts[tr.v[1] * 2], m_restVerts[tr.v[1] * 2 + 1]};
                     const Vec2 c{m_restVerts[tr.v[2] * 2], m_restVerts[tr.v[2] * 2 + 1]};
@@ -1335,29 +1381,26 @@ private:
                     }
                 }
                 if (!covered) {
-                    missMinX = std::min(missMinX, x);
-                    missMinY = std::min(missMinY, y);
-                    missMaxX = std::max(missMaxX, x + step);
-                    missMaxY = std::max(missMaxY, y + step);
+                    const float x0 = float(srcBounds.x() + x - padDoc);
+                    const float y0 = float(srcBounds.y() + y - padDoc);
+                    const float x1 = float(srcBounds.x() + std::min(srcBounds.width(), x + step) + padDoc);
+                    const float y1 = float(srcBounds.y() + std::min(srcBounds.height(), y + step) + padDoc);
+                    const int baseV = numVerts();
+                    const int cid = maxComp++;
+                    m_restVerts.insert(m_restVerts.end(), {x0, y0, x1, y0, x1, y1, x0, y1});
+                    m_tris.push_back({{baseV, baseV + 1, baseV + 2}, cid});
+                    m_tris.push_back({{baseV, baseV + 2, baseV + 3}, cid});
+                    ++quadsAdded;
                 }
             }
         }
-        if (missMaxX >= missMinX) {
-            const float x0 = float(srcBounds.x() + missMinX - padDoc);
-            const float y0 = float(srcBounds.y() + missMinY - padDoc);
-            const float x1 = float(srcBounds.x() + missMaxX + padDoc);
-            const float y1 = float(srcBounds.y() + missMaxY + padDoc);
-            const int baseV = numVerts();
-            int maxComp = 0;
-            for (const Tri &tr : m_tris) maxComp = std::max(maxComp, tr.compId + 1);
-            m_restVerts.insert(m_restVerts.end(), {x0, y0, x1, y0, x1, y1, x0, y1});
+        if (quadsAdded > 0) {
             m_deformedVerts = m_restVerts;
-            m_tris.push_back({{baseV, baseV + 1, baseV + 2}, maxComp});
-            m_tris.push_back({{baseV, baseV + 2, baseV + 3}, maxComp});
             const int nt = numTris();
             m_triOrder.resize(nt);
             for (int t = 0; t < nt; ++t) m_triOrder[t] = t;
         }
+        return quadsAdded;
     }
 
     // ------------------------------------------------------------
