@@ -1325,6 +1325,5 @@ int ReverieCore::animationPropagateColor(int layerIndex, int fromTime, int toTim
 
     if (filled == 0) return 0;
     pushUndoCommand(new PropagateColorCommand(this, layerIndex, toTime, before, dst));
-    uploadKeyframeImage(layerIndex, toTime, dst);
     return filled;
 }

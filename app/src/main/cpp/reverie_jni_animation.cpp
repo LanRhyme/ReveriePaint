@@ -551,7 +551,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_webpAnimAddFrame(
     if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
     if (info.format != ANDROID_BITMAP_FORMAT_RGBA_8888) return JNI_FALSE;
     if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
-    const bool ok = ReverieWebpAnim::addFrame(static_cast<const quint8 *>(pixels), info.stride, durationMs);
+    const bool ok = ReverieWebpAnim::addFrame(
+        static_cast<const quint8 *>(pixels), int(info.width), int(info.height), int(info.stride), durationMs);
     AndroidBitmap_unlockPixels(env, bitmap);
     return ok ? JNI_TRUE : JNI_FALSE;
 }

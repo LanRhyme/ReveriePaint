@@ -1092,6 +1092,10 @@ class CanvasTouchView(context: Context) : View(context) {
         color = com.reverie.paint.ui.theme.Morandi.accent.toArgb()
     }
     internal val cameraFrameMatrix = android.graphics.Matrix()
+    internal val cameraBoxPts = FloatArray(8)
+    internal val cameraBoxLabel: String by lazy {
+        context.getString(com.reverie.paint.R.string.anim_camera_box_label)
+    }
     internal var gridLinesBuffer = FloatArray(4096)
     internal val renderBoundsScratch = IntArray(4)
     internal val pixelScratch = IntArray(1)

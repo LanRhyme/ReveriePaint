@@ -283,9 +283,9 @@ private fun StaticExportSection(
             ),
             ExportFormatItem(
                 format = "WEBP",
-                nameRes = R.string.export_anim_webp_name,
-                descriptionRes = R.string.export_anim_webp_desc,
-                tagRes = R.string.export_anim_webp_tag,
+                nameRes = R.string.export_format_webp_name,
+                descriptionRes = R.string.export_format_webp_desc,
+                tagRes = R.string.export_format_webp_tag,
                 isLayered = false,
             ),
             ExportFormatItem(
@@ -1633,6 +1633,7 @@ private fun AnimationExportSection(
                     val mime = when (selectedFormat.uppercase()) {
                         "MP4" -> "video/mp4"
                         "GIF" -> "image/gif"
+                        "WEBP" -> "image/webp"
                         "ZIP" -> "application/zip"
                         else -> "*/*"
                     }
@@ -1657,7 +1658,7 @@ private fun AnimationExportSection(
         }
 
         // 次级操作栏：存入相册与分享
-        val supportsGallery = selectedFormat == "GIF" || selectedFormat == "MP4"
+        val supportsGallery = selectedFormat == "GIF" || selectedFormat == "MP4" || selectedFormat == "WEBP"
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1762,6 +1763,7 @@ private fun AnimationExportSection(
                                     val mime = when (selectedFormat.lowercase()) {
                                         "gif" -> "image/gif"
                                         "mp4" -> "video/mp4"
+                                        "webp" -> "image/webp"
                                         "zip" -> "application/zip"
                                         else -> "*/*"
                                     }

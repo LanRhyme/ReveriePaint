@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,14 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
     var scale by remember { mutableFloatStateOf(initial?.scale ?: 1f) }
     var rot by remember { mutableFloatStateOf(initial?.rotDeg ?: 0f) }
 
+    LaunchedEffect(vm.anim.currentTime, vm.anim.cameraKeys) {
+        val k = vm.cameraAtFrame(vm.anim.currentTime)
+        tx = k?.tx ?: 0f
+        ty = k?.ty ?: 0f
+        scale = k?.scale ?: 1f
+        rot = k?.rotDeg ?: 0f
+    }
+
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         Text(
             text = stringResource(R.string.anim_camera_hint),
@@ -65,7 +74,10 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ReSwitch(
                 checked = vm.anim.cameraEnabled,
-                onChecked = { vm.anim.cameraEnabled = it },
+                onChecked = {
+                    vm.anim.cameraEnabled = it
+                    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.invalidate()
+                },
             )
             Text(
                 text = stringResource(R.string.anim_camera_enable),

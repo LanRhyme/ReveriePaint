@@ -323,13 +323,14 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         } else if (bmp != null) {
             clampedTiles.clear()
             if (v.anim.isPlaying && v.fillDrawCamera(v.anim.currentTime)) {
-                // 播放态: 按摄影机取景渲染 (与导出同一变换), 裁剪到文档矩形
+                // 播放态: 按摄影机取景渲染 (与导出同一变换), 先居中并还原代理缩放, 再应用相机变换
                 val cam = v.anim.drawCameraScratch
-                val k = bmp.width / imgW
                 cameraFrameMatrix.reset()
-                cameraFrameMatrix.setRotate(cam.rotDeg, imgW / 2f * k, imgH / 2f * k)
-                cameraFrameMatrix.postScale(cam.scale, cam.scale, imgW / 2f * k, imgH / 2f * k)
-                cameraFrameMatrix.postTranslate(-cam.tx * k, -cam.ty * k)
+                cameraFrameMatrix.setTranslate(-bmp.width / 2f, -bmp.height / 2f)
+                cameraFrameMatrix.postScale(imgW / bmp.width, imgH / bmp.height)
+                cameraFrameMatrix.postRotate(cam.rotDeg)
+                cameraFrameMatrix.postScale(cam.scale, cam.scale)
+                cameraFrameMatrix.postTranslate(-cam.tx, -cam.ty)
                 canvas.save()
                 canvas.clipRect(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
                 canvas.drawBitmap(bmp, cameraFrameMatrix, directBitmapPaint)
@@ -386,7 +387,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         drawPixelGrid(canvas, v, scale, sceneW, sceneH)
 
         canvas.restore()
-        // 摄影机取景框 (暂停态): 标出导出/播放的画面区域, 作画视图不受影响
+        // 摄影机取景框 (暂停态): 标出导出/播放的画面区域, 作画视图不受影响 (热路径零分配)
         if (!v.anim.isPlaying && v.fillDrawCamera(v.anim.currentTime)) {
             val cam = v.anim.drawCameraScratch
             val dw = v.docWidth.toFloat()
@@ -397,26 +398,37 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             val cosr = kotlin.math.cos(rr)
             val sinr = kotlin.math.sin(rr)
             val invS = 1f / cam.scale
-            val pts = ArrayList<Offset>(4)
+            var sumX = 0f
+            var sumY = 0f
+            var minX = Float.POSITIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
             for (i in 0 until 4) {
                 val qx = if (i == 1 || i == 2) dw else 0f
                 val qy = if (i >= 2) dh else 0f
-                val vx = (qx - ccx) * invS + cam.tx
-                val vy = (qy - ccy) * invS + cam.ty
+                val vx = (qx - ccx + cam.tx) * invS
+                val vy = (qy - ccy + cam.ty) * invS
                 val px = ccx + (cosr * vx - sinr * vy).toFloat()
                 val py = ccy + (sinr * vx + cosr * vy).toFloat()
-                pts.add(docToScreen(Offset(px, py)))
+                val sp = docToScreen(Offset(px, py))
+                cameraBoxPts[i * 2] = sp.x
+                cameraBoxPts[i * 2 + 1] = sp.y
+                sumX += sp.x
+                sumY += sp.y
+                if (sp.x < minX) minX = sp.x
+                if (sp.y < minY) minY = sp.y
             }
             // 向外扩 10px: 单位变换时框与纸边重合会"看不见", 外扩后任何状态都可见
-            val cxr = pts.sumOf { it.x.toDouble() }.toFloat() / 4f
-            val cyr = pts.sumOf { it.y.toDouble() }.toFloat() / 4f
+            val cxr = sumX / 4f
+            val cyr = sumY / 4f
             cameraBoxPath.rewind()
             for (i in 0 until 4) {
-                val dx = pts[i].x - cxr
-                val dy = pts[i].y - cyr
+                val sx = cameraBoxPts[i * 2]
+                val sy = cameraBoxPts[i * 2 + 1]
+                val dx = sx - cxr
+                val dy = sy - cyr
                 val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
-                val ox = pts[i].x + dx / len * 10f
-                val oy = pts[i].y + dy / len * 10f
+                val ox = sx + dx / len * 10f
+                val oy = sy + dy / len * 10f
                 if (i == 0) cameraBoxPath.moveTo(ox, oy) else cameraBoxPath.lineTo(ox, oy)
             }
             cameraBoxPath.close()
@@ -424,9 +436,9 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             cameraBoxPaint.style = android.graphics.Paint.Style.FILL
             cameraBoxPaint.textSize = 22f
             canvas.drawText(
-                v.appContext.getString(R.string.anim_camera_box_label),
-                pts.minOf { it.x } + 12f,
-                pts.minOf { it.y } - 14f,
+                cameraBoxLabel,
+                minX + 12f,
+                minY - 14f,
                 cameraBoxPaint,
             )
             cameraBoxPaint.style = android.graphics.Paint.Style.STROKE

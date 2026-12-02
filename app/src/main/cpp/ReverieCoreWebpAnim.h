@@ -15,11 +15,11 @@
 namespace ReverieWebpAnim
 {
 
-/** 开始会话; lossless=true 走无损, 否则 quality 0..100; loopCount 0=无限 */
+/** 开始会话; lossless=true 走无损, 否则 quality 0..100; loopCount 0=无限, 1=不循环 (负数按1处理) */
 bool start(int w, int h, bool lossless, int quality, int loopCount);
 
-/** 追加一帧 RGBA8888 (stride 字节); durationMs 为该帧显示时长; 失败/已取消返回 false */
-bool addFrame(const quint8 *rgba, int stride, int durationMs);
+/** 追加一帧 RGBA8888 (stride 字节); 校验宽高与步长匹配会话尺寸; durationMs 为该帧显示时长; 失败/已取消返回 false */
+bool addFrame(const quint8 *rgba, int width, int height, int stride, int durationMs);
 
 /** 收尾并返回完整 WebP 文件字节; 失败返回空 QByteArray */
 QByteArray finish();
