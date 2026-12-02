@@ -351,6 +351,9 @@ internal class AnimationState {
     /** 代理渲染脏区回传 scratch (热路径零分配) */
     val proxyDirty = IntArray(4)
 
+    /** 缩略图竞态重试集合: 引擎报有内容但渲染返回全透明 (笔画像素尚未落盘) 的帧 */
+    val thumbRetry = HashSet<Long>()
+
     /** 音频主时钟采样: 最近一次采样得到的音频对应帧号 (-1 = 无活跃音频) */
     var audioClockFrame = -1
     var audioClockAtMs = 0L
@@ -500,6 +503,7 @@ internal class AnimationState {
         playbackProxyH = 0
         playbackCacheRev = -1
         prefetchGen++
+        thumbRetry.clear()
         audioClockFrame = -1
         audioClockAtMs = 0L
         audioClockGen = -1
@@ -599,6 +603,8 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     syncStoryboardFromNative()
     syncAnimationCycles()
     syncAnimationCamera()
+    // 加载/同步路径也催缩略图 (不依赖面板展开与 After 回调)
+    mainHandler.post { refreshFrameThumbs() }
 
     anim.revision++
     if (anim.shiftTraceActive) {
@@ -1762,6 +1768,8 @@ internal fun PaintViewModel.animationGenerateInbetween(
  */
 internal fun PaintViewModel.syncAnimationFromNativeAfter() {
     renderHandler?.post { syncAnimationFromNative() }
+    // 缩略图刷新不依赖时间轴面板是否展开: 内容同步后主动催一次
+    mainHandler.post { refreshFrameThumbs() }
 }
 
 // ============================================================
@@ -2057,12 +2065,32 @@ internal fun frameThumbKey(
  * (笔画落笔 / 关键帧增删改) 时既有的位图全部作废, 需要重取; 代际未变时
  * 屏幕外的旧位图保留, 这样就地平移不会反复重渲染。
  */
+/** 16x16 网格采样判断位图是否全透明 (竞态检测用, 非热路径) */
+private fun isBitmapTransparent(bmp: Bitmap): Boolean {
+    val w = bmp.width
+    val h = bmp.height
+    for (gy in 0 until 16) {
+        for (gx in 0 until 16) {
+            val x = (gx * w) / 16
+            val y = (gy * h) / 16
+            if ((bmp.getPixel(x, y) ushr 24) > 8) return false
+        }
+    }
+    return true
+}
+
 internal fun PaintViewModel.refreshFrameThumbs() {
     if (!anim.enabled || (!anim.showThumbnails && anim.storyboard.cues.isEmpty())) return
     // 调用频率是重点排查对象: 手势期间如果这个函数每秒被调上百次, 说明
     // 视口参数又漏进了某个 effect 的 key (2026-09-15 踩过这个坑)
     PerfTrace.tick("thumbs.refreshCalls", 1000L)
 
+    if (PerfTrace.enabled) {
+        android.util.Log.d(
+            "ReveriePerf",
+            "thumbs.enter enabled=${anim.enabled} show=${anim.showThumbnails} cache=${anim.keyframeCache.size} mode=${anim.timelineViewMode}",
+        )
+    }
     val cache = anim.keyframeCache
     // 关键帧缓存还没建立 (面板刚打开 / 首次同步尚未落地) 时,
     // 先催一次引擎同步再退出。LaunchedEffect 会在 revision 自增后重跑。
@@ -2095,6 +2123,10 @@ internal fun PaintViewModel.refreshFrameThumbs() {
     // 引擎代际在渲染线程读一次, 决定既有位图能否复用
     val currentGen = anim.thumbGen
     val existing = anim.frameThumbs
+    val emptySnapshot = anim.emptyKeyframes
+    val retrySnapshot = HashSet(anim.thumbRetry)
+    val retryAdd = HashSet<Long>()
+    val retryDone = HashSet<Long>()
 
     // 收集可见范围内的所有 (图层, 帧); 是否需要真正渲染留到渲染线程按代际判断
     val visible = ArrayList<Pair<Int, Int>>()
@@ -2123,6 +2155,9 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             if (active != null) visible.add(layerIndex to active)
         }
     }
+    for (k in retrySnapshot) {
+        visible.add((k ushr 32).toInt() to (k and 0xFFFFFFFFL).toInt())
+    }
     if (visible.isEmpty()) return
 
     runCore(after = {}) {
@@ -2149,11 +2184,26 @@ internal fun PaintViewModel.refreshFrameThumbs() {
         for ((layerIndex, time) in visible) {
             val key = frameThumbKey(layerIndex, time)
             // 代际一致且不是脏帧时沿用旧位图, 只在内容变了以后重画
-            if (sameGen && key !in dirty && merged[key]?.isRecycled == false) continue
+            if (sameGen && key !in dirty && key !in retrySnapshot && merged[key]?.isRecycled == false) continue
             val bmp = Bitmap.createBitmap(FRAME_THUMB_W, FRAME_THUMB_H, Bitmap.Config.ARGB_8888)
             if (ReverieCoreBridge.renderKeyframeThumb(layerIndex, time, bmp)) {
-                merged[key] = bmp
-                rendered++
+                if (PerfTrace.enabled) {
+                    val px = IntArray(bmp.width * bmp.height)
+                    bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                    val nz = px.count { (it ushr 24) > 8 }
+                    android.util.Log.d("ReveriePerf", "thumb layer=$layerIndex time=$time nonzero=$nz")
+                }
+                val hasContent = key !in emptySnapshot
+                if (hasContent && isBitmapTransparent(bmp)) {
+                    // 竞态: 笔画像素尚未落盘 → 不缓存透明结果, 进重试集合延迟重刷
+                    retryAdd.add(key)
+                    bmp.recycle()
+                    failed++
+                } else {
+                    retryDone.add(key)
+                    merged[key] = bmp
+                    rendered++
+                }
             } else {
                 failed++
                 bmp.recycle()
@@ -2161,7 +2211,7 @@ internal fun PaintViewModel.refreshFrameThumbs() {
         }
         // 代际未变、没有新渲染、也没有脏帧剔留: 无需回写, 避免无谓重组
         // (dirty 非空时 merged 已被修改, 必须回写让 UI 侧丢掉旧位图)
-        if (sameGen && rendered == 0 && dirty.isEmpty()) return@runCore
+        if (sameGen && rendered == 0 && dirty.isEmpty() && retryAdd.isEmpty() && retryDone.isEmpty()) return@runCore
 
         val snapshot =
             if (merged.size <= MAX_FRAME_THUMBS) {
@@ -2205,6 +2255,11 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             bitmapsForImages[k] = bmp
         }
         mainHandler.post {
+            anim.thumbRetry.addAll(retryAdd)
+            anim.thumbRetry.removeAll(retryDone)
+            if (anim.thumbRetry.isNotEmpty()) {
+                mainHandler.postDelayed({ refreshFrameThumbs() }, 120L)
+            }
             anim.thumbGen = gen
             anim.frameThumbs = snapshot
             anim.frameThumbImages = images
