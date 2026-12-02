@@ -59,7 +59,7 @@ object BrushImportPipeline {
     internal fun presetGroup(path: String, parent: String): String? {
         if (parent.isEmpty() || parent.equals("paintoppresets", true)) return ""
         val idx = path.indexOf("paintoppresets/", ignoreCase = true)
-        if (idx < 0) return null
+        if (idx < 0 || (idx > 0 && path[idx - 1] != '/')) return null
         val rel = path.substring(idx + "paintoppresets/".length)
         return if (rel.contains('/')) rel.substringBefore('/') else ""
     }
