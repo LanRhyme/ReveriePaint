@@ -810,7 +810,10 @@ void ReverieCore::syncLayersFromImage()
                 entry.node = node.data();
                 entry.visible = m->visible();
                 entry.name = m->name();
-                entry.depth = depth + 1;
+                // 原生蒙版是宿主的子节点, walk 递归已传入 depth+1 (子层深度),
+                // 此处直接用 depth 即宿主深度+1; 再 +1 会变成宿主+2, 导致 UI
+                // 按「宿主+1」收直接子层时漏掉蒙版行 (创建蒙版不显示)。
+                entry.depth = depth;
                 entry.isGroup = false;
                 entry.locked = m->userLocked();
                 entry.alphaLocked = false;

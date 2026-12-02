@@ -203,7 +203,8 @@ public:
     void compositeLayersRange(KisPaintDeviceSP out, int startIdx, int endIdx, const QRect &r,
                               int excludeIdx = -1);
     // 检查 [startIdx, endIdx) 中是否存在 Krita 原生 projection 无法正确合成的可见自研层
-    // (描边图层 / 透明度蒙版层); endIdx < 0 表示检查至 m_layers.size()
+    // (描边图层 / 旧式 RGBA 标记蒙版层); 原生 KisTransparencyMask 由 Krita 投影自动调制,
+    // 不在此列。endIdx < 0 表示检查至 m_layers.size()
     bool hasSpecialCompositeLayer(int startIdx = 0, int endIdx = -1) const;
     // 返回包含完整可见合成结果的绘制设备: 存在可见自研层时走 compositeLayersRange,
     // 否则按需等待/刷新 Krita 原生 projection 并返回 image->projection()。
@@ -1711,6 +1712,8 @@ private:
     // 复用后只剩 memcpy 级别的 clear + bitBlt。
     KisPaintDeviceSP m_strokeMergeScratch;
     KisPaintDeviceSP m_strokeOutScratch;
+    // 原生 alpha8 蒙版临时笔迹合成 scratch (与蒙版设备同色彩空间, 避免跨空间转换)
+    KisPaintDeviceSP m_maskTempScratch;
 
     // 复用暂存设备池 (组图层递归合成/剪切蒙版栈式复用, 零堆内存分配)
     QVector<KisPaintDeviceSP> m_scratchPool;

@@ -181,6 +181,12 @@ internal fun LayerRow(
     isDropTargetParent: Boolean = false,
     /** 点行内混合模式标签直达混合模式选择页; null 时该行只显示纯文本 */
     onOpenBlendModes: ((Int) -> Unit)? = null,
+    /** Procreate 式配对蒙版: 附属透明度蒙版 (折叠进本行, 显示在宿主缩略图右侧) */
+    attachedMask: PaintViewModel.LayerUiState? = null,
+    /** 附属蒙版是否为当前编辑目标 (蒙版缩略图高亮, 抽屉显示蒙版操作) */
+    maskSelected: Boolean = false,
+    /** 点击蒙版缩略图: 选中蒙版进入编辑 */
+    onSelectMask: () -> Unit = {},
 ) {
     val rowHeight = vm.layerRowHeightDp.dp
     val index = layer.index
@@ -578,6 +584,9 @@ internal fun LayerRow(
                     interactiveCollabPill = true,
                     isDropTargetParent = isDropTargetParent,
                     pressGate = controlPressGate,
+                    attachedMask = attachedMask,
+                    maskSelected = maskSelected,
+                    onSelectMask = onSelectMask,
                 )
             Row(
                 modifier =
@@ -588,9 +597,12 @@ internal fun LayerRow(
                         .fillMaxHeight(),
             ) {
                 val isMask = com.reverie.paint.model.LayerNodeType.isMask(layer.nodeType)
+                // Procreate 式: 选中附属蒙版时, 宿主行抽屉切换为蒙版操作 (反转/应用/删除蒙版)
+                val maskDrawer = isMask || maskSelected
+                val maskOpIndex = if (maskSelected) (attachedMask?.index ?: index) else index
                 if (isMask && isPanelMask) {
                     // 分格裁剪蒙版行: 抽屉动作整体隐藏 (反相/应用/删除蒙版均不适用)
-                } else if (!isMask) {
+                } else if (!maskDrawer) {
                     DrawerAction(Modifier.weight(1f), Morandi.panelHi, R.drawable.ic_copy, stringResource(R.string.common_copy)) {
                         vm.copyLayer(index)
                         onRevealClose()
@@ -601,20 +613,20 @@ internal fun LayerRow(
                     }
                 } else {
                     DrawerAction(Modifier.weight(1f), Morandi.panelHi, R.drawable.ic_image_adjust, stringResource(R.string.layer_op_invert_mask)) {
-                        if (vm.ensureCollabLayerEditable(index)) {
-                            vm.invertMask(index)
+                        if (vm.ensureCollabLayerEditable(maskOpIndex)) {
+                            vm.invertMask(maskOpIndex)
                         }
                         onRevealClose()
                     }
                     DrawerAction(Modifier.weight(1f), Morandi.accent, R.drawable.ic_fill, stringResource(R.string.layer_op_apply_mask)) {
-                        if (vm.ensureCollabLayerEditable(index)) {
-                            vm.applyMask(index)
+                        if (vm.ensureCollabLayerEditable(maskOpIndex)) {
+                            vm.applyMask(maskOpIndex)
                         }
                         onRevealClose()
                     }
                 }
                 if (!(isMask && isPanelMask)) {
-                    val isClearAction = shouldSwipeClearInsteadOfDelete(vm.layers, layer)
+                    val isClearAction = !maskDrawer && shouldSwipeClearInsteadOfDelete(vm.layers, layer)
                     DrawerAction(
                         Modifier.weight(1f),
                         Color(0xFFB05552),
@@ -622,8 +634,8 @@ internal fun LayerRow(
                         stringResource(if (isClearAction) R.string.layer_drawer_clear else R.string.common_delete),
                     ) {
                         if (!isBg) {
-                            if (isMask) {
-                                vm.removeMask(index)
+                            if (maskDrawer) {
+                                vm.removeMask(maskOpIndex)
                             } else if (isClearAction) {
                                 vm.clearLayer(index)
                             } else {
@@ -643,6 +655,111 @@ internal fun LayerRow(
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Procreate 式透明度蒙版行: 宿主下方缩进的关联子行。链环图标暗示与上方宿主的绑定,
+ * 灰度缩略图 (引擎 renderLayerThumb 已按不透明灰度输出), 固定「图层蒙版」标签 +
+ * 编辑态提示。眼睛切换蒙版启用/禁用 (可见性)。无 gestures, 由 LayerRow 外壳承载。
+ */
+@Composable
+private fun MaskLayerRowContent(
+    vm: PaintViewModel,
+    layer: PaintViewModel.LayerUiState,
+    selected: Boolean,
+    index: Int,
+    effectiveVisible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val visible = layer.visible
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        // 眼睛: 蒙版启用/禁用 (与通用行一致, 始终在最左)
+        Box(
+            modifier = Modifier
+                .width(32.dp)
+                .fillMaxHeight()
+                .background(if (visible) Color.Transparent else Morandi.panel.copy(alpha = 0.35f))
+                .noRippleClickable { vm.toggleLayerVisible(index) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(if (visible) R.drawable.ic_eye else R.drawable.ic_eye_off),
+                contentDescription = stringResource(R.string.layer_visibility),
+                tint = when {
+                    !effectiveVisible -> Morandi.subText.copy(alpha = 0.30f)
+                    visible -> Morandi.icon
+                    else -> Morandi.subText.copy(alpha = 0.35f)
+                },
+                modifier = Modifier.size(17.dp),
+            )
+        }
+        // 缩进 + 链环: 链环落在宿主缩略图下方, 视觉上把蒙版「挂」在宿主上
+        Spacer(Modifier.width((layer.depth * LAYER_INDENT_STEP_DP).dp))
+        Icon(
+            painterResource(R.drawable.ic_link),
+            contentDescription = stringResource(R.string.layer_mask_linked_badge),
+            tint = if (selected) Morandi.accent else Morandi.subText.copy(alpha = 0.55f),
+            modifier = Modifier.size(15.dp),
+        )
+        // 灰度蒙版缩略图 (28dp, 比宿主 36dp 小一号, 强化子行层级)
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .border(
+                    width = 1.dp,
+                    color = if (selected) Morandi.accent.copy(alpha = 0.7f) else Morandi.border.copy(alpha = 0.35f),
+                    shape = RoundedCornerShape(6.dp),
+                ),
+        ) {
+            val thumb = vm.thumbFor(layer.index, layer.name)
+            if (thumb != null && !thumb.isRecycled) {
+                Image(
+                    bitmap = thumb.asImageBitmap(),
+                    contentDescription = stringResource(R.string.layer_thumbnail),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                // 空蒙版 = 全白 (全透光)
+                Box(Modifier.fillMaxSize().background(Color.White))
+            }
+        }
+        // 标签 + 编辑态提示
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.layer_mask_row_label),
+                color = if (selected) Morandi.text else Morandi.text.copy(alpha = 0.9f),
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(
+                    if (selected) R.string.layer_mask_editing_hint else R.string.layer_mask_idle_hint,
+                ),
+                color = if (selected) Morandi.accent.copy(alpha = 0.85f) else Morandi.subText.copy(alpha = 0.8f),
+                fontSize = 9.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (layer.locked) {
+            Icon(
+                painterResource(R.drawable.ic_lock),
+                contentDescription = stringResource(R.string.layer_locked),
+                tint = Morandi.subText,
+                modifier = Modifier.size(13.dp),
+            )
         }
     }
 }
@@ -678,9 +795,26 @@ internal fun LayerRowContent(
     onOpenBlendModes: ((Int) -> Unit)? = null,
     // 真实列表行允许点击协同徽章弹快捷权限菜单; 拖拽预览卡片置 false
     interactiveCollabPill: Boolean = false,
+    // Procreate 式配对蒙版: 附属透明度蒙版, 渲染在宿主缩略图右侧 (链环 + 灰度缩略图)
+    attachedMask: PaintViewModel.LayerUiState? = null,
+    maskSelected: Boolean = false,
+    onSelectMask: () -> Unit = {},
 ) {
     val isBg = layer.isBackground
     val visible = layer.visible
+    // 孤立透明度蒙版 (无宿主, 极少见) 仍单独成行; 附属蒙版已折叠进宿主行。
+    // 分格裁剪蒙版 (panelCrop != null) 走通用行。
+    if (layer.nodeType == com.reverie.paint.model.LayerNodeType.TRANSPARENCY_MASK && panelCrop == null) {
+        MaskLayerRowContent(
+            vm = vm,
+            layer = layer,
+            selected = selected,
+            index = index,
+            effectiveVisible = effectiveVisible,
+            modifier = modifier,
+        )
+        return
+    }
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
@@ -785,8 +919,12 @@ internal fun LayerRowContent(
                 .size(36.dp)
                 .clip(RoundedCornerShape(7.dp))
                 .border(
-                    width = 1.dp,
-                    color = Morandi.border.copy(alpha = 0.35f),
+                    width = if (selected && !maskSelected && attachedMask != null) 2.dp else 1.dp,
+                    color = if (selected && !maskSelected && attachedMask != null) {
+                        Morandi.accent
+                    } else {
+                        Morandi.border.copy(alpha = 0.35f)
+                    },
                     shape = RoundedCornerShape(7.dp),
                 ),
         ) {
@@ -858,6 +996,58 @@ internal fun LayerRowContent(
                             contentDescription = stringResource(if (isPanel) R.string.tool_panel else R.string.layer_add_group),
                             tint = Morandi.accent,
                             modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Procreate 式配对蒙版: 链环 + 灰度蒙版缩略图, 紧跟宿主缩略图右侧。
+        // 点蒙版缩略图选中蒙版进入编辑 (子控件消费点击, 行手势不再触发 onClick)。
+        if (attachedMask != null) {
+            Icon(
+                painterResource(R.drawable.ic_link),
+                contentDescription = stringResource(R.string.layer_mask_linked_badge),
+                tint = if (maskSelected) Morandi.accent else Morandi.subText.copy(alpha = 0.5f),
+                modifier = Modifier.size(13.dp),
+            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .border(
+                        width = if (maskSelected) 2.dp else 1.dp,
+                        color = if (maskSelected) Morandi.accent else Morandi.border.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(7.dp),
+                    )
+                    .noRippleClickable(onSelectMask),
+                contentAlignment = Alignment.Center,
+            ) {
+                val mThumb = vm.thumbFor(attachedMask.index, attachedMask.name)
+                val thumbAlpha = if (attachedMask.visible) 1f else 0.45f
+                if (mThumb != null && !mThumb.isRecycled) {
+                    Image(
+                        bitmap = mThumb.asImageBitmap(),
+                        contentDescription = stringResource(R.string.layer_mask_row_label),
+                        alpha = thumbAlpha,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    // 空蒙版 = 全白 (全透光)
+                    Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = thumbAlpha)))
+                }
+                if (!attachedMask.visible) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_eye_off),
+                            contentDescription = stringResource(R.string.layer_visibility),
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }

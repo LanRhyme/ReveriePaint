@@ -1357,10 +1357,35 @@ internal fun LayerDetailPage(
             }
         }
 
+        val attachedMaskIdx = remember(vm.layers, vm.panels, index, layer) {
+            if (layer == null || isMaskLayer || isBg || isFilterLayer) {
+                null
+            } else {
+                vm.layers.getOrNull(index + 1)?.takeIf {
+                    it.nodeType == com.reverie.paint.model.LayerNodeType.TRANSPARENCY_MASK &&
+                        it.depth == layer.depth + 1 &&
+                        vm.panelCropStateFor(it.index) == null
+                }?.index
+            }
+        }
+
         if (layer?.isGroup == true) {
             // Group-specific page
             Column {
                 OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
+                if (!isBg) {
+                    if (attachedMaskIdx == null) {
+                        OpItem(R.drawable.ic_crop, stringResource(R.string.layer_op_add_mask), enabled = canModifyProps) {
+                            vm.addMaskToLayer(index, com.reverie.paint.model.LayerMaskType.TRANSPARENCY)
+                            onBack()
+                        }
+                    } else {
+                        OpItem(R.drawable.ic_crop, stringResource(R.string.layer_op_edit_mask), enabled = canModifyProps) {
+                            vm.setCurrentLayer(attachedMaskIdx)
+                            onBack()
+                        }
+                    }
+                }
                 OpItem(R.drawable.ic_trash, stringResource(R.string.layer_op_delete_group), enabled = !isBg && layer?.locked != true && canDelete) {
                     vm.removeLayer(index)
                     onBack()
@@ -1395,6 +1420,9 @@ internal fun LayerDetailPage(
             val removedMsg = stringResource(R.string.layer_mask_toast_removed)
             val canEditMask = !vm.collab.isActive || vm.canEditLayerInCollab(layer)
             Column {
+                OpToggle(R.drawable.ic_eye, stringResource(R.string.layer_op_mask_enabled), layer?.visible == true, enabled = canModifyProps) {
+                    vm.toggleLayerVisible(index)
+                }
                 OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
                 OpItem(R.drawable.ic_image_adjust, stringResource(R.string.layer_op_invert_mask), enabled = canEditMask) {
                     if (vm.ensureCollabLayerEditable(index)) {
@@ -1439,6 +1467,19 @@ internal fun LayerDetailPage(
             Column {
                 OpItem(R.drawable.ic_copy, stringResource(R.string.layer_op_duplicate), enabled = canCopyInCollab) { vm.copyLayer(index) }
                 OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
+                if (!isBg && !isFilterLayer) {
+                    if (attachedMaskIdx == null) {
+                        OpItem(R.drawable.ic_crop, stringResource(R.string.layer_op_add_mask), enabled = canModifyProps) {
+                            vm.addMaskToLayer(index, com.reverie.paint.model.LayerMaskType.TRANSPARENCY)
+                            onBack()
+                        }
+                    } else {
+                        OpItem(R.drawable.ic_crop, stringResource(R.string.layer_op_edit_mask), enabled = canModifyProps) {
+                            vm.setCurrentLayer(attachedMaskIdx)
+                            onBack()
+                        }
+                    }
+                }
                 OpItem(
                     R.drawable.ic_erase,
                     stringResource(R.string.layer_clear),

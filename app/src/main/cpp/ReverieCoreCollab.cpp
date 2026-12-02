@@ -5331,10 +5331,11 @@ void ReverieCore::collabEmitLayerTreeAdded(int rootIndex)
             ++spanEnd;
         }
     }
-    // 包含紧邻挂载在同一深度的复制透明度蒙版
+    // 包含宿主的附属透明度蒙版: 原生蒙版是紧随宿主的 depth+1 子节点,
+    // 旧式 Layer-as-Mask 是同深度 (baseDepth) 的标记兄弟层
     while (spanEnd < m_layers.size() &&
-           m_layers[spanEnd].depth == baseDepth &&
-           m_layers[spanEnd].nodeType == NodeTypeTransparencyMask) {
+           m_layers[spanEnd].nodeType == NodeTypeTransparencyMask &&
+           (m_layers[spanEnd].depth == baseDepth + 1 || m_layers[spanEnd].depth == baseDepth)) {
         ++spanEnd;
     }
 

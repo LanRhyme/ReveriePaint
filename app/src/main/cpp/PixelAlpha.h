@@ -82,4 +82,25 @@ inline void applyMaskModulation(uint8_t *layerBgra, const uint8_t *maskBgra, siz
         la = uint8_t((unsigned(la) * unsigned(mFactor) + 127) / 255);
     }
 }
+
+// Modulate straight layer BGRA pixels by a native Krita alpha8 mask (1 byte
+// per pixel, value = coverage: 255 reveal, 0 occlude). The alpha8 channel is
+// already the gray*alpha factor, so no luminance computation is needed.
+inline void applyMaskModulationA8(uint8_t *layerBgra, const uint8_t *maskA8, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        const uint8_t mFactor = maskA8[i];
+        if (mFactor == 255) continue;
+        uint8_t &la = layerBgra[i * 4 + 3];
+        if (la == 0) continue;
+        la = uint8_t((unsigned(la) * unsigned(mFactor) + 127) / 255);
+    }
+}
+
+// QColor -> native alpha8 mask pixel value, matching applyMaskModulation's
+// gray*alpha factor. Android has no GrayA/lcms2, so RGBA8->ALPHA8 has no color
+// conversion path; mask paint colors must be built directly in the device space.
+inline uint8_t maskValueFromQColor(unsigned r, unsigned g, unsigned b, unsigned a) {
+    const unsigned gray = (r * 30 + g * 59 + b * 11 + 50) / 100;
+    return uint8_t((gray * a + 127) / 255);
+}
 } // namespace PixelAlpha

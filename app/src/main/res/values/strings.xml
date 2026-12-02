@@ -1689,6 +1689,8 @@
     <string name="layer_tag_stroke_prefix">Stroke · </string>
     <string name="layer_tag_mask_prefix">Mask · </string>
     <string name="layer_op_add_mask">Add Transparency Mask</string>
+    <string name="layer_op_edit_mask">Edit Mask</string>
+    <string name="layer_op_mask_enabled">Enable Mask</string>
     <string name="layer_op_add_selection_mask">Add Local Selection Mask</string>
     <string name="layer_op_add_filter_mask">Add Filter Mask</string>
     <string name="layer_op_add_transform_mask">Add Transform Mask</string>
@@ -1698,6 +1700,10 @@
     <string name="layer_op_clear_mask">Clear Mask Content</string>
     <string name="layer_op_activate_selection_mask">Activate as Selection</string>
     <string name="layer_mask_opacity">Mask Opacity</string>
+    <string name="layer_mask_row_label">Layer Mask</string>
+    <string name="layer_mask_editing_hint">Editing · black hides, white shows</string>
+    <string name="layer_mask_idle_hint">Tap to edit mask</string>
+    <string name="layer_mask_linked_badge">Linked mask</string>
     <string name="layer_mask_toast_created">Transparency mask added</string>
     <string name="layer_mask_toast_selection_created">Local selection mask added</string>
     <string name="layer_mask_toast_selection_activated">Mask selection activated</string>

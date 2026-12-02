@@ -1,0 +1,170 @@
+From 15a4d0cbb50a0f6e40defde8daea4b652c53cf10 Mon Sep 17 00:00:00 2001
+From: LanRhyme <xiao_ren233@foxmail.com>
+Date: Wed, 2 Dec 2026 20:00:46 +0800
+Subject: [PATCH] =?UTF-8?q?fix(pigment,image):=20Android=20=E6=97=A0=20Gra?=
+ =?UTF-8?q?yA=20=E6=97=B6=E5=9B=9E=E8=90=BD=20RGBA8=20=E5=B9=B6=E6=8F=90?=
+ =?UTF-8?q?=E4=BE=9B=20ALPHA<->RGBA8=20=E7=9B=B4=E8=BF=9E=E8=BD=AC?=
+ =?UTF-8?q?=E6=8D=A2?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+---
+ libs/image/kis_pixel_selection.cpp            |  6 +-
+ .../KoColorConversionAlphaTransformation.cpp  | 64 +++++++++++++++++++
+ .../pigment/colorspaces/KoAlphaColorSpace.cpp |  3 +
+ libs/pigment/colorspaces/KoSimpleColorSpace.h |  8 +++
+ 4 files changed, 80 insertions(+), 1 deletion(-)
+
+diff --git a/libs/image/kis_pixel_selection.cpp b/libs/image/kis_pixel_selection.cpp
+index cd18faee..07db12a0 100644
+--- a/libs/image/kis_pixel_selection.cpp
++++ b/libs/image/kis_pixel_selection.cpp
+@@ -102,10 +102,14 @@ KisPixelSelection::~KisPixelSelection()
+ 
+ const KoColorSpace *KisPixelSelection::compositionSourceColorSpace() const
+ {
+-    return KoColorSpaceRegistry::instance()->
++    const KoColorSpace *cs = KoColorSpaceRegistry::instance()->
+         colorSpace(GrayAColorModelID.id(),
+                    Integer8BitsColorDepthID.id(),
+                    QString());
++    if (!cs) {
++        cs = KoColorSpaceRegistry::instance()->rgb8();
++    }
++    return cs;
+ }
+ 
+ bool KisPixelSelection::read(QIODevice *stream)
+diff --git a/libs/pigment/KoColorConversionAlphaTransformation.cpp b/libs/pigment/KoColorConversionAlphaTransformation.cpp
+index 9e8ab7d5..e1a6d74e 100644
+--- a/libs/pigment/KoColorConversionAlphaTransformation.cpp
++++ b/libs/pigment/KoColorConversionAlphaTransformation.cpp
+@@ -104,6 +104,33 @@ public:
+     }
+ };
+ 
++template <typename alpha_channel_type>
++class KoColorConversionRgbA8FromAlphaTransformation : public KoColorConversionTransformation
++{
++public:
++    KoColorConversionRgbA8FromAlphaTransformation(const KoColorSpace* srcCs,
++                                                  const KoColorSpace* dstCs,
++                                                  Intent renderingIntent,
++                                                  KoColorConversionTransformation::ConversionFlags conversionFlags)
++        : KoColorConversionTransformation(srcCs, dstCs, renderingIntent, conversionFlags)
++    {
++    }
++    void transform(const quint8 *src, quint8 *dst, qint32 nPixels) const override {
++        const alpha_channel_type *srcPtr = reinterpret_cast<const alpha_channel_type*>(src);
++        while (nPixels > 0) {
++            const quint8 g = KoColorSpaceMaths<alpha_channel_type, quint8>::scaleToA(*srcPtr);
++            dst[0] = g;
++            dst[1] = g;
++            dst[2] = g;
++            dst[3] = 255;
++
++            srcPtr++;
++            dst += 4;
++            nPixels--;
++        }
++    }
++};
++
+ //------ KoColorConversionFromAlphaTransformationFactoryImpl ------//
+ 
+ template<typename alpha_channel_type>
+@@ -145,6 +172,10 @@ KoColorConversionFromAlphaTransformationFactoryImpl<alpha_channel_type>::
+                dstColorSpace->colorDepthId() == Float32BitsColorDepthID) {
+             return new KoColorConversionGrayAFromAlphaTransformation<alpha_channel_type, float>(srcColorSpace, dstColorSpace, renderingIntent, conversionFlags);
+ 
++    } else if (dstColorSpace->colorModelId() == RGBAColorModelID &&
++               dstColorSpace->colorDepthId() == Integer8BitsColorDepthID) {
++            return new KoColorConversionRgbA8FromAlphaTransformation<alpha_channel_type>(srcColorSpace, dstColorSpace, renderingIntent, conversionFlags);
++
+     } else if (dstColorSpace->colorModelId() == LABAColorModelID &&
+                dstColorSpace->colorDepthId() == Integer16BitsColorDepthID) {
+             return new KoColorConversionAlphaToLab16Transformation<alpha_channel_type>(srcColorSpace, dstColorSpace, renderingIntent, conversionFlags);
+@@ -250,6 +281,35 @@ public:
+     }
+ };
+ 
++template <typename alpha_channel_type>
++class KoColorConversionRgbA8ToAlphaTransformation : public KoColorConversionTransformation
++{
++public:
++    KoColorConversionRgbA8ToAlphaTransformation(const KoColorSpace* srcCs,
++                                                const KoColorSpace* dstCs,
++                                                Intent renderingIntent,
++                                                ConversionFlags conversionFlags)
++        : KoColorConversionTransformation(srcCs, dstCs, renderingIntent, conversionFlags)
++    {
++    }
++
++    void transform(const quint8 *src, quint8 *dst, qint32 nPixels) const override
++    {
++        alpha_channel_type *dstPtr = reinterpret_cast<alpha_channel_type*>(dst);
++
++        while (nPixels > 0) {
++            // KoRgbU8ColorSpace uses KoBgrU8Traits (B, G, R, A)
++            const quint8 gray = static_cast<quint8>((src[2] * 30 + src[1] * 59 + src[0] * 11 + 50) / 100);
++            const quint8 val = KoColorSpaceMaths<quint8>::multiply(gray, src[3]);
++            *dstPtr = KoColorSpaceMaths<quint8, alpha_channel_type>::scaleToA(val);
++
++            src += 4;
++            dstPtr++;
++            nPixels--;
++        }
++    }
++};
++
+ //------ KoColorConversionToAlphaTransformationFactoryImpl ------//
+ 
+ template <typename alpha_channel_type>
+@@ -289,6 +349,10 @@ KoColorConversionToAlphaTransformationFactoryImpl<alpha_channel_type>::
+                srcColorSpace->colorDepthId() == Float32BitsColorDepthID) {
+             return new KoColorConversionGrayAToAlphaTransformation<float, alpha_channel_type>(srcColorSpace, dstColorSpace, renderingIntent, conversionFlags);
+ 
++    } else if (srcColorSpace->colorModelId() == RGBAColorModelID &&
++               srcColorSpace->colorDepthId() == Integer8BitsColorDepthID) {
++            return new KoColorConversionRgbA8ToAlphaTransformation<alpha_channel_type>(srcColorSpace, dstColorSpace, renderingIntent, conversionFlags);
++
+     } else if (srcColorSpace->colorModelId() == LABAColorModelID &&
+                srcColorSpace->colorDepthId() == Integer16BitsColorDepthID) {
+             return new KoColorConversionLab16ToAlphaTransformation<alpha_channel_type>(srcColorSpace, dstColorSpace, renderingIntent, conversionFlags);
+diff --git a/libs/pigment/colorspaces/KoAlphaColorSpace.cpp b/libs/pigment/colorspaces/KoAlphaColorSpace.cpp
+index 202d08da..ee87cd96 100644
+--- a/libs/pigment/colorspaces/KoAlphaColorSpace.cpp
++++ b/libs/pigment/colorspaces/KoAlphaColorSpace.cpp
+@@ -285,6 +285,9 @@ QList<KoColorConversionTransformationFactory *> KoAlphaColorSpaceFactoryImpl<_CS
+     factories << new KoColorConversionFromAlphaTransformationFactoryImpl<channels_type>(GrayAColorModelID.id(), Float32BitsColorDepthID.id(), "Gray-D50-elle-V2-srgbtrc.icc");
+     factories << new KoColorConversionToAlphaTransformationFactoryImpl<channels_type>(GrayAColorModelID.id(), Float32BitsColorDepthID.id(), "Gray-D50-elle-V2-srgbtrc.icc");
+ 
++    factories << new KoColorConversionFromAlphaTransformationFactoryImpl<channels_type>(RGBAColorModelID.id(), Integer8BitsColorDepthID.id(), "default");
++    factories << new KoColorConversionToAlphaTransformationFactoryImpl<channels_type>(RGBAColorModelID.id(), Integer8BitsColorDepthID.id(), "default");
++
+     return factories;
+ }
+ 
+diff --git a/libs/pigment/colorspaces/KoSimpleColorSpace.h b/libs/pigment/colorspaces/KoSimpleColorSpace.h
+index 66673cbd..7f4b3df6 100644
+--- a/libs/pigment/colorspaces/KoSimpleColorSpace.h
++++ b/libs/pigment/colorspaces/KoSimpleColorSpace.h
+@@ -180,6 +180,14 @@ public:
+                                  KoColorConversionTransformation::Intent renderingIntent,
+                                  KoColorConversionTransformation::ConversionFlags conversionFlags) const override
+     {
++        if (*this == *dstColorSpace ||
++            (dstColorSpace->colorModelId() == AlphaColorModelID &&
++             this->colorModelId() == RGBAColorModelID &&
++             this->colorDepthId() == Integer8BitsColorDepthID)) {
++            return KoColorSpace::convertPixelsTo(src, dst, dstColorSpace, numPixels,
++                                                 renderingIntent, conversionFlags);
++        }
++
+         Q_UNUSED(renderingIntent);
+         Q_UNUSED(conversionFlags);
+ 
+-- 
+2.56.1
+

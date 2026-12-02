@@ -1689,6 +1689,8 @@
     <string name="layer_tag_stroke_prefix">描边 · </string>
     <string name="layer_tag_mask_prefix">蒙版 · </string>
     <string name="layer_op_add_mask">添加透明度蒙版</string>
+    <string name="layer_op_edit_mask">编辑蒙版</string>
+    <string name="layer_op_mask_enabled">启用蒙版</string>
     <string name="layer_op_add_selection_mask">添加局部选区蒙版</string>
     <string name="layer_op_add_filter_mask">添加滤镜蒙版</string>
     <string name="layer_op_add_transform_mask">添加变换蒙版</string>
@@ -1698,6 +1700,10 @@
     <string name="layer_op_clear_mask">清空蒙版内容</string>
     <string name="layer_op_activate_selection_mask">激活并载入选区</string>
     <string name="layer_mask_opacity">蒙版不透明度</string>
+    <string name="layer_mask_row_label">图层蒙版</string>
+    <string name="layer_mask_editing_hint">编辑中 · 黑遮白显</string>
+    <string name="layer_mask_idle_hint">点按编辑蒙版</string>
+    <string name="layer_mask_linked_badge">已链接蒙版</string>
     <string name="layer_mask_toast_created">已添加透明度蒙版</string>
     <string name="layer_mask_toast_selection_created">已添加局部选区蒙版</string>
     <string name="layer_mask_toast_selection_activated">已激活蒙版选区</string>

@@ -27,6 +27,8 @@
 #include <kis_store_paintdevice_writer.h>
 #include <kis_group_layer.h>
 #include <kis_paint_layer.h>
+#include <kis_transparency_mask.h>
+#include <KoColorConversionTransformation.h>
 #include <QUuid>
 #include <QBuffer>
 #include <QThread>
@@ -571,17 +573,26 @@ RevpPngJob makeSnapshotLayerJob(const QString &name, const KisPaintDeviceSP &dev
     if (!dev) return job;
     const QRect docRect(0, 0, docW, docH);
     const QRect bounds = dev->exactBounds().intersected(docRect);
+    const bool isAlphaMask = (dev->pixelSize() == 1);
+    const quint8 defAlpha = isAlphaMask ? *dev->defaultPixel().data() : 0;
     KisPaintDeviceSP snap = new KisPaintDevice(dev->colorSpace());
+    if (isAlphaMask) {
+        snap->setDefaultPixel(dev->defaultPixel());
+    }
     if (!bounds.isEmpty()) {
         snap->makeCloneFrom(dev, bounds);
     }
-    job.produce = [snap, bounds, docW, docH, docRect](int quality, qint64 *outConvertNs, qint64 *outDeflateNs) {
+    job.produce = [snap, bounds, docW, docH, docRect, isAlphaMask, defAlpha](int quality, qint64 *outConvertNs, qint64 *outDeflateNs) {
         QElapsedTimer t;
         t.start();
         QImage img;
         if (bounds.isEmpty()) {
             img = QImage(1, 1, QImage::Format_ARGB32_Premultiplied);
-            img.fill(Qt::transparent);
+            if (isAlphaMask && defAlpha != 255) {
+                img.fill(QColor(defAlpha, defAlpha, defAlpha, 255));
+            } else {
+                img.fill(Qt::transparent);
+            }
         } else if (bounds == docRect) {
             img = reverieDeviceToQImage(snap, 0, 0, docW, docH);
             if (img.isNull()) {
@@ -599,7 +610,11 @@ RevpPngJob makeSnapshotLayerJob(const QString &name, const KisPaintDeviceSP &dev
                     part = part.convertToFormat(QImage::Format_ARGB32_Premultiplied);
                 }
                 img = QImage(docW, docH, QImage::Format_ARGB32_Premultiplied);
-                img.fill(Qt::transparent);
+                if (isAlphaMask) {
+                    img.fill(QColor(defAlpha, defAlpha, defAlpha, 255));
+                } else {
+                    img.fill(Qt::transparent);
+                }
                 const int lineBytes = bounds.width() * 4;
                 const int bx = bounds.x();
                 const int by = bounds.y();
@@ -2038,7 +2053,43 @@ void LayerPixelLoader::flush()
             if (dev) {
                 if (!j.decoded.isNull()) {
                     dev->clear();
-                    if (j.bbox.isEmpty()) {
+                    if (dev->pixelSize() == 1) {
+                        // 原生 alpha8 蒙版:
+                        // 1x1 sentinel: 全透明=默认全白(255), 非透明=常值 defaultPixel (如反转全黑蒙版)
+                        // 整幅/局部 PNG: 按 gray*alpha 写单通道; 全为 255 (全白) 时不分配瓦片
+                        if (j.decoded.size() == QSize(1, 1)) {
+                            if (!j.bbox.isEmpty()) {
+                                const QRgb px = j.decoded.convertToFormat(QImage::Format_ARGB32).pixel(0, 0);
+                                const quint8 defV = PixelAlpha::maskValueFromQColor(qRed(px), qGreen(px), qBlue(px), qAlpha(px));
+                                KoColor defPix(dev->colorSpace());
+                                *defPix.data() = defV;
+                                dev->setDefaultPixel(defPix);
+                            }
+                        } else if (!j.bbox.isEmpty()) {
+                            QImage img = (j.bbox == j.decoded.rect())
+                                ? j.decoded : j.decoded.copy(j.bbox);
+                            img = img.convertToFormat(QImage::Format_ARGB32);
+                            const int iw = img.width();
+                            const int ih = img.height();
+                            QByteArray a8(size_t(iw) * ih, 0);
+                            bool allWhite = true;
+                            for (int y = 0; y < ih; ++y) {
+                                const QRgb *line = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+                                quint8 *dst = reinterpret_cast<quint8 *>(a8.data()) + size_t(y) * iw;
+                                for (int x = 0; x < iw; ++x) {
+                                    const QRgb px = line[x];
+                                    const quint8 v = PixelAlpha::maskValueFromQColor(qRed(px), qGreen(px), qBlue(px), qAlpha(px));
+                                    dst[x] = v;
+                                    if (v != 255) allWhite = false;
+                                }
+                            }
+                            if (!allWhite) {
+                                const int ox = (j.bbox == j.decoded.rect()) ? 0 : j.bbox.x();
+                                const int oy = (j.bbox == j.decoded.rect()) ? 0 : j.bbox.y();
+                                dev->writeBytes(reinterpret_cast<const quint8 *>(a8.constData()), ox, oy, iw, ih);
+                            }
+                        }
+                    } else if (j.bbox.isEmpty()) {
                         // 全透明空图层：仅置默认透明像素，不分配任何物理瓦片 (0 内存)
                         dev->setDefaultPixel(KoColor(Qt::transparent, dev->colorSpace()));
                     } else if (j.bbox == j.decoded.rect()) {
@@ -2174,6 +2225,20 @@ static bool loadKraMaskPixelSelection(KoStore *store, const QString &docName,
 
     const KoColorSpace *alphaCs = KoColorSpaceRegistry::instance()->alpha8();
     if (!alphaCs) return false;
+
+    // 原生 alpha8 蒙版设备: .pixelselection 本身就是 ALPHA8 tile 流, 直接读入 (无损)
+    if (targetDev->pixelSize() == 1) {
+        QBuffer buf;
+        buf.setData(data);
+        buf.open(QIODevice::ReadOnly);
+        if (!targetDev->read(&buf)) {
+            qWarning() << "loadKraMaskPixelSelection: failed to read tile stream for" << filename;
+            return false;
+        }
+        targetDev->setDirty();
+        return true;
+    }
+
     KisPaintDeviceSP alphaDev(new KisPaintDevice(alphaCs));
     if (!alphaDev) return false;
     alphaDev->setDefaultPixel(KoColor::createTransparent(alphaCs));
@@ -2369,28 +2434,24 @@ static bool loadKraNodesDom(const QDomElement &parentElem,
                     QString mName = childMask.attribute("name");
                     if (mName.isEmpty()) mName = QStringLiteral("蒙版");
                     const int mOpacity = qBound(0, childMask.attribute("opacity", "255").toInt(), 255);
-                    KisPaintLayerSP tmask = new KisPaintLayer(image, mName, mOpacity, cs);
-                    reverie::setLayerProperty(&*tmask, "reverie_is_transparency_mask", true);
-                    // offset 必须先于像素写回 (见上方 paintlayer 分支说明)
-                    tmask->setX(childMask.attribute("x", "0").toInt());
-                    tmask->setY(childMask.attribute("y", "0").toInt());
+                    // 原生 KisTransparencyMask: 作为宿主子节点挂载 (alpha8)
+                    KisTransparencyMaskSP tmask = new KisTransparencyMask(image, mName);
+                    KisLayerSP hostLayer = dynamic_cast<KisLayer *>(node.data());
+                    if (hostLayer) tmask->initSelection(hostLayer);
                     const QString mFn = childMask.attribute("filename");
                     const int maskIndex = layerIndexCounter++;
-                    // 先按既有 PNG/旧式数据路径加载 (ReveriePaint 自己的旧格式兼容)
+                    // 先按既有 PNG/旧式数据路径加载 (loader 对 alpha8 设备按 gray*alpha 写回)
                     bool mLoaded = stageLayerDataFromStore(store, loader, tmask->paintDevice(), docName, mFn, maskIndex);
-                    // 桌面 Krita 的 ALPHA8 pixelselection: 直接转成内部 RGBA 蒙版
+                    // 桌面 Krita 的 ALPHA8 pixelselection: 直接读入原生蒙版设备 (无损)
                     if (!mLoaded) {
                         mLoaded = loadKraMaskPixelSelection(store, docName, mFn, image, tmask->paintDevice());
                     }
-                    if (!mLoaded) {
-                        tmask->paintDevice()->fill(QRect(0, 0, image->width(), image->height()), KoColor(Qt::white, cs));
-                    }
+                    // 无数据: 空蒙版按 defaultPixel(白) 全透光, 无需铺白底
                     tmask->setVisible(childMask.attribute("visible", "1") != "0");
                     tmask->setOpacity(quint8(mOpacity));
                     tmask->setUserLocked(childMask.attribute("locked", "0") == "1");
-                    // Layer-as-Mask: 蒙版是宿主上方的同级节点, 不是宿主的子节点
-                    if (node->parent()) {
-                        image->addNode(tmask, node->parent(), node);
+                    if (hostLayer) {
+                        image->addNode(tmask, hostLayer);
                     }
                 };
                 for (QDomElement child = el.firstChildElement(); !child.isNull(); child = child.nextSiblingElement()) {
@@ -3113,8 +3174,8 @@ bool ReverieCore::loadPsd(const QString &path)
                 layer->setColorLabelIndex(rec->labelColor);
                 image->addNode(layer, groupStack.isEmpty() ? image->rootLayer() : groupStack.top());
 
-                // PSD 图层蒙版: mask channel (channelId < -1) 导入为 Layer-as-Mask 的
-                // 透明度蒙版同级图层, 而不是丢失它 (issue #223)。
+                // PSD 图层蒙版: mask channel (channelId < -1) 导入为原生 KisTransparencyMask
+                // 子节点 (alpha8), 而不是丢失它 (issue #223)。
                 for (ChannelInfo *maskChannel : rec->channelInfoRecords) {
                     if (!maskChannel || maskChannel->channelId >= -1) continue;
                     const QRect maskRect = rec->channelRect(maskChannel).intersected(QRect(0, 0, w, h));
@@ -3127,36 +3188,33 @@ bool ReverieCore::loadPsd(const QString &path)
                         qWarning() << "loadPsd: failed to read mask for" << name;
                         continue;
                     }
-                    KisPaintLayerSP maskLayer = new KisPaintLayer(
-                        image, QStringLiteral("蒙版 %1").arg(name), 255, cs);
-                    reverie::setLayerProperty(&*maskLayer, "reverie_is_transparency_mask", true);
+                    KisTransparencyMaskSP maskLayer = new KisTransparencyMask(
+                        image, QStringLiteral("蒙版 %1").arg(name));
+                    maskLayer->initSelection(layer);
+                    KisPaintDeviceSP mDev = maskLayer->paintDevice();
                     const int defaultAlpha = qBound(0, int(rec->layerMask.defaultColor), 255);
-                    maskLayer->paintDevice()->setDefaultPixel(
-                        KoColor(QColor(255, 255, 255, defaultAlpha), cs));
+                    KoColor defPix(alphaCs);
+                    *defPix.data() = quint8(defaultAlpha);
+                    mDev->setDefaultPixel(defPix);
                     const int stripRows = qMin(256, maskRect.height());
                     QVector<quint8> alphaBytes(maskRect.width() * stripRows);
-                    QVector<quint8> rgbaBytes(maskRect.width() * stripRows * 4);
                     for (int my = 0; my < maskRect.height(); my += stripRows) {
                         const int rows = qMin(stripRows, maskRect.height() - my);
                         maskDev->readBytes(alphaBytes.data(), maskRect.x(), maskRect.y() + my,
                                            maskRect.width(), rows);
-                        const int count = maskRect.width() * rows;
-                        for (int pi = 0; pi < count; ++pi) {
-                            int v = alphaBytes[pi];
-                            if (rec->layerMask.invertLayerMaskWhenBlending) v = 255 - v;
-                            rgbaBytes[pi * 4 + 0] = 255;
-                            rgbaBytes[pi * 4 + 1] = 255;
-                            rgbaBytes[pi * 4 + 2] = 255;
-                            rgbaBytes[pi * 4 + 3] = quint8(v);
+                        if (rec->layerMask.invertLayerMaskWhenBlending) {
+                            const int count = maskRect.width() * rows;
+                            for (int pi = 0; pi < count; ++pi) {
+                                alphaBytes[pi] = quint8(255 - alphaBytes[pi]);
+                            }
                         }
-                        maskLayer->paintDevice()->writeBytes(
-                            rgbaBytes.constData(), maskRect.x(), maskRect.y() + my,
-                            maskRect.width(), rows);
+                        mDev->writeBytes(alphaBytes.constData(), maskRect.x(), maskRect.y() + my,
+                                         maskRect.width(), rows);
                     }
-                    maskLayer->paintDevice()->setDirty(maskRect);
+                    mDev->setDirty(maskRect);
                     maskLayer->setVisible(!rec->layerMask.disabled);
                     maskLayer->setColorLabelIndex(rec->labelColor);
-                    image->addNode(maskLayer, layer->parent(), layer);
+                    image->addNode(maskLayer, layer);
                 }
 
                 lastAddedLayer = layer;
@@ -3219,19 +3277,27 @@ static QString kraChannelFlagsString(const KoColorSpace *cs, bool alphaDisabled)
     return s;
 }
 
-// Layer-as-Mask 的透明度蒙版是宿主上方的同级 KisPaintLayer。导出 KRA 时必须写成
-// 宿主 <layer> 内嵌的 <masks><mask nodetype="transparencymask"> 子节点，并把蒙版
-// 像素转成 Krita 的 ALPHA8 pixelselection；否则 Krita 只看到一张普通图层 (#217)。
+// 透明度蒙版导出 KRA 时写成宿主 <layer> 内嵌的 <masks><mask nodetype="transparencymask">
+// 子节点 + ALPHA8 pixelselection。原生 KisTransparencyMask 已是宿主子节点 (alpha8);
+// 旧式 Layer-as-Mask 是宿主上方的同级标记颜料层, 两者都识别 (#217)。
 static bool isTransparencyMaskNode(const KisNodeSP &node)
 {
-    return node && reverie::layerProperty(&*node, "reverie_is_transparency_mask").toBool();
+    return node && (dynamic_cast<const KisTransparencyMask *>(node.data()) ||
+                    reverie::layerProperty(&*node, "reverie_is_transparency_mask").toBool());
 }
 
 static QVector<KisNodeSP> attachedTransparencyMasks(const KisNodeSP &host)
 {
     QVector<KisNodeSP> masks;
     if (!host) return masks;
-    for (KisNodeSP sib = host->nextSibling(); isTransparencyMaskNode(sib); sib = sib->nextSibling()) {
+    // 原生蒙版: 宿主的直接子节点
+    for (KisNodeSP child = host->firstChild(); child; child = child->nextSibling()) {
+        if (dynamic_cast<const KisTransparencyMask *>(child.data())) {
+            masks.append(child);
+        }
+    }
+    // 旧式蒙版: 宿主上方紧邻的同级标记颜料层
+    for (KisNodeSP sib = host->nextSibling(); sib && reverie::layerProperty(&*sib, "reverie_is_transparency_mask").toBool(); sib = sib->nextSibling()) {
         masks.append(sib);
     }
     return masks;
@@ -3260,40 +3326,52 @@ static void writeKraMaskElements(QXmlStreamWriter &xml, const QVector<KisNodeSP>
     xml.writeEndElement(); // masks
 }
 
-// 蒙版像素 (BGRA, 白=透光, 黑/空=遮挡) -> Krita 透明度蒙版的像素选择 (ALPHA8, 255=透光)。
-// 编码与引擎 applyMaskModulation 完全一致: factor = gray * alpha / 255。
+// 蒙版像素 -> Krita 透明度蒙版的像素选择 (ALPHA8, 255=透光)。原生蒙版设备本身就是
+// ALPHA8, 直接无损写出; 旧式 RGBA 蒙版 (白=透光 黑/空=遮挡) 按 factor=gray*alpha/255 转换。
 static bool writeKraTransparencyMaskData(KoStore *store, const QString &docName,
                                          const QString &maskFileName, KisNodeSP maskNode,
                                          KisImageSP image)
 {
-    KisPaintLayer *maskLayer = dynamic_cast<KisPaintLayer *>(maskNode.data());
-    if (!store || !maskLayer || !maskLayer->paintDevice() || !image) return false;
+    if (!store || !maskNode || !image) return false;
     const KoColorSpace *alphaCs = KoColorSpaceRegistry::instance()->alpha8();
     if (!alphaCs) return false;
     const int w = image->width();
     const int h = image->height();
     if (w <= 0 || h <= 0) return false;
-    KisPaintDeviceSP maskDev(new KisPaintDevice(alphaCs));
-    if (!maskDev) return false;
-    maskDev->setDefaultPixel(KoColor::createTransparent(alphaCs));
-    const int stripRows = qMin(256, h);
-    QVector<quint8> rgba(size_t(w) * size_t(stripRows) * 4);
-    QVector<quint8> alpha(size_t(w) * size_t(stripRows));
-    for (int y = 0; y < h; y += stripRows) {
-        const int rows = qMin(stripRows, h - y);
-        maskLayer->paintDevice()->readBytes(rgba.data(), 0, y, w, rows);
-        const int count = w * rows;
-        for (int i = 0; i < count; ++i) {
-            const quint8 a = rgba[i * 4 + 3];
-            const quint8 gray = a ? quint8((rgba[i * 4] * 11 + rgba[i * 4 + 1] * 59 + rgba[i * 4 + 2] * 30 + 50) / 100) : 0;
-            alpha[i] = quint8((unsigned(gray) * unsigned(a) + 127) / 255);
+
+    KisPaintDeviceSP outDev;
+    if (KisMask *nativeMask = dynamic_cast<KisMask *>(maskNode.data())) {
+        // 原生 alpha8 蒙版: 直接写其像素选择设备
+        outDev = nativeMask->paintDevice();
+        if (!outDev) return false;
+    } else if (KisPaintLayer *maskLayer = dynamic_cast<KisPaintLayer *>(maskNode.data())) {
+        if (!maskLayer->paintDevice()) return false;
+        KisPaintDeviceSP maskDev(new KisPaintDevice(alphaCs));
+        if (!maskDev) return false;
+        maskDev->setDefaultPixel(KoColor::createTransparent(alphaCs));
+        const int stripRows = qMin(256, h);
+        QVector<quint8> rgba(size_t(w) * size_t(stripRows) * 4);
+        QVector<quint8> alpha(size_t(w) * size_t(stripRows));
+        for (int y = 0; y < h; y += stripRows) {
+            const int rows = qMin(stripRows, h - y);
+            maskLayer->paintDevice()->readBytes(rgba.data(), 0, y, w, rows);
+            const int count = w * rows;
+            for (int i = 0; i < count; ++i) {
+                const quint8 a = rgba[i * 4 + 3];
+                const quint8 gray = a ? quint8((rgba[i * 4] * 11 + rgba[i * 4 + 1] * 59 + rgba[i * 4 + 2] * 30 + 50) / 100) : 0;
+                alpha[i] = quint8((unsigned(gray) * unsigned(a) + 127) / 255);
+            }
+            maskDev->writeBytes(alpha.constData(), 0, y, w, rows);
         }
-        maskDev->writeBytes(alpha.constData(), 0, y, w, rows);
+        outDev = maskDev;
+    } else {
+        return false;
     }
+
     const QString loc = QStringLiteral("%1/layers/%2.pixelselection").arg(docName, maskFileName);
     if (!store->open(loc)) return false;
     KisStorePaintDeviceWriter writer(store);
-    maskDev->write(writer);
+    outDev->write(writer);
     return store->close();
 }
 
@@ -3711,10 +3789,101 @@ bool ReverieCore::renderLayerThumb(int index, int w, int h, void *dstPixels, int
     perf.note("idx", index);
     perf.note("hit", 0);
 
-    if (!ext.isEmpty()) {
+    const LayerEntry &entry = m_layers[index];
+    const bool isMask = entry.nodeType >= NodeTypeTransparencyMask && entry.nodeType <= NodeTypeSelectionMask;
+
+    if (isMask && dev->pixelSize() == 1) {
+        // 原生 alpha8 蒙版缩略图: 固定按整幅画布比例缩放并直接读单通道转不透明灰度
+        // (白=透光 黑=遮挡), 与 Procreate 一致。不使用 createThumbnail (Indexed8
+        // 转换后 qAlpha 恒 255 且 extent() 会放大单笔局部区域)。
+        const int docW = qMax(1, m_document->width());
+        const int docH = qMax(1, m_document->height());
+        const QRect docRect(0, 0, docW, docH);
+        QSize thumbSize = docRect.size().scaled(w, h, Qt::KeepAspectRatio);
+        const int tw = qMax(1, thumbSize.width());
+        const int th = qMax(1, thumbSize.height());
+        const int ox = (w - tw) / 2;
+        const int oy = (h - th) / 2;
+        if (ext.isEmpty()) {
+            const quint8 defV = *dev->defaultPixel().data();
+            QPainter p(&out);
+            p.fillRect(ox, oy, tw, th, QColor(defV, defV, defV, 255));
+            p.end();
+        } else {
+            bool drew = false;
+            try {
+                KisPaintDeviceSP mt = dev->createThumbnailDevice(tw, th, docRect, QRect());
+                if (mt) {
+                    QByteArray a8(size_t(tw) * th, 0);
+                    mt->readBytes(reinterpret_cast<quint8 *>(a8.data()), 0, 0, tw, th);
+                    QImage gray(tw, th, QImage::Format_RGBA8888_Premultiplied);
+                    const quint8 *src = reinterpret_cast<const quint8 *>(a8.constData());
+                    for (int y = 0; y < th; ++y) {
+                        QRgb *d = reinterpret_cast<QRgb *>(gray.scanLine(y));
+                        const quint8 *row = src + size_t(y) * tw;
+                        for (int x = 0; x < tw; ++x) {
+                            const int v = row[x];
+                            d[x] = qRgba(v, v, v, 255);
+                        }
+                    }
+                    QPainter p(&out);
+                    p.drawImage(ox, oy, gray);
+                    p.end();
+                    drew = true;
+                }
+            } catch (...) {
+            }
+            if (!drew) {
+                const quint8 defV = *dev->defaultPixel().data();
+                QPainter p(&out);
+                p.fillRect(ox, oy, tw, th, QColor(defV, defV, defV, 255));
+                p.end();
+            }
+        }
+    } else if (!ext.isEmpty()) {
         try {
-            const QImage thumb = dev->createThumbnail(w, h, Qt::KeepAspectRatio, KisThumbnailBoundsMode::Coarse);
+            QImage thumb = dev->createThumbnail(w, h, Qt::KeepAspectRatio, KisThumbnailBoundsMode::Coarse);
             if (!thumb.isNull()) {
+                // 宿主颜料层带可见透明度蒙版子节点时, 缩略图按蒙版调制 alpha
+                // (Procreate 式: 宿主缩略图反映蒙版合成结果)。组宿主走 projection
+                // 已含蒙版, 无需此处再调制。
+                if (index + 1 < m_layers.size() &&
+                    m_layers[index + 1].nodeType == NodeTypeTransparencyMask &&
+                    m_layers[index + 1].visible && m_layers[index + 1].node &&
+                    m_layers[index + 1].depth == entry.depth + 1) {
+                    KisPaintDeviceSP maskDev = layerPaintDeviceFor(m_layers[index + 1]);
+                    const int tw = thumb.width();
+                    const int th = thumb.height();
+                    if (maskDev && tw > 0 && th > 0) {
+                        KisPaintDeviceSP mt = maskDev->createThumbnailDevice(tw, th, ext, QRect());
+                        if (mt) {
+                            const int mPx = maskDev->pixelSize();
+                            QByteArray mb(size_t(tw) * th * mPx, 0);
+                            mt->readBytes(reinterpret_cast<quint8 *>(mb.data()), 0, 0, tw, th);
+                            const quint8 *m = reinterpret_cast<const quint8 *>(mb.constData());
+                            if (thumb.format() != QImage::Format_ARGB32_Premultiplied) {
+                                thumb = thumb.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+                            }
+                            for (int y = 0; y < th; ++y) {
+                                QRgb *line = reinterpret_cast<QRgb *>(thumb.scanLine(y));
+                                for (int x = 0; x < tw; ++x) {
+                                    int f;
+                                    if (mPx == 1) {
+                                        f = m[y * tw + x];
+                                    } else {
+                                        const quint8 *mp = m + (size_t(y) * tw + x) * 4;
+                                        const int gray = (mp[0] * 11 + mp[1] * 59 + mp[2] * 30 + 50) / 100;
+                                        f = (gray * mp[3] + 127) / 255;
+                                    }
+                                    if (f == 255) continue;
+                                    const QRgb px = line[x];
+                                    line[x] = qRgba(qRed(px) * f / 255, qGreen(px) * f / 255,
+                                                    qBlue(px) * f / 255, qAlpha(px) * f / 255);
+                                }
+                            }
+                        }
+                    }
+                }
                 QPainter p(&out);
                 p.drawImage(QPointF((w - thumb.width()) / 2.0, (h - thumb.height()) / 2.0), thumb);
                 p.end();

@@ -156,8 +156,28 @@ fun QuickLayerWindow(
     }
 
 
+    // Procreate 式配对: 附属透明度蒙版折叠进宿主行, 在宿主缩略图右侧显示 [链环][灰度蒙版缩略图]
+    val attachedMaskByHost = remember(vm.layers, vm.panels) {
+        val map = HashMap<Int, Int>()
+        for (i in vm.layers.indices) {
+            val l = vm.layers[i]
+            if (l.nodeType != LayerNodeType.TRANSPARENCY_MASK) continue
+            if (vm.panelCropStateFor(i) != null) continue
+            var h = i - 1
+            while (h >= 0) {
+                val c = vm.layers[h]
+                if (c.depth < l.depth - 1) { h = -1; break }
+                if (c.depth == l.depth - 1 && !LayerNodeType.isMask(c.nodeType)) break
+                h--
+            }
+            if (h >= 0) map[h] = i
+        }
+        map
+    }
+    val foldedMaskIndices = attachedMaskByHost.values.toSet()
+
     // 层次排序逻辑 (倒序排列保持树形完整，顶层在最上方)
-    val displayLayers = remember(vm.layers, vm.collapsedGroupKeys) {
+    val displayLayers = remember(vm.layers, vm.collapsedGroupKeys, foldedMaskIndices) {
         val n = vm.layers.size
         fun collectBlock(
             lo: Int,
@@ -186,7 +206,7 @@ fun QuickLayerWindow(
                 }
             }
         }
-        buildList { collectBlock(0, n, -1, this) }
+        buildList { collectBlock(0, n, -1, this) }.filter { it.index !in foldedMaskIndices }
     }
 
     val currentLayer = remember(vm.layers, vm.currentLayerIndex) {
@@ -638,7 +658,9 @@ fun QuickLayerWindow(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         items(displayLayers, key = { it.id }) { layer ->
-                            val isSelected = layer.index == vm.currentLayerIndex
+                            val attachedMask = attachedMaskByHost[layer.index]?.let { vm.layers.getOrNull(it) }
+                            val maskSelected = attachedMask != null && attachedMask.index == vm.currentLayerIndex
+                            val isSelected = layer.index == vm.currentLayerIndex || maskSelected
                             val isPanelMask = vm.panelCropStateFor(layer.index) != null
                             val canSwipe = !layer.isBackground && !isPanelMask
                             val canDrag = canSwipe && !LayerNodeType.isMask(layer.nodeType)
@@ -677,8 +699,10 @@ fun QuickLayerWindow(
                                 animationSpec = Motion.enterSpring(),
                                 label = "rowBgColor"
                             )
+                            val hostThumbActive = layer.index == vm.currentLayerIndex
                             val thumbBorderColor = when {
-                                isSelected -> if (layer.colorLabel > 0) labelColor.copy(alpha = 0.6f) else Morandi.accent.copy(alpha = 0.6f)
+                                hostThumbActive && attachedMask != null -> Morandi.accent
+                                hostThumbActive -> if (layer.colorLabel > 0) labelColor.copy(alpha = 0.6f) else Morandi.accent.copy(alpha = 0.6f)
                                 layer.colorLabel > 0 -> labelColor.copy(alpha = 0.35f)
                                 else -> Morandi.border
                             }
@@ -998,6 +1022,21 @@ fun QuickLayerWindow(
                                                         overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.weight(1f),
                                                     )
+                                                    if (attachedMask != null) {
+                                                        QuickPairedMaskThumb(
+                                                            vm = vm,
+                                                            mask = attachedMask,
+                                                            maskSelected = maskSelected,
+                                                            onClick = {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                if (maskSelected) {
+                                                                    onOpenLayerDetails(attachedMask.id)
+                                                                } else {
+                                                                    vm.setCurrentLayer(attachedMask.index)
+                                                                }
+                                                            },
+                                                        )
+                                                    }
                                                 }
                                             }
 
@@ -1093,7 +1132,7 @@ fun QuickLayerWindow(
                                                             .size(32.dp, 26.dp)
                                                             .clip(RoundedCornerShape(4.dp))
                                                             .border(
-                                                                0.5.dp,
+                                                                if (hostThumbActive && attachedMask != null) 1.5.dp else 0.5.dp,
                                                                 thumbBorderColor,
                                                                 RoundedCornerShape(4.dp),
                                                             ),
@@ -1108,6 +1147,22 @@ fun QuickLayerWindow(
                                                                 modifier = Modifier.fillMaxSize(),
                                                             )
                                                         }
+                                                    }
+
+                                                    if (attachedMask != null) {
+                                                        QuickPairedMaskThumb(
+                                                            vm = vm,
+                                                            mask = attachedMask,
+                                                            maskSelected = maskSelected,
+                                                            onClick = {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                if (maskSelected) {
+                                                                    onOpenLayerDetails(attachedMask.id)
+                                                                } else {
+                                                                    vm.setCurrentLayer(attachedMask.index)
+                                                                }
+                                                            },
+                                                        )
                                                     }
 
                                                     // 图层名称
@@ -1137,7 +1192,7 @@ fun QuickLayerWindow(
                                                             .size(32.dp, 26.dp)
                                                             .clip(RoundedCornerShape(4.dp))
                                                             .border(
-                                                                0.5.dp,
+                                                                if (hostThumbActive && attachedMask != null) 1.5.dp else 0.5.dp,
                                                                 thumbBorderColor,
                                                                 RoundedCornerShape(4.dp),
                                                             ),
@@ -1177,6 +1232,22 @@ fun QuickLayerWindow(
                                                         }
                                                     }
 
+                                                    if (attachedMask != null) {
+                                                        QuickPairedMaskThumb(
+                                                            vm = vm,
+                                                            mask = attachedMask,
+                                                            maskSelected = maskSelected,
+                                                            onClick = {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                if (maskSelected) {
+                                                                    onOpenLayerDetails(attachedMask.id)
+                                                                } else {
+                                                                    vm.setCurrentLayer(attachedMask.index)
+                                                                }
+                                                            },
+                                                        )
+                                                    }
+
                                                     // 图层名称
                                                     Text(
                                                         text = layerDisplayName(layer.name),
@@ -1194,7 +1265,8 @@ fun QuickLayerWindow(
                                         }
                                         if (canSwipe) {
                                             val isMask = LayerNodeType.isMask(layer.nodeType)
-                                            val isClearAction = shouldSwipeClearInsteadOfDelete(vm.layers, layer)
+                                            val maskDrawer = isMask || maskSelected
+                                            val isClearAction = !maskDrawer && shouldSwipeClearInsteadOfDelete(vm.layers, layer)
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.CenterEnd)
@@ -1212,7 +1284,9 @@ fun QuickLayerWindow(
                                                 ) {
                                                     val currentIdx = vm.layers.firstOrNull { it.id == layer.id }?.index
                                                     if (currentIdx != null) {
-                                                        if (isMask) {
+                                                        if (maskSelected) {
+                                                            vm.removeMask(attachedMask.index)
+                                                        } else if (isMask) {
                                                             vm.removeMask(currentIdx)
                                                         } else if (isClearAction) {
                                                             vm.clearLayer(currentIdx)
@@ -1333,6 +1407,66 @@ fun QuickLayerWindow(
                         }
                     }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickPairedMaskThumb(
+    vm: PaintViewModel,
+    mask: PaintViewModel.LayerUiState,
+    maskSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_link),
+            contentDescription = stringResource(R.string.layer_mask_linked_badge),
+            tint = if (maskSelected) Morandi.accent else Morandi.subText.copy(alpha = 0.5f),
+            modifier = Modifier.size(10.dp),
+        )
+        Box(
+            modifier = Modifier
+                .size(26.dp, 26.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .border(
+                    width = if (maskSelected) 1.5.dp else 0.5.dp,
+                    color = if (maskSelected) Morandi.accent else Morandi.border.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(4.dp),
+                )
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            val mThumb = vm.thumbFor(mask.index, mask.name)
+            val thumbAlpha = if (mask.visible) 1f else 0.45f
+            if (mThumb != null && !mThumb.isRecycled) {
+                Image(
+                    bitmap = mThumb.asImageBitmap(),
+                    contentDescription = stringResource(R.string.layer_mask_row_label),
+                    alpha = thumbAlpha,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = thumbAlpha)))
+            }
+            if (!mask.visible) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.25f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_eye_off),
+                        contentDescription = stringResource(R.string.layer_visibility),
+                        tint = Color.White,
+                        modifier = Modifier.size(11.dp),
+                    )
                 }
             }
         }

@@ -100,9 +100,7 @@ bool ReverieCore::paintPanelQuad(int layerIndex, const QVector<QPointF> &corners
     if (!isLayerEditable(layerIndex) || !collabCanEditLayerIndex(layerIndex)) {
         return false;
     }
-    KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[layerIndex].node);
-    if (!pl) return false;
-    KisPaintDeviceSP device = pl->paintDevice();
+    KisPaintDeviceSP device = layerPaintDeviceFor(m_layers[layerIndex]);
     if (!device) return false;
 
     KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(layerIndex);
@@ -111,7 +109,8 @@ bool ReverieCore::paintPanelQuad(int layerIndex, const QVector<QPointF> &corners
 
     // 分格绘制是工具行为: 不读 m_brushPreset/m_brushColor/m_selection, 也不套
     // alphaLocked 通道锁 —— 目标层是分格自己的蒙版/边框层, 与用户笔刷状态解耦。
-    KoColor paintColor(QColor::fromRgba(static_cast<QRgb>(argb)), device->colorSpace());
+    // 原生 alpha8 蒙版按 gray*alpha 写色 (reveriePaintColorForDevice)。
+    KoColor paintColor = reveriePaintColorForDevice(QColor::fromRgba(static_cast<QRgb>(argb)), device->colorSpace());
     painter.setPaintColor(paintColor);
     painter.setFillStyle(KisPainter::FillStyleForegroundColor);
     painter.setStrokeStyle(KisPainter::StrokeStyleNone);
@@ -153,7 +152,7 @@ bool ReverieCore::paintPanelQuad(int layerIndex, const QVector<QPointF> &corners
 
     device->setDirty();
     markDirty(bbox);
-    bumpLayerThumbGen(pl);
+    bumpLayerThumbGen(m_layers[layerIndex].node);
     finishPixelTransaction(txn);
     collabRecordLayerPixelEdit(layerIndex, collabBefore, bbox, eraseFill);
     return true;

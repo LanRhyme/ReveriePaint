@@ -1644,6 +1644,13 @@ class KisResourcesInterface;
  * (主画布/试画板) 在 createMaskingPreset 后用它决定是否做灰度适配。 */
 bool reverieMaskingBrushMaskIsAlpha();
 
+/** 构造用于目标设备的涂色 KoColor。alpha8 蒙版设备 (原生 KisTransparencyMask)
+ *  按 gray*alpha 直接写单通道 (与 PixelAlpha::applyMaskModulation 因子一致):
+ *  Android 无 GrayA/lcms2, RGBA8->ALPHA8 无色彩转换路径, 不能走 KoColor(QColor,cs)
+ *  的 fromQColor (仅取 alpha, 不透明黑会反相成白)。非 alpha8 设备原样 KoColor(c,cs)。
+ *  定义于 ReverieCoreLayerOps.cpp。 */
+KoColor reveriePaintColorForDevice(const QColor &c, const KoColorSpace *cs);
+
 /** alpha8 掩膜下的蒙版副笔刷灰度适配: IMAGESTAMP 副笔刷在 alpha8 的
  *  paintDevice→convertFromQImage 路径下 RGB 灰度被丢弃 (KoAlphaColorSpace::fromQColor
  *  只写 alpha), 形状全在灰度、alpha 恒 255 的笔尖会退化成 alpha=255 实心方块蒙版,

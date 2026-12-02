@@ -12,21 +12,39 @@
 #include "ReverieCoreFilterKernels.h"
 #include "PixelAlpha.h"
 #include <kis_adjustment_layer.h>
+#include <kis_transparency_mask.h>
+#include <kis_mask.h>
 #include <filter/kis_filter_configuration.h>
 #include <functional>
 
-// Layer-as-Mask: 透明度蒙版是宿主图层上方的同级 KisPaintLayer; 滤镜/变换等是
-// KisMask 子节点。两者都不是可独立换位的图层: 移动宿主时必须成对携带。
+KoColor reveriePaintColorForDevice(const QColor &c, const KoColorSpace *cs)
+{
+    if (cs && cs->pixelSize() == 1) {
+        KoColor k(cs);
+        *k.data() = PixelAlpha::maskValueFromQColor(c.red(), c.green(), c.blue(), c.alpha());
+        return k;
+    }
+    return KoColor(c, cs);
+}
+
+// 透明度蒙版现为宿主图层的原生 KisTransparencyMask 子节点 (alpha8); 滤镜/变换/
+// 选区蒙版同为 KisMask 子节点。旧存档的 Layer-as-Mask (带侧表标记的同级 KisPaintLayer)
+// 在加载时已转换, 运行期仅保留识别兜底。蒙版不是可独立换位的图层: 移动宿主时子节点自动跟随。
 static bool isAttachedMaskNode(const KisNodeSP &node)
 {
     return node && (reverie::layerProperty(&*node, "reverie_is_transparency_mask").toBool()
                     || dynamic_cast<const KisMask *>(node.data()));
 }
 
-// 蒙版的宿主 = 其下方最近的普通兄弟节点 (中间可能夹着多个附属蒙版)。
+// 蒙版的宿主: 原生 KisMask 子节点的宿主是其父图层; 旧式同级蒙版的宿主是其下方
+// 最近的普通兄弟节点 (中间可能夹着多个附属蒙版)。
 static KisNodeSP maskHostNode(const KisNodeSP &mask)
 {
-    KisNodeSP host = mask ? mask->prevSibling() : KisNodeSP();
+    if (!mask) return KisNodeSP();
+    if (dynamic_cast<const KisMask *>(mask.data()) && mask->parent()) {
+        return mask->parent();
+    }
+    KisNodeSP host = mask->prevSibling();
     while (host && isAttachedMaskNode(host)) {
         host = host->prevSibling();
     }
@@ -192,7 +210,7 @@ void ReverieCore::fillLayer(int index)
     KisTransaction txn(kundo2_i18n("Fill Layer"), dev);
     QColor qColor(m_brushColor);
     if (!qColor.isValid()) qColor = Qt::black;
-    KoColor koColor(qColor, dev->colorSpace());
+    KoColor koColor(qColor, image->colorSpace());
     const QRect docRect(0, 0, int(image->width()), int(image->height()));
     KisFillPainter painter(dev);
     // Opacity belongs to the painter; applying it to the color as well squares it.
@@ -209,6 +227,7 @@ void ReverieCore::fillLayer(int index)
     // fillSelection() uses bitBlt, preserving selection, channel locks and compositing.
     painter.fillSelection(docRect, koColor);
     dev->setDirty(docRect);
+    bumpLayerThumbGen(m_layers[index].node);
     recompositeProjection();
     markDirty();
     finishPixelTransaction(txn);
@@ -220,7 +239,7 @@ bool ReverieCore::mergeDown(int index)
     if (index <= 0 || index >= m_layers.size()) {
         return false;
     }
-    LayerEntry &e = m_layers[index];
+    LayerEntry e = m_layers[index];
     if (e.isGroup || e.locked || e.nodeType == NodeTypeAdjustment) {
         return false;
     }
@@ -228,15 +247,16 @@ bool ReverieCore::mergeDown(int index)
     if (e.nodeType == NodeTypeTransparencyMask) {
         return applyMask(index);
     }
-    // 若待合并的父图层拥有依附的蒙版，先将蒙版应用至父图层，再执行合并
-    if (e.node && e.node->nextSibling() && reverie::layerProperty(&*e.node->nextSibling(), "reverie_is_transparency_mask").toBool()) {
-        const int maskIdx = indexOfNode(e.node->nextSibling().data());
-        if (maskIdx >= 0) {
-            applyMask(maskIdx);
-            // 应用蒙版后重新获取当前图层索引与条目
-            index = indexOfNode(e.node);
-            if (index <= 0 || index >= m_layers.size()) return false;
-        }
+    // 若待合并的父图层拥有依附的蒙版 (扁平表中紧随其后的 depth+1 蒙版条目)，
+    // 先将蒙版应用至父图层，再执行合并。applyMask 会重建 m_layers, 故用节点指针
+    // 重新定位索引并刷新条目副本, 避免引用失效。
+    if (e.node && index + 1 < m_layers.size() &&
+        m_layers[index + 1].nodeType == NodeTypeTransparencyMask && m_layers[index + 1].node) {
+        KisNodeSP hostNode(e.node);
+        applyMask(index + 1);
+        index = indexOfNode(hostNode.data());
+        if (index <= 0 || index >= m_layers.size()) return false;
+        e = m_layers[index];
     }
     // Target: nearest paint layer below (groups cannot be bitBlt targets)
     int ti = index - 1;
@@ -507,6 +527,8 @@ bool ReverieCore::moveLayersToGroup(const QVector<int> &fromIndices, int groupIn
         KisNodeSP node(src.node);
         // 蒙版与宿主是一体: 单独把蒙版拖进组会撕裂绑定, 跳过 (宿主进组时下面成对携带)
         if (isAttachedMaskNode(node)) {
+            // 原生 KisMask 子节点随宿主自动移动, 无需 (也不能) 单独入移动集
+            if (dynamic_cast<const KisMask *>(node.data())) continue;
             KisNodeSP host = maskHostNode(node);
             if (!host || !fromIndices.contains(indexOfNode(host.data()))) continue;
         }
@@ -633,6 +655,8 @@ bool ReverieCore::moveLayersRelative(const QVector<int> &fromIndices, int target
         QVector<KisNodeSP> filtered;
         for (KisNodeSP node : nodesToMove) {
             if (isAttachedMaskNode(node)) {
+                // 原生 KisMask 子节点随宿主自动移动, 不单独入移动集
+                if (dynamic_cast<const KisMask *>(node.data())) continue;
                 KisNodeSP host = maskHostNode(node);
                 if (!host || !nodesToMove.contains(host)) continue;
             }
@@ -787,21 +811,23 @@ bool ReverieCore::addMaskToLayer(int layerIndex, int maskType)
     const QString maskName = QString("蒙版 %1").arg(m_layers[layerIndex].name);
 
     if (maskType == MaskTypeTransparency) {
-        // 基于 KisPaintLayer 的透明度蒙版 (Layer-as-Mask 架构)
-        // 使用标准 RGBA8 空间，作为 target 的同级上方图层插入 (parent = target->parent(), above = target)
-        // 获得完整的 live stroke、KisPainter 笔刷特性与撤销重做支持
-        KisPaintLayerSP tmask = new KisPaintLayer(image, maskName, 255, image->colorSpace());
-        if (!tmask) return false;
-        reverie::setLayerProperty(&*tmask, "reverie_is_transparency_mask", true);
-        // 初始化全白 (Alpha 255, White): 默认全透光无遮罩
-        tmask->paintDevice()->fill(QRect(0, 0, image->width(), image->height()), KoColor(Qt::white, image->colorSpace()));
-        tmask->paintDevice()->setDirty();
-
-        KisNodeSP parentNode = target->parent();
-        if (!parentNode) {
-            parentNode = KisNodeSP(image->rootLayer());
+        // 原生 KisTransparencyMask (alpha8 单通道): 作为宿主的子节点挂载, Krita 原生
+        // 投影经 KisLayer::applyMasks 自动调制宿主 alpha。空蒙版按 defaultPixel(白)
+        // 读取为全透光, 无需铺全画布白底, 较 RGBA 蒙版省 4 倍内存且 KRA/PSD 往返保真。
+        KisLayerSP hostLayer = dynamic_cast<KisLayer *>(target);
+        if (!hostLayer) return false;
+        // 宿主已有附属透明度蒙版时不再叠第二张, 直接切换为当前编辑目标
+        for (KisNodeSP child = hostLayer->firstChild(); child; child = child->nextSibling()) {
+            if (dynamic_cast<const KisTransparencyMask *>(child.data())) {
+                const int existingIdx = indexOfNode(child.data());
+                if (existingIdx >= 0) m_currentLayer = existingIdx;
+                return true;
+            }
         }
-        pushUndoCommand(new KisImageLayerAddCommand(image, tmask, parentNode, KisNodeSP(target)));
+        KisTransparencyMaskSP tmask = new KisTransparencyMask(image, maskName);
+        if (!tmask) return false;
+        tmask->initSelection(hostLayer);
+        pushUndoCommand(new KisImageLayerAddCommand(image, tmask, KisNodeSP(target), KisNodeSP()));
         recompositeProjection();
         syncLayersFromImage();
         const int maskIdx = indexOfNode(tmask.data());
@@ -948,36 +974,40 @@ bool ReverieCore::invertMask(int layerIndex)
     if (!target) return false;
 
     KisPaintDeviceSP dev;
+    KisNode *maskNode = nullptr;
     int maskLayerIdx = -1;
-    if (reverie::layerProperty(&*target, "reverie_is_transparency_mask").toBool()) {
+    if (KisMask *mask = dynamic_cast<KisMask *>(target)) {
+        dev = mask->paintDevice();
+        maskNode = mask;
+        maskLayerIdx = layerIndex;
+    } else if (reverie::layerProperty(&*target, "reverie_is_transparency_mask").toBool()) {
         if (KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(target)) {
             dev = pl->paintDevice();
+            maskNode = pl;
             maskLayerIdx = layerIndex;
         }
-    } else if (KisMask *mask = dynamic_cast<KisMask *>(target)) {
-        dev = mask->paintDevice();
-        maskLayerIdx = layerIndex;
     } else if (layerIndex + 1 < m_layers.size() &&
                m_layers[layerIndex + 1].nodeType == NodeTypeTransparencyMask &&
                m_layers[layerIndex + 1].node) {
-        if (KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[layerIndex + 1].node)) {
-            dev = pl->paintDevice();
-            maskLayerIdx = layerIndex + 1;
-        }
+        dev = layerPaintDeviceFor(m_layers[layerIndex + 1]);
+        maskNode = m_layers[layerIndex + 1].node;
+        maskLayerIdx = layerIndex + 1;
     } else {
         // Check if target has a child mask
         KisNodeSP child = target->firstChild();
         while (child) {
-            if (reverie::layerProperty(&*child, "reverie_is_transparency_mask").toBool()) {
+            if (KisMask *m = dynamic_cast<KisMask *>(child.data())) {
+                dev = m->paintDevice();
+                maskNode = m;
+                maskLayerIdx = indexOfNode(child.data());
+                break;
+            } else if (reverie::layerProperty(&*child, "reverie_is_transparency_mask").toBool()) {
                 if (KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(child.data())) {
                     dev = pl->paintDevice();
+                    maskNode = pl;
                     maskLayerIdx = indexOfNode(child.data());
                     break;
                 }
-            } else if (KisMask *m = dynamic_cast<KisMask *>(child.data())) {
-                dev = m->paintDevice();
-                maskLayerIdx = indexOfNode(child.data());
-                break;
             }
             child = child->nextSibling();
         }
@@ -1004,7 +1034,10 @@ bool ReverieCore::invertMask(int layerIndex)
         }
         dev->writeBytes(bytes.constData(), 0, 0, iw, ih);
     } else {
-        // 1-channel mask space
+        // 1-channel mask space: defaultPixel 也必须取反 (空白蒙版反转后全黑遮挡)
+        KoColor def = dev->defaultPixel();
+        *def.data() = quint8(255 - *def.data());
+        dev->setDefaultPixel(def);
         QVector<quint8> bytes(size_t(iw) * ih);
         dev->readBytes(bytes.data(), 0, 0, iw, ih);
         for (int i = 0; i < iw * ih; ++i) {
@@ -1012,6 +1045,8 @@ bool ReverieCore::invertMask(int layerIndex)
         }
         dev->writeBytes(bytes.constData(), 0, 0, iw, ih);
     }
+    dev->setDirty();
+    if (maskNode) bumpLayerThumbGen(maskNode);
     finishPixelTransaction(txn);
 
     recompositeProjection();
@@ -1036,10 +1071,13 @@ bool ReverieCore::applyMask(int layerIndex)
     KisNodeSP maskNode;
     KisLayerSP parentLayer;
 
-    if (reverie::layerProperty(&*target, "reverie_is_transparency_mask").toBool() || dynamic_cast<KisMask *>(target)) {
+    if (dynamic_cast<KisMask *>(target)) {
+        maskNode = target;
+        parentLayer = dynamic_cast<KisLayer *>(target->parent().data());
+    } else if (reverie::layerProperty(&*target, "reverie_is_transparency_mask").toBool()) {
         maskNode = target;
         // 如果 target 是同级上方蒙版，宿主是其下方图层 (layerIndex - 1)
-        if (reverie::layerProperty(&*target, "reverie_is_transparency_mask").toBool() && layerIndex > 0) {
+        if (layerIndex > 0) {
             parentLayer = dynamic_cast<KisLayer *>(m_layers[layerIndex - 1].node);
         }
         if (!parentLayer) {
@@ -1109,6 +1147,8 @@ bool ReverieCore::applyMask(int layerIndex)
         }
     }
     layerDev->writeBytes(layerBytes.constData(), 0, 0, iw, ih);
+    layerDev->setDirty();
+    bumpLayerThumbGen(parentLayer.data());
     finishPixelTransaction(txn);
 
     pushUndoCommand(new KisImageLayerRemoveCommand(image, maskNode));

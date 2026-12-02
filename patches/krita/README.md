@@ -31,6 +31,7 @@
 | 0018 | `fix-paintop-resources` | 修复 `KisHairyPaintOp` 空笔尖/空设备崩溃、`KisTextureOption::apply` 用 `pixelSize()` 越界读取 `channels` 崩溃，以及 `LocalResourcesSource` 悬垂引用 `QList` 导致的 `SIGBUS` |
 | 0019 | `fix-resources-LocalResourcesSource-1x1` | `LocalResourcesSource` 改用共享读写锁快照 (`SharedResources`)，修复按需加载 `.gih` 笔尖、内嵌与导入资源对 `bestMatch()` 不可见进而退化为 1x1 笔刷的问题 |
 | 0020 | `feat-colorspaceextensions-Android-hsv_adjustment` | `krita_colorspaces_extensions` 拆分出静态库并新增 `krita_register_colorspaces_extensions()` 静态注册入口，使 Android 端可直接注册 `hsv_adjustment` 等色彩空间变换工厂 |
+| 0021 | `fix-pigment-image-Android-GrayA-RGBA8-ALPHA-RGBA8` | Android 无 GrayA/lcms2 时 `KisPixelSelection::compositionSourceColorSpace()` 回落到内置 `RGBA8`, 在 `KoColorConversionAlphaTransformation` 与 `KoAlphaColorSpace` 注册 `ALPHA <-> RGBA8` 直连转换 (灰度×不透明度), 并在 `KoSimpleColorSpace::convertPixelsTo` 将 `RGBA8 -> ALPHA` 委托回 `KoColorConversionSystem` 避免 `fromQColor` 丢弃 RGB 亮度 |
 
 ## 应用与重建
 

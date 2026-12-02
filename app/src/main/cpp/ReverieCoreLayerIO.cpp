@@ -16,6 +16,8 @@
 #include <QImage>
 #include <kis_adjustment_layer.h>
 #include <kis_filter_mask.h>
+#include <kis_transparency_mask.h>
+#include <kis_mask.h>
 #include <kis_group_layer.h>
 #include <kis_paint_layer.h>
 #include <kis_image.h>
@@ -72,7 +74,8 @@ void writeCommonAttrs(QXmlStreamWriter &w, const ReverieCore::LayerEntry &e)
         w.writeAttribute("stroke_pos", QString::number(e.strokePosition));
         w.writeAttribute("stroke_opacity", QString::number(e.strokeOpacity));
     }
-    if (e.nodeType == ReverieCore::NodeTypeTransparencyMask || (node && reverie::layerProperty(&*node, "reverie_is_transparency_mask").toBool())) {
+    if (!dynamic_cast<const KisMask *>(node) &&
+        (e.nodeType == ReverieCore::NodeTypeTransparencyMask || (node && reverie::layerProperty(&*node, "reverie_is_transparency_mask").toBool()))) {
         w.writeAttribute("is_transparency_mask", "1");
     }
     // 分格元数据 (四角/样式 JSON): QString 原样存取, 转义交给 QXmlStreamWriter;
@@ -241,10 +244,34 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
     const KoColorSpace *cs = image->colorSpace();
     QVector<KisNodeSP> parents;
     parents.append(image->rootLayer());
+    // 容器元素名栈 (与 parents 同步, 根为 "layers"): 蒙版按真实嵌套关系挂到宿主。
+    // 新格式蒙版嵌套在宿主 <paintlayer>/<group> 内; 旧格式蒙版是宿主的同级兄弟
+    // (落在根/组级), 此时宿主 = 当前容器的最后一个子图层。
+    QVector<QString> openNames;
+    openNames.append(QStringLiteral("layers"));
     bool any = false;
     bool bg = false;
     // PNG 解码延迟到解析完成后多核并行 (见 LayerPixelLoader, ReverieCoreInternal.h)
     LayerPixelLoader loader;
+
+    auto isMaskElement = [](const QStringView &name) {
+        return name == QLatin1String("transparencymask") || name == QLatin1String("filtermask") ||
+               name == QLatin1String("transformmask") || name == QLatin1String("selectionmask");
+    };
+    auto maskParentNode = [&]() -> KisNodeSP {
+        KisNodeSP container = parents.last();
+        if (openNames.last() != QLatin1String("layers")) {
+            // 嵌套在宿主容器内: 父即当前容器 (颜料层或组)
+            return container;
+        }
+        // 旧式同级蒙版: 宿主是容器最后一个非蒙版子节点
+        KisNodeSP last = container->lastChild();
+        if (last && !dynamic_cast<KisMask *>(last.data()) &&
+            !reverie::layerProperty(&*last, "reverie_is_transparency_mask").toBool()) {
+            return last;
+        }
+        return container;
+    };
 
     auto applyCommonAttrs = [&](KisNodeSP node) {
         const QXmlStreamAttributes a = r.attributes();
@@ -299,7 +326,7 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
             reverie::setLayerProperty(&*node, "reverie_stroke_pos", attrInt("stroke_pos", 0));
             reverie::setLayerProperty(&*node, "reverie_stroke_opacity", attrInt("stroke_opacity", 100));
         }
-        if (a.value("is_transparency_mask") == QLatin1String("1")) {
+        if (a.value("is_transparency_mask") == QLatin1String("1") && !dynamic_cast<KisMask *>(node.data())) {
             reverie::setLayerProperty(&*node, "reverie_is_transparency_mask", true);
         }
         // 分格元数据回填侧表 (空缺 = 非分格, 不设键); QXmlStreamReader 已自动反转义
@@ -326,9 +353,10 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
             const QStringView name = r.name();
             const QString nodeName = r.attributes().value("name").toString();
             KisNodeSP node;
-            bool isGroup = false;
             // 有些分支需要在 stage 之前就应用属性 (见 paintlayer 分支的 offset 时序说明)
             bool attrsApplied = false;
+            // 蒙版分支显式指定父节点 (宿主); 其余节点用 parents.last()
+            KisNodeSP nodeParent;
 
             if (name == QLatin1String("paintlayer")) {
                 KisPaintLayerSP pl = new KisPaintLayer(image, nodeName.isEmpty() ? QStringLiteral("图层") : nodeName, 255, cs);
@@ -354,7 +382,6 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
                 node = pl;
             } else if (name == QLatin1String("group")) {
                 node = new KisGroupLayer(image, nodeName.isEmpty() ? QStringLiteral("图层组") : nodeName, 255, cs);
-                isGroup = true;
             } else if (name == QLatin1String("adjustmentlayer")) {
                 const QXmlStreamAttributes a = r.attributes();
                 auto attrDbl = [&a](const char *key) {
@@ -432,26 +459,28 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
                     png = readStoreEntryBytes(store);
                     store->close();
                 }
-                // 在现代架构中，透明度蒙版作为 KisPaintLayer 挂载在图层树中
-                KisPaintLayerSP tmask = new KisPaintLayer(image, nodeName.isEmpty() ? QStringLiteral("蒙版") : nodeName, 255, cs);
-                reverie::setLayerProperty(&*tmask, "reverie_is_transparency_mask", true);
-                // offset 必须先于像素写回 (见 paintlayer 分支说明)
+                // 原生 KisTransparencyMask (alpha8): 挂到宿主图层/组之下。空蒙版按
+                // defaultPixel(白) 全透光, 无需铺白底; 像素经 LayerPixelLoader 按 gray*alpha 写回。
+                nodeParent = maskParentNode();
+                KisTransparencyMaskSP tmask = new KisTransparencyMask(image, nodeName.isEmpty() ? QStringLiteral("蒙版") : nodeName);
+                if (KisLayer *hostLayer = dynamic_cast<KisLayer *>(nodeParent.data())) {
+                    tmask->initSelection(hostLayer);
+                }
                 applyCommonAttrs(tmask);
                 attrsApplied = true;
                 if (!png.isEmpty()) {
                     PendingLayerPixels job;
-                    job.dev = tmask->original();
+                    job.dev = tmask->paintDevice();
                     job.pngBytes = png;
                     job.hasPng = true;
                     job.hasData = true;
                     loader.stage(job);
-                } else {
-                    tmask->paintDevice()->fill(QRect(0, 0, image->width(), image->height()), KoColor(Qt::white, cs));
                 }
                 node = tmask;
             } else if (name == QLatin1String("filtermask")) {
+                nodeParent = maskParentNode();
                 KisFilterMaskSP fm = new KisFilterMask(image, nodeName);
-                if (KisLayer *parentLayer = dynamic_cast<KisLayer *>(parents.last().data())) {
+                if (KisLayer *parentLayer = dynamic_cast<KisLayer *>(nodeParent.data())) {
                     fm->initSelection(parentLayer);
                 }
                 const QXmlStreamAttributes a = r.attributes();
@@ -471,8 +500,10 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
                 if (cfg) fm->setFilter(cfg);
                 node = fm;
             } else if (name == QLatin1String("transformmask")) {
+                nodeParent = maskParentNode();
                 node = new KisTransformMask(image, nodeName);
             } else if (name == QLatin1String("selectionmask")) {
+                nodeParent = maskParentNode();
                 node = new KisSelectionMask(image, nodeName);
             }
 
@@ -482,33 +513,110 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
                 }
                 if (parents.isEmpty()) {
                     parents.append(image->rootLayer());
+                    openNames.append(QStringLiteral("layers"));
                 }
-                image->addNode(node, parents.last());
-                if (isGroup) {
+                KisNodeSP parent = nodeParent ? nodeParent : parents.last();
+                image->addNode(node, parent);
+                // 容器节点 (组/颜料层/调整层/生成器层/克隆层) 入栈, 供嵌套蒙版定位宿主;
+                // 对应 EndElement 出栈。蒙版自身不是容器, 不入栈。
+                if (!isMaskElement(name) && dynamic_cast<KisLayer *>(node.data())) {
                     parents.append(node);
+                    openNames.append(name.toString());
                 }
                 any = true;
             }
         } else if (r.isEndElement()) {
-            if (r.name() == QLatin1String("group") && parents.size() > 1) {
-                parents.removeLast();
-            } else if (r.name() == QLatin1String("layers")) {
+            if (r.name() == QLatin1String("layers")) {
                 // 宽容解析: 旧版本写坏过的存档里, <paintlayer> 可能落在 </layers> 之后
                 // (根元素提前闭合, 见 writeLayersXml 的注释)。这里**不 break**: 把父链
                 // 退回根节点继续读, 这些游离节点按顶层图层收下 —— 用户丢的图层还能救回来,
                 // 只是分组归属需要重新整理, 并置 healed 让上层知道这次是自愈加载。
-                if (!parents.isEmpty() && parents.size() > 1) {
+                if (parents.size() > 1) {
                     parents = QVector<KisNodeSP>();
                     parents.append(image->rootLayer());
+                    openNames = QVector<QString>();
+                    openNames.append(QStringLiteral("layers"));
                     if (outHealed) *outHealed = true;
                 } else if (parents.isEmpty()) {
                     parents.append(image->rootLayer());
+                    openNames.append(QStringLiteral("layers"));
                 }
+            } else if (!openNames.isEmpty() && openNames.last() == r.name() && parents.size() > 1) {
+                parents.removeLast();
+                openNames.removeLast();
             }
         }
     }
     // 树解析完成, 统一并行解码 + 串行写回全部暂存图层
     loader.flush();
+
+    // 旧档升级: 把 Layer-as-Mask (带侧表标记的同级 KisPaintLayer) 转换为原生
+    // KisTransparencyMask 子节点, 使既有存档也走 Krita 原生投影快路径并省内存。
+    // 仅写非白像素 (factor!=255), 全白蒙版转换后为空设备 (defaultPixel 白=全透光)。
+    {
+        QVector<KisPaintLayerSP> legacyMasks;
+        std::function<void(KisNodeSP)> collect = [&](KisNodeSP parent) {
+            for (KisNodeSP n = parent->firstChild(); n; n = n->nextSibling()) {
+                if (KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(n.data())) {
+                    if (reverie::layerProperty(n.data(), "reverie_is_transparency_mask").toBool()) {
+                        legacyMasks.append(KisPaintLayerSP(pl));
+                    }
+                }
+                if (n->childCount() > 0) collect(n);
+            }
+        };
+        collect(image->rootLayer());
+        const int iw = image->width();
+        const int ih = image->height();
+        for (const KisPaintLayerSP &old : legacyMasks) {
+            KisNodeSP host = old->prevSibling();
+            while (host && (dynamic_cast<KisMask *>(host.data()) ||
+                            reverie::layerProperty(host.data(), "reverie_is_transparency_mask").toBool())) {
+                host = host->prevSibling();
+            }
+            KisLayerSP hostLayer = dynamic_cast<KisLayer *>(host.data());
+            if (!hostLayer || !old->parent()) continue;
+            KisTransparencyMaskSP nm = new KisTransparencyMask(image, old->name());
+            nm->initSelection(hostLayer);
+            KisPaintDeviceSP src = old->paintDevice();
+            KisPaintDeviceSP dst = nm->paintDevice();
+            if (src && dst && iw > 0 && ih > 0) {
+                const int stripRows = qMin(256, ih);
+                QVector<quint8> rgba(size_t(iw) * stripRows * 4);
+                QVector<quint8> a8(size_t(iw) * stripRows);
+                for (int y = 0; y < ih; y += stripRows) {
+                    const int rows = qMin(stripRows, ih - y);
+                    src->readBytes(rgba.data(), 0, y, iw, rows);
+                    const int count = iw * rows;
+                    bool anyNonWhite = false;
+                    for (int i = 0; i < count; ++i) {
+                        const quint8 a = rgba[i * 4 + 3];
+                        const quint8 gray = a ? quint8((rgba[i * 4] * 11 + rgba[i * 4 + 1] * 59 + rgba[i * 4 + 2] * 30 + 50) / 100) : 0;
+                        const quint8 v = quint8((unsigned(gray) * unsigned(a) + 127) / 255);
+                        a8[i] = v;
+                        if (v != 255) anyNonWhite = true;
+                    }
+                    if (anyNonWhite) {
+                        dst->writeBytes(a8.constData(), 0, y, iw, rows);
+                    }
+                }
+                dst->setDirty();
+            }
+            nm->setVisible(old->visible());
+            nm->setOpacity(old->opacity());
+            nm->setUserLocked(old->userLocked());
+            nm->setColorLabelIndex(old->colorLabelIndex());
+            const QString uuid = reverie::layerProperty(old.data(), "reverie_uuid").toString();
+            if (!uuid.isEmpty()) reverie::setLayerProperty(nm.data(), "reverie_uuid", uuid);
+            const QString owner = reverie::layerProperty(old.data(), "reverie_owner").toString();
+            if (!owner.isEmpty()) reverie::setLayerProperty(nm.data(), "reverie_owner", owner);
+            const QVariant perm = reverie::layerProperty(old.data(), "reverie_collab_perm");
+            if (perm.isValid()) reverie::setLayerProperty(nm.data(), "reverie_collab_perm", perm);
+            image->addNode(nm, hostLayer);
+            image->removeNode(old);
+        }
+    }
+
     if (r.hasError()) {
         qWarning() << "loadLayersXmlTree: XML parsing error:" << r.errorString() << ", retained recovered nodes:" << any;
         if (outHealed) *outHealed = true;

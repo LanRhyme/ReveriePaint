@@ -829,12 +829,22 @@ void ReverieCore::clearLayer(int index)
     // Krita-native undo: wrap the pixel clear in a transaction
     KisTransaction txn(kundo2_i18n("Clear"), dev);
     if (m_layers[index].nodeType == NodeTypeTransparencyMask) {
-        // 透明度蒙版清空重置为全白 (Alpha 255, White): 默认全透光无遮罩
-        dev->fill(QRect(0, 0, m_document->width(), m_document->height()), KoColor(Qt::white, m_document->colorSpace()));
+        if (dev->pixelSize() == 1) {
+            // 原生 alpha8 蒙版: 把 defaultPixel 复位为 255 (白=全透光) 并清空瓦片,
+            // 使反转成全黑的蒙版清空后也回到全透光无遮罩
+            KoColor white(dev->colorSpace());
+            *white.data() = 255;
+            dev->setDefaultPixel(white);
+            dev->clear();
+        } else {
+            // 旧式 RGBA 蒙版: 重置为全白 (Alpha 255, White)
+            dev->fill(QRect(0, 0, m_document->width(), m_document->height()), KoColor(Qt::white, dev->colorSpace()));
+        }
     } else {
         dev->clear();
     }
     dev->setDirty();
+    bumpLayerThumbGen(m_layers[index].node);
     finishPixelTransaction(txn);
     // Content became empty: dirty-region projection leaf updates do not
     // recomposite regions whose content is now empty, so the cleared layer
@@ -862,6 +872,13 @@ void ReverieCore::clearLayerToTransparent(int index)
     KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(index);
     // Krita-native undo: wrap the pixel clear in a transaction
     KisTransaction txn(kundo2_i18n("Clear"), dev);
+    if (dev->pixelSize() == 1) {
+        // 原生 alpha8 分格蒙版: 瓦片外按 defaultPixel 读取, 置黑(0)=遮挡,
+        // 清空瓦片后整幅即"全遮挡", 随后 paintPanelQuad 涂白 quad 恢复格内透光
+        KoColor black(dev->colorSpace());
+        *black.data() = 0;
+        dev->setDefaultPixel(black);
+    }
     dev->clear();
     dev->setDirty();
     finishPixelTransaction(txn);

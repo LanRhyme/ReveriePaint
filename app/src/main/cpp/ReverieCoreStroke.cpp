@@ -18,6 +18,8 @@
 #include <strokes/KisMaskedFreehandStrokePainter.h>
 #include <KisFreehandStrokeInfo.h>
 #include <KoCompositeOpRegistry.h>
+#include <kis_mask.h>
+#include <kis_indirect_painting_support.h>
 #include <filter/kis_filter_registry.h>
 #include <QtConcurrent/QtConcurrentMap>
 #include <cmath>
@@ -28,6 +30,24 @@ namespace {
 std::string_view opView(const QByteArray &idBytes)
 {
     return std::string_view(idBytes.constData(), size_t(idBytes.size()));
+}
+
+// 笔画目标节点的间接绘制支持: 颜料层与原生蒙版 (KisMask) 都继承
+// KisIndirectPaintingSupport, 水洗/非增量笔刷的临时目标对两者一致可用。
+KisIndirectPaintingSupport *strokeIndirectSupport(KisNode *node)
+{
+    if (!node) return nullptr;
+    if (dynamic_cast<KisPaintLayer *>(node) || dynamic_cast<KisMask *>(node)) {
+        return dynamic_cast<KisIndirectPaintingSupport *>(node);
+    }
+    return nullptr;
+}
+
+// 仅颜料层有 alpha 锁; 蒙版无此概念, 返回空通道锁。
+QBitArray strokeChannelLockFlags(KisNode *node)
+{
+    KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(node);
+    return (pl && pl->alphaLocked()) ? pl->channelLockFlags() : QBitArray();
 }
 
 // doAsynchronousUpdate 把大笔刷的单个 dab 切成多条 KisStrokeJobData::CONCURRENT
@@ -679,9 +699,11 @@ void ReverieCore::touchStrokeEnd()
     // Finalize Indirect Painting (for Wash mode / Shape_fill / experimentbrush):
     // Blend the completed temporary scratch target onto the actual layer device
     // inside a single undo transaction.
-    KisPaintLayer *pl = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
-        ? dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node)
-        : nullptr;
+    KisNode *curNode = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? m_layers[m_currentLayer].node : nullptr;
+    KisIndirectPaintingSupport *pl = strokeIndirectSupport(curNode);
+    KisPaintDeviceSP plDev = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? layerPaintDeviceFor(m_layers[m_currentLayer]) : KisPaintDeviceSP();
     bool committedTempTarget = false;
     QRect collabCommittedDirty;
     if (pl && pl->hasTemporaryTarget()) {
@@ -696,10 +718,10 @@ void ReverieCore::touchStrokeEnd()
                     m_strokeTxnActive = false;
                 }
                 invalidateRedoState("stroke-end-temp-target");
-                m_strokeTxn = new KisTransaction(kundo2_i18n("Stroke"), pl->paintDevice());
+                m_strokeTxn = new KisTransaction(kundo2_i18n("Stroke"), plDev);
                 m_strokeTxnActive = true;
             }
-            KisPainter gc(pl->paintDevice());
+            KisPainter gc(plDev);
             pl->setupTemporaryPainter(&gc);
             if (gc.compositeOpId().isEmpty()) {
                 gc.setCompositeOpId(QStringLiteral("normal"));
@@ -713,7 +735,7 @@ void ReverieCore::touchStrokeEnd()
             if (m_selection) {
                 gc.setSelection(m_selection);
             }
-            gc.setChannelFlags(pl->alphaLocked() ? pl->channelLockFlags() : QBitArray());
+            gc.setChannelFlags(strokeChannelLockFlags(curNode));
             gc.bitBlt(ext.topLeft(), tempTarget, ext);
             gc.end();
             const int strokeMargin = strokeLayerMargin();
@@ -726,7 +748,7 @@ void ReverieCore::touchStrokeEnd()
                 invalidateStaticUnderlayRect(dirtyR);
             }
             committedTempTarget = true;
-            bumpLayerThumbGen(pl);
+            bumpLayerThumbGen(curNode);
         }
         pl->setTemporaryTarget(nullptr);
         pl->setTemporaryChannelFlags(QBitArray());
@@ -745,7 +767,7 @@ void ReverieCore::touchStrokeEnd()
     // 放宽后再比较, 瓦片对齐的 overshoot 不再触发 crop。
     if (!m_infiniteCanvas && m_document) {
         const QRect canvasBounds(0, 0, m_document->width(), m_document->height());
-        KisPaintDeviceSP dev = pl ? pl->paintDevice() : currentPaintDevice();
+        KisPaintDeviceSP dev = plDev ? plDev : currentPaintDevice();
         if (dev) {
             const QRect ext = dev->extent();
             const QRect tileSlack = canvasBounds.adjusted(-63, -63, 63, 63);
@@ -774,7 +796,7 @@ void ReverieCore::touchStrokeEnd()
     // Do NOT trigger Krita's background async scheduler (endDev->setDirty) which
     // clears projection tiles asynchronously and races with rendering, creating
     // dirty block artifacts and visual flickering during continuous painting.
-    KisPaintDeviceSP endDev = pl ? pl->paintDevice() : currentPaintDevice();
+    KisPaintDeviceSP endDev = plDev ? plDev : currentPaintDevice();
     if (endDev && m_document && !committedTempTarget) {
         const int margin = qMax(int(m_brushSize * 2.0), 32) + 16 + strokeLayerMargin();
         const QRect totalDirty = m_accumulatedStrokeBounds.toAlignedRect().adjusted(
@@ -824,9 +846,9 @@ void ReverieCore::touchStrokeCancel()
     QRect cancelTempDirty;
     bool cancelReverted = false;
 
-    KisPaintLayer *pl = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
-        ? dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node)
-        : nullptr;
+    KisNode *curNode = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? m_layers[m_currentLayer].node : nullptr;
+    KisIndirectPaintingSupport *pl = strokeIndirectSupport(curNode);
     if (pl && pl->hasTemporaryTarget()) {
         KisPaintDeviceSP tempTarget = pl->temporaryTarget();
         const QRect ext = tempTarget->exactBounds();
@@ -858,8 +880,8 @@ void ReverieCore::touchStrokeCancel()
         m_macroDepth--;
     }
 
-    if (!cancelTempDirty.isEmpty() && pl) {
-        pl->setDirty(cancelTempDirty);
+    if (!cancelTempDirty.isEmpty() && curNode) {
+        curNode->setDirty(cancelTempDirty);
         markRegionDirty(cancelTempDirty);
     }
     // The reverted tiles changed the device back: recomposite so the
@@ -1059,25 +1081,27 @@ bool ReverieCore::flushStrokeBatch()
     const bool needsIndirect = (!readsLayerPixels && m_brushPreset && m_brushPreset->settings() &&
         !m_brushPreset->settings()->paintIncremental()) || hasMasking;
 
-    KisPaintLayer *pl = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
-        ? dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node)
-        : nullptr;
+    KisNode *curNode = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? m_layers[m_currentLayer].node : nullptr;
+    KisIndirectPaintingSupport *pl = strokeIndirectSupport(curNode);
+    KisPaintDeviceSP plDev = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? layerPaintDeviceFor(m_layers[m_currentLayer]) : KisPaintDeviceSP();
 
     const QString painterCompOp = needsIndirect
         ? (m_brushPreset && m_brushPreset->settings() ? m_brushPreset->settings()->indirectPaintingCompositeOp() : QStringLiteral("alphadarken"))
         : effectiveOp;
 
     KisPaintDeviceSP target;
-    if (needsIndirect && pl) {
+    if (needsIndirect && pl && plDev) {
         if (!pl->hasTemporaryTarget()) {
-            KisPaintDeviceSP tempTarget = pl->paintDevice()->createCompositionSourceDevice();
-            tempTarget->setParentNode(pl);
+            KisPaintDeviceSP tempTarget = plDev->createCompositionSourceDevice();
+            tempTarget->setParentNode(curNode);
             pl->setTemporaryTarget(tempTarget);
             pl->setTemporaryCompositeOp(effectiveOp);
             m_indirectTempCompositeOp = effectiveOp;
             pl->setTemporaryOpacity(qBound<qreal>(0.0, m_strokeOpacity, 1.0));
             pl->setTemporarySelection(m_selection);
-            pl->setTemporaryChannelFlags(pl->alphaLocked() ? pl->channelLockFlags() : QBitArray());
+            pl->setTemporaryChannelFlags(strokeChannelLockFlags(curNode));
         }
         target = pl->temporaryTarget();
     } else {
@@ -1284,7 +1308,7 @@ bool ReverieCore::flushStrokeBatch()
             } else {
                 m_strokePainter->setSelection(KisSelectionSP());
             }
-            m_strokePainter->setChannelFlags(pl && pl->alphaLocked() ? pl->channelLockFlags() : QBitArray());
+            m_strokePainter->setChannelFlags(strokeChannelLockFlags(curNode));
             // Real Krita brush engine: construct the brush op once per stroke
             // and drive its async dab pipeline synchronously (the fake executor
             // runs the rendering jobs inline, exactly like Krita's own tests).
@@ -2385,9 +2409,8 @@ bool ReverieCore::strokeAirbrushTick()
         }
     }
 
-    KisPaintLayer *pl = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
-        ? dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node)
-        : nullptr;
+    KisIndirectPaintingSupport *pl = strokeIndirectSupport(
+        (m_currentLayer >= 0 && m_currentLayer < m_layers.size()) ? m_layers[m_currentLayer].node : nullptr);
     KisPaintDeviceSP target =
         (pl && pl->hasTemporaryTarget()) ? pl->temporaryTarget() : currentPaintDevice();
     if (target) {
@@ -2429,10 +2452,12 @@ int ReverieCore::currentStrokeSeed()
 bool ReverieCore::stashOpenStrokePatch()
 {
     if (!m_document) return false;
-    KisPaintLayer *pl = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
-        ? dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node)
-        : nullptr;
-    if (!pl) return false;
+    KisNode *curNode = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? m_layers[m_currentLayer].node : nullptr;
+    KisIndirectPaintingSupport *pl = strokeIndirectSupport(curNode);
+    KisPaintDeviceSP plDev = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? layerPaintDeviceFor(m_layers[m_currentLayer]) : KisPaintDeviceSP();
+    if (!pl || !plDev) return false;
 
     KisPaintDeviceSP srcDevice = nullptr;
     bool isIndirect = false;
@@ -2440,7 +2465,7 @@ bool ReverieCore::stashOpenStrokePatch()
         srcDevice = pl->temporaryTarget();
         isIndirect = true;
     } else {
-        srcDevice = pl->paintDevice();
+        srcDevice = plDev;
         isIndirect = false;
     }
     if (!srcDevice) return false;
@@ -2474,10 +2499,12 @@ bool ReverieCore::restoreStashedStrokePatchOpen()
     if (!m_strokeStash.valid || m_strokeStash.bounds.isEmpty() || m_strokeStash.bytes.isEmpty()) {
         return false;
     }
-    KisPaintLayer *pl = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
-        ? dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node)
-        : nullptr;
-    if (!pl || !pl->paintDevice()) return false;
+    KisNode *curNode = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? m_layers[m_currentLayer].node : nullptr;
+    KisIndirectPaintingSupport *pl = strokeIndirectSupport(curNode);
+    KisPaintDeviceSP plDev = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? layerPaintDeviceFor(m_layers[m_currentLayer]) : KisPaintDeviceSP();
+    if (!pl || !plDev) return false;
 
     if (m_openRestoreTransaction) {
         m_openRestoreTransaction->revert();
@@ -2487,11 +2514,11 @@ bool ReverieCore::restoreStashedStrokePatchOpen()
 
     invalidateRedoState("stroke-stash-restore");
     m_openRestoreBeforeDev = collabSnapshotLayerBefore(m_currentLayer);
-    m_openRestoreTransaction = new KisTransaction(pl->paintDevice());
+    m_openRestoreTransaction = new KisTransaction(plDev);
     if (m_strokeStash.wasIndirect) {
-        KisPaintDeviceSP tempDevice = new KisPaintDevice(pl->colorSpace());
+        KisPaintDeviceSP tempDevice = new KisPaintDevice(plDev->compositionSourceColorSpace());
         tempDevice->writeBytes(reinterpret_cast<const quint8 *>(m_strokeStash.bytes.constData()), m_strokeStash.bounds);
-        KisPainter gc(pl->paintDevice());
+        KisPainter gc(plDev);
         pl->setupTemporaryPainter(&gc);
         if (gc.compositeOpId().isEmpty()) {
             gc.setCompositeOpId(QStringLiteral("normal"));
@@ -2502,13 +2529,13 @@ bool ReverieCore::restoreStashedStrokePatchOpen()
         if (m_selection) {
             gc.setSelection(m_selection);
         }
-        gc.setChannelFlags(pl->alphaLocked() ? pl->channelLockFlags() : QBitArray());
+        gc.setChannelFlags(strokeChannelLockFlags(curNode));
         gc.bitBlt(m_strokeStash.bounds.topLeft(), tempDevice, m_strokeStash.bounds);
         gc.end();
     } else {
-        pl->paintDevice()->writeBytes(reinterpret_cast<const quint8 *>(m_strokeStash.bytes.constData()), m_strokeStash.bounds);
+        plDev->writeBytes(reinterpret_cast<const quint8 *>(m_strokeStash.bytes.constData()), m_strokeStash.bounds);
     }
-    pl->paintDevice()->setDirty(m_strokeStash.bounds);
+    plDev->setDirty(m_strokeStash.bounds);
     markRegionDirty(m_strokeStash.bounds);
     recompositeProjection();
     markDirty();

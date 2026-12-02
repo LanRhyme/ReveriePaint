@@ -14,6 +14,8 @@
 #include "ReverieCoreColorSpaceHook.h"
 #include "StrokePresentFastPath.h"
 #include "RenderLockGate.h"
+#include <kis_indirect_painting_support.h>
+#include <kis_transparency_mask.h>
 #include <KisEncloseAndFillPainter.h>
 #include <android/log.h>
 #include <kis_image_animation_interface.h>
@@ -219,8 +221,12 @@ bool ReverieCore::hasSpecialCompositeLayer(int startIdx, int endIdx) const
     const int e = (endIdx < 0 || endIdx > n) ? n : endIdx;
     for (int i = s; i < e; ++i) {
         const LayerEntry &le = m_layers[i];
-        if (le.visible && (le.isStrokeLayer || le.nodeType == NodeTypeStroke ||
-                           le.nodeType == NodeTypeTransparencyMask)) {
+        // 原生 KisTransparencyMask 由 Krita 投影 (KisLayer::applyMasks) 自动调制,
+        // 不再是必须走自定义合成的"特殊层"; 仅描边图层与旧式 RGBA 标记蒙版
+        // (非 KisMask 的颜料层, 原生投影不认识) 仍需自定义合成。
+        const bool legacyPaintMask = le.nodeType == NodeTypeTransparencyMask &&
+                                     !dynamic_cast<const KisMask *>(le.node);
+        if (le.visible && (le.isStrokeLayer || le.nodeType == NodeTypeStroke || legacyPaintMask)) {
             return true;
         }
     }
@@ -1101,8 +1107,24 @@ QString ReverieCore::pickColorAt(int x, int y, bool currentLayerOnly)
     if (x < 0 || y < 0 || x >= image->width() || y >= image->height()) {
         return QString();
     }
-    KisPaintDeviceSP dev = currentLayerOnly ? currentPaintDevice() : mergedProjectionDevice(QRect(x, y, 1, 1));
+    KisPaintDeviceSP dev;
+    if (currentLayerOnly) {
+        if (m_currentLayer >= 0 && m_currentLayer < m_layers.size()) {
+            dev = layerPaintDeviceFor(m_layers[m_currentLayer]);
+        }
+    } else {
+        dev = mergedProjectionDevice(QRect(x, y, 1, 1));
+    }
     if (!dev) return QString();
+    if (dev->pixelSize() == 1) {
+        // 原生 KisTransparencyMask (alpha8): 单字节 0..255 对应灰度 #000000..#ffffff
+        quint8 v = 0;
+        dev->readBytes(&v, x, y, 1, 1);
+        return QStringLiteral("#%1%2%3")
+                .arg(v, 2, 16, QLatin1Char('0'))
+                .arg(v, 2, 16, QLatin1Char('0'))
+                .arg(v, 2, 16, QLatin1Char('0'));
+    }
     quint8 pixel[4] = {0, 0, 0, 0};
     dev->readBytes(pixel, x, y, 1, 1);
     if (pixel[3] == 0) return QString(); // transparent
@@ -1525,7 +1547,11 @@ static void applyGroupMaskModulation(KisPaintDeviceSP groupBuf, KisPaintDeviceSP
     }
     if (!anyInk) return;
     maskDev->readBytes(mBuf, rr.x(), rr.y(), rr.width(), rr.height());
-    PixelAlpha::applyMaskModulation(lBuf, mBuf, pixelCount);
+    if (maskDev->pixelSize() == 1) {
+        PixelAlpha::applyMaskModulationA8(lBuf, mBuf, pixelCount);
+    } else {
+        PixelAlpha::applyMaskModulation(lBuf, mBuf, pixelCount);
+    }
     groupBuf->writeBytes(lBuf, rr.x(), rr.y(), rr.width(), rr.height());
 }
 } // namespace
@@ -1615,21 +1641,46 @@ void ReverieCore::compositeSoloRange(KisPaintDeviceSP out, int startIdx, int end
                 } else {
                     KisPaintDeviceSP dev = layerPaintDeviceFor(e);
                     if (dev) {
-                        KisPainter painter(out);
-                        if (m_soloRawMode && e.node == m_soloedNode) {
-                            // 取消所有效果：纯净原色（100% 不透明 + Normal 混合）
-                            painter.setOpacityF(1.0);
-                            painter.setCompositeOpId(QStringLiteral("normal"));
-                        } else {
-                            painter.setOpacityF(qreal(e.node->opacity()) / 255.0);
-                            painter.setCompositeOpId(e.node->compositeOpId());
-                            KisLayer *layer = dynamic_cast<KisLayer *>(e.node);
-                            if (layer && !layer->channelFlags().isEmpty()) {
-                                painter.setChannelFlags(layer->channelFlags());
+                        KisPaintDeviceSP blitDev = dev;
+                        if (dev->pixelSize() == 1) {
+                            // 原生 alpha8 蒙版独显: 转成不透明灰度 RGBA (白=透光 黑=遮挡),
+                            // 避免 Android 无 GrayA 时 alpha8->RGBA8 跨空间 bitBlt 无转换路径
+                            blitDev = strokeMergeScratchDevice();
+                            if (blitDev) {
+                                const size_t px = size_t(full.width()) * full.height();
+                                QByteArray a8(int(px), 0);
+                                dev->readBytes(reinterpret_cast<quint8 *>(a8.data()),
+                                               full.x(), full.y(), full.width(), full.height());
+                                QByteArray rgba(int(px * 4), 0);
+                                const quint8 *a = reinterpret_cast<const quint8 *>(a8.constData());
+                                quint8 *o = reinterpret_cast<quint8 *>(rgba.data());
+                                for (size_t pi = 0; pi < px; ++pi) {
+                                    o[pi * 4] = a[pi];
+                                    o[pi * 4 + 1] = a[pi];
+                                    o[pi * 4 + 2] = a[pi];
+                                    o[pi * 4 + 3] = 255;
+                                }
+                                blitDev->writeBytes(reinterpret_cast<const quint8 *>(rgba.constData()),
+                                                    full.x(), full.y(), full.width(), full.height());
                             }
                         }
-                        painter.bitBlt(0, 0, dev, 0, 0, full.width(), full.height());
-                        painter.end();
+                        if (blitDev) {
+                            KisPainter painter(out);
+                            if (m_soloRawMode && e.node == m_soloedNode) {
+                                // 取消所有效果：纯净原色（100% 不透明 + Normal 混合）
+                                painter.setOpacityF(1.0);
+                                painter.setCompositeOpId(QStringLiteral("normal"));
+                            } else {
+                                painter.setOpacityF(qreal(e.node->opacity()) / 255.0);
+                                painter.setCompositeOpId(e.node->compositeOpId());
+                                KisLayer *layer = dynamic_cast<KisLayer *>(e.node);
+                                if (layer && !layer->channelFlags().isEmpty()) {
+                                    painter.setChannelFlags(layer->channelFlags());
+                                }
+                            }
+                            painter.bitBlt(0, 0, blitDev, 0, 0, full.width(), full.height());
+                            painter.end();
+                        }
                     }
                 }
             }
@@ -1638,34 +1689,39 @@ void ReverieCore::compositeSoloRange(KisPaintDeviceSP out, int startIdx, int end
     }
 }
 
-// 组级透明蒙版设备解析 (分格裁剪): 可见的透明蒙版颜料层; 蒙版上有临时笔迹时
-// 先把临时目标合成进 scratch 一并返回。供 compositeLayersRange 的 maskDeviceFor
-// lambda 与 compositeSoloRange 共用 (逻辑同原 lambda, 提为成员以便复用)。
+// 组级透明蒙版设备解析 (分格裁剪): 可见的透明蒙版 (原生 KisTransparencyMask 子节点
+// 或旧式标记颜料层); 蒙版上有临时笔迹时先把临时目标合成进 scratch 一并返回。
+// 供 compositeLayersRange 的 maskDeviceFor lambda 与 compositeSoloRange 共用。
+// scratch 与蒙版设备同色彩空间 (原生蒙版为 alpha8), 避免 Android 无 GrayA 时
+// RGBA8<->ALPHA8 跨空间 bitBlt 触发无路径色彩转换。
 KisPaintDeviceSP ReverieCore::groupMaskDeviceFor(int mIdx, const QRect &r)
 {
     if (mIdx < 0 || mIdx >= m_layers.size()) return nullptr;
     const LayerEntry &me = m_layers[mIdx];
     if (!me.visible || !me.node) return nullptr;
-    KisPaintLayer *mpl = dynamic_cast<KisPaintLayer *>(me.node);
-    if (!mpl) return nullptr;
-    KisPaintDeviceSP mDev = mpl->paintDevice();
+    KisPaintDeviceSP mDev = layerPaintDeviceFor(me);
     if (!mDev) return nullptr;
-    if (mpl->hasTemporaryTarget()) {
-        KisPaintDeviceSP mTemp = mpl->temporaryTarget();
+    KisIndirectPaintingSupport *indirect = dynamic_cast<KisIndirectPaintingSupport *>(me.node);
+    if (indirect && indirect->hasTemporaryTarget()) {
+        KisPaintDeviceSP mTemp = indirect->temporaryTarget();
         if (mTemp) {
-            KisPaintDeviceSP mScratch = strokeOutScratch(r);
-            KisPainter bp(mScratch);
-            bp.setCompositeOpId(QStringLiteral("normal"));
+            if (!m_maskTempScratch || *m_maskTempScratch->colorSpace() != *mDev->colorSpace()) {
+                m_maskTempScratch = new KisPaintDevice(mDev->colorSpace());
+            }
+            m_maskTempScratch->setDefaultPixel(mDev->defaultPixel());
+            m_maskTempScratch->clear(r);
+            KisPainter bp(m_maskTempScratch);
+            bp.setCompositeOpId(COMPOSITE_COPY);
             bp.bitBlt(r.topLeft(), mDev, r);
             bp.end();
 
-            KisPainter tp(mScratch);
-            mpl->setupTemporaryPainter(&tp);
+            KisPainter tp(m_maskTempScratch);
+            indirect->setupTemporaryPainter(&tp);
             if (tp.compositeOpId().isEmpty()) tp.setCompositeOpId(QStringLiteral("normal"));
             if ((m_toolMode == ToolEraser || m_indirectTempCompositeOp == QLatin1String("erase")) && mIdx == m_currentLayer) tp.setCompositeOpId(QStringLiteral("erase"));
             tp.bitBlt(r.topLeft(), mTemp, r);
             tp.end();
-            return mScratch;
+            return m_maskTempScratch;
         }
     }
     return mDev;
@@ -1708,16 +1764,13 @@ QRect ReverieCore::panelMaskClampRect(int maskEntryIdx, const QRect &r) const
     if (!me.visible || !me.node) {
         return r;
     }
-    KisPaintLayer *mpl = dynamic_cast<KisPaintLayer *>(me.node);
-    if (!mpl) {
+    KisPaintDeviceSP mDev = layerPaintDeviceFor(me);
+    if (!mDev) {
         return r;
     }
     // 运笔中 (临时笔迹未落盘) 保守不钳
-    if (mpl->hasTemporaryTarget()) {
-        return r;
-    }
-    KisPaintDeviceSP mDev = mpl->paintDevice();
-    if (!mDev) {
+    KisIndirectPaintingSupport *indirect = dynamic_cast<KisIndirectPaintingSupport *>(me.node);
+    if (indirect && indirect->hasTemporaryTarget()) {
         return r;
     }
     const KoColorSpace *cs = mDev->colorSpace();
@@ -1966,7 +2019,11 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
                 quint8 *mBuf = lBuf + byteCount;
                 scratch->readBytes(lBuf, paintR.x(), paintR.y(), paintR.width(), paintR.height());
                 maskDev->readBytes(mBuf, paintR.x(), paintR.y(), paintR.width(), paintR.height());
-                PixelAlpha::applyMaskModulation(lBuf, mBuf, pixelCount);
+                if (maskDev->pixelSize() == 1) {
+                    PixelAlpha::applyMaskModulationA8(lBuf, mBuf, pixelCount);
+                } else {
+                    PixelAlpha::applyMaskModulation(lBuf, mBuf, pixelCount);
+                }
                 scratch->writeBytes(lBuf, paintR.x(), paintR.y(), paintR.width(), paintR.height());
             }
             KisPainter painter(target);
@@ -2060,7 +2117,9 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
                 // 该退化只对分格组 (reverie_panel 非空) 生效: 无 meta 的既有穿透
                 // 组文档回到改动前行为 (直接合成, 组级蒙版忽略)。
                 const bool eIsPanelGroup = e.panelGroup;
-                if (nodeIsPassThroughGroup(KisNodeWSP(e.node)) && (maskEntryIdx < 0 || !eIsPanelGroup)) {
+                const bool applyNativeGroupMask = maskEntryIdx >= 0 &&
+                    (eIsPanelGroup || dynamic_cast<const KisMask *>(m_layers[maskEntryIdx].node) != nullptr);
+                if (nodeIsPassThroughGroup(KisNodeWSP(e.node)) && !applyNativeGroupMask) {
                     compositeLayersRange(out, i + 1, eEnd, r, excludeIdx);
                 } else {
                     // 分格组蒙版钳制 (T2): 组合/调制/blit 三者同用收窄矩形 (等价性
@@ -2082,7 +2141,7 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
                     ScratchDeviceGuard tmpGuard(this, workR);
                     KisPaintDeviceSP tmp = tmpGuard.device();
                     compositeLayersRange(tmp, i + 1, eEnd, workR, excludeIdx);
-                    applyGroupMask(tmp, eIsPanelGroup ? maskEntryIdx : -1, workR);   // 非分格/无蒙版时内部直通
+                    applyGroupMask(tmp, applyNativeGroupMask ? maskEntryIdx : -1, workR);   // 非分格/无原生蒙版时内部直通
                     KisPainter painter(out);
                     painter.setOpacityF(qreal(e.node->opacity()) / 255.0);
                     painter.setCompositeOpId(e.node->compositeOpId());
@@ -2188,10 +2247,10 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
         } else {
             compositePaintLayer(clipScratch, e, i, false, 1.0, QStringLiteral("normal"), maskEntryIdx, chainR);
         }
-        // 组作为剪切基底时同样消费组级蒙版 (分格): 先调制基底内容, 之后的剪切链
-        // 以 alpha 锁叠加, 使整条"基底+剪切"都被组蒙版约束; 仅分格组消费,
-        // 与分支 A 的口径一致 (无 meta 的既有文档组级蒙版保持改动前忽略行为)
-        if (e.isGroup && maskEntryIdx >= 0 && e.panelGroup) {
+        // 组作为剪切基底时同样消费组级蒙版 (分格或原生 KisMask): 先调制基底内容,
+        // 之后的剪切链以 alpha 锁叠加, 使整条"基底+剪切"都被组蒙版约束
+        if (e.isGroup && maskEntryIdx >= 0 &&
+            (e.panelGroup || dynamic_cast<const KisMask *>(m_layers[maskEntryIdx].node) != nullptr)) {
             applyGroupMask(clipScratch, maskEntryIdx, panelBaseR);
         }
 
@@ -2446,7 +2505,11 @@ void ReverieCore::compositeTransformFilteredRange(KisPaintDeviceSP out, int star
             quint8 *mBuf = lBuf + byteCount;
             scratch->readBytes(lBuf, r.x(), r.y(), r.width(), r.height());
             maskDev->readBytes(mBuf, r.x(), r.y(), r.width(), r.height());
-            PixelAlpha::applyMaskModulation(lBuf, mBuf, pixelCount);
+            if (maskDev->pixelSize() == 1) {
+                PixelAlpha::applyMaskModulationA8(lBuf, mBuf, pixelCount);
+            } else {
+                PixelAlpha::applyMaskModulation(lBuf, mBuf, pixelCount);
+            }
             scratch->writeBytes(lBuf, r.x(), r.y(), r.width(), r.height());
 
             KisPainter painter(target);

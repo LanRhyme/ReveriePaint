@@ -58,7 +58,7 @@ void ReverieCore::collectTransformTargets(const QVector<int> &layers,
         if (!e.node || e.isGroup || e.background || e.locked) continue;
         if (e.nodeType == NodeTypeAdjustment || e.nodeType == NodeTypeClone ||
             e.nodeType == NodeTypeFilterMask || e.nodeType == NodeTypeTransformMask ||
-            e.nodeType == NodeTypeSelectionMask) {
+            e.nodeType == NodeTypeSelectionMask || e.nodeType == NodeTypeTransparencyMask) {
             continue;
         }
         KisPaintDeviceSP dev;

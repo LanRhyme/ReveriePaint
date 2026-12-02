@@ -195,13 +195,36 @@ internal fun LayerListView(
     var listHeight by remember { mutableFloatStateOf(0f) }
     val rowBounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
 
+    // Procreate 式配对: 附属透明度蒙版不再单独成行, 而是折叠进宿主行, 在宿主缩略图
+    // 右侧以「链环 + 灰度蒙版缩略图」呈现。这里算出 宿主索引 -> 蒙版索引 映射。
+    // 分格裁剪蒙版 (panelCropStateFor != null) 仍保留独立行 (浮窗眼睛开关依赖它)。
+    val attachedMaskByHost =
+        remember(vm.layers, vm.panels) {
+            val map = HashMap<Int, Int>()
+            for (i in vm.layers.indices) {
+                val l = vm.layers[i]
+                if (l.nodeType != com.reverie.paint.model.LayerNodeType.TRANSPARENCY_MASK) continue
+                if (vm.panelCropStateFor(i) != null) continue
+                var h = i - 1
+                while (h >= 0) {
+                    val c = vm.layers[h]
+                    if (c.depth < l.depth - 1) { h = -1; break }
+                    if (c.depth == l.depth - 1 && !com.reverie.paint.model.LayerNodeType.isMask(c.nodeType)) break
+                    h--
+                }
+                if (h >= 0) map[h] = i
+            }
+            map
+        }
+    val foldedMaskIndices = attachedMaskByHost.values.toSet()
+
     // Display order, top-first, keeping group blocks intact.
     // m_layers is a flat bottom-to-top tree walk, so a plain reverse breaks
     // group children (they would render above their group row). We rebuild a
     // display list recursively: siblings are reversed, group rows keep their
     // whole subtree below them (nested groups included).
     val displayRows =
-        remember(vm.layers, collapsedGroupKeys, collapsedPanelIds, vm.panels) {
+        remember(vm.layers, collapsedGroupKeys, collapsedPanelIds, vm.panels, foldedMaskIndices) {
             val n = vm.layers.size
 
             fun collectBlock(
@@ -233,7 +256,9 @@ internal fun LayerListView(
             // C++ walk(root, 0) gives root children depth=0, so top-level
             // siblings match parentDepth -1
             val res = buildList { collectBlock(0, n, -1, this) }
-            if (res.isEmpty() && n > 0) vm.layers.reversed() else res
+            val ordered = if (res.isEmpty() && n > 0) vm.layers.reversed() else res
+            // 折叠进宿主行的附属蒙版不单独显示
+            ordered.filter { it.index !in foldedMaskIndices }
         }
 
     // 祖先组隐藏的行: 自身眼睛是亮的, 但画布上不参与合成 (Mangar 图层面板把这类行
@@ -1025,7 +1050,8 @@ internal fun LayerListView(
                         LayerRow(
                             vm = vm,
                             layer = layer,
-                            selected = layer.index == selectedIndex || (
+                            selected = layer.index == selectedIndex ||
+                                attachedMaskByHost[layer.index] == selectedIndex || (
                                 groupRowCollapsed(layer) && run {
                                     val pid = vm.panelIdForGroupRow(layer.index)
                                     pid != null && vm.panelContentLayerIndex(pid) == vm.currentLayerIndex
@@ -1110,6 +1136,24 @@ internal fun LayerListView(
                             multiSelected = layer.index in vm.selectedLayerIndices,
                             onRename = onRenameLayer,
                             onOpenBlendModes = onOpenBlendModes,
+                            attachedMask = attachedMaskByHost[layer.index]?.let { vm.layers.getOrNull(it) },
+                            maskSelected = attachedMaskByHost[layer.index] != null &&
+                                attachedMaskByHost[layer.index] == selectedIndex,
+                            onSelectMask = {
+                                val mi = attachedMaskByHost[layer.index]
+                                if (mi != null) {
+                                    revealedIndex = null
+                                    if (vm.selectedLayerIndices.isNotEmpty()) vm.clearLayerSelection()
+                                    if (mi == selectedIndex) {
+                                        // 已选中蒙版: 再点打开蒙版操作面板
+                                        onOpenDetail(mi)
+                                    } else {
+                                        vm.cancelSoloIfSwitchingLayer()
+                                        selectedIndex = mi
+                                        vm.setCurrentLayer(mi)
+                                    }
+                                }
+                            },
                             onSelect = {
                                 revealedIndex = null
                                 vm.toggleLayerSelection(layer.index)
