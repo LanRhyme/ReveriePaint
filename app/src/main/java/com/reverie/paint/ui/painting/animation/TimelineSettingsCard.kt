@@ -156,6 +156,19 @@ internal fun TimelineSettings(
         var pickingOnionColor by remember { mutableStateOf<OnionColorTarget?>(null) }
         var showCompositionGuides by remember { mutableStateOf(false) }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ReChip(stringResource(R.string.anim_tab_playback), { vm.anim.settingsTab = 0 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 0)
+            ReChip(stringResource(R.string.anim_tab_onion), { vm.anim.settingsTab = 1 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 1)
+            ReChip(stringResource(R.string.anim_tab_media), { vm.anim.settingsTab = 2 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 2)
+            ReChip(stringResource(R.string.anim_tab_camera), { vm.anim.settingsTab = 3 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 3)
+        }
+
+        if (vm.anim.settingsTab == 0) {
         TimelineWorkflowSettings(vm)
 
         ReSectionTitle(text = stringResource(R.string.anim_settings_play), modifier = Modifier.padding(start = 12.dp))
@@ -313,6 +326,8 @@ internal fun TimelineSettings(
             )
         }
 
+        }
+        if (vm.anim.settingsTab == 1) {
         ReSectionTitle(text = stringResource(R.string.anim_onion_skin), modifier = Modifier.padding(start = 12.dp))
 
         CompactSettingRow(label = stringResource(R.string.anim_onion_show)) {
@@ -482,6 +497,8 @@ internal fun TimelineSettings(
             CompositionGuidesDialog(vm = vm, onDismiss = { showCompositionGuides = false })
         }
 
+        }
+        if (vm.anim.settingsTab == 0) {
         ReSectionTitle(text = stringResource(R.string.anim_settings_display), modifier = Modifier.padding(start = 12.dp))
 
         CompactSettingRow(label = stringResource(R.string.anim_settings_thumbnails)) {
@@ -569,6 +586,8 @@ internal fun TimelineSettings(
             }
         }
 
+        }
+        if (vm.anim.settingsTab == 2) {
         ReSectionTitle(text = stringResource(R.string.anim_settings_layers), modifier = Modifier.padding(start = 12.dp))
 
         // 前景 / 背景帧: 作用于**当前图层**, 选中态就是"已经是标记层"。
@@ -622,6 +641,10 @@ internal fun TimelineSettings(
                     vm.settingsPanelOpen = true
                 },
             )
+        }
+        }
+        if (vm.anim.settingsTab == 3) {
+            AnimationCameraContent(vm)
         }
     }
 }

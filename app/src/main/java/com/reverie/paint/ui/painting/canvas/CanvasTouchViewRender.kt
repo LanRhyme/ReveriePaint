@@ -279,8 +279,12 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         } else {
             (v.displayBitmap ?: docBitmap)?.takeIf { !it.isRecycled }
         }
-    val sceneW = tiles?.grid?.width ?: (bmp?.width ?: 0)
-    val sceneH = tiles?.grid?.height ?: (bmp?.height ?: 0)
+    // 动画播放代理帧: 位图是降采样预览, 场景尺寸仍按文档算, 绘制时拉伸回文档矩形,
+    // 棋盘格/像素网格/覆盖层的文档坐标语义保持不变。
+    val proxyPlayback = v.anim.isPlaying && bmp != null &&
+        (bmp.width != v.renderW || bmp.height != v.renderH)
+    val sceneW = tiles?.grid?.width ?: if (proxyPlayback) v.renderW else (bmp?.width ?: 0)
+    val sceneH = tiles?.grid?.height ?: if (proxyPlayback) v.renderH else (bmp?.height ?: 0)
     if (sceneW > 0 && sceneH > 0) {
         val imgW = sceneW.toFloat()
         val imgH = sceneH.toFloat()
@@ -318,7 +322,27 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             v.displayBitmap?.let { v.onLiquifyBitmapDrawn(it) }
         } else if (bmp != null) {
             clampedTiles.clear()
-            if (LargeBitmapTilingPolicy.isLargeBitmap(bmp.byteCount.toLong())) {
+            if (v.anim.isPlaying && v.fillDrawCamera(v.anim.currentTime)) {
+                // 播放态: 按摄影机取景渲染 (与导出同一变换), 先居中并还原代理缩放, 再应用相机变换
+                val cam = v.anim.drawCameraScratch
+                cameraFrameMatrix.reset()
+                cameraFrameMatrix.setTranslate(-bmp.width / 2f, -bmp.height / 2f)
+                cameraFrameMatrix.postScale(imgW / bmp.width, imgH / bmp.height)
+                cameraFrameMatrix.postRotate(cam.rotDeg)
+                cameraFrameMatrix.postScale(cam.scale, cam.scale)
+                cameraFrameMatrix.postTranslate(-cam.tx, -cam.ty)
+                canvas.save()
+                canvas.clipRect(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
+                canvas.drawBitmap(bmp, cameraFrameMatrix, directBitmapPaint)
+                canvas.restore()
+
+            } else if (proxyPlayback) {
+                if (largeBitmapTiles != null) {
+                    releaseLargeBitmapTiles()
+                }
+                proxyDrawRect.set(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
+                canvas.drawBitmap(bmp, null, proxyDrawRect, directBitmapPaint)
+            } else if (LargeBitmapTilingPolicy.isLargeBitmap(bmp.byteCount.toLong())) {
                 drawLargeBitmapTiled(canvas, bmp, -imgW / 2f, -imgH / 2f, directBitmapPaint)
             } else {
                 if (largeBitmapTiles != null) {
@@ -363,6 +387,62 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         drawPixelGrid(canvas, v, scale, sceneW, sceneH)
 
         canvas.restore()
+        // 摄影机取景框 (暂停态): 标出导出/播放的画面区域, 作画视图不受影响 (热路径零分配)
+        if (!v.anim.isPlaying && v.fillDrawCamera(v.anim.currentTime)) {
+            val cam = v.anim.drawCameraScratch
+            val dw = v.docWidth.toFloat()
+            val dh = v.docHeight.toFloat()
+            val ccx = dw / 2f
+            val ccy = dh / 2f
+            val rr = Math.toRadians(-cam.rotDeg.toDouble())
+            val cosr = kotlin.math.cos(rr)
+            val sinr = kotlin.math.sin(rr)
+            val invS = 1f / cam.scale
+            var sumX = 0f
+            var sumY = 0f
+            var minX = Float.POSITIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            for (i in 0 until 4) {
+                val qx = if (i == 1 || i == 2) dw else 0f
+                val qy = if (i >= 2) dh else 0f
+                val vx = (qx - ccx + cam.tx) * invS
+                val vy = (qy - ccy + cam.ty) * invS
+                val px = ccx + (cosr * vx - sinr * vy).toFloat()
+                val py = ccy + (sinr * vx + cosr * vy).toFloat()
+                val sp = docToScreen(Offset(px, py))
+                cameraBoxPts[i * 2] = sp.x
+                cameraBoxPts[i * 2 + 1] = sp.y
+                sumX += sp.x
+                sumY += sp.y
+                if (sp.x < minX) minX = sp.x
+                if (sp.y < minY) minY = sp.y
+            }
+            // 向外扩 10px: 单位变换时框与纸边重合会"看不见", 外扩后任何状态都可见
+            val cxr = sumX / 4f
+            val cyr = sumY / 4f
+            cameraBoxPath.rewind()
+            for (i in 0 until 4) {
+                val sx = cameraBoxPts[i * 2]
+                val sy = cameraBoxPts[i * 2 + 1]
+                val dx = sx - cxr
+                val dy = sy - cyr
+                val len = kotlin.math.sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                val ox = sx + dx / len * 10f
+                val oy = sy + dy / len * 10f
+                if (i == 0) cameraBoxPath.moveTo(ox, oy) else cameraBoxPath.lineTo(ox, oy)
+            }
+            cameraBoxPath.close()
+            canvas.drawPath(cameraBoxPath, cameraBoxPaint)
+            cameraBoxPaint.style = android.graphics.Paint.Style.FILL
+            cameraBoxPaint.textSize = 22f
+            canvas.drawText(
+                cameraBoxLabel,
+                minX + 12f,
+                minY - 14f,
+                cameraBoxPaint,
+            )
+            cameraBoxPaint.style = android.graphics.Paint.Style.STROKE
+        }
         // 画布已经画出这一帧的瓦片: 抬笔后的真墨追赶到此为止, 这一帧提交后清前缓冲。
         realInk.clearIfViewCaughtUp(drawnRev)
         // H-1: 装饰几何变了就 (防抖) 重建孔洞掩码 —— 只做引用/数值比较, 构建在后台线程。

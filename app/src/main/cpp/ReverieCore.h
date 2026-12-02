@@ -426,6 +426,8 @@ public:
     bool renderKeyframeThumb(int layerIndex, int time, int w, int h, void *dstPixels, int dstStride);
     // 渲染关键帧完整画布内容到指定像素缓冲区 (供透光台对位 Shift & Trace 使用)
     bool renderKeyframeFull(int layerIndex, int time, void *dstPixels, int dstW, int dstH, int dstStride);
+    int animationPropagateColor(int layerIndex, int fromTime, int toTime);
+    bool uploadKeyframeImage(int layerIndex, int time, const QImage &img);
 
     // 帧缩略图缓存代际自增: 笔画落笔 / 关键帧增删改后调用, 使 UI 侧
     // (layerIndex, time) 缓存整体失效。
@@ -454,6 +456,8 @@ public:
     // writeToDevice + convertToQImage + smooth scale), 是逐帧作画最大的
     // 隐藏开销。UI 侧经 takeDirtyKeyframeThumbs() 取走脏帧并只重渲染它们。
     void dirtyKeyframeThumb(int layerIndex, int time);
+    /** 像素类提交 (落笔收尾/撤销/重做) 后失效当前帧缩略图, 保证时间轴及时刷新 */
+    void invalidateCurrentFrameThumbs();
     // 取走并清空脏帧集合, 交替 [layer0, time0, layer1, time1, ...]。
     // 只能在 reverie-render 线程调用 (与所有写入方同线程串行)。
     QVector<int> takeDirtyKeyframeThumbs();

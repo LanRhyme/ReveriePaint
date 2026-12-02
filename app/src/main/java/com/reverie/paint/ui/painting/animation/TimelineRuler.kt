@@ -85,6 +85,9 @@ internal fun TimelineRuler(
     val outRangeStyle = remember(outRangeColor) {
         TextStyle(color = outRangeColor, fontSize = 9.sp, fontWeight = FontWeight.Normal)
     }
+    val cycleLabelStyle = remember {
+        TextStyle(color = Morandi.accentHi, fontSize = 8.5.sp, fontWeight = FontWeight.Bold)
+    }
 
     val handleHitRadiusPx = with(density) { 16.dp.toPx() }
     val handleVisualW = with(density) { 6.dp.toPx() }
@@ -286,6 +289,56 @@ internal fun TimelineRuler(
                 size = Size(clippedRight - clippedLeft, rangeBarHeightPx),
                 cornerRadius = CornerRadius(rangeBarHeightPx / 2f, rangeBarHeightPx / 2f),
             )
+        }
+
+        // 曝光循环段括弧: 顶部细线 + ×N 标记 (与播放区间高亮区分, 用 accentHi)
+        for (c in vm.anim.cycles) {
+            val cLeft = c.startFrame * frameW - scroll
+            val cRight = (c.endFrame + 1) * frameW - scroll
+            if (cRight < 0f || cLeft > size.width) continue
+            val l = cLeft.coerceAtLeast(0f)
+            val r = cRight.coerceAtMost(size.width)
+            drawLine(
+                color = Morandi.accentHi,
+                start = Offset(l, 2f),
+                end = Offset(r, 2f),
+                strokeWidth = 2.5f,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = Morandi.accentHi,
+                start = Offset(cLeft.coerceIn(0f, size.width), 0f),
+                end = Offset(cLeft.coerceIn(0f, size.width), 5f),
+                strokeWidth = 2f,
+            )
+            drawLine(
+                color = Morandi.accentHi,
+                start = Offset(cRight.coerceIn(0f, size.width), 0f),
+                end = Offset(cRight.coerceIn(0f, size.width), 5f),
+                strokeWidth = 2f,
+            )
+            if (r - l > 34f) {
+                drawText(
+                    textMeasurer = textMeasurer,
+                    text = "×${c.plays}",
+                    topLeft = Offset(l + 3f, 4f),
+                    style = cycleLabelStyle,
+                    size = Size.Unspecified,
+                )
+            }
+        }
+
+        // 摄影机关键帧标记: 顶部小三角, 与循环段括弧区分
+        for (key in vm.anim.cameraKeys) {
+            val kx = key.time * frameW + frameW / 2f - scroll
+            if (kx < -6f || kx > size.width + 6f) continue
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(kx - 4f, 0f)
+                lineTo(kx + 4f, 0f)
+                lineTo(kx, 6f)
+                close()
+            }
+            drawPath(path, Morandi.accent.copy(alpha = 0.9f))
         }
 
         // 帧刻度与帧号 (1-based 显示)

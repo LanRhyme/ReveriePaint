@@ -240,9 +240,28 @@ if(NOT REVERIE_MASKING_FLOAT16)
     file(WRITE ${REVERIE_MASK_FACTORY} "${REVERIE_MASK_FACTORY_TEXT}")
 endif()
 
+# vendored libwebp (BSD-3-Clause, 见 third_party/libwebp-src/COPYING): 动画 WebP 编码子集
+set(LIBWEBP_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/libwebp-src)
+file(GLOB LIBWEBP_SOURCES
+    ${LIBWEBP_ROOT}/src/enc/*.c
+    ${LIBWEBP_ROOT}/src/dec/*.c
+    ${LIBWEBP_ROOT}/src/dsp/*.c
+    ${LIBWEBP_ROOT}/src/utils/*.c
+    ${LIBWEBP_ROOT}/src/mux/*.c
+    ${LIBWEBP_ROOT}/sharpyuv/*.c
+)
+# 编码子集不需要 mux 读取/动画解码 (它们引用解码器符号)
+list(REMOVE_ITEM LIBWEBP_SOURCES
+    ${LIBWEBP_ROOT}/src/mux/anim_decode.c
+)
+add_library(webp_anim STATIC ${LIBWEBP_SOURCES})
+target_include_directories(webp_anim PUBLIC ${LIBWEBP_ROOT}/src ${LIBWEBP_ROOT})
+target_compile_options(webp_anim PRIVATE -O2 -fPIC -Wno-everything)
+
 # 核心库: 引擎实现 (不含任何 Java_ 符号)。JNI 层通过 NEEDED 依赖它,
 # 这样「Kotlin <-> 引擎」的边界固定在 C ABI (reverie_core.h) 上。
 add_library(reverie_core SHARED
+    ReverieCoreWebpAnim.cpp
     ReverieCoreDocument.cpp
     ReverieCoreLayers.cpp
     ReverieCoreLayerOps.cpp
@@ -356,7 +375,7 @@ endforeach()
 target_link_libraries(reverie_jni reverie_core)
 
 # 茶绘 P2P 动态加载 libeasytier_ffi.so (按需 dlopen, 需要 dl 库)
-target_link_libraries(reverie_core dl)
+target_link_libraries(reverie_core dl webp_anim)
 
 add_custom_command(TARGET reverie_jni POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

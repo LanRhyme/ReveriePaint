@@ -15,6 +15,7 @@ import android.view.PointerIcon
 import android.view.View
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -1079,6 +1080,22 @@ class CanvasTouchView(context: Context) : View(context) {
     // 512 显示瓦片: 视口命中的瓦片列表 (复用) 与边缘 clamp 的着色器缓存
     internal var tileDrawScratch = IntArray(0)
     internal val clampedTiles = ClampedTileDrawer()
+
+    /** 动画播放代理帧拉伸目标矩形 scratch (onDraw 热路径零分配) */
+    internal val proxyDrawRect = android.graphics.RectF()
+
+    /** 摄影机取景框 overlay scratch (暂停态标出导出画面区域) */
+    internal val cameraBoxPath = android.graphics.Path()
+    internal val cameraBoxPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2f
+        color = com.reverie.paint.ui.theme.Morandi.accent.toArgb()
+    }
+    internal val cameraFrameMatrix = android.graphics.Matrix()
+    internal val cameraBoxPts = FloatArray(8)
+    internal val cameraBoxLabel: String by lazy {
+        context.getString(com.reverie.paint.R.string.anim_camera_box_label)
+    }
     internal var gridLinesBuffer = FloatArray(4096)
     internal val renderBoundsScratch = IntArray(4)
     internal val pixelScratch = IntArray(1)

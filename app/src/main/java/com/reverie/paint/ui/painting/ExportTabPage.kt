@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -77,6 +78,7 @@ import kotlinx.coroutines.launch
 import com.reverie.paint.core.AnimationExportOptions
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.exportAnimation
+import com.reverie.paint.core.exportAnimationFramePngToGallery
 import com.reverie.paint.core.exportAnimationToGallery
 import com.reverie.paint.core.exportDocument
 import com.reverie.paint.core.exportImageToGallery
@@ -84,13 +86,16 @@ import com.reverie.paint.core.getTimelapseFrameCount
 import com.reverie.paint.core.goReplay
 import com.reverie.paint.core.isCollabFullSaveRestricted
 import com.reverie.paint.core.playbackEndFrame
+import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.shareAnimation
 import com.reverie.paint.core.showActionToast
+import com.reverie.paint.model.AnimationExportModel
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.verticalFeatherEdge
 import com.reverie.paint.ui.components.liquidHighlight
 import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.theme.Morandi
 import java.io.File
 import kotlin.math.max
@@ -1106,20 +1111,33 @@ private fun AnimationExportSection(
                 tagRes = R.string.export_format_png_seq_tag,
                 isLayered = false,
             ),
+            ExportFormatItem(
+                format = "WEBP",
+                nameRes = R.string.export_anim_webp_name,
+                descriptionRes = R.string.export_anim_webp_desc,
+                tagRes = R.string.export_anim_webp_tag,
+                isLayered = false,
+            ),
         )
     }
 
     var selectedFormat by remember { mutableStateOf("GIF") }
     val isLargeCanvas = (vm.coreW * vm.coreH) > 1920 * 1080
     var scaleRatio by remember { mutableFloatStateOf(if (isLargeCanvas) 0.5f else 1.0f) }
-    var rangeMode by remember { mutableStateOf("all") } // "all", "custom"
+    var rangeMode by remember { mutableStateOf("all") } // "all", "playback", "custom"
     val totalDrawn = maxOf(1, vm.anim.length, vm.playbackEndFrame() + 1)
     var customStartFrame by remember { mutableIntStateOf(1) }
     var customEndFrame by remember(totalDrawn) { mutableIntStateOf(totalDrawn) }
     var transparentBg by remember { mutableStateOf(false) }
+    var exportBgColor by remember { mutableStateOf<Color?>(null) }
+    var showBgColorPicker by remember { mutableStateOf(false) }
+    var gifLoopCount by remember { mutableIntStateOf(if (vm.anim.loopPlayback) 0 else 1) }
+    var gifDither by remember { mutableStateOf(false) }
+    var webpLossless by remember { mutableStateOf(false) }
 
     // 导出进度对话框状态
     var isExporting by remember { mutableStateOf(false) }
+    var isFrameExporting by remember { mutableStateOf(false) }
     var exportCurrentFrame by remember { mutableIntStateOf(0) }
     var exportTotalFrames by remember { mutableIntStateOf(1) }
     var exportStage by remember { mutableStateOf("") }
@@ -1132,15 +1150,30 @@ private fun AnimationExportSection(
     val finalWidth = if (selectedFormat == "MP4" && computedWidth % 2 != 0) computedWidth - 1 else computedWidth
     val finalHeight = if (selectedFormat == "MP4" && computedHeight % 2 != 0) computedHeight - 1 else computedHeight
 
-    val finalStartFrame = if (rangeMode == "all") 0 else (customStartFrame - 1).coerceAtLeast(0)
-    val finalEndFrame = if (rangeMode == "all") (totalDrawn - 1).coerceAtLeast(0) else (customEndFrame - 1).coerceAtLeast(finalStartFrame)
+    val playbackStart = vm.playbackStartFrame()
+    val playbackEnd = vm.playbackEndFrame()
+    val exportRange = AnimationExportModel.resolveFrameRange(
+        mode = rangeMode,
+        totalFrames = totalDrawn,
+        playbackStart = playbackStart,
+        playbackEnd = playbackEnd,
+        customStart = customStartFrame - 1,
+        customEnd = customEndFrame - 1,
+    )
+    val finalStartFrame = exportRange.first
+    val finalEndFrame = exportRange.last
 
+    val effectiveTransparentBg = transparentBg && selectedFormat != "MP4"
     val exportOptions = AnimationExportOptions(
         format = selectedFormat.lowercase(),
         scale = scaleRatio,
         startFrame = finalStartFrame,
         endFrame = finalEndFrame,
-        transparentBg = transparentBg && selectedFormat != "MP4",
+        transparentBg = effectiveTransparentBg,
+        backgroundColor = if (effectiveTransparentBg) null else exportBgColor?.toArgb(),
+        gifRepeatCount = if (selectedFormat == "GIF") gifLoopCount else null,
+        gifDither = selectedFormat == "GIF" && gifDither,
+        webpLossless = selectedFormat == "WEBP" && webpLossless,
     )
 
     val createDocLauncher = rememberLauncherForActivityResult(
@@ -1306,38 +1339,54 @@ private fun AnimationExportSection(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column {
-                        Text(stringResource(R.string.export_anim_frame_range), color = Morandi.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                        val countText = if (rangeMode == "all") {
-                            stringResource(R.string.export_anim_all_frames_range_format, totalDrawn)
-                        } else {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.export_anim_frame_range),
+                        color = Morandi.text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    val countText = when (rangeMode) {
+                        "all" -> stringResource(R.string.export_anim_all_frames_range_format, totalDrawn)
+                        "playback" -> stringResource(
+                            R.string.export_anim_playback_range_format,
+                            playbackStart + 1,
+                            playbackEnd + 1,
+                            playbackEnd - playbackStart + 1,
+                        )
+                        else -> {
                             val count = max(1, customEndFrame - customStartFrame + 1)
                             stringResource(R.string.export_anim_custom_frames_range_format, customStartFrame, customEndFrame, count)
                         }
-                        Text(countText, color = Morandi.subText, fontSize = 10.sp)
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("all" to stringResource(R.string.export_anim_range_all), "custom" to stringResource(R.string.export_anim_range_custom)).forEach { (mode, label) ->
-                            val isSel = rangeMode == mode
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (isSel) Morandi.accent else Morandi.panel)
-                                    .clickable { rangeMode = mode }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            ) {
-                                Text(
-                                    text = label,
-                                    color = if (isSel) Morandi.onAccent else Morandi.text,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                )
-                            }
+                    Text(countText, color = Morandi.subText, fontSize = 10.sp)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        "all" to stringResource(R.string.export_anim_range_all),
+                        "playback" to stringResource(R.string.export_anim_range_playback),
+                        "custom" to stringResource(R.string.export_anim_range_custom),
+                    ).forEach { (mode, label) ->
+                        val isSel = rangeMode == mode
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isSel) Morandi.accent else Morandi.panel)
+                                .clickable { rangeMode = mode }
+                                .padding(horizontal = 4.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                color = if (isSel) Morandi.onAccent else Morandi.text,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }
@@ -1419,9 +1468,136 @@ private fun AnimationExportSection(
                     )
                 }
                 ReSwitch(
-                    checked = transparentBg && selectedFormat != "MP4",
+                    checked = effectiveTransparentBg,
                     onChecked = { transparentBg = it },
                 )
+            }
+
+            // 背景色 (与透明背景互斥; MP4 不支持透明, 始终可选)
+            if (!effectiveTransparentBg) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.export_anim_bg_color),
+                            color = Morandi.text,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.export_anim_bg_color_tip),
+                            color = Morandi.subText,
+                            fontSize = 10.sp,
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (exportBgColor != null) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Morandi.panel)
+                                    .clickable { exportBgColor = null }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.export_anim_bg_reset),
+                                    color = Morandi.subText,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(exportBgColor ?: Morandi.panel)
+                                .border(1.dp, Morandi.border, CircleShape)
+                                .clickable { showBgColorPicker = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (exportBgColor == null) {
+                                Text(
+                                    text = stringResource(R.string.export_anim_bg_default),
+                                    color = Morandi.subText,
+                                    fontSize = 8.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // GIF 专属: 循环次数与误差扩散抖动
+            if (selectedFormat == "GIF") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.export_anim_gif_loop),
+                            color = Morandi.text,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.export_anim_gif_loop_tip),
+                            color = Morandi.subText,
+                            fontSize = 10.sp,
+                        )
+                    }
+                    FrameStepper(
+                        value = gifLoopCount,
+                        onValueChange = { gifLoopCount = it.coerceIn(0, 99) },
+                        min = 0,
+                        max = 99,
+                        valueLabel = if (gifLoopCount == 0) "∞" else null,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.export_anim_gif_dither),
+                            color = Morandi.text,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = stringResource(R.string.export_anim_gif_dither_tip),
+                            color = Morandi.subText,
+                            fontSize = 10.sp,
+                        )
+                    }
+                    ReSwitch(
+                        checked = gifDither,
+                        onChecked = { gifDither = it },
+                    )
+                }
+            }
+            if (selectedFormat == "WEBP") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.export_anim_webp_lossless),
+                        color = Morandi.text,
+                        fontSize = 12.sp,
+                    )
+                    ReSwitch(checked = webpLossless, onChecked = { webpLossless = it })
+                }
             }
         }
 
@@ -1444,7 +1620,11 @@ private fun AnimationExportSection(
                         else -> Morandi.accent
                     },
                 )
-                .clickable(interactionSource = exportInteraction, indication = null, enabled = !isExporting) {
+                .clickable(
+                    interactionSource = exportInteraction,
+                    indication = null,
+                    enabled = !isExporting && !isFrameExporting,
+                ) {
                     if (saveRestricted) {
                         vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
                         return@clickable
@@ -1453,6 +1633,7 @@ private fun AnimationExportSection(
                     val mime = when (selectedFormat.uppercase()) {
                         "MP4" -> "video/mp4"
                         "GIF" -> "image/gif"
+                        "WEBP" -> "image/webp"
                         "ZIP" -> "application/zip"
                         else -> "*/*"
                     }
@@ -1477,7 +1658,7 @@ private fun AnimationExportSection(
         }
 
         // 次级操作栏：存入相册与分享
-        val supportsGallery = selectedFormat == "GIF" || selectedFormat == "MP4"
+        val supportsGallery = selectedFormat == "GIF" || selectedFormat == "MP4" || selectedFormat == "WEBP"
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1492,7 +1673,11 @@ private fun AnimationExportSection(
                         .clip(RoundedCornerShape(10.dp))
                         .liquidHighlight(galleryInteraction, Color.White, radius = 60.dp)
                         .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
-                        .clickable(interactionSource = galleryInteraction, indication = null, enabled = !isExporting) {
+                        .clickable(
+                            interactionSource = galleryInteraction,
+                            indication = null,
+                            enabled = !isExporting && !isFrameExporting,
+                        ) {
                             if (saveRestricted) {
                                 vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
                                 return@clickable
@@ -1547,7 +1732,11 @@ private fun AnimationExportSection(
                     .clip(RoundedCornerShape(10.dp))
                     .liquidHighlight(shareInteraction, Color.White, radius = 60.dp)
                     .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
-                    .clickable(interactionSource = shareInteraction, indication = null, enabled = !isExporting) {
+                    .clickable(
+                        interactionSource = shareInteraction,
+                        indication = null,
+                        enabled = !isExporting && !isFrameExporting,
+                    ) {
                         if (saveRestricted) {
                             vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
                             return@clickable
@@ -1574,6 +1763,7 @@ private fun AnimationExportSection(
                                     val mime = when (selectedFormat.lowercase()) {
                                         "gif" -> "image/gif"
                                         "mp4" -> "video/mp4"
+                                        "webp" -> "image/webp"
                                         "zip" -> "application/zip"
                                         else -> "*/*"
                                     }
@@ -1607,6 +1797,77 @@ private fun AnimationExportSection(
                 Text(stringResource(R.string.export_share_artwork), color = Morandi.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
+        // 单帧导出: 当前帧全分辨率 PNG 存入系统相册
+        val frameInteraction = remember { MutableInteractionSource() }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .pressScale(frameInteraction, pressedScale = 0.97f)
+                .height(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .liquidHighlight(frameInteraction, Color.White, radius = 60.dp)
+                .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
+                .clickable(
+                    interactionSource = frameInteraction,
+                    indication = null,
+                    enabled = !isExporting && !isFrameExporting,
+                ) {
+                    if (saveRestricted) {
+                        vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+                        return@clickable
+                    }
+                    isFrameExporting = true
+                    vm.exportAnimationFramePngToGallery(
+                        onSuccess = { _ ->
+                            isFrameExporting = false
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.export_toast_saved_to_gallery),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        },
+                        onError = { err ->
+                            isFrameExporting = false
+                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                },
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_save_as),
+                contentDescription = null,
+                tint = if (saveRestricted) Morandi.subText else Morandi.text,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = if (isFrameExporting) {
+                    stringResource(R.string.export_exporting)
+                } else {
+                    stringResource(R.string.export_anim_frame_png)
+                },
+                color = if (saveRestricted) Morandi.subText else Morandi.text,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+    }
+
+    // 导出背景色取色浮窗
+    if (showBgColorPicker) {
+        CompactColorPickerPopup(
+            title = stringResource(R.string.export_anim_bg_color),
+            initialColor = exportBgColor ?: Color.White,
+            onColorSelected = { picked ->
+                exportBgColor = picked
+                showBgColorPicker = false
+            },
+            onDismiss = { showBgColorPicker = false },
+            onResetToAuto = { exportBgColor = null },
+            resetToAutoText = stringResource(R.string.export_anim_bg_default),
+        )
     }
 
     // 导出动画时的模态进度弹窗
@@ -1691,6 +1952,7 @@ private fun FrameStepper(
     onValueChange: (Int) -> Unit,
     min: Int,
     max: Int,
+    valueLabel: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1712,7 +1974,7 @@ private fun FrameStepper(
             )
         }
         Text(
-            text = "$value",
+            text = valueLabel ?: "$value",
             color = Morandi.text,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,

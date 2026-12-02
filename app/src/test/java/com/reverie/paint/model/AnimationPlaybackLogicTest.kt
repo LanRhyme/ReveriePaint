@@ -177,9 +177,35 @@ class AnimationPlaybackLogicTest {
             AnimationPlaybackMode.entries,
         )
         assertEquals(
-            listOf(TimelineViewMode.BAR, TimelineViewMode.FLIPBOOK, TimelineViewMode.TIMELINE),
+            listOf(
+                TimelineViewMode.BAR,
+                TimelineViewMode.FLIPBOOK,
+                TimelineViewMode.TIMELINE,
+                TimelineViewMode.XSHEET,
+            ),
             TimelineViewMode.entries,
         )
-        assertTrue(TimelineViewMode.entries.size == 3)
+        assertTrue(TimelineViewMode.entries.size == 4)
+    }
+
+    @Test
+    fun `代理尺寸在小文档下保持原样不放大`() {
+        assertEquals(1920 to 1080, AnimationPlaybackModel.proxySize(1920, 1080, 2048))
+        assertEquals(640 to 480, AnimationPlaybackModel.proxySize(640, 480))
+    }
+
+    @Test
+    fun `代理尺寸按长边上限等比缩小`() {
+        assertEquals(1280 to 720, AnimationPlaybackModel.proxySize(3840, 2160))
+        assertEquals(1280 to 1280, AnimationPlaybackModel.proxySize(4096, 4096))
+        assertEquals(720 to 1280, AnimationPlaybackModel.proxySize(2160, 3840))
+    }
+
+    @Test
+    fun `代理尺寸对非法输入返回可分配尺寸`() {
+        assertEquals(1 to 1, AnimationPlaybackModel.proxySize(0, 0))
+        assertEquals(1 to 100, AnimationPlaybackModel.proxySize(-5, 100))
+        val (w, h) = AnimationPlaybackModel.proxySize(10000, 3, 1280)
+        assertTrue(w == 1280 && h >= 1)
     }
 }

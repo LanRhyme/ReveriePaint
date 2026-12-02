@@ -2586,6 +2586,7 @@ fun PaintingPage(
             }
         }
         com.reverie.paint.ui.painting.animation.TimelineDeleteDialog(vm)
+        com.reverie.paint.ui.painting.animation.TimelineCycleDialog(vm)
         // ---- Action Toast (Undo/Redo, top-center, animated pill) ----
         androidx.compose.animation.AnimatedVisibility(
             visible = (vm.undoToastEnabled || (vm.actionToastIcon != R.drawable.ic_undo && vm.actionToastIcon != R.drawable.ic_redo)) && vm.actionToastMessage != null && chromeEntered,

@@ -353,6 +353,15 @@ object ReverieCoreBridge {
         t: Float,
     ): Boolean
 
+    /** 动画 WebP 编码会话 (vendored libwebp) */
+    external fun webpAnimStart(w: Int, h: Int, lossless: Boolean, quality: Int, loopCount: Int): Boolean
+    external fun webpAnimAddFrame(bitmap: Bitmap, durationMs: Int): Boolean
+    external fun webpAnimFinish(): ByteArray?
+    external fun webpAnimCancel()
+
+    /** 跨帧自动上色: 把 fromTime 帧的平涂色传播到 toTime 帧的线稿闭区域, 返回填充区域数 */
+    external fun animationPropagateColor(layerIndex: Int, fromTime: Int, toTime: Int): Int
+
     /** 查询关键帧色标 (0=无, 1=原画, 2=中割, 3=草稿) */
     external fun animationKeyframeTag(
         layerIndex: Int,

@@ -799,6 +799,7 @@ void ReverieCore::touchStrokeEnd()
     m_mirrorStrokeSeq = 0;
     m_mirrorLiveStarted = false;
     m_drawing = false;
+    invalidateCurrentFrameThumbs();
 }
 
 void ReverieCore::touchStrokeCancel()
@@ -2169,6 +2170,7 @@ void ReverieCore::undo()
                                   / (qint64(m_docWidth) * m_docHeight)
                             : -1);
     m_snapshotPending = false;
+    invalidateCurrentFrameThumbs();
 }
 
 void ReverieCore::redo()
@@ -2292,6 +2294,7 @@ void ReverieCore::redo()
                                   / (qint64(m_docWidth) * m_docHeight)
                             : -1);
     m_snapshotPending = false;
+    invalidateCurrentFrameThumbs();
 }
 
 // ---------------------------------------------------------------------------

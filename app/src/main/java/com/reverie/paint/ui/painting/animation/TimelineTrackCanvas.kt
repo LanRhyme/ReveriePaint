@@ -283,6 +283,21 @@ internal fun TimelineTrackArea(
     val dragGhostDx = remember { Animatable(0f) }
     var isDropping by remember { mutableStateOf(false) }
     val blockAnimOffsets = remember { mutableMapOf<Int, Animatable<Float, AnimationVector1D>>() }
+    // 落位/取消瞬间把其余帧块的缓动偏移重基到新时间轴: 视觉位置连续, 消除"闪一下"
+    fun rebaseBlockOffsets(targets: Map<Int, Int>) {
+        val rebased = HashMap<Int, Animatable<Float, AnimationVector1D>>()
+        for ((origT, targetF) in targets) {
+            val cur = blockAnimOffsets[origT]?.value ?: 0f
+            val visual = origT + cur
+            val anim = Animatable(visual - targetF)
+            rebased[targetF] = anim
+            coroutineScope.launch {
+                anim.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 450f))
+            }
+        }
+        blockAnimOffsets.clear()
+        blockAnimOffsets.putAll(rebased)
+    }
     val gapAnimFrame = remember { Animatable(0f) }
 
     val trimSnapDx = remember { Animatable(0f) }
@@ -783,16 +798,16 @@ internal fun TimelineTrackArea(
                                                             )
                                                             if (layout.targetSlot >= 0) {
                                                                 vm.animationRippleMoveFrame(dr.layer, dr.fromTime, layout.targetSlot) {
+                                                                    rebaseBlockOffsets(layout.blockTargetFrames)
                                                                     frameDrag = null
                                                                     isDropping = false
                                                                     dragDx = 0f
-                                                                    blockAnimOffsets.clear()
                                                                 }
                                                             } else {
+                                                                rebaseBlockOffsets(layout.blockTargetFrames)
                                                                 frameDrag = null
                                                                 isDropping = false
                                                                 dragDx = 0f
-                                                                blockAnimOffsets.clear()
                                                             }
                                                         }
                                                     } else {

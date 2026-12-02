@@ -41,3 +41,6 @@ collab/worker/node_modules/
 
 # 软件著作权申报材料与生成脚本
 copyright/
+
+# Agent 隔离 worktree (Qoder 子代理工作目录, 不入库)
+.qoder/worktrees/

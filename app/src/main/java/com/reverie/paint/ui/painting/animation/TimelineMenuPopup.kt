@@ -56,6 +56,7 @@ import com.reverie.paint.core.animationClearLayerMarker
 import com.reverie.paint.core.animationCopyCurrentFrameTo
 import com.reverie.paint.core.animationFramesToLayers
 import com.reverie.paint.core.animationGenerateInbetween
+import com.reverie.paint.core.animationPropagateColorFrom
 import com.reverie.paint.core.animationRemoveKeyframe
 import com.reverie.paint.core.animationRippleDeleteKeyframe
 import com.reverie.paint.core.animationSeek
@@ -64,6 +65,8 @@ import com.reverie.paint.core.animationSetLayerMarker
 import com.reverie.paint.core.clearLayer
 import com.reverie.paint.core.copyLayer
 import com.reverie.paint.core.frameThumbKey
+import com.reverie.paint.core.playbackEndFrame
+import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.roundToInt
@@ -179,6 +182,7 @@ internal fun FrameMenuPopup(
     }
 
     val strInbetween = androidx.compose.ui.res.stringResource(R.string.timeline_inbetween)
+    val strPropagate = androidx.compose.ui.res.stringResource(R.string.anim_autocolor_menu)
     val strNewFrame = androidx.compose.ui.res.stringResource(R.string.timeline_new_frame)
     val strNewFrameHere = androidx.compose.ui.res.stringResource(R.string.timeline_new_frame_here)
     val strDupPrevHere = androidx.compose.ui.res.stringResource(R.string.timeline_dup_prev_here)
@@ -200,6 +204,11 @@ internal fun FrameMenuPopup(
             if (hasNextKey) {
                 add(strInbetween to {
                     vm.animationGenerateInbetween(menu.layer, menu.time)
+                })
+            }
+            if (curIdx > 0) {
+                add(strPropagate to {
+                    vm.animationPropagateColorFrom(trackTimes[curIdx - 1], menu.time, menu.layer)
                 })
             }
             add(strNewFrame to {
@@ -497,6 +506,15 @@ internal fun TrackMenuPopup(
                 if (vm.anim.isMultiSelectMode) vm.anim.selectedFrames.toList()
                 else emptyList()
             vm.animationFramesToLayers(menu.layerIndex, picked)
+        },
+        androidx.compose.ui.res.stringResource(R.string.anim_cycle_menu) to {
+            val sel = vm.anim.selectedFrames
+            vm.anim.cycleDialogRange =
+                if (vm.anim.isMultiSelectMode && sel.isNotEmpty()) {
+                    intArrayOf(sel.min(), sel.max())
+                } else {
+                    intArrayOf(vm.playbackStartFrame(), vm.playbackEndFrame())
+                }
         },
         strCopyLayer to { vm.copyLayer(menu.layerIndex) },
         strClearLayer to { vm.clearLayer(menu.layerIndex) },
