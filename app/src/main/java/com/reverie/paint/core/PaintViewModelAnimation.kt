@@ -371,7 +371,8 @@ internal class AnimationState {
     /** 摄影机关键帧 (播放/导出级 animatics), 持久化在 reverie.anim.camera */
     var cameraKeys by mutableStateOf<List<CameraKey>>(emptyList())
     var cameraEnabled by mutableStateOf(false)
-    var cameraPanelOpen by mutableStateOf(false)
+    /** 设置卡当前 tab: 0 播放与显示 / 1 洋葱皮与构图 / 2 图层与媒体 / 3 摄影机 */
+    var settingsTab by mutableIntStateOf(0)
     internal var cameraProbeDone = false
     /** onDraw 摄影机插值 scratch (热路径零分配) */
     val drawCameraScratch = CameraKey(0)
@@ -509,7 +510,7 @@ internal class AnimationState {
         cycleDialogRange = null
         cameraKeys = emptyList()
         cameraEnabled = false
-        cameraPanelOpen = false
+        settingsTab = 0
         cameraProbeDone = false
         audioWaveforms = emptyMap()
         cachedAudioFiles = emptyMap()

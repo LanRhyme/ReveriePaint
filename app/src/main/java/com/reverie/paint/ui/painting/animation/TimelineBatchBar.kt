@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import com.reverie.paint.core.animationTogglePlay
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -66,11 +67,10 @@ internal fun TimelineBatchBar(
 
     Row(
         modifier = modifier
-            .padding(horizontal = if (isFloating) 12.dp else 8.dp)
-            .horizontalScroll(scrollState),
+            .padding(horizontal = if (isFloating) 12.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 退出多选
+        // 固定左: 退出多选 + 播放 (多选态下播放不消失)
         GlyphTextButton(
             text = stringResource(R.string.anim_batch_exit),
             onClick = {
@@ -79,8 +79,25 @@ internal fun TimelineBatchBar(
             },
             draw = { drawGlyphClose() },
         )
+        Spacer(modifier = Modifier.width(4.dp))
+        GlyphButton(onClick = { vm.animationTogglePlay() }) {
+            if (vm.anim.isPlaying) drawGlyphPause() else drawGlyphPlay()
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height(18.dp)
+                .background(Morandi.border.copy(alpha = 0.5f)),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(scrollState),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
 
         // 选中帧数徽标
         Box(
@@ -222,5 +239,6 @@ internal fun TimelineBatchBar(
             text = stringResource(R.string.anim_batch_clear_selection),
             onClick = { vm.animationClearSelectedFrames() },
         )
+        }
     }
 }

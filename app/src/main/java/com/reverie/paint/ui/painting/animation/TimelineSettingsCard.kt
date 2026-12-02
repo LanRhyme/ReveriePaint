@@ -6,6 +6,7 @@ package com.reverie.paint.ui.painting.animation
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -157,19 +158,22 @@ internal fun TimelineSettings(
         var pickingOnionColor by remember { mutableStateOf<OnionColorTarget?>(null) }
         var showCompositionGuides by remember { mutableStateOf(false) }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ReChip(stringResource(R.string.anim_tab_playback), { vm.anim.settingsTab = 0 }, selected = vm.anim.settingsTab == 0)
+            ReChip(stringResource(R.string.anim_tab_onion), { vm.anim.settingsTab = 1 }, selected = vm.anim.settingsTab == 1)
+            ReChip(stringResource(R.string.anim_tab_media), { vm.anim.settingsTab = 2 }, selected = vm.anim.settingsTab == 2)
+            ReChip(stringResource(R.string.anim_tab_camera), { vm.anim.settingsTab = 3 }, selected = vm.anim.settingsTab == 3)
+        }
+
+        if (vm.anim.settingsTab == 0) {
         TimelineWorkflowSettings(vm)
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(onClick = {
-                vm.anim.cameraPanelOpen = true
-                vm.anim.toolbarExpanded = false
-            }) {
-                Text(stringResource(R.string.anim_camera_open), color = Morandi.accent, fontSize = 12.sp)
-            }
-        }
         ReSectionTitle(text = stringResource(R.string.anim_settings_play), modifier = Modifier.padding(start = 12.dp))
 
         CompactSettingRow(label = stringResource(R.string.anim_fps)) {
@@ -325,6 +329,8 @@ internal fun TimelineSettings(
             )
         }
 
+        }
+        if (vm.anim.settingsTab == 1) {
         ReSectionTitle(text = stringResource(R.string.anim_onion_skin), modifier = Modifier.padding(start = 12.dp))
 
         CompactSettingRow(label = stringResource(R.string.anim_onion_show)) {
@@ -494,6 +500,8 @@ internal fun TimelineSettings(
             CompositionGuidesDialog(vm = vm, onDismiss = { showCompositionGuides = false })
         }
 
+        }
+        if (vm.anim.settingsTab == 0) {
         ReSectionTitle(text = stringResource(R.string.anim_settings_display), modifier = Modifier.padding(start = 12.dp))
 
         CompactSettingRow(label = stringResource(R.string.anim_settings_thumbnails)) {
@@ -581,6 +589,8 @@ internal fun TimelineSettings(
             }
         }
 
+        }
+        if (vm.anim.settingsTab == 2) {
         ReSectionTitle(text = stringResource(R.string.anim_settings_layers), modifier = Modifier.padding(start = 12.dp))
 
         // 前景 / 背景帧: 作用于**当前图层**, 选中态就是"已经是标记层"。
@@ -634,6 +644,10 @@ internal fun TimelineSettings(
                     vm.settingsPanelOpen = true
                 },
             )
+        }
+        }
+        if (vm.anim.settingsTab == 3) {
+            AnimationCameraContent(vm)
         }
     }
 }
