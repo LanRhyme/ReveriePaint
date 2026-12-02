@@ -70,9 +70,9 @@ internal fun PaintViewModel.cameraAtFrame(frame: Int): CameraKey? {
 
 /** onDraw 用: 把插值结果写进 [AnimationState.drawCameraScratch], 返回是否非单位变换 */
 internal fun PaintViewModel.fillDrawCamera(frame: Int): Boolean {
-    if (!anim.cameraEnabled || anim.cameraKeys.isEmpty()) return false
-    val k = AnimationCameraModel.interpolate(anim.cameraKeys, frame)
-    if (AnimationCameraModel.isIdentity(k)) return false
+    if (!anim.cameraEnabled) return false
+    // 启用即显示取景框: 无键/单位变换时框 = 整幅文档 (导出画面 = 全画布)
+    val k = if (anim.cameraKeys.isEmpty()) CameraKey(frame) else AnimationCameraModel.interpolate(anim.cameraKeys, frame)
     val out = anim.drawCameraScratch
     out.time = k.time
     out.tx = k.tx

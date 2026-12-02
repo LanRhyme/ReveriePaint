@@ -2108,11 +2108,20 @@ internal fun PaintViewModel.refreshFrameThumbs() {
             visible.add(layerIndex to t)
         }
     }
-    // 保底: 每轨首关键帧与当前播放头活动帧永远入列, 不受视口窗口数学影响
-    for ((layerIndex, times) in cache) {
-        times.firstOrNull()?.let { visible.add(layerIndex to it) }
-        val active = times.lastOrNull { it <= anim.currentTime }
-        if (active != null) visible.add(layerIndex to active)
+    // 保底: 小项目 (<=64 关键帧) 全量入列, 任何一格都不受视口窗口数学影响;
+    // 大项目仍走窗口 + 每轨首帧/播放头活动帧保底
+    val totalKeys = cache.values.sumOf { it.size }
+    if (totalKeys <= 64) {
+        visible.clear()
+        for ((layerIndex, times) in cache) {
+            for (t in times) visible.add(layerIndex to t)
+        }
+    } else {
+        for ((layerIndex, times) in cache) {
+            times.firstOrNull()?.let { visible.add(layerIndex to it) }
+            val active = times.lastOrNull { it <= anim.currentTime }
+            if (active != null) visible.add(layerIndex to active)
+        }
     }
     if (visible.isEmpty()) return
 
