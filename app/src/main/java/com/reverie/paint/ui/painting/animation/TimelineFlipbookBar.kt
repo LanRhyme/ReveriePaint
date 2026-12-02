@@ -283,10 +283,11 @@ private fun FlipbookFrameCard(
         else -> Morandi.border.copy(alpha = 0.55f)
     }
     val borderWidth = if (isActive || isMultiSelected) 2.2.dp else 1.dp
+    // 与多轨时间轴帧块底色统一 (subText 0.30 / 当前 0.42 / 多选 accent 0.38)
     val bgColor = when {
-        isMultiSelected -> Morandi.accent.copy(alpha = 0.24f)
-        isActive -> Morandi.panelHi.copy(alpha = 0.95f)
-        else -> Morandi.panelHi.copy(alpha = 0.72f)
+        isMultiSelected -> Morandi.accent.copy(alpha = 0.38f)
+        isActive -> Morandi.subText.copy(alpha = 0.42f)
+        else -> Morandi.subText.copy(alpha = 0.30f)
     }
     val tagColor = when (tag) {
         1 -> Color(0xFFE55D42)

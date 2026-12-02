@@ -2080,9 +2080,17 @@ internal fun PaintViewModel.refreshFrameThumbs() {
     // 网格视图里帧格是无间隙等距排列 (节距 = frameW, 左缘锚点), 与
     // AnimationTimelinePanel 的绘制公式保持一致, 否则首尾会少取帧。
     val step = fw
-    val margin = viewportPx * 0.5f
-    val firstFrame = ((scroll - margin) / step).toInt().coerceAtLeast(0)
-    val lastFrame = ((scroll + viewportPx + margin) / step).toInt().coerceAtLeast(firstFrame)
+    val firstFrame: Int
+    val lastFrame: Int
+    if (anim.timelineViewMode == TimelineViewMode.TIMELINE && viewportPx > 0f) {
+        val margin = viewportPx * 0.5f
+        firstFrame = ((scroll - margin) / step).toInt().coerceAtLeast(0)
+        lastFrame = ((scroll + viewportPx + margin) / step).toInt().coerceAtLeast(firstFrame)
+    } else {
+        // 翻书/摄影表不写多轨视口参数: 以播放头为中心取窗口, 否则首块缩略图永远不渲染
+        firstFrame = (anim.currentTime - 6).coerceAtLeast(0)
+        lastFrame = anim.currentTime + 14
+    }
 
     // 引擎代际在渲染线程读一次, 决定既有位图能否复用
     val currentGen = anim.thumbGen

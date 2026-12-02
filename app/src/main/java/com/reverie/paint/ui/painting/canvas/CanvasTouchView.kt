@@ -15,6 +15,7 @@ import android.view.PointerIcon
 import android.view.View
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -1083,11 +1084,14 @@ class CanvasTouchView(context: Context) : View(context) {
     /** 动画播放代理帧拉伸目标矩形 scratch (onDraw 热路径零分配) */
     internal val proxyDrawRect = android.graphics.RectF()
 
-    /** 摄影机合成后的视口变换 (draw 与输入逆映射共用, 保证落笔坐标正确) */
-    internal var effPanX = 0f
-    internal var effPanY = 0f
-    internal var effRot = 0f
-    internal var effScale = 1f
+    /** 摄影机取景框 overlay scratch (暂停态标出导出画面区域) */
+    internal val cameraBoxPath = android.graphics.Path()
+    internal val cameraBoxPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 2f
+        color = com.reverie.paint.ui.theme.Morandi.accent.toArgb()
+    }
+    internal val cameraFrameMatrix = android.graphics.Matrix()
     internal var gridLinesBuffer = FloatArray(4096)
     internal val renderBoundsScratch = IntArray(4)
     internal val pixelScratch = IntArray(1)

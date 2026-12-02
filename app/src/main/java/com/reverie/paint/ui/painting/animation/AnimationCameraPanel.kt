@@ -47,6 +47,12 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
     var rot by remember { mutableFloatStateOf(initial?.rotDeg ?: 0f) }
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Text(
+            text = stringResource(R.string.anim_camera_hint),
+            color = Morandi.subText,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
         val live = vm.cameraAtFrame(vm.anim.currentTime)
         Text(
             text = stringResource(R.string.anim_camera_current) +

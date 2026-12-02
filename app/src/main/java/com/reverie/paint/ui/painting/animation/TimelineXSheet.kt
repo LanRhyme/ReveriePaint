@@ -337,7 +337,7 @@ internal fun TimelineXSheet(
                                 color = if (isSelected) {
                                     Morandi.accent.copy(alpha = 0.10f)
                                 } else {
-                                    Morandi.panelHi.copy(alpha = if (c % 2 == 0) 0.30f else 0.16f)
+                                    Morandi.subText.copy(alpha = if (c % 2 == 0) 0.16f else 0.10f)
                                 },
                                 topLeft = Offset(c * colPx, bandTop),
                                 size = Size(colPx, bandH),
@@ -368,7 +368,7 @@ internal fun TimelineXSheet(
                                     val hy = holdFirst * rowPx
                                     val hh = (holdLast - holdFirst + 1) * rowPx
                                     drawRect(
-                                        color = Morandi.panelHi.copy(alpha = 0.55f),
+                                        color = Morandi.subText.copy(alpha = 0.30f),
                                         topLeft = Offset(x + cellInsetPx, hy),
                                         size = Size(colPx - cellInsetPx * 2f, hh),
                                     )
@@ -392,7 +392,7 @@ internal fun TimelineXSheet(
                                 when {
                                     img != null -> {
                                         drawRoundRect(
-                                            color = Morandi.panelHi.copy(alpha = 0.95f),
+                                            color = Morandi.subText.copy(alpha = if (t == currentTime) 0.42f else 0.30f),
                                             topLeft = Offset(cellX, cellY),
                                             size = cellSize,
                                             cornerRadius = corner,
@@ -426,7 +426,7 @@ internal fun TimelineXSheet(
 
                                     isBlank -> {
                                         drawRoundRect(
-                                            color = Morandi.subText.copy(alpha = 0.50f),
+                                            color = Morandi.panelHi.copy(alpha = if (t == currentTime) 0.62f else 0.38f),
                                             topLeft = Offset(cellX, cellY),
                                             size = cellSize,
                                             cornerRadius = corner,

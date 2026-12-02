@@ -288,14 +288,13 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
     if (sceneW > 0 && sceneH > 0) {
         val imgW = sceneW.toFloat()
         val imgH = sceneH.toFloat()
-        composeCameraView()
-        val scale = effScale.coerceAtLeast(0.001f)
-        val centerX = viewW / 2f + effPanX
-        val centerY = viewH / 2f + effPanY
+        val scale = (canvasZoom * canvasFitScale).coerceAtLeast(0.001f)
+        val centerX = viewW / 2f + canvasPanX
+        val centerY = viewH / 2f + canvasPanY
 
         canvas.save()
         canvas.translate(centerX, centerY)
-        canvas.rotate(effRot)
+        canvas.rotate(canvasRotation)
         canvas.scale(scale, scale)
         // 视图翻转: 在当前原点(=画布中心)上做轴镜像, 与 CanvasViewTransform 的
         // signX/signY 完全同源 —— 位图、棋盘格、像素网格一起镜像, 而缩放/旋转
@@ -323,7 +322,45 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             v.displayBitmap?.let { v.onLiquifyBitmapDrawn(it) }
         } else if (bmp != null) {
             clampedTiles.clear()
-            if (proxyPlayback) {
+            if (v.anim.isPlaying && v.fillDrawCamera(v.anim.currentTime)) {
+                // 播放态: 按摄影机取景渲染 (与导出同一变换), 裁剪到文档矩形
+                val cam = v.anim.drawCameraScratch
+                val k = bmp.width / imgW
+                cameraFrameMatrix.reset()
+                cameraFrameMatrix.setRotate(cam.rotDeg, imgW / 2f * k, imgH / 2f * k)
+                cameraFrameMatrix.postScale(cam.scale, cam.scale, imgW / 2f * k, imgH / 2f * k)
+                cameraFrameMatrix.postTranslate(cam.tx * k, cam.ty * k)
+                canvas.save()
+                canvas.clipRect(-imgW / 2f, -imgH / 2f, imgW / 2f, imgH / 2f)
+                canvas.drawBitmap(bmp, cameraFrameMatrix, directBitmapPaint)
+                canvas.restore()
+
+        // 摄影机取景框 (暂停态): 标出导出/播放的画面区域, 作画视图不受影响
+        if (!v.anim.isPlaying && v.fillDrawCamera(v.anim.currentTime)) {
+            val cam = v.anim.drawCameraScratch
+            val dw = v.docWidth.toFloat()
+            val dh = v.docHeight.toFloat()
+            val ccx = dw / 2f
+            val ccy = dh / 2f
+            val rr = Math.toRadians(-cam.rotDeg.toDouble())
+            val cosr = kotlin.math.cos(rr)
+            val sinr = kotlin.math.sin(rr)
+            val invS = 1f / cam.scale
+            cameraBoxPath.rewind()
+            for (i in 0 until 4) {
+                val qx = if (i == 1 || i == 2) dw else 0f
+                val qy = if (i >= 2) dh else 0f
+                val vx = (qx - cam.tx - ccx) * invS
+                val vy = (qy - cam.ty - ccy) * invS
+                val px = ccx + (cosr * vx - sinr * vy).toFloat()
+                val py = ccy + (sinr * vx + cosr * vy).toFloat()
+                val sp = docToScreen(Offset(px, py))
+                if (i == 0) cameraBoxPath.moveTo(sp.x, sp.y) else cameraBoxPath.lineTo(sp.x, sp.y)
+            }
+            cameraBoxPath.close()
+            canvas.drawPath(cameraBoxPath, cameraBoxPaint)
+        }
+            } else if (proxyPlayback) {
                 if (largeBitmapTiles != null) {
                     releaseLargeBitmapTiles()
                 }
