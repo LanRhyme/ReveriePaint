@@ -1218,6 +1218,20 @@ private:
 
 } // namespace
 
+void ReverieCore::invalidateCurrentFrameThumbs()
+{
+    KisImageSP image = m_document;
+    if (!image || !image->animationInterface()->hasAnimation()) return;
+    const int time = image->animationInterface()->currentTime();
+    for (int i = 0; i < m_layers.size(); ++i) {
+        KisRasterKeyframeChannel *ch = rasterChannelOf(nodeAtIndex(m_layers, i), false);
+        if (!ch || ch->keyframeCount() == 0) continue;
+        // hold 语义: 当前时间无关键帧时, 内容属于前一个关键帧的曝光区间
+        const int owner = ch->keyframeAt(time) ? time : ch->previousKeyframeTime(time);
+        if (owner >= 0) dirtyKeyframeThumb(i, owner);
+    }
+}
+
 bool ReverieCore::uploadKeyframeImage(int layerIndex, int time, const QImage &img)
 {
     if (layerIndex < 0 || layerIndex >= m_layers.size() || img.isNull()) return false;

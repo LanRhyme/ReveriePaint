@@ -456,6 +456,8 @@ public:
     // writeToDevice + convertToQImage + smooth scale), 是逐帧作画最大的
     // 隐藏开销。UI 侧经 takeDirtyKeyframeThumbs() 取走脏帧并只重渲染它们。
     void dirtyKeyframeThumb(int layerIndex, int time);
+    /** 像素类提交 (落笔收尾/撤销/重做) 后失效当前帧缩略图, 保证时间轴及时刷新 */
+    void invalidateCurrentFrameThumbs();
     // 取走并清空脏帧集合, 交替 [layer0, time0, layer1, time1, ...]。
     // 只能在 reverie-render 线程调用 (与所有写入方同线程串行)。
     QVector<int> takeDirtyKeyframeThumbs();
