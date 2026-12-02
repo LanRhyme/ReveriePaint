@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.NudgeAcceleration
+import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
 import com.reverie.paint.ui.painting.canvas.TransformMode
@@ -96,7 +97,10 @@ fun TransformPanel(
                     label = stringResource(R.string.transform_move_up),
                     rotation = 270f,
                     onPressStart = { tfState.beginNudgeGesture() },
-                    onNudgeStep = { step -> tfState.nudgeBy(0f, -step) },
+                    onNudgeStep = { step ->
+                        tfState.nudgeBy(0f, -step)
+                        if (tfState.mode == TransformMode.PUPPET) vm.solvePuppetWarp(tfState)
+                    },
                     onPressEnd = { tfState.endNudgeGesture() },
                 )
                 Row(
@@ -109,7 +113,10 @@ fun TransformPanel(
                         label = stringResource(R.string.transform_move_left),
                         rotation = 180f,
                         onPressStart = { tfState.beginNudgeGesture() },
-                        onNudgeStep = { step -> tfState.nudgeBy(-step, 0f) },
+                        onNudgeStep = { step ->
+                            tfState.nudgeBy(-step, 0f)
+                            if (tfState.mode == TransformMode.PUPPET) vm.solvePuppetWarp(tfState)
+                        },
                         onPressEnd = { tfState.endNudgeGesture() },
                     )
                     // RIGHT (Chevron points right: rotate 0)
@@ -118,7 +125,10 @@ fun TransformPanel(
                         label = stringResource(R.string.transform_move_right),
                         rotation = 0f,
                         onPressStart = { tfState.beginNudgeGesture() },
-                        onNudgeStep = { step -> tfState.nudgeBy(step, 0f) },
+                        onNudgeStep = { step ->
+                            tfState.nudgeBy(step, 0f)
+                            if (tfState.mode == TransformMode.PUPPET) vm.solvePuppetWarp(tfState)
+                        },
                         onPressEnd = { tfState.endNudgeGesture() },
                     )
                 }
@@ -128,7 +138,10 @@ fun TransformPanel(
                     label = stringResource(R.string.transform_move_down),
                     rotation = 90f,
                     onPressStart = { tfState.beginNudgeGesture() },
-                    onNudgeStep = { step -> tfState.nudgeBy(0f, step) },
+                    onNudgeStep = { step ->
+                        tfState.nudgeBy(0f, step)
+                        if (tfState.mode == TransformMode.PUPPET) vm.solvePuppetWarp(tfState)
+                    },
                     onPressEnd = { tfState.endNudgeGesture() },
                 )
             }
@@ -154,6 +167,7 @@ fun TransformPanel(
                         ToolDropdownItemData(TransformMode.FREE, R.drawable.ic_tf_free, stringResource(R.string.transform_mode_free)),
                         ToolDropdownItemData(TransformMode.PERSPECTIVE, R.drawable.ic_tf_perspective, stringResource(R.string.transform_mode_perspective)),
                         ToolDropdownItemData(TransformMode.DISTORT, R.drawable.ic_tf_distort, stringResource(R.string.transform_mode_distort)),
+                        ToolDropdownItemData(TransformMode.PUPPET, R.drawable.ic_tf_puppet, stringResource(R.string.transform_mode_puppet)),
                     )
                 }
                 ToolBubbleDropdown(
@@ -161,6 +175,7 @@ fun TransformPanel(
                     selected = tfState.mode,
                     onSelect = { modeVal ->
                         if (tfState.mode != modeVal) {
+                            val wasPuppet = tfState.mode == TransformMode.PUPPET
                             tfState.mode = modeVal
                             val b = tfState.bounds
                             val mList = List(16) { idx ->
@@ -174,10 +189,91 @@ fun TransformPanel(
                             tfState.meshPoints = mList
                             tfState.origMeshPoints = mList
                             tfState.quadCorners = listOf(b.topLeft, b.topRight, b.bottomRight, b.bottomLeft)
+                            tfState.puppetPins = emptyList()
+                            tfState.selectedPuppetPin = -1
+                            tfState.puppetMesh = null
+                            tfState.puppetDeformedVerts = FloatArray(0)
+                            tfState.puppetTriOrder = IntArray(0)
+                            if (modeVal == TransformMode.PUPPET) {
+                                if (vm.transformPreviewBitmap != null) {
+                                    vm.buildPuppetWarpMesh(tfState)
+                                }
+                            } else if (wasPuppet) {
+                                vm.clearPuppetWarp()
+                            }
                         }
                     },
                     active = true,
                 )
+
+                if (tfState.mode == TransformMode.PUPPET) {
+                    // 显示网格
+                    ToolActionButton(
+                        iconRes = R.drawable.ic_grid,
+                        label = stringResource(R.string.transform_puppet_show_mesh),
+                        active = tfState.puppetShowMesh,
+                        onClick = { tfState.puppetShowMesh = !tfState.puppetShowMesh },
+                    )
+                    // 网格密度
+                    ToolBubbleDropdown(
+                        items = listOf(
+                            ToolDropdownItemData(PuppetWarpGeometry.DENSITY_SPARSE, R.drawable.ic_tf_puppet, stringResource(R.string.transform_puppet_density_sparse)),
+                            ToolDropdownItemData(PuppetWarpGeometry.DENSITY_NORMAL, R.drawable.ic_tf_puppet, stringResource(R.string.transform_puppet_density_normal)),
+                            ToolDropdownItemData(PuppetWarpGeometry.DENSITY_DENSE, R.drawable.ic_tf_puppet, stringResource(R.string.transform_puppet_density_dense)),
+                        ),
+                        selected = tfState.puppetDensity,
+                        labelOverride = stringResource(R.string.transform_puppet_density),
+                        onSelect = { density ->
+                            if (tfState.puppetDensity != density) {
+                                tfState.puppetDensity = density
+                                if (vm.transformPreviewBitmap != null) {
+                                    vm.buildPuppetWarpMesh(tfState, density = density)
+                                }
+                            }
+                        },
+                    )
+                    val selIdx = tfState.selectedPuppetPin
+                    if (selIdx in tfState.puppetPins.indices) {
+                        ToolActionButton(
+                            iconRes = R.drawable.ic_arrow_up,
+                            label = stringResource(R.string.transform_puppet_pin_forward),
+                            onClick = {
+                                val prev = tfState.puppetPins.toList()
+                                val list = prev.toMutableList()
+                                val p = list[selIdx]
+                                list[selIdx] = p.copy(depth = (p.depth + 1).coerceAtMost(10))
+                                tfState.puppetPins = list
+                                tfState.pushPuppetPinSnapshot(prev, selIdx)
+                                vm.solvePuppetWarp(tfState)
+                            },
+                        )
+                        ToolActionButton(
+                            iconRes = R.drawable.ic_arrow_down,
+                            label = stringResource(R.string.transform_puppet_pin_backward),
+                            onClick = {
+                                val prev = tfState.puppetPins.toList()
+                                val list = prev.toMutableList()
+                                val p = list[selIdx]
+                                list[selIdx] = p.copy(depth = (p.depth - 1).coerceAtLeast(-10))
+                                tfState.puppetPins = list
+                                tfState.pushPuppetPinSnapshot(prev, selIdx)
+                                vm.solvePuppetWarp(tfState)
+                            },
+                        )
+                        ToolActionButton(
+                            iconRes = R.drawable.ic_trash,
+                            label = stringResource(R.string.transform_puppet_pin_delete),
+                            danger = true,
+                            onClick = {
+                                val prev = tfState.puppetPins.toList()
+                                tfState.puppetPins = prev.toMutableList().apply { removeAt(selIdx) }
+                                tfState.selectedPuppetPin = -1
+                                tfState.pushPuppetPinSnapshot(prev, selIdx)
+                                vm.solvePuppetWarp(tfState)
+                            },
+                        )
+                    }
+                } else {
 
                 // 2. 翻转下拉 (水平翻转 / 垂直翻转)
                 ToolBubbleDropdown(
@@ -249,6 +345,7 @@ fun TransformPanel(
                     active = tfState.snapEnabled,
                     onClick = { tfState.snapEnabled = !tfState.snapEnabled },
                 )
+                }
 
                 // 6. 重置所有变形
                 ToolActionButton(

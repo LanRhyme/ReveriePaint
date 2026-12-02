@@ -636,6 +636,9 @@ fun PaintingPage(
                         tfState.bounds.height.toDouble(),
                     )
                 }
+                TransformMode.PUPPET -> {
+                    vm.applyPuppetWarpTransform(tfState.puppetPins)
+                }
                 else -> {
                     val rad = Math.toRadians(tfState.rotation.toDouble())
                     val c = tfState.bounds.center
@@ -681,12 +684,29 @@ fun PaintingPage(
 
     androidx.compose.runtime.DisposableEffect(tfState) {
         vm.transformCancelHook = cancelTransform
-        vm.transformSessionUndoHook = { tfState.active && tfState.popGestureUndo() }
+        vm.transformSessionUndoHook = {
+            val undone = tfState.active && tfState.popGestureUndo()
+            if (undone && tfState.mode == TransformMode.PUPPET) {
+                vm.solvePuppetWarp(tfState)
+            }
+            undone
+        }
         onDispose {
             if (vm.transformCancelHook === cancelTransform) {
                 vm.transformCancelHook = null
             }
             vm.transformSessionUndoHook = null
+        }
+    }
+
+    LaunchedEffect(tfState.active, tfState.mode, vm.transformPreviewBitmap) {
+        if (tfState.active &&
+            tfState.mode == TransformMode.PUPPET &&
+            vm.transformPreviewBitmap != null &&
+            tfState.puppetMesh == null &&
+            !tfState.puppetBuilding
+        ) {
+            vm.buildPuppetWarpMesh(tfState)
         }
     }
 
@@ -853,6 +873,10 @@ fun PaintingPage(
                             tfState.bounds.width.toDouble(),
                             tfState.bounds.height.toDouble(),
                         )
+                    }
+
+                    TransformMode.PUPPET -> {
+                        vm.applyPuppetWarpTransform(tfState.puppetPins)
                     }
 
                     else -> {

@@ -43,6 +43,7 @@ class KisBrush;
 typedef QSharedPointer<KisBrush> KisBrushSP;
 class KisImage;
 class KisPaintLayer;
+class PuppetWarpEngine;
 class KisPainter;
 class KisDistanceInformation;
 
@@ -693,6 +694,15 @@ public:
     void clampTransformPivotToSelection(QPointF &center, const char *where);
     /** 是否有跨用户交互的长预览事务 (变换预览) 还开着; 开着时禁止回滚历史。 */
     bool isTransformPreviewOpen() const;
+
+    // Puppet warp (silhouette mesh + ARAP solver + Z-depth commit)
+    void puppetWarpClear();
+    bool puppetWarpBuildMesh(int density, float expansion,
+                             int &outNumVerts, int &outNumTris,
+                             QVector<float> &outVerts, QVector<int> &outTriIndices);
+    bool puppetWarpSolve(const float *pinsFlat, int pinCount,
+                         QVector<float> &outDeformedVerts, QVector<int> &outTriOrder);
+    bool puppetWarpCommitLayers(const QVector<int> &layers, const float *pinsFlat, int pinCount);
 
     // Draw text at (x, y) with the current brush color/size
     void drawText(int x, int y, const QString &text, qreal fontSize);
@@ -1407,6 +1417,7 @@ private:
     // the single-layer path.
     QVector<KisTransaction *> m_previewTransactions;
     QVector<KisPaintDeviceSP> m_previewDevices;
+    PuppetWarpEngine *m_puppetEngine = nullptr;
 
     // Brush state
     qreal m_brushSize = 20.0;

@@ -389,11 +389,75 @@ internal fun CanvasTouchView.handleToolDown(
                     }
                     v.startTransformPreview()
                 }
+                state.dragStart = docPos
+                state.startScaleX = state.scaleX
+                state.startScaleY = state.scaleY
+                state.startRotation = state.rotation
+                state.startTx = state.tx
+                state.startTy = state.ty
+                state.startQuadCorners = state.quadCorners.toList()
+                state.startMeshPoints = state.meshPoints.toList()
+                state.startPuppetPins = state.puppetPins.toList()
+                state.startSelectedPuppetPin = state.selectedPuppetPin
+
                 val handles = tfHandles(state)
                 val currentScale = canvasZoom * canvasFitScale
                 val baseThresholdDoc = (18f * density) / maxOf(0.01f, currentScale)
 
-                if (state.mode == TransformMode.PERSPECTIVE) {
+                if (state.mode == TransformMode.PUPPET) {
+                    val pinHitDoc = (PuppetWarpGeometry.PIN_HIT_RADIUS_DP * density) / maxOf(0.01f, currentScale)
+                    val rotRingDoc = (PuppetWarpGeometry.ROT_RING_RADIUS_DP * density) / maxOf(0.01f, currentScale)
+                    val rotTolDoc = (PuppetWarpGeometry.ROT_RING_TOLERANCE_DP * density) / maxOf(0.01f, currentScale)
+                    val hitPin = PuppetWarpGeometry.hitTestPin(state.puppetPins, docPos.x, docPos.y, pinHitDoc)
+                    if (hitPin >= 0) {
+                        state.selectedPuppetPin = hitPin
+                        state.handle = hitPin
+                        state.puppetDragSubMode = 1
+                    } else {
+                        val selPin = state.puppetPins.getOrNull(state.selectedPuppetPin)
+                        if (selPin != null &&
+                            PuppetWarpGeometry.hitTestRotationRing(selPin, docPos.x, docPos.y, rotRingDoc, rotTolDoc)
+                        ) {
+                            state.handle = state.selectedPuppetPin
+                            state.puppetDragSubMode = 2
+                            state.puppetRotateStartPinAngle = selPin.rotationRad
+                            state.puppetRotateStartPointerAngle = atan2(docPos.y - selPin.curY, docPos.x - selPin.curX)
+                        } else {
+                            val mesh = state.puppetMesh
+                            val restPt = if (mesh != null) {
+                                PuppetWarpGeometry.deformedToRestPoint(
+                                    mesh = mesh,
+                                    deformedVerts = state.puppetDeformedVerts,
+                                    triOrder = state.puppetTriOrder,
+                                    docX = docPos.x,
+                                    docY = docPos.y,
+                                    marginDoc = pinHitDoc,
+                                )
+                            } else {
+                                null
+                            }
+                            if (restPt != null) {
+                                val newPin = PuppetPin(
+                                    restX = restPt.first,
+                                    restY = restPt.second,
+                                    curX = docPos.x,
+                                    curY = docPos.y,
+                                )
+                                val nextList = state.puppetPins + newPin
+                                val newIdx = nextList.lastIndex
+                                state.puppetPins = nextList
+                                state.selectedPuppetPin = newIdx
+                                state.handle = newIdx
+                                state.puppetDragSubMode = 3
+                                v.solvePuppetWarp(state)
+                            } else {
+                                state.selectedPuppetPin = -1
+                                state.handle = -1
+                                state.puppetDragSubMode = 0
+                            }
+                        }
+                    }
+                } else if (state.mode == TransformMode.PERSPECTIVE) {
                     var best = -1
                     var bestD = baseThresholdDoc
                     for (i in handles.indices) {
@@ -468,14 +532,6 @@ internal fun CanvasTouchView.handleToolDown(
                         else -> 9
                     }
                 }
-                state.dragStart = docPos
-                state.startScaleX = state.scaleX
-                state.startScaleY = state.scaleY
-                state.startRotation = state.rotation
-                state.startTx = state.tx
-                state.startTy = state.ty
-                state.startQuadCorners = state.quadCorners.toList()
-                state.startMeshPoints = state.meshPoints.toList()
             }
         }
         Tool.PANEL -> {
@@ -1222,6 +1278,38 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 val snapThresholdDoc = (10f * density) / maxOf(0.01f, canvasZoom * canvasFitScale)
                 val activeGridGuide = v.drawingGuide.takeIf { it.mode == GuideMode.GRID_2D }
                 when {
+                    state.mode == TransformMode.PUPPET -> {
+                        val idx = state.handle
+                        if (idx in state.puppetPins.indices) {
+                            val list = state.puppetPins.toMutableList()
+                            if (state.puppetDragSubMode == 2) {
+                                val pin = list[idx]
+                                val curAng = atan2(imagePos.y - pin.curY, imagePos.x - pin.curX)
+                                val deltaAng = curAng - state.puppetRotateStartPointerAngle
+                                val nextAng = PuppetWarpGeometry.normalizeAngleRad(
+                                    state.puppetRotateStartPinAngle + deltaAng,
+                                )
+                                list[idx] = pin.copy(rotationRad = nextAng, rotationLocked = true)
+                                state.puppetPins = list
+                                v.solvePuppetWarp(state)
+                            } else if (state.puppetDragSubMode == 1 || state.puppetDragSubMode == 3) {
+                                val nextX: Float
+                                val nextY: Float
+                                if (state.puppetDragSubMode == 1 && idx in state.startPuppetPins.indices) {
+                                    val base = state.startPuppetPins[idx]
+                                    val delta = imagePos - state.dragStart
+                                    nextX = base.curX + delta.x
+                                    nextY = base.curY + delta.y
+                                } else {
+                                    nextX = imagePos.x
+                                    nextY = imagePos.y
+                                }
+                                list[idx] = list[idx].copy(curX = nextX, curY = nextY)
+                                state.puppetPins = list
+                                v.solvePuppetWarp(state)
+                            }
+                        }
+                    }
                     state.mode == TransformMode.DISTORT -> {
                         val delta = imagePos - state.dragStart
                         if (state.handle in 0..15) {
@@ -1777,10 +1865,14 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
         Tool.TRANSFORM -> {
             tfState?.clearSnapGuides()
             if (isCancel) {
-                tfState?.cancelDrag()
+                val cancelled = tfState?.cancelDrag() == true
+                if (cancelled && tfState?.mode == TransformMode.PUPPET) {
+                    v.solvePuppetWarp(tfState!!)
+                }
             } else {
                 tfState?.pushGestureUndo()
                 tfState?.handle = -1
+                tfState?.puppetDragSubMode = 0
             }
         }
         Tool.PANEL -> {

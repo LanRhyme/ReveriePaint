@@ -5,16 +5,21 @@
 package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import com.reverie.paint.model.PuppetMeshData
+import com.reverie.paint.model.PuppetPin
+import com.reverie.paint.model.PuppetWarpGeometry
 
 enum class TransformMode {
     STANDARD,    // 标准: 等比锁定缩放
     FREE,        // 自由: 自由拉伸缩放
     PERSPECTIVE, // 透视: 4点透视变形
     DISTORT,     // 扭曲: 操控变形-3x3网格(16控制点)
+    PUPPET,      // 操控变形: 轮廓三角网格 + ARAP 人偶图钉
 }
 
 private const val GESTURE_UNDO_LIMIT = 50
@@ -33,6 +38,8 @@ internal class TransformGestureSnapshot(
     val ty: Float,
     val quadCorners: List<Offset>,
     val meshPoints: List<Offset>,
+    val puppetPins: List<PuppetPin> = emptyList(),
+    val selectedPuppetPin: Int = -1,
 )
 
 /**
@@ -57,6 +64,18 @@ class TransformState {
     var meshPoints by mutableStateOf(List(16) { Offset.Zero })
     var origMeshPoints by mutableStateOf(List(16) { Offset.Zero })
 
+    // Puppet Warp (silhouette mesh + pins)
+    var puppetMesh: PuppetMeshData? by mutableStateOf(null)
+    var puppetDeformedVerts by mutableStateOf(FloatArray(0))
+    var puppetTriOrder by mutableStateOf(IntArray(0))
+    var puppetMeshVersion by mutableIntStateOf(0)
+    var puppetPins by mutableStateOf<List<PuppetPin>>(emptyList())
+    var selectedPuppetPin by mutableIntStateOf(-1)
+    var puppetShowMesh by mutableStateOf(true)
+    var puppetDensity by mutableIntStateOf(PuppetWarpGeometry.DENSITY_NORMAL)
+    var puppetExpansion by mutableStateOf(PuppetWarpGeometry.DEFAULT_EXPANSION)
+    var puppetBuilding by mutableStateOf(false)
+
     // gesture-internal (dragging handle id, drag start, start values)
     var handle by mutableStateOf(-1)
     var dragStart by mutableStateOf(Offset.Zero)
@@ -67,6 +86,11 @@ class TransformState {
     var startTy by mutableStateOf(0f)
     var startQuadCorners by mutableStateOf(listOf(Offset.Zero, Offset.Zero, Offset.Zero, Offset.Zero))
     var startMeshPoints by mutableStateOf(List(16) { Offset.Zero })
+    var startPuppetPins by mutableStateOf<List<PuppetPin>>(emptyList())
+    var startSelectedPuppetPin by mutableIntStateOf(-1)
+    var puppetDragSubMode by mutableIntStateOf(0) // 0: none, 1: pinMove, 2: pinRotate, 3: newlyAdded
+    var puppetRotateStartPinAngle by mutableStateOf(0f)
+    var puppetRotateStartPointerAngle by mutableStateOf(0f)
 
     // 会话级磁力/网格吸附开关 (reset 不清除) 及拖拽期瞬态参考线状态
     var snapEnabled by mutableStateOf(false)
@@ -96,6 +120,8 @@ class TransformState {
         startTy = ty
         startQuadCorners = quadCorners.toList()
         startMeshPoints = meshPoints.toList()
+        startPuppetPins = puppetPins.toList()
+        startSelectedPuppetPin = selectedPuppetPin
     }
 
     fun nudgeBy(dx: Float, dy: Float) {
@@ -105,6 +131,16 @@ class TransformState {
             quadCorners = quadCorners.map { Offset(it.x + dx, it.y + dy) }
         } else if (mode == TransformMode.DISTORT) {
             meshPoints = meshPoints.map { Offset(it.x + dx, it.y + dy) }
+        } else if (mode == TransformMode.PUPPET) {
+            val sel = selectedPuppetPin
+            if (sel in puppetPins.indices) {
+                val p = puppetPins[sel]
+                puppetPins = puppetPins.toMutableList().apply {
+                    this[sel] = p.copy(curX = p.curX + dx, curY = p.curY + dy)
+                }
+            } else if (puppetPins.isNotEmpty()) {
+                puppetPins = puppetPins.map { it.copy(curX = it.curX + dx, curY = it.curY + dy) }
+            }
         }
     }
 
@@ -115,6 +151,26 @@ class TransformState {
         handle = 8
         pushGestureUndo()
         handle = prevHandle
+    }
+
+    fun pushPuppetPinSnapshot(prevPins: List<PuppetPin>, prevSelected: Int) {
+        if (prevPins == puppetPins && prevSelected == selectedPuppetPin) return
+        while (gestureUndoStack.size >= GESTURE_UNDO_LIMIT) {
+            gestureUndoStack.removeFirst()
+        }
+        gestureUndoStack.addLast(
+            TransformGestureSnapshot(
+                scaleX = scaleX,
+                scaleY = scaleY,
+                rotation = rotation,
+                tx = tx,
+                ty = ty,
+                quadCorners = quadCorners.toList(),
+                meshPoints = meshPoints.toList(),
+                puppetPins = prevPins.toList(),
+                selectedPuppetPin = prevSelected,
+            ),
+        )
     }
 
     fun reset(b: Rect) {
@@ -137,6 +193,14 @@ class TransformState {
         }
         meshPoints = mList
         origMeshPoints = mList
+        puppetMesh = null
+        puppetDeformedVerts = FloatArray(0)
+        puppetTriOrder = IntArray(0)
+        puppetPins = emptyList()
+        selectedPuppetPin = -1
+        puppetBuilding = false
+        puppetDragSubMode = 0
+        puppetMeshVersion++
         handle = -1
         nudgeGestureActive = false
         clearSnapGuides()
@@ -145,7 +209,7 @@ class TransformState {
 
     /**
      * 抬笔且参数相对 start* 确有变化时, 把手势前状态压入会话撤销栈。
-     * `handle == -1` 或七项参数全等则不入栈。栈超过 [GESTURE_UNDO_LIMIT] 丢最旧。
+     * `handle == -1` 或参数全等则不入栈。栈超过 [GESTURE_UNDO_LIMIT] 丢最旧。
      */
     fun pushGestureUndo(): Boolean {
         if (handle == -1) return false
@@ -155,7 +219,8 @@ class TransformState {
             tx == startTx &&
             ty == startTy &&
             quadCorners == startQuadCorners &&
-            meshPoints == startMeshPoints
+            meshPoints == startMeshPoints &&
+            puppetPins == startPuppetPins
         ) {
             return false
         }
@@ -171,13 +236,15 @@ class TransformState {
                 ty = startTy,
                 quadCorners = startQuadCorners.toList(),
                 meshPoints = startMeshPoints.toList(),
+                puppetPins = startPuppetPins.toList(),
+                selectedPuppetPin = startSelectedPuppetPin,
             ),
         )
         return true
     }
 
     /**
-     * 弹出最近一次手势前快照并还原七项参数。栈空返回 false。
+     * 弹出最近一次手势前快照并还原参数。栈空返回 false。
      */
     fun popGestureUndo(): Boolean {
         val snap = gestureUndoStack.removeLastOrNull() ?: return false
@@ -188,6 +255,8 @@ class TransformState {
         ty = snap.ty
         quadCorners = snap.quadCorners.toList()
         meshPoints = snap.meshPoints.toList()
+        puppetPins = snap.puppetPins.toList()
+        selectedPuppetPin = snap.selectedPuppetPin
         return true
     }
 
@@ -212,6 +281,11 @@ class TransformState {
         if (startMeshPoints.size == 16) {
             meshPoints = startMeshPoints.toList()
         }
+        if (mode == TransformMode.PUPPET) {
+            puppetPins = startPuppetPins.toList()
+            selectedPuppetPin = startSelectedPuppetPin
+        }
+        puppetDragSubMode = 0
         handle = -1
         clearSnapGuides()
         return true
@@ -245,6 +319,9 @@ internal fun tfHandles(tfState: TransformState): List<Offset> {
     }
     if (tfState.mode == TransformMode.DISTORT) {
         return tfState.meshPoints
+    }
+    if (tfState.mode == TransformMode.PUPPET) {
+        return tfState.puppetPins.map { Offset(it.curX, it.curY) }
     }
     val r = tfState.bounds
     val corners = listOf(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft)

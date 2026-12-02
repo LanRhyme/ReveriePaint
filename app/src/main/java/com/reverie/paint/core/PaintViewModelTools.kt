@@ -1643,6 +1643,137 @@ internal fun PaintViewModel.applyWarpMeshTransform(
     }
 }
 
+internal fun PaintViewModel.clearPuppetWarp() {
+    latestPuppetPins = null
+    latestPuppetState = null
+    puppetSolvePending = false
+    runCore(render = false) { ReverieCoreBridge.puppetWarpClear() }
+}
+
+internal fun PaintViewModel.buildPuppetWarpMesh(
+    tfState: com.reverie.paint.ui.painting.canvas.TransformState,
+    density: Int = tfState.puppetDensity,
+    expansion: Float = tfState.puppetExpansion,
+) {
+    if (renderHandler == null) return
+    val sessionGen = transformPreviewGen
+    tfState.puppetBuilding = true
+    runCore(render = false) {
+        val packed = ReverieCoreBridge.puppetWarpBuildMesh(density, expansion)
+        val mesh = com.reverie.paint.model.PuppetWarpGeometry.unpackMesh(packed)
+        mainHandler.post {
+            if (sessionGen != transformPreviewGen) {
+                tfState.puppetBuilding = false
+                return@post
+            }
+            tfState.puppetBuilding = false
+            if (tfState.active && tfState.mode == com.reverie.paint.ui.painting.canvas.TransformMode.PUPPET && mesh != null) {
+                tfState.puppetMesh = mesh
+                tfState.puppetDeformedVerts = mesh.restVerts.copyOf()
+                tfState.puppetTriOrder = IntArray(mesh.numTris) { it }
+                tfState.puppetMeshVersion++
+                if (tfState.puppetPins.isNotEmpty()) {
+                    solvePuppetWarp(tfState)
+                }
+            }
+        }
+    }
+}
+
+internal fun PaintViewModel.solvePuppetWarp(
+    tfState: com.reverie.paint.ui.painting.canvas.TransformState,
+) {
+    val mesh = tfState.puppetMesh ?: return
+    latestPuppetPins = tfState.puppetPins
+    latestPuppetState = tfState
+    if (puppetSolvePending) return
+    puppetSolvePending = true
+    runCore(render = false) {
+        puppetSolvePending = false
+        val pins = latestPuppetPins ?: emptyList()
+        val targetState = latestPuppetState ?: return@runCore
+        val currentMesh = targetState.puppetMesh ?: mesh
+        val nv = currentMesh.numVerts
+        val nt = currentMesh.numTris
+        if (nv <= 0 || nt <= 0) return@runCore
+        val outVerts = FloatArray(nv * 2)
+        val outOrder = IntArray(nt)
+        val packedPins = com.reverie.paint.model.PuppetWarpGeometry.packPins(pins, puppetPinPackScratch)
+        puppetPinPackScratch = packedPins
+        val ok = ReverieCoreBridge.puppetWarpSolve(packedPins, pins.size, outVerts, outOrder)
+        if (ok) {
+            mainHandler.post {
+                if (targetState.active &&
+                    targetState.mode == com.reverie.paint.ui.painting.canvas.TransformMode.PUPPET &&
+                    targetState.puppetMesh === currentMesh
+                ) {
+                    targetState.puppetDeformedVerts = outVerts
+                    targetState.puppetTriOrder = outOrder
+                    targetState.puppetMeshVersion++
+                }
+            }
+        }
+    }
+}
+
+internal fun PaintViewModel.applyPuppetWarpTransform(
+    pins: List<com.reverie.paint.model.PuppetPin>,
+) {
+    if (!com.reverie.paint.model.PuppetWarpGeometry.hasMeaningfulDeformation(pins)) {
+        cancelTransformPreview()
+        if (hasSelection) {
+            stashAndClearSelection()
+        }
+        return
+    }
+    val layers = editTargetLayers()
+    if (layers.isEmpty() || !ensureCollabLayerEditable(layers.first())) {
+        cancelTransformPreview()
+        return
+    }
+    val packedPins = com.reverie.paint.model.PuppetWarpGeometry.packPins(pins)
+
+    val wasSelectionPending = isSelectionTransformPending
+    val hadSelection = hasSelection
+    val targetTool = com.reverie.paint.model.Tool.fromId(currentToolId)
+    val isTargetSelectionTool = targetTool.group == com.reverie.paint.model.ToolGroup.SELECTION
+    val shouldStashSelection = hadSelection && !isTargetSelectionTool
+
+    if (shouldStashSelection) {
+        transientTransformSelectionPending = true
+        canUndoTransformSelection = true
+        canRedoTransformSelection = false
+        clearSelectionOverlayLocal()
+    }
+
+    transformPreviewGen++
+    latestPuppetPins = null
+    latestPuppetState = null
+    puppetSolvePending = false
+    runCore(render = true, after = {
+        notifyLayerChanged(pixelChanged = true)
+        transformPreviewPending = false
+        transformPreviewBitmap = null
+        clipboardTransformBounds = null
+        isSelectionTransformPending = false
+        if (wasSelectionPending) {
+            clearSelection()
+        } else if (shouldStashSelection) {
+            clearSelectionOverlayLocal()
+        } else {
+            refreshSelection()
+        }
+    }) {
+        if (shouldStashSelection && !wasSelectionPending) {
+            stashPreTransformSelectionCore()
+        }
+        ReverieCoreBridge.puppetWarpCommitLayers(layers.toIntArray(), packedPins, pins.size)
+        if (shouldStashSelection && !wasSelectionPending) {
+            stashPostTransformAndClearSelectionCore()
+        }
+    }
+}
+
 /**
  * 变换进行中: 撤销/重做会把预览事务依赖的像素/选区回滚掉, 事务结束 (commit/cancel) 时
  * 直接撞 `KisTransactionData::endTransaction` 的一致性断言 (线上 7738948083 同类路径)。
@@ -2416,6 +2547,9 @@ internal fun PaintViewModel.startTransformPreview() {
 internal fun PaintViewModel.cancelTransformPreview(resetCopyOnly: Boolean = true) {
     val token = transformSessionToken
     transformPreviewGen++
+    latestPuppetPins = null
+    latestPuppetState = null
+    puppetSolvePending = false
     // 在引擎线程完成 cancelTransformPreview 之前保持 transformPreviewPending = true,
     // 防止连点撤销在预览事务尚未关闭前滑入 C++ undo()。
     transformPreviewPending = true
@@ -2429,6 +2563,7 @@ internal fun PaintViewModel.cancelTransformPreview(resetCopyOnly: Boolean = true
         }
         notifyLayerChanged(forceThumbs = true, immediateRender = true)
     }) {
+        ReverieCoreBridge.puppetWarpClear()
         ReverieCoreBridge.cancelTransformPreview()
     }
 }

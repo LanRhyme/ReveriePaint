@@ -107,6 +107,7 @@ void ReverieCore::setupDocumentConnections(KisImageSP image)
 
 ReverieCore::~ReverieCore()
 {
+    puppetWarpClear();
     collabStopSession();
     if (m_sigImageUpdatedConn) {
         QObject::disconnect(m_sigImageUpdatedConn);

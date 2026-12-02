@@ -1207,6 +1207,23 @@ object ReverieCoreBridge {
 
     external fun cancelTransformPreview()
 
+    external fun puppetWarpBuildMesh(density: Int, expansion: Float): FloatArray?
+
+    external fun puppetWarpSolve(
+        pinsFlat: FloatArray,
+        pinCount: Int,
+        outVerts: FloatArray,
+        outTriOrder: IntArray,
+    ): Boolean
+
+    external fun puppetWarpCommitLayers(
+        layers: IntArray,
+        pinsFlat: FloatArray,
+        pinCount: Int,
+    ): Boolean
+
+    external fun puppetWarpClear()
+
     external fun docWidth(): Int
 
     external fun docHeight(): Int

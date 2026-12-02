@@ -1738,6 +1738,16 @@
     <string name="transform_mode_free">Free</string>
     <string name="transform_mode_perspective">Perspective</string>
     <string name="transform_mode_distort">Distort</string>
+    <string name="transform_mode_puppet">Puppet Warp</string>
+    <string name="transform_puppet_show_mesh">Show Mesh</string>
+    <string name="transform_puppet_density">Density</string>
+    <string name="transform_puppet_density_sparse">Sparse</string>
+    <string name="transform_puppet_density_normal">Normal</string>
+    <string name="transform_puppet_density_dense">Dense</string>
+    <string name="transform_puppet_pin_forward">Forward</string>
+    <string name="transform_puppet_pin_backward">Backward</string>
+    <string name="transform_puppet_pin_delete">Delete Pin</string>
+    <string name="transform_puppet_depth_label">Depth %1$d</string>
     <string name="transform_flip_h">Flip Horizontally</string>
     <string name="transform_flip_v">Flip Vertically</string>
     <string name="transform_flip">Flip</string>

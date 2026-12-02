@@ -4,11 +4,13 @@
 
 package com.reverie.paint.ui.painting.canvas
 
+import android.graphics.BitmapShader
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path as AndroidPath
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.TransformPreviewGeometry
 import com.reverie.paint.ui.theme.Morandi
@@ -28,6 +31,12 @@ private val distortMlsWeights = DoubleArray(16)
 private var cachedDistortSrcBmp: android.graphics.Bitmap? = null
 private var cachedDistortBounds: androidx.compose.ui.geometry.Rect = androidx.compose.ui.geometry.Rect.Zero
 private var cachedDistortCropBmp: android.graphics.Bitmap? = null
+
+private var cachedPuppetSrcBmp: android.graphics.Bitmap? = null
+private var cachedPuppetPaint: Paint? = null
+private var puppetVertsBuf = FloatArray(0)
+private var puppetTexsBuf = FloatArray(0)
+private val puppetWirePath = Path()
 
 private const val DISTORT_LINE_SAMPLES = 21
 private val distortGridBorderPath = Path()
@@ -67,15 +76,81 @@ internal fun DrawScope.drawTransformPreview(
     }
                 // Draw transform preview
                 val previewBmp = vm.transformPreviewBitmap
+                @Suppress("UNUSED_VARIABLE")
+                val puppetVer = tfState.puppetMeshVersion
                 if (tool != Tool.TRANSFORM || !tfState.active || tfState.mode != TransformMode.DISTORT || previewBmp == null) {
                     cachedDistortCropBmp = null
                     cachedDistortSrcBmp = null
                     cachedDistortBounds = androidx.compose.ui.geometry.Rect.Zero
                 }
+                if (tool != Tool.TRANSFORM || !tfState.active || tfState.mode != TransformMode.PUPPET || previewBmp == null) {
+                    cachedPuppetSrcBmp = null
+                    cachedPuppetPaint = null
+                }
                 if (tool == Tool.TRANSFORM && tfState.active && previewBmp != null) {
                     val scX = if (vm.docWidth > 0) bmp.width.toFloat() / vm.docWidth else 1f
                     val scY = if (vm.docHeight > 0) bmp.height.toFloat() / vm.docHeight else 1f
-                    if (tool == Tool.TRANSFORM && tfState.mode == TransformMode.DISTORT) {
+                    val puppetMesh = if (tfState.mode == TransformMode.PUPPET) tfState.puppetMesh else null
+                    val puppetDeformed = tfState.puppetDeformedVerts
+                    if (puppetMesh != null && puppetDeformed.size >= puppetMesh.numVerts * 2 && puppetMesh.numTris > 0) {
+                        val nativeCanvas = drawContext.canvas.nativeCanvas
+                        val aBmp = previewBmp.asAndroidBitmap()
+                        if (aBmp.width > 0 && aBmp.height > 0 && !aBmp.isRecycled) {
+                            if (cachedPuppetSrcBmp !== aBmp || cachedPuppetPaint == null) {
+                                cachedPuppetPaint = Paint().apply {
+                                    isFilterBitmap = true
+                                    isAntiAlias = true
+                                    shader = BitmapShader(aBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                                }
+                                cachedPuppetSrcBmp = aBmp
+                            }
+                            val paint = cachedPuppetPaint
+                            if (paint != null) {
+                                val nt = puppetMesh.numTris
+                                val needed = nt * 6
+                                if (puppetVertsBuf.size < needed) {
+                                    puppetVertsBuf = FloatArray(needed)
+                                    puppetTexsBuf = FloatArray(needed)
+                                }
+                                val halfBmpW = bmp.width / 2f
+                                val halfBmpH = bmp.height / 2f
+                                val texScaleX = if (vm.docWidth > 0) aBmp.width.toFloat() / vm.docWidth else 1f
+                                val texScaleY = if (vm.docHeight > 0) aBmp.height.toFloat() / vm.docHeight else 1f
+                                val restVerts = puppetMesh.restVerts
+                                val tris = puppetMesh.triIndices
+                                val order = tfState.puppetTriOrder
+                                val hasOrder = order.size >= nt
+
+                                var outIdx = 0
+                                for (oi in 0 until nt) {
+                                    val ti = if (hasOrder) order[oi] else oi
+                                    val tBase = ti * 3
+                                    for (k in 0 until 3) {
+                                        val v = tris[tBase + k] * 2
+                                        puppetVertsBuf[outIdx] = puppetDeformed[v] * scX - halfBmpW
+                                        puppetVertsBuf[outIdx + 1] = puppetDeformed[v + 1] * scY - halfBmpH
+                                        puppetTexsBuf[outIdx] = restVerts[v] * texScaleX
+                                        puppetTexsBuf[outIdx + 1] = restVerts[v + 1] * texScaleY
+                                        outIdx += 2
+                                    }
+                                }
+                                nativeCanvas.drawVertices(
+                                    android.graphics.Canvas.VertexMode.TRIANGLES,
+                                    needed,
+                                    puppetVertsBuf,
+                                    0,
+                                    puppetTexsBuf,
+                                    0,
+                                    null,
+                                    0,
+                                    null,
+                                    0,
+                                    0,
+                                    paint,
+                                )
+                            }
+                        }
+                    } else if (tool == Tool.TRANSFORM && tfState.mode == TransformMode.DISTORT) {
                         // Moving Least Squares (MLS) 2D Rigid Warp continuous GPU mesh
                         val nativeCanvas = drawContext.canvas.nativeCanvas
                         val aBmp = previewBmp.asAndroidBitmap()
@@ -298,7 +373,102 @@ internal fun DrawScope.drawTransformHandles(
                         }
                     }
 
-                    if (tfState.mode == TransformMode.DISTORT) {
+                    if (tfState.mode == TransformMode.PUPPET) {
+                        @Suppress("UNUSED_VARIABLE")
+                        val puppetVer = tfState.puppetMeshVersion
+                        val mesh = tfState.puppetMesh
+                        val defVerts = tfState.puppetDeformedVerts
+                        if (tfState.puppetShowMesh && mesh != null && defVerts.size >= mesh.numVerts * 2 && mesh.numTris > 0) {
+                            puppetWirePath.reset()
+                            val halfW = bmp.width / 2f
+                            val halfH = bmp.height / 2f
+                            val tris = mesh.triIndices
+                            for (ti in 0 until mesh.numTris) {
+                                val i0 = tris[ti * 3] * 2
+                                val i1 = tris[ti * 3 + 1] * 2
+                                val i2 = tris[ti * 3 + 2] * 2
+                                val x0 = defVerts[i0] * scX - halfW
+                                val y0 = defVerts[i0 + 1] * scY - halfH
+                                val x1 = defVerts[i1] * scX - halfW
+                                val y1 = defVerts[i1 + 1] * scY - halfH
+                                val x2 = defVerts[i2] * scX - halfW
+                                val y2 = defVerts[i2 + 1] * scY - halfH
+                                puppetWirePath.moveTo(x0, y0)
+                                puppetWirePath.lineTo(x1, y1)
+                                puppetWirePath.lineTo(x2, y2)
+                                puppetWirePath.close()
+                            }
+                            drawPath(
+                                puppetWirePath,
+                                color = Color(0x30181B22),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx() / currentScale),
+                            )
+                            drawPath(
+                                puppetWirePath,
+                                color = Color(0x66AAB3C2),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 0.8.dp.toPx() / currentScale),
+                            )
+                        }
+
+                        // Draw pushpins + rotation ring on selected pin
+                        val pinR = 7.dp.toPx() / currentScale
+                        val rotRingR = PuppetWarpGeometry.ROT_RING_RADIUS_DP.dp.toPx() / currentScale
+                        tfState.puppetPins.forEachIndexed { idx, pin ->
+                            val center = bx(Offset(pin.curX, pin.curY))
+                            val isSelected = idx == tfState.selectedPuppetPin
+                            if (isSelected) {
+                                drawCircle(
+                                    color = Morandi.accent.copy(alpha = 0.25f),
+                                    radius = rotRingR,
+                                    center = center,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.6.dp.toPx() / currentScale),
+                                )
+                                drawCircle(
+                                    color = Morandi.accent.copy(alpha = 0.85f),
+                                    radius = rotRingR,
+                                    center = center,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.0.dp.toPx() / currentScale),
+                                )
+                                val ang = pin.rotationRad.toDouble()
+                                val knobCenter = Offset(
+                                    center.x + (rotRingR * kotlin.math.cos(ang)).toFloat(),
+                                    center.y + (rotRingR * kotlin.math.sin(ang)).toFloat(),
+                                )
+                                val knobR = 4.5.dp.toPx() / currentScale
+                                drawLine(
+                                    color = Morandi.accent.copy(alpha = 0.7f),
+                                    start = center,
+                                    end = knobCenter,
+                                    strokeWidth = 1.dp.toPx() / currentScale,
+                                )
+                                drawCircle(Morandi.accent, radius = knobR, center = knobCenter)
+                                drawCircle(Color.White, radius = knobR * 0.45f, center = knobCenter)
+                            }
+                            val fillCol = when {
+                                pin.depth > 0 -> Color(0xFFDCE7DC)
+                                pin.depth < 0 -> Color(0xFFE8D8D8)
+                                else -> Color(0xFFD8DEE8)
+                            }
+                            drawCircle(
+                                Color(0x55181B22),
+                                radius = pinR,
+                                center = center,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx() / currentScale),
+                            )
+                            drawCircle(fillCol, radius = pinR, center = center)
+                            drawCircle(
+                                if (isSelected) Morandi.accent else Color(0xFFE8ECF2),
+                                radius = pinR,
+                                center = center,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.4.dp.toPx() / currentScale),
+                            )
+                            drawCircle(
+                                if (isSelected) Morandi.accent else Color(0xFF2B313C),
+                                radius = pinR * 0.36f,
+                                center = center,
+                            )
+                        }
+                    } else if (tfState.mode == TransformMode.DISTORT) {
                         // 3x3 Mesh Grid with continuous MLS curved lines + 16 Control Handles
                         if (handles.size == 16 && tfState.origMeshPoints.size == 16) {
                             distortGridBorderPath.reset()

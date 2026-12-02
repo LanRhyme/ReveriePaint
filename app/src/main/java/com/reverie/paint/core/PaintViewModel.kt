@@ -2150,6 +2150,10 @@ class PaintViewModel : ViewModel() {
     var transformPreviewBitmap: androidx.compose.ui.graphics.ImageBitmap? by mutableStateOf(null)
     var transformPreviewPending: Boolean by mutableStateOf(false)
     internal var transformPreviewGen: Int = 0
+    @Volatile internal var puppetSolvePending: Boolean = false
+    @Volatile internal var latestPuppetPins: List<com.reverie.paint.model.PuppetPin>? = null
+    @Volatile internal var latestPuppetState: com.reverie.paint.ui.painting.canvas.TransformState? = null
+    internal var puppetPinPackScratch: FloatArray? = null
     var transformCancelHook: (() -> Unit)? = null
     /** 变形会话内逐手势撤销钩子。返回 true 表示已消费本次撤销做会话弹栈。 */
     var transformSessionUndoHook: (() -> Boolean)? = null

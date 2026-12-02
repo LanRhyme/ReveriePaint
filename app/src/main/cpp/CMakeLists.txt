@@ -283,6 +283,7 @@ add_library(reverie_core SHARED
     ReverieCoreUndoStore.cpp
     ReverieCoreRender.cpp
     ReverieCoreTransform.cpp
+    ReverieCorePuppet.cpp
     ReverieCoreMiscTools.cpp
     ReverieCoreAnimation.cpp
     ReverieCoreInbetween.cpp

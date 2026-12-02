@@ -155,6 +155,9 @@ fun CanvasView(
         if (tfState.mode == TransformMode.DISTORT) {
             return tfState.meshPoints
         }
+        if (tfState.mode == TransformMode.PUPPET) {
+            return tfState.puppetPins.map { Offset(it.curX, it.curY) }
+        }
         val r = tfState.bounds
         val corners = listOf(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft)
         val mids =
