@@ -3106,6 +3106,62 @@ bool ReverieCore::loadPsd(const QString &path)
     KisNodeSP lastAddedLayer;
 
     if (hasLayerSection && !layerSection.layers.isEmpty()) {
+        // PSD 图层/图层组蒙版: mask channel (channelId < -1) 导入为原生
+        // KisTransparencyMask 子节点 (alpha8), 支持普通图层与图层组 (issue #223 / #238)。
+        auto importPsdMasks = [&](PSDLayerRecord *rec, KisLayerSP hostLayer, const QString &hostName) {
+            if (!rec || !hostLayer) return;
+            const KoColorSpace *alphaCs = KoColorSpaceRegistry::instance()->alpha8();
+            if (!alphaCs) return;
+            for (ChannelInfo *maskChannel : rec->channelInfoRecords) {
+                if (!maskChannel || maskChannel->channelId >= -1) continue;
+                const QRect maskRect = rec->channelRect(maskChannel).intersected(QRect(0, 0, w, h));
+                KisPaintDeviceSP maskDev;
+                if (!maskRect.isEmpty()) {
+                    maskDev = new KisPaintDevice(alphaCs);
+                    maskDev->setDefaultBounds(new KisDefaultBounds(image));
+                    if (!rec->readMask(file, maskDev, maskChannel)) {
+                        qWarning() << "loadPsd: failed to read mask for" << hostName;
+                        continue;
+                    }
+                }
+                KisTransparencyMaskSP maskLayer = new KisTransparencyMask(
+                    image, QStringLiteral("蒙版 %1").arg(hostName));
+                maskLayer->initSelection(hostLayer);
+                KisPaintDeviceSP mDev = maskLayer->paintDevice();
+                int defaultAlpha = qBound(0, int(rec->layerMask.defaultColor), 255);
+                if (rec->layerMask.invertLayerMaskWhenBlending) {
+                    defaultAlpha = 255 - defaultAlpha;
+                }
+                KoColor defPix(alphaCs);
+                *defPix.data() = quint8(defaultAlpha);
+                mDev->setDefaultPixel(defPix);
+                if (maskDev && !maskRect.isEmpty()) {
+                    const int stripRows = qMin(256, maskRect.height());
+                    QVector<quint8> alphaBytes(maskRect.width() * stripRows);
+                    for (int my = 0; my < maskRect.height(); my += stripRows) {
+                        const int rows = qMin(stripRows, maskRect.height() - my);
+                        maskDev->readBytes(alphaBytes.data(), maskRect.x(), maskRect.y() + my,
+                                           maskRect.width(), rows);
+                        if (rec->layerMask.invertLayerMaskWhenBlending) {
+                            const int count = maskRect.width() * rows;
+                            for (int pi = 0; pi < count; ++pi) {
+                                alphaBytes[pi] = quint8(255 - alphaBytes[pi]);
+                            }
+                        }
+                        mDev->writeBytes(alphaBytes.constData(), maskRect.x(), maskRect.y() + my,
+                                         maskRect.width(), rows);
+                    }
+                    mDev->setDirty(maskRect);
+                } else {
+                    mDev->setDirty();
+                }
+                maskLayer->setVisible(!rec->layerMask.disabled);
+                maskLayer->setColorLabelIndex(rec->labelColor);
+                image->addNode(maskLayer, hostLayer);
+                break;
+            }
+        };
+
         for (int i = 0; i < layerSection.layers.size(); ++i) {
             PSDLayerRecord *rec = layerSection.layers[i];
             if (!rec) continue;
@@ -3149,6 +3205,7 @@ bool ReverieCore::loadPsd(const QString &path)
                     if (!compositeOp.isEmpty()) {
                         groupLayer->setCompositeOpId(compositeOp);
                     }
+                    importPsdMasks(rec, groupLayer, name);
                     lastAddedLayer = groupLayer;
                     loadedLayersCount++;
                 }
@@ -3174,48 +3231,7 @@ bool ReverieCore::loadPsd(const QString &path)
                 layer->setColorLabelIndex(rec->labelColor);
                 image->addNode(layer, groupStack.isEmpty() ? image->rootLayer() : groupStack.top());
 
-                // PSD 图层蒙版: mask channel (channelId < -1) 导入为原生 KisTransparencyMask
-                // 子节点 (alpha8), 而不是丢失它 (issue #223)。
-                for (ChannelInfo *maskChannel : rec->channelInfoRecords) {
-                    if (!maskChannel || maskChannel->channelId >= -1) continue;
-                    const QRect maskRect = rec->channelRect(maskChannel).intersected(QRect(0, 0, w, h));
-                    if (maskRect.isEmpty()) continue;
-                    const KoColorSpace *alphaCs = KoColorSpaceRegistry::instance()->alpha8();
-                    if (!alphaCs) break;
-                    KisPaintDeviceSP maskDev(new KisPaintDevice(alphaCs));
-                    maskDev->setDefaultBounds(new KisDefaultBounds(image));
-                    if (!rec->readMask(file, maskDev, maskChannel)) {
-                        qWarning() << "loadPsd: failed to read mask for" << name;
-                        continue;
-                    }
-                    KisTransparencyMaskSP maskLayer = new KisTransparencyMask(
-                        image, QStringLiteral("蒙版 %1").arg(name));
-                    maskLayer->initSelection(layer);
-                    KisPaintDeviceSP mDev = maskLayer->paintDevice();
-                    const int defaultAlpha = qBound(0, int(rec->layerMask.defaultColor), 255);
-                    KoColor defPix(alphaCs);
-                    *defPix.data() = quint8(defaultAlpha);
-                    mDev->setDefaultPixel(defPix);
-                    const int stripRows = qMin(256, maskRect.height());
-                    QVector<quint8> alphaBytes(maskRect.width() * stripRows);
-                    for (int my = 0; my < maskRect.height(); my += stripRows) {
-                        const int rows = qMin(stripRows, maskRect.height() - my);
-                        maskDev->readBytes(alphaBytes.data(), maskRect.x(), maskRect.y() + my,
-                                           maskRect.width(), rows);
-                        if (rec->layerMask.invertLayerMaskWhenBlending) {
-                            const int count = maskRect.width() * rows;
-                            for (int pi = 0; pi < count; ++pi) {
-                                alphaBytes[pi] = quint8(255 - alphaBytes[pi]);
-                            }
-                        }
-                        mDev->writeBytes(alphaBytes.constData(), maskRect.x(), maskRect.y() + my,
-                                         maskRect.width(), rows);
-                    }
-                    mDev->setDirty(maskRect);
-                    maskLayer->setVisible(!rec->layerMask.disabled);
-                    maskLayer->setColorLabelIndex(rec->labelColor);
-                    image->addNode(maskLayer, layer);
-                }
+                importPsdMasks(rec, layer, name);
 
                 lastAddedLayer = layer;
                 loadedLayersCount++;
