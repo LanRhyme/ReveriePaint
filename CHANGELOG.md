@@ -2,6 +2,26 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.12.1] - 2026-12-02
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Puppet Warp**: Added silhouette-conforming mesh deformation in the Transform tool with draggable pins, pin rotation controls, Z-depth overlap ordering, adjustable mesh density, and multi-layer support (#224)
+- **Liquify Symmetry Mode**: Liquify strokes now follow Mirror, Radial, and Kaleidoscope drawing guides with proper chiral mirroring (#247)
+- **Paired Transparency Masks & PSD Import**: Upgraded transparency masks to native non-destructive masks with paired layer/mask thumbnails, visibility toggles, and mask preservation when importing PSD layer groups (#238)
+- **Animation Camera, X-sheet, Cycles & Auto Coloring**: Added X-sheet timing view, animated camera panning/zooming/rotation with keyframe preview, exposure cycles, cross-frame color fill propagation, and curvature-preserving inbetweening (#277)
+- **Animated WebP & Export Controls**: Added Animated WebP export (lossy and lossless with alpha), playback-range export, custom solid backgrounds, GIF loop count and dithering, and single-frame PNG export
+- **Nested Preset Bundles**: Importing brush bundles now preserves preset groups organized in nested subdirectories (#282)
+
+### Bug Fixes
+- **Graphics Tablet Stability & Cursor Fix**: Switched default handling to System Native Stylus so standard tablets like XP-Pen Deco Fun keep working reliably after USB prompts, improved HID coordinate decoding, and eliminated duplicate overlapping cursors
+- **Animation Playback Sync & Thumbnail Polish**: Synced long animation playback timing to the audio clock, improved playback smoothness on large canvases, and fixed stale frame thumbnails and drag-reordering visual jumps
+
+### Improvements
+- **Refined Animation Panels & Dialogs**: Restyled animation toolbars, settings cards, and dialogs with responsive portrait and landscape bar layouts
+- **Extended Localization Completion**: Completed Traditional Chinese, Japanese, and Cat language translations for Puppet Warp, animation camera and X-sheet features, transparency masks, WebP export, and graphics tablet diagnostics
+
 ## [v1.12.0] - 2026-12-01
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
