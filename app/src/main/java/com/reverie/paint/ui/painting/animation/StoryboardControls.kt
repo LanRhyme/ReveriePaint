@@ -6,22 +6,24 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -43,11 +45,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationImportSrt
@@ -60,8 +64,9 @@ import com.reverie.paint.core.animationSeek
 import com.reverie.paint.core.animationSplitStoryboardCue
 import com.reverie.paint.core.animationUpdateStoryboardCue
 import com.reverie.paint.model.SrtStoryboard
-import com.reverie.paint.ui.components.ReChip
+import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.glassBorder
 
 @Composable
 internal fun StoryboardImportButton(vm: PaintViewModel) {
@@ -71,46 +76,91 @@ internal fun StoryboardImportButton(vm: PaintViewModel) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.animationImportSrt(uri)
     }
-    ReChip(
+    ReTextButton(
         text = stringResource(if (vm.anim.storyboard.importing) R.string.anim_importing else R.string.srt_import_title),
-        onTap = { if (!vm.anim.storyboard.importing && !vm.isImportingMedia) confirm = true },
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        textColor = Morandi.text,
+        fontSize = 12.sp,
+        onClick = { if (!vm.anim.storyboard.importing && !vm.isImportingMedia) confirm = true },
+        enabled = !vm.anim.storyboard.importing && !vm.isImportingMedia,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     )
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            containerColor = Morandi.panel,
-            title = { Text(stringResource(R.string.srt_import_title)) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.srt_import_description), color = Morandi.text)
-                    TextButton(onClick = {
+        val dlgShape = RoundedCornerShape(16.dp)
+        Dialog(onDismissRequest = { confirm = false }) {
+            Column(
+                modifier = Modifier
+                    .width(310.dp)
+                    .clip(dlgShape)
+                    .background(Morandi.panel)
+                    .glassBorder(dlgShape)
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.srt_import_title),
+                    color = Morandi.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.srt_import_description),
+                    color = Morandi.subText,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                ReTextButton(
+                    text = stringResource(R.string.srt_import_text),
+                    textColor = Morandi.text,
+                    fontSize = 13.sp,
+                    onClick = {
                         confirm = false
                         pastedText = ""
                         showTextImport = true
-                    }) {
-                        Text(stringResource(R.string.srt_import_text))
-                    }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ReTextButton(
+                        text = stringResource(R.string.srt_close),
+                        onClick = { confirm = false },
+                        textColor = Morandi.subText,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ReTextButton(
+                        text = stringResource(R.string.srt_choose_file),
+                        onClick = {
+                            confirm = false
+                            // Many Android document providers label .srt as application/octet-stream.
+                            picker.launch(arrayOf("*/*"))
+                        },
+                        primary = true,
+                    )
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirm = false
-                    // Many Android document providers label .srt as application/octet-stream.
-                    picker.launch(arrayOf("*/*"))
-                }) { Text(stringResource(R.string.srt_choose_file)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.srt_close)) }
-            },
-        )
+            }
+        }
     }
     if (showTextImport) {
-        AlertDialog(
-            onDismissRequest = { showTextImport = false },
-            containerColor = Morandi.panel,
-            title = { Text(stringResource(R.string.srt_import_text_title), color = Morandi.text) },
-            text = {
+        val dlgShape = RoundedCornerShape(16.dp)
+        Dialog(onDismissRequest = { showTextImport = false }) {
+            Column(
+                modifier = Modifier
+                    .width(320.dp)
+                    .clip(dlgShape)
+                    .background(Morandi.panel)
+                    .glassBorder(dlgShape)
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.srt_import_text_title),
+                    color = Morandi.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = pastedText,
                     onValueChange = { pastedText = it },
@@ -126,31 +176,36 @@ internal fun StoryboardImportButton(vm: PaintViewModel) {
                         unfocusedTextColor = Morandi.text,
                         focusedBorderColor = Morandi.accent,
                         unfocusedBorderColor = Morandi.border,
-                        focusedContainerColor = Morandi.panel,
-                        unfocusedContainerColor = Morandi.panel,
+                        focusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
+                        unfocusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
                         cursorColor = Morandi.accent,
                         focusedPlaceholderColor = Morandi.subText,
                         unfocusedPlaceholderColor = Morandi.subText,
                     ),
                 )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = pastedText.isNotBlank() && !vm.anim.storyboard.importing && !vm.isImportingMedia,
-                    onClick = {
-                        vm.animationImportText(pastedText)
-                        showTextImport = false
-                    },
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    Text(stringResource(R.string.srt_import_text_confirm))
+                    ReTextButton(
+                        text = stringResource(R.string.srt_close),
+                        onClick = { showTextImport = false },
+                        textColor = Morandi.subText,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ReTextButton(
+                        text = stringResource(R.string.srt_import_text_confirm),
+                        enabled = pastedText.isNotBlank() && !vm.anim.storyboard.importing && !vm.isImportingMedia,
+                        onClick = {
+                            vm.animationImportText(pastedText)
+                            showTextImport = false
+                        },
+                        primary = true,
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTextImport = false }) {
-                    Text(stringResource(R.string.srt_close))
-                }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -167,38 +222,72 @@ internal fun StoryboardPdfExportButton(vm: PaintViewModel) {
     ) { uri ->
         if (uri != null) vm.animationExportStoryboardPdf(uri, pendingCells)
     }
-    ReChip(
+    ReTextButton(
         text = stringResource(if (state.exportingPdf) R.string.srt_pdf_exporting else R.string.srt_pdf_export),
-        onTap = { if (!state.exportingPdf) chooseLayout = true },
-        selected = state.exportingPdf,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+        textColor = Morandi.text,
+        fontSize = 12.sp,
+        onClick = { if (!state.exportingPdf) chooseLayout = true },
+        enabled = !state.exportingPdf,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     )
     if (chooseLayout) {
-        AlertDialog(
-            onDismissRequest = { chooseLayout = false },
-            containerColor = Morandi.panel,
-            title = { Text(stringResource(R.string.srt_pdf_layout_title), color = Morandi.text) },
-            text = { Text(stringResource(R.string.srt_pdf_layout_description), color = Morandi.subText) },
-            confirmButton = {
-                Column {
-                    TextButton(onClick = {
+        val dlgShape = RoundedCornerShape(16.dp)
+        Dialog(onDismissRequest = { chooseLayout = false }) {
+            Column(
+                modifier = Modifier
+                    .width(300.dp)
+                    .clip(dlgShape)
+                    .background(Morandi.panel)
+                    .glassBorder(dlgShape)
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.srt_pdf_layout_title),
+                    color = Morandi.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.srt_pdf_layout_description),
+                    color = Morandi.subText,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(14.dp))
+                ReTextButton(
+                    text = stringResource(R.string.srt_pdf_four),
+                    primary = true,
+                    onClick = {
                         chooseLayout = false
                         pendingCells = 4
                         picker.launch(landscapeName)
-                    }) { Text(stringResource(R.string.srt_pdf_four)) }
-                    TextButton(onClick = {
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                ReTextButton(
+                    text = stringResource(R.string.srt_pdf_six),
+                    textColor = Morandi.text,
+                    onClick = {
                         chooseLayout = false
                         pendingCells = 6
                         picker.launch(portraitName)
-                    }) { Text(stringResource(R.string.srt_pdf_six)) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ReTextButton(
+                        text = stringResource(R.string.srt_close),
+                        onClick = { chooseLayout = false },
+                        textColor = Morandi.subText,
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { chooseLayout = false }) {
-                    Text(stringResource(R.string.srt_close))
-                }
-            },
-        )
+            }
+        }
     }
 }
 
@@ -266,142 +355,215 @@ internal fun StoryboardReferenceBar(
         }
     }
     if (showList) {
-        AlertDialog(
-            onDismissRequest = { showList = false },
-            containerColor = Morandi.panel,
-            title = {
-                Text(if (state.singleFrameMode) stringResource(R.string.srt_single_frame_title)
-                    else stringResource(R.string.srt_list_title, state.fps), color = Morandi.text)
-            },
-            text = {
-                Column {
-                    if (state.singleFrameMode) {
-                        Text(
-                                    stringResource(R.string.srt_add_frame_hint),
-                                    color = Morandi.subText,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                    }
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                    ) {
-                        itemsIndexed(
-                            items = cues,
-                            key = { _, cue -> "${cue.startMs}:${cue.endMs}" },
-                        ) { index, cue ->
-                            val targetFrame = frames.getOrNull(index)
-                            val focusRequester = remember(index) { FocusRequester() }
-                            val autoFocus = state.singleFrameMode && index == focusReadyIndex &&
-                                cues.size >= pendingFocusCueCount && !state.adding
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        val dlgShape = RoundedCornerShape(16.dp)
+        Dialog(onDismissRequest = { showList = false }) {
+            Column(
+                modifier = Modifier
+                    .width(330.dp)
+                    .clip(dlgShape)
+                    .background(Morandi.panel)
+                    .glassBorder(dlgShape)
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = if (state.singleFrameMode) stringResource(R.string.srt_single_frame_title)
+                    else stringResource(R.string.srt_list_title, state.fps),
+                    color = Morandi.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(10.dp))
+                if (state.singleFrameMode) {
+                    Text(
+                        text = stringResource(R.string.srt_add_frame_hint),
+                        color = Morandi.subText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                ) {
+                    itemsIndexed(
+                        items = cues,
+                        key = { _, cue -> "${cue.startMs}:${cue.endMs}" },
+                    ) { index, cue ->
+                        val targetFrame = frames.getOrNull(index)
+                        val focusRequester = remember(index) { FocusRequester() }
+                        val autoFocus = state.singleFrameMode && index == focusReadyIndex &&
+                            cues.size >= pendingFocusCueCount && !state.adding
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        stringResource(R.string.srt_shot_header, index + 1),
-                                        fontSize = 11.sp,
-                                        color = Morandi.subText,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clickable(enabled = !mappingMissing && targetFrame != null) {
-                                                targetFrame?.let { frame ->
-                                                    vm.animationPause()
-                                                    vm.animationSeek(frame.start)
-                                                    vm.anim.scrollPx = frame.start * vm.anim.frameWidthPx
-                                                    vm.anim.toolbarExpanded = false
-                                                    showList = false
-                                                }
-                                            },
-                                    )
-                                    TextButton(
-                                        enabled = state.singleFrameMode && !mappingMissing &&
-                                            !state.adding && !state.importing,
-                                        onClick = {
-                                            pendingDeleteIndex = index
-                                            showList = false
+                                Text(
+                                    stringResource(R.string.srt_shot_header, index + 1),
+                                    fontSize = 11.sp,
+                                    color = Morandi.subText,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(enabled = !mappingMissing && targetFrame != null) {
+                                            targetFrame?.let { frame ->
+                                                vm.animationPause()
+                                                vm.animationSeek(frame.start)
+                                                vm.anim.scrollPx = frame.start * vm.anim.frameWidthPx
+                                                vm.anim.toolbarExpanded = false
+                                                showList = false
+                                            }
                                         },
-                                    ) {
-                                        Text(stringResource(R.string.srt_delete_cue))
-                                    }
-                                }
-                                StoryboardCueEditor(
-                                    vm = vm,
-                                    index = index,
-                                    cueText = cue.text,
-                                    focusRequester = focusRequester,
-                                    autoFocus = autoFocus,
-                                    allowSplit = state.singleFrameMode && !mappingMissing && !state.adding,
-                                    onSplit = { left, right ->
-                                        val added = vm.animationSplitStoryboardCue(
-                                            index = index,
-                                            leftText = left,
-                                            rightText = right,
-                                        )
-                                        if (added) {
-                                            pendingFocusIndex = index + 1
-                                            pendingFocusCueCount = cues.size + 1
-                                        }
-                                        added
-                                    },
-                                    onAutoFocus = {
-                                        focusReadyIndex = -1
-                                        pendingFocusIndex = -1
-                                        pendingFocusCueCount = -1
+                                )
+                                ReTextButton(
+                                    text = stringResource(R.string.srt_delete_cue),
+                                    textColor = Morandi.error,
+                                    fontSize = 11.5.sp,
+                                    enabled = state.singleFrameMode && !mappingMissing &&
+                                        !state.adding && !state.importing,
+                                    onClick = {
+                                        pendingDeleteIndex = index
+                                        showList = false
                                     },
                                 )
                             }
+                            StoryboardCueEditor(
+                                vm = vm,
+                                index = index,
+                                cueText = cue.text,
+                                focusRequester = focusRequester,
+                                autoFocus = autoFocus,
+                                allowSplit = state.singleFrameMode && !mappingMissing && !state.adding,
+                                onSplit = { left, right ->
+                                    val added = vm.animationSplitStoryboardCue(
+                                        index = index,
+                                        leftText = left,
+                                        rightText = right,
+                                    )
+                                    if (added) {
+                                        pendingFocusIndex = index + 1
+                                        pendingFocusCueCount = cues.size + 1
+                                    }
+                                    added
+                                },
+                                onAutoFocus = {
+                                    focusReadyIndex = -1
+                                    pendingFocusIndex = -1
+                                    pendingFocusCueCount = -1
+                                },
+                            )
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showList = false }) { Text(stringResource(R.string.srt_close)) }
-            },
-        )
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ReTextButton(
+                        text = stringResource(R.string.srt_close),
+                        onClick = { showList = false },
+                        primary = true,
+                    )
+                }
+            }
+        }
     }
     if (pendingDeleteIndex in cues.indices) {
-        AlertDialog(
-            onDismissRequest = { pendingDeleteIndex = -1 },
-            containerColor = Morandi.panel,
-            title = { Text(stringResource(R.string.srt_delete_cue_title), color = Morandi.text) },
-            text = { Text(stringResource(R.string.srt_delete_cue_message), color = Morandi.text) },
-            confirmButton = {
-                TextButton(onClick = {
-                    val index = pendingDeleteIndex
-                    pendingDeleteIndex = -1
-                    vm.animationRemoveStoryboardCue(index)
-                }) {
-                    Text(stringResource(R.string.srt_delete_cue_confirm))
+        val dlgShape = RoundedCornerShape(16.dp)
+        Dialog(onDismissRequest = { pendingDeleteIndex = -1 }) {
+            Column(
+                modifier = Modifier
+                    .width(300.dp)
+                    .clip(dlgShape)
+                    .background(Morandi.panel)
+                    .glassBorder(dlgShape)
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.srt_delete_cue_title),
+                    color = Morandi.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.srt_delete_cue_message),
+                    color = Morandi.subText,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ReTextButton(
+                        text = stringResource(R.string.srt_close),
+                        onClick = { pendingDeleteIndex = -1 },
+                        textColor = Morandi.subText,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ReTextButton(
+                        text = stringResource(R.string.srt_delete_cue_confirm),
+                        onClick = {
+                            val index = pendingDeleteIndex
+                            pendingDeleteIndex = -1
+                            vm.animationRemoveStoryboardCue(index)
+                        },
+                        containerColor = Morandi.error,
+                        contentColor = androidx.compose.ui.graphics.Color.White,
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDeleteIndex = -1 }) {
-                    Text(stringResource(R.string.srt_close))
-                }
-            },
-        )
+            }
+        }
     }
     if (showRemove) {
-        AlertDialog(
-            onDismissRequest = { showRemove = false },
-            containerColor = Morandi.panel,
-            title = { Text(stringResource(R.string.srt_remove_title)) },
-            text = { Text(stringResource(R.string.srt_remove_message)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRemove = false
-                    vm.animationRemoveStoryboardReference()
-                }) { Text(stringResource(R.string.srt_remove_confirm)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemove = false }) { Text(stringResource(R.string.srt_close)) }
-            },
-        )
+        val dlgShape = RoundedCornerShape(16.dp)
+        Dialog(onDismissRequest = { showRemove = false }) {
+            Column(
+                modifier = Modifier
+                    .width(300.dp)
+                    .clip(dlgShape)
+                    .background(Morandi.panel)
+                    .glassBorder(dlgShape)
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.srt_remove_title),
+                    color = Morandi.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.srt_remove_message),
+                    color = Morandi.subText,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ReTextButton(
+                        text = stringResource(R.string.srt_close),
+                        onClick = { showRemove = false },
+                        textColor = Morandi.subText,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ReTextButton(
+                        text = stringResource(R.string.srt_remove_confirm),
+                        onClick = {
+                            showRemove = false
+                            vm.animationRemoveStoryboardReference()
+                        },
+                        containerColor = Morandi.error,
+                        contentColor = androidx.compose.ui.graphics.Color.White,
+                    )
+                }
+            }
+        }
     }
 }
 

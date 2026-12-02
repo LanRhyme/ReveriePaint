@@ -5,8 +5,14 @@
 package com.reverie.paint.ui.painting.animation
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationApplyOnionSkin
@@ -70,12 +77,15 @@ import com.reverie.paint.core.updateCompositionHorizon
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.CompositionGuide
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.ui.components.LiquidSegmentedBar
 import com.reverie.paint.ui.components.ReChip
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReSectionTitle
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.liquidHighlight
+import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.theme.Glass
@@ -138,6 +148,13 @@ internal fun AnimationSettingsCard(
                 iconSize = 15.dp,
             )
         }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp)
+                .height(1.dp)
+                .background(Morandi.border.copy(alpha = 0.32f)),
+        )
         TimelineSettings(vm = vm, modifier = Modifier.weight(1f, fill = false))
     }
 }
@@ -156,19 +173,45 @@ internal fun TimelineSettings(
         var pickingOnionColor by remember { mutableStateOf<OnionColorTarget?>(null) }
         var showCompositionGuides by remember { mutableStateOf(false) }
 
-        Row(
+        val tabLabels = listOf(
+            stringResource(R.string.anim_tab_playback),
+            stringResource(R.string.anim_tab_onion),
+            stringResource(R.string.anim_tab_media),
+            stringResource(R.string.anim_tab_camera),
+        )
+        LiquidSegmentedBar(
+            count = tabLabels.size,
+            selectedIndex = vm.anim.settingsTab.coerceIn(0, 3),
+            onSelect = { vm.anim.settingsTab = it },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            ReChip(stringResource(R.string.anim_tab_playback), { vm.anim.settingsTab = 0 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 0)
-            ReChip(stringResource(R.string.anim_tab_onion), { vm.anim.settingsTab = 1 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 1)
-            ReChip(stringResource(R.string.anim_tab_media), { vm.anim.settingsTab = 2 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 2)
-            ReChip(stringResource(R.string.anim_tab_camera), { vm.anim.settingsTab = 3 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 3)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .height(34.dp),
+            trackColor = Morandi.panelHi.copy(alpha = 0.55f),
+            pillColor = Morandi.panel,
+            trackCornerRadius = 10.dp,
+            pillCornerRadius = 8.dp,
+            trackPadding = 3.dp,
+        ) { idx, isActive ->
+            Text(
+                text = tabLabels[idx],
+                color = if (isActive) Morandi.accent else Morandi.subText,
+                fontSize = 11.5.sp,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
 
-        if (vm.anim.settingsTab == 0) {
+        AnimatedContent(
+            targetState = vm.anim.settingsTab.coerceIn(0, 3),
+            transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+            label = "animSettingsTab",
+        ) { activeTab ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+                when (activeTab) {
+                    0 -> {
         TimelineWorkflowSettings(vm)
 
         ReSectionTitle(text = stringResource(R.string.anim_settings_play), modifier = Modifier.padding(start = 12.dp))
@@ -218,35 +261,30 @@ internal fun TimelineSettings(
 
         // 播放模式三段选择器 (循环 / 往返 / 单次)
         CompactSettingRow(label = stringResource(R.string.anim_playback_mode)) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Morandi.panelHi)
-                    .padding(2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                listOf(
-                    AnimationPlaybackMode.LOOP to stringResource(R.string.anim_mode_loop_short),
-                    AnimationPlaybackMode.PING_PONG to stringResource(R.string.anim_mode_ping_pong_short),
-                    AnimationPlaybackMode.ONCE to stringResource(R.string.anim_mode_once_short),
-                ).forEach { (mode, title) ->
-                    val sel = vm.anim.playbackMode == mode
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (sel) Morandi.accent.copy(alpha = 0.22f) else Color.Transparent)
-                            .clickable { vm.animationSetPlaybackMode(mode) }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = title,
-                            color = if (sel) Morandi.accent else Morandi.subText,
-                            fontSize = 11.sp,
-                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    }
-                }
+            val modes = listOf(
+                AnimationPlaybackMode.LOOP to stringResource(R.string.anim_mode_loop_short),
+                AnimationPlaybackMode.PING_PONG to stringResource(R.string.anim_mode_ping_pong_short),
+                AnimationPlaybackMode.ONCE to stringResource(R.string.anim_mode_once_short),
+            )
+            val selIdx = modes.indexOfFirst { it.first == vm.anim.playbackMode }.coerceAtLeast(0)
+            LiquidSegmentedBar(
+                count = modes.size,
+                selectedIndex = selIdx,
+                onSelect = { idx -> modes.getOrNull(idx)?.let { vm.animationSetPlaybackMode(it.first) } },
+                modifier = Modifier.width(148.dp).height(28.dp),
+                trackColor = Morandi.panelHi.copy(alpha = 0.65f),
+                pillColor = Morandi.panel,
+                trackCornerRadius = 8.dp,
+                pillCornerRadius = 6.dp,
+                trackPadding = 2.dp,
+            ) { idx, isActive ->
+                Text(
+                    text = modes[idx].second,
+                    color = if (isActive) Morandi.accent else Morandi.subText,
+                    fontSize = 11.sp,
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                )
             }
         }
 
@@ -326,8 +364,138 @@ internal fun TimelineSettings(
             )
         }
 
+        ReSectionTitle(text = stringResource(R.string.anim_settings_display), modifier = Modifier.padding(start = 12.dp))
+
+        CompactSettingRow(label = stringResource(R.string.anim_settings_thumbnails)) {
+            ReSwitch(
+                checked = vm.anim.showThumbnails,
+                onChecked = { vm.anim.showThumbnails = it },
+            )
         }
-        if (vm.anim.settingsTab == 1) {
+
+        if (vm.anim.audioClips.isNotEmpty()) {
+            var removingAudioName by remember { mutableStateOf<String?>(null) }
+            CompactSettingRow(label = stringResource(R.string.anim_settings_audio)) {
+                Text(
+                    text = stringResource(R.string.anim_audio_with_playback, vm.anim.audioClips.size),
+                    color = Morandi.subText,
+                    fontSize = 12.sp,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                vm.anim.audioClips.forEach { clip ->
+                    val shortName = clip.name.substringAfterLast('/').substringBeforeLast('.').ifBlank { clip.name }
+                    val muteInteraction = remember(clip.name) { MutableInteractionSource() }
+                    val muteShape = RoundedCornerShape(7.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Morandi.panelHi.copy(alpha = 0.55f))
+                            .glassBorder(RoundedCornerShape(8.dp))
+                            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = shortName,
+                            color = if (clip.muted) Morandi.subText.copy(alpha = 0.6f) else Morandi.text,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .pressScale(muteInteraction, pressedScale = 0.93f)
+                                .clip(muteShape)
+                                .liquidHighlight(muteInteraction, color = if (clip.muted) Morandi.accent else Color.Unspecified, radius = 20.dp)
+                                .background(if (clip.muted) Morandi.accent.copy(alpha = 0.22f) else Morandi.panel.copy(alpha = 0.65f))
+                                .glassBorder(muteShape)
+                                .clickable(interactionSource = muteInteraction, indication = null) {
+                                    vm.animationToggleAudioMute(clip.name)
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (clip.muted) {
+                                    stringResource(R.string.anim_audio_unmute)
+                                } else {
+                                    stringResource(R.string.anim_audio_mute)
+                                },
+                                color = if (clip.muted) Morandi.accent else Morandi.text,
+                                fontSize = 11.sp,
+                                fontWeight = if (clip.muted) FontWeight.SemiBold else FontWeight.Medium,
+                            )
+                        }
+                        ReIconButton(
+                            icon = R.drawable.ic_trash,
+                            desc = stringResource(R.string.anim_audio_remove_confirm),
+                            onTap = { removingAudioName = clip.name },
+                            tint = Morandi.error,
+                            size = 28.dp,
+                            iconSize = 14.dp,
+                        )
+                    }
+                }
+            }
+            removingAudioName?.let { targetName ->
+                val targetLabel = targetName.substringAfterLast('/').substringBeforeLast('.').ifBlank { targetName }
+                val dlgShape = RoundedCornerShape(16.dp)
+                Dialog(onDismissRequest = { removingAudioName = null }) {
+                    Column(
+                        modifier = Modifier
+                            .width(300.dp)
+                            .clip(dlgShape)
+                            .background(Morandi.panel)
+                            .glassBorder(dlgShape)
+                            .padding(20.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.anim_audio_remove_title),
+                            color = Morandi.text,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = stringResource(R.string.anim_audio_remove_message, targetLabel),
+                            color = Morandi.subText,
+                            fontSize = 13.sp,
+                        )
+                        Spacer(Modifier.height(18.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            ReTextButton(
+                                text = stringResource(R.string.common_cancel),
+                                onClick = { removingAudioName = null },
+                                textColor = Morandi.subText,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            ReTextButton(
+                                text = stringResource(R.string.anim_audio_remove_confirm),
+                                onClick = {
+                                    removingAudioName = null
+                                    vm.animationRemoveAudio(targetName)
+                                },
+                                containerColor = Morandi.error,
+                                contentColor = Color.White,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+                    }
+                    1 -> {
         ReSectionTitle(text = stringResource(R.string.anim_onion_skin), modifier = Modifier.padding(start = 12.dp))
 
         CompactSettingRow(label = stringResource(R.string.anim_onion_show)) {
@@ -352,38 +520,35 @@ internal fun TimelineSettings(
             }
 
             CompactSettingRow(label = stringResource(R.string.anim_onion_decay)) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Morandi.panelHi)
-                        .padding(2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    listOf(
-                        com.reverie.paint.core.OnionDecayMode.LINEAR to stringResource(R.string.anim_onion_decay_linear_short),
-                        com.reverie.paint.core.OnionDecayMode.SMOOTH to stringResource(R.string.anim_onion_decay_smooth_short),
-                        com.reverie.paint.core.OnionDecayMode.CONSTANT to stringResource(R.string.anim_onion_decay_constant_short),
-                    ).forEach { (mode, title) ->
-                        val sel = vm.anim.onionDecayMode == mode
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (sel) Morandi.accent.copy(alpha = 0.22f) else Color.Transparent)
-                                .clickable {
-                                    vm.anim.onionDecayMode = mode
-                                    vm.animationApplyOnionSkin()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = title,
-                                color = if (sel) Morandi.accent else Morandi.subText,
-                                fontSize = 11.sp,
-                                fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                            )
+                val modes = listOf(
+                    com.reverie.paint.core.OnionDecayMode.LINEAR to stringResource(R.string.anim_onion_decay_linear_short),
+                    com.reverie.paint.core.OnionDecayMode.SMOOTH to stringResource(R.string.anim_onion_decay_smooth_short),
+                    com.reverie.paint.core.OnionDecayMode.CONSTANT to stringResource(R.string.anim_onion_decay_constant_short),
+                )
+                val selIdx = modes.indexOfFirst { it.first == vm.anim.onionDecayMode }.coerceAtLeast(0)
+                LiquidSegmentedBar(
+                    count = modes.size,
+                    selectedIndex = selIdx,
+                    onSelect = { idx ->
+                        modes.getOrNull(idx)?.let { (mode, _) ->
+                            vm.anim.onionDecayMode = mode
+                            vm.animationApplyOnionSkin()
                         }
-                    }
+                    },
+                    modifier = Modifier.width(148.dp).height(28.dp),
+                    trackColor = Morandi.panelHi.copy(alpha = 0.65f),
+                    pillColor = Morandi.panel,
+                    trackCornerRadius = 8.dp,
+                    pillCornerRadius = 6.dp,
+                    trackPadding = 2.dp,
+                ) { idx, isActive ->
+                    Text(
+                        text = modes[idx].second,
+                        color = if (isActive) Morandi.accent else Morandi.subText,
+                        fontSize = 11.sp,
+                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                    )
                 }
             }
 
@@ -496,98 +661,8 @@ internal fun TimelineSettings(
         if (showCompositionGuides) {
             CompositionGuidesDialog(vm = vm, onDismiss = { showCompositionGuides = false })
         }
-
-        }
-        if (vm.anim.settingsTab == 0) {
-        ReSectionTitle(text = stringResource(R.string.anim_settings_display), modifier = Modifier.padding(start = 12.dp))
-
-        CompactSettingRow(label = stringResource(R.string.anim_settings_thumbnails)) {
-            ReSwitch(
-                checked = vm.anim.showThumbnails,
-                onChecked = { vm.anim.showThumbnails = it },
-            )
-        }
-
-        if (vm.anim.audioClips.isNotEmpty()) {
-            var removingAudioName by remember { mutableStateOf<String?>(null) }
-            CompactSettingRow(label = stringResource(R.string.anim_settings_audio)) {
-                Text(
-                    text = stringResource(R.string.anim_audio_with_playback, vm.anim.audioClips.size),
-                    color = Morandi.subText,
-                    fontSize = 12.sp,
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                vm.anim.audioClips.forEach { clip ->
-                    val shortName = clip.name.substringAfterLast('/').substringBeforeLast('.').ifBlank { clip.name }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Morandi.panelHi.copy(alpha = 0.65f))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = shortName,
-                            color = if (clip.muted) Morandi.subText.copy(alpha = 0.6f) else Morandi.text,
-                            fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ReChip(
-                            text = if (clip.muted) {
-                                stringResource(R.string.anim_audio_unmute)
-                            } else {
-                                stringResource(R.string.anim_audio_mute)
-                            },
-                            onTap = { vm.animationToggleAudioMute(clip.name) },
-                            selected = clip.muted,
-                        )
-                        ReChip(
-                            text = stringResource(R.string.anim_audio_remove_confirm),
-                            onTap = { removingAudioName = clip.name },
-                        )
                     }
-                }
-            }
-            removingAudioName?.let { targetName ->
-                val targetLabel = targetName.substringAfterLast('/').substringBeforeLast('.').ifBlank { targetName }
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { removingAudioName = null },
-                    containerColor = Morandi.panel,
-                    title = { Text(stringResource(R.string.anim_audio_remove_title), color = Morandi.text) },
-                    text = { Text(stringResource(R.string.anim_audio_remove_message, targetLabel), color = Morandi.subText) },
-                    confirmButton = {
-                        ReTextButton(
-                            text = stringResource(R.string.anim_audio_remove_confirm),
-                            onClick = {
-                                removingAudioName = null
-                                vm.animationRemoveAudio(targetName)
-                            },
-                            textColor = Morandi.error,
-                        )
-                    },
-                    dismissButton = {
-                        ReTextButton(
-                            text = stringResource(R.string.common_cancel),
-                            onClick = { removingAudioName = null },
-                            textColor = Morandi.subText,
-                        )
-                    },
-                )
-            }
-        }
-
-        }
-        if (vm.anim.settingsTab == 2) {
+                    2 -> {
         ReSectionTitle(text = stringResource(R.string.anim_settings_layers), modifier = Modifier.padding(start = 12.dp))
 
         // 前景 / 背景帧: 作用于**当前图层**, 选中态就是"已经是标记层"。
@@ -627,24 +702,24 @@ internal fun TimelineSettings(
         StoryboardPdfExportButton(vm = vm)
 
         ReSectionTitle(text = stringResource(R.string.common_export), modifier = Modifier.padding(start = 12.dp))
-        Row(
+        ReTextButton(
+            text = stringResource(R.string.anim_export_chip),
+            icon = R.drawable.ic_export,
+            primary = true,
+            fontSize = 12.5.sp,
+            onClick = {
+                vm.targetSettingsTab = "EXPORT"
+                vm.targetExportAnimation = true
+                vm.settingsPanelOpen = true
+            },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ReChip(
-                text = stringResource(R.string.anim_export_chip),
-                onTap = {
-                    vm.targetSettingsTab = "EXPORT"
-                    vm.targetExportAnimation = true
-                    vm.settingsPanelOpen = true
-                },
-            )
-        }
-        }
-        if (vm.anim.settingsTab == 3) {
-            AnimationCameraContent(vm)
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        )
+                    }
+                    else -> AnimationCameraContent(vm)
+                }
+            }
         }
     }
 }
@@ -654,16 +729,29 @@ private fun CompositionGuidesDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Morandi.panel,
-        title = { Text(stringResource(R.string.anim_guides_title), color = Morandi.text) },
-        text = {
+    val shape = RoundedCornerShape(16.dp)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .width(300.dp)
+                .clip(shape)
+                .background(Morandi.panel)
+                .glassBorder(shape)
+                .padding(20.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.anim_guides_title),
+                color = Morandi.text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 CompositionGuide.entries.forEach { guide ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { vm.toggleCompositionGuide(guide) }
                             .padding(vertical = 1.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -710,14 +798,16 @@ private fun CompositionGuidesDialog(
                     )
                 }
             }
-        },
-        confirmButton = {
-            ReTextButton(
-                text = stringResource(R.string.anim_guides_done),
-                onClick = onDismiss,
-            )
-        },
-    )
+            Spacer(Modifier.height(14.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                ReTextButton(
+                    text = stringResource(R.string.anim_guides_done),
+                    onClick = onDismiss,
+                    primary = true,
+                )
+            }
+        }
+    }
 }
 
 @StringRes
@@ -761,55 +851,65 @@ internal fun FpsInputDialog(
         focusRequester.requestFocus()
     }
 
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.anim_fps), color = Morandi.text, fontSize = 15.sp) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                androidx.compose.material3.OutlinedTextField(
-                    value = text,
-                    onValueChange = { raw ->
-                        text = raw.filter { it.isDigit() }.take(3)
+    val shape = RoundedCornerShape(16.dp)
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .width(300.dp)
+                .clip(shape)
+                .background(Morandi.panel)
+                .glassBorder(shape)
+                .padding(20.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.anim_fps),
+                color = Morandi.text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(12.dp))
+            androidx.compose.material3.OutlinedTextField(
+                value = text,
+                onValueChange = { raw ->
+                    text = raw.filter { it.isDigit() }.take(3)
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors =
+                    androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Morandi.accent,
+                        unfocusedBorderColor = Morandi.border,
+                        focusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
+                        unfocusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
+                        cursorColor = Morandi.accent,
+                        focusedTextColor = Morandi.text,
+                        unfocusedTextColor = Morandi.text,
+                    ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.anim_fps_dialog_hint),
+                color = Morandi.subText,
+                fontSize = 11.sp,
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
+                Spacer(Modifier.width(8.dp))
+                ReTextButton(
+                    stringResource(R.string.common_confirm),
+                    onClick = {
+                        val v = text.toIntOrNull() ?: initial
+                        onConfirm(v.coerceIn(1, 240))
                     },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    colors =
-                        androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = Morandi.accent,
-                            unfocusedBorderColor = Morandi.border,
-                            focusedContainerColor = Morandi.panel,
-                            unfocusedContainerColor = Morandi.panel,
-                            cursorColor = Morandi.accent,
-                            focusedTextColor = Morandi.text,
-                            unfocusedTextColor = Morandi.text,
-                        ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester),
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.anim_fps_dialog_hint),
-                    color = Morandi.subText,
-                    fontSize = 11.sp,
+                    primary = true,
                 )
             }
-        },
-        confirmButton = {
-            ReTextButton(
-                stringResource(R.string.common_confirm),
-                onClick = {
-                    val v = text.toIntOrNull() ?: initial
-                    onConfirm(v.coerceIn(1, 240))
-                },
-                textColor = Morandi.accent,
-            )
-        },
-        dismissButton = {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
-        },
-        containerColor = Morandi.panelHi,
-    )
+        }
+    }
 }
 
 @Composable
@@ -908,31 +1008,43 @@ internal fun TimelineImportRow(vm: PaintViewModel) {
     }
 
     Row(
-        modifier = Modifier.padding(horizontal = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ReChip(
+        ReTextButton(
             text = stringResource(R.string.anim_import_images),
-            onTap = { if (!importing) imagePicker.launch(arrayOf("image/*")) },
+            fontSize = 11.5.sp,
+            textColor = Morandi.text,
+            onClick = { if (!importing) imagePicker.launch(arrayOf("image/*")) },
+            enabled = !importing,
+            modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.width(8.dp))
-        ReChip(
+        ReTextButton(
             text = stringResource(R.string.anim_import_video),
-            onTap = { if (!importing) videoPicker.launch("video/*") },
+            fontSize = 11.5.sp,
+            textColor = Morandi.text,
+            onClick = { if (!importing) videoPicker.launch("video/*") },
+            enabled = !importing,
+            modifier = Modifier.weight(1f),
         )
-        Spacer(modifier = Modifier.width(8.dp))
-        ReChip(
+        ReTextButton(
             text = stringResource(R.string.anim_import_audio),
-            onTap = { if (!importing) audioPicker.launch("audio/*") },
+            fontSize = 11.5.sp,
+            textColor = Morandi.text,
+            onClick = { if (!importing) audioPicker.launch("audio/*") },
+            enabled = !importing,
+            modifier = Modifier.weight(1f),
         )
-        if (importing) {
-            Spacer(modifier = Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.anim_importing),
-                color = Morandi.subText,
-                fontSize = 12.sp,
-            )
-        }
-        Spacer(modifier = Modifier.weight(1f))
+    }
+    if (importing) {
+        Text(
+            text = stringResource(R.string.anim_importing),
+            color = Morandi.subText,
+            fontSize = 11.5.sp,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+        )
     }
 }

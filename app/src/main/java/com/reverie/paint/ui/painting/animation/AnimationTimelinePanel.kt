@@ -57,6 +57,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.abs
@@ -91,9 +92,9 @@ internal fun AnimationTimelinePanel(
     val d = density.density
     val config = LocalConfiguration.current
     val isPortrait = config.screenWidthDp < config.screenHeightDp || config.screenWidthDp < 600
-    // 宽度驱动: 够宽放得下全部分组 → 单行 42dp; 放不下才折两行 60dp
+    // 宽度驱动: 够宽放得下全部分组 → 单行 42dp; 放不下才折两行 68dp (留出上下行呼吸间距)
     val twoRows = config.screenWidthDp < 760
-    val controlH = if (twoRows) 60.dp else 42.dp
+    val controlH = if (twoRows) 68.dp else 42.dp
     val defaultHeaderW = if (isPortrait) 88.dp else TRACK_HEADER_W
     val trackHeaderW = if (vm.anim.trackHeaderWidthDp > 0f) vm.anim.trackHeaderWidthDp.dp else defaultHeaderW
     val maxPanelHDp = if (isPortrait) (config.screenHeightDp * 0.52f).coerceAtLeast(260f) else MAX_PANEL_H
@@ -300,8 +301,17 @@ private fun TimelinePanelSurface(
                 } else {
                     Modifier.background(Morandi.panel.copy(alpha = panelAlpha))
                 },
-            ),
+            )
+            .then(if (isFloating) Modifier.glassBorder(shape) else Modifier),
     ) {
+        if (!isFloating) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Morandi.border.copy(alpha = 0.45f)),
+            )
+        }
         var dragStartHeightPx by remember { mutableFloatStateOf(0f) }
 
         TimelineHandle(

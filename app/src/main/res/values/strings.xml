@@ -1100,9 +1100,9 @@
     <string name="anim_camera_keys">Keys</string>
     <string name="anim_camera_item">Frame %1$d · ×%2$.2f · %3$.0f°</string>
     <string name="anim_camera_remove">Remove</string>
-    <string name="anim_tab_playback">Playback</string>
-    <string name="anim_tab_onion">Onion &amp; guides</string>
-    <string name="anim_tab_media">Layers &amp; media</string>
+    <string name="anim_tab_playback">Play</string>
+    <string name="anim_tab_onion">Onion</string>
+    <string name="anim_tab_media">Layers</string>
     <string name="anim_tab_camera">Camera</string>
     <string name="anim_toast_frame_created">Blank frame created at %1$d</string>
     <string name="anim_camera_current">Current lens</string>

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,9 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
@@ -68,6 +68,8 @@ import com.reverie.paint.core.animationTrimAudioClipLeft
 import com.reverie.paint.core.animationTrimAudioClipRight
 import com.reverie.paint.core.scrubAudioAtFrame
 import com.reverie.paint.model.AnimationAudioClips
+import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.model.AudioClip
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.theme.Morandi
@@ -478,25 +480,51 @@ private fun AudioTrackRow(
     }
 
     if (showRemoveConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRemoveConfirm = false },
-            containerColor = Morandi.panel,
-            title = { Text(stringResource(R.string.anim_audio_remove_title), color = Morandi.text) },
-            text = { Text(stringResource(R.string.anim_audio_remove_message, shortName), color = Morandi.subText) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showRemoveConfirm = false
-                    vm.animationRemoveAudio(clip.name)
-                }) {
-                    Text(stringResource(R.string.anim_audio_remove_confirm), color = Morandi.error)
+        val dlgShape = RoundedCornerShape(16.dp)
+        Dialog(onDismissRequest = { showRemoveConfirm = false }) {
+            Column(
+                modifier = Modifier
+                    .width(300.dp)
+                    .clip(dlgShape)
+                    .background(Morandi.panel)
+                    .glassBorder(dlgShape)
+                    .padding(20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.anim_audio_remove_title),
+                    color = Morandi.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.anim_audio_remove_message, shortName),
+                    color = Morandi.subText,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ReTextButton(
+                        text = stringResource(R.string.common_cancel),
+                        onClick = { showRemoveConfirm = false },
+                        textColor = Morandi.subText,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ReTextButton(
+                        text = stringResource(R.string.anim_audio_remove_confirm),
+                        onClick = {
+                            showRemoveConfirm = false
+                            vm.animationRemoveAudio(clip.name)
+                        },
+                        containerColor = Morandi.error,
+                        contentColor = Color.White,
+                    )
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveConfirm = false }) {
-                    Text(stringResource(R.string.common_cancel), color = Morandi.subText)
-                }
-            },
-        )
+            }
+        }
     }
 }
 

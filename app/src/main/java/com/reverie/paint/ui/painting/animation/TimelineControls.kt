@@ -8,6 +8,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -58,6 +59,7 @@ import com.reverie.paint.core.animationToggleShiftTrace
 import com.reverie.paint.core.previousFrameReference
 import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.TimelineViewMode
+import com.reverie.paint.ui.components.LiquidSegmentedBar
 import com.reverie.paint.ui.theme.Morandi
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -102,7 +104,10 @@ internal fun TimelineControls(
             SettingsButton(vm, onToggleSettings)
         }
     } else {
-        Column(modifier = modifier.padding(horizontal = pad)) {
+        Column(
+            modifier = modifier.padding(horizontal = pad, vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth().height(30.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -150,11 +155,17 @@ private fun TransportGroup(vm: PaintViewModel) {
             animationSpec = spring(stiffness = 500f),
             label = "prevBtnBg",
         )
+        val prevShape = RoundedCornerShape(8.dp)
         Box(
             modifier = Modifier
                 .size(30.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(prevShape)
                 .background(prevBg)
+                .border(
+                    width = if (flipActive) 1.dp else 0.5.dp,
+                    color = if (flipActive) Morandi.accent.copy(alpha = 0.45f) else Morandi.border.copy(alpha = 0.30f),
+                    shape = prevShape,
+                )
                 .pointerInput(vm) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
@@ -257,11 +268,17 @@ private fun OverlayGroup(vm: PaintViewModel) {
         animationSpec = spring(stiffness = 500f),
         label = "onionBtnBg",
     )
+    val onionShape = RoundedCornerShape(8.dp)
     Box(
         modifier = Modifier
             .size(30.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(onionShape)
             .background(onionBg)
+            .border(
+                width = if (onionActive) 1.dp else 0.5.dp,
+                color = if (onionActive) Morandi.accent.copy(alpha = 0.45f) else Morandi.border.copy(alpha = 0.30f),
+                shape = onionShape,
+            )
             .pointerInput(vm) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -291,40 +308,41 @@ private fun OverlayGroup(vm: PaintViewModel) {
     }
 }
 
-/** 视图分段: 多轨/翻书/摄影表 直落, 当前高亮 */
+/** 视图分段: 多轨/翻书/摄影表 液态滑块直落 */
 @Composable
 private fun ViewSegment(vm: PaintViewModel) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        ViewModeButton(vm, TimelineViewMode.TIMELINE, R.string.anim_view_timeline) {
-            drawGlyphMultiTrack(it)
+    val modes = listOf(
+        TimelineViewMode.TIMELINE to R.string.anim_view_timeline,
+        TimelineViewMode.FLIPBOOK to R.string.anim_view_flipbook,
+        TimelineViewMode.XSHEET to R.string.anim_view_xsheet,
+    )
+    val selectedIdx = modes.indexOfFirst { it.first == vm.anim.timelineViewMode }.coerceAtLeast(0)
+    LiquidSegmentedBar(
+        count = modes.size,
+        selectedIndex = selectedIdx,
+        onSelect = { idx -> modes.getOrNull(idx)?.let { vm.anim.timelineViewMode = it.first } },
+        modifier = Modifier.width(94.dp).height(30.dp),
+        trackColor = Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
+        pillColor = Morandi.accent.copy(alpha = 0.24f),
+        trackCornerRadius = 8.dp,
+        pillCornerRadius = 6.dp,
+        trackPadding = 2.dp,
+    ) { idx, isActive ->
+        val (mode, descRes) = modes[idx]
+        val label = stringResource(descRes)
+        val iconColor = if (isActive) Morandi.accent else Morandi.text
+        Canvas(
+            modifier = Modifier
+                .size(16.dp)
+                .semantics { contentDescription = label },
+        ) {
+            when (mode) {
+                TimelineViewMode.TIMELINE -> drawGlyphMultiTrack(iconColor)
+                TimelineViewMode.FLIPBOOK -> drawGlyphFlipbook(iconColor)
+                TimelineViewMode.XSHEET -> drawGlyphXSheet(iconColor)
+                TimelineViewMode.BAR -> Unit
+            }
         }
-        ViewModeButton(vm, TimelineViewMode.FLIPBOOK, R.string.anim_view_flipbook) {
-            drawGlyphFlipbook(it)
-        }
-        ViewModeButton(vm, TimelineViewMode.XSHEET, R.string.anim_view_xsheet) {
-            drawGlyphXSheet(it)
-        }
-    }
-}
-
-@Composable
-private fun ViewModeButton(
-    vm: PaintViewModel,
-    mode: TimelineViewMode,
-    descRes: Int,
-    draw: androidx.compose.ui.graphics.drawscope.DrawScope.(androidx.compose.ui.graphics.Color) -> Unit,
-) {
-    val active = vm.anim.timelineViewMode == mode
-    val label = stringResource(descRes)
-    GlyphButton(
-        onClick = { vm.anim.timelineViewMode = mode },
-        active = active,
-        modifier = Modifier.semantics { contentDescription = label },
-    ) {
-        draw(if (active) Morandi.accent else Morandi.text)
     }
 }
 

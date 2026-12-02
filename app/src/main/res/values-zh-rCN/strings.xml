@@ -1101,8 +1101,8 @@
     <string name="anim_camera_item">第 %1$d 帧 · ×%2$.2f · %3$.0f°</string>
     <string name="anim_camera_remove">移除</string>
     <string name="anim_tab_playback">播放</string>
-    <string name="anim_tab_onion">洋葱皮与构图</string>
-    <string name="anim_tab_media">图层与媒体</string>
+    <string name="anim_tab_onion">洋葱皮</string>
+    <string name="anim_tab_media">图层</string>
     <string name="anim_tab_camera">摄影机</string>
     <string name="anim_toast_frame_created">已在第 %1$d 帧新建空白帧</string>
     <string name="anim_camera_current">当前镜头</string>

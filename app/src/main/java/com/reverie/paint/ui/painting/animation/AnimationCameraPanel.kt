@@ -4,14 +4,18 @@
 
 package com.reverie.paint.ui.painting.animation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,20 +24,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationClearCamera
 import com.reverie.paint.core.animationRemoveCameraKey
+import com.reverie.paint.core.animationSeek
 import com.reverie.paint.core.animationSetCameraKey
 import com.reverie.paint.core.animationUpdateCameraKeyAtCurrent
 import com.reverie.paint.core.cameraAtFrame
+import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.ReSectionTitle
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
+import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.glassBorder
 
 /**
  * 摄影机关键帧内容 (设置卡「摄影机」tab 内嵌, 不再单独浮卡)。
@@ -55,23 +66,15 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
         rot = k?.rotDeg ?: 0f
     }
 
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Text(
-            text = stringResource(R.string.anim_camera_hint),
-            color = Morandi.subText,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(bottom = 6.dp),
+    val infoShape = RoundedCornerShape(10.dp)
+    val rowShape = RoundedCornerShape(8.dp)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ReSectionTitle(
+            text = stringResource(R.string.anim_camera_title),
+            modifier = Modifier.padding(start = 12.dp),
         )
-        val live = vm.cameraAtFrame(vm.anim.currentTime)
-        Text(
-            text = stringResource(R.string.anim_camera_current) +
-                ": x${live?.tx?.toInt() ?: 0} y${live?.ty?.toInt() ?: 0}" +
-                " ×${"%.2f".format(live?.scale ?: 1f)} ${"%.0f".format(live?.rotDeg ?: 0f)}°",
-            color = Morandi.subText,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        CompactSettingRow(label = stringResource(R.string.anim_camera_enable)) {
             ReSwitch(
                 checked = vm.anim.cameraEnabled,
                 onChecked = {
@@ -79,11 +82,30 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
                     com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.invalidate()
                 },
             )
+        }
+        val live = vm.cameraAtFrame(vm.anim.currentTime)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .clip(infoShape)
+                .background(Morandi.panelHi.copy(alpha = 0.50f))
+                .glassBorder(infoShape)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
             Text(
-                text = stringResource(R.string.anim_camera_enable),
+                text = stringResource(R.string.anim_camera_hint),
+                color = Morandi.subText,
+                fontSize = 11.sp,
+            )
+            Text(
+                text = stringResource(R.string.anim_camera_current) +
+                    ": X ${live?.tx?.toInt() ?: 0} · Y ${live?.ty?.toInt() ?: 0}" +
+                    " · ${"%.2f".format(live?.scale ?: 1f)}× · ${"%.0f".format(live?.rotDeg ?: 0f)}°",
                 color = Morandi.text,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(start = 8.dp),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
             )
         }
         CameraSliderRow(stringResource(R.string.anim_camera_tx), tx, -1000f, 1000f, { tx = it }, { vm.animationUpdateCameraKeyAtCurrent(tx, ty, scale, rot) })
@@ -91,53 +113,72 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
         CameraSliderRow(stringResource(R.string.anim_camera_scale), scale, 0.2f, 4f, { scale = it }, { vm.animationUpdateCameraKeyAtCurrent(tx, ty, scale, rot) })
         CameraSliderRow(stringResource(R.string.anim_camera_rot), rot, -180f, 180f, { rot = it }, { vm.animationUpdateCameraKeyAtCurrent(tx, ty, scale, rot) })
         Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { vm.animationSetCameraKey(tx, ty, scale, rot) }) {
-                Text(
-                    text = stringResource(R.string.anim_camera_set_key, vm.anim.currentTime + 1),
-                    color = Morandi.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            TextButton(onClick = { vm.animationClearCamera() }) {
-                Text(stringResource(R.string.anim_camera_clear), color = Morandi.subText, fontSize = 12.sp)
-            }
+            ReTextButton(
+                text = stringResource(R.string.anim_camera_set_key, vm.anim.currentTime + 1),
+                primary = true,
+                fontSize = 12.sp,
+                onClick = { vm.animationSetCameraKey(tx, ty, scale, rot) },
+                modifier = Modifier.weight(1f),
+            )
+            ReTextButton(
+                text = stringResource(R.string.anim_camera_clear),
+                textColor = Morandi.subText,
+                fontSize = 12.sp,
+                enabled = vm.anim.cameraKeys.isNotEmpty(),
+                onClick = { vm.animationClearCamera() },
+            )
         }
         if (vm.anim.cameraKeys.isNotEmpty()) {
-            Text(
+            ReSectionTitle(
                 text = stringResource(R.string.anim_camera_keys),
-                color = Morandi.subText,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = 12.dp),
             )
-            vm.anim.cameraKeys.forEach { key ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.anim_camera_item,
-                            key.time + 1,
-                            key.scale,
-                            key.rotDeg,
-                        ),
-                        color = Morandi.text,
-                        fontSize = 12.sp,
-                    )
-                    TextButton(onClick = { vm.animationRemoveCameraKey(key.time) }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                vm.anim.cameraKeys.forEach { key ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(rowShape)
+                            .background(Morandi.panelHi.copy(alpha = 0.55f))
+                            .glassBorder(rowShape)
+                            .clickable { vm.animationSeek(key.time) }
+                            .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Text(
-                            text = stringResource(R.string.anim_camera_remove),
-                            color = Morandi.accent,
-                            fontSize = 11.sp,
+                            text = stringResource(
+                                R.string.anim_camera_item,
+                                key.time + 1,
+                                key.scale,
+                                key.rotDeg,
+                            ),
+                            color = Morandi.text,
+                            fontSize = 12.sp,
+                        )
+                        ReIconButton(
+                            icon = R.drawable.ic_trash,
+                            desc = stringResource(R.string.anim_camera_remove),
+                            onTap = { vm.animationRemoveCameraKey(key.time) },
+                            tint = Morandi.subText,
+                            size = 26.dp,
+                            iconSize = 14.dp,
                         )
                     }
                 }
             }
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
@@ -152,7 +193,10 @@ private fun CameraSliderRow(
     onRelease: () -> Unit = {},
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(34.dp)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(text = label, color = Morandi.subText, fontSize = 12.sp, modifier = Modifier.width(52.dp))
@@ -160,14 +204,15 @@ private fun CameraSliderRow(
             value = (value - min) / (max - min),
             onValue = { onValue(min + it * (max - min)) },
             onRelease = onRelease,
-            modifier = Modifier.width(160.dp),
+            modifier = Modifier.weight(1f),
             height = 18,
         )
         Text(
             text = if (max > 10f) "${value.toInt()}" else "%.2f".format(value),
-            color = Morandi.text,
-            fontSize = 11.sp,
-            modifier = Modifier.width(48.dp),
+            color = Morandi.subText,
+            fontSize = 12.sp,
+            textAlign = TextAlign.End,
+            modifier = Modifier.width(44.dp),
         )
     }
 }

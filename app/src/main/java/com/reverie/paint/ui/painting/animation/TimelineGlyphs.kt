@@ -6,7 +6,9 @@ package com.reverie.paint.ui.painting.animation
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +35,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.ui.components.liquidHighlight
+import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
 
 import androidx.compose.animation.animateColorAsState
@@ -39,7 +44,7 @@ import androidx.compose.animation.core.spring
 
 internal const val BUTTON_ALPHA = 0.70f
 
-/** 控制条上自绘图标的小圆角按钮 */
+/** 控制条上自绘图标的液态玻璃圆角按钮 */
 @Composable
 internal fun GlyphButton(
     onClick: () -> Unit,
@@ -47,6 +52,8 @@ internal fun GlyphButton(
     active: Boolean = false,
     draw: DrawScope.() -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(8.dp)
     val animBg by animateColorAsState(
         targetValue = if (active) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
@@ -56,16 +63,27 @@ internal fun GlyphButton(
     Box(
         modifier = modifier
             .size(30.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .pressScale(interaction, pressedScale = 0.93f)
+            .clip(shape)
+            .liquidHighlight(
+                interaction,
+                color = if (active) Morandi.accent else Color.Unspecified,
+                radius = 22.dp,
+            )
             .background(animBg)
-            .clickable(onClick = onClick),
+            .border(
+                width = if (active) 1.dp else 0.5.dp,
+                color = if (active) Morandi.accent.copy(alpha = 0.45f) else Morandi.border.copy(alpha = 0.30f),
+                shape = shape,
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.size(16.dp), onDraw = draw)
     }
 }
 
-/** 控制条上图文并排的小胶囊按钮 */
+/** 控制条上图文并排的液态玻璃胶囊按钮 */
 @Composable
 internal fun GlyphTextButton(
     text: String,
@@ -74,6 +92,8 @@ internal fun GlyphTextButton(
     active: Boolean = false,
     draw: (DrawScope.() -> Unit)? = null,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(8.dp)
     val animBg by animateColorAsState(
         targetValue = if (active) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
@@ -88,10 +108,21 @@ internal fun GlyphTextButton(
     Row(
         modifier = modifier
             .height(30.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .pressScale(interaction, pressedScale = 0.93f)
+            .clip(shape)
+            .liquidHighlight(
+                interaction,
+                color = if (active) Morandi.accent else Color.Unspecified,
+                radius = 22.dp,
+            )
             .background(animBg)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp),
+            .border(
+                width = if (active) 1.dp else 0.5.dp,
+                color = if (active) Morandi.accent.copy(alpha = 0.45f) else Morandi.border.copy(alpha = 0.30f),
+                shape = shape,
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (draw != null) {
@@ -107,7 +138,7 @@ internal fun GlyphTextButton(
     }
 }
 
-/** 控制条上包裹自定义 Composable 图标的小按钮 */
+/** 控制条上包裹自定义 Composable 图标的液态玻璃按钮 */
 @Composable
 internal fun IconButtonBox(
     onClick: () -> Unit,
@@ -115,6 +146,8 @@ internal fun IconButtonBox(
     active: Boolean = false,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val shape = RoundedCornerShape(8.dp)
     val animBg by animateColorAsState(
         targetValue = if (active) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
@@ -124,9 +157,20 @@ internal fun IconButtonBox(
     Box(
         modifier = modifier
             .size(30.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .pressScale(interaction, pressedScale = 0.93f)
+            .clip(shape)
+            .liquidHighlight(
+                interaction,
+                color = if (active) Morandi.accent else Color.Unspecified,
+                radius = 22.dp,
+            )
             .background(animBg)
-            .clickable(onClick = onClick),
+            .border(
+                width = if (active) 1.dp else 0.5.dp,
+                color = if (active) Morandi.accent.copy(alpha = 0.45f) else Morandi.border.copy(alpha = 0.30f),
+                shape = shape,
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
         content = content,
     )
