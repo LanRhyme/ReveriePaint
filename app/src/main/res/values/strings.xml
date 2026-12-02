@@ -1103,6 +1103,10 @@
     <string name="anim_autocolor_menu">Propagate colors</string>
     <string name="anim_autocolor_done">Colors propagated</string>
     <string name="anim_autocolor_none">No regions to fill</string>
+    <string name="export_anim_webp_name">WebP</string>
+    <string name="export_anim_webp_desc">Animated WebP, smaller than GIF with alpha</string>
+    <string name="export_anim_webp_tag">ANIM</string>
+    <string name="export_anim_webp_lossless">Lossless (keep alpha)</string>
     <string name="anim_fps">Framerate</string>
     <string name="anim_status_full">%1$dfps · %2$d frames · Frame %3$d</string>
     <string name="anim_status_compact">%1$df · %2$d/%3$d</string>

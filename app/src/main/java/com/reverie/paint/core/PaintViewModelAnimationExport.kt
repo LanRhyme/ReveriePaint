@@ -23,6 +23,7 @@ import com.reverie.paint.core.export.AudioMuxInput
 import com.reverie.paint.core.export.Mp4AudioMuxer
 import com.reverie.paint.core.export.Mp4VideoEncoder
 import com.reverie.paint.core.export.PngSequenceZipEncoder
+import com.reverie.paint.core.export.WebpAnimEncoder
 import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.model.AnimationExportModel
 import java.io.File
@@ -104,11 +105,14 @@ internal class FrameEncodingSession(
     private val transparentGif: Boolean = false,
     private val gifRepeatOverride: Int? = null,
     private val ditherGif: Boolean = false,
+    private val webpLossless: Boolean = false,
+    private val webpQuality: Int = 80,
 ) {
     private var gifEncoder: AnimatedGifEncoder? = null
     private var gifFos: FileOutputStream? = null
     private var mp4Encoder: Mp4VideoEncoder? = null
     private var zipEncoder: PngSequenceZipEncoder? = null
+    private var webpEncoder: WebpAnimEncoder? = null
 
     fun start() {
         when (format) {
@@ -143,6 +147,14 @@ internal class FrameEncodingSession(
                 }
                 zipEncoder = encoder
             }
+            "webp" -> {
+                val encoder = WebpAnimEncoder()
+                val loop = gifRepeatOverride ?: if (loopGif) 0 else -1
+                if (!encoder.start(targetW, targetH, webpLossless, webpQuality, loop)) {
+                    throw RuntimeException(vm.getString(R.string.replay_export_err_encoder_start, "WebP"))
+                }
+                webpEncoder = encoder
+            }
             else -> throw IllegalArgumentException(vm.getString(R.string.replay_export_err_unsupported_format, format))
         }
     }
@@ -161,6 +173,11 @@ internal class FrameEncodingSession(
                 "gif" -> gifEncoder?.addFrame(bitmap, isCancelled, repeatCount) ?: false
                 "mp4" -> mp4Encoder?.addFrame(bitmap, isCancelled, repeatCount) ?: false
                 "zip" -> zipEncoder?.addFrame(bitmap, isCancelled, repeatCount) ?: false
+                "webp" -> webpEncoder?.addFrame(
+                    bitmap,
+                    (1000L / fps.coerceAtLeast(1) * repeatCount).toInt().coerceAtLeast(1),
+                    isCancelled,
+                ) ?: false
                 else -> false
             }
         if (!ok) {
@@ -185,6 +202,16 @@ internal class FrameEncodingSession(
                 }
                 "mp4" -> mp4Encoder?.finish(isCancelled) ?: false
                 "zip" -> zipEncoder?.finish() ?: false
+                "webp" -> {
+                    val bytes = webpEncoder?.finish(isCancelled)
+                    webpEncoder = null
+                    if (bytes == null) {
+                        false
+                    } else {
+                        FileOutputStream(targetFile).use { it.write(bytes) }
+                        true
+                    }
+                }
                 else -> false
             }
         if (!finishOk || !targetFile.exists() || targetFile.length() <= 0L) {
@@ -203,6 +230,8 @@ internal class FrameEncodingSession(
         mp4Encoder = null
         zipEncoder?.abort()
         zipEncoder = null
+        webpEncoder?.abort()
+        webpEncoder = null
     }
 }
 
@@ -374,6 +403,8 @@ internal data class AnimationExportOptions(
     val backgroundColor: Int? = null, // 每帧铺底颜色 (ARGB); null = 保持现有透明/原背景行为
     val gifRepeatCount: Int? = null, // GIF 循环次数: null = 跟随播放循环开关, 0 = 无限, >0 = 指定次数
     val gifDither: Boolean = false, // GIF Floyd–Steinberg 误差扩散抖动
+    val webpLossless: Boolean = false, // WebP 无损 (含 alpha)
+    val webpQuality: Int = 80, // WebP 有损质量 0..100
 )
 
 /**
@@ -483,6 +514,8 @@ internal fun PaintViewModel.exportAnimation(
                 gifRepeatOverride =
                     AnimationExportModel.normalizeGifRepeatCount(options.gifRepeatCount, anim.loopPlayback),
                 ditherGif = options.gifDither && fmt == "gif",
+                webpLossless = options.webpLossless,
+                webpQuality = options.webpQuality,
             )
 
         try {
@@ -643,7 +676,7 @@ internal fun PaintViewModel.exportAnimationToGallery(
     onError: (String) -> Unit = {},
 ) {
     val fmt = options.format.lowercase()
-    if (fmt != "gif" && fmt != "mp4") {
+    if (fmt != "gif" && fmt != "mp4" && fmt != "webp") {
         val msg = getString(R.string.replay_export_err_gallery_format)
         mainHandler.post { onError(msg) }
         return
@@ -665,6 +698,7 @@ internal fun PaintViewModel.exportAnimationToGallery(
                 tempFile = file,
                 fileName = fileName,
                 isGif = isGif,
+                mimeTypeOverride = if (fmt == "webp") "image/webp" else null,
                 onSuccess = onSuccess,
                 onError = onError,
             )

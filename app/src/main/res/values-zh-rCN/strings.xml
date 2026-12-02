@@ -1103,6 +1103,10 @@
     <string name="anim_autocolor_menu">传播上一帧颜色</string>
     <string name="anim_autocolor_done">颜色已传播</string>
     <string name="anim_autocolor_none">无可传播区域</string>
+    <string name="export_anim_webp_name">WebP</string>
+    <string name="export_anim_webp_desc">动画 WebP, 比 GIF 更小且支持透明</string>
+    <string name="export_anim_webp_tag">动图</string>
+    <string name="export_anim_webp_lossless">无损 (保留透明)</string>
     <string name="anim_fps">帧率</string>
     <string name="anim_status_full">%1$dfps · %2$d帧 · 第 %3$d 帧</string>
     <string name="anim_status_compact">%1$df · %2$d/%3$d</string>

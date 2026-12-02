@@ -283,9 +283,9 @@ private fun StaticExportSection(
             ),
             ExportFormatItem(
                 format = "WEBP",
-                nameRes = R.string.export_format_webp_name,
-                descriptionRes = R.string.export_format_webp_desc,
-                tagRes = R.string.export_format_webp_tag,
+                nameRes = R.string.export_anim_webp_name,
+                descriptionRes = R.string.export_anim_webp_desc,
+                tagRes = R.string.export_anim_webp_tag,
                 isLayered = false,
             ),
             ExportFormatItem(
@@ -1111,6 +1111,13 @@ private fun AnimationExportSection(
                 tagRes = R.string.export_format_png_seq_tag,
                 isLayered = false,
             ),
+            ExportFormatItem(
+                format = "WEBP",
+                nameRes = R.string.export_anim_webp_name,
+                descriptionRes = R.string.export_anim_webp_desc,
+                tagRes = R.string.export_anim_webp_tag,
+                isLayered = false,
+            ),
         )
     }
 
@@ -1126,6 +1133,7 @@ private fun AnimationExportSection(
     var showBgColorPicker by remember { mutableStateOf(false) }
     var gifLoopCount by remember { mutableIntStateOf(if (vm.anim.loopPlayback) 0 else 1) }
     var gifDither by remember { mutableStateOf(false) }
+    var webpLossless by remember { mutableStateOf(false) }
 
     // 导出进度对话框状态
     var isExporting by remember { mutableStateOf(false) }
@@ -1165,6 +1173,7 @@ private fun AnimationExportSection(
         backgroundColor = if (effectiveTransparentBg) null else exportBgColor?.toArgb(),
         gifRepeatCount = if (selectedFormat == "GIF") gifLoopCount else null,
         gifDither = selectedFormat == "GIF" && gifDither,
+        webpLossless = selectedFormat == "WEBP" && webpLossless,
     )
 
     val createDocLauncher = rememberLauncherForActivityResult(
@@ -1574,6 +1583,20 @@ private fun AnimationExportSection(
                         checked = gifDither,
                         onChecked = { gifDither = it },
                     )
+                }
+            }
+            if (selectedFormat == "WEBP") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.export_anim_webp_lossless),
+                        color = Morandi.text,
+                        fontSize = 12.sp,
+                    )
+                    ReSwitch(checked = webpLossless, onChecked = { webpLossless = it })
                 }
             }
         }
