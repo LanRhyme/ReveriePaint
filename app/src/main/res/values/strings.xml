@@ -1104,6 +1104,8 @@
     <string name="anim_tab_onion">Onion &amp; guides</string>
     <string name="anim_tab_media">Layers &amp; media</string>
     <string name="anim_tab_camera">Camera</string>
+    <string name="anim_toast_frame_created">Blank frame created at %1$d</string>
+    <string name="anim_camera_current">Current lens</string>
     <string name="anim_autocolor_menu">Propagate colors</string>
     <string name="anim_autocolor_done">Colors propagated</string>
     <string name="anim_autocolor_none">No regions to fill</string>

@@ -161,14 +161,13 @@ internal fun TimelineSettings(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            ReChip(stringResource(R.string.anim_tab_playback), { vm.anim.settingsTab = 0 }, selected = vm.anim.settingsTab == 0)
-            ReChip(stringResource(R.string.anim_tab_onion), { vm.anim.settingsTab = 1 }, selected = vm.anim.settingsTab == 1)
-            ReChip(stringResource(R.string.anim_tab_media), { vm.anim.settingsTab = 2 }, selected = vm.anim.settingsTab == 2)
-            ReChip(stringResource(R.string.anim_tab_camera), { vm.anim.settingsTab = 3 }, selected = vm.anim.settingsTab == 3)
+            ReChip(stringResource(R.string.anim_tab_playback), { vm.anim.settingsTab = 0 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 0)
+            ReChip(stringResource(R.string.anim_tab_onion), { vm.anim.settingsTab = 1 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 1)
+            ReChip(stringResource(R.string.anim_tab_media), { vm.anim.settingsTab = 2 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 2)
+            ReChip(stringResource(R.string.anim_tab_camera), { vm.anim.settingsTab = 3 }, modifier = Modifier.weight(1f), selected = vm.anim.settingsTab == 3)
         }
 
         if (vm.anim.settingsTab == 0) {

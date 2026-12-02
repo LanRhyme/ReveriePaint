@@ -23,6 +23,7 @@ internal fun PaintViewModel.animationSetCameraKey(
         val key = CameraKey(anim.currentTime, tx, ty, scale, rotDeg)
         val keys = AnimationCameraModel.normalize(anim.cameraKeys + key)
         anim.cameraKeys = keys
+        anim.cameraEnabled = true
         ReverieCoreBridge.storeRevAsset(
             AnimationCameraModel.ASSET_NAME,
             AnimationCameraModel.encode(keys).toByteArray(),
@@ -79,4 +80,19 @@ internal fun PaintViewModel.fillDrawCamera(frame: Int): Boolean {
     out.scale = k.scale
     out.rotDeg = k.rotDeg
     return true
+}
+/** 滑杆松手时: 当前帧已有关键帧则立即更新 (实时反馈), 没有则不动 (等落键) */
+internal fun PaintViewModel.animationUpdateCameraKeyAtCurrent(tx: Float, ty: Float, scale: Float, rotDeg: Float) {
+    if (anim.cameraKeys.none { it.time == anim.currentTime }) return
+    runCore(after = { syncAnimationFromNativeAfter() }) {
+        val keys = AnimationCameraModel.normalize(
+            anim.cameraKeys.filterNot { it.time == anim.currentTime } +
+                CameraKey(anim.currentTime, tx, ty, scale, rotDeg),
+        )
+        anim.cameraKeys = keys
+        ReverieCoreBridge.storeRevAsset(
+            AnimationCameraModel.ASSET_NAME,
+            AnimationCameraModel.encode(keys).toByteArray(),
+        )
+    }
 }

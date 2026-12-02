@@ -1104,6 +1104,8 @@
     <string name="anim_tab_onion">洋葱皮与构图</string>
     <string name="anim_tab_media">图层与媒体</string>
     <string name="anim_tab_camera">摄影机</string>
+    <string name="anim_toast_frame_created">已在第 %1$d 帧新建空白帧</string>
+    <string name="anim_camera_current">当前镜头</string>
     <string name="anim_autocolor_menu">传播上一帧颜色</string>
     <string name="anim_autocolor_done">颜色已传播</string>
     <string name="anim_autocolor_none">无可传播区域</string>

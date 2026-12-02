@@ -28,6 +28,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationClearCamera
 import com.reverie.paint.core.animationRemoveCameraKey
 import com.reverie.paint.core.animationSetCameraKey
+import com.reverie.paint.core.animationUpdateCameraKeyAtCurrent
 import com.reverie.paint.core.cameraAtFrame
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
@@ -46,6 +47,15 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
     var rot by remember { mutableFloatStateOf(initial?.rotDeg ?: 0f) }
 
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        val live = vm.cameraAtFrame(vm.anim.currentTime)
+        Text(
+            text = stringResource(R.string.anim_camera_current) +
+                ": x${live?.tx?.toInt() ?: 0} y${live?.ty?.toInt() ?: 0}" +
+                " ×${"%.2f".format(live?.scale ?: 1f)} ${"%.0f".format(live?.rotDeg ?: 0f)}°",
+            color = Morandi.subText,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             ReSwitch(
                 checked = vm.anim.cameraEnabled,
@@ -58,10 +68,10 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
-        CameraSliderRow(stringResource(R.string.anim_camera_tx), tx, -1000f, 1000f, { tx = it })
-        CameraSliderRow(stringResource(R.string.anim_camera_ty), ty, -1000f, 1000f, { ty = it })
-        CameraSliderRow(stringResource(R.string.anim_camera_scale), scale, 0.2f, 4f, { scale = it })
-        CameraSliderRow(stringResource(R.string.anim_camera_rot), rot, -180f, 180f, { rot = it })
+        CameraSliderRow(stringResource(R.string.anim_camera_tx), tx, -1000f, 1000f, { tx = it }, { vm.animationUpdateCameraKeyAtCurrent(tx, ty, scale, rot) })
+        CameraSliderRow(stringResource(R.string.anim_camera_ty), ty, -1000f, 1000f, { ty = it }, { vm.animationUpdateCameraKeyAtCurrent(tx, ty, scale, rot) })
+        CameraSliderRow(stringResource(R.string.anim_camera_scale), scale, 0.2f, 4f, { scale = it }, { vm.animationUpdateCameraKeyAtCurrent(tx, ty, scale, rot) })
+        CameraSliderRow(stringResource(R.string.anim_camera_rot), rot, -180f, 180f, { rot = it }, { vm.animationUpdateCameraKeyAtCurrent(tx, ty, scale, rot) })
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -121,6 +131,7 @@ private fun CameraSliderRow(
     min: Float,
     max: Float,
     onValue: (Float) -> Unit,
+    onRelease: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -130,6 +141,7 @@ private fun CameraSliderRow(
         ReSlider(
             value = (value - min) / (max - min),
             onValue = { onValue(min + it * (max - min)) },
+            onRelease = onRelease,
             modifier = Modifier.width(160.dp),
             height = 18,
         )

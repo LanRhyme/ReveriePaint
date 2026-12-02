@@ -1082,6 +1082,12 @@ class CanvasTouchView(context: Context) : View(context) {
 
     /** 动画播放代理帧拉伸目标矩形 scratch (onDraw 热路径零分配) */
     internal val proxyDrawRect = android.graphics.RectF()
+
+    /** 摄影机合成后的视口变换 (draw 与输入逆映射共用, 保证落笔坐标正确) */
+    internal var effPanX = 0f
+    internal var effPanY = 0f
+    internal var effRot = 0f
+    internal var effScale = 1f
     internal var gridLinesBuffer = FloatArray(4096)
     internal val renderBoundsScratch = IntArray(4)
     internal val pixelScratch = IntArray(1)

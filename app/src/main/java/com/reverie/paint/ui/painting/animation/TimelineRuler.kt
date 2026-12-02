@@ -328,6 +328,19 @@ internal fun TimelineRuler(
             }
         }
 
+        // 摄影机关键帧标记: 顶部小三角, 与循环段括弧区分
+        for (key in vm.anim.cameraKeys) {
+            val kx = key.time * frameW + frameW / 2f - scroll
+            if (kx < -6f || kx > size.width + 6f) continue
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(kx - 4f, 0f)
+                lineTo(kx + 4f, 0f)
+                lineTo(kx, 6f)
+                close()
+            }
+            drawPath(path, Morandi.accent.copy(alpha = 0.9f))
+        }
+
         // 帧刻度与帧号 (1-based 显示)
         for (f in first..last) {
             if (f < 0) continue

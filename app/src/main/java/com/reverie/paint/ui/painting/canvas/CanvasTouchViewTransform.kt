@@ -170,8 +170,34 @@ internal fun CanvasTouchView.finishLongPressPicker(v: PaintViewModel) {
 }
 
 /** 刷新缓存的视图变换 (参数未变化时内部直接返回, 几乎零开销) */
+/**
+ * 把摄影机 (doc 空间平移/旋转/缩放) 合成进视口变换: M = V·C 展开为
+ * pan' = pan + R(rot)·(s·t), rot' = rot + camRot, s' = s·camScale。
+ * draw 与 screenToDoc 共用同一组 eff 值, 暂停预览时落笔坐标依然正确。
+ */
+internal fun CanvasTouchView.composeCameraView() {
+    val v = vm
+    val base = canvasZoom * canvasFitScale
+    effPanX = canvasPanX
+    effPanY = canvasPanY
+    effRot = canvasRotation
+    effScale = base
+    if (v == null || !v.fillDrawCamera(v.anim.currentTime)) return
+    val cam = v.anim.drawCameraScratch
+    val r = Math.toRadians(canvasRotation.toDouble())
+    val tx = cam.tx * base
+    val ty = cam.ty * base
+    val cos = kotlin.math.cos(r)
+    val sin = kotlin.math.sin(r)
+    effPanX = canvasPanX + (cos * tx - sin * ty).toFloat()
+    effPanY = canvasPanY + (sin * tx + cos * ty).toFloat()
+    effRot = canvasRotation + cam.rotDeg
+    effScale = (base * cam.scale).coerceAtLeast(0.001f)
+}
+
 internal fun CanvasTouchView.ensureViewTransform(forcePublishPose: Boolean = false) {
     val v = vm
+    composeCameraView()
     // 瓦片网格生效时位图空间就是网格尺寸 (displayBitmap 此时可能是旧整图或参考窗口快照)
     val grid = v?.displayTiles?.drawable()?.grid
     val bmp = if (grid != null) null else (v?.displayBitmap ?: docBitmap)
@@ -182,11 +208,11 @@ internal fun CanvasTouchView.ensureViewTransform(forcePublishPose: Boolean = fal
     val dirty = viewTransform.update(
         viewW,
         viewH,
-        canvasPanX,
-        canvasPanY,
-        canvasZoom,
+        effPanX,
+        effPanY,
+        if (canvasFitScale > 0f) effScale / canvasFitScale else canvasZoom,
         canvasFitScale,
-        canvasRotation,
+        effRot,
         bmpW,
         bmpH,
         dw,

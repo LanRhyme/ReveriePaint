@@ -906,7 +906,10 @@ internal fun PaintViewModel.animationAddKeyframe(
         after = {
             // 落点变化时把播放头跟过去, 让用户立刻看到新帧
             val placed = anim.pendingAddedFrame
-            if (placed >= 0) anim.currentTime = placed
+            if (placed >= 0) {
+                anim.currentTime = placed
+                showActionToast(getString(R.string.anim_toast_frame_created, placed + 1))
+            }
             if (changed) notifyLayerChanged() else syncAnimationFromNativeAfter()
         },
     ) {
