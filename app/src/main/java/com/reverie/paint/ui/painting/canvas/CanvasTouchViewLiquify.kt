@@ -67,7 +67,10 @@ internal fun CanvasTouchView.liquifyFlushNow(v: PaintViewModel, forceFull: Boole
     var dirtyT = Float.POSITIVE_INFINITY
     var dirtyR = Float.NEGATIVE_INFINITY
     var dirtyB = Float.NEGATIVE_INFINITY
+    val guide = v.drawingGuide
+    val hasSymmetry = guide.mode == GuideMode.SYMMETRY && guide.assistedDrawing
     var budget = if (forceFull || !liquifySession.coalescing) Int.MAX_VALUE
+        else if (hasSymmetry) maxOf(1, liquifySession.maxDabsPerFlush / (1 + guide.symmetryBranchCount()))
         else liquifySession.maxDabsPerFlush
     while (budget > 0 && liquifySession.prepareFlush(
             liquifyBrushSize, liquifyMode, forceFull, budget, professional = true,
@@ -78,6 +81,7 @@ internal fun CanvasTouchView.liquifyFlushNow(v: PaintViewModel, forceFull: Boole
         val stepY = liquifySession.planStepY
         var px = liquifySession.planStartX
         var py = liquifySession.planStartY
+        val radius = if (liquifyFieldGesture) liquifySupportRadius() else 0f
         for (i in 0 until steps) {
             val nx = px + stepX
             val ny = py + stepY
@@ -86,26 +90,34 @@ internal fun CanvasTouchView.liquifyFlushNow(v: PaintViewModel, forceFull: Boole
                 py = ny
                 continue
             }
+            // Phase 5 · C3-2: 场通路拖动期一个 dab 都不进引擎, 仅记入本地重放列表与 GLES 场;
+            // 经典路径则打包进批量缓冲一次过 JNI。主点与对称分支共用 emitSingleLiquifyDab。
+            batchCount = emitSingleLiquifyDab(v, px, py, nx, ny, liquifyMode, strength, batchCount)
             if (liquifyFieldGesture) {
-                // Phase 5 · C3-2: 场通路 —— **拖动期一个 dab 都不进引擎**。真机实测(200px 笔刷)
-                // 原本每秒要 1.07s 的原生工作: 逐 dab 网格形变 550ms + rebase 物化 517ms, 全在这里消失。
-                // 参数只记进本地列表: 抬笔回读若失败, 就靠这份列表重放给引擎, 形变一点不丢。
-                recordLiquifyFieldDab(px, py, nx, ny, liquifyMode, strength)
-                val radius = liquifySupportRadius()
                 dirtyL = minOf(dirtyL, minOf(px, nx) - radius)
                 dirtyT = minOf(dirtyT, minOf(py, ny) - radius)
                 dirtyR = maxOf(dirtyR, maxOf(px, nx) + radius)
                 dirtyB = maxOf(dirtyB, maxOf(py, ny) + radius)
-                // 录制流必须与"逐 dab 提交"完全一致 —— 回放走的是经典路径
-                v.recordLiquifyDab(px, py, nx, ny, liquifyMode, strength)
-            } else {
-                batchCount = appendLiquifyBatch(px, py, nx, ny, strength, batchCount)
             }
-            // Phase 5 · C3: 同一个补点再推一份给 GLES 常驻位移场 (docs/LIQUIFY-C3-FIELD-PLAN.md §2.2)。
-            // 这里**不新增任何 JNI** —— 参数本来就在手上; 场通路下这是唯一的消费者(引擎那边一个都不收),
-            // 场未 armed(开关关/由别的路径画)时 pushDab 只是一次 volatile 读, 不进热路径。
-            // Each dab composes a bounded inverse map; a whole-segment additive kernel is not equivalent.
-            LiquifyGlesPreview.pushDab(px, py, nx, ny, liquifyMode, strength, liquifyBrushSize)
+            if (hasSymmetry) {
+                val sc = guide.writeSymmetricPoints(px, py, v.docWidth, v.docHeight, symScratchX, symScratchY)
+                val ec = guide.writeSymmetricPoints(nx, ny, v.docWidth, v.docHeight, symEndScratchX, symEndScratchY)
+                val symCount = minOf(sc, ec)
+                for (b in 0 until symCount) {
+                    val sx = symScratchX[b]
+                    val sy = symScratchY[b]
+                    val ex = symEndScratchX[b]
+                    val ey = symEndScratchY[b]
+                    val symMode = LiquifyPath.mirroredMode(liquifyMode, guide.isSymmetricBranchReflected(b))
+                    batchCount = emitSingleLiquifyDab(v, sx, sy, ex, ey, symMode, strength, batchCount)
+                    if (liquifyFieldGesture) {
+                        dirtyL = minOf(dirtyL, minOf(sx, ex) - radius)
+                        dirtyT = minOf(dirtyT, minOf(sy, ey) - radius)
+                        dirtyR = maxOf(dirtyR, maxOf(sx, ex) + radius)
+                        dirtyB = maxOf(dirtyB, maxOf(sy, ey) + radius)
+                    }
+                }
+            }
             px = nx
             py = ny
         }
@@ -406,6 +418,7 @@ internal fun CanvasTouchView.appendLiquifyBatch(
     ny: Float,
     strength: Float,
     count: Int,
+    mode: Int = liquifyMode,
 ): Int {
     if ((count + 1) * LIQUIFY_BATCH_STRIDE > liquifyBatchBuf.size) {
         val grown = FloatArray(maxOf(liquifyBatchBuf.size * 2, LIQUIFY_BATCH_STRIDE * 64))
@@ -413,7 +426,29 @@ internal fun CanvasTouchView.appendLiquifyBatch(
         liquifyBatchBuf = grown
     }
     // 打包走 model 层的纯函数(与 JNI liquifyDabs 同序), 布局由 LiquifyModeConsistencyTest 守门
-    return LiquifyPath.packDab(liquifyBatchBuf, count, px, py, nx, ny, strength, liquifyMode)
+    return LiquifyPath.packDab(liquifyBatchBuf, count, px, py, nx, ny, strength, mode)
+}
+
+/** 提交单个液化补点 (场通路记入重放列表, 经典路径追加进批量缓冲, 并同步喂入 GLES 位移场)。 */
+internal fun CanvasTouchView.emitSingleLiquifyDab(
+    v: PaintViewModel,
+    ax: Float,
+    ay: Float,
+    bx: Float,
+    by: Float,
+    mode: Int,
+    strength: Float,
+    batchCount: Int,
+): Int {
+    val nextBatchCount = if (liquifyFieldGesture) {
+        recordLiquifyFieldDab(ax, ay, bx, by, mode, strength)
+        v.recordLiquifyDab(ax, ay, bx, by, mode, strength)
+        batchCount
+    } else {
+        appendLiquifyBatch(ax, ay, bx, by, strength, batchCount, mode)
+    }
+    LiquifyGlesPreview.pushDab(ax, ay, bx, by, mode, strength, liquifyBrushSize)
+    return nextBatchCount
 }
 
 /**

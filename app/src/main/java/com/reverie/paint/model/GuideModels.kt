@@ -274,6 +274,36 @@ data class DrawingGuideConfig(
     }
 
     /**
+     * 当前对称设置产生的镜像分支数量 (不含主落笔点本身), 与 [writeSymmetricPoints] 写入数一致。
+     */
+    fun symmetryBranchCount(): Int {
+        if (mode != GuideMode.SYMMETRY) return 0
+        return when (symmetryType) {
+            SymmetryType.VERTICAL, SymmetryType.HORIZONTAL -> 1
+            SymmetryType.ROTATIONAL ->
+                symmetryRayCount.coerceIn(SYMMETRY_RAY_COUNT_MIN, SYMMETRY_RAY_COUNT_MAX) - 1
+            SymmetryType.KALEIDOSCOPE ->
+                2 * symmetryRayCount.coerceIn(SYMMETRY_RAY_COUNT_MIN, SYMMETRY_RAY_COUNT_MAX) - 1
+        }
+    }
+
+    /**
+     * 第 [branchIndex] 个对称分支是否包含镜像反射 (行列式 -1, 会翻转手性), 顺序与
+     * [writeSymmetricPoints] 严格对齐。
+     */
+    fun isSymmetricBranchReflected(branchIndex: Int): Boolean {
+        if (mode != GuideMode.SYMMETRY || branchIndex < 0) return false
+        return when (symmetryType) {
+            SymmetryType.VERTICAL, SymmetryType.HORIZONTAL -> branchIndex == 0
+            SymmetryType.ROTATIONAL -> false
+            SymmetryType.KALEIDOSCOPE -> {
+                val rays = symmetryRayCount.coerceIn(SYMMETRY_RAY_COUNT_MIN, SYMMETRY_RAY_COUNT_MAX)
+                branchIndex >= rays - 1
+            }
+        }
+    }
+
+    /**
      * 对称分支在**局部坐标系**里的线性变换: 点与倾角向量共用同一套。
      *
      * 反射分支的线性部分对向量和点完全一致; RADIAL 的旋转与反射同样使用 2D 旋转矩阵。

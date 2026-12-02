@@ -500,10 +500,21 @@ class CanvasTouchView(context: Context) : View(context) {
                 val x = liquifySession.renderedX
                 val y = liquifySession.renderedY
                 val strength = liquifyStrength * liquifyPressureFactor() * dt / 1000f
+                val guide = v.drawingGuide
+                val hasSymmetry = guide.mode == GuideMode.SYMMETRY && guide.assistedDrawing
+                val symCount = if (hasSymmetry) {
+                    guide.writeSymmetricPoints(x, y, v.docWidth, v.docHeight, symScratchX, symScratchY)
+                } else {
+                    0
+                }
                 if (liquifyFieldGesture) {
-                    recordLiquifyFieldDab(x, y, x, y, liquifyMode, strength)
-                    v.recordLiquifyDab(x, y, x, y, liquifyMode, strength)
-                    LiquifyGlesPreview.pushDab(x, y, x, y, liquifyMode, strength, liquifyBrushSize)
+                    emitSingleLiquifyDab(v, x, y, x, y, liquifyMode, strength, 0)
+                    for (b in 0 until symCount) {
+                        val sx = symScratchX[b]
+                        val sy = symScratchY[b]
+                        val symMode = LiquifyPath.mirroredMode(liquifyMode, guide.isSymmetricBranchReflected(b))
+                        emitSingleLiquifyDab(v, sx, sy, sx, sy, symMode, strength, 0)
+                    }
                     LiquifyGlesPreview.publishDabs()
                     val rect = liquifyWholeLayerRect ?: LiquifyPath.previewRect(
                         lqAffectedL, lqAffectedT, lqAffectedR, lqAffectedB, v.docWidth, v.docHeight,
@@ -515,7 +526,18 @@ class CanvasTouchView(context: Context) : View(context) {
                         )
                     }
                     postInvalidateOnAnimation()
-                } else v.liquify(x, y, x, y, liquifyMode, strength.toDouble())
+                } else if (symCount == 0) {
+                    v.liquify(x, y, x, y, liquifyMode, strength.toDouble())
+                } else {
+                    var batchCount = emitSingleLiquifyDab(v, x, y, x, y, liquifyMode, strength, 0)
+                    for (b in 0 until symCount) {
+                        val sx = symScratchX[b]
+                        val sy = symScratchY[b]
+                        val symMode = LiquifyPath.mirroredMode(liquifyMode, guide.isSymmetricBranchReflected(b))
+                        batchCount = emitSingleLiquifyDab(v, sx, sy, sx, sy, symMode, strength, batchCount)
+                    }
+                    v.liquifyBatch(liquifyBatchBuf, batchCount)
+                }
             }
             postOnAnimation(this)
         }

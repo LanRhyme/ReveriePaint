@@ -60,7 +60,7 @@ internal object LiquifyGlesPreview {
 
     /** C3: 补点参数缓冲的步长与容量(每补点 7 个 float, 见 [Frame.dabs])。 */
     const val DAB_STRIDE = 7
-    const val DAB_CAPACITY = 256
+    const val DAB_CAPACITY = 2048
 
     /** C3: [fieldOverride] 的取值 —— 跟随 property / 强制常驻场 / 强制网格。 */
     const val FIELD_OVERRIDE_AUTO = 0

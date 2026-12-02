@@ -184,5 +184,17 @@ object LiquifyPath {
         return intArrayOf(x0, y0, x1 - x0, y1 - y0)
     }
 
+    /**
+     * 对称镜像分支的液化模式映射: 反射变换(行列式 -1)翻转手性, 顺/逆时针与左/右推需互换;
+     * 纯旋转变换保持原模式不变。
+     */
+    fun mirroredMode(mode: Int, reflected: Boolean): Int = if (!reflected) mode else when (mode) {
+        MODE_TWIRL_CW -> MODE_TWIRL_CCW
+        MODE_TWIRL_CCW -> MODE_TWIRL_CW
+        LiquifyProfessional.PUSH_LEFT -> LiquifyProfessional.PUSH_RIGHT
+        LiquifyProfessional.PUSH_RIGHT -> LiquifyProfessional.PUSH_LEFT
+        else -> mode
+    }
+
     private fun amplitude(distance: Float, size: Float): Float = 0.2f + 0.8f * min(1f, distance / size)
 }
