@@ -1022,7 +1022,7 @@ import kotlinx.coroutines.withContext
         reloadBrushPresets()
     }
 
-    /** 创建全新自定义笔刷 (默认基于 Basic-1) */
+    /** 创建全新自定义笔刷 (默认基于 b)_Basic-5_Size_default) */
     internal fun PaintViewModel.createNewBrushPreset(
         name: String,
         group: String = "自定义",
@@ -1043,8 +1043,9 @@ import kotlinx.coroutines.withContext
             com.reverie.paint.core.brushstore.BrushImportPipeline.takenNames(dir),
         )
 
-        // 默认基准预设选择 b)_Basic-1
+        // 默认基准预设选择 b)_Basic-5_Size_default，回退 Basic-1
         val base = brushPresets.firstOrNull { it.index == basePresetIndex }
+            ?: brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_default" || it.name.contains("Basic-5_Size_default") }
             ?: brushPresets.firstOrNull { it.name == "b)_Basic-1" || it.name.contains("Basic-1") }
             ?: brushPresets.firstOrNull()
         if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) {
