@@ -403,6 +403,8 @@ internal fun CanvasTouchView.cancelPendingShapeGesture() {
 
     liveShapeStart?.value = null
     liveShapeEnd?.value = null
+    textPendingNewOnTap = false
+    textDraggedDuringGesture = false
     if (lassoPoints.isNotEmpty()) {
         lassoPoints.clear()
         liveSelectionPath?.value = null
@@ -526,6 +528,7 @@ internal fun CanvasTouchView.handleTextDown(docPos: Offset) {
     textTouchDownDocPos = docPos
     textSelectedBeforeDown = v.isTypographyEditing
     textDraggedDuringGesture = false
+    textPendingNewOnTap = false
 
     if (v.isTypographyEditing) {
         val hit = hitTestTextHandle(v.typographyConfig, docPos, density, currentScale)
@@ -566,27 +569,27 @@ internal fun CanvasTouchView.handleTextDown(docPos: Offset) {
     }
 
     // 之前未选中任何文字且点击空白处：
-    // 若当前选中的图层已经是文字图层，则直接在当前图层追加新文字块；否则准备新建独立文字图层
-    val curLayer = v.layers.getOrNull(v.currentLayerIndex)
-    val targetLayerId = if (curLayer != null && v.activeTextLayers.containsKey(curLayer.id)) {
-        curLayer.id
-    } else null
-
-    v.startNewTextItem(targetLayerId, docPos)
-    textDragStartDocPos = docPos
-    textDragStartCfg = v.typographyConfig
-    v.typographySnapGuides = emptyList()
+    // 延迟到抬起时确认是干净单击再新建文字图层，避免双指缩放或系统导航手势误触。
+    textPendingNewOnTap = true
     activeTextHandle = -1
     lastTextTapTimeMs = 0L
-    onTextRequested?.invoke(docPos.x, docPos.y)
 }
 
 internal fun CanvasTouchView.handleTextMove(docPos: Offset) {
     val v = vm ?: return
-    if (!v.isTypographyEditing || activeTextHandle == -1) return
-
     val currentScale = maxOf(0.01f, canvasZoom * canvasFitScale)
     val tapSlop = (8f * density) / currentScale
+    if (textPendingNewOnTap) {
+        if (!textDraggedDuringGesture) {
+            val moveDist = hypot(docPos.x - textTouchDownDocPos.x, docPos.y - textTouchDownDocPos.y)
+            if (moveDist > tapSlop) {
+                textDraggedDuringGesture = true
+            }
+        }
+        return
+    }
+    if (!v.isTypographyEditing || activeTextHandle == -1) return
+
     if (!textDraggedDuringGesture) {
         val moveDist = hypot(docPos.x - textTouchDownDocPos.x, docPos.y - textTouchDownDocPos.y)
         if (moveDist <= tapSlop) return
@@ -668,11 +671,38 @@ internal fun CanvasTouchView.handleTextMove(docPos: Offset) {
     }
 }
 
-internal fun CanvasTouchView.handleTextUp(docPos: Offset) {
+internal fun CanvasTouchView.handleTextUp(
+    docPos: Offset,
+    isCancel: Boolean = false,
+    isMultiTouch: Boolean = false,
+) {
     val v = vm ?: return
     val now = SystemClock.uptimeMillis()
     val currentScale = maxOf(0.01f, canvasZoom * canvasFitScale)
     val tapDist = (24f * density) / currentScale
+
+    if (textPendingNewOnTap) {
+        val shouldCreate = !isCancel && !isMultiTouch && !textDraggedDuringGesture
+        textPendingNewOnTap = false
+        if (shouldCreate) {
+            val curLayer = v.layers.getOrNull(v.currentLayerIndex)
+            val targetLayerId = if (curLayer != null && v.activeTextLayers.containsKey(curLayer.id)) {
+                curLayer.id
+            } else null
+
+            v.startNewTextItem(targetLayerId, textTouchDownDocPos)
+            textDragStartDocPos = textTouchDownDocPos
+            textDragStartCfg = v.typographyConfig
+            v.typographySnapGuides = emptyList()
+            activeTextHandle = -1
+            lastTextTapTimeMs = 0L
+            onTextRequested?.invoke(textTouchDownDocPos.x, textTouchDownDocPos.y)
+        }
+        activeTextHandle = -1
+        textDraggedDuringGesture = false
+        textDragStartDocPos = Offset.Zero
+        return
+    }
 
     if (textDraggedDuringGesture) {
         lastTextTapTimeMs = 0L

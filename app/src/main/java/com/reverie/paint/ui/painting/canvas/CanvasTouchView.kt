@@ -594,6 +594,7 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var textTouchDownDocPos: Offset = Offset.Zero
     internal var textSelectedBeforeDown: Boolean = false
     internal var textDraggedDuringGesture: Boolean = false
+    internal var textPendingNewOnTap: Boolean = false
 
     // 形状交互状态
     internal var lastShapeTapTimeMs: Long = 0L

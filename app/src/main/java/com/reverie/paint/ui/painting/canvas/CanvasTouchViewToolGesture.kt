@@ -1772,7 +1772,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
             isPolyPointPendingOnTouch = false
         }
         Tool.TEXT -> {
-            handleTextUp(docPos)
+            handleTextUp(docPos, isCancel = isCancel, isMultiTouch = !isStylus && maxTouchPointers > 1)
         }
         Tool.GRADIENT -> {
             handleGradientUp(docPos)
