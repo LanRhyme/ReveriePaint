@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.brushstore.BrushDiagnostics
 import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.CompositionGuideGeometry
 import com.reverie.paint.model.FisheyeGuideGeometryCache
@@ -94,7 +95,81 @@ internal fun DrawScope.drawCompositionGuides(
     }
 }
 
+/**
+ * Liang-Barsky：把经过 (px,py)、方向 (dx,dy) 的无限长直线裁到轴对齐矩形内。
+ * 命中返回 true 并把两个端点写进 [out]（x0,y0,x1,y1），否则返回 false。
+ *
+ * 绘图辅助线原本是「±maxRadius 的超长线 + clipRect」；画布旋转或辅助角度旋转后，
+ * 旋转过的裁剪区 + 超长斜线在部分 GPU 上会明显拖慢帧时间，这里改成先裁成短线段。
+ */
+private fun clipLineToRect(
+    px: Float,
+    py: Float,
+    dx: Float,
+    dy: Float,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    out: FloatArray,
+): Boolean {
+    var t0 = -Float.MAX_VALUE
+    var t1 = Float.MAX_VALUE
+
+    fun accept(p: Float, q: Float): Boolean {
+        if (p == 0f) return q >= 0f
+        val r = q / p
+        if (p < 0f) {
+            if (r > t1) return false
+            if (r > t0) t0 = r
+        } else {
+            if (r < t0) return false
+            if (r < t1) t1 = r
+        }
+        return true
+    }
+
+    if (!accept(-dx, px - left)) return false
+    if (!accept(dx, right - px)) return false
+    if (!accept(-dy, py - top)) return false
+    if (!accept(dy, bottom - py)) return false
+    if (t0 > t1) return false
+    out[0] = px + t0 * dx
+    out[1] = py + t0 * dy
+    out[2] = px + t1 * dx
+    out[3] = py + t1 * dy
+    return true
+}
+
+/** 上一次记录辅助线慢绘制的时间，避免每帧刷日志 */
+private var lastGuideDrawSlowLogMs = 0L
+
 internal fun DrawScope.drawDrawingGuides(
+    vm: PaintViewModel,
+    bmpWidth: Float,
+    bmpHeight: Float,
+    zoom: Float,
+    fitScale: Float,
+) {
+    if (bmpWidth <= 0f || bmpHeight <= 0f) return
+    val startNs = System.nanoTime()
+    drawDrawingGuidesImpl(vm, bmpWidth, bmpHeight, zoom, fitScale)
+    val elapsedMs = (System.nanoTime() - startNs) / 1_000_000f
+    if (elapsedMs >= 6f) {
+        val now = System.currentTimeMillis()
+        if (now - lastGuideDrawSlowLogMs >= 1000L) {
+            lastGuideDrawSlowLogMs = now
+            BrushDiagnostics.log(
+                "guide_draw_slow",
+                "ms" to ((elapsedMs * 10f).toInt() / 10f),
+                "mode" to vm.drawingGuide.mode.name,
+                "guideAngle" to vm.drawingGuide.gridRotationDeg,
+            )
+        }
+    }
+}
+
+private fun DrawScope.drawDrawingGuidesImpl(
     vm: PaintViewModel,
     bmpWidth: Float,
     bmpHeight: Float,
@@ -129,23 +204,28 @@ internal fun DrawScope.drawDrawingGuides(
                             val u = axes[0]
                             val v = axes[1]
                             val count = ceil(maxRadius / step).toInt().coerceAtMost(300)
-                            clipRect(left = -halfW, top = -halfH, right = halfW, bottom = halfH) {
-                                for (k in -count..count) {
-                                    val shift = k * step
-                                    val ux = ox + u.x * shift
-                                    val uy = oy + u.y * shift
+                            // 旋转后的辅助线是斜向超长线：按画布矩形解析裁剪成短线段再画，
+                            // 避免旋转裁剪区 + 超长斜线拖慢 GPU 光栅化。
+                            val seg = FloatArray(4)
+                            for (k in -count..count) {
+                                val shift = k * step
+                                val ux = ox + u.x * shift
+                                val uy = oy + u.y * shift
+                                if (clipLineToRect(ux, uy, v.x, v.y, -halfW, -halfH, halfW, halfH, seg)) {
                                     drawLine(
                                         guideCol,
-                                        Offset(ux - v.x * maxRadius, uy - v.y * maxRadius),
-                                        Offset(ux + v.x * maxRadius, uy + v.y * maxRadius),
+                                        Offset(seg[0], seg[1]),
+                                        Offset(seg[2], seg[3]),
                                         strokeWidth = gStroke.width,
                                     )
-                                    val vx = ox + v.x * shift
-                                    val vy = oy + v.y * shift
+                                }
+                                val vx = ox + v.x * shift
+                                val vy = oy + v.y * shift
+                                if (clipLineToRect(vx, vy, u.x, u.y, -halfW, -halfH, halfW, halfH, seg)) {
                                     drawLine(
                                         guideCol,
-                                        Offset(vx - u.x * maxRadius, vy - u.y * maxRadius),
-                                        Offset(vx + u.x * maxRadius, vy + u.y * maxRadius),
+                                        Offset(seg[0], seg[1]),
+                                        Offset(seg[2], seg[3]),
                                         strokeWidth = gStroke.width,
                                     )
                                 }
@@ -176,17 +256,18 @@ internal fun DrawScope.drawDrawingGuides(
                             val maxRadius = hypot(docW, docH) + step
                             val axes = AssistedDrawingGeometry.isometricAxes(guide.gridRotationDeg)
                             val count = ceil(maxRadius / perpStep).toInt().coerceAtMost(240)
-                            clipRect(left = -halfW, top = -halfH, right = halfW, bottom = halfH) {
-                                for (axis in axes) {
-                                    val nx = -axis.y
-                                    val ny = axis.x
-                                    for (k in -count..count) {
-                                        val px = ox + nx * (k * perpStep)
-                                        val py = oy + ny * (k * perpStep)
+                            val seg = FloatArray(4)
+                            for (axis in axes) {
+                                val nx = -axis.y
+                                val ny = axis.x
+                                for (k in -count..count) {
+                                    val px = ox + nx * (k * perpStep)
+                                    val py = oy + ny * (k * perpStep)
+                                    if (clipLineToRect(px, py, axis.x, axis.y, -halfW, -halfH, halfW, halfH, seg)) {
                                         drawLine(
                                             guideCol,
-                                            Offset(px - axis.x * maxRadius, py - axis.y * maxRadius),
-                                            Offset(px + axis.x * maxRadius, py + axis.y * maxRadius),
+                                            Offset(seg[0], seg[1]),
+                                            Offset(seg[2], seg[3]),
                                             strokeWidth = gStroke.width,
                                         )
                                     }
