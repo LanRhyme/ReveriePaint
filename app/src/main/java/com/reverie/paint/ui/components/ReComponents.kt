@@ -151,8 +151,10 @@ fun Modifier.noRippleClickable(onClick: () -> Unit): Modifier = composed {
 // ---------- design tokens ----------
 object Dimens {
     val touch = 44.dp
-    val radius = 12.dp
-    val radiusSm = 9.dp
+    val radius: Dp
+        get() = Theme.corners.md
+    val radiusSm: Dp
+        get() = Theme.corner(9.dp)
     val icon = 20.dp
     val iconLg = 24.dp
     val barHeight = 56.dp
@@ -186,7 +188,7 @@ fun ReIconButton(
             .defaultMinSize(minWidth = size, minHeight = size)
             .pressScale(interaction, pressedScale = 0.90f)
             .liquidLean(interaction, maxOffset = 2.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .liquidHighlight(
                 interaction,
                 color = if (selected) colors.accent else Color.Unspecified,
@@ -247,7 +249,7 @@ fun ReIconButton(
         animationSpec = Motion.exitTween(160),
         label = "icon_select_alpha",
     )
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Theme.cornerShape(10.dp)
 
     Box(
         modifier = modifier
@@ -289,7 +291,7 @@ fun ReButton(
 ) {
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
-    val buttonShape = RoundedCornerShape(Dimens.radius)
+    val buttonShape = RoundedCornerShape(Theme.corners.md)
     Box(
         modifier =
             modifier
@@ -377,16 +379,18 @@ fun SliderFineTunePopup(
             exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
                 ExitTransition.None
             } else {
-                fadeOut(Motion.exitTween(160)) +
-                    slideOutHorizontally(Motion.exitTween(160)) { if (isLeftHand) it / 2 else -it / 2 } +
-                    scaleOut(targetScale = 0.92f, animationSpec = Motion.exitTween(160))
+                fadeOut(Motion.popupExitSpec()) +
+                    slideOutHorizontally(Motion.popupExitSpec()) { if (isLeftHand) it / 2 else -it / 2 } +
+                    scaleOut(targetScale = 0.92f, animationSpec = Motion.popupExitSpec())
             },
         ) {
+            val popupCardShape = RoundedCornerShape(Theme.corners.card)
+            val controlShape = RoundedCornerShape(Theme.corners.sm)
             Box(
                 modifier = Modifier
                     .width(224.dp)
-                    .shadow(20.dp, RoundedCornerShape(18.dp), spotColor = Color.Black.copy(alpha = 0.3f))
-                    .clip(RoundedCornerShape(18.dp))
+                    .shadow(20.dp, popupCardShape, spotColor = Color.Black.copy(alpha = 0.3f))
+                    .clip(popupCardShape)
                     .background(colors.panel.copy(alpha = popupAlpha))
                     .then(
                         if (vm?.blurBackground == true && hazeState != null) {
@@ -398,7 +402,7 @@ fun SliderFineTunePopup(
                             Modifier
                         }
                     )
-                    .glassBorder(RoundedCornerShape(18.dp))
+                    .glassBorder(popupCardShape)
                     .padding(14.dp)
             ) {
                 Column(
@@ -432,7 +436,7 @@ fun SliderFineTunePopup(
                         // Value Pill
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(colors.panelHi)
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                             contentAlignment = Alignment.Center,
@@ -457,7 +461,7 @@ fun SliderFineTunePopup(
                             modifier = Modifier
                                 .size(28.dp)
                                 .pressScale(leftInteraction, pressedScale = 0.90f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(controlShape)
                                 .background(colors.panelHi)
                                 .clickable(
                                     interactionSource = leftInteraction,
@@ -492,7 +496,7 @@ fun SliderFineTunePopup(
                             modifier = Modifier
                                 .size(28.dp)
                                 .pressScale(rightInteraction, pressedScale = 0.90f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(controlShape)
                                 .background(colors.panelHi)
                                 .clickable(
                                     interactionSource = rightInteraction,
@@ -536,7 +540,7 @@ fun SliderFineTunePopup(
                         Row(
                             modifier = Modifier
                                 .pressScale(addInteraction, pressedScale = 0.90f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(controlShape)
                                 .background(colors.panelHi)
                                 .clickable(
                                     interactionSource = addInteraction,
@@ -582,7 +586,7 @@ fun SliderFineTunePopup(
                                         modifier = Modifier
                                             .weight(1f)
                                             .aspectRatio(1.2f)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(controlShape)
                                             .background(if (presetVal != null) colors.panelHi else colors.panelHi.copy(alpha = 0.35f))
                                             .pointerInput(idx, presetVal) {
                                                 detectTapGestures(
@@ -1199,19 +1203,20 @@ private fun SliderDragTooltipPopup(
             exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
                 ExitTransition.None
             } else {
-                fadeOut(Motion.exitTween(110)) + scaleOut(Motion.exitTween(110), targetScale = 0.88f)
+                fadeOut(Motion.popupExitSpec()) + scaleOut(Motion.popupExitSpec(), targetScale = 0.88f)
             },
         ) {
+            val tooltipShape = RoundedCornerShape(Theme.corners.sm)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .shadow(8.dp, RoundedCornerShape(8.dp), spotColor = Color.Black.copy(alpha = 0.25f))
-                        .clip(RoundedCornerShape(8.dp))
+                        .shadow(8.dp, tooltipShape, spotColor = Color.Black.copy(alpha = 0.25f))
+                        .clip(tooltipShape)
                         .background(colors.panel.copy(alpha = popupAlpha))
-                        .glassBorder(RoundedCornerShape(8.dp))
+                        .glassBorder(tooltipShape)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                 ) {
                     Text(
@@ -1499,14 +1504,15 @@ fun ReSwitch(
     val effectiveOn = (dragProgress?.let { it >= 0.5f } ?: checked)
     val trackColor by animateColorAsState(
         if (effectiveOn) colors.accent else colors.panelHi,
-        Motion.springSpec(dampingRatio = 0.90f, stiffness = 500f),
+        Motion.colorSpec(),
         label = "switchTrackColor",
     )
     val thumbColor by animateColorAsState(
         if (effectiveOn) colors.onAccent else colors.subText,
-        Motion.springSpec(dampingRatio = 0.90f, stiffness = 500f),
+        Motion.colorSpec(),
         label = "switchThumbColor",
     )
+    val switchShape = Theme.cornerShape(14.dp)
 
     Box(
         modifier =
@@ -1517,11 +1523,11 @@ fun ReSwitch(
                     scaleY = trackScale
                 }
                 .size(48.dp, 28.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(switchShape)
                 .background(trackColor)
                 .then(
                     if (!effectiveOn) {
-                        Modifier.border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
+                        Modifier.border(1.dp, colors.hairline, switchShape)
                     } else {
                         Modifier
                     },
@@ -1602,16 +1608,18 @@ fun ReSwitch(
         val thumbW = with(density) { (baseSizePx + extraWidthPx).toDp() }
         val offsetPx = thumbProgress.coerceIn(0f, 1f) * (travelSpanPx - extraWidthPx)
 
+        val thumbShape = Theme.cornerShape(11.dp)
+
         Box(
             Modifier
                 .offset { IntOffset(offsetPx.roundToInt(), 0) }
                 .size(width = thumbW, height = 22.dp)
                 .shadow(
                     elevation = if (isHolding) 4.dp else 2.dp,
-                    shape = CircleShape,
+                    shape = thumbShape,
                     spotColor = Color.Black.copy(alpha = if (isDark) 0.32f else 0.16f),
                 )
-                .clip(CircleShape)
+                .clip(thumbShape)
                 .background(thumbColor),
         )
     }
@@ -1635,7 +1643,7 @@ fun ReColorDot(
                 .size(size.dp)
                 .scale(selectedScale)
                 .pressScale(dotInteraction, pressedScale = 0.88f)
-                .clip(RoundedCornerShape((size / 4).dp))
+                .clip(Theme.cornerShape((size / 4).dp))
                 .liquidHighlight(dotInteraction, Color.White, radius = (size * 0.7f).dp)
                 .background(if (selected) colors.accentHi else Color.Transparent)
                 .clickable(interactionSource = dotInteraction, indication = null) { onTap() }
@@ -1643,7 +1651,7 @@ fun ReColorDot(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.fillMaxSize().clip(RoundedCornerShape(((size - 6) / 4).dp)).background(color),
+            Modifier.fillMaxSize().clip(Theme.cornerShape(((size - 6) / 4).dp)).background(color),
         )
     }
 }
@@ -1738,7 +1746,7 @@ fun RePanel(
                         .fillMaxWidth()
                         .background(
                             color = colors.panel.copy(alpha = opacity),
-                            shape = RoundedCornerShape(topStart = Dimens.radius * 2, topEnd = Dimens.radius * 2),
+                            shape = RoundedCornerShape(topStart = Theme.corners.dialog, topEnd = Theme.corners.dialog),
                         ).padding(bottom = 12.dp)
                         .clickable(enabled = false) {}, // consume clicks inside panel
             ) {
@@ -1749,7 +1757,7 @@ fun RePanel(
                         .align(Alignment.CenterHorizontally)
                         .width(36.dp)
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(Theme.cornerShape(2.dp))
                         .background(colors.hairline),
                 )
                 Row(
@@ -1807,7 +1815,7 @@ fun ReChip(
 ) {
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(Dimens.radiusSm)
+    val shape = Theme.cornerShape(9.dp)
     Box(
         modifier =
             modifier
@@ -1854,7 +1862,7 @@ fun ReTextButton(
 ) {
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(Theme.corners.card)
     val bg = when {
         containerColor != null -> containerColor
         primary -> colors.accent
@@ -1959,6 +1967,7 @@ fun ReTextInput(
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         trailingIcon = trailingIcon,
+        shape = RoundedCornerShape(Theme.corners.md),
         placeholder = { Text(placeholder, color = colors.subText) },
         colors =
             androidx.compose.material3.OutlinedTextFieldDefaults.colors(
@@ -1987,13 +1996,27 @@ fun ReMenuItem(
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
     val isPressed by interaction.collectIsPressedAsState()
-    val cardBg = if (isPressed) colors.panelHi.copy(alpha = 0.95f) else colors.panelHi.copy(alpha = 0.6f)
+    val cardBg by animateColorAsState(
+        targetValue = if (isPressed) colors.panelHi.copy(alpha = 0.95f) else colors.panelHi.copy(alpha = 0.6f),
+        animationSpec = Motion.colorSpec(),
+        label = "reMenuItemBg",
+    )
+    val animatedIconTint by animateColorAsState(
+        targetValue = if (isPressed) colors.accent else iconColor,
+        animationSpec = Motion.colorSpec(),
+        label = "reMenuItemIcon",
+    )
+    val animatedTextColor by animateColorAsState(
+        targetValue = if (isPressed) colors.accent else textColor,
+        animationSpec = Motion.colorSpec(),
+        label = "reMenuItemText",
+    )
 
     Column(
         modifier = modifier
             .pressScale(interaction, pressedScale = 0.93f)
             .liquidLean(interaction, maxOffset = 3.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .liquidHighlight(interaction, Color.Unspecified, radius = 30.dp)
             .background(cardBg)
             .clickable(interactionSource = interaction, indication = null) { onTap() }
@@ -2004,13 +2027,13 @@ fun ReMenuItem(
         Icon(
             painter = painterResource(icon),
             contentDescription = label,
-            tint = if (isPressed) colors.accent else iconColor,
+            tint = animatedIconTint,
             modifier = Modifier.size(22.dp)
         )
         Spacer(Modifier.height(6.dp))
         Text(
             label,
-            color = if (isPressed) colors.accent else textColor,
+            color = animatedTextColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
@@ -2031,7 +2054,7 @@ fun PinButton(
     Box(
         modifier = modifier
             .size(22.dp)
-            .clip(RoundedCornerShape(5.dp))
+            .clip(Theme.cornerShape(5.dp))
             .background(if (isPinned) colors.accent.copy(alpha = 0.22f) else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,

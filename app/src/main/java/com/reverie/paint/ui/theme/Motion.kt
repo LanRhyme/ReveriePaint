@@ -78,15 +78,15 @@ object Motion {
 
     /** 面板出入场入场用泛型版本 */
     fun <T> enterSpring(): FiniteAnimationSpec<T> = when (currentSpeed) {
-        UiAnimationSpeed.NORMAL -> spring(dampingRatio = 0.85f, stiffness = 350f)
-        UiAnimationSpeed.FAST -> spring(dampingRatio = 0.90f, stiffness = 1200f)
+        UiAnimationSpeed.NORMAL -> spring(dampingRatio = 0.80f, stiffness = 460f)
+        UiAnimationSpeed.FAST -> spring(dampingRatio = 0.88f, stiffness = 1300f)
         UiAnimationSpeed.OFF -> snap()
     }
 
-    /** 面板出场退场用泛型版本（标准模式下保留原先 150~200ms tween，极速模式为 80ms <= 0.1s，关闭模式直接 snap） */
-    fun <T> exitTween(baseMillis: Int = 180): FiniteAnimationSpec<T> = when (currentSpeed) {
-        UiAnimationSpeed.NORMAL -> tween(baseMillis)
-        UiAnimationSpeed.FAST -> tween(80)
+    /** 面板出场退场用泛型版本（标准模式下 160ms 干脆减速，极速模式 70ms <= 0.1s，关闭模式直接 snap） */
+    fun <T> exitTween(baseMillis: Int = 160): FiniteAnimationSpec<T> = when (currentSpeed) {
+        UiAnimationSpeed.NORMAL -> tween(baseMillis, easing = FastOutSlowInEasing)
+        UiAnimationSpeed.FAST -> tween(70, easing = FastOutSlowInEasing)
         UiAnimationSpeed.OFF -> snap()
     }
 
@@ -94,6 +94,20 @@ object Motion {
     fun <T> popupSpring(): FiniteAnimationSpec<T> = when (currentSpeed) {
         UiAnimationSpeed.NORMAL -> spring(dampingRatio = 0.754f, stiffness = 400f)
         UiAnimationSpeed.FAST -> spring(dampingRatio = 0.86f, stiffness = 1200f)
+        UiAnimationSpeed.OFF -> snap()
+    }
+
+    /** 锚点弹层退场曲线（干脆减速收回，与 FlClash prism_ui 一致） */
+    fun <T> popupExitSpec(): FiniteAnimationSpec<T> = when (currentSpeed) {
+        UiAnimationSpeed.NORMAL -> tween(durationMillis = 150, easing = FastOutSlowInEasing)
+        UiAnimationSpeed.FAST -> tween(durationMillis = 65, easing = FastOutSlowInEasing)
+        UiAnimationSpeed.OFF -> snap()
+    }
+
+    /** 状态色彩过渡规格（选项高亮、触发胶囊填充与描边渐变） */
+    fun <T> colorSpec(): FiniteAnimationSpec<T> = when (currentSpeed) {
+        UiAnimationSpeed.NORMAL -> tween(durationMillis = 160, easing = FastOutSlowInEasing)
+        UiAnimationSpeed.FAST -> tween(durationMillis = 70, easing = FastOutSlowInEasing)
         UiAnimationSpeed.OFF -> snap()
     }
 
@@ -114,10 +128,10 @@ object Motion {
     fun popupEnterTransition(origin: TransformOrigin = TransformOrigin(0.5f, 0f)): EnterTransition =
         when (currentSpeed) {
             UiAnimationSpeed.NORMAL ->
-                fadeIn(tween(durationMillis = 130, easing = FastOutSlowInEasing)) +
+                fadeIn(tween(durationMillis = 120, easing = FastOutSlowInEasing)) +
                     scaleIn(animationSpec = popupSpring(), initialScale = 0.86f, transformOrigin = origin)
             UiAnimationSpeed.FAST ->
-                fadeIn(tween(durationMillis = 65, easing = FastOutSlowInEasing)) +
+                fadeIn(tween(durationMillis = 60, easing = FastOutSlowInEasing)) +
                     scaleIn(animationSpec = popupSpring(), initialScale = 0.90f, transformOrigin = origin)
             UiAnimationSpeed.OFF -> EnterTransition.None
         }
@@ -125,16 +139,16 @@ object Motion {
     fun popupExitTransition(origin: TransformOrigin = TransformOrigin(0.5f, 0f)): ExitTransition =
         when (currentSpeed) {
             UiAnimationSpeed.NORMAL ->
-                fadeOut(tween(durationMillis = 140, easing = FastOutLinearInEasing)) +
+                fadeOut(popupExitSpec()) +
                     scaleOut(
-                        animationSpec = tween(durationMillis = 150, easing = FastOutLinearInEasing),
-                        targetScale = 0.90f,
+                        animationSpec = popupExitSpec(),
+                        targetScale = 0.88f,
                         transformOrigin = origin,
                     )
             UiAnimationSpeed.FAST ->
-                fadeOut(tween(durationMillis = 65, easing = FastOutLinearInEasing)) +
+                fadeOut(popupExitSpec()) +
                     scaleOut(
-                        animationSpec = tween(durationMillis = 70, easing = FastOutLinearInEasing),
+                        animationSpec = popupExitSpec(),
                         targetScale = 0.92f,
                         transformOrigin = origin,
                     )
@@ -151,10 +165,10 @@ object Motion {
     /** 条件区域展开过渡 */
     fun expandEnter(): EnterTransition = when (currentSpeed) {
         UiAnimationSpeed.NORMAL ->
-            fadeIn(tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
+            fadeIn(tween(durationMillis = 150, easing = FastOutSlowInEasing)) +
                 expandVertically(animationSpec = enterSpring())
         UiAnimationSpeed.FAST ->
-            fadeIn(tween(durationMillis = 75, easing = FastOutSlowInEasing)) +
+            fadeIn(tween(durationMillis = 65, easing = FastOutSlowInEasing)) +
                 expandVertically(animationSpec = enterSpring())
         UiAnimationSpeed.OFF -> EnterTransition.None
     }
@@ -162,11 +176,11 @@ object Motion {
     /** 条件区域收起过渡 */
     fun collapseExit(): ExitTransition = when (currentSpeed) {
         UiAnimationSpeed.NORMAL ->
-            fadeOut(tween(durationMillis = 140, easing = FastOutLinearInEasing)) +
-                shrinkVertically(animationSpec = exitTween(160))
+            fadeOut(tween(durationMillis = 120, easing = FastOutSlowInEasing)) +
+                shrinkVertically(animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing))
         UiAnimationSpeed.FAST ->
-            fadeOut(tween(durationMillis = 65, easing = FastOutLinearInEasing)) +
-                shrinkVertically(animationSpec = exitTween(75))
+            fadeOut(tween(durationMillis = 55, easing = FastOutSlowInEasing)) +
+                shrinkVertically(animationSpec = tween(durationMillis = 65, easing = FastOutSlowInEasing))
         UiAnimationSpeed.OFF -> ExitTransition.None
     }
 }

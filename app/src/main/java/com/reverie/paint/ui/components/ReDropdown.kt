@@ -4,9 +4,8 @@
 
 package com.reverie.paint.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -34,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -52,6 +53,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -59,6 +61,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
@@ -71,17 +74,24 @@ import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
-import kotlinx.coroutines.delay
+
+private val DefaultDropdownShapeSentinel: Shape = object : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ) = RoundedCornerShape(16.dp).createOutline(size, layoutDirection, density)
+}
 
 /**
- * 统一锚点弹出菜单（FlClash 风格锚点膨胀弹簧 + 延迟动态圆角变形 + 莫兰迪高阶质感）。
+ * 统一锚点弹出菜单（FlClash prism_ui 风格锚点展开弹簧 + 动态圆角变形 + 分层内容显隐）。
  */
 @Composable
 fun ReDropdownMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(16.dp),
+    shape: Shape = DefaultDropdownShapeSentinel,
     transformOrigin: TransformOrigin = TransformOrigin(0.5f, 0f),
     minWidth: Dp = 160.dp,
     maxWidth: Dp = 280.dp,
@@ -90,25 +100,55 @@ fun ReDropdownMenu(
     header: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(expanded) {
-        visibleState.targetState = expanded
+    val progress = remember { Animatable(0f) }
+    var keepMounted by remember { mutableStateOf(expanded) }
+    var positioned by remember { mutableStateOf(false) }
+    var anchorSize by remember { mutableStateOf(IntSize.Zero) }
+    var menuSize by remember { mutableStateOf(IntSize.Zero) }
+    var openBelow by remember { mutableStateOf(true) }
+
+    val defaultOriginSentinel = TransformOrigin(0.5f, 0f)
+    var resolvedOrigin by remember(transformOrigin) { mutableStateOf(transformOrigin) }
+
+    if (expanded && !keepMounted) {
+        keepMounted = true
+        positioned = false
     }
 
-    if (!visibleState.currentState && !visibleState.targetState) {
+    LaunchedEffect(expanded, positioned, Motion.currentSpeed) {
+        if (expanded) {
+            if (!positioned) return@LaunchedEffect
+            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                progress.snapTo(1f)
+            } else {
+                progress.animateTo(1f, Motion.popupSpring())
+            }
+        } else if (keepMounted) {
+            if (!positioned || Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                progress.snapTo(0f)
+            } else {
+                progress.animateTo(0f, Motion.popupExitSpec())
+            }
+            keepMounted = false
+            positioned = false
+        }
+    }
+
+    if (!keepMounted) {
         return
     }
 
     val colors = Theme.current
     val density = LocalDensity.current
     val isDark = colors.panel.luminance() < 0.5f
+    val shadowPadH = 12.dp
+    val shadowPadV = 14.dp
+    val shadowPadHPx = with(density) { shadowPadH.roundToPx() }
+    val shadowPadVPx = with(density) { shadowPadV.roundToPx() }
     val marginPx = with(density) { 8.dp.roundToPx() }
     val gapPx = with(density) { 4.dp.roundToPx() }
 
-    val defaultOriginSentinel = TransformOrigin(0.5f, 0f)
-    var resolvedOrigin by remember(transformOrigin) { mutableStateOf(transformOrigin) }
-
-    val positionProvider = remember(marginPx, gapPx, transformOrigin) {
+    val positionProvider = remember(marginPx, gapPx, shadowPadHPx, shadowPadVPx, transformOrigin) {
         object : PopupPositionProvider {
             override fun calculatePosition(
                 anchorBounds: IntRect,
@@ -116,66 +156,56 @@ fun ReDropdownMenu(
                 layoutDirection: LayoutDirection,
                 popupContentSize: IntSize,
             ): IntOffset {
-                val maxX = (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx)
-                val preferredX = if (layoutDirection == LayoutDirection.Rtl) {
-                    anchorBounds.right - popupContentSize.width
+                // popupContentSize 包含外层阴影留白，定位与锚点计算基于可见卡片区域
+                val visibleW = (popupContentSize.width - shadowPadHPx * 2).coerceAtLeast(1)
+                val visibleH = (popupContentSize.height - shadowPadVPx * 2).coerceAtLeast(1)
+
+                val maxVisX = (windowSize.width - visibleW - marginPx).coerceAtLeast(marginPx)
+                val preferredVisX = if (layoutDirection == LayoutDirection.Rtl) {
+                    anchorBounds.right - visibleW
                 } else {
                     anchorBounds.left
                 }
-                val x = if (preferredX + popupContentSize.width <= windowSize.width - marginPx) {
-                    preferredX.coerceAtLeast(marginPx)
+                val visX = if (preferredVisX + visibleW <= windowSize.width - marginPx) {
+                    preferredVisX.coerceAtLeast(marginPx)
                 } else {
-                    (anchorBounds.right - popupContentSize.width).coerceIn(marginPx, maxX)
+                    (anchorBounds.right - visibleW).coerceIn(marginPx, maxVisX)
                 }
 
                 val spaceBelow = windowSize.height - anchorBounds.bottom - marginPx
                 val spaceAbove = anchorBounds.top - marginPx
-                val openBelow = spaceBelow >= popupContentSize.height + gapPx || spaceBelow >= spaceAbove
+                val below = spaceBelow >= visibleH + gapPx || spaceBelow >= spaceAbove
 
-                val maxY = (windowSize.height - popupContentSize.height - marginPx).coerceAtLeast(marginPx)
-                val y = if (openBelow) {
-                    (anchorBounds.bottom + gapPx).coerceIn(marginPx, maxY)
+                val maxVisY = (windowSize.height - visibleH - marginPx).coerceAtLeast(marginPx)
+                val visY = if (below) {
+                    (anchorBounds.bottom + gapPx).coerceIn(marginPx, maxVisY)
                 } else {
-                    (anchorBounds.top - popupContentSize.height - gapPx).coerceIn(marginPx, maxY)
+                    (anchorBounds.top - visibleH - gapPx).coerceIn(marginPx, maxVisY)
                 }
 
-                if (transformOrigin == defaultOriginSentinel) {
-                    val w = popupContentSize.width.coerceAtLeast(1).toFloat()
+                anchorSize = IntSize(anchorBounds.width, anchorBounds.height)
+                menuSize = IntSize(visibleW, visibleH)
+                openBelow = below
+                resolvedOrigin = if (transformOrigin == defaultOriginSentinel) {
                     val anchorCenterX = (anchorBounds.left + anchorBounds.right) * 0.5f
-                    val pivotX = ((anchorCenterX - x) / w).coerceIn(0.08f, 0.92f)
-                    val pivotY = if (openBelow) 0f else 1f
-                    resolvedOrigin = TransformOrigin(pivotX, pivotY)
+                    val pivotX = ((anchorCenterX - visX) / visibleW.toFloat()).coerceIn(0.08f, 0.92f)
+                    TransformOrigin(pivotX, if (below) 0f else 1f)
                 } else {
-                    resolvedOrigin = transformOrigin
+                    transformOrigin
                 }
+                positioned = true
 
-                return IntOffset(x, y)
+                return IntOffset(visX - shadowPadHPx, visY - shadowPadVPx)
             }
         }
     }
 
-    var cornerExpanded by remember { mutableStateOf(false) }
-    LaunchedEffect(expanded, Motion.currentSpeed) {
-        if (expanded) {
-            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                cornerExpanded = true
-            } else {
-                cornerExpanded = false
-                delay(Motion.popupCornerDelayMillis)
-                cornerExpanded = true
-            }
-        } else {
-            cornerExpanded = false
-        }
+    val useMorphShape = shape === DefaultDropdownShapeSentinel
+    val startCorner = Theme.corner(8.dp)
+    val endCorner = Theme.corners.lg
+    val morphCorner by remember(startCorner, endCorner) {
+        derivedStateOf { lerp(startCorner, endCorner, progress.value.coerceIn(0f, 1f)) }
     }
-
-    val morphCorner by animateDpAsState(
-        targetValue = if (cornerExpanded) 16.dp else 10.dp,
-        animationSpec = Motion.popupCornerSpec(),
-        label = "reDropdownCorner",
-    )
-
-    val useMorphShape = shape == RoundedCornerShape(16.dp)
     val effectiveShape: Shape = if (useMorphShape) RoundedCornerShape(morphCorner) else shape
     val applyHaze = useHaze && hazeState != null
     val spotShadowColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f)
@@ -185,14 +215,38 @@ fun ReDropdownMenu(
         onDismissRequest = onDismissRequest,
         properties = PopupProperties(focusable = true),
     ) {
-        AnimatedVisibility(
-            visibleState = visibleState,
-            enter = Motion.popupEnterTransition(resolvedOrigin),
-            exit = Motion.popupExitTransition(resolvedOrigin),
+        Box(
+            modifier = Modifier.padding(horizontal = shadowPadH, vertical = shadowPadV),
         ) {
             Box(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 14.dp)
+                    .graphicsLayer {
+                        val p = progress.value
+                        val aw = anchorSize.width.toFloat()
+                        val ah = anchorSize.height.toFloat()
+                        val mw = menuSize.width.coerceAtLeast(1).toFloat()
+                        val mh = menuSize.height.coerceAtLeast(1).toFloat()
+                        val startScaleX = if (aw > 0f && menuSize.width > 0) {
+                            (aw / mw).coerceIn(0.38f, 0.88f)
+                        } else {
+                            0.55f
+                        }
+                        val startScaleY = if (ah > 0f && menuSize.height > 0) {
+                            (ah / mh).coerceIn(0.18f, 0.52f)
+                        } else {
+                            0.30f
+                        }
+                        scaleX = startScaleX + (1f - startScaleX) * p
+                        scaleY = startScaleY + (1f - startScaleY) * p
+                        this.transformOrigin = resolvedOrigin
+                        alpha = if (!positioned) {
+                            0f
+                        } else if (expanded) {
+                            (p / 0.30f).coerceIn(0f, 1f)
+                        } else {
+                            (p / 0.45f).coerceIn(0f, 1f)
+                        }
+                    }
                     .shadow(
                         elevation = 12.dp,
                         shape = effectiveShape,
@@ -221,7 +275,13 @@ fun ReDropdownMenu(
                         .then(modifier)
                         .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = 4.dp)
+                        .graphicsLayer {
+                            val p = progress.value
+                            alpha = if (!positioned) 0f else ((p - 0.14f) / 0.50f).coerceIn(0f, 1f)
+                            val slidePx = (if (openBelow) -8.dp else 8.dp).toPx()
+                            translationY = (1f - p.coerceIn(0f, 1.05f)) * slidePx
+                        },
                 ) {
                     if (header != null) {
                         header()
@@ -257,18 +317,35 @@ fun ReDropdownMenuItem(
 ) {
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
-    val effectiveTextColor = when {
+    val targetTextColor = when {
         textColor != null -> textColor
         isDestructive -> colors.error
         selected -> colors.accent
         else -> colors.text
     }
-    val effectiveIconColor = when {
+    val targetIconColor = when {
         iconColor != null -> iconColor
         isDestructive -> colors.error
         selected -> colors.accent
         else -> colors.icon
     }
+    val targetItemBg = if (selected) colors.accent.copy(alpha = 0.12f) else Color.Transparent
+
+    val animatedTextColor by animateColorAsState(
+        targetValue = targetTextColor,
+        animationSpec = Motion.colorSpec(),
+        label = "reDropdownItemText",
+    )
+    val animatedIconColor by animateColorAsState(
+        targetValue = targetIconColor,
+        animationSpec = Motion.colorSpec(),
+        label = "reDropdownItemIcon",
+    )
+    val animatedBg by animateColorAsState(
+        targetValue = targetItemBg,
+        animationSpec = Motion.colorSpec(),
+        label = "reDropdownItemBg",
+    )
 
     val computedLeadingIcon: (@Composable () -> Unit)? = when {
         leadingIcon != null -> leadingIcon
@@ -277,7 +354,7 @@ fun ReDropdownMenuItem(
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,
-                    tint = effectiveIconColor,
+                    tint = animatedIconColor,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -287,7 +364,7 @@ fun ReDropdownMenuItem(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = effectiveIconColor,
+                    tint = animatedIconColor,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -310,8 +387,7 @@ fun ReDropdownMenuItem(
         else -> null
     }
 
-    val itemShape = RoundedCornerShape(10.dp)
-    val itemBg = if (selected) colors.accent.copy(alpha = 0.12f) else Color.Transparent
+    val itemShape = Theme.cornerShape(10.dp)
 
     Row(
         modifier = modifier
@@ -319,7 +395,7 @@ fun ReDropdownMenuItem(
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .pressScale(interaction, pressedScale = 0.97f)
             .clip(itemShape)
-            .background(itemBg)
+            .background(animatedBg)
             .clickable(
                 interactionSource = interaction,
                 indication = LocalIndication.current,
@@ -337,7 +413,7 @@ fun ReDropdownMenuItem(
         }
         Text(
             text = text,
-            color = effectiveTextColor,
+            color = animatedTextColor,
             fontSize = fontSize,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,

@@ -5,8 +5,6 @@
 package com.reverie.paint.ui.components.transition
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -19,6 +17,7 @@ import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Motion
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /**
  * 绘画页边缘工具栏/顶栏的丝滑错峰入场进度 (0f -> 1f)。
@@ -34,7 +33,11 @@ fun rememberChromeEntranceProgress(
     val anim = remember { Animatable(if (revealed && speed == UiAnimationSpeed.OFF) 1f else 0f) }
     LaunchedEffect(revealed, speed) {
         if (!revealed) {
-            anim.snapTo(0f)
+            if (speed == UiAnimationSpeed.OFF || anim.value == 0f) {
+                anim.snapTo(0f)
+            } else {
+                anim.animateTo(0f, Motion.exitTween(140))
+            }
             return@LaunchedEffect
         }
         when (speed) {
@@ -44,20 +47,14 @@ fun rememberChromeEntranceProgress(
                 if (d > 0) delay(d.toLong())
                 anim.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(
-                        dampingRatio = 0.90f,
-                        stiffness = 900f,
-                    ),
+                    animationSpec = Motion.enterSpring(),
                 )
             }
             UiAnimationSpeed.NORMAL -> {
                 if (delayMs > 0) delay(delayMs.toLong())
                 anim.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(
-                        dampingRatio = 0.86f,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
+                    animationSpec = Motion.enterSpring(),
                 )
             }
         }
@@ -74,9 +71,9 @@ fun Modifier.paintingChromeEntrance(
     distance: Dp = 26.dp,
     initialScale: Float = 0.94f,
 ): Modifier = graphicsLayer {
-    val p = progress.value.coerceIn(0f, 1f)
-    alpha = p
-    if (p < 0.999f) {
+    val p = progress.value
+    alpha = p.coerceIn(0f, 1f)
+    if (abs(1f - p) > 0.001f) {
         val inv = 1f - p
         val offsetPx = distance.toPx() * inv
         when (edge) {

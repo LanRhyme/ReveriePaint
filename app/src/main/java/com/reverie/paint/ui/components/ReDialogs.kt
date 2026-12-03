@@ -59,7 +59,7 @@ import com.reverie.paint.ui.theme.optimalTextColor
  */
 @Composable
 fun Modifier.reDialogSurface(
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(Theme.corners.dialog),
     containerColor: Color = Theme.current.panelHi,
     useGlassBorder: Boolean = true,
 ): Modifier {
@@ -110,7 +110,7 @@ fun ReDialogSurface(
     modifier: Modifier = Modifier,
     minWidth: Dp = 280.dp,
     maxWidth: Dp = 440.dp,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(Theme.corners.dialog),
     containerColor: Color = Theme.current.panelHi,
     properties: DialogProperties = DialogProperties(
         usePlatformDefaultWidth = false,
