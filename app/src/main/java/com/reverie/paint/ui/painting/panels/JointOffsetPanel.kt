@@ -85,7 +85,7 @@ fun JointOffsetPanel(
                 .width(560.dp)
                 .clip(RoundedCornerShape(18.dp))
                 .background(Morandi.panel)
-                .border(1.dp, Morandi.border, RoundedCornerShape(18.dp))
+                .border(1.dp, Morandi.hairline, RoundedCornerShape(18.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

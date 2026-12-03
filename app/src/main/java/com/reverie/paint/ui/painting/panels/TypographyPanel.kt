@@ -181,7 +181,7 @@ fun TypographyPanel(
                         .background(Morandi.panel.copy(alpha = 0.78f))
                         .border(
                             width = 1.dp,
-                            color = if (isInputFocused) Morandi.accent else Morandi.border.copy(alpha = 0.65f),
+                            color = if (isInputFocused) Morandi.accent else Morandi.hairline,
                             shape = RoundedCornerShape(10.dp),
                         )
                         .padding(horizontal = 10.dp, vertical = 7.dp),

@@ -720,7 +720,7 @@ private fun StaticExportSection(
             }
         }
 
-        HorizontalDivider(color = Morandi.border.copy(alpha = 0.5f), thickness = 0.8.dp)
+        HorizontalDivider(color = Morandi.hairline, thickness = 0.8.dp)
 
         // 存为模板卡片 (Issue #101)
         var showSaveTemplateDialog by remember { mutableStateOf(false) }
@@ -892,7 +892,7 @@ private fun SaveAsTemplateDialog(
                     )
                     .clip(RoundedCornerShape(18.dp))
                     .background(Morandi.panel)
-                    .border(0.8.dp, Morandi.border, RoundedCornerShape(18.dp))
+                    .border(0.8.dp, Morandi.hairline, RoundedCornerShape(18.dp))
                     .padding(22.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -918,7 +918,7 @@ private fun SaveAsTemplateDialog(
                                 .height(38.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(Morandi.panelHi)
-                                .border(0.8.dp, Morandi.border, RoundedCornerShape(8.dp))
+                                .border(0.8.dp, Morandi.hairline, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 13.sp),
@@ -982,7 +982,7 @@ private fun SaveAsTemplateDialog(
                                     .height(34.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Morandi.panelHi)
-                                    .border(0.8.dp, Morandi.border, RoundedCornerShape(8.dp))
+                                    .border(0.8.dp, Morandi.hairline, RoundedCornerShape(8.dp))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 singleLine = true,
                                 textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 12.sp),
@@ -1012,7 +1012,7 @@ private fun SaveAsTemplateDialog(
                                 .height(38.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(Morandi.panelHi)
-                                .border(0.8.dp, Morandi.border, RoundedCornerShape(8.dp))
+                                .border(0.8.dp, Morandi.hairline, RoundedCornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 13.sp),
@@ -1517,7 +1517,7 @@ private fun AnimationExportSection(
                                 .size(26.dp)
                                 .clip(CircleShape)
                                 .background(exportBgColor ?: Morandi.panel)
-                                .border(1.dp, Morandi.border, CircleShape)
+                                .border(1.dp, Morandi.hairline, CircleShape)
                                 .clickable { showBgColorPicker = true },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1884,7 +1884,7 @@ private fun AnimationExportSection(
                     .width(260.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(Morandi.panelHi)
-                    .border(1.dp, Morandi.border, RoundedCornerShape(16.dp))
+                    .border(1.dp, Morandi.hairline, RoundedCornerShape(16.dp))
                     .padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),

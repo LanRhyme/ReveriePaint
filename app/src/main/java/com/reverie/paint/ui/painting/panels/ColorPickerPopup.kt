@@ -201,7 +201,7 @@ internal fun FullColorPickerDialog(
                             modifier = Modifier
                                 .size(34.dp, 22.dp)
                                 .clip(RoundedCornerShape(6.dp))
-                                .border(1.dp, Morandi.border, RoundedCornerShape(6.dp)),
+                                .border(1.dp, Morandi.hairline, RoundedCornerShape(6.dp)),
                         ) {
                             Box(
                                 modifier = Modifier

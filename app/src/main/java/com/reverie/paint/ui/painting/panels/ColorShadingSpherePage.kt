@@ -434,7 +434,7 @@ private fun MinimalSoftnessSlider(
 
             // Minimal track matching reference image
             drawLine(
-                color = Morandi.border.copy(alpha = 0.8f),
+                color = Morandi.hairline,
                 start = Offset(thumbR, y),
                 end = Offset(size.width - thumbR, y),
                 strokeWidth = h,

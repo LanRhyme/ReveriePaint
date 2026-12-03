@@ -7,8 +7,6 @@ package com.reverie.paint.ui.painting.panels
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -53,6 +51,7 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
@@ -204,8 +203,8 @@ fun ColorPanel(
                 AnimatedContent(
                     targetState = vm.colorPanelTab,
                     transitionSpec = {
-                        (fadeIn(tween(110, easing = FastOutSlowInEasing)) togetherWith
-                                fadeOut(tween(70))) using SizeTransform(clip = false)
+                        (fadeIn(Motion.exitTween(110)) togetherWith
+                            fadeOut(Motion.exitTween(70))) using SizeTransform(clip = false)
                     },
                     label = "ColorPanelTabAnimation"
                 ) { tab ->

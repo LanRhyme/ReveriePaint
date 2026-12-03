@@ -88,7 +88,7 @@ fun FontPickerDialog(
             .fillMaxWidth(0.92f)
             .clip(RoundedCornerShape(16.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.border, RoundedCornerShape(16.dp)),
+            .border(1.dp, Morandi.hairline, RoundedCornerShape(16.dp)),
     ) {
         Column(
             modifier = Modifier
@@ -120,7 +120,7 @@ fun FontPickerDialog(
 
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .background(Morandi.panel)
                         .clickable(onClick = onDismiss),
@@ -277,7 +277,7 @@ private fun FontItemCard(
             .background(if (selected) Morandi.accent.copy(alpha = 0.14f) else Morandi.panel)
             .border(
                 1.dp,
-                if (selected) Morandi.accent else Morandi.border.copy(alpha = 0.5f),
+                if (selected) Morandi.accent else Morandi.hairline,
                 RoundedCornerShape(8.dp),
             )
             .clickable(onClick = onSelect)
@@ -296,7 +296,7 @@ private fun FontItemCard(
                     .size(16.dp)
                     .clip(CircleShape)
                     .background(if (selected) Morandi.accent else Color.Transparent)
-                    .border(1.5.dp, if (selected) Morandi.accent else Morandi.border, CircleShape),
+                    .border(1.5.dp, if (selected) Morandi.accent else Morandi.hairline, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
@@ -304,7 +304,7 @@ private fun FontItemCard(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(Color.White),
+                            .background(Morandi.onAccent),
                     )
                 }
             }
@@ -331,10 +331,9 @@ private fun FontItemCard(
         if (onDelete != null) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
-                    .clickable(onClick = onDelete)
-                    .padding(4.dp),
+                    .clickable(onClick = onDelete),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

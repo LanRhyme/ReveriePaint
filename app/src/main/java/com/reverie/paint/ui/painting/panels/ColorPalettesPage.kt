@@ -139,7 +139,7 @@ fun PalettesPage(
             // [💧+] Button: Add color to chosen palette
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(36.dp)
                     .clip(CircleShape)
                     .clickable { showAddColorPalettePicker = true },
                 contentAlignment = Alignment.Center
@@ -152,22 +152,22 @@ fun PalettesPage(
                 )
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
 
             // [+] Button: Create / Import Palette
             Box {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(36.dp)
                         .clip(CircleShape)
                         .clickable { showTopPlusMenu = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "+",
-                        color = Morandi.text,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Light
+                    Icon(
+                        painter = painterResource(R.drawable.ic_plus),
+                        contentDescription = stringResource(R.string.color_pal_create_title),
+                        tint = Morandi.icon,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
 
@@ -208,7 +208,7 @@ fun PalettesPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Morandi.border.copy(alpha = 0.5f))
+                .background(Morandi.hairline)
         )
 
         // Palette List (Scrollable)
@@ -271,16 +271,20 @@ fun PalettesPage(
                         }
 
                         Box {
-                            Text(
-                                text = "⋯",
-                                color = Morandi.subText,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
+                            Box(
                                 modifier = Modifier
+                                    .size(36.dp)
                                     .clip(CircleShape)
-                                    .clickable { activeMenuPalette = palette }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
+                                    .clickable { activeMenuPalette = palette },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_dots_vertical),
+                                    contentDescription = stringResource(R.string.common_more),
+                                    tint = Morandi.subText,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
 
                             ReDropdownMenu(
                                 expanded = activeMenuPalette?.id == palette.id,
@@ -361,7 +365,7 @@ fun PalettesPage(
                                         Icon(
                                             painter = painterResource(R.drawable.ic_erase),
                                             contentDescription = null,
-                                            tint = Morandi.accentHi,
+                                            tint = Morandi.error,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },

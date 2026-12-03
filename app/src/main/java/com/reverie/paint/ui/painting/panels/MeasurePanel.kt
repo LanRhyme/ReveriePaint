@@ -47,7 +47,7 @@ fun MeasurePanel(
                 modifier = Modifier
                     .width(1.dp)
                     .height(28.dp)
-                    .background(Morandi.border.copy(alpha = 0.5f))
+                    .background(Morandi.hairline)
             )
 
             // 粗细滑块

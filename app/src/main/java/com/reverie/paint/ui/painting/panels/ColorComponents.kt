@@ -1116,7 +1116,7 @@ fun CompactColorPickerPopup(
                                     .size(24.dp)
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(currentColor)
-                                    .border(1.dp, Morandi.border, RoundedCornerShape(6.dp))
+                                    .border(1.dp, Morandi.hairline, RoundedCornerShape(6.dp))
                             )
                             Box(
                                 modifier = Modifier
@@ -1157,7 +1157,7 @@ fun CompactColorPickerPopup(
                             .fillMaxWidth()
                             .height(140.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, Morandi.border, RoundedCornerShape(10.dp))
+                            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                             .pointerInput(hue) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }
@@ -1227,7 +1227,7 @@ fun CompactColorPickerPopup(
                             .fillMaxWidth()
                             .height(22.dp)
                             .clip(RoundedCornerShape(6.dp))
-                            .border(1.dp, Morandi.border, RoundedCornerShape(6.dp))
+                            .border(1.dp, Morandi.hairline, RoundedCornerShape(6.dp))
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }

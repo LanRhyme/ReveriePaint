@@ -70,10 +70,17 @@ fun PoseAdjustmentPanel(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state = vm.currentLayer3DState ?: run {
-        onDismiss()
-        return
+    var lastState by remember { mutableStateOf(vm.currentLayer3DState) }
+    val currentState = vm.currentLayer3DState
+    if (currentState != null) {
+        lastState = currentState
     }
+    LaunchedEffect(currentState) {
+        if (currentState == null) {
+            onDismiss()
+        }
+    }
+    val state = currentState ?: lastState ?: return
     var showJointOffset by remember { mutableStateOf(false) }
     if (showJointOffset) {
         JointOffsetPanel(vm = vm, onDismiss = { showJointOffset = false })
@@ -193,7 +200,7 @@ fun PoseAdjustmentPanel(
             .widthIn(max = if (isPhone) 480.dp else 360.dp)
             .clip(panelShape)
             .background(Morandi.panel.copy(alpha = 0.96f))
-            .border(1.dp, Morandi.border.copy(alpha = 0.45f), panelShape)
+            .border(1.dp, Morandi.hairline, panelShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -341,7 +348,7 @@ fun PoseAdjustmentPanel(
                 val borderMod = if (isSelected) {
                     Modifier
                 } else {
-                    Modifier.border(1.dp, Morandi.border.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                    Modifier.border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                 }
 
                 Box(

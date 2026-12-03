@@ -4,6 +4,13 @@
 
 package com.reverie.paint.ui.painting.canvas
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -39,6 +46,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.core.stylus.FrontBufferProbe
 import com.reverie.paint.model.Tool
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.parseColor
 import com.reverie.paint.ui.theme.systemDefaultPointerIcon
 import kotlin.math.atan2
@@ -488,35 +496,39 @@ fun CanvasView(
             flipY = flipY,
         )
 
-        // 分格长按菜单 (锚在按下点; 触摸层写 menuScreenPos, 这里渲染)
-        if (panelInteraction.menuScreenPos != null) {
-            PanelLongPressMenu(vm = vm, interaction = panelInteraction)
-        }
+        // 分格长按菜单 (锚在按下点; 触摸层写 menuScreenPos, 内部管理出入场动效)
+        PanelLongPressMenu(vm = vm, interaction = panelInteraction)
 
-        if (vm.isCurrentLayer3D) {
-            val cfg = androidx.compose.ui.platform.LocalConfiguration.current
-            val isPhoneLayout = cfg.screenWidthDp < 600 || cfg.screenWidthDp < cfg.screenHeightDp
-            com.reverie.paint.ui.painting.panels.Floating3DToolbar(
-                vm = vm,
-                modifier = Modifier
+        val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+        val isPhoneLayout = cfg.screenWidthDp < 600 || cfg.screenWidthDp < cfg.screenHeightDp
+        AnimatedVisibility(
+            visible = vm.isCurrentLayer3D,
+            enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it / 2 },
+            exit = fadeOut(Motion.exitTween(150)) + slideOutVertically(Motion.exitTween(150)) { it / 2 },
+            modifier = Modifier
+                .align(androidx.compose.ui.Alignment.BottomCenter)
+                .padding(bottom = 24.dp),
+        ) {
+            com.reverie.paint.ui.painting.panels.Floating3DToolbar(vm = vm)
+        }
+        AnimatedVisibility(
+            visible = vm.isCurrentLayer3D && vm.show3DPosePanel,
+            enter = fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.94f),
+            exit = fadeOut(Motion.exitTween(150)) + scaleOut(Motion.exitTween(150), targetScale = 0.94f),
+            modifier = if (isPhoneLayout) {
+                Modifier
                     .align(androidx.compose.ui.Alignment.BottomCenter)
-                    .padding(bottom = 24.dp),
+                    .padding(bottom = 76.dp, start = 12.dp, end = 12.dp)
+            } else {
+                Modifier
+                    .align(androidx.compose.ui.Alignment.TopEnd)
+                    .padding(top = 68.dp, end = 16.dp, bottom = 80.dp)
+            },
+        ) {
+            com.reverie.paint.ui.painting.panels.PoseAdjustmentPanel(
+                vm = vm,
+                onDismiss = { vm.show3DPosePanel = false },
             )
-            if (vm.show3DPosePanel) {
-                com.reverie.paint.ui.painting.panels.PoseAdjustmentPanel(
-                    vm = vm,
-                    onDismiss = { vm.show3DPosePanel = false },
-                    modifier = if (isPhoneLayout) {
-                        Modifier
-                            .align(androidx.compose.ui.Alignment.BottomCenter)
-                            .padding(bottom = 76.dp, start = 12.dp, end = 12.dp)
-                    } else {
-                        Modifier
-                            .align(androidx.compose.ui.Alignment.TopEnd)
-                            .padding(top = 68.dp, end = 16.dp, bottom = 80.dp)
-                    },
-                )
-            }
         }
     }
 }

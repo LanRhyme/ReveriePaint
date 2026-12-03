@@ -488,7 +488,7 @@ fun DrawingGuidePanel(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(Morandi.border.copy(alpha = 0.22f))
+                                    .background(Morandi.panelHi.copy(alpha = 0.65f))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
@@ -742,7 +742,7 @@ fun DrawingGuidePanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Morandi.border.copy(alpha = 0.18f))
+                            .background(Morandi.panelHi.copy(alpha = 0.55f))
                             .padding(vertical = 12.dp, horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -774,7 +774,7 @@ private fun AssistCenterTabBar(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .background(Morandi.border.copy(alpha = 0.25f))
+            .background(Morandi.panelHi.copy(alpha = 0.70f))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -831,7 +831,7 @@ private fun GuideQuickPill(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (active) Morandi.accent.copy(alpha = 0.22f) else Morandi.border.copy(alpha = 0.16f))
+            .background(if (active) Morandi.accent.copy(alpha = 0.22f) else Morandi.panelHi.copy(alpha = 0.55f))
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center,
@@ -881,7 +881,7 @@ private fun SegmentedModeSelector(
         modifier = modifier
             .fillMaxWidth()
             .height(34.dp),
-        trackColor = Morandi.border.copy(alpha = 0.25f),
+        trackColor = Morandi.panelHi.copy(alpha = 0.70f),
         pillColor = if (!hasSelection) Color.Transparent else Morandi.accent,
         trackCornerRadius = 10.dp,
         pillCornerRadius = 8.dp,
@@ -926,7 +926,7 @@ private fun PerspectiveSubModeSelector(
         modifier = modifier
             .fillMaxWidth()
             .height(32.dp),
-        trackColor = Morandi.border.copy(alpha = 0.22f),
+        trackColor = Morandi.panelHi.copy(alpha = 0.65f),
         pillColor = Morandi.accent.copy(alpha = 0.9f),
         trackCornerRadius = 10.dp,
         pillCornerRadius = 8.dp,
@@ -960,7 +960,7 @@ private fun <T> SegmentedOptionSelector(
         modifier = modifier
             .fillMaxWidth()
             .height(32.dp),
-        trackColor = Morandi.border.copy(alpha = 0.22f),
+        trackColor = Morandi.panelHi.copy(alpha = 0.65f),
         pillColor = Morandi.accent.copy(alpha = 0.9f),
         trackCornerRadius = 10.dp,
         pillCornerRadius = 8.dp,
@@ -989,7 +989,7 @@ private fun CompactToggleChip(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) Morandi.accent.copy(alpha = 0.22f) else Morandi.border.copy(alpha = 0.16f))
+            .background(if (selected) Morandi.accent.copy(alpha = 0.22f) else Morandi.panelHi.copy(alpha = 0.55f))
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 8.dp),
         contentAlignment = Alignment.Center,
@@ -1033,7 +1033,7 @@ private fun CompactSliderItem(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Morandi.border.copy(alpha = 0.22f))
+            .background(Morandi.panelHi.copy(alpha = 0.65f))
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

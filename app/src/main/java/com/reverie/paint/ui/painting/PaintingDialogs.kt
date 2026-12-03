@@ -37,11 +37,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.ReSlider
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -135,7 +137,7 @@ internal fun ExitSaveDialog(
                     ) {
                         ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText, fontSize = 13.sp)
                         Spacer(Modifier.width(4.dp))
-                        ReTextButton(stringResource(R.string.painting_dialog_dont_save), onDiscard, textColor = Color(0xFFFF5252), fontSize = 13.sp)
+                        ReTextButton(stringResource(R.string.painting_dialog_dont_save), onDiscard, textColor = Morandi.error, fontSize = 13.sp)
                         Spacer(Modifier.width(4.dp))
                         ReTextButton(stringResource(R.string.painting_dialog_save_and_exit), onSaveAndExit, textColor = Morandi.accent, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
@@ -152,7 +154,7 @@ internal fun DiscardConfirmDialog(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val holdProgress = remember { androidx.compose.animation.core.Animatable(0f) }
-    val errorColor = Color(0xFFFF5252)
+    val errorColor = Morandi.error
 
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
@@ -322,120 +324,108 @@ fun ExternalImageImportDialog(
     onDismiss: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    androidx.compose.ui.window.Dialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-        ),
+        modifier = Modifier.widthIn(max = 360.dp),
     ) {
-        androidx.compose.material3.Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Morandi.panel,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Morandi.border),
-            modifier = Modifier.width(360.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Morandi.accent.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Morandi.accent.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_image),
-                            contentDescription = null,
-                            tint = Morandi.accent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.painting_dialog_import_image_title),
-                        color = Morandi.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                    Icon(
+                        painter = painterResource(R.drawable.ic_image),
+                        contentDescription = null,
+                        tint = Morandi.accent,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(
-                    text = stringResource(R.string.painting_dialog_import_image_desc),
-                    color = Morandi.subText,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(Modifier.height(20.dp))
-
-                // 选项一：插入为新图层
-                ReTextButton(
-                    text = stringResource(R.string.painting_dialog_import_as_layer),
-                    onClick = {
-                        onDismiss()
-                        vm.importImageUriToNewLayer(uri, context)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = R.drawable.ic_layers,
-                    containerColor = Morandi.accent,
-                    contentColor = Color.White,
-                    fontSize = 14.sp,
+                    text = stringResource(R.string.painting_dialog_import_image_title),
+                    color = Morandi.text,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                 )
-
-                Spacer(Modifier.height(10.dp))
-
-                // 选项二：载入为参考图
-                ReTextButton(
-                    text = stringResource(R.string.painting_dialog_import_as_reference),
-                    onClick = {
-                        onDismiss()
-                        vm.importReferenceImageFromUri(uri)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = R.drawable.ic_eye,
-                    containerColor = Morandi.panelHi,
-                    contentColor = Morandi.text,
-                    fontSize = 14.sp,
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                // 选项三：导入为新工程
-                ReTextButton(
-                    text = stringResource(R.string.painting_dialog_import_as_project),
-                    onClick = {
-                        onDismiss()
-                        vm.importDocuments(listOf(uri), context)
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = R.drawable.ic_import,
-                    containerColor = Morandi.panelHi,
-                    contentColor = Morandi.text,
-                    fontSize = 14.sp,
-                )
-
-                Spacer(Modifier.height(12.dp))
-
-                // 取消
-                ReTextButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = Color.Transparent,
-                    contentColor = Morandi.subText,
-                    fontSize = 13.sp,
-                )
             }
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.painting_dialog_import_image_desc),
+                color = Morandi.subText,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(20.dp))
+
+            // 选项一：插入为新图层
+            ReTextButton(
+                text = stringResource(R.string.painting_dialog_import_as_layer),
+                onClick = {
+                    onDismiss()
+                    vm.importImageUriToNewLayer(uri, context)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                icon = R.drawable.ic_layers,
+                primary = true,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            // 选项二：载入为参考图
+            ReTextButton(
+                text = stringResource(R.string.painting_dialog_import_as_reference),
+                onClick = {
+                    onDismiss()
+                    vm.importReferenceImageFromUri(uri)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                icon = R.drawable.ic_eye,
+                containerColor = Morandi.panel,
+                contentColor = Morandi.text,
+                fontSize = 14.sp,
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            // 选项三：导入为新工程
+            ReTextButton(
+                text = stringResource(R.string.painting_dialog_import_as_project),
+                onClick = {
+                    onDismiss()
+                    vm.importDocuments(listOf(uri), context)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                icon = R.drawable.ic_import,
+                containerColor = Morandi.panel,
+                contentColor = Morandi.text,
+                fontSize = 14.sp,
+            )
+
+            Spacer(Modifier.height(12.dp))
+
+            // 取消
+            ReTextButton(
+                text = stringResource(R.string.common_cancel),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                textColor = Morandi.subText,
+                fontSize = 13.sp,
+            )
         }
     }
 }
@@ -445,150 +435,138 @@ internal fun ToolbarSqueezedDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    androidx.compose.ui.window.Dialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(
-            dismissOnBackPress = true,
-            dismissOnClickOutside = true,
-        ),
+        modifier = Modifier.widthIn(max = 360.dp),
     ) {
-        androidx.compose.material3.Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Morandi.panel,
-            border = androidx.compose.foundation.BorderStroke(1.dp, Morandi.border),
-            modifier = Modifier.width(360.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Morandi.accent.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(Morandi.accent.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_help_circle),
-                            contentDescription = null,
-                            tint = Morandi.accent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.toolbar_squeezed_title),
-                        color = Morandi.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                    Icon(
+                        painter = painterResource(R.drawable.ic_help_circle),
+                        contentDescription = null,
+                        tint = Morandi.accent,
+                        modifier = Modifier.size(20.dp),
                     )
                 }
-
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(
-                    text = stringResource(R.string.toolbar_squeezed_desc),
-                    color = Morandi.subText,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(Modifier.height(20.dp))
-
-                // Slider 1: UI Scale (0.70x ~ 1.30x)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.toolbar_squeezed_ui_scale),
-                            color = Morandi.text,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = "${(vm.paintingUiScale * 100).toInt()}%",
-                            color = Morandi.subText,
-                            fontSize = 13.sp,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    ReSlider(
-                        value = ((vm.paintingUiScale - 0.70f) / 0.60f).coerceIn(0f, 1f),
-                        onValue = { fraction ->
-                            val newScale = 0.70f + fraction * 0.60f
-                            vm.updatePaintingUiScale(newScale)
-                        },
-                        height = 24,
-                    )
-                }
-
-                Spacer(Modifier.height(16.dp))
-
-                // Slider 2: Quick Slider Height (100dp ~ 260dp)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.toolbar_squeezed_slider_length),
-                            color = Morandi.text,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            text = "${vm.quickSliderHeightDp} dp",
-                            color = Morandi.subText,
-                            fontSize = 13.sp,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    ReSlider(
-                        value = ((vm.quickSliderHeightDp - 100f) / 160f).coerceIn(0f, 1f),
-                        onValue = { fraction ->
-                            val newHeight = (100f + fraction * 160f).roundToInt()
-                            vm.updateQuickSliderHeight(newHeight)
-                        },
-                        height = 24,
-                    )
-                }
-
-                Spacer(Modifier.height(24.dp))
-
-                // Confirm button
-                ReTextButton(
-                    text = stringResource(R.string.common_confirm),
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = Morandi.accent,
-                    contentColor = Color.White,
-                    fontSize = 14.sp,
+                    text = stringResource(R.string.toolbar_squeezed_title),
+                    color = Morandi.text,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                 )
+            }
 
-                Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.toolbar_squeezed_desc),
+                color = Morandi.subText,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                modifier = Modifier.fillMaxWidth(),
+            )
 
-                // Don't show again button
-                ReTextButton(
-                    text = stringResource(R.string.toolbar_squeezed_dismiss_forever),
-                    onClick = {
-                        vm.dismissToolbarSqueezedWarning(forever = true)
-                    },
+            Spacer(Modifier.height(20.dp))
+
+            // Slider 1: UI Scale (0.70x ~ 1.30x)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = Color.Transparent,
-                    contentColor = Morandi.subText,
-                    fontSize = 13.sp,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.toolbar_squeezed_ui_scale),
+                        color = Morandi.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = "${(vm.paintingUiScale * 100).toInt()}%",
+                        color = Morandi.subText,
+                        fontSize = 13.sp,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                ReSlider(
+                    value = ((vm.paintingUiScale - 0.70f) / 0.60f).coerceIn(0f, 1f),
+                    onValue = { fraction ->
+                        val newScale = 0.70f + fraction * 0.60f
+                        vm.updatePaintingUiScale(newScale)
+                    },
+                    height = 24,
                 )
             }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Slider 2: Quick Slider Height (100dp ~ 260dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.toolbar_squeezed_slider_length),
+                        color = Morandi.text,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = "${vm.quickSliderHeightDp} dp",
+                        color = Morandi.subText,
+                        fontSize = 13.sp,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                ReSlider(
+                    value = ((vm.quickSliderHeightDp - 100f) / 160f).coerceIn(0f, 1f),
+                    onValue = { fraction ->
+                        val newHeight = (100f + fraction * 160f).roundToInt()
+                        vm.updateQuickSliderHeight(newHeight)
+                    },
+                    height = 24,
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+
+            // Confirm button
+            ReTextButton(
+                text = stringResource(R.string.common_confirm),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                primary = true,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            // Don't show again button
+            ReTextButton(
+                text = stringResource(R.string.toolbar_squeezed_dismiss_forever),
+                onClick = {
+                    vm.dismissToolbarSqueezedWarning(forever = true)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                textColor = Morandi.subText,
+                fontSize = 13.sp,
+            )
         }
     }
 }
@@ -756,47 +734,57 @@ fun TextInputDialog(
     onConfirm: (String, Double) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var text by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
-    var fontSize by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(48f) }
-    androidx.compose.material3.AlertDialog(
+    var text by remember { mutableStateOf("") }
+    var fontSize by remember { mutableStateOf(48f) }
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.text_input_dialog_title), color = com.reverie.paint.ui.theme.Morandi.text) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                androidx.compose.material3.OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    singleLine = true,
-                    placeholder = { Text(stringResource(R.string.text_input_placeholder), color = com.reverie.paint.ui.theme.Morandi.subText) },
-                    colors =
-                        androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = com.reverie.paint.ui.theme.Morandi.accent,
-                            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                            focusedContainerColor = com.reverie.paint.ui.theme.Morandi.panelHi,
-                            unfocusedContainerColor = com.reverie.paint.ui.theme.Morandi.panelHi,
-                            cursorColor = com.reverie.paint.ui.theme.Morandi.accent,
-                        ),
+        modifier = Modifier.widthIn(max = 380.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.text_input_dialog_title),
+            color = Morandi.text,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(14.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.material3.OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.text_input_placeholder), color = Morandi.subText) },
+                colors =
+                    androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Morandi.accent,
+                        unfocusedBorderColor = Morandi.hairline,
+                        focusedContainerColor = Morandi.panel,
+                        unfocusedContainerColor = Morandi.panel,
+                        cursorColor = Morandi.accent,
+                    ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(stringResource(R.string.text_font_size), color = Morandi.text, fontSize = 12.sp, modifier = Modifier.widthIn(min = 40.dp))
+                ReSlider(
+                    value = ((fontSize - 8f) / 192f).coerceIn(0f, 1f),
+                    onValue = { frac -> fontSize = 8f + frac * 192f },
+                    modifier = Modifier.weight(1f),
                 )
-                Row(
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(stringResource(R.string.text_font_size), color = com.reverie.paint.ui.theme.Morandi.text, fontSize = 12.sp, modifier = Modifier.width(40.dp))
-                    ReSlider(
-                        value = ((fontSize - 8f) / 192f).coerceIn(0f, 1f),
-                        onValue = { frac -> fontSize = 8f + frac * 192f },
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text("${fontSize.roundToInt()}", color = com.reverie.paint.ui.theme.Morandi.text, fontSize = 12.sp, modifier = Modifier.width(36.dp))
-                }
+                Text("${fontSize.roundToInt()}", color = Morandi.text, fontSize = 12.sp, modifier = Modifier.widthIn(min = 36.dp))
             }
-        },
-        confirmButton = {
-            ReTextButton(stringResource(R.string.common_confirm), { onConfirm(text, fontSize.toDouble()) }, textColor = com.reverie.paint.ui.theme.Morandi.accentHi)
-        },
-        dismissButton = {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = com.reverie.paint.ui.theme.Morandi.subText)
-        },
-        containerColor = com.reverie.paint.ui.theme.Morandi.panelHi,
-    )
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
+            Spacer(Modifier.size(8.dp))
+            ReTextButton(stringResource(R.string.common_confirm), { onConfirm(text, fontSize.toDouble()) }, primary = true)
+        }
+    }
 }

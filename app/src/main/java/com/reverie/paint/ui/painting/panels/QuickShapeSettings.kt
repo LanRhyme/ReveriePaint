@@ -71,7 +71,7 @@ fun QuickShapeTabContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(Morandi.border.copy(alpha = 0.18f))
+                .background(Morandi.panelHi.copy(alpha = 0.60f))
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -175,7 +175,7 @@ private fun QuickShapeFoldableSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Morandi.border.copy(alpha = 0.14f))
+            .background(Morandi.panelHi.copy(alpha = 0.55f))
             .animateContentSize()
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -274,7 +274,7 @@ private fun QuickShapeHoldDelaySlider(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .background(Morandi.border.copy(alpha = 0.12f))
+            .background(Morandi.panelHi.copy(alpha = 0.50f))
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {

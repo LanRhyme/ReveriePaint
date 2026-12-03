@@ -202,7 +202,7 @@ internal fun SavedSelectionsPopup(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .border(0.5.dp, Morandi.border, RoundedCornerShape(6.dp))
+                                    .border(0.5.dp, Morandi.hairline, RoundedCornerShape(6.dp))
                                     .background(Color(0xFF222428)),
                                 contentAlignment = Alignment.Center,
                             ) {

@@ -4,13 +4,7 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -43,6 +37,7 @@ import com.reverie.paint.model.clampPlacedWindowOrigin
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
 
 /**
@@ -56,7 +51,12 @@ fun Floating3DToolbar(
     vm: PaintViewModel,
     modifier: Modifier = Modifier,
 ) {
-    val state = vm.currentLayer3DState ?: return
+    var lastState by remember { mutableStateOf(vm.currentLayer3DState) }
+    val currentState = vm.currentLayer3DState
+    if (currentState != null) {
+        lastState = currentState
+    }
+    val state = currentState ?: lastState ?: return
 
     val density = LocalDensity.current
     var offsetX by remember { mutableFloatStateOf(0f) }
@@ -71,10 +71,7 @@ fun Floating3DToolbar(
     var showStyleMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
-    AnimatedVisibility(
-        visible = vm.isCurrentLayer3D,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut() + slideOutVertically { it / 2 },
+    Box(
         modifier = modifier
             .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
             .pointerInput(Unit) {
@@ -99,24 +96,21 @@ fun Floating3DToolbar(
                         offsetY = clampOut.y - restY
                     }
                 }
-            },
+            }
+            .onSizeChanged {
+                barW = it.width.toFloat()
+                barH = it.height.toFloat()
+            }
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInRoot()
+                restX = pos.x - offsetX
+                restY = pos.y - offsetY
+            }
+            .clip(RoundedCornerShape(22.dp))
+            .background(Morandi.panel.copy(alpha = 0.94f))
+            .glassBorder(RoundedCornerShape(22.dp))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .onSizeChanged {
-                    barW = it.width.toFloat()
-                    barH = it.height.toFloat()
-                }
-                .onGloballyPositioned { coords ->
-                    val pos = coords.positionInRoot()
-                    restX = pos.x - offsetX
-                    restY = pos.y - offsetY
-                }
-                .clip(RoundedCornerShape(22.dp))
-                .background(Morandi.panel.copy(alpha = 0.94f))
-                .border(1.dp, Morandi.border.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                .padding(horizontal = 6.dp, vertical = 4.dp)
-        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -179,7 +173,7 @@ fun Floating3DToolbar(
                     modifier = Modifier
                         .height(18.dp)
                         .width(1.dp)
-                        .background(Morandi.border.copy(alpha = 0.4f))
+                        .background(Morandi.hairline)
                         .padding(horizontal = 1.dp)
                 )
 
@@ -216,7 +210,7 @@ fun Floating3DToolbar(
                     modifier = Modifier
                         .height(18.dp)
                         .width(1.dp)
-                        .background(Morandi.border.copy(alpha = 0.4f))
+                        .background(Morandi.hairline)
                         .padding(horizontal = 1.dp)
                 )
 
@@ -237,7 +231,7 @@ fun Floating3DToolbar(
                     ReDropdownMenu(
                         expanded = showStyleMenu,
                         onDismissRequest = { showStyleMenu = false },
-                        modifier = Modifier.width(150.dp),
+                        minWidth = 150.dp,
                     ) {
                         ReDropdownMenuItem(
                             text = stringResource(R.string.layer_3d_style_clay),
@@ -321,7 +315,6 @@ fun Floating3DToolbar(
                 }
             }
         }
-    }
 }
 
 @Composable

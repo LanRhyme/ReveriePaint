@@ -240,8 +240,8 @@ fun ColorHarmonyPage(
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Color(android.graphics.Color.parseColor(hex)))
                                 .then(
-                                    if (isPrimary) Modifier.border(2.dp, Color.White, RoundedCornerShape(6.dp))
-                                    else Modifier.border(0.5.dp, Morandi.border, RoundedCornerShape(6.dp))
+                                    if (isPrimary) Modifier.border(2.dp, Morandi.onAccent, RoundedCornerShape(6.dp))
+                                    else Modifier.border(0.5.dp, Morandi.hairline, RoundedCornerShape(6.dp))
                                 )
                                 .clickable {
                                     onDirectHexSelected(hex)

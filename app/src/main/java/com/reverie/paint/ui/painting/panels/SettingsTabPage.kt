@@ -11,14 +11,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
-import androidx.compose.material3.Surface
 import com.reverie.paint.model.GestureAction
 import com.reverie.paint.model.GestureConfig
 import com.reverie.paint.model.GestureTrigger
@@ -37,17 +34,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.reverie.paint.ui.components.verticalFeatherEdge
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,10 +68,13 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
+import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 
 @Composable
 internal fun SettingsTabPage(
@@ -86,7 +86,11 @@ internal fun SettingsTabPage(
     var canvasEditMenuCustomizeOpen by remember { mutableStateOf(false) }
     var selectingTriggerForAction by remember { mutableStateOf<GestureTrigger?>(null) }
 
-    if (canvasEditMenuCustomizeOpen) {
+    AnimatedVisibility(
+        visible = canvasEditMenuCustomizeOpen,
+        enter = fadeIn(Motion.enterSpring()),
+        exit = fadeOut(Motion.exitTween(150)),
+    ) {
         CanvasEditMenuCustomizeDialog(vm, onDismiss = { canvasEditMenuCustomizeOpen = false })
     }
 
@@ -635,12 +639,12 @@ internal fun SettingsTabPage(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.End,
                                 ) {
-                                    TextButton(
+                                    ReTextButton(
+                                        text = stringResource(R.string.canvas_edit_customize),
                                         onClick = { canvasEditMenuCustomizeOpen = true },
-                                        colors = ButtonDefaults.textButtonColors(contentColor = Morandi.accent),
-                                    ) {
-                                        Text(stringResource(R.string.canvas_edit_customize), fontSize = 12.sp)
-                                    }
+                                        textColor = Morandi.accent,
+                                        fontSize = 12.sp,
+                                    )
                                 }
                             }
                         }
@@ -650,18 +654,13 @@ internal fun SettingsTabPage(
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            TextButton(
+                            ReTextButton(
+                                text = stringResource(R.string.gesture_reset_defaults),
                                 onClick = { vm.resetGestureConfigToDefaults() },
-                                colors = ButtonDefaults.textButtonColors(contentColor = Morandi.accent),
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_refresh),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(stringResource(R.string.gesture_reset_defaults), fontSize = 12.sp)
-                            }
+                                icon = R.drawable.ic_refresh,
+                                textColor = Morandi.accent,
+                                fontSize = 12.sp,
+                            )
                         }
                     }
 
@@ -672,7 +671,7 @@ internal fun SettingsTabPage(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Morandi.panelHi.copy(alpha = 0.5f))
-                                .border(1.dp, Morandi.border.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                                 .padding(10.dp),
                         ) {
                             Text(
@@ -794,7 +793,7 @@ internal fun SettingsTabPage(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.5f))
-                            .border(1.dp, Morandi.border.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                             .padding(10.dp),
                     ) {
                         Text(
@@ -993,7 +992,7 @@ internal fun SettingsTabPage(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.5f))
-                            .border(1.dp, Morandi.border.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                             .padding(10.dp),
                     ) {
                         Text(
@@ -1612,10 +1611,13 @@ private fun ActionPickerSheet(
     onDismiss: () -> Unit,
 ) {
     val allActions = GestureConfig.TRIGGER_SUPPORTED_ACTIONS[trigger] ?: listOf(GestureAction.NONE)
+    val actionScroll = rememberScrollState()
 
-    AlertDialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        title = {
+        modifier = Modifier.widthIn(max = 420.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column {
                 Text(
                     stringResource(R.string.gesture_select_action_title),
@@ -1631,12 +1633,10 @@ private fun ActionPickerSheet(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-        },
-        text = {
-            val actionScroll = rememberScrollState()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 360.dp)
                     .verticalFeatherEdge(actionScroll, edgeHeight = 16.dp)
                     .verticalScroll(actionScroll),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1706,15 +1706,18 @@ private fun ActionPickerSheet(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.close), color = Morandi.accent)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                ReTextButton(
+                    text = stringResource(R.string.close),
+                    onClick = onDismiss,
+                    textColor = Morandi.accent,
+                )
             }
-        },
-        containerColor = Morandi.panel,
-        shape = RoundedCornerShape(16.dp),
-    )
+        }
+    }
 }
 
 @Composable
@@ -1759,10 +1762,16 @@ private fun GestureTriggerRow(
             }
         }
         val displayAction = if (disabled) GestureAction.NONE else action
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = if (displayAction == GestureAction.NONE || disabled) Morandi.panelHi.copy(alpha = 0.4f) else Morandi.accent.copy(alpha = 0.15f),
-            border = BorderStroke(1.dp, if (displayAction == GestureAction.NONE || disabled) Morandi.border.copy(alpha = 0.3f) else Morandi.accent.copy(alpha = 0.35f)),
+        val chipShape = RoundedCornerShape(8.dp)
+        Box(
+            modifier = Modifier
+                .clip(chipShape)
+                .background(if (displayAction == GestureAction.NONE || disabled) Morandi.panelHi.copy(alpha = 0.4f) else Morandi.accent.copy(alpha = 0.15f))
+                .border(
+                    1.dp,
+                    if (displayAction == GestureAction.NONE || disabled) Morandi.hairline else Morandi.accent.copy(alpha = 0.35f),
+                    chipShape,
+                ),
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

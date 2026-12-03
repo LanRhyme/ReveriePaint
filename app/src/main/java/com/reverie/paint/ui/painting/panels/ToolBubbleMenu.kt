@@ -7,12 +7,6 @@ package com.reverie.paint.ui.painting.panels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,6 +59,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.abs
 
@@ -200,7 +195,7 @@ fun ToolDropdownTriggerButton(
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+        animationSpec = Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
         label = "btn_scale",
     )
 
@@ -279,7 +274,7 @@ fun ToolActionButton(
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+        animationSpec = Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
         label = "btn_scale",
     )
 
@@ -292,7 +287,7 @@ fun ToolActionButton(
             .background(
                 when {
                     primary -> Morandi.accent
-                    danger -> Color(0xFFFF4D4F).copy(alpha = 0.12f)
+                    danger -> Morandi.error.copy(alpha = 0.12f)
                     active -> Morandi.accent.copy(alpha = 0.15f)
                     else -> Morandi.panelHi
                 }
@@ -318,7 +313,7 @@ fun ToolActionButton(
                 contentDescription = label,
                 tint = when {
                     primary -> Morandi.onAccent
-                    danger -> Color(0xFFFF4D4F)
+                    danger -> Morandi.error
                     active -> Morandi.accent
                     else -> Morandi.icon
                 },
@@ -331,7 +326,7 @@ fun ToolActionButton(
             fontWeight = if (active || primary) FontWeight.Bold else FontWeight.Normal,
             color = when {
                 primary -> Morandi.onAccent
-                danger -> Color(0xFFFF4D4F)
+                danger -> Morandi.error
                 active -> Morandi.accent
                 else -> Morandi.subText
             },
@@ -412,16 +407,8 @@ fun <T> ToolBubbleMenu(
 
         AnimatedVisibility(
             visibleState = transitionState,
-            enter = fadeIn(tween(140)) + scaleIn(
-                initialScale = 0.82f,
-                transformOrigin = transformOrigin,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = 550f),
-            ),
-            exit = fadeOut(tween(110)) + scaleOut(
-                targetScale = 0.82f,
-                transformOrigin = transformOrigin,
-                animationSpec = tween(110),
-            ),
+            enter = Motion.popupEnterTransition(transformOrigin),
+            exit = Motion.popupExitTransition(transformOrigin),
         ) {
             Box(
                 modifier = modifier

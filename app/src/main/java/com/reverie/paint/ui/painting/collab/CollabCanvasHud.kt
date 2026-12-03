@@ -57,6 +57,7 @@ import com.reverie.paint.model.CollabRole
 import com.reverie.paint.ui.components.Dimens
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 
@@ -228,7 +229,13 @@ internal fun CollabCanvasHud(
             }
         }
 
-        if (collab.phase == CollabConnectionPhase.RECONNECTING || collab.phase == CollabConnectionPhase.ERROR) {
+        val showReconnectBanner = collab.phase == CollabConnectionPhase.RECONNECTING ||
+            collab.phase == CollabConnectionPhase.ERROR
+        AnimatedVisibility(
+            visible = showReconnectBanner,
+            enter = Motion.expandEnter(),
+            exit = Motion.collapseExit(),
+        ) {
             val isErr = collab.phase == CollabConnectionPhase.ERROR
             Row(
                 modifier = Modifier
@@ -267,8 +274,8 @@ internal fun CollabCanvasHud(
         val bannerChat = collab.latestChatBanner
         AnimatedVisibility(
             visible = bannerChat != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(Motion.enterSpring()),
+            exit = fadeOut(Motion.exitTween(150)),
         ) {
             if (bannerChat != null) {
                 Row(

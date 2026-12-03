@@ -4,27 +4,37 @@
 
 package com.reverie.paint.ui.painting.canvas
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -33,29 +43,30 @@ import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.PanelMirror
+import com.reverie.paint.core.adjacentPanelGroupInfo
+import com.reverie.paint.core.canSeparatePanelGroup
+import com.reverie.paint.core.currentPaintingPanelIds
+import com.reverie.paint.core.deletePanel
+import com.reverie.paint.core.duplicatePanel
+import com.reverie.paint.core.mergePanelGroup
+import com.reverie.paint.core.mergePanels
+import com.reverie.paint.core.movePanelZBy
 import com.reverie.paint.core.panelDefaults
 import com.reverie.paint.core.panelDivideMode
 import com.reverie.paint.core.panelMultiSelectedIds
-import com.reverie.paint.core.duplicatePanel
-import com.reverie.paint.core.currentPaintingPanelIds
-import com.reverie.paint.core.adjacentPanelGroupInfo
-import com.reverie.paint.core.canSeparatePanelGroup
-import com.reverie.paint.core.separatePanelToNewGroup
-import com.reverie.paint.core.mergePanelGroup
-import com.reverie.paint.core.deletePanel
-import com.reverie.paint.core.mergePanels
-import com.reverie.paint.core.movePanelZBy
 import com.reverie.paint.core.panelZMoveCapability
 import com.reverie.paint.core.panels
-import com.reverie.paint.core.updatePanelStyle
-import com.reverie.paint.model.PanelStyle
 import com.reverie.paint.core.selectedPanelId
+import com.reverie.paint.core.separatePanelToNewGroup
+import com.reverie.paint.core.updatePanelStyle
 import com.reverie.paint.model.PanelBounds
 import com.reverie.paint.model.PanelDefaults
 import com.reverie.paint.model.PanelQuad
+import com.reverie.paint.model.PanelStyle
 import com.reverie.paint.model.Point2D
-import com.reverie.paint.ui.painting.panels.ToolFloatChip
+import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
 
@@ -411,119 +422,159 @@ internal fun PanelLongPressMenu(
     vm: PaintViewModel,
     interaction: PanelInteractionState,
 ) {
-    val anchor = interaction.menuScreenPos ?: return
-    val panelId = interaction.menuPanelId
+    val currentAnchor = interaction.menuScreenPos
+    var lastAnchor by remember { mutableStateOf<Offset?>(null) }
+    var lastPanelId by remember { mutableStateOf<Long?>(null) }
+    if (currentAnchor != null) {
+        lastAnchor = currentAnchor
+        lastPanelId = interaction.menuPanelId
+    }
+
+    val visibleState = remember { MutableTransitionState(false) }
+    LaunchedEffect(currentAnchor) {
+        visibleState.targetState = currentAnchor != null
+    }
+
+    if (!visibleState.currentState && !visibleState.targetState) {
+        return
+    }
+
+    val anchor = currentAnchor ?: lastAnchor ?: return
+    val panelId = if (currentAnchor != null) interaction.menuPanelId else lastPanelId
+    val isDark = Morandi.panel.luminance() < 0.5f
+    val popupShape = RoundedCornerShape(16.dp)
+    val origin = TransformOrigin(0f, 0f)
+
     Popup(
         alignment = Alignment.TopStart,
         offset = IntOffset(anchor.x.roundToInt(), anchor.y.roundToInt()),
         onDismissRequest = { interaction.dismissMenu() },
         properties = PopupProperties(focusable = false),
     ) {
-        Column(
-            modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(Morandi.panel)
-                .glassBorder(RoundedCornerShape(12.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = Motion.popupEnterTransition(origin),
+            exit = Motion.popupExitTransition(origin),
         ) {
-            if (vm.panelMultiSelectedIds.isNotEmpty()) {
-                ToolFloatChip(
-                    label = stringResource(R.string.panel_cancel_multi),
-                    onClick = {
-                        vm.panelMultiSelectedIds = emptySet()
-                        interaction.dismissMenu()
-                    },
-                )
-                if (vm.panelMultiSelectedIds.size >= 2) {
-                    ToolFloatChip(
-                        label = stringResource(R.string.panel_menu_merge_frame),
-                        icon = painterResource(R.drawable.ic_panel_frame),
-                        onClick = {
-                            val ids = vm.panelMultiSelectedIds
-                            vm.mergePanels(ids)
-                            interaction.dismissMenu()
-                        },
+            Box(
+                modifier = Modifier
+                    .padding(4.dp)
+                    .shadow(
+                        elevation = 12.dp,
+                        shape = popupShape,
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f),
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
+                        clip = false,
                     )
-                }
-            }
-            if (panelId != null) {
-                // 单选态: 分格组管理 (拆分为独立组 / 上下合并)
-                if (vm.panelMultiSelectedIds.isEmpty()) {
-                    val curMirror = vm.panels.firstOrNull { it.panelId == panelId }
-                    if (curMirror != null) {
-                        // 1. 拆分为独立组 (当前组拥有 ≥2 个格子时允许拆分)
-                        if (vm.canSeparatePanelGroup(panelId)) {
-                            ToolFloatChip(
-                                label = stringResource(R.string.panel_menu_separate_group),
-                                icon = painterResource(R.drawable.ic_unlink),
+                    .clip(popupShape)
+                    .background(Morandi.panelHi)
+                    .glassBorder(popupShape),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(IntrinsicSize.Max)
+                        .widthIn(min = 160.dp, max = 240.dp)
+                        .padding(vertical = 4.dp),
+                ) {
+                    if (vm.panelMultiSelectedIds.isNotEmpty()) {
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.panel_cancel_multi),
+                            onClick = {
+                                vm.panelMultiSelectedIds = emptySet()
+                                interaction.dismissMenu()
+                            },
+                        )
+                        if (vm.panelMultiSelectedIds.size >= 2) {
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.panel_menu_merge_frame),
+                                icon = R.drawable.ic_panel_frame,
                                 onClick = {
-                                    vm.separatePanelToNewGroup(panelId)
-                                    interaction.dismissMenu()
-                                },
-                            )
-                        }
-                        // 2. 合并到上一组 / 合并到下一组
-                        val (prevGId, nextGId) = vm.adjacentPanelGroupInfo(panelId)
-                        if (prevGId != null) {
-                            val prevName = vm.layers.firstOrNull { it.id == prevGId }?.name
-                            val label = if (prevName != null) {
-                                "${stringResource(R.string.panel_menu_merge_above)} ($prevName)"
-                            } else {
-                                stringResource(R.string.panel_menu_merge_above)
-                            }
-                            ToolFloatChip(
-                                label = label,
-                                icon = painterResource(R.drawable.ic_link),
-                                onClick = {
-                                    vm.mergePanelGroup(curMirror.groupId, prevGId)
-                                    interaction.dismissMenu()
-                                },
-                            )
-                        }
-                        if (nextGId != null) {
-                            val nextName = vm.layers.firstOrNull { it.id == nextGId }?.name
-                            val label = if (nextName != null) {
-                                "${stringResource(R.string.panel_menu_merge_below)} ($nextName)"
-                            } else {
-                                stringResource(R.string.panel_menu_merge_below)
-                            }
-                            ToolFloatChip(
-                                label = label,
-                                icon = painterResource(R.drawable.ic_link),
-                                onClick = {
-                                    vm.mergePanelGroup(curMirror.groupId, nextGId)
+                                    val ids = vm.panelMultiSelectedIds
+                                    vm.mergePanels(ids)
                                     interaction.dismissMenu()
                                 },
                             )
                         }
                     }
-                }
-                ToolFloatChip(
-                    label = stringResource(R.string.panel_menu_duplicate),
-                    icon = painterResource(R.drawable.ic_copy),
-                    onClick = {
-                        vm.duplicatePanel(panelId)
-                        interaction.dismissMenu()
-                    },
-                )
-                ToolFloatChip(
-                    label = stringResource(R.string.panel_menu_delete),
-                    icon = painterResource(R.drawable.ic_trash),
-                    danger = true,
-                    onClick = {
-                        vm.deletePanel(panelId)
-                        interaction.dismissMenu()
-                    },
-                )
-                if (vm.panelMultiSelectedIds.isEmpty()) {
-                    ToolFloatChip(
-                        label = stringResource(R.string.panel_reset_style),
-                        onClick = {
-                            vm.updatePanelStyle(panelId, PanelStyle())
-                            interaction.dismissMenu()
-                        },
-                    )
+                    if (panelId != null) {
+                        // 单选态: 分格组管理 (拆分为独立组 / 上下合并)
+                        if (vm.panelMultiSelectedIds.isEmpty()) {
+                            val curMirror = vm.panels.firstOrNull { it.panelId == panelId }
+                            if (curMirror != null) {
+                                // 1. 拆分为独立组 (当前组拥有 ≥2 个格子时允许拆分)
+                                if (vm.canSeparatePanelGroup(panelId)) {
+                                    ReDropdownMenuItem(
+                                        text = stringResource(R.string.panel_menu_separate_group),
+                                        icon = R.drawable.ic_unlink,
+                                        onClick = {
+                                            vm.separatePanelToNewGroup(panelId)
+                                            interaction.dismissMenu()
+                                        },
+                                    )
+                                }
+                                // 2. 合并到上一组 / 合并到下一组
+                                val (prevGId, nextGId) = vm.adjacentPanelGroupInfo(panelId)
+                                if (prevGId != null) {
+                                    val prevName = vm.layers.firstOrNull { it.id == prevGId }?.name
+                                    val label = if (prevName != null) {
+                                        "${stringResource(R.string.panel_menu_merge_above)} ($prevName)"
+                                    } else {
+                                        stringResource(R.string.panel_menu_merge_above)
+                                    }
+                                    ReDropdownMenuItem(
+                                        text = label,
+                                        icon = R.drawable.ic_link,
+                                        onClick = {
+                                            vm.mergePanelGroup(curMirror.groupId, prevGId)
+                                            interaction.dismissMenu()
+                                        },
+                                    )
+                                }
+                                if (nextGId != null) {
+                                    val nextName = vm.layers.firstOrNull { it.id == nextGId }?.name
+                                    val label = if (nextName != null) {
+                                        "${stringResource(R.string.panel_menu_merge_below)} ($nextName)"
+                                    } else {
+                                        stringResource(R.string.panel_menu_merge_below)
+                                    }
+                                    ReDropdownMenuItem(
+                                        text = label,
+                                        icon = R.drawable.ic_link,
+                                        onClick = {
+                                            vm.mergePanelGroup(curMirror.groupId, nextGId)
+                                            interaction.dismissMenu()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.panel_menu_duplicate),
+                            icon = R.drawable.ic_copy,
+                            onClick = {
+                                vm.duplicatePanel(panelId)
+                                interaction.dismissMenu()
+                            },
+                        )
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.panel_menu_delete),
+                            icon = R.drawable.ic_trash,
+                            isDestructive = true,
+                            onClick = {
+                                vm.deletePanel(panelId)
+                                interaction.dismissMenu()
+                            },
+                        )
+                        if (vm.panelMultiSelectedIds.isEmpty()) {
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.panel_reset_style),
+                                onClick = {
+                                    vm.updatePanelStyle(panelId, PanelStyle())
+                                    interaction.dismissMenu()
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }

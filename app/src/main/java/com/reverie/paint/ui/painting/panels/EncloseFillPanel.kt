@@ -187,7 +187,7 @@ fun EncloseFillPanel(
                                         .size(16.dp)
                                         .clip(CircleShape)
                                         .background(Color(vm.encloseFillSpecificColor))
-                                        .border(1.dp, Morandi.border, CircleShape)
+                                        .border(1.dp, Morandi.hairline, CircleShape)
                                 )
                             }
                         }

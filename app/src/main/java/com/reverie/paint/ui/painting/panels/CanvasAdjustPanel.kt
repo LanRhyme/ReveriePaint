@@ -562,7 +562,7 @@ private fun DimensionInputField(
             .widthIn(min = 62.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.border, RoundedCornerShape(8.dp))
+            .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -660,7 +660,7 @@ private fun AnchorMatrixGrid(
             .size(48.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.border, RoundedCornerShape(8.dp))
+            .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
             .padding(4.dp),
         contentAlignment = Alignment.Center,
     ) {

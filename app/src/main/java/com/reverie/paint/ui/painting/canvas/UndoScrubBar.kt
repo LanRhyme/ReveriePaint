@@ -5,15 +5,11 @@
 package com.reverie.paint.ui.painting.canvas
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -24,23 +20,18 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -48,16 +39,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -76,21 +68,17 @@ private const val UNDO_BAR_HEIGHT = 34
 /** 紧凑胶囊最大宽度 (dp) */
 private const val UNDO_BAR_MAX_WIDTH = 260
 
-/** MD3 滑块指示线尺寸 (指示线略微加长至 18dp) */
-private val UNDO_BAR_THUMB_SIZE = DpSize(4.dp, 18.dp)
-
 /**
  * 撤回条紧凑浮动滑杆 (Undo History scrub bar):
- * 紧凑毛玻璃胶囊, 使用 Material 3 Slider, 指示线调短为精致微矩形。
+ * 紧凑毛玻璃胶囊, 使用统一 ReSlider 控件。
  * 满刻度 = 可撤销+可重做总深度, 拇指位置 = 还可撤销步数。
  *
  * 视觉与交互:
  * - 紧凑尺寸: 高度 34dp, 宽度 260dp, 居中贴合底部;
- * - Material 3 滑块: 原生 MD3 Track 与短指示线 Thumb, 融入莫兰迪强调色;
+ * - 统一滑块: ReSlider 融入莫兰迪强调色与自适应弹簧动效;
  * - 相对步数药丸气泡: 交互时在上方弹性浮现, 实时显示 "-X 步" / "+X 步" / "当前";
  * - 显隐联动与防误触: 5 秒空闲淡出, 报备 UiPanelSlot.UNDO_SCRUB_BAR 防落笔穿透。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UndoScrubBar(
     vm: PaintViewModel,
@@ -125,10 +113,7 @@ fun UndoScrubBar(
     }
 
     // —— 滑块交互与气泡状态 ——
-    val interactionSource = remember { MutableInteractionSource() }
-    val isDragged by interactionSource.collectIsDraggedAsState()
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val isInteracting = isDragged || isPressed
+    var isScrubbing by remember { mutableStateOf(false) }
 
     // 拖动 scrub 的目标步数; -1 = 非拖动态
     var scrubTarget by remember { mutableIntStateOf(-1) }
@@ -137,11 +122,9 @@ fun UndoScrubBar(
     // 气泡测量宽 (px)
     var bubbleWidthPx by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(isInteracting) {
-        if (isInteracting) {
-            dragStartPos = undoBarPosition
-            vm.onUndoBarActivity()
-        } else {
+    LaunchedEffect(undoBarVisible) {
+        if (!undoBarVisible) {
+            isScrubbing = false
             scrubTarget = -1
             dragStartPos = -1
         }
@@ -156,12 +139,12 @@ fun UndoScrubBar(
     val displayFrac = if (undoBarMax > 0) displayPos.toFloat() / undoBarMax else 0f
     val currentVal = displayPos.toFloat()
 
-    val showBubble = isInteracting || scrubTarget >= 0
+    val showBubble = isScrubbing || scrubTarget >= 0
 
     AnimatedVisibility(
         visible = undoBarVisible,
-        enter = fadeIn(tween(200)),
-        exit = fadeOut(tween(200)),
+        enter = fadeIn(Motion.enterSpring()),
+        exit = fadeOut(Motion.exitTween(200)),
         modifier = modifier,
     ) {
         BoxWithConstraints {
@@ -171,12 +154,12 @@ fun UndoScrubBar(
             // 拖动中的目标步数药丸气泡 (画在胶囊上方)
             AnimatedVisibility(
                 visible = showBubble,
-                enter = fadeIn(tween(150)) + scaleIn(
-                    tween(150),
+                enter = fadeIn(Motion.exitTween(150)) + scaleIn(
+                    Motion.enterSpring(),
                     initialScale = 0.85f,
                 ),
-                exit = fadeOut(tween(120)) + scaleOut(
-                    tween(120),
+                exit = fadeOut(Motion.exitTween(120)) + scaleOut(
+                    Motion.exitTween(120),
                     targetScale = 0.85f,
                 ),
             ) {
@@ -239,52 +222,32 @@ fun UndoScrubBar(
                 val positionA11y = stringResource(
                     R.string.undo_bar_position_a11y, undoBarPosition, undoBarMax
                 )
-                val sliderColors = SliderDefaults.colors(
-                    thumbColor = Morandi.accent,
-                    activeTrackColor = Morandi.accent,
-                    inactiveTrackColor = Morandi.subText.copy(alpha = 0.22f),
-                    activeTickColor = Morandi.panel.copy(alpha = 0.55f),
-                    inactiveTickColor = Morandi.subText.copy(alpha = 0.35f),
-                )
+                val maxVal = undoBarMax.toFloat().coerceAtLeast(1f)
 
-                CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
-                    Slider(
-                        value = currentVal.coerceIn(0f, undoBarMax.toFloat().coerceAtLeast(1f)),
-                        onValueChange = { newVal ->
-                            val t = newVal.roundToInt().coerceIn(0, undoBarMax)
-                            scrubTarget = t
-                            vm.scrubTo(t)
-                        },
-                        onValueChangeFinished = {
-                            scrubTarget = -1
-                            dragStartPos = -1
-                            vm.onUndoBarActivity()
-                        },
-                        valueRange = 0f..undoBarMax.toFloat().coerceAtLeast(1f),
-                        steps = 0,
-                        colors = sliderColors,
-                        interactionSource = interactionSource,
-                        thumb = {
-                            SliderDefaults.Thumb(
-                                interactionSource = interactionSource,
-                                thumbSize = UNDO_BAR_THUMB_SIZE,
-                                colors = sliderColors,
-                            )
-                        },
-                        track = { sliderState ->
-                            SliderDefaults.Track(
-                                sliderState = sliderState,
-                                colors = sliderColors,
-                                drawStopIndicator = null,
-                            )
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(UNDO_BAR_HEIGHT.dp)
-                            .padding(horizontal = 8.dp)
-                            .semantics { contentDescription = positionA11y },
-                    )
-                }
+                ReSlider(
+                    value = currentVal.coerceIn(0f, maxVal),
+                    onValue = { newVal ->
+                        if (dragStartPos < 0) {
+                            dragStartPos = undoBarPosition
+                        }
+                        isScrubbing = true
+                        val t = newVal.roundToInt().coerceIn(0, undoBarMax)
+                        scrubTarget = t
+                        vm.scrubTo(t)
+                    },
+                    onRelease = {
+                        isScrubbing = false
+                        scrubTarget = -1
+                        dragStartPos = -1
+                        vm.onUndoBarActivity()
+                    },
+                    valueRange = 0f..maxVal,
+                    height = UNDO_BAR_HEIGHT,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .semantics { contentDescription = positionA11y },
+                )
             }
         }
     }

@@ -178,16 +178,20 @@ fun AllToolsPanel(
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Icon(
-                        painter = painterResource(R.drawable.ic_sliders),
-                        contentDescription = stringResource(R.string.tool_customize_bar),
-                        tint = Morandi.icon,
+                    Box(
                         modifier = Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { showCustomizeDialog = true }
-                            .padding(3.dp)
-                    )
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showCustomizeDialog = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_sliders),
+                            contentDescription = stringResource(R.string.tool_customize_bar),
+                            tint = Morandi.icon,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
 
                 val initialScrollIndex = remember(vm.pinnedTools, vm.onboardingActive, vm.onboardingStep) {

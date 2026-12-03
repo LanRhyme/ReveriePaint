@@ -314,7 +314,7 @@ private fun PanelColorSwatch(
             .size(18.dp)
             .clip(CircleShape)
             .background(Color(colorArgb))
-            .border(1.dp, Morandi.border, CircleShape)
+            .border(1.dp, Morandi.hairline, CircleShape)
             .clickable { picking = true },
     )
     if (picking) {

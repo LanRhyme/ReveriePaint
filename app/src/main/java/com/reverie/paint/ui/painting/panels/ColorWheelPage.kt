@@ -120,7 +120,7 @@ fun WheelColorPage(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
                         .clip(CircleShape)
                         .clickable { showShapePopup = !showShapePopup },
                     contentAlignment = Alignment.Center
@@ -136,7 +136,8 @@ fun WheelColorPage(
                 ReDropdownMenu(
                     expanded = showShapePopup,
                     onDismissRequest = { showShapePopup = false },
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                    minWidth = 0.dp,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -146,8 +147,8 @@ fun WheelColorPage(
                         val isSquare = vm.colorWheelInnerShape == "SQUARE"
                         Box(
                             modifier = Modifier
-                                .size(28.dp, 24.dp)
-                                .clip(RoundedCornerShape(5.dp))
+                                .size(36.dp, 32.dp)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(if (isSquare) Morandi.accent else Color.Transparent)
                                 .clickable {
                                     vm.updateColorWheelInnerShape("SQUARE")
@@ -166,8 +167,8 @@ fun WheelColorPage(
                         val isTriangle = vm.colorWheelInnerShape == "TRIANGLE"
                         Box(
                             modifier = Modifier
-                                .size(28.dp, 24.dp)
-                                .clip(RoundedCornerShape(5.dp))
+                                .size(36.dp, 32.dp)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(if (isTriangle) Morandi.accent else Color.Transparent)
                                 .clickable {
                                     vm.updateColorWheelInnerShape("TRIANGLE")
@@ -191,8 +192,8 @@ fun WheelColorPage(
                         val isCircle = vm.colorWheelInnerShape == "CIRCLE"
                         Box(
                             modifier = Modifier
-                                .size(28.dp, 24.dp)
-                                .clip(RoundedCornerShape(5.dp))
+                                .size(36.dp, 32.dp)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(if (isCircle) Morandi.accent else Color.Transparent)
                                 .clickable {
                                     vm.updateColorWheelInnerShape("CIRCLE")
@@ -219,10 +220,10 @@ fun WheelColorPage(
             ) {
                 Box(
                     modifier = Modifier
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
+                        .clip(RoundedCornerShape(8.dp))
                         .clickable(enabled = !isHsvFixed) { showModelPopup = !showModelPopup }
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     val modelLabel = if (isHsvFixed) "HSV" else when (effectiveColorModel) {
@@ -243,7 +244,8 @@ fun WheelColorPage(
                     ReDropdownMenu(
                         expanded = showModelPopup,
                         onDismissRequest = { showModelPopup = false },
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                        minWidth = 0.dp,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -259,19 +261,19 @@ fun WheelColorPage(
                                 val isSel = effectiveColorModel == key
                                 Box(
                                     modifier = Modifier
-                                        .height(24.dp)
-                                        .clip(RoundedCornerShape(5.dp))
+                                        .height(30.dp)
+                                        .clip(RoundedCornerShape(6.dp))
                                         .background(if (isSel) Morandi.accent else Color.Transparent)
                                         .clickable {
                                             vm.updateColorModel(key)
                                             showModelPopup = false
                                         }
-                                        .padding(horizontal = 6.dp),
+                                        .padding(horizontal = 8.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = label,
-                                        color = if (isSel) Color.White else Morandi.subText,
+                                        color = if (isSel) Morandi.onAccent else Morandi.subText,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Medium
                                     )

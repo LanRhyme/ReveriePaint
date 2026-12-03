@@ -4,13 +4,7 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -63,6 +57,7 @@ import kotlin.math.roundToInt
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.core.*
 
@@ -88,68 +83,62 @@ fun ToolFloatPanel(
     val clampOut = remember { WindowOrigin() }
     val capsuleShape = RoundedCornerShape(18.dp)
 
-    AnimatedVisibility(
-        visible = true,
-        enter = fadeIn() + scaleIn(initialScale = 0.95f, animationSpec = spring(dampingRatio = 0.7f, stiffness = 400f)),
-        exit = fadeOut() + scaleOut(targetScale = 0.95f)
-    ) {
-        val maxCapsuleW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 16)
-            .coerceAtLeast(240).dp
-        Row(
-            modifier = modifier
-                .widthIn(max = maxCapsuleW)
-                .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
-                .onSizeChanged {
-                    barW = it.width.toFloat()
-                    barH = it.height.toFloat()
-                }
-                .onGloballyPositioned { coords ->
-                    val pos = coords.positionInRoot()
-                    restX = pos.x - dragOffset.x
-                    restY = pos.y - dragOffset.y
-                }
-                .reportUiSlot(vm, slot)
-                .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        val hostW = vm?.floatingHostWidthPx ?: 0f
-                        val hostH = vm?.floatingHostHeightPx ?: 0f
-                        if (vm == null || hostW <= 0f || hostH <= 0f || barW <= 0f || barH <= 0f) {
-                            dragOffset += dragAmount
-                        } else {
-                            val keep = 48f * density.density
-                            clampPlacedWindowOrigin(
-                                restX + dragOffset.x + dragAmount.x,
-                                restY + dragOffset.y + dragAmount.y,
-                                hostW, hostH,
-                                0f, 0f, barW, barH,
-                                keep,
-                                clampOut,
-                            )
-                            dragOffset = Offset(clampOut.x - restX, clampOut.y - restY)
-                        }
-                    }
-                }
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .systemHoverIcon(context)
-                .clip(capsuleShape)
-                .then(
-                    if (vm?.blurBackground == true && hazeState != null) {
-                        Modifier.hazeEffect(
-                            state = hazeState,
-                            style = Glass.popupStyle(vm.popupPanelOpacity),
-                        )
+    val maxCapsuleW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 16)
+        .coerceAtLeast(240).dp
+    Row(
+        modifier = modifier
+            .widthIn(max = maxCapsuleW)
+            .offset { IntOffset(dragOffset.x.roundToInt(), dragOffset.y.roundToInt()) }
+            .onSizeChanged {
+                barW = it.width.toFloat()
+                barH = it.height.toFloat()
+            }
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInRoot()
+                restX = pos.x - dragOffset.x
+                restY = pos.y - dragOffset.y
+            }
+            .reportUiSlot(vm, slot)
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    val hostW = vm?.floatingHostWidthPx ?: 0f
+                    val hostH = vm?.floatingHostHeightPx ?: 0f
+                    if (vm == null || hostW <= 0f || hostH <= 0f || barW <= 0f || barH <= 0f) {
+                        dragOffset += dragAmount
                     } else {
-                        Modifier.background(Morandi.panel.copy(alpha = vm?.popupPanelOpacity ?: 0.94f))
+                        val keep = 48f * density.density
+                        clampPlacedWindowOrigin(
+                            restX + dragOffset.x + dragAmount.x,
+                            restY + dragOffset.y + dragAmount.y,
+                            hostW, hostH,
+                            0f, 0f, barW, barH,
+                            keep,
+                            clampOut,
+                        )
+                        dragOffset = Offset(clampOut.x - restX, clampOut.y - restY)
                     }
-                )
-                .glassBorder(capsuleShape)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            content()
-        }
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .systemHoverIcon(context)
+            .clip(capsuleShape)
+            .then(
+                if (vm?.blurBackground == true && hazeState != null) {
+                    Modifier.hazeEffect(
+                        state = hazeState,
+                        style = Glass.popupStyle(vm.popupPanelOpacity),
+                    )
+                } else {
+                    Modifier.background(Morandi.panel.copy(alpha = vm?.popupPanelOpacity ?: 0.94f))
+                }
+            )
+            .glassBorder(capsuleShape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        content()
     }
 }
 
@@ -162,7 +151,11 @@ fun ToolFloatChip(
     onClick: () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "scale")
+    val scale by animateFloatAsState(
+        if (pressed) 0.92f else 1f,
+        Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
+        label = "scale",
+    )
 
     Box(
         modifier = Modifier
@@ -171,7 +164,7 @@ fun ToolFloatChip(
             .background(
                 when {
                     selected -> Morandi.accent
-                    danger -> Color(0x33B05552)
+                    danger -> Morandi.error.copy(alpha = 0.16f)
                     else -> Morandi.panelHi
                 }
             )
@@ -196,13 +189,13 @@ fun ToolFloatChip(
                 Icon(
                     painter = icon,
                     contentDescription = null,
-                    tint = if (selected) Morandi.onAccent else if (danger) Color(0xFFE57373) else Morandi.accent,
+                    tint = if (selected) Morandi.onAccent else if (danger) Morandi.error else Morandi.accent,
                     modifier = Modifier.size(13.dp),
                 )
             }
             Text(
                 label,
-                color = if (selected) Morandi.onAccent else if (danger) Color(0xFFE57373) else Morandi.text,
+                color = if (selected) Morandi.onAccent else if (danger) Morandi.error else Morandi.text,
                 fontSize = 12.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             )
@@ -228,7 +221,11 @@ fun <T> ToolFloatSegmented(
         options.forEach { (key, label) ->
             val isSel = selected == key
             var pressed by remember { mutableStateOf(false) }
-            val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.6f, stiffness = 500f), label = "segScale")
+            val scale by animateFloatAsState(
+                if (pressed) 0.94f else 1f,
+                Motion.springSpec(dampingRatio = 0.6f, stiffness = 500f),
+                label = "segScale",
+            )
 
             Box(
                 modifier = Modifier
