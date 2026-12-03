@@ -14,7 +14,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -175,7 +175,7 @@ fun SlidersNumericPage(
             // Hex display & tap to edit
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(Morandi.panelHi)
                     .clickable { showHexInputDialog = true }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -201,7 +201,7 @@ fun SlidersNumericPage(
                 // Paste from clipboard
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(Morandi.panelHi)
                         .clickable {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -234,7 +234,7 @@ fun SlidersNumericPage(
                 // Copy to clipboard
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(Morandi.panelHi)
                         .clickable {
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager

@@ -68,7 +68,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -123,6 +122,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -488,7 +488,7 @@ internal fun FilterParamSelectRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(bg)
             .clickable(onClick = onSelect)
             .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -515,12 +515,12 @@ internal fun FilterParamSelectRow(
 
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Theme.cornerShape(6.dp))
                 .background(if (isSelected) Morandi.panelHi else Morandi.panel)
                 .border(
                     width = 0.8.dp,
                     color = if (isSelected) Morandi.accent.copy(alpha = 0.6f) else Morandi.border,
-                    shape = RoundedCornerShape(6.dp)
+                    shape = Theme.cornerShape(6.dp)
                 )
                 .clickable(onClick = onEditValue)
                 .padding(horizontal = 10.dp, vertical = 3.dp),
@@ -599,7 +599,7 @@ internal fun FilterAdjustControls(
                             Text(stringResource(R.string.filter_invert_lineart_label), color = Morandi.text, fontSize = 12.sp)
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(if (st.lineartWhiteLine) Morandi.accent else Morandi.panelHi)
                                     .clickable {
                                         st.lineartWhiteLine = !st.lineartWhiteLine
@@ -629,7 +629,7 @@ internal fun FilterAdjustControls(
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(Morandi.panelHi)
                                     .clickable {
                                         st.sobelMode = (st.sobelMode + 1) % 3
@@ -654,7 +654,7 @@ internal fun FilterAdjustControls(
                             Text(stringResource(R.string.filter_emboss_preserve_color_label), color = Morandi.text, fontSize = 12.sp)
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(if (st.embossPreserveColor) Morandi.accent else Morandi.panelHi)
                                     .clickable {
                                         st.embossPreserveColor = !st.embossPreserveColor
@@ -679,7 +679,7 @@ internal fun FilterAdjustControls(
                             Text(stringResource(R.string.filter_lum_opacity_invert_label), color = Morandi.text, fontSize = 12.sp)
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(if (st.lumOpacityInvert) Morandi.accent else Morandi.panelHi)
                                     .clickable {
                                         st.lumOpacityInvert = !st.lumOpacityInvert
@@ -710,7 +710,7 @@ internal fun FilterAdjustControls(
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(Morandi.panelHi)
                                     .clickable {
                                         st.edgeGlowHue = (st.edgeGlowHue + 1) % 4
@@ -742,7 +742,7 @@ internal fun FilterAdjustControls(
                                 ).forEach { (lbl, col) ->
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(if (st.colorToAlphaTarget == col) Morandi.accent else Morandi.panelHi)
                                             .clickable {
                                                 st.colorToAlphaTarget = col

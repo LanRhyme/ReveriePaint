@@ -539,7 +539,7 @@ internal fun LayerRow(
                         .padding(start = 32.dp)
                         .width(3.dp)
                         .height(24.dp)
-                        .clip(RoundedCornerShape(topEnd = 1.5.dp, bottomEnd = 1.5.dp))
+                        .clip(RoundedCornerShape(topEnd = Theme.corner(1.5.dp), bottomEnd = Theme.corner(1.5.dp)))
                         .background(Morandi.accent),
                 )
             }
@@ -711,11 +711,11 @@ private fun MaskLayerRowContent(
         Box(
             modifier = Modifier
                 .size(28.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Theme.cornerShape(6.dp))
                 .border(
                     width = 1.dp,
                     color = if (selected) Morandi.accent.copy(alpha = 0.7f) else Morandi.hairline,
-                    shape = RoundedCornerShape(6.dp),
+                    shape = Theme.cornerShape(6.dp),
                 ),
         ) {
             val thumb = vm.thumbFor(layer.index, layer.name)
@@ -917,7 +917,7 @@ internal fun LayerRowContent(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(7.dp))
+                .clip(Theme.cornerShape(7.dp))
                 .border(
                     width = if (selected && !maskSelected && attachedMask != null) 2.dp else 1.dp,
                     color = if (selected && !maskSelected && attachedMask != null) {
@@ -925,7 +925,7 @@ internal fun LayerRowContent(
                     } else {
                         Morandi.hairline
                     },
-                    shape = RoundedCornerShape(7.dp),
+                    shape = Theme.cornerShape(7.dp),
                 ),
         ) {
             LightCheckerboard(Modifier.fillMaxSize())
@@ -1014,11 +1014,11 @@ internal fun LayerRowContent(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(Theme.cornerShape(7.dp))
                     .border(
                         width = if (maskSelected) 2.dp else 1.dp,
                         color = if (maskSelected) Morandi.accent else Morandi.hairline,
-                        shape = RoundedCornerShape(7.dp),
+                        shape = Theme.cornerShape(7.dp),
                     )
                     .noRippleClickable(onSelectMask),
                 contentAlignment = Alignment.Center,
@@ -1064,7 +1064,7 @@ internal fun LayerRowContent(
             Box(
                 modifier = Modifier
                     .size(20.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(Theme.cornerShape(4.dp))
                     .noRippleClickable(onToggleCollapse),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1138,7 +1138,7 @@ internal fun LayerRowContent(
                 if (vm.active3DLayers.containsKey(layer.id)) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(Theme.cornerShape(3.dp))
                             .background(Morandi.accent.copy(alpha = 0.16f))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
@@ -1155,7 +1155,7 @@ internal fun LayerRowContent(
                     val badgeText = if (count > 1) "T $count" else "T"
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(Theme.cornerShape(3.dp))
                             .background(Morandi.accent.copy(alpha = 0.16f))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
@@ -1171,7 +1171,7 @@ internal fun LayerRowContent(
                 if (panelId != null && vm.panelSharesDraw(panelId)) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(Theme.cornerShape(3.dp))
                             .background(Morandi.accent.copy(alpha = 0.16f))
                             .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
@@ -1204,7 +1204,7 @@ internal fun LayerRowContent(
                     overflow = TextOverflow.Ellipsis,
                     modifier = if (onRename != null && !isBg) {
                         Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(Theme.cornerShape(4.dp))
                             .noRippleClickable {
                                 val now = android.os.SystemClock.uptimeMillis()
                                 if (now - lastNameTapTime < 260L) {

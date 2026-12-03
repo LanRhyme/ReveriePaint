@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -97,6 +96,7 @@ import com.reverie.paint.ui.components.liquidHighlight
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -160,7 +160,7 @@ internal fun ExportTabPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .background(Morandi.accent.copy(alpha = 0.14f))
                     .padding(horizontal = 12.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -185,7 +185,7 @@ internal fun ExportTabPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .background(Morandi.panelHi)
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -196,7 +196,7 @@ internal fun ExportTabPage(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(if (!isAnimationMode) Morandi.accent.copy(alpha = 0.18f) else Color.Transparent)
                         .clickable(interactionSource = staticInteraction, indication = null) {
                             isAnimationMode = false
@@ -214,7 +214,7 @@ internal fun ExportTabPage(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(if (isAnimationMode) Morandi.accent.copy(alpha = 0.18f) else Color.Transparent)
                         .clickable(interactionSource = animInteraction, indication = null) {
                             isAnimationMode = true
@@ -375,7 +375,7 @@ private fun StaticExportSection(
                         modifier = Modifier
                             .weight(1f)
                             .pressScale(chipInteraction, pressedScale = 0.94f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(if (isSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi.copy(alpha = 0.5f))
                             .clickable(interactionSource = chipInteraction, indication = null) {
                                 selectedFormat = item.format
@@ -418,7 +418,7 @@ private fun StaticExportSection(
                         modifier = Modifier
                             .weight(1f)
                             .pressScale(chipInteraction, pressedScale = 0.94f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(if (isSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi.copy(alpha = 0.5f))
                             .clickable(interactionSource = chipInteraction, indication = null) {
                                 selectedFormat = item.format
@@ -456,7 +456,7 @@ private fun StaticExportSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(Theme.cornerShape(14.dp))
                 .background(Morandi.panelHi.copy(alpha = 0.5f))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -469,7 +469,7 @@ private fun StaticExportSection(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(Morandi.accent.copy(alpha = 0.14f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
@@ -548,7 +548,7 @@ private fun StaticExportSection(
                 .fillMaxWidth()
                 .pressScale(exportInteraction, pressedScale = 0.97f)
                 .height(44.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(Theme.cornerShape(12.dp))
                 .liquidHighlight(exportInteraction, Color.White, radius = 80.dp)
                 .background(
                     when {
@@ -606,7 +606,7 @@ private fun StaticExportSection(
                         .weight(1f)
                         .pressScale(galleryInteraction, pressedScale = 0.97f)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .liquidHighlight(galleryInteraction, Color.White, radius = 60.dp)
                         .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
                         .clickable(interactionSource = galleryInteraction, indication = null, enabled = !isExporting) {
@@ -654,7 +654,7 @@ private fun StaticExportSection(
                     .weight(1f)
                     .pressScale(shareInteraction, pressedScale = 0.97f)
                     .height(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .liquidHighlight(shareInteraction, Color.White, radius = 60.dp)
                     .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
                     .clickable(interactionSource = shareInteraction, indication = null, enabled = !isExporting) {
@@ -729,7 +729,7 @@ private fun StaticExportSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .pressScale(templateInteraction, pressedScale = 0.98f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(Theme.cornerShape(12.dp))
                 .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.35f else 0.6f))
                 .clickable(interactionSource = templateInteraction, indication = null) {
                     if (saveRestricted) {
@@ -745,7 +745,7 @@ private fun StaticExportSection(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(Morandi.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -796,7 +796,7 @@ private fun StaticExportSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .pressScale(timelapseInteraction, pressedScale = 0.98f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(Theme.cornerShape(12.dp))
                 .background(Morandi.panelHi.copy(alpha = 0.6f))
                 .clickable(interactionSource = timelapseInteraction, indication = null) {
                     onClose()
@@ -809,7 +809,7 @@ private fun StaticExportSection(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(Morandi.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -890,9 +890,9 @@ private fun SaveAsTemplateDialog(
                         indication = null,
                         onClick = {},
                     )
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(Theme.cornerShape(18.dp))
                     .background(Morandi.panel)
-                    .border(0.8.dp, Morandi.hairline, RoundedCornerShape(18.dp))
+                    .border(0.8.dp, Morandi.hairline, Theme.cornerShape(18.dp))
                     .padding(22.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -916,9 +916,9 @@ private fun SaveAsTemplateDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panelHi)
-                                .border(0.8.dp, Morandi.hairline, RoundedCornerShape(8.dp))
+                                .border(0.8.dp, Morandi.hairline, Theme.cornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 13.sp),
@@ -941,7 +941,7 @@ private fun SaveAsTemplateDialog(
                                 val isSel = !isCustomCat && selectedCategory == cat
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(if (isSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi)
                                         .clickable {
                                             isCustomCat = false
@@ -960,7 +960,7 @@ private fun SaveAsTemplateDialog(
                             val isCustomSel = isCustomCat
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(if (isCustomSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi)
                                     .clickable { isCustomCat = true }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -980,9 +980,9 @@ private fun SaveAsTemplateDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(Theme.cornerShape(8.dp))
                                     .background(Morandi.panelHi)
-                                    .border(0.8.dp, Morandi.hairline, RoundedCornerShape(8.dp))
+                                    .border(0.8.dp, Morandi.hairline, Theme.cornerShape(8.dp))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 singleLine = true,
                                 textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 12.sp),
@@ -1010,9 +1010,9 @@ private fun SaveAsTemplateDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panelHi)
-                                .border(0.8.dp, Morandi.hairline, RoundedCornerShape(8.dp))
+                                .border(0.8.dp, Morandi.hairline, Theme.cornerShape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             singleLine = true,
                             textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 13.sp),
@@ -1232,7 +1232,7 @@ private fun AnimationExportSection(
                     modifier = Modifier
                         .weight(1f)
                         .pressScale(chipInteraction, pressedScale = 0.94f)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(if (isSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi.copy(alpha = 0.5f))
                         .clickable(interactionSource = chipInteraction, indication = null) {
                             selectedFormat = item.format
@@ -1254,7 +1254,7 @@ private fun AnimationExportSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(Theme.cornerShape(14.dp))
                 .background(Morandi.panelHi.copy(alpha = 0.5f))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1262,7 +1262,7 @@ private fun AnimationExportSection(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(Morandi.accent.copy(alpha = 0.14f))
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             ) {
@@ -1294,7 +1294,7 @@ private fun AnimationExportSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(Theme.cornerShape(14.dp))
                 .background(Morandi.panelHi.copy(alpha = 0.5f))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1318,7 +1318,7 @@ private fun AnimationExportSection(
                         val isSel = scaleRatio == ratio
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(if (isSel) Morandi.accent else Morandi.panel)
                                 .clickable { scaleRatio = ratio }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1374,7 +1374,7 @@ private fun AnimationExportSection(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(if (isSel) Morandi.accent else Morandi.panel)
                                 .clickable { rangeMode = mode }
                                 .padding(horizontal = 4.dp, vertical = 5.dp),
@@ -1396,7 +1396,7 @@ private fun AnimationExportSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panel)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1433,7 +1433,7 @@ private fun AnimationExportSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panel.copy(alpha = 0.5f))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1500,7 +1500,7 @@ private fun AnimationExportSection(
                         if (exportBgColor != null) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(Morandi.panel)
                                     .clickable { exportBgColor = null }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1611,7 +1611,7 @@ private fun AnimationExportSection(
                 .fillMaxWidth()
                 .pressScale(exportInteraction, pressedScale = 0.97f)
                 .height(44.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(Theme.cornerShape(12.dp))
                 .liquidHighlight(exportInteraction, Color.White, radius = 80.dp)
                 .background(
                     when {
@@ -1670,7 +1670,7 @@ private fun AnimationExportSection(
                         .weight(1f)
                         .pressScale(galleryInteraction, pressedScale = 0.97f)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .liquidHighlight(galleryInteraction, Color.White, radius = 60.dp)
                         .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
                         .clickable(
@@ -1729,7 +1729,7 @@ private fun AnimationExportSection(
                     .weight(1f)
                     .pressScale(shareInteraction, pressedScale = 0.97f)
                     .height(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .liquidHighlight(shareInteraction, Color.White, radius = 60.dp)
                     .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
                     .clickable(
@@ -1804,7 +1804,7 @@ private fun AnimationExportSection(
                 .fillMaxWidth()
                 .pressScale(frameInteraction, pressedScale = 0.97f)
                 .height(38.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .liquidHighlight(frameInteraction, Color.White, radius = 60.dp)
                 .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
                 .clickable(
@@ -1882,9 +1882,9 @@ private fun AnimationExportSection(
             Column(
                 modifier = Modifier
                     .width(260.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(Theme.cornerShape(16.dp))
                     .background(Morandi.panelHi)
-                    .border(1.dp, Morandi.hairline, RoundedCornerShape(16.dp))
+                    .border(1.dp, Morandi.hairline, Theme.cornerShape(16.dp))
                     .padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1961,7 +1961,7 @@ private fun FrameStepper(
         Box(
             modifier = Modifier
                 .size(24.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(Theme.cornerShape(4.dp))
                 .background(Morandi.panelHi)
                 .clickable(enabled = value > min) { onValueChange(value - 1) },
             contentAlignment = Alignment.Center,
@@ -1983,7 +1983,7 @@ private fun FrameStepper(
         Box(
             modifier = Modifier
                 .size(24.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(Theme.cornerShape(4.dp))
                 .background(Morandi.panelHi)
                 .clickable(enabled = value < max) { onValueChange(value + 1) },
             contentAlignment = Alignment.Center,

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +66,7 @@ import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 
 private val XSHEET_ROW_H = 28.dp
@@ -523,7 +523,7 @@ private fun XSheetTrackHeader(
             .width(XSHEET_COL_W)
             .fillMaxHeight()
             .padding(horizontal = 2.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Theme.cornerShape(6.dp))
             .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 5.dp),

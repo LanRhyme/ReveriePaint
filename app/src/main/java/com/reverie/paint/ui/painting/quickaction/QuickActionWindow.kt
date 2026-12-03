@@ -14,7 +14,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
@@ -70,6 +69,7 @@ import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.painting.CustomIconEditorDialog
 import com.reverie.paint.ui.painting.panels.CustomIconGlyph
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
@@ -167,11 +167,12 @@ fun QuickActionWindow(
         }
     }
 
-    val windowShape = remember(isCollapsed, layoutMode) {
+    val corners = Theme.corners
+    val windowShape = remember(isCollapsed, layoutMode, corners) {
         if (isCollapsed) {
-            RoundedCornerShape(22.dp)
+            corners.shape(22.dp)
         } else {
-            RoundedCornerShape(20.dp)
+            corners.shape(20.dp)
         }
     }
 
@@ -377,7 +378,7 @@ fun QuickActionWindow(
                                 modifier = Modifier
                                     .width((20f * uiScale).dp)
                                     .height((3.5f * uiScale).dp)
-                                    .clip(RoundedCornerShape(2.dp))
+                                    .clip(Theme.cornerShape(2.dp))
                                     .background(Morandi.subText.copy(alpha = 0.45f))
                             )
                         }
@@ -402,7 +403,7 @@ fun QuickActionWindow(
                                     modifier = Modifier
                                         .width((10f * uiScale).dp)
                                         .height((2.5f * uiScale).dp)
-                                        .clip(RoundedCornerShape(1.dp))
+                                        .clip(Theme.cornerShape(1.dp))
                                         .background(Morandi.subText)
                                 )
                             }
@@ -499,7 +500,7 @@ fun QuickActionWindow(
                             Box(
                                 modifier = Modifier
                                     .size((36f * uiScale).dp)
-                                    .clip(RoundedCornerShape((10f * uiScale).dp))
+                                    .clip(Theme.cornerShape((10f * uiScale).dp))
                                     .clickable { showEditDialog = true },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -593,7 +594,7 @@ fun QuickActionWindow(
                 if (toastText != null) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.96f))
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center,
@@ -676,7 +677,7 @@ private fun QuickActionButton(
             modifier = Modifier
                 .width((52f * uiScale).dp)
                 .pressScale(source, pressedScale = 0.90f)
-                .clip(RoundedCornerShape((10f * uiScale).dp))
+                .clip(Theme.cornerShape((10f * uiScale).dp))
                 .background(bg)
                 .clickable(interactionSource = source, indication = null) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -710,7 +711,7 @@ private fun QuickActionButton(
             modifier = Modifier
                 .size((38f * uiScale).dp)
                 .pressScale(source, pressedScale = 0.90f)
-                .clip(RoundedCornerShape((10f * uiScale).dp))
+                .clip(Theme.cornerShape((10f * uiScale).dp))
                 .background(bg)
                 .clickable(interactionSource = source, indication = null) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -827,7 +828,7 @@ private fun QuickActionsEditDialog(
                 .clickable { saveAndDismiss() },
             contentAlignment = Alignment.Center,
         ) {
-            val dialogShape = RoundedCornerShape(20.dp)
+            val dialogShape = Theme.cornerShape(20.dp)
             Column(
                 modifier = Modifier
                     .widthIn(max = if (isWideScreen) 660.dp else 460.dp)
@@ -852,7 +853,7 @@ private fun QuickActionsEditDialog(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(Morandi.accent.copy(alpha = 0.16f)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -954,7 +955,7 @@ private fun QuickActionsEditDialog(
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(Theme.cornerShape(8.dp))
                                         .background(Morandi.panelHi)
                                         .padding(2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -965,7 +966,7 @@ private fun QuickActionsEditDialog(
                                     ).forEachIndexed { tabIdx, label ->
                                         Box(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(Theme.cornerShape(6.dp))
                                                 .background(if (wideActionPoolTab == tabIdx) Morandi.accent else Color.Transparent)
                                                 .clickable { wideActionPoolTab = tabIdx }
                                                 .padding(horizontal = 10.dp, vertical = 4.dp),
@@ -989,7 +990,7 @@ private fun QuickActionsEditDialog(
                                         color = Morandi.subText,
                                         fontSize = 11.sp,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(Morandi.panelHi)
                                             .clickable {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1005,7 +1006,7 @@ private fun QuickActionsEditDialog(
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(Theme.cornerShape(6.dp))
                                                 .background(Morandi.accent.copy(alpha = 0.12f))
                                                 .clickable {
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1085,7 +1086,7 @@ private fun QuickActionsEditDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(34.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(Theme.cornerShape(9.dp))
                             .background(Morandi.panelHi)
                             .padding(2.dp),
                     ) {
@@ -1098,7 +1099,7 @@ private fun QuickActionsEditDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .clip(Theme.cornerShape(7.dp))
                                     .background(if (selectedTab == tabIdx) Morandi.accent else Color.Transparent)
                                     .clickable { selectedTab = tabIdx },
                                 contentAlignment = Alignment.Center,
@@ -1136,7 +1137,7 @@ private fun QuickActionsEditDialog(
                                         color = Morandi.subText,
                                         fontSize = 11.sp,
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(Morandi.panelHi)
                                             .clickable { resetDefaults() }
                                             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1258,7 +1259,7 @@ private fun QuickActionsEditDialog(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.accent)
                             .clickable { saveAndDismiss() }
                             .padding(horizontal = 24.dp, vertical = 9.dp),
@@ -1309,9 +1310,9 @@ private fun AdvancedActionsBrowser(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(34.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .clip(Theme.cornerShape(9.dp))
                 .background(Morandi.panelHi)
-                .border(1.dp, Morandi.hairline, RoundedCornerShape(9.dp))
+                .border(1.dp, Morandi.hairline, Theme.cornerShape(9.dp))
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -1341,7 +1342,7 @@ private fun AdvancedActionsBrowser(
             val allSelected = selectedCategory == null
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(if (allSelected) Morandi.accent else Morandi.panelHi)
                     .clickable { selectedCategory = null }
                     .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1357,7 +1358,7 @@ private fun AdvancedActionsBrowser(
                 val catSelected = selectedCategory == cat
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(if (catSelected) Morandi.accent else Morandi.panelHi)
                         .clickable { selectedCategory = cat }
                         .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1393,9 +1394,9 @@ private fun AdvancedActionsBrowser(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
-                        .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                        .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                         .clickable { onAddActionId(def.id) }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1438,17 +1439,18 @@ private fun QuickActionsPreviewCard(
     uiScale: Float = 1.0f,
     modifier: Modifier = Modifier,
 ) {
-    val windowShape = remember(layoutMode) {
+    val corners = Theme.corners
+    val windowShape = remember(layoutMode, corners) {
         when (layoutMode) {
-            QuickActionLayoutMode.ROW, QuickActionLayoutMode.COLUMN -> RoundedCornerShape(16.dp)
-            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> RoundedCornerShape(14.dp)
+            QuickActionLayoutMode.ROW, QuickActionLayoutMode.COLUMN -> corners.shape(16.dp)
+            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> corners.shape(14.dp)
         }
     }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(Theme.cornerShape(14.dp))
             .background(Morandi.panelHi)
             .padding(12.dp),
         contentAlignment = Alignment.Center,
@@ -1540,7 +1542,7 @@ private fun MiniActionItem(
     if (showLabel) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape((5f * uiScale).dp))
+                .clip(Theme.cornerShape((5f * uiScale).dp))
                 .background(Morandi.panelHi)
                 .padding(horizontal = (4f * uiScale).dp, vertical = (2f * uiScale).dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1566,7 +1568,7 @@ private fun MiniActionItem(
         Box(
             modifier = Modifier
                 .size((24f * uiScale).dp)
-                .clip(RoundedCornerShape((6f * uiScale).dp))
+                .clip(Theme.cornerShape((6f * uiScale).dp))
                 .background(Morandi.panelHi),
             contentAlignment = Alignment.Center,
         ) {
@@ -1621,12 +1623,12 @@ private fun QuickActionsStyleSection(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(32.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(if (isSelected) Morandi.accent else Morandi.panelHi)
                                 .border(
                                     1.dp,
                                     if (isSelected) Morandi.accent else Morandi.hairline,
-                                    RoundedCornerShape(8.dp),
+                                    Theme.cornerShape(8.dp),
                                 )
                                 .clickable { onLayoutModeChange(mode) },
                             contentAlignment = Alignment.Center,
@@ -1649,9 +1651,9 @@ private fun QuickActionsStyleSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(Morandi.bg.copy(alpha = 0.45f))
-                .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                 .clickable { onShowLabelsChange(!showLabels) }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1672,9 +1674,9 @@ private fun QuickActionsStyleSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(Morandi.bg.copy(alpha = 0.45f))
-                .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1728,9 +1730,9 @@ private fun ActiveActionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1759,7 +1761,7 @@ private fun ActiveActionRow(
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(Theme.cornerShape(7.dp))
                     .background(Morandi.panel)
                     .clickable { onEditIcon() },
                 contentAlignment = Alignment.Center,
@@ -1792,7 +1794,7 @@ private fun ActiveActionRow(
             Box(
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(Morandi.panel)
                     .clickable { onEditIcon() },
                 contentAlignment = Alignment.Center,
@@ -1808,7 +1810,7 @@ private fun ActiveActionRow(
             Box(
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(if (!isFirst) Morandi.panel else Color.Transparent)
                     .clickable(enabled = !isFirst) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1828,7 +1830,7 @@ private fun ActiveActionRow(
             Box(
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(if (!isLast) Morandi.panel else Color.Transparent)
                     .clickable(enabled = !isLast) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1850,7 +1852,7 @@ private fun ActiveActionRow(
             Box(
                 modifier = Modifier
                     .size(26.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(if (canRemove) Morandi.panel else Color.Transparent)
                     .clickable(enabled = canRemove) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1882,9 +1884,9 @@ private fun AvailableActionChip(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
+            .border(1.dp, Morandi.hairline, Theme.cornerShape(8.dp))
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onAdd()

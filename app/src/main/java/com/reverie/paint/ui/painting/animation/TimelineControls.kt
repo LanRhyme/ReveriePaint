@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +60,7 @@ import com.reverie.paint.model.AnimationPlaybackMode
 import com.reverie.paint.model.TimelineViewMode
 import com.reverie.paint.ui.components.LiquidSegmentedBar
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -155,7 +155,7 @@ private fun TransportGroup(vm: PaintViewModel) {
             animationSpec = spring(stiffness = 500f),
             label = "prevBtnBg",
         )
-        val prevShape = RoundedCornerShape(8.dp)
+        val prevShape = Theme.cornerShape(8.dp)
         Box(
             modifier = Modifier
                 .size(30.dp)
@@ -268,7 +268,7 @@ private fun OverlayGroup(vm: PaintViewModel) {
         animationSpec = spring(stiffness = 500f),
         label = "onionBtnBg",
     )
-    val onionShape = RoundedCornerShape(8.dp)
+    val onionShape = Theme.cornerShape(8.dp)
     Box(
         modifier = Modifier
             .size(30.dp)

@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -28,6 +27,7 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -69,7 +69,7 @@ internal fun PatternScaleDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(96.dp)
-                    .clip(RoundedCornerShape(10.dp)),
+                    .clip(Theme.cornerShape(10.dp)),
                 filterQuality = if (smooth) FilterQuality.Low else FilterQuality.None,
             )
             Text(

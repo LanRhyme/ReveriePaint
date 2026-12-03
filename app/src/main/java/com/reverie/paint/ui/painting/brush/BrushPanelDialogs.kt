@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -29,6 +28,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.*
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 @Composable
 internal fun CategoryDropdownMenu(
@@ -135,7 +135,7 @@ private fun BrushDialogInputField(
     value: String,
     onValueChange: (String) -> Unit,
 ) {
-    val fieldShape = RoundedCornerShape(10.dp)
+    val fieldShape = Theme.cornerShape(10.dp)
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -266,7 +266,7 @@ internal fun ReorderBrushMenu(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .clickable {
                             onDismiss()
                             act()
@@ -441,7 +441,7 @@ internal fun MoveBrushGroupDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .clickable { onMove(g) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {

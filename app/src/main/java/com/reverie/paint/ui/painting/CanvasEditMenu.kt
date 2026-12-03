@@ -1,8 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.painting
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -28,9 +26,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
@@ -40,6 +43,7 @@ import com.reverie.paint.model.QuickMenuLayout
 import com.reverie.paint.model.QuickMenuSlotOffset
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
 
@@ -51,11 +55,8 @@ internal fun CanvasEditMenu(
     onCustomize: () -> Unit,
     visible: Boolean = true,
 ) {
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(visible) {
-        visibleState.targetState = visible
-    }
-    if (!visibleState.currentState && !visibleState.targetState) {
+    val popupState = rememberAnchorPopupState(expanded = visible)
+    if (!popupState.mounted) {
         return
     }
 
@@ -69,150 +70,148 @@ internal fun CanvasEditMenu(
     val customizeLabel = stringResource(R.string.canvas_edit_customize)
 
     val anchor = vm.quickMenuAnchor
-    val screenWidthPx = windowInfo.containerSize.width
-    val screenHeightPx = windowInfo.containerSize.height
     val menuWidth = 360.dp
-    val menuWidthPx = with(density) { menuWidth.roundToPx() }
     val hasPager = pages.size > 1
-    val menuHeight = when {
-        hasClipboard && hasPager -> 280.dp
-        hasClipboard -> 240.dp
-        hasPager -> 220.dp
-        else -> 180.dp
-    }
-    val menuHeightPx = with(density) { menuHeight.roundToPx() }
     val marginPx = with(density) { 16.dp.roundToPx() }
+    val radialCenterYPx = with(density) { 82.dp.roundToPx() }
 
-    // Center of the radial capsules (middle of 360dp width and 82dp height)
-    val centerOffsetX = with(density) { (menuWidth / 2).roundToPx() }
-    val centerOffsetY = with(density) { 82.dp.roundToPx() }
-
-    val popupOffset = if (anchor != null) {
-        val targetX = (anchor.x.toInt() - centerOffsetX).coerceIn(
-            marginPx,
-            (screenWidthPx - menuWidthPx - marginPx).coerceAtLeast(marginPx),
-        )
-        val targetY = (anchor.y.toInt() - centerOffsetY).coerceIn(
-            marginPx,
-            (screenHeightPx - menuHeightPx - marginPx).coerceAtLeast(marginPx),
-        )
-        IntOffset(targetX, targetY)
-    } else {
-        IntOffset.Zero
+    val positionProvider = remember(anchor, marginPx, radialCenterYPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val w = popupContentSize.width.coerceAtLeast(1)
+                val h = popupContentSize.height.coerceAtLeast(1)
+                val maxX = (windowSize.width - w - marginPx).coerceAtLeast(marginPx)
+                val maxY = (windowSize.height - h - marginPx).coerceAtLeast(marginPx)
+                val (offset, origin) = if (anchor != null) {
+                    val ax = anchor.x.roundToInt()
+                    val ay = anchor.y.roundToInt()
+                    val x = (ax - w / 2).coerceIn(marginPx, maxX)
+                    val y = (ay - radialCenterYPx.coerceIn(0, h)).coerceIn(marginPx, maxY)
+                    val pivotX = ((ax - x).toFloat() / w.toFloat()).coerceIn(0.08f, 0.92f)
+                    val pivotY = ((ay - y).toFloat() / h.toFloat()).coerceIn(0.08f, 0.92f)
+                    IntOffset(x, y) to TransformOrigin(pivotX, pivotY)
+                } else {
+                    val x = ((windowSize.width - w) / 2).coerceIn(marginPx, maxX)
+                    val y = ((windowSize.height - h) / 2).coerceIn(marginPx, maxY)
+                    IntOffset(x, y) to TransformOrigin.Center
+                }
+                popupState.markPositioned(origin, isOpenBelow = true)
+                return offset
+            }
+        }
     }
 
-    val origin = if (anchor != null) {
-        TransformOrigin(
-            pivotFractionX = (centerOffsetX.toFloat() / menuWidthPx.toFloat()).coerceIn(0f, 1f),
-            pivotFractionY = (centerOffsetY.toFloat() / menuHeightPx.toFloat()).coerceIn(0f, 1f),
-        )
-    } else {
-        TransformOrigin.Center
-    }
+    val morphFraction = popupState.progress.value.coerceIn(0f, 1f)
+    val clipHintTargetCorner = Theme.corners.lg
+    val clipHintStartCorner = Theme.corners.sm.coerceAtMost(clipHintTargetCorner)
+    val clipHintShape = RoundedCornerShape(lerp(clipHintStartCorner, clipHintTargetCorner, morphFraction))
 
     Popup(
-        alignment = if (anchor != null) Alignment.TopStart else Alignment.Center,
-        offset = popupOffset,
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
     ) {
-        AnimatedVisibility(
-            visibleState = visibleState,
-            enter = Motion.popupEnterTransition(origin),
-            exit = Motion.popupExitTransition(origin),
+        Column(
+            modifier = Modifier
+                .width(menuWidth)
+                .heightIn(max = (windowHeight - 32.dp).coerceAtLeast(120.dp))
+                .graphicsLayer {
+                    alpha = popupState.contentAlpha(visible)
+                    scaleX = popupState.currentScaleX()
+                    scaleY = popupState.currentScaleY()
+                    transformOrigin = popupState.resolvedOrigin
+                }
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .width(menuWidth)
-                    .heightIn(max = (windowHeight - 32.dp).coerceAtLeast(120.dp))
-                    .verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                CanvasEditCapsules(
-                    actions = pages[page],
-                    hoverIndex = vm.quickMenuHoverIndex,
-                    actionContent = { action, isHovered ->
-                        CanvasEditActionButton(vm, action, isHovered, onDismiss)
-                    },
-                    centerContent = {
-                        FilledTonalButton(
-                            onClick = onCustomize,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                .semantics { contentDescription = customizeLabel },
-                            shape = RoundedCornerShape(50),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = Morandi.text, contentColor = Morandi.panel,
-                            ),
-                        ) {
-                            Text(
-                                stringResource(R.string.canvas_edit_title), fontSize = 13.sp,
-                                textAlign = TextAlign.Center,
+            CanvasEditCapsules(
+                actions = pages[page],
+                hoverIndex = vm.quickMenuHoverIndex,
+                actionContent = { action, isHovered ->
+                    CanvasEditActionButton(vm, action, isHovered, onDismiss)
+                },
+                centerContent = {
+                    FilledTonalButton(
+                        onClick = onCustomize,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            .semantics { contentDescription = customizeLabel },
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Morandi.text, contentColor = Morandi.panel,
+                        ),
+                    ) {
+                        Text(
+                            stringResource(R.string.canvas_edit_title), fontSize = 13.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                },
+            )
+            if (hasPager) {
+                val pagerShape = RoundedCornerShape(50)
+                Surface(
+                    shape = pagerShape,
+                    color = Morandi.panelHi.copy(alpha = 0.96f),
+                    modifier = Modifier.clip(pagerShape).glassBorder(pagerShape),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = Morandi.text, disabledContentColor = Morandi.subText.copy(alpha = 0.5f),
+                        )
+                        IconButton(onClick = { requestedPage = page - 1 }, enabled = page > 0, colors = colors) {
+                            Icon(
+                                painterResource(R.drawable.ic_arrow_left),
+                                stringResource(R.string.canvas_edit_previous_page),
                             )
                         }
-                    },
-                )
-                if (hasPager) {
-                    val pagerShape = RoundedCornerShape(50)
-                    Surface(
-                        shape = pagerShape,
-                        color = Morandi.panelHi.copy(alpha = 0.96f),
-                        modifier = Modifier.clip(pagerShape).glassBorder(pagerShape),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Text(
+                            stringResource(R.string.canvas_edit_page, page + 1, pages.size),
+                            color = Morandi.text, fontSize = 12.sp,
+                        )
+                        IconButton(
+                            onClick = { requestedPage = page + 1 }, enabled = page < pages.lastIndex, colors = colors,
                         ) {
-                            val colors = IconButtonDefaults.iconButtonColors(
-                                contentColor = Morandi.text, disabledContentColor = Morandi.subText.copy(alpha = 0.5f),
+                            Icon(
+                                painterResource(R.drawable.ic_arrow_left),
+                                stringResource(R.string.canvas_edit_next_page), Modifier.rotate(180f),
                             )
-                            IconButton(onClick = { requestedPage = page - 1 }, enabled = page > 0, colors = colors) {
-                                Icon(
-                                    painterResource(R.drawable.ic_arrow_left),
-                                    stringResource(R.string.canvas_edit_previous_page),
-                                )
-                            }
-                            Text(
-                                stringResource(R.string.canvas_edit_page, page + 1, pages.size),
-                                color = Morandi.text, fontSize = 12.sp,
-                            )
-                            IconButton(
-                                onClick = { requestedPage = page + 1 }, enabled = page < pages.lastIndex, colors = colors,
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_arrow_left),
-                                    stringResource(R.string.canvas_edit_next_page), Modifier.rotate(180f),
-                                )
-                            }
                         }
                     }
                 }
-                if (hasClipboard) {
-                    val clipHintShape = RoundedCornerShape(16.dp)
-                    Surface(
-                        shape = clipHintShape,
-                        color = Morandi.panelHi.copy(alpha = 0.96f),
-                        modifier = Modifier.clip(clipHintShape).glassBorder(clipHintShape),
-                    ) {
-                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                            Text(
-                                stringResource(
-                                    when {
-                                        vm.canvasEditBusy -> R.string.canvas_edit_loading
-                                        !vm.canvasClipboardAvailable -> R.string.canvas_edit_unavailable
-                                        vm.canvasEditCapabilities and 1 == 0 -> R.string.canvas_edit_no_pixels
-                                        vm.hasSelection -> R.string.canvas_edit_selection_hint
-                                        else -> R.string.canvas_edit_layer_hint
-                                    },
-                                ),
-                                color = Morandi.text, fontSize = 12.sp,
-                            )
-                            Text(
-                                stringResource(R.string.canvas_edit_clipboard_hint),
-                                color = Morandi.text.copy(alpha = 0.75f), fontSize = 11.sp,
-                            )
-                        }
+            }
+            if (hasClipboard) {
+                Surface(
+                    shape = clipHintShape,
+                    color = Morandi.panelHi.copy(alpha = 0.96f),
+                    modifier = Modifier.clip(clipHintShape).glassBorder(clipHintShape),
+                ) {
+                    Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                        Text(
+                            stringResource(
+                                when {
+                                    vm.canvasEditBusy -> R.string.canvas_edit_loading
+                                    !vm.canvasClipboardAvailable -> R.string.canvas_edit_unavailable
+                                    vm.canvasEditCapabilities and 1 == 0 -> R.string.canvas_edit_no_pixels
+                                    vm.hasSelection -> R.string.canvas_edit_selection_hint
+                                    else -> R.string.canvas_edit_layer_hint
+                                },
+                            ),
+                            color = Morandi.text, fontSize = 12.sp,
+                        )
+                        Text(
+                            stringResource(R.string.canvas_edit_clipboard_hint),
+                            color = Morandi.text.copy(alpha = 0.75f), fontSize = 11.sp,
+                        )
                     }
                 }
             }

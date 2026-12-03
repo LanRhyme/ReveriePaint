@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -99,7 +98,7 @@ fun QuickBrushManageDialog(
                 .clickable { onDismiss() },
             contentAlignment = Alignment.Center,
         ) {
-            val dialogShape = RoundedCornerShape(20.dp)
+            val dialogShape = Theme.cornerShape(20.dp)
             Column(
                 modifier = Modifier
                     .widthIn(max = if (isWideScreen) 660.dp else 460.dp)
@@ -125,7 +124,7 @@ fun QuickBrushManageDialog(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(colors.accent.copy(alpha = 0.14f)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -206,7 +205,7 @@ fun QuickBrushManageDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(34.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(Theme.cornerShape(9.dp))
                             .background(colors.panelHi)
                             .padding(2.dp),
                     ) {
@@ -218,7 +217,7 @@ fun QuickBrushManageDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .clip(Theme.cornerShape(7.dp))
                                     .background(if (selectedTab == idx) colors.accent else Color.Transparent)
                                     .clickable { selectedTab = idx },
                                 contentAlignment = Alignment.Center,
@@ -276,7 +275,7 @@ fun QuickBrushManageDialog(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(colors.accent)
                             .clickable { onDismiss() }
                             .padding(horizontal = 20.dp, vertical = 9.dp),
@@ -327,12 +326,12 @@ private fun QuickBrushStyleSection(
                     modifier = Modifier
                         .weight(1f)
                         .height(34.dp)
-                        .clip(RoundedCornerShape(9.dp))
+                        .clip(Theme.cornerShape(9.dp))
                         .background(if (selected) colors.accent else colors.panelHi)
                         .border(
                             1.dp,
                             if (selected) colors.accent else colors.hairline,
-                            RoundedCornerShape(9.dp),
+                            Theme.cornerShape(9.dp),
                         )
                         .clickable {
                             vm.quickBrushOrientation = mode
@@ -361,9 +360,9 @@ private fun QuickBrushStyleSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(Theme.cornerShape(12.dp))
                 .background(colors.panelHi)
-                .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
+                .border(1.dp, colors.hairline, Theme.cornerShape(12.dp))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -389,14 +388,14 @@ private fun QuickBrushStyleSection(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(colors.panel)
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
                     Box(
                         modifier = Modifier
                             .size(24.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .clickable(enabled = vm.quickBrushMaxLength > 3) {
                                 vm.quickBrushMaxLength--
                                 vm.persistQuickBrushState()
@@ -422,7 +421,7 @@ private fun QuickBrushStyleSection(
                     Box(
                         modifier = Modifier
                             .size(24.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .clickable(enabled = vm.quickBrushMaxLength < 16) {
                                 vm.quickBrushMaxLength++
                                 vm.persistQuickBrushState()
@@ -448,7 +447,7 @@ private fun QuickBrushStyleSection(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(7.dp))
+                            .clip(Theme.cornerShape(7.dp))
                             .background(if (isSel) colors.accent else colors.panel)
                             .clickable {
                                 vm.quickBrushMaxLength = limit
@@ -472,9 +471,9 @@ private fun QuickBrushStyleSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(Theme.cornerShape(12.dp))
                 .background(colors.panelHi)
-                .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
+                .border(1.dp, colors.hairline, Theme.cornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -517,9 +516,9 @@ private fun QuickBrushTipBanner(onOpenBrushPanel: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(colors.accent.copy(alpha = 0.1f))
-            .border(1.dp, colors.accent.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+            .border(1.dp, colors.accent.copy(alpha = 0.25f), Theme.cornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -567,9 +566,9 @@ private fun QuickBrushFavoritesSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(Theme.cornerShape(12.dp))
                     .background(colors.panelHi.copy(alpha = 0.45f))
-                    .border(1.dp, colors.hairline, RoundedCornerShape(12.dp)),
+                    .border(1.dp, colors.hairline, Theme.cornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -602,9 +601,9 @@ private fun QuickBrushFavoritesSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(colors.panelHi)
-                            .border(1.dp, colors.hairline, RoundedCornerShape(10.dp))
+                            .border(1.dp, colors.hairline, Theme.cornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                             .animateItem(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -629,7 +628,7 @@ private fun QuickBrushFavoritesSection(
                         Box(
                             modifier = Modifier
                                 .size(30.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .clip(Theme.cornerShape(7.dp))
                                 .background(colors.panel),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -673,7 +672,7 @@ private fun QuickBrushFavoritesSection(
                             Box(
                                 modifier = Modifier
                                     .size(26.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(if (!isFirst) colors.panel else Color.Transparent)
                                     .clickable(enabled = !isFirst) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -696,7 +695,7 @@ private fun QuickBrushFavoritesSection(
                             Box(
                                 modifier = Modifier
                                     .size(26.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(if (!isLast) colors.panel else Color.Transparent)
                                     .clickable(enabled = !isLast) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -721,7 +720,7 @@ private fun QuickBrushFavoritesSection(
                             Box(
                                 modifier = Modifier
                                     .size(26.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(colors.panel)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)

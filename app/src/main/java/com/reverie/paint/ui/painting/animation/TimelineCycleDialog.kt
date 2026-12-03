@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +39,7 @@ import com.reverie.paint.model.AnimationCycleModel
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 
 /**
@@ -56,8 +56,8 @@ internal fun TimelineCycleDialog(vm: PaintViewModel) {
         mutableIntStateOf(vm.anim.cycles.getOrNull(existingIdx)?.plays ?: 2)
     }
 
-    val shape = RoundedCornerShape(16.dp)
-    val rowShape = RoundedCornerShape(8.dp)
+    val shape = Theme.cornerShape(16.dp)
+    val rowShape = Theme.cornerShape(8.dp)
 
     Dialog(onDismissRequest = { vm.anim.cycleDialogRange = null }) {
         Column(

@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -59,6 +58,7 @@ import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 internal fun brushBlendModeIconRes(id: String): Int {
     return when (BrushCompositeIds.canonical(id)) {
@@ -123,7 +123,7 @@ internal fun BrushBlendModeSelectorRow(
         modifier = modifier
             .fillMaxWidth()
             .pressScale(interaction, pressedScale = 0.985f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 2.dp),
     ) {
@@ -146,7 +146,7 @@ internal fun BrushBlendModeSelectorRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(pillBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
@@ -290,7 +290,7 @@ internal fun BrushBlendModePickerDialog(
                     .fillMaxWidth()
                     .heightIn(max = 680.dp)
                     .fillMaxHeight(0.82f)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(Theme.cornerShape(20.dp))
                     .background(Morandi.panel)
                     .clickable(enabled = false) {}
                     .padding(18.dp),
@@ -325,7 +325,7 @@ internal fun BrushBlendModePickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(Theme.cornerShape(12.dp))
                             .background(Morandi.panelHi)
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -395,7 +395,7 @@ internal fun BrushBlendModePickerDialog(
                                 Box(
                                     modifier = Modifier
                                         .pressScale(chipInteraction, pressedScale = 0.94f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(Theme.cornerShape(10.dp))
                                         .background(if (isSelected) Morandi.accent else Morandi.panelHi)
                                         .clickable(interactionSource = chipInteraction, indication = null) {
                                             onSelect(quickId)
@@ -499,7 +499,7 @@ internal fun BrushBlendModePickerDialog(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .pressScale(rowInteraction, pressedScale = 0.98f)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(Theme.cornerShape(10.dp))
                                                 .background(
                                                     if (isSelected) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent,
                                                 )
@@ -583,7 +583,7 @@ private fun BlendCategoryChip(
     Box(
         modifier = Modifier
             .pressScale(interaction, pressedScale = 0.94f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(if (selected) Morandi.accent.copy(alpha = 0.16f) else Morandi.panelHi)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp),
@@ -606,7 +606,7 @@ private fun BlendBadge(text: String, tint: Color) {
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
+            .clip(Theme.cornerShape(4.dp))
             .background(tint.copy(alpha = 0.16f))
             .padding(horizontal = 5.dp, vertical = 1.dp),
     )

@@ -36,7 +36,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,6 +63,7 @@ import com.reverie.paint.model.RuntimeMemorySnapshot
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -134,7 +134,7 @@ internal fun CanvasTabPage(
             Box(
                 modifier = Modifier
                     .width(320.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(Theme.cornerShape(16.dp))
                     .background(Morandi.panel)
                     .padding(20.dp),
             ) {
@@ -213,7 +213,7 @@ internal fun CanvasTabPage(
             Box(
                 modifier = Modifier
                     .width(320.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(Theme.cornerShape(16.dp))
                     .background(Morandi.panel)
                     .padding(20.dp)
             ) {
@@ -312,7 +312,7 @@ internal fun CanvasTabPage(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(Theme.cornerShape(14.dp))
                 .background(Morandi.panelHi.copy(alpha = 0.5f))
                 .padding(horizontal = 14.dp, vertical = 12.dp),
         ) {
@@ -363,7 +363,7 @@ internal fun CanvasTabPage(
                 Column(
                     modifier = Modifier
                         .weight(0.9f)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .clickable {
                             vm.refreshRuntimeMemorySnapshot { memSnapshot = it }
                             showMemoryDialog = true
@@ -450,7 +450,7 @@ internal fun CanvasTabPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 6.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.accent.copy(alpha = 0.12f))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -603,7 +603,7 @@ private fun CanvasActionTile(
     onLongClick: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Theme.cornerShape(10.dp)
     val contentAlpha = if (dimmed) 0.45f else 1f
     val iconTint = (if (active) Morandi.accent else Morandi.icon).copy(alpha = contentAlpha)
     val labelColor = (if (active) Morandi.accent else Morandi.text).copy(alpha = contentAlpha)
@@ -670,7 +670,7 @@ private fun RuntimeMemoryDialog(
         Box(
             modifier = Modifier
                 .width(340.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(Theme.cornerShape(16.dp))
                 .background(Morandi.panel)
                 .padding(18.dp),
         ) {
@@ -704,7 +704,7 @@ private fun RuntimeMemoryDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(Theme.cornerShape(12.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.55f))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -749,7 +749,7 @@ private fun RuntimeMemoryDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(
                                 if (canClearHistory && !isBusy) Morandi.error.copy(alpha = 0.14f)
                                 else Morandi.panelHi.copy(alpha = 0.45f),
@@ -768,7 +768,7 @@ private fun RuntimeMemoryDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(
                                 if (!isBusy) Morandi.accent.copy(alpha = 0.2f)
                                 else Morandi.panelHi.copy(alpha = 0.45f),

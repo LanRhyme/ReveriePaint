@@ -96,6 +96,7 @@ import com.reverie.paint.ui.painting.layers.resolveDisplayDropSlot
 import com.reverie.paint.ui.painting.layers.resolveLayerDropTarget
 import com.reverie.paint.ui.painting.layers.shouldSwipeClearInsteadOfDelete
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.systemHoverIcon
@@ -151,8 +152,9 @@ fun QuickLayerWindow(
     val defaultW = with(density) { if (isCollapsed) 48.dp.toPx() else 156.dp.toPx() }
     val defaultH = with(density) { if (isCollapsed) 48.dp.toPx() else 290.dp.toPx() }
 
-    val windowShape = remember(isCollapsed) {
-        if (isCollapsed) CircleShape else RoundedCornerShape(20.dp)
+    val corners = Theme.corners
+    val windowShape = remember(isCollapsed, corners) {
+        if (isCollapsed) CircleShape else corners.shape(20.dp)
     }
 
 
@@ -307,14 +309,14 @@ fun QuickLayerWindow(
                             contentDescription = currentLayer?.name,
                             modifier = Modifier
                                 .size(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .border(1.dp, collapsedColor, RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
+                                .border(1.dp, collapsedColor, Theme.cornerShape(6.dp))
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(collapsedColor.copy(alpha = 0.2f)),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -391,7 +393,7 @@ fun QuickLayerWindow(
                                 modifier = Modifier
                                     .size(28.dp)
                                     .pressScale(addSource)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .combinedClickable(
                                         interactionSource = addSource,
                                         indication = null,
@@ -421,7 +423,7 @@ fun QuickLayerWindow(
                                     modifier = Modifier
                                         .size(28.dp)
                                         .pressScale(moreSource)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .clickable(
                                             interactionSource = moreSource,
                                             indication = null,
@@ -939,7 +941,7 @@ fun QuickLayerWindow(
                                                     .align(Alignment.CenterStart)
                                                     .width(2.5.dp)
                                                     .height(20.dp)
-                                                    .clip(RoundedCornerShape(topEnd = 1.5.dp, bottomEnd = 1.5.dp))
+                                                    .clip(RoundedCornerShape(topEnd = Theme.corner(1.5.dp), bottomEnd = Theme.corner(1.5.dp)))
                                                     .background(if (layer.colorLabel > 0) labelColor else Morandi.accent),
                                             )
                                         }
@@ -957,12 +959,12 @@ fun QuickLayerWindow(
                                                     Box(
                                                         modifier = Modifier
                                                             .size(32.dp, 26.dp)
-                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .clip(Theme.cornerShape(4.dp))
                                                             .background(Color.White)
                                                             .border(
                                                                 0.5.dp,
                                                                 thumbBorderColor,
-                                                                RoundedCornerShape(4.dp),
+                                                                Theme.cornerShape(4.dp),
                                                             )
                                                     )
                                                     Text(
@@ -1060,11 +1062,11 @@ fun QuickLayerWindow(
                                                     Box(
                                                         modifier = Modifier
                                                             .size(32.dp, 26.dp)
-                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .clip(Theme.cornerShape(4.dp))
                                                             .border(
                                                                 0.5.dp,
                                                                 thumbBorderColor,
-                                                                RoundedCornerShape(4.dp),
+                                                                Theme.cornerShape(4.dp),
                                                             ),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
@@ -1130,11 +1132,11 @@ fun QuickLayerWindow(
                                                     Box(
                                                         modifier = Modifier
                                                             .size(32.dp, 26.dp)
-                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .clip(Theme.cornerShape(4.dp))
                                                             .border(
                                                                 if (hostThumbActive && attachedMask != null) 1.5.dp else 0.5.dp,
                                                                 thumbBorderColor,
-                                                                RoundedCornerShape(4.dp),
+                                                                Theme.cornerShape(4.dp),
                                                             ),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
@@ -1190,11 +1192,11 @@ fun QuickLayerWindow(
                                                     Box(
                                                         modifier = Modifier
                                                             .size(32.dp, 26.dp)
-                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .clip(Theme.cornerShape(4.dp))
                                                             .border(
                                                                 if (hostThumbActive && attachedMask != null) 1.5.dp else 0.5.dp,
                                                                 thumbBorderColor,
-                                                                RoundedCornerShape(4.dp),
+                                                                Theme.cornerShape(4.dp),
                                                             ),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
@@ -1383,7 +1385,7 @@ fun QuickLayerWindow(
                                     contentDescription = draggingLayer.name,
                                     modifier = Modifier
                                         .size(32.dp, 26.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
+                                        .clip(Theme.cornerShape(4.dp)),
                                 )
                             } else {
                                 Icon(
@@ -1433,11 +1435,11 @@ private fun QuickPairedMaskThumb(
         Box(
             modifier = Modifier
                 .size(26.dp, 26.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(Theme.cornerShape(4.dp))
                 .border(
                     width = if (maskSelected) 1.5.dp else 0.5.dp,
                     color = if (maskSelected) Morandi.accent else Morandi.hairline,
-                    shape = RoundedCornerShape(4.dp),
+                    shape = Theme.cornerShape(4.dp),
                 )
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,

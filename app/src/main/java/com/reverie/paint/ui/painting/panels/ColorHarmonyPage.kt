@@ -13,7 +13,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.*
 
 /**
@@ -107,7 +107,7 @@ fun ColorHarmonyPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(Morandi.panelHi)
                     .padding(2.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -118,7 +118,7 @@ fun ColorHarmonyPage(
                     modifier = Modifier
                         .weight(1f)
                         .height(24.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(if (subTab == 0) Morandi.accent else Color.Transparent)
                         .clickable { vm.updateColorHarmonySubTab(0) },
                     contentAlignment = Alignment.Center
@@ -134,7 +134,7 @@ fun ColorHarmonyPage(
                     modifier = Modifier
                         .weight(1f)
                         .height(24.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(if (subTab == 1) Morandi.accent else Color.Transparent)
                         .clickable {
                             if (!isolatedState && subTab != 1) {
@@ -237,11 +237,11 @@ fun ColorHarmonyPage(
                         Box(
                             modifier = Modifier
                                 .size(26.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(Color(android.graphics.Color.parseColor(hex)))
                                 .then(
-                                    if (isPrimary) Modifier.border(2.dp, Morandi.onAccent, RoundedCornerShape(6.dp))
-                                    else Modifier.border(0.5.dp, Morandi.hairline, RoundedCornerShape(6.dp))
+                                    if (isPrimary) Modifier.border(2.dp, Morandi.onAccent, Theme.cornerShape(6.dp))
+                                    else Modifier.border(0.5.dp, Morandi.hairline, Theme.cornerShape(6.dp))
                                 )
                                 .clickable {
                                     onDirectHexSelected(hex)
@@ -253,7 +253,7 @@ fun ColorHarmonyPage(
                 // Save Chord to Active Palette Button
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(Morandi.panelHi)
                         .clickable {
                             val targetPal = vm.defaultPalette

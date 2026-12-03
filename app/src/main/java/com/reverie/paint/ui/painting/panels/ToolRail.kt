@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.delay
 import androidx.compose.ui.layout.onSizeChanged
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -128,14 +129,14 @@ fun ToolRail(
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val upperShape = if (vm.leftHandMode) {
-        RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
+        RoundedCornerShape(topStart = Theme.corner(16.dp), bottomStart = Theme.corner(16.dp))
     } else {
-        RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
+        RoundedCornerShape(topEnd = Theme.corner(16.dp), bottomEnd = Theme.corner(16.dp))
     }
     val lowerShape = if (vm.leftHandMode) {
-        RoundedCornerShape(topStart = 16.dp)
+        RoundedCornerShape(topStart = Theme.corner(16.dp))
     } else {
-        RoundedCornerShape(topEnd = 16.dp)
+        RoundedCornerShape(topEnd = Theme.corner(16.dp))
     }
 
     BoxWithConstraints(modifier = modifier.systemHoverIcon(context).fillMaxHeight().width(36.dp)) {
@@ -209,7 +210,7 @@ fun ToolRail(
 @Composable
 fun ToolButtonsContent(
     modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
+    shape: androidx.compose.ui.graphics.Shape = Theme.cornerShape(16.dp),
     vm: PaintViewModel,
     hazeState: HazeState? = null,
     opacity: Double = 1.0,
@@ -364,7 +365,7 @@ fun ToolButtonsContent(
                         .width(32.dp)
                         .pressScale(moreSource, pressedScale = 0.90f)
                         .liquidLean(moreSource, maxOffset = 2.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .liquidHighlight(
                             moreSource,
                             color = if (isMoreToolsActive) Morandi.accent else Color.Unspecified,
@@ -465,9 +466,9 @@ fun ToolButtonsContent(
                                                 onTool(t)
                                             }
                                         }
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(Theme.cornerShape(8.dp))
                                         .background(Morandi.panel.copy(alpha = popupAlpha))
-                                        .glassBorder(RoundedCornerShape(8.dp))
+                                        .glassBorder(Theme.cornerShape(8.dp))
                                         .padding(horizontal = 10.dp, vertical = 5.dp)
                                 ) {
                                     Text(
@@ -492,7 +493,7 @@ fun ToolButtonsContent(
                         .height(32.dp)
                         .pressScale(moreSource, pressedScale = 0.90f)
                         .liquidLean(moreSource, maxOffset = 2.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .liquidHighlight(
                             moreSource,
                             color = if (isMoreToolsActive) Morandi.accent else Color.Unspecified,
@@ -609,7 +610,7 @@ fun ToolButtonsContent(
 @Composable
 fun SlidersPanelContent(
     modifier: Modifier = Modifier,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
+    shape: androidx.compose.ui.graphics.Shape = Theme.cornerShape(16.dp),
     vm: PaintViewModel,
     hazeState: HazeState? = null,
     opacity: Double = 1.0,
@@ -790,7 +791,7 @@ fun FloatingToolRailCapsule(
     maxDimension: androidx.compose.ui.unit.Dp? = null,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = Theme.cornerShape(18.dp)
     val sizeModifier = if (isHorizontal) {
         if (maxDimension != null) Modifier.height(36.dp).widthIn(max = maxDimension) else Modifier.height(36.dp)
     } else {
@@ -841,7 +842,7 @@ fun FloatingSliderRailCapsule(
     isHorizontal: Boolean = false,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = Theme.cornerShape(18.dp)
     val sizeModifier = if (isHorizontal) {
         Modifier.height(36.dp)
     } else {

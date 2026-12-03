@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,6 +34,7 @@ import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 
 enum class ParamUnit(val suffix: String, val isPercent: Boolean = false) {
@@ -57,7 +57,7 @@ fun BrushSectionCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(Morandi.panelHi)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -74,7 +74,7 @@ fun BrushSectionCard(
                 Box(
                     modifier = Modifier
                         .size(width = 3.dp, height = 12.dp)
-                        .clip(RoundedCornerShape(1.5.dp))
+                        .clip(Theme.cornerShape(1.5.dp))
                         .background(Morandi.accent),
                 )
                 Text(
@@ -182,7 +182,7 @@ fun BrushParamInputDialog(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panel)
                             .clickable {
                                 val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
@@ -197,7 +197,7 @@ fun BrushParamInputDialog(
                         modifier = Modifier
                             .weight(1f)
                             .height(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panel)
                             .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -235,7 +235,7 @@ fun BrushParamInputDialog(
                     Box(
                         modifier = Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panel)
                             .clickable {
                                 val step = if (unit.isPercent) 5.0 else if (unit == ParamUnit.DEGREE) 15.0 else 1.0
@@ -268,7 +268,7 @@ fun BrushParamInputDialog(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(28.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(Morandi.panel)
                                 .clickable { applyPreset(p) },
                             contentAlignment = Alignment.Center,
@@ -354,7 +354,7 @@ fun ModernParamSlider(
             // Value pill, clickable to open fine-tuning dialog
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(valuePillBg)
                     .then(if (enabled) Modifier.noRippleClickable { showDialog = true } else Modifier)
                     .padding(horizontal = 9.dp, vertical = 3.dp),

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -26,12 +25,13 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.animationConfirmDeleteTrack
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 
 @Composable
 internal fun TimelineDeleteDialog(vm: PaintViewModel) {
     val request = vm.anim.deleteTrackRequest ?: return
-    val shape = RoundedCornerShape(16.dp)
+    val shape = Theme.cornerShape(16.dp)
     Dialog(onDismissRequest = { vm.anim.deleteTrackRequest = null }) {
         Column(
             modifier = Modifier

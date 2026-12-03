@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.delay
 
 /**

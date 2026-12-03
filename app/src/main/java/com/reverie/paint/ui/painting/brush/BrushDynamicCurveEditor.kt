@@ -13,7 +13,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -51,6 +50,7 @@ import com.reverie.paint.ui.components.pressScale
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 /**
  * 笔刷参数动力学曲线组件
@@ -114,7 +114,7 @@ fun BrushDynamicCurveEditor(
                     Box(
                         modifier = Modifier
                             .pressScale(pillInteraction, pressedScale = 0.94f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(Morandi.accent.copy(alpha = 0.16f))
                             .clickable(interactionSource = pillInteraction, indication = null) { showDialog = true }
                             .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -179,7 +179,7 @@ fun BrushDynamicCurveEditor(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pressScale(previewInteraction, pressedScale = 0.985f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .background(Morandi.panelHi)
                     .clickable(interactionSource = previewInteraction, indication = null) { showDialog = true }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
@@ -190,7 +190,7 @@ fun BrushDynamicCurveEditor(
                 Box(
                     modifier = Modifier
                         .size(width = 72.dp, height = 44.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.bg),
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
@@ -299,7 +299,7 @@ internal fun BrushDynamicCurveDialog(
                 modifier = Modifier
                     .widthIn(min = 320.dp, max = 580.dp)
                     .fillMaxWidth(0.92f)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(Theme.cornerShape(20.dp))
                     .background(Morandi.panel)
                     .clickable(enabled = false) {}
                     .padding(18.dp),
@@ -336,7 +336,7 @@ internal fun BrushDynamicCurveDialog(
                             Box {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(Theme.cornerShape(8.dp))
                                         .background(Morandi.accent.copy(alpha = 0.15f))
                                         .noRippleClickable { showSensorDropdown = true }
                                         .padding(horizontal = 9.dp, vertical = 5.dp),
@@ -400,7 +400,7 @@ internal fun BrushDynamicCurveDialog(
                         CurvePreset.entries.forEach { preset ->
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(Theme.cornerShape(8.dp))
                                     .background(Morandi.panelHi.copy(alpha = 0.8f))
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -419,7 +419,7 @@ internal fun BrushDynamicCurveDialog(
                         // 水平反转
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panelHi.copy(alpha = 0.8f))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -434,7 +434,7 @@ internal fun BrushDynamicCurveDialog(
                         // 垂直反转
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panelHi.copy(alpha = 0.8f))
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -452,7 +452,7 @@ internal fun BrushDynamicCurveDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(Theme.cornerShape(12.dp))
                             .background(Morandi.panelHi),
                     ) {
                         DynamicCurveEditorCanvas(
@@ -715,7 +715,7 @@ private fun DynamicTestStrokeCanvas(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(Morandi.panelHi),
     ) {
         Canvas(

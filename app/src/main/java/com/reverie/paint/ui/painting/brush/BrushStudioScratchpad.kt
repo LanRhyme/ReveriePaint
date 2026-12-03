@@ -18,7 +18,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -48,6 +47,7 @@ import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 data class ScratchPoint(
     val x: Float,
@@ -765,7 +765,7 @@ internal fun BrushStudioScratchpadPanel(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Theme.cornerShape(16.dp))
             .background(Morandi.panel)
             .padding(12.dp),
     ) {
@@ -908,7 +908,7 @@ internal fun BrushStudioScratchpadPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(Theme.cornerShape(12.dp))
                 .background(if (session.bgMode == 2) Color(0xFF24262B) else Color.White)
                 .onSizeChanged { size ->
                     if (size.width > 0 && size.height > 0 &&
@@ -1121,7 +1121,7 @@ internal fun BrushStudioScratchpadPanel(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panelHi)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
@@ -1131,7 +1131,7 @@ internal fun BrushStudioScratchpadPanel(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panelHi)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
@@ -1171,7 +1171,7 @@ internal fun StudioNewBrushDialog(
                     cursorBrush = SolidColor(Morandi.accent),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .padding(10.dp),
                 )
@@ -1218,7 +1218,7 @@ internal fun StudioRenameDialog(
                     cursorBrush = SolidColor(Morandi.accent),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .padding(10.dp),
                 )

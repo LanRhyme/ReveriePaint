@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,6 +47,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
@@ -132,7 +132,7 @@ fun UndoScrubBar(
 
     val density = LocalDensity.current
     val barWidth = UNDO_BAR_MAX_WIDTH.dp
-    val capsuleShape = RoundedCornerShape((UNDO_BAR_HEIGHT / 2).dp)
+    val capsuleShape = Theme.cornerShape((UNDO_BAR_HEIGHT / 2).dp)
 
     // 拖动中拇指/气泡显示目标位置 (即时跟手), 非拖动显示真实 position
     val displayPos = if (scrubTarget >= 0) scrubTarget else undoBarPosition
@@ -183,7 +183,7 @@ fun UndoScrubBar(
                     modifier = Modifier
                         .offset { IntOffset(bubbleLeftPx.roundToInt(), bubbleTopPx.roundToInt()) }
                         .onSizeChanged { bubbleWidthPx = it.width.toFloat() }
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(Theme.cornerShape(12.dp))
                         .background(Morandi.accent)
                         .defaultMinSize(minWidth = 48.dp)
                         .padding(horizontal = 8.dp, vertical = 4.dp),

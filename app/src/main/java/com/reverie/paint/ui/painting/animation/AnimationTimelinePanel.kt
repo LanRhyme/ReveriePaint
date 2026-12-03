@@ -61,6 +61,7 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
@@ -295,7 +296,7 @@ private fun TimelinePanelSurface(
     timelineTracks: List<PaintViewModel.LayerUiState>,
     onTrackHeaderWChange: ((Dp) -> Unit)? = null,
 ) {
-    val shape = if (isFloating) RoundedCornerShape(18.dp) else RoundedCornerShape(0.dp)
+    val shape = if (isFloating) Theme.cornerShape(18.dp) else RoundedCornerShape(0.dp)
 
     Column(
         modifier = Modifier
@@ -518,7 +519,7 @@ private fun TimelineHandle(
         Box(
             modifier = Modifier
                 .size(width = 36.dp, height = 4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(Theme.cornerShape(2.dp))
                 .background(Morandi.subText.copy(alpha = 0.5f)),
         )
         AndroidView(

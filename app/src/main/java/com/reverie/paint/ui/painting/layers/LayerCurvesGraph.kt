@@ -65,7 +65,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -121,6 +120,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -172,12 +172,12 @@ internal fun RealCurvesGraph(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(if (isSel) chCol.copy(alpha = 0.22f) else Morandi.panelHi)
                         .border(
                             1.dp,
                             if (isSel) chCol else Color.Transparent,
-                            RoundedCornerShape(6.dp)
+                            Theme.cornerShape(6.dp)
                         )
                         .noRippleClickable {
                             selectedIndex = -1
@@ -201,7 +201,7 @@ internal fun RealCurvesGraph(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(Morandi.panelHi)
                 .pointerInput(activeChannel) {
                     val pad = with(density) { 14.dp.toPx() }

@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -73,6 +72,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReButton
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
 import com.reverie.paint.core.updateQuickSliderHeight
@@ -734,9 +734,9 @@ private fun OnboardingCard(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(cardCornerRadius))
+            .clip(Theme.cornerShape(cardCornerRadius))
             .background(Morandi.panelHi.copy(alpha = 0.98f))
-            .glassBorder(RoundedCornerShape(cardCornerRadius))
+            .glassBorder(Theme.cornerShape(cardCornerRadius))
             .then(maxHeightModifier)
             .padding(horizontal = contentHorizontalPadding, vertical = contentVerticalPadding)
             .verticalScroll(rememberScrollState()),
@@ -750,7 +750,7 @@ private fun OnboardingCard(
             // 步骤进度徽标
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(Morandi.accent.copy(alpha = 0.16f))
                     .padding(
                         horizontal = if (isCompact) 7.dp else 9.dp,
@@ -824,7 +824,7 @@ private fun OnboardingCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panel.copy(alpha = 0.6f))
                         .padding(horizontal = 10.dp, vertical = if (isCompact) 6.dp else 10.dp),
                 ) {
@@ -870,7 +870,7 @@ private fun OnboardingCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panel.copy(alpha = 0.6f))
                         .padding(horizontal = 10.dp, vertical = if (isCompact) 6.dp else 8.dp),
                     verticalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp),
@@ -886,7 +886,7 @@ private fun OnboardingCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panel.copy(alpha = 0.6f))
                         .padding(horizontal = 10.dp, vertical = if (isCompact) 6.dp else 8.dp),
                     verticalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp),
@@ -903,7 +903,7 @@ private fun OnboardingCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panel.copy(alpha = 0.6f))
                         .padding(horizontal = 10.dp, vertical = if (isCompact) 6.dp else 8.dp),
                     verticalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp),
@@ -920,7 +920,7 @@ private fun OnboardingCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panel.copy(alpha = 0.6f))
                         .padding(horizontal = 10.dp, vertical = if (isCompact) 6.dp else 8.dp),
                     verticalArrangement = Arrangement.spacedBy(if (isCompact) 4.dp else 6.dp),
@@ -953,7 +953,7 @@ private fun OnboardingCard(
                 color = Morandi.subText.copy(alpha = 0.85f),
                 fontSize = if (isCompact) 12.sp else 13.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1047,9 +1047,9 @@ private fun CompactOnboardingCard(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(cardCornerRadius))
+            .clip(Theme.cornerShape(cardCornerRadius))
             .background(Morandi.panelHi.copy(alpha = 0.98f))
-            .glassBorder(RoundedCornerShape(cardCornerRadius))
+            .glassBorder(Theme.cornerShape(cardCornerRadius))
             .padding(horizontal = 14.dp, vertical = 11.dp)
             .verticalScroll(rememberScrollState()),
     ) {
@@ -1066,7 +1066,7 @@ private fun CompactOnboardingCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(Morandi.accent.copy(alpha = 0.16f))
                         .padding(horizontal = 7.dp, vertical = 2.5.dp),
                 ) {
@@ -1093,7 +1093,7 @@ private fun CompactOnboardingCard(
                 color = Morandi.subText.copy(alpha = 0.85f),
                 fontSize = 11.5.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1133,7 +1133,7 @@ private fun CompactOnboardingCard(
                         Box(
                             modifier = Modifier
                                 .size(width = 14.dp, height = 4.5.dp)
-                                .clip(RoundedCornerShape(2.5.dp))
+                                .clip(Theme.cornerShape(2.5.dp))
                                 .background(Morandi.accent),
                         )
                     } else {
@@ -1182,7 +1182,7 @@ private fun CompactNavButton(
 ) {
     val colors = Morandi
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Theme.cornerShape(8.dp)
     val bg = if (primary) colors.accent else colors.panel
     val fg = if (primary) colors.onAccent else colors.text
 

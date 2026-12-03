@@ -4,41 +4,35 @@
 
 package com.reverie.paint.ui.painting.canvas
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
@@ -65,9 +59,12 @@ import com.reverie.paint.model.PanelQuad
 import com.reverie.paint.model.PanelStyle
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.ui.components.ReDropdownMenuItem
+import com.reverie.paint.ui.painting.FlClashPopupCard
+import com.reverie.paint.ui.painting.PaintingPopupShadowPadH
+import com.reverie.paint.ui.painting.PaintingPopupShadowPadV
+import com.reverie.paint.ui.painting.computeAnchoredCardLayout
+import com.reverie.paint.ui.painting.rememberAnchorPopupState
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
 
 /** 一条拖动预览: 某 格 的预览四角 (doc 坐标), 覆盖层用它替代该格镜像轮廓。 */
@@ -430,52 +427,66 @@ internal fun PanelLongPressMenu(
         lastPanelId = interaction.menuPanelId
     }
 
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(currentAnchor) {
-        visibleState.targetState = currentAnchor != null
-    }
-
-    if (!visibleState.currentState && !visibleState.targetState) {
+    val expanded = currentAnchor != null
+    val popupState = rememberAnchorPopupState(expanded = expanded)
+    if (!popupState.mounted) {
         return
     }
 
     val anchor = currentAnchor ?: lastAnchor ?: return
     val panelId = if (currentAnchor != null) interaction.menuPanelId else lastPanelId
-    val isDark = Morandi.panel.luminance() < 0.5f
-    val popupShape = RoundedCornerShape(16.dp)
-    val origin = TransformOrigin(0f, 0f)
+    val density = LocalDensity.current
+    val marginPx = with(density) { 16.dp.roundToPx() }
+    val gapPx = with(density) { 6.dp.roundToPx() }
+    val shadowPadHPx = with(density) { PaintingPopupShadowPadH.roundToPx() }
+    val shadowPadVPx = with(density) { PaintingPopupShadowPadV.roundToPx() }
+
+    val positionProvider = remember(anchor, marginPx, gapPx, shadowPadHPx, shadowPadVPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val anchorWinX = anchorBounds.left + anchor.x.roundToInt()
+                val anchorWinY = anchorBounds.top + anchor.y.roundToInt()
+                val (offset, origin, openBelow) = computeAnchoredCardLayout(
+                    anchorWinX = anchorWinX,
+                    anchorWinY = anchorWinY,
+                    preferBelow = true,
+                    gapPx = gapPx,
+                    marginPx = marginPx,
+                    shadowPadHPx = shadowPadHPx,
+                    shadowPadVPx = shadowPadVPx,
+                    windowSize = windowSize,
+                    popupContentSize = popupContentSize,
+                    centerHorizontallyOnAnchor = false,
+                )
+                popupState.markPositioned(origin, openBelow)
+                return offset
+            }
+        }
+    }
 
     Popup(
-        alignment = Alignment.TopStart,
-        offset = IntOffset(anchor.x.roundToInt(), anchor.y.roundToInt()),
+        popupPositionProvider = positionProvider,
         onDismissRequest = { interaction.dismissMenu() },
         properties = PopupProperties(focusable = false),
     ) {
-        AnimatedVisibility(
-            visibleState = visibleState,
-            enter = Motion.popupEnterTransition(origin),
-            exit = Motion.popupExitTransition(origin),
+        FlClashPopupCard(
+            state = popupState,
+            expanded = expanded,
+            targetCornerBase = 16.dp,
+            startCornerBase = 8.dp,
+            backgroundColor = Morandi.panelHi,
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 14.dp)
-                    .shadow(
-                        elevation = 12.dp,
-                        shape = popupShape,
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f),
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
-                        clip = false,
-                    )
-                    .clip(popupShape)
-                    .background(Morandi.panelHi)
-                    .glassBorder(popupShape),
+                    .width(IntrinsicSize.Max)
+                    .widthIn(min = 160.dp, max = 240.dp)
+                    .padding(vertical = 4.dp),
             ) {
-                Column(
-                    modifier = Modifier
-                        .width(IntrinsicSize.Max)
-                        .widthIn(min = 160.dp, max = 240.dp)
-                        .padding(vertical = 4.dp),
-                ) {
                     if (vm.panelMultiSelectedIds.isNotEmpty()) {
                         ReDropdownMenuItem(
                             text = stringResource(R.string.panel_cancel_multi),
@@ -573,7 +584,6 @@ internal fun PanelLongPressMenu(
                                     interaction.dismissMenu()
                                 },
                             )
-                        }
                     }
                 }
             }

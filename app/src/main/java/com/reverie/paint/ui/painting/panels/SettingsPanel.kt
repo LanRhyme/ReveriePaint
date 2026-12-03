@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -58,6 +57,7 @@ import com.reverie.paint.ui.components.ReMenuItem
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -99,7 +99,7 @@ fun SettingsPanel(
         }
         vm.targetSettingsTab = null
     }
-    val panelShape = RoundedCornerShape(16.dp)
+    val panelShape = Theme.cornerShape(16.dp)
 
     Box(
         modifier = modifier

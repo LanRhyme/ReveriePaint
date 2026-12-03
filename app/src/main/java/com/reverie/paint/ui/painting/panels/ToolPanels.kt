@@ -39,11 +39,11 @@ import dev.chrisbanes.haze.HazeState
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 @Composable
 private fun getGradientTypeOptions(): List<ToolDropdownItemData<Int>> = listOf(
@@ -163,9 +163,9 @@ fun GradientPanel(
                     modifier = Modifier
                         .height(30.dp)
                         .width(44.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(androidx.compose.ui.graphics.Brush.horizontalGradient(colorStops = brushColors))
-                        .border(1.dp, Morandi.panelHi, RoundedCornerShape(8.dp))
+                        .border(1.dp, Morandi.panelHi, Theme.cornerShape(8.dp))
                         .noRippleClickable {
                             if (state.isDynamicFgTrans || state.isDynamicFgBg) {
                                 state.setCustomStops(state.getEffectiveStops(fgColor, bgColor))

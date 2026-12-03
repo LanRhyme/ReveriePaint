@@ -8,21 +8,18 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -30,7 +27,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -56,10 +52,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
@@ -76,13 +75,11 @@ import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.parseColor
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeChild
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Glass
-import com.reverie.paint.ui.theme.glassBorder
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.max
@@ -139,7 +136,7 @@ fun ReferenceWindow(
             }
         }
     }
-    val windowShape = RoundedCornerShape(16.dp)
+    val windowShape = Theme.cornerShape(16.dp)
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val haptic = LocalHapticFeedback.current
@@ -471,7 +468,7 @@ fun ReferenceWindow(
                     // Empty Placeholder with "添加图片" button
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panelHi)
                             .clickable { showAlbumPicker = true }
                             .padding(horizontal = 24.dp, vertical = 10.dp),
@@ -885,7 +882,7 @@ private fun ReferenceBottomBar(
             // Tab: 图片
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .clickable { onTabSelect(0) }
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -908,7 +905,7 @@ private fun ReferenceBottomBar(
             // Tab: 画布
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .clickable { onTabSelect(1) }
                     .padding(horizontal = 6.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1294,100 +1291,134 @@ private fun ReferenceSettingsPopup(
     onAddImage: () -> Unit,
     onClearImage: () -> Unit
 ) {
-    val visibleState = remember { MutableTransitionState(false) }
-    LaunchedEffect(expanded) {
-        visibleState.targetState = expanded
-    }
-    if (!visibleState.currentState && !visibleState.targetState) {
+    val popupState = rememberAnchorPopupState(expanded = expanded)
+    if (!popupState.mounted) {
         return
     }
 
-    val isDark = Morandi.panel.luminance() < 0.5f
-    val popupShape = RoundedCornerShape(16.dp)
-    val origin = TransformOrigin(1f, 0f)
+    val density = LocalDensity.current
+    val marginPx = with(density) { 8.dp.roundToPx() }
+    val marginRightPx = with(density) { 8.dp.roundToPx() }
+    val topBarPx = with(density) { DragGripSpec.REFERENCE_TOP_BAR_HEIGHT_DP.dp.roundToPx() }
+    val gapPx = with(density) { 4.dp.roundToPx() }
+    val gearOffsetFromRightPx = with(density) { 56.dp.roundToPx() }
+    val shadowPadHPx = with(density) { PaintingPopupShadowPadH.roundToPx() }
+    val shadowPadVPx = with(density) { PaintingPopupShadowPadV.roundToPx() }
+
+    val positionProvider = remember(
+        marginPx,
+        marginRightPx,
+        topBarPx,
+        gapPx,
+        gearOffsetFromRightPx,
+        shadowPadHPx,
+        shadowPadVPx,
+    ) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val cardW = (popupContentSize.width - shadowPadHPx * 2).coerceAtLeast(1)
+                val cardH = (popupContentSize.height - shadowPadVPx * 2).coerceAtLeast(1)
+                val maxCardX = (windowSize.width - cardW - marginPx).coerceAtLeast(marginPx)
+                val maxCardY = (windowSize.height - cardH - marginPx).coerceAtLeast(marginPx)
+
+                val cardX = (anchorBounds.right - marginRightPx - cardW).coerceIn(marginPx, maxCardX)
+                val belowY = anchorBounds.top + topBarPx + gapPx
+                val spaceBelow = windowSize.height - (anchorBounds.top + topBarPx) - marginPx
+                val spaceAbove = anchorBounds.top - marginPx
+                val openBelow = spaceBelow >= cardH + gapPx || spaceBelow >= spaceAbove
+                val rawCardY = if (openBelow) belowY else (anchorBounds.top - cardH - gapPx)
+                val cardY = rawCardY.coerceIn(marginPx, maxCardY)
+
+                val gearCenterX = anchorBounds.right - gearOffsetFromRightPx
+                val pivotX = ((gearCenterX - cardX).toFloat() / cardW.toFloat()).coerceIn(0.08f, 0.92f)
+                val pivotY = when {
+                    cardY != rawCardY -> ((belowY - cardY).toFloat() / cardH.toFloat()).coerceIn(0.08f, 0.92f)
+                    openBelow -> 0f
+                    else -> 1f
+                }
+
+                popupState.markPositioned(TransformOrigin(pivotX, pivotY), openBelow)
+                return IntOffset(
+                    (cardX - shadowPadHPx).coerceAtLeast(0),
+                    (cardY - shadowPadVPx).coerceAtLeast(0),
+                )
+            }
+        }
+    }
 
     Popup(
-        alignment = Alignment.TopEnd,
-        offset = IntOffset(0, 36),
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true)
     ) {
-        AnimatedVisibility(
-            visibleState = visibleState,
-            enter = Motion.popupEnterTransition(origin),
-            exit = Motion.popupExitTransition(origin),
+        FlClashPopupCard(
+            state = popupState,
+            expanded = expanded,
+            targetCornerBase = 16.dp,
+            startCornerBase = 8.dp,
+            backgroundColor = Morandi.panelHi,
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 14.dp)
-                    .shadow(
-                        elevation = 12.dp,
-                        shape = popupShape,
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f),
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
-                        clip = false,
-                    )
-                    .clip(popupShape)
-                    .background(Morandi.panelHi)
-                    .glassBorder(popupShape)
+                    .width(IntrinsicSize.Max)
+                    .widthIn(min = 190.dp, max = 240.dp)
+                    .padding(vertical = 4.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .width(IntrinsicSize.Max)
-                        .widthIn(min = 190.dp, max = 240.dp)
-                        .padding(vertical = 4.dp)
-                ) {
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_grayscale),
+                    icon = R.drawable.ic_contrast,
+                    selected = vm.referenceIsGrayscale,
+                    onClick = {
+                        vm.referenceIsGrayscale = !vm.referenceIsGrayscale
+                        vm.persistReferenceState()
+                    },
+                )
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_allow_rotate),
+                    icon = R.drawable.ic_rotate_cw,
+                    selected = vm.referenceAllowRotation,
+                    onClick = { vm.updateReferenceAllowRotation(!vm.referenceAllowRotation) },
+                )
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_flip_h),
+                    icon = R.drawable.ic_flip_horizontal,
+                    selected = vm.referenceIsFlipped,
+                    onClick = {
+                        vm.referenceIsFlipped = !vm.referenceIsFlipped
+                        vm.persistReferenceState()
+                    },
+                )
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = Morandi.hairline,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_add_image),
+                    icon = R.drawable.ic_image,
+                    onClick = onAddImage,
+                )
+                if (vm.hasLegacyReferenceImages) {
                     ReDropdownMenuItem(
-                        text = stringResource(R.string.reference_grayscale),
-                        icon = R.drawable.ic_contrast,
-                        selected = vm.referenceIsGrayscale,
+                        text = stringResource(R.string.reference_import_legacy),
+                        icon = R.drawable.ic_import,
                         onClick = {
-                            vm.referenceIsGrayscale = !vm.referenceIsGrayscale
-                            vm.persistReferenceState()
+                            vm.importLegacyProjectReferences()
+                            onDismiss()
                         },
-                    )
-                    ReDropdownMenuItem(
-                        text = stringResource(R.string.reference_allow_rotate),
-                        icon = R.drawable.ic_rotate_cw,
-                        selected = vm.referenceAllowRotation,
-                        onClick = { vm.updateReferenceAllowRotation(!vm.referenceAllowRotation) },
-                    )
-                    ReDropdownMenuItem(
-                        text = stringResource(R.string.reference_flip_h),
-                        icon = R.drawable.ic_flip_horizontal,
-                        selected = vm.referenceIsFlipped,
-                        onClick = {
-                            vm.referenceIsFlipped = !vm.referenceIsFlipped
-                            vm.persistReferenceState()
-                        },
-                    )
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = Morandi.hairline,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                    ReDropdownMenuItem(
-                        text = stringResource(R.string.reference_add_image),
-                        icon = R.drawable.ic_image,
-                        onClick = onAddImage,
-                    )
-                    if (vm.hasLegacyReferenceImages) {
-                        ReDropdownMenuItem(
-                            text = stringResource(R.string.reference_import_legacy),
-                            icon = R.drawable.ic_import,
-                            onClick = {
-                                vm.importLegacyProjectReferences()
-                                onDismiss()
-                            },
-                        )
-                    }
-                    ReDropdownMenuItem(
-                        text = stringResource(R.string.reference_clear_image),
-                        icon = R.drawable.ic_trash,
-                        isDestructive = true,
-                        onClick = onClearImage,
                     )
                 }
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.reference_clear_image),
+                    icon = R.drawable.ic_trash,
+                    isDestructive = true,
+                    onClick = onClearImage,
+                )
             }
         }
     }

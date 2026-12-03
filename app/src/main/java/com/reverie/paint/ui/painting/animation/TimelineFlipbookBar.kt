@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -64,6 +63,7 @@ import com.reverie.paint.core.animationToggleFrameSelection
 import com.reverie.paint.core.frameThumbKey
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 private val FLIPBOOK_CARD_W = 84.dp
 private val FLIPBOOK_CARD_H = 62.dp
@@ -246,17 +246,15 @@ internal fun TimelineFlipbookBar(
             }
         }
 
-        frameMenu?.let { menu ->
-            FrameMenuPopup(
-                menu = menu,
-                vm = vm,
-                canvasWpx = containerWidthPx,
-                trackAreaTopInWindow = containerTopInWindow,
-                rowPx = cardHeightPx,
-                haptics = haptics,
-                onDismiss = { frameMenu = null },
-            )
-        }
+        FrameMenuPopup(
+            menu = frameMenu,
+            vm = vm,
+            canvasWpx = containerWidthPx,
+            trackAreaTopInWindow = containerTopInWindow,
+            rowPx = cardHeightPx,
+            haptics = haptics,
+            onDismiss = { frameMenu = null },
+        )
     }
 }
 
@@ -276,7 +274,7 @@ private fun FlipbookFrameCard(
     onTap: () -> Unit,
     onLongPress: () -> Unit,
 ) {
-    val cardShape = RoundedCornerShape(10.dp)
+    val cardShape = Theme.cornerShape(10.dp)
     val borderColor = when {
         isMultiSelected -> Morandi.accentHi
         isActive -> Morandi.accent
@@ -361,7 +359,7 @@ private fun FlipbookFrameCard(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .padding(4.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(Theme.cornerShape(4.dp))
                 .background(if (isActive) Morandi.accent else Morandi.panel.copy(alpha = 0.80f))
                 .padding(horizontal = 4.dp, vertical = 1.dp),
         ) {
@@ -391,7 +389,7 @@ private fun FlipbookFrameCard(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(4.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(Theme.cornerShape(4.dp))
                     .background(Morandi.panel.copy(alpha = 0.82f))
                     .padding(horizontal = 4.dp, vertical = 1.dp),
             ) {
@@ -413,7 +411,7 @@ private fun FlipbookTailAddCard(
     onTap: () -> Unit,
     onLongPress: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = Theme.cornerShape(10.dp)
     val dashColor = Morandi.subText.copy(alpha = 0.55f)
     val plusColor = Morandi.accent
 

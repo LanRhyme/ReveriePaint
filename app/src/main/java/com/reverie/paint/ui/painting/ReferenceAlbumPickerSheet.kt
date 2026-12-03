@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -53,6 +52,7 @@ import com.reverie.paint.core.ReferenceAlbumManager
 import com.reverie.paint.core.projectReferenceBitmap
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -142,9 +142,9 @@ fun ReferenceAlbumPickerSheet(
                 .fillMaxWidth(0.92f)
                 .heightIn(min = 400.dp, max = 680.dp)
                 .fillMaxHeight(0.86f)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(Theme.cornerShape(20.dp))
                 .background(Morandi.panelHi)
-                .glassBorder(RoundedCornerShape(20.dp))
+                .glassBorder(Theme.cornerShape(20.dp))
                 .padding(16.dp)
         ) {
             Column(
@@ -187,7 +187,7 @@ fun ReferenceAlbumPickerSheet(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(Morandi.panel)
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
@@ -241,7 +241,7 @@ fun ReferenceAlbumPickerSheet(
                                 color = Morandi.subText,
                                 fontSize = 11.sp,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(Theme.cornerShape(4.dp))
                                     .clickable { selectedUris.clear() }
                                     .padding(horizontal = 4.dp, vertical = 2.dp)
                             )
@@ -255,12 +255,12 @@ fun ReferenceAlbumPickerSheet(
                                 Box(
                                     modifier = Modifier
                                         .size(56.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(Theme.cornerShape(8.dp))
                                         .background(Color(0xFF141518))
                                         .border(
                                             width = 1.5.dp,
                                             color = Morandi.accent,
-                                            shape = RoundedCornerShape(8.dp)
+                                            shape = Theme.cornerShape(8.dp)
                                         )
                                 ) {
                                     AlbumThumbnailItem(
@@ -347,12 +347,12 @@ fun ReferenceAlbumPickerSheet(
                             Box(
                                 modifier = Modifier
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(Theme.cornerShape(8.dp))
                                     .background(Morandi.panel)
                                     .border(
                                         width = 1.dp,
                                         color = Morandi.hairline,
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = Theme.cornerShape(8.dp)
                                     )
                                     .clickable {
                                         systemPickerLauncher.launch("image/*")
@@ -386,12 +386,12 @@ fun ReferenceAlbumPickerSheet(
                             Box(
                                 modifier = Modifier
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(Theme.cornerShape(8.dp))
                                     .background(Color(0xFF141518))
                                     .border(
                                         width = if (isSelected) 2.5.dp else 0.5.dp,
                                         color = if (isSelected) Morandi.accent else Morandi.hairline,
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = Theme.cornerShape(8.dp)
                                     )
                                     .clickable {
                                         if (isSelected) {

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +40,7 @@ import com.reverie.paint.model.JointOffsetSpec
 import com.reverie.paint.perf.JointOffsetExport
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import com.reverie.paint.core.currentLayer3DState
 
@@ -83,9 +83,9 @@ fun JointOffsetPanel(
         Column(
             modifier = Modifier
                 .width(560.dp)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(Theme.cornerShape(18.dp))
                 .background(Morandi.panel)
-                .border(1.dp, Morandi.hairline, RoundedCornerShape(18.dp))
+                .border(1.dp, Morandi.hairline, Theme.cornerShape(18.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -137,12 +137,12 @@ fun JointOffsetPanel(
                                     JointOffsetSpec.offsetOf(offsets, bone, 1) != 0f
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(if (active) Morandi.accent.copy(alpha = 0.22f) else Morandi.panelHi)
                                         .border(
                                             1.dp,
                                             if (modified) Morandi.accent else Color.Transparent,
-                                            RoundedCornerShape(6.dp),
+                                            Theme.cornerShape(6.dp),
                                         )
                                         .clickable { selected = bone }
                                         .padding(horizontal = 7.dp, vertical = 4.dp),
@@ -193,7 +193,7 @@ fun JointOffsetPanel(
                 listOf(0 to "左右 X", 1 to "上下 Y").forEach { (a, label) ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(if (axis == a) Morandi.accent.copy(alpha = 0.28f) else Morandi.panelHi)
                             .clickable { axis = a }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -209,7 +209,7 @@ fun JointOffsetPanel(
                 listOf(-5f to "-5", -1f to "-1", 1f to "+1", 5f to "+5").forEach { (delta, label) ->
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panelHi)
                             .clickable {
                                 apply((current + delta).coerceIn(-JointOffsetSpec.RANGE, JointOffsetSpec.RANGE))
@@ -222,7 +222,7 @@ fun JointOffsetPanel(
                 Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panelHi)
                         .clickable { apply(0f) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -231,7 +231,7 @@ fun JointOffsetPanel(
                 }
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panelHi)
                         .clickable {
                             vm.push3DUndoState(state)
@@ -246,7 +246,7 @@ fun JointOffsetPanel(
                 if (JointOffsetExport.available) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.accent.copy(alpha = 0.22f))
                             .clickable {
                                 exportedPath = JointOffsetExport.write(

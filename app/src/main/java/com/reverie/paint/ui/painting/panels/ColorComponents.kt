@@ -23,7 +23,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -34,6 +33,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -278,7 +278,7 @@ fun CompactHsvSlider(
             modifier = Modifier
                 .weight(1f)
                 .height(9.dp)
-                .clip(RoundedCornerShape(4.5.dp))
+                .clip(Theme.cornerShape(4.5.dp))
                 .background(Brush.horizontalGradient(colors))
                 .pointerInput(max) {
                     awaitEachGesture {
@@ -329,7 +329,7 @@ fun CompactHsvSlider(
                 softWrap = false,
                 modifier = Modifier
                     .widthIn(min = valueMinWidth)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(Theme.cornerShape(3.dp))
                     .clickable(enabled = allowDirectInput) {
                         showDirectInputDialog = true
                     }
@@ -409,7 +409,7 @@ fun NumericValueInputDialog(
                 if (min < 0f) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panelHi)
                             .noRippleClickable {
                                 text = if (text.startsWith("-")) {
@@ -535,7 +535,7 @@ fun HexInputDialog(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(parsedColor ?: Color.Transparent),
                 )
 
@@ -666,7 +666,7 @@ fun RecentColorsSection(
                 color = Morandi.subText,
                 fontSize = 11.sp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(Theme.cornerShape(4.dp))
                     .clickable(onClick = onClear)
                     .padding(horizontal = 4.dp, vertical = 2.dp)
             )
@@ -713,7 +713,7 @@ fun BottomQuickSwatchesSection(
                     fontSize = 11.sp,
                     fontWeight = if (!showPaletteMode) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .clickable { showPaletteMode = false }
                         .padding(horizontal = 2.dp, vertical = 1.dp)
                 )
@@ -728,7 +728,7 @@ fun BottomQuickSwatchesSection(
                     fontSize = 11.sp,
                     fontWeight = if (showPaletteMode) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .clickable { showPaletteMode = true }
                         .padding(horizontal = 2.dp, vertical = 1.dp)
                 )
@@ -740,7 +740,7 @@ fun BottomQuickSwatchesSection(
                     color = Morandi.subText,
                     fontSize = 11.sp,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .clickable { vm.clearRecentColors() }
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                 )
@@ -751,7 +751,7 @@ fun BottomQuickSwatchesSection(
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .clickable {
                             vm.addColorToPalette(defaultPal.id, currentColorHex)
                         }
@@ -798,7 +798,7 @@ fun SquarePaletteSwatchesGrid(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Theme.cornerShape(6.dp))
             .background(Morandi.panelHi)
             .padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -828,12 +828,12 @@ fun SquarePaletteSwatchesGrid(
                         modifier = Modifier
                             .weight(1f)
                             .height(16.dp)
-                            .clip(RoundedCornerShape(3.dp))
+                            .clip(Theme.cornerShape(3.dp))
                             .background(bg)
                             .border(
                                 width = if (isSelected) 1.5.dp else 0.dp,
                                 color = if (isSelected) Morandi.accent else Color.Transparent,
-                                shape = RoundedCornerShape(3.dp)
+                                shape = Theme.cornerShape(3.dp)
                             )
                             .then(
                                 if (hex != null) {
@@ -1094,9 +1094,9 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .width(popupW)
                             .noRippleClickable { /* consume click */ }
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(Theme.cornerShape(18.dp))
                             .background(Morandi.panel)
-                            .glassBorder(RoundedCornerShape(18.dp))
+                            .glassBorder(Theme.cornerShape(18.dp))
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -1121,13 +1121,13 @@ fun CompactColorPickerPopup(
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(currentColor)
-                                    .border(1.dp, Morandi.hairline, RoundedCornerShape(6.dp))
+                                    .border(1.dp, Morandi.hairline, Theme.cornerShape(6.dp))
                             )
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(Morandi.panelHi)
                                     .clickable { showHexInputDialog = true }
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
@@ -1163,8 +1163,8 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(140.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
+                            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                             .pointerInput(hue) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }
@@ -1233,8 +1233,8 @@ fun CompactColorPickerPopup(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(22.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .border(1.dp, Morandi.hairline, RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
+                            .border(1.dp, Morandi.hairline, Theme.cornerShape(6.dp))
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown().also { it.consume() }

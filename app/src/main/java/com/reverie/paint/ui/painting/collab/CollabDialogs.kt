@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -128,7 +127,7 @@ internal fun CollabBetaBadge(onAccent: Boolean = false) {
     val colors = Theme.current
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
+            .clip(Theme.cornerShape(5.dp))
             .background(if (onAccent) colors.onAccent.copy(alpha = 0.20f) else colors.accent.copy(alpha = 0.14f))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
@@ -197,7 +196,7 @@ internal fun CollabStatusButton(
             }
         }
     } else {
-        val pillShape = RoundedCornerShape(14.dp)
+        val pillShape = Theme.cornerShape(14.dp)
         Row(
             modifier = Modifier
                 .clip(pillShape)
@@ -319,7 +318,7 @@ private fun CollabSectionCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Theme.cornerShape(12.dp))
             .background(colors.panelHi)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -356,12 +355,12 @@ internal fun CollabTextField(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Theme.cornerShape(8.dp))
                 .background(containerColor)
                 .border(
                     width = 1.dp,
                     color = if (isFocused) colors.accent else colors.subText.copy(alpha = 0.22f),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = Theme.cornerShape(8.dp),
                 )
                 .padding(start = 12.dp, end = if (trailingIcon != null) 6.dp else 12.dp),
             contentAlignment = Alignment.CenterStart,
@@ -416,7 +415,7 @@ private fun CollabFieldIconButton(
     Box(
         modifier = Modifier
             .size(28.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Theme.cornerShape(6.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -507,7 +506,7 @@ internal fun CollabLobbyDialog(
         }
     }
 
-    val dialogShape = RoundedCornerShape(20.dp)
+    val dialogShape = Theme.cornerShape(20.dp)
     val tabs = listOf(
         stringResource(R.string.collab_create_room),
         stringResource(R.string.collab_join_room),
@@ -604,7 +603,7 @@ internal fun CollabLobbyDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(colors.panelHi)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -953,9 +952,9 @@ private fun CollabCanvasSourceSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Dimens.radiusSm))
+                        .clip(Theme.cornerShape(Dimens.radiusSm))
                         .background(colors.panelHi)
-                        .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(Dimens.radiusSm))
+                        .border(1.dp, colors.accent.copy(alpha = 0.45f), Theme.cornerShape(Dimens.radiusSm))
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1034,7 +1033,7 @@ private fun CollabExistingProjectRow(
 ) {
     val colors = Theme.current
     val thumb = rememberThumbnail(project.previewPath, project.lastModified)
-    val rowShape = RoundedCornerShape(Dimens.radiusSm)
+    val rowShape = Theme.cornerShape(Dimens.radiusSm)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1053,9 +1052,9 @@ private fun CollabExistingProjectRow(
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .clip(RoundedCornerShape(7.dp))
+                .clip(Theme.cornerShape(7.dp))
                 .background(colors.panel)
-                .border(0.6.dp, colors.subText.copy(alpha = 0.2f), RoundedCornerShape(7.dp)),
+                .border(0.6.dp, colors.subText.copy(alpha = 0.2f), Theme.cornerShape(7.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (thumb != null) {
@@ -1243,7 +1242,7 @@ private fun CollabAdvancedNetworkCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Theme.cornerShape(8.dp))
                 .clickable(onClick = onToggleShow)
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1311,7 +1310,7 @@ private fun CollabOnlineRoomsSection(
     onSelectRoom: (CollabPublicRoom) -> Unit,
 ) {
     val colors = Theme.current
-    val sectionShape = RoundedCornerShape(12.dp)
+    val sectionShape = Theme.cornerShape(12.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1392,7 +1391,7 @@ private fun CollabOnlineRoomCard(
     onClick: () -> Unit,
 ) {
     val colors = Theme.current
-    val cardShape = RoundedCornerShape(12.dp)
+    val cardShape = Theme.cornerShape(12.dp)
     val isFull = room.peerCount >= room.maxPeers
     val countColor = if (isFull) colors.error else STATUS_GREEN
     val borderColor = if (selected) colors.accent else colors.hairline
@@ -1470,7 +1469,7 @@ private fun CollabOnlineRoomCard(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .background(countColor.copy(alpha = 0.14f))
                     .padding(horizontal = 8.dp, vertical = 3.dp),
             ) {
@@ -1500,7 +1499,7 @@ private fun CollabRoomTagPill(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
+            .clip(Theme.cornerShape(5.dp))
             .background(tint.copy(alpha = 0.14f))
             .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1530,8 +1529,8 @@ internal fun CollabRoomSheet(
     val copiedPattern = stringResource(R.string.collab_code_copied)
     val saveRestricted = vm.isCollabFullSaveRestricted()
     val restrictedMsg = stringResource(R.string.collab_own_only_in_room_blocked)
-    val dialogShape = RoundedCornerShape(20.dp)
-    val cardShape = RoundedCornerShape(14.dp)
+    val dialogShape = Theme.cornerShape(20.dp)
+    val cardShape = Theme.cornerShape(14.dp)
 
     val hasPendingP2p = collab.peers.any { it.peerId != collab.selfPeerId && !it.connectedP2P }
     val showReconnectAction = collab.phase == CollabConnectionPhase.RECONNECTING ||
@@ -1640,7 +1639,7 @@ internal fun CollabRoomSheet(
                         },
                         color = colors.accent,
                         trackColor = colors.panelHi,
-                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(Theme.cornerShape(3.dp)),
                     )
                 }
             }
@@ -1792,7 +1791,7 @@ internal fun CollabRoomSheet(
                         if (collab.role == CollabRole.HOST && collab.pendingRequests.isNotEmpty()) {
                             ReSectionTitle(stringResource(R.string.collab_pending_requests, collab.pendingRequests.size))
                             collab.pendingRequests.forEach { req ->
-                                val itemShape = RoundedCornerShape(10.dp)
+                                val itemShape = Theme.cornerShape(10.dp)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1835,7 +1834,7 @@ internal fun CollabRoomSheet(
                             val isSelf = peer.peerId == collab.selfPeerId
                             val isHost = peer.role == CollabRole.HOST
                             val hasCursor = !isSelf && collab.remoteCursors.any { it.peerId == peer.peerId }
-                            val itemShape = RoundedCornerShape(10.dp)
+                            val itemShape = Theme.cornerShape(10.dp)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2010,7 +2009,7 @@ internal fun CollabRoomSheet(
                                 fontSize = 11.5.sp,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(Theme.cornerShape(10.dp))
                                     .background(colors.panelHi)
                                     .padding(horizontal = 12.dp, vertical = 14.dp),
                             )
@@ -2146,7 +2145,7 @@ internal fun CollabRoomSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(Dimens.radiusSm))
+                                        .clip(Theme.cornerShape(Dimens.radiusSm))
                                         .background(colors.panel)
                                         .padding(horizontal = 10.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -2493,7 +2492,7 @@ internal fun CollabEndSaveDialog(
         mutableStateOf(collab.endSaveDefaultName)
     }
     var showDiscardConfirm by remember { mutableStateOf(false) }
-    val dialogShape = RoundedCornerShape(20.dp)
+    val dialogShape = Theme.cornerShape(20.dp)
     val ownOnly = collab.endSaveOwnOnlyMode
 
     Dialog(
@@ -2614,7 +2613,7 @@ internal fun CollabCreateConfigDialog(
     var turnUrl by remember(vm.collab.customTurnUrl) { mutableStateOf(vm.collab.customTurnUrl) }
     var showAdvanced by remember { mutableStateOf(false) }
 
-    val dialogShape = RoundedCornerShape(20.dp)
+    val dialogShape = Theme.cornerShape(20.dp)
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),

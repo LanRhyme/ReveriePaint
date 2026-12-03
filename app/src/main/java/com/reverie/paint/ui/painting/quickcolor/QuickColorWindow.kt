@@ -29,7 +29,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -85,6 +84,7 @@ import com.reverie.paint.ui.painting.panels.hueToPureColor
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
 import com.reverie.paint.ui.painting.panels.rgbToHsvModel
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
@@ -183,8 +183,9 @@ fun QuickColorWindow(
         vm.updateBrushColor(hex, commitBaseline = false)
     }
 
-    val windowShape = remember(isCollapsed) {
-        if (isCollapsed) CircleShape else RoundedCornerShape(20.dp)
+    val corners = Theme.corners
+    val windowShape = remember(isCollapsed, corners) {
+        if (isCollapsed) CircleShape else corners.shape(20.dp)
     }
 
 
@@ -366,7 +367,7 @@ fun QuickColorWindow(
                                 }
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(3.dp))
+                                        .clip(Theme.cornerShape(3.dp))
                                         .background(Morandi.panelHi)
                                         .padding(horizontal = 3.dp, vertical = 1.dp)
                                 ) {
@@ -437,7 +438,7 @@ fun QuickColorWindow(
                                                     scaleY = 1f + 0.45f * (1f - p)
                                                     alpha = p * 0.7f
                                                 }
-                                                .background(parsedCurrentColor.copy(alpha = 0.45f * p), RoundedCornerShape(6.dp))
+                                                .background(parsedCurrentColor.copy(alpha = 0.45f * p), Theme.cornerShape(6.dp))
                                         )
                                     }
                                     Box(
@@ -451,18 +452,18 @@ fun QuickColorWindow(
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .align(Alignment.BottomEnd)
-                                                .clip(RoundedCornerShape(3.5.dp))
+                                                .clip(Theme.cornerShape(3.5.dp))
                                                 .background(parsedSecondaryColor)
-                                                .border(0.5.dp, Morandi.hairline, RoundedCornerShape(3.5.dp))
+                                                .border(0.5.dp, Morandi.hairline, Theme.cornerShape(3.5.dp))
                                         )
                                         // 前景色块 (左上)
                                         Box(
                                             modifier = Modifier
                                                 .size(16.dp)
                                                 .align(Alignment.TopStart)
-                                                .clip(RoundedCornerShape(3.5.dp))
+                                                .clip(Theme.cornerShape(3.5.dp))
                                                 .background(parsedCurrentColor)
-                                                .border(0.5.dp, Morandi.hairline, RoundedCornerShape(3.5.dp))
+                                                .border(0.5.dp, Morandi.hairline, Theme.cornerShape(3.5.dp))
                                         )
                                     }
                                 }
@@ -621,7 +622,7 @@ fun QuickColorWindow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panelHi),
                         horizontalArrangement = Arrangement.SpaceAround,
                         verticalAlignment = Alignment.CenterVertically,
@@ -725,7 +726,7 @@ private fun QuickColorBottomTabButton(
         modifier = Modifier
             .size(44.dp, 26.dp)
             .pressScale(interactionSource)
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Theme.cornerShape(6.dp))
             .background(bgAnim)
             .clickable(
                 interactionSource = interactionSource,
@@ -949,7 +950,7 @@ private fun QuickColorPalettesTab(
             val addSource = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(5.dp))
+                    .clip(Theme.cornerShape(5.dp))
                     .background(Morandi.panelHi)
                     .pressScale(addSource)
                     .clickable(
@@ -1072,7 +1073,7 @@ private fun QuickColorSlidersTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(5.dp))
+                .clip(Theme.cornerShape(5.dp))
                 .background(Morandi.panelHi)
                 .padding(horizontal = 6.dp, vertical = 3.dp),
             horizontalArrangement = Arrangement.SpaceBetween,

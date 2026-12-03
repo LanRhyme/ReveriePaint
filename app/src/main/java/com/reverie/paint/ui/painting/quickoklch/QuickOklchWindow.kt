@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -96,6 +95,7 @@ import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
@@ -154,8 +154,9 @@ fun QuickOklchWindow(
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val isCollapsed = vm.quickOklchCollapsed
-    val windowShape = remember(isCollapsed) {
-        if (isCollapsed) CircleShape else RoundedCornerShape(20.dp)
+    val corners = Theme.corners
+    val windowShape = remember(isCollapsed, corners) {
+        if (isCollapsed) CircleShape else corners.shape(20.dp)
     }
 
     var pickerMode by rememberSaveable { mutableStateOf(OklchPickerMode.HUE_PLANE) }
@@ -477,7 +478,7 @@ fun QuickOklchWindow(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.45f))
                             .clickable {
                                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -590,7 +591,7 @@ private fun OklchLCSlicePlaneView(
     val pixelBuffer = remember { IntArray(bmpWidth * bmpHeight) }
     var lastHueForBmp by remember { mutableFloatStateOf(-999f) }
 
-    val planeShape = RoundedCornerShape(8.dp)
+    val planeShape = Theme.cornerShape(8.dp)
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -1158,7 +1159,7 @@ private fun OklchSteppedSlider(
                 modifier = Modifier
                     .width(7.dp)
                     .height(1.5.dp)
-                    .clip(RoundedCornerShape(1.dp))
+                    .clip(Theme.cornerShape(1.dp))
                     .background(Morandi.text)
             )
         }
@@ -1168,8 +1169,8 @@ private fun OklchSteppedSlider(
             modifier = Modifier
                 .weight(1f)
                 .height(18.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .border(1.dp, Morandi.hairline, RoundedCornerShape(9.dp))
+                .clip(Theme.cornerShape(9.dp))
+                .border(1.dp, Morandi.hairline, Theme.cornerShape(9.dp))
                 .background(trackBrush)
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -1229,14 +1230,14 @@ private fun OklchSteppedSlider(
                 modifier = Modifier
                     .width(7.dp)
                     .height(1.5.dp)
-                    .clip(RoundedCornerShape(1.dp))
+                    .clip(Theme.cornerShape(1.dp))
                     .background(Morandi.text)
             )
             Box(
                 modifier = Modifier
                     .width(1.5.dp)
                     .height(7.dp)
-                    .clip(RoundedCornerShape(1.dp))
+                    .clip(Theme.cornerShape(1.dp))
                     .background(Morandi.text)
             )
         }
@@ -1245,7 +1246,7 @@ private fun OklchSteppedSlider(
         Box(
             modifier = Modifier
                 .width(36.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(Theme.cornerShape(4.dp))
                 .background(Morandi.panelHi.copy(alpha = 0.35f))
                 .clickable {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1299,9 +1300,9 @@ private fun OklchValueInputDialog(
         Box(
             modifier = Modifier
                 .width(220.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(Theme.cornerShape(14.dp))
                 .background(Morandi.panel)
-                .glassBorder(RoundedCornerShape(14.dp))
+                .glassBorder(Theme.cornerShape(14.dp))
                 .padding(14.dp),
         ) {
             Column(
@@ -1360,9 +1361,9 @@ private fun OklchValueInputDialog(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.5f))
-                        .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
+                        .border(1.dp, Morandi.hairline, Theme.cornerShape(8.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .focusRequester(focusRequester),
                 )
@@ -1374,7 +1375,7 @@ private fun OklchValueInputDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.4f))
                             .clickable { onDismiss() }
                             .padding(vertical = 6.dp),
@@ -1390,7 +1391,7 @@ private fun OklchValueInputDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(Morandi.accent.copy(alpha = 0.25f))
                             .clickable {
                                 val num = inputText.toFloatOrNull()

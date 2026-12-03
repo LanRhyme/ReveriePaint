@@ -4,9 +4,7 @@
 
 package com.reverie.paint.ui.painting.animation
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,30 +22,30 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
@@ -74,10 +72,15 @@ import com.reverie.paint.core.playbackEndFrame
 import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.setCurrentLayer
 import com.reverie.paint.core.showActionToast
-import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.painting.AnchorPopupState
+import com.reverie.paint.ui.painting.FlClashPopupCard
+import com.reverie.paint.ui.painting.PaintingPopupShadowPadH
+import com.reverie.paint.ui.painting.PaintingPopupShadowPadV
+import com.reverie.paint.ui.painting.computeAnchoredCardLayout
+import com.reverie.paint.ui.painting.rememberAnchorPopupState
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 
 /** 长按菜单命中态: 命中的图层索引 + 块起始帧 (空白格则该格帧号) + 弹出锚点 (Canvas 局部 px) */
@@ -122,7 +125,7 @@ internal fun FrameMenuItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 4.dp, vertical = 1.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(bgAnim)
             .clickable(
                 interactionSource = interaction,
@@ -142,7 +145,7 @@ internal fun FrameMenuItem(
             Spacer(modifier = Modifier.weight(1f))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(Theme.cornerShape(4.dp))
                     .background(Morandi.accent.copy(alpha = 0.20f))
                     .padding(horizontal = 5.dp, vertical = 1.5.dp),
             ) {
@@ -160,16 +163,22 @@ internal fun FrameMenuItem(
 /** 关键帧长按上下文菜单 */
 @Composable
 internal fun FrameMenuPopup(
-    menu: FrameMenuState,
+    menu: FrameMenuState?,
     vm: PaintViewModel,
-    canvasWpx: Float,
-    trackAreaTopInWindow: Float = 0f,
-    rowPx: Float,
+    @Suppress("UNUSED_PARAMETER") canvasWpx: Float,
+    @Suppress("UNUSED_PARAMETER") trackAreaTopInWindow: Float = 0f,
+    @Suppress("UNUSED_PARAMETER") rowPx: Float,
     haptics: HapticFeedback,
     onDismiss: () -> Unit,
 ) {
-    val menuW = 176.dp
+    var lastMenu by remember { mutableStateOf(menu) }
+    if (menu != null) lastMenu = menu
+    val expanded = menu != null
+    val popupState = rememberAnchorPopupState(expanded = expanded)
+    if (!popupState.mounted) return
+    val activeMenu = menu ?: lastMenu ?: return
 
+    val menuW = 176.dp
     val canPaste = vm.anim.hasFrameClipboard
 
     fun nextFreeSlot(layer: Int, from: Int): Int {
@@ -196,111 +205,98 @@ internal fun FrameMenuPopup(
     val strDeleteFrame = androidx.compose.ui.res.stringResource(R.string.timeline_delete_frame)
     val strRippleDelete = androidx.compose.ui.res.stringResource(R.string.anim_ripple_delete_frame)
 
-    val trackTimes = vm.anim.keyframeCache[menu.layer].orEmpty()
-    val isSrtPrimaryTrack = menu.layer == vm.anim.storyboard.trackIndex
+    val trackTimes = vm.anim.keyframeCache[activeMenu.layer].orEmpty()
+    val isSrtPrimaryTrack = activeMenu.layer == vm.anim.storyboard.trackIndex
 
     val items: List<Pair<String, () -> Unit>> = buildList {
-        if (menu.onBlock) {
-            val curIdx = trackTimes.indexOf(menu.time)
+        if (activeMenu.onBlock) {
+            val curIdx = trackTimes.indexOf(activeMenu.time)
             val hasNextKey = curIdx in trackTimes.indices && curIdx + 1 < trackTimes.size
             if (hasNextKey) {
                 add(strInbetween to {
-                    vm.animationGenerateInbetween(menu.layer, menu.time)
+                    vm.animationGenerateInbetween(activeMenu.layer, activeMenu.time)
                 })
             }
             if (curIdx > 0) {
                 add(strPropagate to {
-                    vm.animationPropagateColorFrom(trackTimes[curIdx - 1], menu.time, menu.layer)
+                    vm.animationPropagateColorFrom(trackTimes[curIdx - 1], activeMenu.time, activeMenu.layer)
                 })
             }
             add(strNewFrame to {
-                vm.animationAddBlankKeyframeAt(menu.layer, menu.time + 1)
+                vm.animationAddBlankKeyframeAt(activeMenu.layer, activeMenu.time + 1)
             })
             add(strDupFrame to {
-                val t2 = nextFreeSlot(menu.layer, menu.time + 1)
+                val t2 = nextFreeSlot(activeMenu.layer, activeMenu.time + 1)
                 vm.animationCopyCurrentFrameTo(
                     t2,
-                    menu.layer,
+                    activeMenu.layer,
                     share = false,
-                    fromTime = menu.time,
+                    fromTime = activeMenu.time,
                 )
                 vm.animationSeek(t2)
             })
             add(strCopy to {
-                vm.animationCopyKeyframeToClipboard(menu.layer, menu.time)
+                vm.animationCopyKeyframeToClipboard(activeMenu.layer, activeMenu.time)
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             })
             add(strCut to {
-                vm.animationCutKeyframeToClipboard(menu.layer, menu.time)
+                vm.animationCutKeyframeToClipboard(activeMenu.layer, activeMenu.time)
             })
             if (canPaste) {
-                val target = nextFreeSlot(menu.layer, menu.time + 1)
+                val target = nextFreeSlot(activeMenu.layer, activeMenu.time + 1)
                 add(strPaste to {
-                    vm.animationPasteKeyframeFromClipboard(menu.layer, target)
+                    vm.animationPasteKeyframeFromClipboard(activeMenu.layer, target)
                     vm.animationSeek(target)
                 })
             }
             add(strClearFrame to {
-                vm.animationClearKeyframe(menu.layer, menu.time)
+                vm.animationClearKeyframe(activeMenu.layer, activeMenu.time)
             })
             add(strDeleteFrame to {
-                vm.animationRemoveKeyframe(menu.layer, menu.time)
+                vm.animationRemoveKeyframe(activeMenu.layer, activeMenu.time)
             })
             if (trackTimes.size > 1 && !isSrtPrimaryTrack) {
                 add(strRippleDelete to {
-                    vm.animationRippleDeleteKeyframe(menu.layer, menu.time)
+                    vm.animationRippleDeleteKeyframe(activeMenu.layer, activeMenu.time)
                 })
             }
         } else {
             // 真正无关键帧的空白格: 保证菜单永不为空
             add(strNewFrameHere to {
-                vm.animationAddBlankKeyframeAt(menu.layer, menu.time, exactSlot = true)
-                vm.animationSeek(menu.time)
+                vm.animationAddBlankKeyframeAt(activeMenu.layer, activeMenu.time, exactSlot = true)
+                vm.animationSeek(activeMenu.time)
             })
-            val prevTime = trackTimes.lastOrNull { it < menu.time }
+            val prevTime = trackTimes.lastOrNull { it < activeMenu.time }
             if (prevTime != null) {
                 add(strDupPrevHere to {
                     vm.animationCopyCurrentFrameTo(
-                        menu.time,
-                        menu.layer,
+                        activeMenu.time,
+                        activeMenu.layer,
                         share = false,
                         fromTime = prevTime,
                     )
-                    vm.animationSeek(menu.time)
+                    vm.animationSeek(activeMenu.time)
                 })
             }
             if (canPaste) {
                 add(strPaste to {
-                    vm.animationPasteKeyframeFromClipboard(menu.layer, menu.time)
-                    vm.animationSeek(menu.time)
+                    vm.animationPasteKeyframeFromClipboard(activeMenu.layer, activeMenu.time)
+                    vm.animationSeek(activeMenu.time)
                 })
             }
         }
     }
 
-    val density = LocalDensity.current
-    val config = LocalConfiguration.current
-    val screenHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
-    val menuWpx = with(density) { menuW.toPx() }
-    val tagBarH = if (menu.onBlock) 36 else 0
-    val menuHpx = with(density) { (items.size * 32 + 14 + tagBarH).dp.toPx() }
-    val padPx = with(density) { 8.dp.toPx() }
-
-    val x = (menu.anchorX - menuWpx / 2f)
-        .coerceIn(padPx, (canvasWpx - menuWpx - padPx).coerceAtLeast(padPx))
-
-    val idealY = menu.anchorY - menuHpx - padPx
-    val idealScreenY = trackAreaTopInWindow + idealY
-    val clampedScreenY = idealScreenY.coerceIn(padPx, (screenHeightPx - menuHpx - padPx).coerceAtLeast(padPx))
-    val y = clampedScreenY - trackAreaTopInWindow
-
     TimelineContextMenuPopup(
-        offset = IntOffset(x.roundToInt(), y.roundToInt()),
+        state = popupState,
+        expanded = expanded,
+        anchorLocalX = activeMenu.anchorX,
+        anchorLocalY = activeMenu.anchorY,
         menuWidth = menuW,
         onDismiss = onDismiss,
     ) {
-        if (menu.onBlock) {
-            val curKey = frameThumbKey(menu.layer, menu.time)
+        if (activeMenu.onBlock) {
+            val curKey = frameThumbKey(activeMenu.layer, activeMenu.time)
             val curTag = vm.anim.keyframeTags[curKey] ?: 0
             Row(
                 modifier = Modifier
@@ -343,8 +339,8 @@ internal fun FrameMenuPopup(
                                 .background(color)
                                 .clickable {
                                     onDismiss()
-                                    vm.setCurrentLayer(menu.layer)
-                                    vm.animationSetKeyframeTag(menu.layer, menu.time, tagVal)
+                                    vm.setCurrentLayer(activeMenu.layer)
+                                    vm.animationSetKeyframeTag(activeMenu.layer, activeMenu.time, tagVal)
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -377,7 +373,7 @@ internal fun FrameMenuPopup(
                 badge = if (isAi) "AI" else null,
             ) {
                 onDismiss()
-                vm.setCurrentLayer(menu.layer)
+                vm.setCurrentLayer(activeMenu.layer)
                 action()
             }
         }
@@ -387,13 +383,20 @@ internal fun FrameMenuPopup(
 /** 轨道头长按上下文菜单 (图层管理) */
 @Composable
 internal fun TrackMenuPopup(
-    menu: TrackMenuState,
+    menu: TrackMenuState?,
     vm: PaintViewModel,
-    canvasWpx: Float,
-    trackAreaTopInWindow: Float = 0f,
-    rowPx: Float,
+    @Suppress("UNUSED_PARAMETER") canvasWpx: Float,
+    @Suppress("UNUSED_PARAMETER") trackAreaTopInWindow: Float = 0f,
+    @Suppress("UNUSED_PARAMETER") rowPx: Float,
     onDismiss: () -> Unit,
 ) {
+    var lastMenu by remember { mutableStateOf(menu) }
+    if (menu != null) lastMenu = menu
+    val expanded = menu != null
+    val popupState = rememberAnchorPopupState(expanded = expanded)
+    if (!popupState.mounted) return
+    val activeMenu = menu ?: lastMenu ?: return
+
     val menuW = 146.dp
     val canDelete = vm.layers.size > 1
 
@@ -408,12 +411,12 @@ internal fun TrackMenuPopup(
 
     // 背景/前景层在时间轴上不画帧格, 所以菜单里要能一键取消;
     // 已经是标记层时项名切换成"取消…", 避免点两次才反应过来。
-    val isBackground = vm.anim.backgroundLayerIndex == menu.layerIndex
-    val isForeground = vm.anim.foregroundLayerIndex == menu.layerIndex
+    val isBackground = vm.anim.backgroundLayerIndex == activeMenu.layerIndex
+    val isForeground = vm.anim.foregroundLayerIndex == activeMenu.layerIndex
 
     // 组折叠(时间轴): 只有组能折; 折叠状态按组名记
-    val isGroupLayer = vm.layers.firstOrNull { it.index == menu.layerIndex }?.isGroup == true
-    val isCollapsedGroup = isGroupLayer && menu.layerName in vm.anim.timelineCollapsedGroups
+    val isGroupLayer = vm.layers.firstOrNull { it.index == activeMenu.layerIndex }?.isGroup == true
+    val isCollapsedGroup = isGroupLayer && activeMenu.layerName in vm.anim.timelineCollapsedGroups
     val strCollapseGroup = androidx.compose.ui.res.stringResource(R.string.tl_collapse_group)
     val strExpandGroup = androidx.compose.ui.res.stringResource(R.string.tl_expand_group)
 
@@ -422,9 +425,9 @@ internal fun TrackMenuPopup(
         (if (isCollapsedGroup) strExpandGroup else strCollapseGroup) to {
             vm.anim.timelineCollapsedGroups =
                 if (isCollapsedGroup) {
-                    vm.anim.timelineCollapsedGroups - menu.layerName
+                    vm.anim.timelineCollapsedGroups - activeMenu.layerName
                 } else {
-                    vm.anim.timelineCollapsedGroups + menu.layerName
+                    vm.anim.timelineCollapsedGroups + activeMenu.layerName
                 }
         }
     } else {
@@ -437,24 +440,21 @@ internal fun TrackMenuPopup(
             if (isBackground) {
                 vm.animationClearLayerMarker(toFront = false)
             } else {
-                vm.animationSetLayerMarker(menu.layerIndex, toFront = false)
+                vm.animationSetLayerMarker(activeMenu.layerIndex, toFront = false)
             }
         },
         (if (isForeground) strClearFg else strSetFg) to {
             if (isForeground) {
                 vm.animationClearLayerMarker(toFront = true)
             } else {
-                vm.animationSetLayerMarker(menu.layerIndex, toFront = true)
+                vm.animationSetLayerMarker(activeMenu.layerIndex, toFront = true)
             }
         },
         androidx.compose.ui.res.stringResource(R.string.f2l_menu) to {
-            // 帧转图层取的是**这一条轨道**的画面, 源就是菜单点中的这条轨道。
-            // 帧号: 多选态下用用户选中的那些(空集才回落成"整条轨道的全部关键帧"),
-            // 非多选时也用整条轨道 —— 这条轨道里有几个关键帧就拆几个图层。
             val picked =
                 if (vm.anim.isMultiSelectMode) vm.anim.selectedFrames.toList()
                 else emptyList()
-            vm.animationFramesToLayers(menu.layerIndex, picked)
+            vm.animationFramesToLayers(activeMenu.layerIndex, picked)
         },
         androidx.compose.ui.res.stringResource(R.string.anim_cycle_menu) to {
             val sel = vm.anim.selectedFrames
@@ -465,32 +465,22 @@ internal fun TrackMenuPopup(
                     intArrayOf(vm.playbackStartFrame(), vm.playbackEndFrame())
                 }
         },
-        strCopyLayer to { vm.copyLayer(menu.layerIndex) },
-        strClearLayer to { vm.clearLayer(menu.layerIndex) },
+        strCopyLayer to { vm.copyLayer(activeMenu.layerIndex) },
+        strClearLayer to { vm.clearLayer(activeMenu.layerIndex) },
         strDeleteLayer to {
             if (canDelete) {
-                vm.animationRequestDeleteTrack(menu.layerIndex)
+                vm.animationRequestDeleteTrack(activeMenu.layerIndex)
             } else {
                 vm.showActionToast(strCannotDelete, R.drawable.ic_x)
             }
         },
     )
 
-    val density = LocalDensity.current
-    val config = LocalConfiguration.current
-    val screenHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
-    val menuWpx = with(density) { menuW.toPx() }
-    val menuHpx = with(density) { (items.size * 32 + 12).dp.toPx() }
-    val padPx = with(density) { 8.dp.toPx() }
-
-    val x = (menu.anchorX - menuWpx / 2f).coerceIn(padPx, (canvasWpx - menuWpx - padPx).coerceAtLeast(padPx))
-    val idealY = menu.anchorY - menuHpx - padPx
-    val idealScreenY = trackAreaTopInWindow + idealY
-    val clampedScreenY = idealScreenY.coerceIn(padPx, (screenHeightPx - menuHpx - padPx).coerceAtLeast(padPx))
-    val y = clampedScreenY - trackAreaTopInWindow
-
     TimelineContextMenuPopup(
-        offset = IntOffset(x.roundToInt(), y.roundToInt()),
+        state = popupState,
+        expanded = expanded,
+        anchorLocalX = activeMenu.anchorX,
+        anchorLocalY = activeMenu.anchorY,
         menuWidth = menuW,
         onDismiss = onDismiss,
     ) {
@@ -509,45 +499,70 @@ internal fun TrackMenuPopup(
 
 @Composable
 private fun TimelineContextMenuPopup(
-    offset: IntOffset,
+    state: AnchorPopupState,
+    expanded: Boolean,
+    anchorLocalX: Float,
+    anchorLocalY: Float,
     menuWidth: Dp,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val menuShape = RoundedCornerShape(14.dp)
-    val isDark = Morandi.panel.luminance() < 0.5f
-    val visibleState = remember {
-        MutableTransitionState(Motion.currentSpeed == UiAnimationSpeed.OFF)
+    val density = LocalDensity.current
+    val marginPx = with(density) { 8.dp.roundToPx() }
+    val gapPx = with(density) { 8.dp.roundToPx() }
+    val shadowPadHPx = with(density) { PaintingPopupShadowPadH.roundToPx() }
+    val shadowPadVPx = with(density) { PaintingPopupShadowPadV.roundToPx() }
+
+    val positionProvider = remember(
+        anchorLocalX,
+        anchorLocalY,
+        marginPx,
+        gapPx,
+        shadowPadHPx,
+        shadowPadVPx,
+    ) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val anchorWinX = anchorBounds.left + anchorLocalX.roundToInt()
+                val anchorWinY = anchorBounds.top + anchorLocalY.roundToInt()
+                val (offset, origin, openBelow) = computeAnchoredCardLayout(
+                    anchorWinX = anchorWinX,
+                    anchorWinY = anchorWinY,
+                    preferBelow = false,
+                    gapPx = gapPx,
+                    marginPx = marginPx,
+                    shadowPadHPx = shadowPadHPx,
+                    shadowPadVPx = shadowPadVPx,
+                    windowSize = windowSize,
+                    popupContentSize = popupContentSize,
+                    centerHorizontallyOnAnchor = true,
+                )
+                state.markPositioned(origin, openBelow)
+                return offset
+            }
+        }
     }
-    LaunchedEffect(Unit) { visibleState.targetState = true }
-    val origin = TransformOrigin(0.5f, 1f)
 
     Popup(
-        alignment = Alignment.TopStart,
-        offset = offset,
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = false, dismissOnClickOutside = true),
     ) {
-        AnimatedVisibility(
-            visibleState = visibleState,
-            enter = Motion.popupEnterTransition(origin),
-            exit = Motion.popupExitTransition(origin),
+        FlClashPopupCard(
+            state = state,
+            expanded = expanded,
+            targetCornerBase = 14.dp,
+            startCornerBase = 8.dp,
+            backgroundColor = Morandi.panelHi.copy(alpha = 0.96f),
+            modifier = Modifier.width(menuWidth),
         ) {
             Column(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 14.dp)
-                    .shadow(
-                        elevation = 12.dp,
-                        shape = menuShape,
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f),
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
-                        clip = false,
-                    )
-                    .clip(menuShape)
-                    .background(Morandi.panelHi.copy(alpha = 0.96f))
-                    .glassBorder(menuShape)
-                    .width(menuWidth)
-                    .padding(horizontal = 2.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = 2.dp, vertical = 5.dp),
                 content = content,
             )
         }

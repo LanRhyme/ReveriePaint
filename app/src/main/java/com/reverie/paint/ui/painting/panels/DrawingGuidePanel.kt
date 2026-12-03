@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -49,6 +48,7 @@ import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 import com.reverie.paint.core.toggleDrawingGuideLines
@@ -72,7 +72,7 @@ fun DrawingGuidePanel(
     hazeState: HazeState? = null,
 ) {
     val guide = vm.drawingGuide
-    val panelShape = RoundedCornerShape(16.dp)
+    val panelShape = Theme.cornerShape(16.dp)
 
     // 状态记忆：最后一次浏览的 Tab
     var selectedTab by rememberSaveable { mutableStateOf(AssistCenterTab.GUIDES) }
@@ -430,7 +430,7 @@ fun DrawingGuidePanel(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(Theme.cornerShape(4.dp))
                                         .clickable {
                                             vm.drawingGuide = guide.copy(
                                                 fisheyeCenterX = 0.5f,
@@ -463,7 +463,7 @@ fun DrawingGuidePanel(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .clip(Theme.cornerShape(4.dp))
                                     .clickable {
                                         vm.drawingGuide = guide.copy(symmetryCenterX = 0.5f, symmetryCenterY = 0.5f, symmetryRotationDeg = 0f)
                                     }
@@ -487,7 +487,7 @@ fun DrawingGuidePanel(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(Theme.cornerShape(10.dp))
                                     .background(Morandi.panelHi.copy(alpha = 0.65f))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -525,7 +525,7 @@ fun DrawingGuidePanel(
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(Theme.cornerShape(6.dp))
                                                 .background(if (isSelected) Morandi.accent else Morandi.panel.copy(alpha = 0.65f))
                                                 .clickable {
                                                     vm.drawingGuide = guide.copy(symmetryRayCount = presetRays)
@@ -741,7 +741,7 @@ fun DrawingGuidePanel(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.55f))
                             .padding(vertical = 12.dp, horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
@@ -773,7 +773,7 @@ private fun AssistCenterTabBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(Morandi.panelHi.copy(alpha = 0.70f))
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -789,7 +789,7 @@ private fun AssistCenterTabBar(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(if (isSelected) Morandi.accent else Color.Transparent)
                     .clickable { onTabSelected(tab) }
                     .padding(vertical = 6.dp),
@@ -830,7 +830,7 @@ private fun GuideQuickPill(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(if (active) Morandi.accent.copy(alpha = 0.22f) else Morandi.panelHi.copy(alpha = 0.55f))
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 8.dp),
@@ -988,7 +988,7 @@ private fun CompactToggleChip(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(if (selected) Morandi.accent.copy(alpha = 0.22f) else Morandi.panelHi.copy(alpha = 0.55f))
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 8.dp),
@@ -1032,7 +1032,7 @@ private fun CompactSliderItem(
     val span = maxOf(0.001f, range.endInclusive - range.start)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(Morandi.panelHi.copy(alpha = 0.65f))
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.model.layerOpacityScrubPercent
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 
 /**
@@ -116,7 +116,7 @@ internal fun LayerOpacityChip(
         if (!scrubbing && percent != display) display = percent
     }
 
-    val shape = RoundedCornerShape(4.dp)
+    val shape = Theme.cornerShape(4.dp)
     val background = when {
         scrubbing -> Morandi.accent.copy(alpha = 0.28f)
         display < 100 -> Morandi.accent.copy(alpha = 0.12f)
@@ -242,7 +242,7 @@ internal fun LayerBlendModeChip(
     Box(
         modifier =
             modifier
-                .clip(RoundedCornerShape(4.dp))
+                .clip(Theme.cornerShape(4.dp))
                 .background(Morandi.panelHi.copy(alpha = 0.45f))
                 .semantics { this.contentDescription = "$contentDescription $text" }
                 .noRippleClickable(onClick)

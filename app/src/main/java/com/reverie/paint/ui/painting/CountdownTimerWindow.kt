@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
@@ -73,6 +72,7 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -89,7 +89,7 @@ internal fun CountdownTimerWindow(
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
     val expanded = hovered || pinnedOpen
-    val shape = RoundedCornerShape(14.dp)
+    val shape = Theme.cornerShape(14.dp)
     val x = vm.countdownWindowX
     val y = vm.countdownWindowY
     val maxScreenW = (LocalConfiguration.current.screenWidthDp - 16).coerceAtLeast(156).dp
@@ -190,7 +190,7 @@ internal fun CountdownTimerWindow(
             Box(
                 modifier = Modifier
                     .size(22.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .clickable { pinnedOpen = !pinnedOpen },
                 contentAlignment = Alignment.Center,
             ) {
@@ -224,7 +224,7 @@ internal fun CountdownTimerWindow(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.55f))
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
@@ -266,9 +266,9 @@ internal fun CountdownTimerWindow(
                         modifier = Modifier
                             .weight(1f)
                             .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.65f))
-                            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {

@@ -29,6 +29,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -58,7 +59,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -182,7 +182,7 @@ internal fun LayerDetailPage(
                     modifier =
                         Modifier
                             .size(32.dp)
-                            .clip(RoundedCornerShape(7.dp))
+                            .clip(Theme.cornerShape(7.dp))
                             .noRippleClickable(onBack),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -222,7 +222,7 @@ internal fun LayerDetailPage(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi)
                             .noRippleClickable {
                                 if (vm.ensureCollabHostForBackground()) {
@@ -241,7 +241,7 @@ internal fun LayerDetailPage(
                             modifier =
                                 Modifier
                                     .size(28.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(Color(currentColor)),
                         )
                         Column {
@@ -308,7 +308,7 @@ internal fun LayerDetailPage(
                 modifier =
                     Modifier
                         .size(32.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(Theme.cornerShape(7.dp))
                         .noRippleClickable(onBack),
                 contentAlignment = Alignment.Center,
             ) {
@@ -354,7 +354,7 @@ internal fun LayerDetailPage(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi)
                             .noRippleClickable {
                                 vm.startEditingTextLayer(layer.id, item.id)
@@ -372,7 +372,7 @@ internal fun LayerDetailPage(
                             Box(
                                 modifier = Modifier
                                     .size(28.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(Morandi.accent.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -407,7 +407,7 @@ internal fun LayerDetailPage(
                                 Box(
                                     modifier = Modifier
                                         .size(28.dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .noRippleClickable {
                                             vm.deleteTextItem(layer.id, item.id)
                                         },
@@ -435,7 +435,7 @@ internal fun LayerDetailPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.6f))
                         .noRippleClickable {
                             val centerX = vm.docWidth / 2f
@@ -485,7 +485,7 @@ internal fun LayerDetailPage(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .noRippleClickable {
                             if (vm.ensureCollabLayerEditable(index)) {
@@ -504,9 +504,9 @@ internal fun LayerDetailPage(
                         modifier =
                             Modifier
                                 .size(24.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(currentFillColor)
-                                .border(0.75.dp, Morandi.hairline, RoundedCornerShape(6.dp)),
+                                .border(0.75.dp, Morandi.hairline, Theme.cornerShape(6.dp)),
                     )
                     Column {
                         Text(stringResource(R.string.layer_fill_color), color = Morandi.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -546,7 +546,7 @@ internal fun LayerDetailPage(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.accent.copy(alpha = 0.15f))
                         .noRippleClickable {
                             val json = vm.snapshotAdjustmentConfig(index)
@@ -598,9 +598,9 @@ internal fun LayerDetailPage(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(Theme.cornerShape(12.dp))
                         .background(Morandi.panelHi)
-                        .glassBorder(RoundedCornerShape(12.dp))
+                        .glassBorder(Theme.cornerShape(12.dp))
                         .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -701,7 +701,7 @@ internal fun LayerDetailPage(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panel)
                             .noRippleClickable { showStrokeColorPicker = true }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -716,9 +716,9 @@ internal fun LayerDetailPage(
                             modifier =
                                 Modifier
                                     .size(22.dp)
-                                    .clip(RoundedCornerShape(5.dp))
+                                    .clip(Theme.cornerShape(5.dp))
                                     .background(Color(currentStrokeColor))
-                                    .border(0.75.dp, Morandi.hairline, RoundedCornerShape(5.dp)),
+                                    .border(0.75.dp, Morandi.hairline, Theme.cornerShape(5.dp)),
                         )
                         Text(
                             stringResource(R.string.layer_stroke_color),
@@ -780,7 +780,7 @@ internal fun LayerDetailPage(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panel)
                                 .padding(2.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -796,7 +796,7 @@ internal fun LayerDetailPage(
                                 modifier =
                                     Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(if (isSelected) Morandi.accent else Color.Transparent)
                                         .noRippleClickable {
                                             if (!isSelected) {
@@ -880,7 +880,7 @@ internal fun LayerDetailPage(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panel)
                             .noRippleClickable { showRasterizeConfirm = true }
                             .padding(vertical = 8.dp),
@@ -1171,7 +1171,7 @@ internal fun LayerDetailPage(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(Theme.cornerShape(10.dp))
                                     .background(Morandi.panel)
                                     .clickable {
                                         showSelectionModeDialog = false
@@ -1484,13 +1484,13 @@ private fun OpToggle(
             Modifier
                 .width(34.dp)
                 .height(18.dp)
-                .clip(RoundedCornerShape(9.dp))
+                .clip(Theme.cornerShape(9.dp))
                 .background(if (on && enabled) Morandi.accent else Morandi.panel),
         ) {
             Box(
                 Modifier
                     .size(14.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(Theme.cornerShape(7.dp))
                     .background(if (on && enabled) Morandi.onAccent else Morandi.subText)
                     .align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
                     .padding(2.dp),
@@ -1612,7 +1612,7 @@ internal fun BlendModesPage(
                 modifier =
                     Modifier
                         .size(32.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(Theme.cornerShape(7.dp))
                         .noRippleClickable(onBack),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1631,7 +1631,7 @@ internal fun BlendModesPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(listHeight)
-                .clip(RoundedCornerShape(10.dp)),
+                .clip(Theme.cornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {
             androidx.compose.foundation.lazy.LazyColumn(
@@ -1670,7 +1670,7 @@ internal fun BlendModesPage(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 8.dp, vertical = 1.5.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(if (isSelected) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
                                 .pressScale(rowSource, pressedScale = 0.98f)
                                 .clickable(interactionSource = rowSource, indication = null) {
@@ -1778,7 +1778,7 @@ private fun Layer3DDetailPage(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(Theme.cornerShape(7.dp))
                     .noRippleClickable(onBack),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1808,7 +1808,7 @@ private fun Layer3DDetailPage(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(Theme.cornerShape(4.dp))
                     .background(Morandi.accent.copy(alpha = 0.16f))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
@@ -1840,7 +1840,7 @@ private fun Layer3DDetailPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panelHi)
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1855,7 +1855,7 @@ private fun Layer3DDetailPage(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(if (isSel) Morandi.accent else Color.Transparent)
                                 .noRippleClickable { vm.set3DRenderMode(mode) }
                                 .padding(vertical = 7.dp),
@@ -2048,7 +2048,7 @@ private fun MoveToGroupDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .clickable { onSelectGroup(grp.index) }
                             .padding(vertical = 10.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,

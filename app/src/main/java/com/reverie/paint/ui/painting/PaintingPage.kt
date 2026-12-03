@@ -60,7 +60,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -2460,7 +2459,7 @@ fun PaintingPage(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(Morandi.panel)
                             .clickable { vm.clearSelectionAction() }
                             .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -2544,8 +2543,8 @@ fun PaintingPage(
         // 关闭后底部什么都不剩, 很容易以为时间轴坏了
         AnimatedVisibility(
             visible = vm.anim.enabled && !vm.anim.panelOpen,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(Motion.enterSpring()),
+            exit = fadeOut(Motion.exitTween(150)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 14.dp)
@@ -2554,7 +2553,7 @@ fun PaintingPage(
             Box(
                 modifier = Modifier
                     .onSizeChanged { animCollapsedPillHeightPx = it.height }
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(Theme.cornerShape(14.dp))
                     .background(Morandi.panel.copy(alpha = 0.92f))
                     .clickable { vm.anim.panelOpen = true }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -2595,9 +2594,9 @@ fun PaintingPage(
                 modifier =
                     Modifier
                         .reportUiSlot(vm, UiPanelSlot.TOP_HUD_TOAST)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.94f))
-                        .glassBorder(RoundedCornerShape(10.dp))
+                        .glassBorder(Theme.cornerShape(10.dp))
                         .animateContentSize(
                             animationSpec = Motion.springSpec(
                                 dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
@@ -2615,7 +2614,7 @@ fun PaintingPage(
                                 androidx.compose.animation.ExitTransition.None
                             )
                         } else {
-                            (fadeIn(Motion.exitTween(140)) + scaleIn(initialScale = 0.92f, animationSpec = Motion.exitTween(140)))
+                            (fadeIn(Motion.enterSpring()) + scaleIn(initialScale = 0.92f, animationSpec = Motion.enterSpring()))
                                 .togetherWith(
                                     fadeOut(Motion.exitTween(110)) + scaleOut(targetScale = 1.06f, animationSpec = Motion.exitTween(110))
                                 )
@@ -2705,9 +2704,9 @@ fun PaintingPage(
             Row(
                 modifier =
                     Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.94f))
-                        .glassBorder(RoundedCornerShape(10.dp))
+                        .glassBorder(Theme.cornerShape(10.dp))
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2729,7 +2728,7 @@ fun PaintingPage(
                         Modifier
                             .width(120.dp)
                             .height(5.dp)
-                            .clip(RoundedCornerShape(2.5.dp))
+                            .clip(Theme.cornerShape(2.5.dp))
                             .background(Morandi.text.copy(alpha = 0.14f)),
                 ) {
                     Box(
@@ -2737,7 +2736,7 @@ fun PaintingPage(
                             Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(fraction)
-                                .clip(RoundedCornerShape(2.5.dp))
+                                .clip(Theme.cornerShape(2.5.dp))
                                 .background(Morandi.accent),
                     )
                 }
@@ -3143,7 +3142,7 @@ fun PaintingPage(
             androidx.compose.animation.AnimatedVisibility(
                 visible = vm.isBlockingLoading || vm.awaitingFirstFrameAfterLoad,
                 enter =
-                    androidx.compose.animation.fadeIn(Motion.exitTween(150)) +
+                    androidx.compose.animation.fadeIn(Motion.enterSpring()) +
                         androidx.compose.animation.scaleIn(
                             Motion.enterSpring(),
                             initialScale = 0.94f,
@@ -3181,9 +3180,9 @@ fun PaintingPage(
                     Box(
                         modifier =
                             Modifier
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(Theme.cornerShape(18.dp))
                                 .background(Morandi.panelHi)
-                                .glassBorder(RoundedCornerShape(18.dp))
+                                .glassBorder(Theme.cornerShape(18.dp))
                                 .padding(horizontal = 28.dp, vertical = 22.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -3358,9 +3357,9 @@ private fun TransformIndicatorHud(
             modifier =
                 Modifier
                     .reportUiSlot(vm, UiPanelSlot.TOP_HUD_TOAST)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(Morandi.panelHi.copy(alpha = 0.94f))
-                    .glassBorder(RoundedCornerShape(8.dp))
+                    .glassBorder(Theme.cornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 4.5.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -3411,7 +3410,7 @@ private fun TransformIndicatorHud(
                 Box(
                     modifier = Modifier
                         .size(18.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .background(if (isViewTransformLocked) Morandi.accent.copy(alpha = 0.2f) else Color.Transparent)
                         .clickable(onClick = onToggleLock),
                     contentAlignment = Alignment.Center,
@@ -3466,7 +3465,7 @@ private fun TabletUsbPermissionBanner(
         exit = fadeOut(Motion.exitTween(180)) + slideOutVertically(Motion.exitTween(180)) { -it / 2 },
         modifier = modifier,
     ) {
-        val shape = RoundedCornerShape(12.dp)
+        val shape = Theme.cornerShape(12.dp)
         Row(
             modifier = Modifier
                 .clip(shape)

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -51,6 +50,7 @@ import com.reverie.paint.model.clampPlacedWindowOrigin
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import kotlin.math.roundToInt
 
@@ -81,7 +81,7 @@ fun ToolFloatPanel(
     var restY by remember { mutableFloatStateOf(0f) }
     // 拖拽期每帧夹取, 复用一个结果容器, 不产生 Pair
     val clampOut = remember { WindowOrigin() }
-    val capsuleShape = RoundedCornerShape(18.dp)
+    val capsuleShape = Theme.cornerShape(18.dp)
 
     val maxCapsuleW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 16)
         .coerceAtLeast(240).dp
@@ -160,7 +160,7 @@ fun ToolFloatChip(
     Box(
         modifier = Modifier
             .scale(scale)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(
                 when {
                     selected -> Morandi.accent
@@ -212,7 +212,7 @@ fun <T> ToolFloatSegmented(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(Morandi.panelHi)
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -230,7 +230,7 @@ fun <T> ToolFloatSegmented(
             Box(
                 modifier = Modifier
                     .scale(scale)
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(if (isSel) Morandi.accent else Color.Transparent)
                     .pointerInput(key) {
                         detectTapGestures(
@@ -315,7 +315,7 @@ fun ToolFloatSlider(
         Box(
             modifier = Modifier
                 .widthIn(min = 36.dp)
-                .clip(RoundedCornerShape(4.dp))
+                .clip(Theme.cornerShape(4.dp))
                 .background(Morandi.panelHi.copy(alpha = 0.7f))
                 .noRippleClickable { showDialog = true }
                 .padding(horizontal = 6.dp, vertical = 2.dp),

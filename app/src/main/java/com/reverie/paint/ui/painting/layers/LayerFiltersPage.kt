@@ -65,7 +65,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -123,6 +122,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -257,7 +257,7 @@ internal fun FiltersPage(
                 modifier =
                     Modifier
                         .size(32.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(Theme.cornerShape(7.dp))
                         .noRippleClickable {
                             if (selectedCategory != null) {
                                 selectedCategory = null
@@ -314,7 +314,7 @@ internal fun FiltersPage(
                                 Box(
                                     modifier = Modifier
                                         .size(30.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(Theme.cornerShape(8.dp))
                                         .background(Morandi.accent.copy(alpha = 0.12f)),
                                     contentAlignment = Alignment.Center
                                 ) {

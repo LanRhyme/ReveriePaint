@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +37,7 @@ import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 // ==========================================
 // Tab 1: 通用混合 (General & Blend Mode)
@@ -350,13 +350,13 @@ internal fun TipTabContent(
                         Box(
                             modifier = Modifier
                                 .size(56.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(Morandi.panelHi)
                                 .noRippleClickable { onOpenTipPicker() }
                                 .padding(3.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
+                            CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(8.dp)))
                             if (curTipItem?.bitmap != null) {
                                 Image(
                                     bitmap = curTipItem.bitmap.asImageBitmap(),
@@ -392,7 +392,7 @@ internal fun TipTabContent(
                         Box(
                             modifier = Modifier
                                 .pressScale(browseInteraction, pressedScale = 0.94f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panelHi)
                                 .clickable(interactionSource = browseInteraction, indication = null) { onOpenTipPicker() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -427,7 +427,7 @@ internal fun TipTabContent(
                                     modifier = Modifier
                                         .weight(1f)
                                         .pressScale(optInteraction, pressedScale = 0.96f)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(Theme.cornerShape(10.dp))
                                         .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Morandi.panelHi)
                                         .clickable(interactionSource = optInteraction, indication = null) {
                                             vm.updateBrushApplication(id)
@@ -728,7 +728,7 @@ internal fun DynamicsTabContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .pressScale(interaction)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Morandi.panelHi)
                                 .clickable(interactionSource = interaction, indication = null) {
                                     vm.updateBrushPressureCurve(idx)
@@ -914,7 +914,7 @@ internal fun BrushTipPickerModal(
                     .widthIn(min = 320.dp, max = 560.dp)
                     .fillMaxWidth(0.88f)
                     .fillMaxHeight(0.78f)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(Theme.cornerShape(20.dp))
                     .background(Morandi.panel)
                     .noRippleClickable {},
             ) {
@@ -937,7 +937,7 @@ internal fun BrushTipPickerModal(
                         Row(
                             modifier = Modifier
                                 .pressScale(importInteraction)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panelHi)
                                 .clickable(interactionSource = importInteraction, indication = null) { onImportTip() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -992,7 +992,7 @@ internal fun BrushTipPickerModal(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier
                                     .pressScale(itemInteraction)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(Theme.cornerShape(10.dp))
                                     .background(if (isSelected) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi)
                                     .clickable(interactionSource = itemInteraction, indication = null) {
                                         onSelectTip(item.filename)
@@ -1002,11 +1002,11 @@ internal fun BrushTipPickerModal(
                                 Box(
                                     modifier = Modifier
                                         .size(56.dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(Morandi.panel),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)))
+                                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(6.dp)))
                                     if (item.bitmap != null) {
                                         Image(
                                             bitmap = item.bitmap.asImageBitmap(),

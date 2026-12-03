@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -50,6 +49,7 @@ import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
@@ -125,7 +125,7 @@ fun ColorPanel(
     val density = LocalDensity.current
     val baseStartOffsetPx = remember(density) { with(density) { 44.dp.roundToPx() } }
     val baseBottomOffsetPx = remember(density) { with(density) { (-16).dp.roundToPx() } }
-    val panelShape = RoundedCornerShape(16.dp)
+    val panelShape = Theme.cornerShape(16.dp)
 
     val cardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
@@ -429,7 +429,7 @@ private fun ColorPanelHeader(
                         modifier = Modifier
                             .size(18.dp)
                             .align(Alignment.BottomEnd)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(Theme.cornerShape(4.dp))
                             .background(Color(android.graphics.Color.parseColor(secondaryColor)))
                     )
                     // Foreground Color Box (top left)
@@ -437,7 +437,7 @@ private fun ColorPanelHeader(
                         modifier = Modifier
                             .size(18.dp)
                             .align(Alignment.TopStart)
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(Theme.cornerShape(4.dp))
                             .background(Color(android.graphics.Color.parseColor(brushColor)))
                     )
                 }

@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -65,6 +64,7 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.painting.brush.rememberPresetThumb
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
@@ -136,8 +136,9 @@ fun QuickBrushWindow(
         else (54f * uiScale).dp.toPx()
     }
 
-    val windowShape = remember(isCollapsed) {
-        if (isCollapsed) RoundedCornerShape(22.dp) else RoundedCornerShape(20.dp)
+    val corners = Theme.corners
+    val windowShape = remember(isCollapsed, corners) {
+        if (isCollapsed) corners.shape(22.dp) else corners.shape(20.dp)
     }
 
 
@@ -326,7 +327,7 @@ fun QuickBrushWindow(
                                 modifier = Modifier
                                     .width(18.dp)
                                     .height(3.5.dp)
-                                    .clip(RoundedCornerShape(2.dp))
+                                    .clip(Theme.cornerShape(2.dp))
                                     .background(Morandi.subText.copy(alpha = 0.5f))
                             )
                         }
@@ -336,7 +337,7 @@ fun QuickBrushWindow(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(Theme.cornerShape(12.dp))
                                     .background(Morandi.accent.copy(alpha = 0.12f))
                                     .clickable { showManageDialog = true },
                                 contentAlignment = Alignment.Center,
@@ -389,7 +390,7 @@ fun QuickBrushWindow(
                         Box(
                             modifier = Modifier
                                 .size((36f * uiScale).dp)
-                                .clip(RoundedCornerShape((10f * uiScale).dp))
+                                .clip(Theme.cornerShape((10f * uiScale).dp))
                                 .clickable { showManageDialog = true },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -460,7 +461,7 @@ fun QuickBrushWindow(
                                 modifier = Modifier
                                     .width(3.5.dp)
                                     .height(16.dp)
-                                    .clip(RoundedCornerShape(2.dp))
+                                    .clip(Theme.cornerShape(2.dp))
                                     .background(Morandi.subText.copy(alpha = 0.5f))
                             )
                         }
@@ -486,7 +487,7 @@ fun QuickBrushWindow(
                                     modifier = Modifier
                                         .width(10.dp)
                                         .height(3.dp)
-                                        .clip(RoundedCornerShape(1.5.dp))
+                                        .clip(Theme.cornerShape(1.5.dp))
                                         .background(Morandi.subText)
                                 )
                             }
@@ -520,7 +521,7 @@ fun QuickBrushWindow(
                         if (favoritePresets.isEmpty()) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(Theme.cornerShape(12.dp))
                                     .background(Morandi.accent.copy(alpha = 0.12f))
                                     .clickable { showManageDialog = true }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -609,7 +610,7 @@ fun QuickBrushWindow(
                 if (currentToast != null) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.96f))
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                         contentAlignment = Alignment.Center,
@@ -667,13 +668,13 @@ private fun QuickBrushItem(
         modifier = modifier
             .size((38f * uiScale).dp)
             .pressScale(interactionSource, pressedScale = 0.92f)
-            .clip(RoundedCornerShape((10f * uiScale).dp))
+            .clip(Theme.cornerShape((10f * uiScale).dp))
             .background(
                 if (isSelected) Morandi.accent.copy(alpha = 0.24f)
                 else Morandi.panelHi.copy(alpha = 0.45f)
             )
             .then(
-                if (isSelected) Modifier.border(1.2.dp, Morandi.accent.copy(alpha = 0.8f), RoundedCornerShape((10f * uiScale).dp))
+                if (isSelected) Modifier.border(1.2.dp, Morandi.accent.copy(alpha = 0.8f), Theme.cornerShape((10f * uiScale).dp))
                 else Modifier
             )
             .combinedClickable(
@@ -691,7 +692,7 @@ private fun QuickBrushItem(
                 contentDescription = preset.name,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clip(RoundedCornerShape((7f * uiScale).dp)),
+                    .clip(Theme.cornerShape((7f * uiScale).dp)),
             )
         } else {
             Icon(

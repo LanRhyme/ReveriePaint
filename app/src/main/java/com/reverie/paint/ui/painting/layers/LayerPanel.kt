@@ -22,6 +22,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -80,7 +81,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -254,7 +254,7 @@ fun LayerPanel(
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val config = LocalConfiguration.current
-    val panelShape = RoundedCornerShape(14.dp)
+    val panelShape = Theme.cornerShape(14.dp)
     val density = LocalDensity.current
     val baseEndOffsetPx = remember(density) { with(density) { (-8).dp.roundToPx() } }
     val baseTopOffsetPx = remember(density) { with(density) { 44.dp.roundToPx() } }
@@ -608,10 +608,10 @@ internal fun TopIcon(
         modifier =
             Modifier
                 .size(32.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Theme.cornerShape(8.dp))
                 .background(if (active) Morandi.accent.copy(alpha = 0.20f) else Color.Transparent)
                 .then(
-                    if (active) Modifier.border(1.dp, Morandi.accent.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                    if (active) Modifier.border(1.dp, Morandi.accent.copy(alpha = 0.35f), Theme.cornerShape(8.dp))
                     else Modifier
                 )
                 .noRippleClickable { if (enabled) onClick() },
@@ -715,9 +715,9 @@ private fun RenameDialog(
                 modifier =
                     Modifier
                         .width(320.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(Theme.cornerShape(16.dp))
                         .background(Morandi.panel)
-                        .border(0.75.dp, Morandi.hairline, RoundedCornerShape(16.dp))
+                        .border(0.75.dp, Morandi.hairline, Theme.cornerShape(16.dp))
                         .noRippleClickable { /* block click pass-through */ }
                         .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -829,7 +829,7 @@ private fun RenameDialog(
                         modifier =
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(Morandi.panelHi)
                                 .noRippleClickable(onDismiss)
                                 .padding(vertical = 10.dp),
@@ -846,7 +846,7 @@ private fun RenameDialog(
                         modifier =
                             Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(if (isValid) Morandi.accent else Morandi.accent.copy(alpha = 0.35f))
                                 .then(if (isValid) Modifier.noRippleClickable(submit) else Modifier)
                                 .padding(vertical = 10.dp),

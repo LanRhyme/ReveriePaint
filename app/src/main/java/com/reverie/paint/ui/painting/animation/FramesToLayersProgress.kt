@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 /**
  * 「帧转图层」进度浮层。
@@ -63,7 +63,7 @@ internal fun FramesToLayersProgressOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(Morandi.panel.copy(alpha = 0.94f))
                 .padding(horizontal = 14.dp, vertical = 8.dp),
         ) {
@@ -87,7 +87,7 @@ internal fun FramesToLayersProgressOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(5.dp)
-                        .clip(RoundedCornerShape(2.5.dp)),
+                        .clip(Theme.cornerShape(2.5.dp)),
                     color = Morandi.accent,
                     trackColor = Morandi.panelHi,
                 )

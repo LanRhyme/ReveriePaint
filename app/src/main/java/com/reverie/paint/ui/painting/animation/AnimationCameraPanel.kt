@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +43,7 @@ import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 
 /**
@@ -66,8 +66,8 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
         rot = k?.rotDeg ?: 0f
     }
 
-    val infoShape = RoundedCornerShape(10.dp)
-    val rowShape = RoundedCornerShape(8.dp)
+    val infoShape = Theme.cornerShape(10.dp)
+    val rowShape = Theme.cornerShape(8.dp)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         ReSectionTitle(

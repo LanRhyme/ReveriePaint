@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -71,6 +70,7 @@ import com.reverie.paint.ui.painting.panels.ToolIconGlyph
 import com.reverie.paint.ui.painting.panels.displayName
 import com.reverie.paint.ui.painting.panels.usesColorSelectEmphasis
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import kotlinx.coroutines.launch
 
@@ -182,9 +182,9 @@ fun CustomIconEditorDialog(
                 .widthIn(max = 420.dp)
                 .heightIn(max = 540.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(Theme.cornerShape(18.dp))
                 .background(Morandi.panel)
-                .glassBorder(RoundedCornerShape(18.dp))
+                .glassBorder(Theme.cornerShape(18.dp))
                 .padding(18.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -237,7 +237,7 @@ fun CustomIconEditorDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -247,7 +247,7 @@ fun CustomIconEditorDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(if (active) Morandi.accent else Color.Transparent)
                                 .clickable { selectedTab = idx }
                                 .padding(vertical = 7.dp),
@@ -318,7 +318,7 @@ fun CustomIconEditorDialog(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(
                                     if (canApply) Morandi.accent else Morandi.panelHi,
                                 )
@@ -361,12 +361,12 @@ private fun PreviewSlot(
     Box(
         modifier = Modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(Morandi.panelHi)
             .border(
                 width = 0.5.dp,
                 color = if (selected && !useColorEmphasis) Morandi.accent.copy(alpha = 0.5f) else Morandi.subText.copy(alpha = 0.2f),
-                shape = RoundedCornerShape(10.dp),
+                shape = Theme.cornerShape(10.dp),
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -406,9 +406,9 @@ private fun TextEmojiTabContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(Morandi.panelHi)
-                .glassBorder(RoundedCornerShape(10.dp))
+                .glassBorder(Theme.cornerShape(10.dp))
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -446,10 +446,10 @@ private fun TextEmojiTabContent(
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(if (isSelected) Morandi.accent.copy(alpha = 0.2f) else Morandi.panelHi)
                         .then(
-                            if (isSelected) Modifier.border(1.dp, Morandi.accent, RoundedCornerShape(8.dp))
+                            if (isSelected) Modifier.border(1.dp, Morandi.accent, Theme.cornerShape(8.dp))
                             else Modifier,
                         )
                         .clickable { onTextChange(symbol) },
@@ -482,10 +482,10 @@ private fun BuiltinIconTabContent(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(Theme.cornerShape(9.dp))
                     .background(if (isSelected) Morandi.accent.copy(alpha = 0.22f) else Morandi.panelHi)
                     .then(
-                        if (isSelected) Modifier.border(1.dp, Morandi.accent, RoundedCornerShape(9.dp))
+                        if (isSelected) Modifier.border(1.dp, Morandi.accent, Theme.cornerShape(9.dp))
                         else Modifier,
                     )
                     .clickable { onSelectKey(iconKey) },
@@ -517,9 +517,9 @@ private fun ImageIconTabContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(Morandi.accent.copy(alpha = 0.16f))
-                .border(1.dp, Morandi.accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                .border(1.dp, Morandi.accent.copy(alpha = 0.45f), Theme.cornerShape(10.dp))
                 .clickable(onClick = onPickImage)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             contentAlignment = Alignment.Center,
@@ -554,7 +554,7 @@ private fun ImageIconTabContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(Morandi.panelHi)
                 .clickable { onToggleTint(!tintWithTheme) }
                 .padding(horizontal = 12.dp, vertical = 10.dp),

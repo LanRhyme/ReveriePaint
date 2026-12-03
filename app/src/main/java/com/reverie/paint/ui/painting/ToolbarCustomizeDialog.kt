@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +31,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -175,9 +175,9 @@ fun ToolbarCustomizeDialog(
                     .heightIn(max = 560.dp)
                     .fillMaxWidth(0.90f)
                     .fillMaxHeight(0.75f)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(Theme.cornerShape(16.dp))
                     .background(Morandi.panel)
-                    .glassBorder(RoundedCornerShape(16.dp))
+                    .glassBorder(Theme.cornerShape(16.dp))
                     .clickable(enabled = false) {}
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
@@ -199,7 +199,7 @@ fun ToolbarCustomizeDialog(
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .noRippleClickable {
                                     val newPinned = orderedTools.filter { it in enabledTools }
                                     vm.savePinnedTools(newPinned)
@@ -365,9 +365,9 @@ fun ToolbarCustomizeDialog(
                                             scaleX = 1.02f
                                             scaleY = 1.02f
                                         }
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(Theme.cornerShape(8.dp))
                                         .background(Morandi.panelHi)
-                                        .border(1.dp, Morandi.accent.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                        .border(1.dp, Morandi.accent.copy(alpha = 0.6f), Theme.cornerShape(8.dp))
                                         .padding(horizontal = 14.dp)
                                 ) {
                                     ToolRowContent(
@@ -395,7 +395,7 @@ fun ToolbarCustomizeDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.accent)
                                 .clickable {
                                     val newPinned = orderedTools.filter { it in enabledTools }
@@ -465,7 +465,7 @@ private fun ToolRowContent(
         }
 
         // Clickable Icon Badge: opens 3-tab icon editor
-        val badgeShape = RoundedCornerShape(9.dp)
+        val badgeShape = Theme.cornerShape(9.dp)
         Box(
             modifier = Modifier
                 .size(34.dp)
@@ -524,7 +524,7 @@ private fun QuickActionPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Theme.cornerShape(6.dp))
             .background(Morandi.panel)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 4.dp),

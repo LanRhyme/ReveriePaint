@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -65,6 +64,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.theme.systemHoverIcon
 import java.util.Locale
@@ -162,7 +162,7 @@ internal fun FullColorPickerDialog(
         ) {
             val bodyMaxHeight = (maxHeight - 170.dp).coerceIn(180.dp, 420.dp)
             val popupWidth = minOf(292.dp, (maxWidth - 24.dp).coerceAtLeast(220.dp))
-            val cardShape = RoundedCornerShape(18.dp)
+            val cardShape = Theme.cornerShape(18.dp)
 
             Column(
                 modifier = Modifier
@@ -200,8 +200,8 @@ internal fun FullColorPickerDialog(
                         Row(
                             modifier = Modifier
                                 .size(34.dp, 22.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .border(1.dp, Morandi.hairline, RoundedCornerShape(6.dp)),
+                                .clip(Theme.cornerShape(6.dp))
+                                .border(1.dp, Morandi.hairline, Theme.cornerShape(6.dp)),
                         ) {
                             Box(
                                 modifier = Modifier
@@ -221,7 +221,7 @@ internal fun FullColorPickerDialog(
                         // Clickable Hex chip -> opens HexInputDialog
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(Morandi.panelHi)
                                 .clickable { showHexInputDialog = true }
                                 .padding(horizontal = 6.dp, vertical = 3.dp),

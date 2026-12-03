@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,6 +48,7 @@ import com.reverie.paint.model.QuickShapeGeometry
 import com.reverie.paint.model.QuickShapeType
 import com.reverie.paint.model.quickShapeEditCapabilities
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.core.updateQuickShapeCurvedContourEnabled
 
@@ -101,8 +101,8 @@ fun QuickShapeTopBar(
     Column(
         modifier = modifier
             .widthIn(max = 320.dp)
-            .background(Morandi.panel.copy(alpha = 0.75f), RoundedCornerShape(14.dp))
-            .glassBorder(RoundedCornerShape(14.dp))
+            .background(Morandi.panel.copy(alpha = 0.75f), Theme.cornerShape(14.dp))
+            .glassBorder(Theme.cornerShape(14.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(
@@ -341,7 +341,7 @@ private fun QuickShapeChip(
     selected: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Theme.cornerShape(8.dp)
     val bg = if (selected) Morandi.accent else Morandi.panelHi
     val fg = if (selected) Morandi.onAccent else Morandi.text
     Box(
@@ -370,7 +370,7 @@ private fun QuickShapeActionButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Theme.cornerShape(8.dp)
     val bg = if (primary) Morandi.accent else Morandi.panelHi
     val fg = if (primary) Morandi.onAccent else Morandi.text
     Box(
@@ -400,7 +400,7 @@ private fun QuickShapeHoldChip(
     onPointer: (PointerId?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Theme.cornerShape(8.dp)
     val bg = if (held) Morandi.accent else Morandi.panelHi
     val fg = if (held) Morandi.onAccent else Morandi.text
     Box(

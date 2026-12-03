@@ -66,7 +66,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -123,6 +122,7 @@ import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.painting.panels.NumericValueInputDialog
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -253,7 +253,7 @@ internal fun FilterAdjustPage(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(if (eyeVisible) Morandi.accent.copy(alpha = 0.2f) else Color.Transparent)
                         .noRippleClickable {
                             st.isPreview = !st.isPreview
@@ -280,7 +280,7 @@ internal fun FilterAdjustPage(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .noRippleClickable {
                             st.adjustmentLutSnapshot = null
                             st.curveChannels.forEach { (_, list) ->
@@ -328,7 +328,7 @@ internal fun FilterAdjustPage(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .noRippleClickable {
                             if (isAdj) {
                                 // 回滚到进入面板时的配置快照
@@ -352,7 +352,7 @@ internal fun FilterAdjustPage(
                 Box(
                     modifier = Modifier
                         .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(Morandi.accent)
                         .noRippleClickable {
                             // 调整图层: 参数写入层配置(非破坏), 不落像素盖印

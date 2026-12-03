@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Surface
 import androidx.compose.ui.window.Dialog
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -66,7 +67,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -296,7 +296,7 @@ internal fun CustomGradientEditor(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(gradientBrush)
                     .pointerInput(Unit) {
                         detectTapGestures(
@@ -411,7 +411,7 @@ internal fun CustomGradientEditor(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(Morandi.panelHi)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -421,7 +421,7 @@ internal fun CustomGradientEditor(
                 Row(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .noRippleClickable { showColorPicker = true }
                         .padding(vertical = 2.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -430,7 +430,7 @@ internal fun CustomGradientEditor(
                     Box(
                         modifier = Modifier
                             .size(24.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(activeStop.color),
                     )
                     Column {
@@ -460,12 +460,12 @@ internal fun CustomGradientEditor(
                     // 反转渐变
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(if (reverse) Morandi.accent.copy(alpha = 0.25f) else Morandi.panel)
                             .border(
                                 1.dp,
                                 if (reverse) Morandi.accent else Morandi.border.copy(alpha = 0.4f),
-                                RoundedCornerShape(6.dp),
+                                Theme.cornerShape(6.dp),
                             )
                             .clickable(onClick = onReverseToggle)
                             .padding(horizontal = 8.dp, vertical = 5.dp),
@@ -492,12 +492,12 @@ internal fun CustomGradientEditor(
                     val canDelete = stops.size > 2
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(if (canDelete) Color(0xFF9E4747).copy(alpha = 0.15f) else Morandi.panel.copy(alpha = 0.4f))
                             .border(
                                 1.dp,
                                 if (canDelete) Color(0xFFE57373).copy(alpha = 0.3f) else Morandi.border.copy(alpha = 0.2f),
-                                RoundedCornerShape(6.dp),
+                                Theme.cornerShape(6.dp),
                             )
                             .then(
                                 if (canDelete) {
@@ -557,7 +557,7 @@ internal fun CustomGradientEditor(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(Morandi.panelHi)
                                 .noRippleClickable {
                                     stops.clear()
@@ -574,7 +574,7 @@ internal fun CustomGradientEditor(
                             Box(
                                 modifier = Modifier
                                     .size(20.dp, 12.dp)
-                                    .clip(RoundedCornerShape(3.dp))
+                                    .clip(Theme.cornerShape(3.dp))
                                     .background(Brush.horizontalGradient(preset.stops.map { it.second }))
                             )
                             Text(

@@ -27,6 +27,7 @@ import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.text.BasicTextField
@@ -59,7 +60,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
@@ -366,7 +366,7 @@ fun BrushPanel(
         }
     }
 
-    val panelShape = RoundedCornerShape(16.dp)
+    val panelShape = Theme.cornerShape(16.dp)
     val density = LocalDensity.current
     val baseStartOffsetPx = remember(density) { with(density) { 48.dp.roundToPx() } }
     val haptic = LocalHapticFeedback.current
@@ -766,7 +766,7 @@ fun BrushPanel(
                                                     .graphicsLayer {
                                                         if (isDraggingThis) alpha = 0.25f
                                                     }
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(Theme.cornerShape(8.dp))
                                                     .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
                                                     .then(catGestureModifier),
                                                 contentAlignment = Alignment.CenterStart
@@ -873,7 +873,7 @@ fun BrushPanel(
                                                 color = Morandi.subText,
                                                 fontSize = 12.sp,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clip(Theme.cornerShape(6.dp))
                                                     .clickable {
                                                         selectedPresets = if (allSelected) emptySet() else filtered.map { it.name }.toSet()
                                                     }
@@ -886,7 +886,7 @@ fun BrushPanel(
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.SemiBold,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clip(Theme.cornerShape(6.dp))
                                                     .clickable {
                                                         isBatchMode = false
                                                         selectedPresets = emptySet()
@@ -898,7 +898,7 @@ fun BrushPanel(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .height(34.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(Theme.cornerShape(8.dp))
                                                     .background(Morandi.panelHi.copy(alpha = 0.6f))
                                                     .padding(horizontal = 8.dp),
                                                 verticalAlignment = Alignment.CenterVertically
@@ -963,7 +963,7 @@ fun BrushPanel(
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clip(Theme.cornerShape(6.dp))
                                                     .clickable {
                                                         isSearchActive = false
                                                         searchQuery = ""
@@ -1144,7 +1144,7 @@ fun BrushPanel(
                                                             fontSize = 12.sp,
                                                             fontWeight = FontWeight.Medium,
                                                             modifier = Modifier
-                                                                .clip(RoundedCornerShape(6.dp))
+                                                                .clip(Theme.cornerShape(6.dp))
                                                                 .background(Morandi.accent.copy(alpha = 0.12f))
                                                                 .clickable {
                                                                     selectedCategory = "全部"
@@ -1201,7 +1201,7 @@ fun BrushPanel(
                                                         color = Morandi.accent,
                                                         fontSize = 12.sp,
                                                         modifier = Modifier
-                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .clip(Theme.cornerShape(6.dp))
                                                             .clickable { vm.loadBrushPresets(force = true) }
                                                             .padding(horizontal = 12.dp, vertical = 6.dp)
                                                     )
@@ -1250,8 +1250,12 @@ fun BrushPanel(
                                         AnimatedContent(
                                             targetState = vm.brushPanelViewMode.isGrid to vm.brushPanelViewMode.gridColumns,
                                             transitionSpec = {
-                                                (fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(180)))
-                                                    .togetherWith(fadeOut(animationSpec = tween(140)))
+                                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                } else {
+                                                    (fadeIn(Motion.enterSpring()) + scaleIn(initialScale = 0.96f, animationSpec = Motion.enterSpring()))
+                                                        .togetherWith(fadeOut(Motion.exitTween(140)))
+                                                }
                                             },
                                             label = "gridListToggleAnim",
                                             modifier = Modifier.fillMaxWidth().weight(1f)
@@ -1635,7 +1639,7 @@ fun BrushPanel(
                                     val hasSelection = selectedPresets.isNotEmpty()
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(Theme.cornerShape(8.dp))
                                             .background(if (hasSelection) Morandi.panelHi else Morandi.panelHi.copy(alpha = 0.4f))
                                             .clickable(enabled = hasSelection) { showBatchMoveDialog = true }
                                             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1660,7 +1664,7 @@ fun BrushPanel(
 
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(Theme.cornerShape(8.dp))
                                             .background(if (hasSelection) Morandi.error.copy(alpha = 0.15f) else Morandi.panelHi.copy(alpha = 0.4f))
                                             .clickable(enabled = hasSelection) { showBatchDeleteConfirm = true }
                                             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1683,7 +1687,7 @@ fun BrushPanel(
                                 } else {
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(Theme.cornerShape(8.dp))
                                             .background(Morandi.panelHi.copy(alpha = 0.65f))
                                             .clickable { showNewBrushDialog = true }
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1698,7 +1702,7 @@ fun BrushPanel(
 
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(Theme.cornerShape(8.dp))
                                             .background(Morandi.panelHi.copy(alpha = 0.65f))
                                             .clickable { importBrushLauncher.launch(arrayOf("*/*")) }
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1723,7 +1727,7 @@ fun BrushPanel(
                                     Box(
                                         modifier = Modifier
                                             .size(28.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(Theme.cornerShape(8.dp))
                                             .background(if (isAlreadyLocated) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi.copy(alpha = 0.65f))
                                             .clickable { locateCurrentPreset() },
                                         contentAlignment = Alignment.Center
@@ -1741,7 +1745,7 @@ fun BrushPanel(
                                     Box(
                                         modifier = Modifier
                                             .size(28.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(Theme.cornerShape(8.dp))
                                             .background(Morandi.panelHi.copy(alpha = 0.65f))
                                             .clickable { showNewGroupDialog = true },
                                         contentAlignment = Alignment.Center
@@ -1959,7 +1963,7 @@ fun BrushPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .clickable { deleteGroupWithPresets = !deleteGroupWithPresets }
                         .padding(vertical = 4.dp)
                 ) {
@@ -2100,13 +2104,13 @@ private fun PresetGridCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(cellBg)
             .then(
                 if (isSelected && !isBatchMode) {
-                    Modifier.border(1.5.dp, Morandi.accent, RoundedCornerShape(8.dp))
+                    Modifier.border(1.5.dp, Morandi.accent, Theme.cornerShape(8.dp))
                 } else if (isBatchMode && isChecked) {
-                    Modifier.border(1.5.dp, Morandi.accent.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    Modifier.border(1.5.dp, Morandi.accent.copy(alpha = 0.6f), Theme.cornerShape(8.dp))
                 } else Modifier
             )
             .then(
@@ -2122,7 +2126,7 @@ private fun PresetGridCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Theme.cornerShape(6.dp))
                 .background(Morandi.panel.copy(alpha = 0.5f)),
             contentAlignment = Alignment.Center
         ) {
@@ -2141,7 +2145,7 @@ private fun PresetGridCard(
                                 }
                             } else Modifier
                         )
-                        .clip(RoundedCornerShape(6.dp)),
+                        .clip(Theme.cornerShape(6.dp)),
                 )
             }
             if (isBatchMode) {
@@ -2197,7 +2201,7 @@ private fun StrokePreviewStrip(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(4.dp))
+            .clip(Theme.cornerShape(4.dp))
             .background(Morandi.panel.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center
     ) {
@@ -2248,13 +2252,13 @@ private fun PresetTwoColumnCard(
         modifier = modifier
             .fillMaxWidth()
             .height(54.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(cellBg)
             .then(
                 if (isSelected && !isBatchMode) {
-                    Modifier.border(1.5.dp, Morandi.accent, RoundedCornerShape(8.dp))
+                    Modifier.border(1.5.dp, Morandi.accent, Theme.cornerShape(8.dp))
                 } else if (isBatchMode && isChecked) {
-                    Modifier.border(1.5.dp, Morandi.accent.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    Modifier.border(1.5.dp, Morandi.accent.copy(alpha = 0.6f), Theme.cornerShape(8.dp))
                 } else Modifier
             )
             .then(
@@ -2303,13 +2307,13 @@ private fun PresetTwoColumnCard(
                         contentDescription = preset.name,
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(Theme.cornerShape(4.dp))
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(Theme.cornerShape(4.dp))
                             .background(Morandi.panel.copy(alpha = 0.5f))
                     )
                 }
@@ -2382,13 +2386,13 @@ private fun PresetListRow(
         modifier = modifier
             .fillMaxWidth()
             .height(rowHeight)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(cellBg)
             .then(
                 if (isSelected && !isBatchMode) {
-                    Modifier.border(1.5.dp, Morandi.accent, RoundedCornerShape(8.dp))
+                    Modifier.border(1.5.dp, Morandi.accent, Theme.cornerShape(8.dp))
                 } else if (isBatchMode && isChecked) {
-                    Modifier.border(1.5.dp, Morandi.accent.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                    Modifier.border(1.5.dp, Morandi.accent.copy(alpha = 0.6f), Theme.cornerShape(8.dp))
                 } else Modifier
             )
             .then(
@@ -2448,13 +2452,13 @@ private fun PresetListRow(
                                     }
                                 } else Modifier
                             )
-                            .clip(RoundedCornerShape(iconRadius))
+                            .clip(Theme.cornerShape(iconRadius))
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(iconRadius))
+                            .clip(Theme.cornerShape(iconRadius))
                             .background(Morandi.panelHi)
                     )
                 }
@@ -2623,7 +2627,7 @@ private fun BrushHeaderActionButton(
     Box(
         modifier = Modifier
             .size(28.dp)
-            .clip(RoundedCornerShape(7.dp))
+            .clip(Theme.cornerShape(7.dp))
             .background(
                 if (highlighted) Morandi.accent.copy(alpha = 0.16f)
                 else Morandi.panelHi.copy(alpha = 0.5f),

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,7 +75,7 @@ internal fun CollabLayerPermissionCard(
         stringResource(R.string.collab_layer_owner_label, vm.collabOwnerDisplayName(layer.ownerPeerId))
     }
     var showOwnerMenu by remember { mutableStateOf(false) }
-    val cardShape = RoundedCornerShape(Dimens.radius)
+    val cardShape = Theme.cornerShape(Dimens.radius)
 
     Spacer(Modifier.height(10.dp))
     Column(
@@ -150,7 +149,7 @@ internal fun CollabLayerPermissionCard(
                     isSharedMode,
                 ),
             ).forEach { (perm, label, selected) ->
-                val itemShape = RoundedCornerShape(Dimens.radiusSm)
+                val itemShape = Theme.cornerShape(Dimens.radiusSm)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier

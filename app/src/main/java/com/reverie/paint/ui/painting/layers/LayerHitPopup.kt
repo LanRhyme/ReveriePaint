@@ -4,8 +4,6 @@
 
 package com.reverie.paint.ui.painting.layers
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,30 +32,34 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.thumbFor
-import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.painting.FlClashPopupCard
+import com.reverie.paint.ui.painting.PaintingPopupShadowPadH
+import com.reverie.paint.ui.painting.PaintingPopupShadowPadV
+import com.reverie.paint.ui.painting.computeAnchoredCardLayout
+import com.reverie.paint.ui.painting.rememberAnchorPopupState
 import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
+import kotlin.math.roundToInt
 
 /**
  * Lightweight floating bubble panel displaying layers present under the touch point.
@@ -76,90 +77,52 @@ fun LayerHitPopup(
         hitIndices.mapNotNull { idx -> vm.layers.find { it.index == idx } }
     }
 
-    val visibleState = remember { MutableTransitionState(false) }
     val showPopup = visible && layers.isNotEmpty()
-    LaunchedEffect(showPopup) {
-        visibleState.targetState = showPopup
-    }
+    val popupState = rememberAnchorPopupState(expanded = showPopup)
     LaunchedEffect(visible, layers.isEmpty()) {
         if (visible && layers.isEmpty()) {
             onDismiss()
         }
     }
-    if (!visibleState.currentState && !visibleState.targetState) {
+    if (!popupState.mounted) {
         return
     }
 
     val density = LocalDensity.current
-    val windowInfo = LocalWindowInfo.current
-    val screenWidthPx = windowInfo.containerSize.width
-    val screenHeightPx = windowInfo.containerSize.height
-
-    val isDark = Morandi.panel.luminance() < 0.5f
-    val popupShape = RoundedCornerShape(16.dp)
     val popupWidth = 240.dp
-    val popupWidthPx = with(density) { popupWidth.roundToPx() }
     val marginPx = with(density) { 16.dp.roundToPx() }
     val gap24Px = with(density) { 24.dp.roundToPx() }
-    val shadowPadHPx = with(density) { 12.dp.roundToPx() }
-    val shadowPadVPx = with(density) { 14.dp.roundToPx() }
+    val shadowPadHPx = with(density) { PaintingPopupShadowPadH.roundToPx() }
+    val shadowPadVPx = with(density) { PaintingPopupShadowPadV.roundToPx() }
 
-    // Estimate popup height based on item count
-    val estimatedHeightDp = 44.dp + (layers.size.coerceAtMost(6) * 44).dp
-    val estimatedHeightPx = with(density) { estimatedHeightDp.roundToPx() }
-
-    val (popupOffset, origin) = remember(
-        anchor,
-        screenWidthPx,
-        screenHeightPx,
-        popupWidthPx,
-        estimatedHeightPx,
-        shadowPadHPx,
-        shadowPadVPx,
-    ) {
-        if (anchor != null) {
-            val anchorX = anchor.x.toInt()
-            val anchorY = anchor.y.toInt()
-
-            val targetX = (anchorX - popupWidthPx / 2).coerceIn(
-                marginPx,
-                (screenWidthPx - popupWidthPx - marginPx).coerceAtLeast(marginPx),
-            )
-
-            // Prefer placing slightly above touch point, fallback to below, else clamp
-            val (targetY, originY) = when {
-                anchorY - estimatedHeightPx - gap24Px >= marginPx -> {
-                    (anchorY - estimatedHeightPx - gap24Px) to 1f
-                }
-                anchorY + gap24Px + estimatedHeightPx <= screenHeightPx - marginPx -> {
-                    (anchorY + gap24Px) to 0f
-                }
-                else -> {
-                    (anchorY - estimatedHeightPx / 2).coerceIn(
-                        marginPx,
-                        (screenHeightPx - estimatedHeightPx - marginPx).coerceAtLeast(marginPx),
-                    ) to 0.5f
-                }
+    val positionProvider = remember(anchor, marginPx, gap24Px, shadowPadHPx, shadowPadVPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val (offset, origin, openBelow) = computeAnchoredCardLayout(
+                    anchorWinX = anchor?.x?.roundToInt(),
+                    anchorWinY = anchor?.y?.roundToInt(),
+                    preferBelow = false,
+                    gapPx = gap24Px,
+                    marginPx = marginPx,
+                    shadowPadHPx = shadowPadHPx,
+                    shadowPadVPx = shadowPadVPx,
+                    windowSize = windowSize,
+                    popupContentSize = popupContentSize,
+                    centerHorizontallyOnAnchor = true,
+                )
+                popupState.markPositioned(origin, openBelow)
+                return offset
             }
-            val pivotX = ((anchorX - targetX).toFloat() / popupWidthPx.coerceAtLeast(1).toFloat())
-                .coerceIn(0.1f, 0.9f)
-
-            IntOffset(
-                (targetX - shadowPadHPx).coerceAtLeast(0),
-                (targetY - shadowPadVPx).coerceAtLeast(0),
-            ) to TransformOrigin(pivotX, originY)
-        } else {
-            val targetX = ((screenWidthPx - popupWidthPx) / 2).coerceAtLeast(marginPx)
-            val targetY = ((screenHeightPx - estimatedHeightPx) / 2).coerceAtLeast(marginPx)
-            IntOffset(
-                (targetX - shadowPadHPx).coerceAtLeast(0),
-                (targetY - shadowPadVPx).coerceAtLeast(0),
-            ) to TransformOrigin.Center
         }
     }
 
     Popup(
-        offset = popupOffset,
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss,
         properties = PopupProperties(
             focusable = true,
@@ -167,28 +130,19 @@ fun LayerHitPopup(
             dismissOnBackPress = true,
         ),
     ) {
-        AnimatedVisibility(
-            visibleState = visibleState,
-            enter = Motion.popupEnterTransition(origin),
-            exit = Motion.popupExitTransition(origin),
+        FlClashPopupCard(
+            state = popupState,
+            expanded = showPopup,
+            targetCornerBase = 16.dp,
+            startCornerBase = 8.dp,
+            backgroundColor = Morandi.panel.copy(alpha = 0.96f),
+            modifier = Modifier.width(popupWidth),
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .padding(horizontal = 12.dp, vertical = 14.dp)
-                    .shadow(
-                        elevation = 12.dp,
-                        shape = popupShape,
-                        spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f),
-                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
-                        clip = false,
-                    )
-                    .clip(popupShape)
-                    .background(Morandi.panel.copy(alpha = 0.96f))
-                    .glassBorder(popupShape)
-                    .width(popupWidth)
+                    .fillMaxWidth()
                     .padding(vertical = 8.dp, horizontal = 10.dp),
             ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
                 // Header: Title and count badge
                 Row(
                     modifier = Modifier
@@ -209,7 +163,7 @@ fun LayerHitPopup(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panelHi)
                                 .padding(horizontal = 6.dp, vertical = 1.dp),
                             contentAlignment = Alignment.Center,
@@ -242,6 +196,9 @@ fun LayerHitPopup(
                 Spacer(Modifier.height(6.dp))
 
                 // Scrollable layer items
+                val rowShape = Theme.cornerShape(8.dp)
+                val thumbShape = Theme.cornerShape(5.dp)
+                val indicatorShape = Theme.cornerShape(1.5.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -261,13 +218,13 @@ fun LayerHitPopup(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(42.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(rowShape)
                                 .background(rowBg)
                                 .then(
                                     if (isSelected) {
                                         Modifier.border(
                                             BorderStroke(1.dp, Morandi.accent.copy(alpha = 0.4f)),
-                                            RoundedCornerShape(8.dp),
+                                            rowShape,
                                         )
                                     } else Modifier
                                 )
@@ -282,7 +239,7 @@ fun LayerHitPopup(
                                 Box(
                                     modifier = Modifier
                                         .size(width = 3.dp, height = 18.dp)
-                                        .clip(RoundedCornerShape(1.5.dp))
+                                        .clip(indicatorShape)
                                         .background(Morandi.accent),
                                 )
                                 Spacer(Modifier.width(6.dp))
@@ -292,10 +249,10 @@ fun LayerHitPopup(
                             Box(
                                 modifier = Modifier
                                     .size(30.dp)
-                                    .clip(RoundedCornerShape(5.dp))
+                                    .clip(thumbShape)
                                     .border(
                                         BorderStroke(0.5.dp, Morandi.hairline),
-                                        RoundedCornerShape(5.dp),
+                                        thumbShape,
                                     ),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -355,7 +312,6 @@ fun LayerHitPopup(
                     }
                 }
             }
-        }
         }
     }
 }

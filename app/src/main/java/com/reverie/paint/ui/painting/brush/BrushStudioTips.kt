@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -76,6 +75,7 @@ import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import java.io.File
@@ -401,7 +401,7 @@ internal fun buildPatternItems(context: Context): List<PatternItem> {
 internal fun PatternThumb(filename: String, contentDescription: String?) {
     val context = LocalContext.current
     if (filename.isBlank()) {
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)).background(Morandi.panel))
+        Box(Modifier.size(24.dp).clip(Theme.cornerShape(4.dp)).background(Morandi.panel))
         return
     }
     val cached = remember(filename) { BrushPatternDecoder.loadPattern(context, filename, TIP_THUMB_MAX) }
@@ -418,7 +418,7 @@ internal fun PatternThumb(filename: String, contentDescription: String?) {
             modifier = Modifier.fillMaxSize().padding(2.dp),
         )
     } else {
-        Box(Modifier.size(24.dp).clip(RoundedCornerShape(4.dp)).background(Morandi.panel))
+        Box(Modifier.size(24.dp).clip(Theme.cornerShape(4.dp)).background(Morandi.panel))
     }
 }
 
@@ -465,7 +465,7 @@ internal fun BrushPatternPickerModal(
                     .widthIn(min = 320.dp, max = 560.dp)
                     .fillMaxWidth(0.88f)
                     .fillMaxHeight(0.78f)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(Theme.cornerShape(20.dp))
                     .background(Morandi.panel)
                     .noRippleClickable {},
             ) {
@@ -488,7 +488,7 @@ internal fun BrushPatternPickerModal(
                         Row(
                             modifier = Modifier
                                 .pressScale(importInteraction)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panelHi)
                                 .clickable(interactionSource = importInteraction, indication = null) { onImportPattern() }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -543,7 +543,7 @@ internal fun BrushPatternPickerModal(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier
                                     .pressScale(itemInteraction)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(Theme.cornerShape(10.dp))
                                     .background(if (isSelected) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi)
                                     .clickable(interactionSource = itemInteraction, indication = null) {
                                         onSelectPattern(item.filename)
@@ -553,11 +553,11 @@ internal fun BrushPatternPickerModal(
                                 Box(
                                     modifier = Modifier
                                         .size(56.dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(Morandi.panel),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)))
+                                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(6.dp)))
                                     PatternThumb(item.filename, item.name)
                                 }
                                 Text(

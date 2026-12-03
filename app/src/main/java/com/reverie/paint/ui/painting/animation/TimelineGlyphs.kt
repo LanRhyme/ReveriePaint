@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.ui.components.liquidHighlight
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
@@ -53,7 +53,7 @@ internal fun GlyphButton(
     draw: DrawScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Theme.cornerShape(8.dp)
     val animBg by animateColorAsState(
         targetValue = if (active) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
@@ -93,7 +93,7 @@ internal fun GlyphTextButton(
     draw: (DrawScope.() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Theme.cornerShape(8.dp)
     val animBg by animateColorAsState(
         targetValue = if (active) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
@@ -147,7 +147,7 @@ internal fun IconButtonBox(
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = Theme.cornerShape(8.dp)
     val animBg by animateColorAsState(
         targetValue = if (active) Morandi.accent.copy(alpha = 0.28f)
         else Morandi.panelHi.copy(alpha = BUTTON_ALPHA),

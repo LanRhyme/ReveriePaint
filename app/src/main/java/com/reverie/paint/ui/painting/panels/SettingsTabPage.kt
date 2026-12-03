@@ -41,7 +41,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.reverie.paint.ui.components.verticalFeatherEdge
 import androidx.compose.material3.Icon
@@ -74,6 +73,7 @@ import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
 
 @Composable
@@ -669,9 +669,9 @@ internal fun SettingsTabPage(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(Morandi.panelHi.copy(alpha = 0.5f))
-                                .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                                .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                                 .padding(10.dp),
                         ) {
                             Text(
@@ -722,7 +722,7 @@ internal fun SettingsTabPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(32.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(Theme.cornerShape(8.dp))
                                     .background(Morandi.panel)
                                     .padding(2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -733,7 +733,7 @@ internal fun SettingsTabPage(
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxHeight()
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(if (isSelected) Morandi.accent else Color.Transparent)
                                             .clickable { vm.updateBackKeyAction(action) },
                                         contentAlignment = Alignment.Center,
@@ -791,9 +791,9 @@ internal fun SettingsTabPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.5f))
-                            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                             .padding(10.dp),
                     ) {
                         Text(
@@ -866,7 +866,7 @@ internal fun SettingsTabPage(
                                     Text(stringResource(R.string.settings_eyedropper_sensitivity), color = Morandi.text, fontSize = 13.sp)
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(Theme.cornerShape(4.dp))
                                             .background(Morandi.panel)
                                             .padding(horizontal = 8.dp, vertical = 2.dp),
                                     ) {
@@ -889,7 +889,7 @@ internal fun SettingsTabPage(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(Theme.cornerShape(8.dp))
                                         .background(Morandi.panel)
                                         .padding(2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -900,7 +900,7 @@ internal fun SettingsTabPage(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxHeight()
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .clip(Theme.cornerShape(6.dp))
                                                 .background(if (isSelected) Morandi.accent else Color.Transparent)
                                                 .clickable { vm.updateEyedropperSensitivity(i) },
                                             contentAlignment = Alignment.Center,
@@ -990,9 +990,9 @@ internal fun SettingsTabPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.5f))
-                            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
                             .padding(10.dp),
                     ) {
                         Text(
@@ -1179,7 +1179,7 @@ internal fun SettingsTabPage(
                                     // 高级设置展开/折叠按钮
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(if (smoothingAdvancedExpanded) Morandi.accent.copy(alpha = 0.15f) else Morandi.panel)
                                             .clickable { smoothingAdvancedExpanded = !smoothingAdvancedExpanded }
                                             .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1208,7 +1208,7 @@ internal fun SettingsTabPage(
                                     }
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(Morandi.panel)
                                             .padding(horizontal = 8.dp, vertical = 2.dp),
                                     ) {
@@ -1255,7 +1255,7 @@ internal fun SettingsTabPage(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 10.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(Theme.cornerShape(8.dp))
                                         .background(Morandi.panelHi.copy(alpha = 0.5f))
                                         .padding(10.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1275,7 +1275,7 @@ internal fun SettingsTabPage(
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clip(Theme.cornerShape(6.dp))
                                                     .background(if (selected) Morandi.accent else Morandi.panel)
                                                     .clickable { vm.updateStrokeSmoothingType(modeVal) }
                                                     .padding(vertical = 6.dp),
@@ -1477,7 +1477,7 @@ internal fun SettingNavRow(
         modifier = Modifier
             .fillMaxWidth()
             .height(42.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .clickable(interactionSource = interaction, indication = null) { onClick() }
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1537,7 +1537,7 @@ private fun SettingsGroupCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(Theme.cornerShape(14.dp))
                 .background(Morandi.panelHi.copy(alpha = 0.5f))
                 .padding(horizontal = 10.dp, vertical = 4.dp),
             content = content,
@@ -1553,7 +1553,7 @@ private fun SettingsCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(Theme.cornerShape(14.dp))
             .background(Morandi.panelHi.copy(alpha = 0.5f))
             .padding(horizontal = 12.dp, vertical = 6.dp),
         content = content,
@@ -1581,7 +1581,7 @@ private fun SubPageHeader(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Theme.cornerShape(8.dp))
                 .clickable { onBack() }
                 .padding(vertical = 4.dp, horizontal = 2.dp),
         ) {
@@ -1650,7 +1650,7 @@ private fun ActionPickerSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(if (isSelected) Morandi.accent.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable {
                                 vm.updateTriggerAction(trigger, action)
@@ -1732,7 +1732,7 @@ private fun GestureTriggerRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1762,7 +1762,7 @@ private fun GestureTriggerRow(
             }
         }
         val displayAction = if (disabled) GestureAction.NONE else action
-        val chipShape = RoundedCornerShape(8.dp)
+        val chipShape = Theme.cornerShape(8.dp)
         Box(
             modifier = Modifier
                 .clip(chipShape)

@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -61,6 +60,7 @@ import com.reverie.paint.model.GradientPreset
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import java.util.UUID
 import kotlin.math.hypot
 
@@ -121,7 +121,7 @@ fun GradientPickerDialog(
         Box(
             modifier = Modifier
                 .width(360.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(Theme.cornerShape(20.dp))
                 .background(Morandi.panel)
                 .padding(20.dp),
         ) {
@@ -161,9 +161,9 @@ fun GradientPickerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Brush.horizontalGradient(colorStops = colorStopsForBrush))
-                        .border(1.dp, Morandi.panelHi, RoundedCornerShape(10.dp)),
+                        .border(1.dp, Morandi.panelHi, Theme.cornerShape(10.dp)),
                 )
 
                 // 3. 多色标滑动轨道 (支持点击空白处添加色标，大半径命中手柄防误触，拖动手柄移动位置)
@@ -254,7 +254,7 @@ fun GradientPickerDialog(
                             .fillMaxWidth()
                             .height(4.dp)
                             .align(Alignment.Center)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(Theme.cornerShape(2.dp))
                             .background(Morandi.panelHi),
                     )
 
@@ -290,7 +290,7 @@ fun GradientPickerDialog(
                         // 左侧：色标圆形色块、百分比与调色提示标签，点击均可唤出颜色选择器浮窗
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .noRippleClickable { showColorPicker = true }
                                 .padding(vertical = 4.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -367,14 +367,14 @@ fun GradientPickerDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.5f))
                         .padding(3.dp),
                 ) {
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(if (selectedPresetTab == 0) Morandi.accent.copy(alpha = 0.15f) else Color.Transparent)
                             .noRippleClickable { selectedPresetTab = 0 }
                             .padding(vertical = 6.dp),
@@ -391,7 +391,7 @@ fun GradientPickerDialog(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(if (selectedPresetTab == 1) Morandi.accent.copy(alpha = 0.15f) else Color.Transparent)
                             .noRippleClickable { selectedPresetTab = 1 }
                             .padding(vertical = 6.dp),
@@ -423,9 +423,9 @@ fun GradientPickerDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(38.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(Theme.cornerShape(8.dp))
                                     .background(pBrush)
-                                    .border(1.dp, Morandi.panelHi, RoundedCornerShape(8.dp))
+                                    .border(1.dp, Morandi.panelHi, Theme.cornerShape(8.dp))
                                     .clickable {
                                         stops.clear()
                                         preset.stops.forEach {
@@ -442,7 +442,7 @@ fun GradientPickerDialog(
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
                                     modifier = Modifier
-                                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                        .background(Color.Black.copy(alpha = 0.35f), Theme.cornerShape(4.dp))
                                         .padding(horizontal = 4.dp, vertical = 2.dp),
                                 )
                             }
@@ -494,9 +494,9 @@ fun GradientPickerDialog(
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(38.dp)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(Theme.cornerShape(8.dp))
                                             .background(pBrush)
-                                            .border(1.dp, Morandi.panelHi, RoundedCornerShape(8.dp))
+                                            .border(1.dp, Morandi.panelHi, Theme.cornerShape(8.dp))
                                             .clickable {
                                                 stops.clear()
                                                 preset.stops.forEach {
@@ -514,7 +514,7 @@ fun GradientPickerDialog(
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White,
                                             modifier = Modifier
-                                                .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                                                .background(Color.Black.copy(alpha = 0.35f), Theme.cornerShape(4.dp))
                                                 .padding(horizontal = 4.dp, vertical = 2.dp),
                                         )
                                         Icon(

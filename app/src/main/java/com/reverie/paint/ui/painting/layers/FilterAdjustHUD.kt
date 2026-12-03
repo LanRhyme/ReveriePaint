@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -68,6 +67,7 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.panels.NumericValueInputDialog
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.glassBorder
 
@@ -401,7 +401,7 @@ internal fun FilterTopPillHUD(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .clickable(enabled = onParamValueChange != null) { showNumericInput = true }
                         .padding(horizontal = 4.dp, vertical = 2.dp)
                         .widthIn(min = 36.dp),
@@ -420,7 +420,7 @@ internal fun FilterTopPillHUD(
             // 按住对比原图按钮 (无底色极简设计)
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
@@ -507,7 +507,7 @@ internal fun FilterBottomDock(
     val isSingle = defs.size == 1 && !hasMore
     var isExpanded by remember(filterId) { mutableStateOf(false) }
     var editingParamIndex by remember { mutableIntStateOf(-1) }
-    val dockShape = RoundedCornerShape(20.dp)
+    val dockShape = Theme.cornerShape(20.dp)
 
     if (editingParamIndex in defs.indices) {
         val editP = defs[editingParamIndex]

@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -60,6 +59,7 @@ import com.reverie.paint.core.updateBrushColor
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -177,12 +177,12 @@ fun TypographyPanel(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 34.dp, max = 96.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panel.copy(alpha = 0.78f))
                         .border(
                             width = 1.dp,
                             color = if (isInputFocused) Morandi.accent else Morandi.hairline,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = Theme.cornerShape(10.dp),
                         )
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                     contentAlignment = Alignment.CenterStart,

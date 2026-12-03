@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -66,6 +65,7 @@ import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -183,7 +183,7 @@ private fun AudioTrackRow(
                 Box(
                     modifier = Modifier
                         .size(width = if (trackHeaderW < 100.dp) 26.dp else 30.dp, height = 36.dp)
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(
                             if (displayClip.muted) Morandi.error.copy(alpha = 0.18f)
                             else Color.Transparent,
@@ -201,7 +201,7 @@ private fun AudioTrackRow(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .clickable { showOptionsMenu = true },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -563,7 +563,7 @@ private fun AudioTrackOptionsPopup(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .clickable {
                             onToggleMute()
                         }
@@ -575,7 +575,7 @@ private fun AudioTrackOptionsPopup(
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .clickable(onClick = onRequestRemove)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 )

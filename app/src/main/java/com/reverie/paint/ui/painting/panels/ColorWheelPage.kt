@@ -20,7 +20,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.components.ReDropdownMenu
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.*
 
@@ -148,7 +148,7 @@ fun WheelColorPage(
                         Box(
                             modifier = Modifier
                                 .size(36.dp, 32.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(if (isSquare) Morandi.accent else Color.Transparent)
                                 .clickable {
                                     vm.updateColorWheelInnerShape("SQUARE")
@@ -159,7 +159,7 @@ fun WheelColorPage(
                             Box(
                                 modifier = Modifier
                                     .size(11.dp)
-                                    .background(if (isSquare) Morandi.onAccent else Morandi.icon, RoundedCornerShape(2.dp))
+                                    .background(if (isSquare) Morandi.onAccent else Morandi.icon, Theme.cornerShape(2.dp))
                             )
                         }
 
@@ -168,7 +168,7 @@ fun WheelColorPage(
                         Box(
                             modifier = Modifier
                                 .size(36.dp, 32.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(if (isTriangle) Morandi.accent else Color.Transparent)
                                 .clickable {
                                     vm.updateColorWheelInnerShape("TRIANGLE")
@@ -193,7 +193,7 @@ fun WheelColorPage(
                         Box(
                             modifier = Modifier
                                 .size(36.dp, 32.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(if (isCircle) Morandi.accent else Color.Transparent)
                                 .clickable {
                                     vm.updateColorWheelInnerShape("CIRCLE")
@@ -221,7 +221,7 @@ fun WheelColorPage(
                 Box(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 36.dp, minHeight = 36.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .clickable(enabled = !isHsvFixed) { showModelPopup = !showModelPopup }
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.Center
@@ -262,7 +262,7 @@ fun WheelColorPage(
                                 Box(
                                     modifier = Modifier
                                         .height(30.dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(if (isSel) Morandi.accent else Color.Transparent)
                                         .clickable {
                                             vm.updateColorModel(key)

@@ -18,7 +18,6 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,6 +50,7 @@ import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.*
@@ -104,7 +104,7 @@ fun ShadingAssistDialog(
                 modifier = Modifier
                     .widthIn(max = 840.dp)
                     .fillMaxHeight(0.92f)
-                    .clip(RoundedCornerShape(20.dp)),
+                    .clip(Theme.cornerShape(20.dp)),
                 color = Morandi.panel
             ) {
                 Column(
@@ -147,7 +147,7 @@ fun ShadingAssistDialog(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
+                                            .clip(Theme.cornerShape(4.dp))
                                             .background(Morandi.accent.copy(alpha = 0.20f))
                                             .padding(horizontal = 6.dp, vertical = 1.5.dp)
                                     ) {
@@ -246,7 +246,7 @@ fun ShadingAssistDialog(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(if (isSel) Morandi.accent else Morandi.panelHi)
                                             .clickable { vm.updateShadingLight(az, el) }
                                             .padding(vertical = 4.dp),
@@ -267,7 +267,7 @@ fun ShadingAssistDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(Theme.cornerShape(8.dp))
                                     .background(Morandi.panelHi)
                                     .padding(2.5.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -282,7 +282,7 @@ fun ShadingAssistDialog(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(if (isSel) Morandi.accent else Color.Transparent)
                                             .clickable {
                                                 vm.updateShadingConfig(vm.shadingAssistConfig.copy(previewMode = m))
@@ -305,7 +305,7 @@ fun ShadingAssistDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(Theme.cornerShape(12.dp))
                                     .background(Morandi.panelHi),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -545,7 +545,7 @@ fun ShadingAssistDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(Theme.cornerShape(8.dp))
                                     .background(Morandi.panelHi)
                                     .padding(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -554,7 +554,7 @@ fun ShadingAssistDialog(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(if (isCel) Morandi.accent else Color.Transparent)
                                         .clickable { vm.updateShadingConfig(vm.shadingAssistConfig.copy(mode = ShadingMode.CEL)) }
                                         .padding(vertical = 6.dp),
@@ -571,7 +571,7 @@ fun ShadingAssistDialog(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(if (!isCel) Morandi.accent else Color.Transparent)
                                         .clickable { vm.updateShadingConfig(vm.shadingAssistConfig.copy(mode = ShadingMode.SMOOTH)) }
                                         .padding(vertical = 6.dp),
@@ -591,7 +591,7 @@ fun ShadingAssistDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(Theme.cornerShape(8.dp))
                                         .background(Morandi.panelHi)
                                         .padding(3.dp),
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -600,7 +600,7 @@ fun ShadingAssistDialog(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(if (!isTwoStep) Morandi.accent else Color.Transparent)
                                             .clickable { vm.updateShadingConfig(vm.shadingAssistConfig.copy(celSteps = CelSteps.ONE_STEP)) }
                                             .padding(vertical = 5.dp),
@@ -617,7 +617,7 @@ fun ShadingAssistDialog(
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(6.dp))
+                                            .clip(Theme.cornerShape(6.dp))
                                             .background(if (isTwoStep) Morandi.accent else Color.Transparent)
                                             .clickable { vm.updateShadingConfig(vm.shadingAssistConfig.copy(celSteps = CelSteps.TWO_STEP)) }
                                             .padding(vertical = 5.dp),
@@ -685,7 +685,7 @@ fun ShadingAssistDialog(
                             if (config.mode == ShadingMode.CEL) {
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = Theme.cornerShape(10.dp),
                                     colors = CardDefaults.cardColors(containerColor = Morandi.panelHi),
                                     border = null
                                 ) {
@@ -1387,7 +1387,7 @@ private fun ModelStatusCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
+        shape = Theme.cornerShape(10.dp),
         colors = CardDefaults.cardColors(containerColor = Morandi.panelHi),
         border = null
     ) {
@@ -1419,7 +1419,7 @@ private fun ModelStatusCard(
                 when (status) {
                     is ModelStatus.Ready -> {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = Theme.cornerShape(12.dp),
                             color = Morandi.accent.copy(alpha = 0.15f),
                             border = null
                         ) {
@@ -1446,7 +1446,7 @@ private fun ModelStatusCard(
 
                     is ModelStatus.Downloading -> {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = Theme.cornerShape(12.dp),
                             color = Morandi.accent.copy(alpha = 0.15f),
                             border = null
                         ) {
@@ -1472,7 +1472,7 @@ private fun ModelStatusCard(
 
                     else -> {
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = Theme.cornerShape(12.dp),
                             color = Morandi.panel,
                             border = null
                         ) {
@@ -1500,7 +1500,7 @@ private fun ModelStatusCard(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .clickable { modelMenuExpanded = true },
                         color = Morandi.panel
                     ) {
@@ -1616,7 +1616,7 @@ private fun ModelStatusCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
+                            .clip(Theme.cornerShape(3.dp)),
                         color = Morandi.accent,
                         trackColor = Morandi.panel
                     )
@@ -1698,7 +1698,7 @@ private fun LineArtLayerPicker(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Theme.cornerShape(8.dp))
                 .clickable { expanded = true },
             color = Morandi.panelHi
         ) {

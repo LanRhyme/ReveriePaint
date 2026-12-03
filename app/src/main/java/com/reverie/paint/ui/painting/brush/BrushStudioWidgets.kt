@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -78,6 +77,7 @@ import com.reverie.paint.ui.components.pressScale
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.unit.TextUnit
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import java.io.File
@@ -112,7 +112,7 @@ internal fun StudioGroupCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
+                .clip(Theme.cornerShape(16.dp))
                 .background(Morandi.panel)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -129,7 +129,7 @@ internal fun StudioCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Theme.cornerShape(16.dp))
             .background(Morandi.panel)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -249,7 +249,7 @@ internal fun StudioRadioRow(name: String, selected: Boolean, textMain: Color, te
         modifier = Modifier
             .fillMaxWidth()
             .pressScale(interaction, pressedScale = 0.98f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(if (selected) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(interactionSource = interaction, indication = null) { onSelect() }
             .padding(horizontal = 10.dp, vertical = 9.dp),
@@ -317,7 +317,7 @@ internal fun StudioAngleDial(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(Theme.cornerShape(12.dp))
             .background(Morandi.panelHi)
             .pointerInput(Unit) {
                 detectDragGestures { change, _ ->
@@ -419,7 +419,7 @@ internal fun StudioAngleDial(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 3.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Theme.cornerShape(6.dp))
                 .background(Morandi.panel.copy(alpha = 0.88f))
                 .padding(horizontal = 5.dp, vertical = 1.dp),
         )
@@ -512,7 +512,7 @@ internal fun StudioSelectorRow(
         modifier = Modifier
             .fillMaxWidth()
             .pressScale(interaction, pressedScale = 0.985f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
             .padding(vertical = 6.dp, horizontal = 2.dp),
     ) {
@@ -534,7 +534,7 @@ internal fun StudioSelectorRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(pillBg)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {

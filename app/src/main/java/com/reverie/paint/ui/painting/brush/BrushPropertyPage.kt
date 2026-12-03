@@ -10,7 +10,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -31,6 +30,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.ui.components.*
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 @Composable
 fun BrushPropertyPage(
@@ -77,7 +77,7 @@ fun BrushPropertyPage(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(Morandi.panelHi)
                     .noRippleClickable(onBack),
                 contentAlignment = Alignment.Center,
@@ -102,7 +102,7 @@ fun BrushPropertyPage(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(Morandi.panelHi)
                     .noRippleClickable {
                         if (preset != null) vm.resetBrushPresetToDefault(preset.id)
@@ -122,7 +122,7 @@ fun BrushPropertyPage(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(Theme.cornerShape(8.dp))
                     .background(Morandi.accent.copy(alpha = 0.15f))
                     .noRippleClickable(onOpenStudio),
                 contentAlignment = Alignment.Center,
@@ -148,7 +148,7 @@ fun BrushPropertyPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .background(Morandi.panelHi)
                     .padding(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -158,7 +158,7 @@ fun BrushPropertyPage(
                 Box(
                     modifier = Modifier
                         .size(44.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panel),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -166,7 +166,7 @@ fun BrushPropertyPage(
                         Image(
                             bitmap = bmp.asImageBitmap(),
                             contentDescription = preset?.name,
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)),
+                            modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(8.dp)),
                         )
                     }
                     if (preset != null && vm.isBrushModified(preset.id)) {
@@ -213,7 +213,7 @@ fun BrushPropertyPage(
                         val grp = preset?.group?.let { brushCategoryDisplayName(it) } ?: "常用"
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(Theme.cornerShape(4.dp))
                                 .background(Morandi.panel)
                                 .padding(horizontal = 5.dp, vertical = 1.dp),
                         ) {
@@ -228,7 +228,7 @@ fun BrushPropertyPage(
                 // Studio pill button
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .background(Morandi.accent.copy(alpha = 0.16f))
                         .noRippleClickable(onOpenStudio)
                         .padding(horizontal = 8.dp, vertical = 5.dp),

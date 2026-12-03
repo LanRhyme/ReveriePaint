@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import androidx.compose.material3.Icon
@@ -62,6 +61,7 @@ import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 
 @Composable
@@ -79,9 +79,9 @@ internal fun SavedSelectionsPopup(
         modifier = modifier
             .reportUiSlot(vm, UiPanelSlot.SAVED_SELECTIONS_POPUP)
             .width(minOf(290.dp, maxPopupW))
-            .clip(RoundedCornerShape(16.dp))
+            .clip(Theme.cornerShape(16.dp))
             .background(Morandi.panel)
-            .glassBorder(RoundedCornerShape(16.dp))
+            .glassBorder(Theme.cornerShape(16.dp))
             .padding(14.dp)
     ) {
         Column {
@@ -191,7 +191,7 @@ internal fun SavedSelectionsPopup(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(Morandi.panelHi)
                                 .clickable { vm.loadStoredSelectionAction(index, 0) }
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -201,8 +201,8 @@ internal fun SavedSelectionsPopup(
                             Box(
                                 modifier = Modifier
                                     .size(40.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .border(0.5.dp, Morandi.hairline, RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
+                                    .border(0.5.dp, Morandi.hairline, Theme.cornerShape(6.dp))
                                     .background(Color(0xFF222428)),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -337,9 +337,9 @@ internal fun SavedSelectionsPopup(
             Box(
                 modifier = Modifier
                     .width(280.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(Theme.cornerShape(14.dp))
                     .background(Morandi.panel)
-                    .glassBorder(RoundedCornerShape(14.dp))
+                    .glassBorder(Theme.cornerShape(14.dp))
                     .padding(16.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -364,7 +364,7 @@ internal fun SavedSelectionsPopup(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.panelHi)
                                 .clickable { renameIndex = null }
                                 .padding(vertical = 8.dp),
@@ -375,7 +375,7 @@ internal fun SavedSelectionsPopup(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(if (text.isNotBlank()) Morandi.accent else Morandi.panelHi)
                                 .clickable(enabled = text.isNotBlank()) {
                                     vm.renameStoredSelectionAction(targetIdx, text.trim())

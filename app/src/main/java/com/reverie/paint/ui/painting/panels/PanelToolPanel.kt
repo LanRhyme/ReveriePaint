@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.components.ReSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +49,7 @@ import com.reverie.paint.core.setPanelSnapPageCenter
 import com.reverie.paint.core.updatePanelStyle
 import com.reverie.paint.model.PanelStyle
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
@@ -264,7 +264,7 @@ private fun PanelModeButton(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(if (selected) Morandi.accent else Morandi.panelHi)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),

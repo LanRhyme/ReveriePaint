@@ -15,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
@@ -44,6 +43,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.core.setDefaultPalette
 import com.reverie.paint.core.addColorToPalette
@@ -256,7 +256,7 @@ fun PalettesPage(
                             if (palette.id == vm.defaultPaletteId) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(3.dp))
+                                        .clip(Theme.cornerShape(3.dp))
                                         .background(Morandi.accent.copy(alpha = 0.15f))
                                         .padding(horizontal = 4.dp, vertical = 1.dp)
                                 ) {
@@ -423,7 +423,7 @@ fun PalettesPage(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(Morandi.panelHi)
                             .clickable {
                                 vm.addColorToPalette(pal.id, currentColorHex)

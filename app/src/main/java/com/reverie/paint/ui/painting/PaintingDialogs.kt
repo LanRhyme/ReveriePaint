@@ -50,12 +50,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.components.noRippleClickable
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.Theme
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -110,9 +110,9 @@ internal fun ExitSaveDialog(
             Box(
                 modifier = Modifier
                     .width(320.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(Theme.cornerShape(16.dp))
                     .background(Morandi.panel)
-                    .glassBorder(RoundedCornerShape(16.dp))
+                    .glassBorder(Theme.cornerShape(16.dp))
                     .padding(20.dp)
             ) {
                 Column {
@@ -180,9 +180,9 @@ internal fun DiscardConfirmDialog(
                         indication = null,
                         onClick = {},
                     )
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(Theme.cornerShape(16.dp))
                     .background(Morandi.panel)
-                    .glassBorder(RoundedCornerShape(16.dp))
+                    .glassBorder(Theme.cornerShape(16.dp))
                     .padding(20.dp),
             ) {
                 Column {
@@ -233,7 +233,7 @@ internal fun DiscardConfirmDialog(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val btnShape = RoundedCornerShape(18.dp)
+                        val btnShape = Theme.cornerShape(18.dp)
                         // 左侧：与 ReTextButton 一致的胶囊样式，长按 0.6s 填充触发
                         Box(
                             modifier = Modifier
@@ -588,7 +588,7 @@ internal fun BrushImportProgressDialog(
         Column(
             modifier = Modifier
                 .width(280.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(Theme.cornerShape(16.dp))
                 .background(Morandi.panel)
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -608,7 +608,7 @@ internal fun BrushImportProgressDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
+                    .clip(Theme.cornerShape(3.dp)),
                 color = Morandi.accent,
                 trackColor = Morandi.panelHi,
             )
@@ -631,9 +631,9 @@ internal fun LowStorageDialog(
         Box(
             modifier = Modifier
                 .width(320.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(Theme.cornerShape(16.dp))
                 .background(Morandi.panel)
-                .glassBorder(RoundedCornerShape(16.dp))
+                .glassBorder(Theme.cornerShape(16.dp))
                 .padding(20.dp),
         ) {
             Column {
@@ -679,9 +679,9 @@ internal fun LowMemoryDialog(
         Box(
             modifier = Modifier
                 .width(320.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(Theme.cornerShape(16.dp))
                 .background(Morandi.panel)
-                .glassBorder(RoundedCornerShape(16.dp))
+                .glassBorder(Theme.cornerShape(16.dp))
                 .padding(20.dp),
         ) {
             Column {

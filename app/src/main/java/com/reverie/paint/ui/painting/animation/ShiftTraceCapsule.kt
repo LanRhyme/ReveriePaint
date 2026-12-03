@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -44,6 +43,7 @@ import com.reverie.paint.core.animationToggleShiftTrace
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 /**
  * 透光台位移对比 (Shift & Trace) 悬浮控制胶囊。
@@ -60,7 +60,7 @@ internal fun ShiftTraceCapsule(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
-    val shape = RoundedCornerShape(20.dp)
+    val shape = Theme.cornerShape(20.dp)
 
     AnimatedVisibility(
         visible = vm.anim.shiftTraceActive,
@@ -90,7 +90,7 @@ internal fun ShiftTraceCapsule(
             // 前帧 / 后帧切换
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(Theme.cornerShape(14.dp))
                     .background(Morandi.panel)
                     .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -102,7 +102,7 @@ internal fun ShiftTraceCapsule(
 
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(Theme.cornerShape(12.dp))
                         .background(if (isPrev) Morandi.accent.copy(alpha = 0.22f) else Color.Transparent)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -131,7 +131,7 @@ internal fun ShiftTraceCapsule(
 
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(Theme.cornerShape(12.dp))
                         .background(if (!isPrev) Morandi.accent.copy(alpha = 0.22f) else Color.Transparent)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -171,7 +171,7 @@ internal fun ShiftTraceCapsule(
             val isAlign = vm.anim.shiftTraceGestureMode == ShiftTraceGestureMode.ALIGN_FRAME
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(Theme.cornerShape(12.dp))
                     .background(if (isAlign) Morandi.accent.copy(alpha = 0.18f) else Morandi.panel)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -196,7 +196,7 @@ internal fun ShiftTraceCapsule(
             // 复位按钮
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(Theme.cornerShape(12.dp))
                     .background(Morandi.panel)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -219,7 +219,7 @@ internal fun ShiftTraceCapsule(
             // 完成按钮
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(Theme.cornerShape(12.dp))
                     .background(Morandi.accent)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },

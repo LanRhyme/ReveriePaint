@@ -9,7 +9,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -37,6 +36,7 @@ import com.reverie.paint.model.clampPlacedWindowOrigin
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import kotlin.math.roundToInt
 
@@ -106,9 +106,9 @@ fun Floating3DToolbar(
                 restX = pos.x - offsetX
                 restY = pos.y - offsetY
             }
-            .clip(RoundedCornerShape(22.dp))
+            .clip(Theme.cornerShape(22.dp))
             .background(Morandi.panel.copy(alpha = 0.94f))
-            .glassBorder(RoundedCornerShape(22.dp))
+            .glassBorder(Theme.cornerShape(22.dp))
             .padding(horizontal = 6.dp, vertical = 4.dp),
     ) {
             Row(
@@ -119,7 +119,7 @@ fun Floating3DToolbar(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(Theme.cornerShape(12.dp))
                         .background(Morandi.accent.copy(alpha = 0.16f))
                         .padding(horizontal = 7.dp, vertical = 5.dp)
                 ) {
@@ -187,7 +187,7 @@ fun Floating3DToolbar(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                         .clickable { vm.reset3DZoom() }
                         .padding(horizontal = 3.dp, vertical = 2.dp)
                 ) {

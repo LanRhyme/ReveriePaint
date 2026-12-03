@@ -1754,27 +1754,23 @@ internal fun TimelineTrackArea(
         }
 
         // 上下文弹出菜单
-        frameMenu?.let { menu ->
-            FrameMenuPopup(
-                menu = menu,
-                vm = vm,
-                canvasWpx = canvasWpx,
-                trackAreaTopInWindow = trackAreaTopInWindow,
-                rowPx = rowPx,
-                haptics = liveHaptics.value,
-                onDismiss = { frameMenu = null },
-            )
-        }
+        FrameMenuPopup(
+            menu = frameMenu,
+            vm = vm,
+            canvasWpx = canvasWpx,
+            trackAreaTopInWindow = trackAreaTopInWindow,
+            rowPx = rowPx,
+            haptics = liveHaptics.value,
+            onDismiss = { frameMenu = null },
+        )
 
-        trackMenu?.let { menu ->
-            TrackMenuPopup(
-                menu = menu,
-                vm = vm,
-                canvasWpx = canvasWpx,
-                trackAreaTopInWindow = trackAreaTopInWindow,
-                rowPx = rowPx,
-                onDismiss = { trackMenu = null },
-            )
-        }
+        TrackMenuPopup(
+            menu = trackMenu,
+            vm = vm,
+            canvasWpx = canvasWpx,
+            trackAreaTopInWindow = trackAreaTopInWindow,
+            rowPx = rowPx,
+            onDismiss = { trackMenu = null },
+        )
     }
 }

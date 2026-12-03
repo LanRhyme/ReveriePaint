@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +46,7 @@ import com.reverie.paint.core.animationSelectAllFrames
 import com.reverie.paint.core.animationSetSelectedDuration
 import com.reverie.paint.core.selectedTrackIndex
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 /**
  * 时间轴多选模式下的底部批量操作栏。
@@ -103,7 +103,7 @@ internal fun TimelineBatchBar(
         Box(
             modifier = Modifier
                 .height(26.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Theme.cornerShape(6.dp))
                 .background(Morandi.accent.copy(alpha = 0.20f))
                 .padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,

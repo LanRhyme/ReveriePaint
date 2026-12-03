@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -85,6 +84,7 @@ import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
@@ -126,7 +126,7 @@ fun CanvasAdjustPanel(
         com.reverie.paint.ui.create.calculateRealMaxLayers(context, state.targetWidth, state.targetHeight)
     }
     val collapsed = vm.isCanvasAdjustPanelCollapsed
-    val panelShape = RoundedCornerShape(16.dp)
+    val panelShape = Theme.cornerShape(16.dp)
 
     BoxWithConstraints(modifier = modifier) {
         val availW = if (maxWidth != Dp.Infinity) maxWidth else 400.dp
@@ -560,9 +560,9 @@ private fun DimensionInputField(
         modifier = modifier
             .height(30.dp)
             .widthIn(min = 62.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
+            .border(1.dp, Morandi.hairline, Theme.cornerShape(8.dp))
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -658,9 +658,9 @@ private fun AnchorMatrixGrid(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
+            .border(1.dp, Morandi.hairline, Theme.cornerShape(8.dp))
             .padding(4.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -685,7 +685,7 @@ private fun AnchorMatrixGrid(
                         Box(
                             modifier = Modifier
                                 .size(11.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(Theme.cornerShape(2.dp))
                                 .background(
                                     if (isSelected) {
                                         Morandi.accent

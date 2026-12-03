@@ -66,6 +66,7 @@ import com.reverie.paint.core.animationUpdateStoryboardCue
 import com.reverie.paint.model.SrtStoryboard
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 
 @Composable
@@ -85,7 +86,7 @@ internal fun StoryboardImportButton(vm: PaintViewModel) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     )
     if (confirm) {
-        val dlgShape = RoundedCornerShape(16.dp)
+        val dlgShape = Theme.cornerShape(16.dp)
         Dialog(onDismissRequest = { confirm = false }) {
             Column(
                 modifier = Modifier
@@ -144,7 +145,7 @@ internal fun StoryboardImportButton(vm: PaintViewModel) {
         }
     }
     if (showTextImport) {
-        val dlgShape = RoundedCornerShape(16.dp)
+        val dlgShape = Theme.cornerShape(16.dp)
         Dialog(onDismissRequest = { showTextImport = false }) {
             Column(
                 modifier = Modifier
@@ -231,7 +232,7 @@ internal fun StoryboardPdfExportButton(vm: PaintViewModel) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
     )
     if (chooseLayout) {
-        val dlgShape = RoundedCornerShape(16.dp)
+        val dlgShape = Theme.cornerShape(16.dp)
         Dialog(onDismissRequest = { chooseLayout = false }) {
             Column(
                 modifier = Modifier
@@ -310,7 +311,7 @@ internal fun StoryboardReferenceBar(
     val mappingMissing = state.singleFrameMode && frames.size != cues.size
     val active = SrtStoryboard.findActiveFrameIndex(frames, vm.anim.currentTime)
     val isFloating = vm.floatingUiConfig.enabled
-    val shape = if (isFloating) RoundedCornerShape(14.dp) else RoundedCornerShape(0.dp)
+    val shape = if (isFloating) Theme.cornerShape(14.dp) else RoundedCornerShape(0.dp)
     LaunchedEffect(cues.size, state.adding, pendingFocusIndex, pendingFocusCueCount) {
         if (pendingFocusIndex in cues.indices && cues.size >= pendingFocusCueCount && !state.adding) {
             // 先把新帧滚进可视区, 再放行聚焦, 避免 LazyColumn 尚未组合该行导致焦点丢失。
@@ -355,7 +356,7 @@ internal fun StoryboardReferenceBar(
         }
     }
     if (showList) {
-        val dlgShape = RoundedCornerShape(16.dp)
+        val dlgShape = Theme.cornerShape(16.dp)
         Dialog(onDismissRequest = { showList = false }) {
             Column(
                 modifier = Modifier
@@ -471,7 +472,7 @@ internal fun StoryboardReferenceBar(
         }
     }
     if (pendingDeleteIndex in cues.indices) {
-        val dlgShape = RoundedCornerShape(16.dp)
+        val dlgShape = Theme.cornerShape(16.dp)
         Dialog(onDismissRequest = { pendingDeleteIndex = -1 }) {
             Column(
                 modifier = Modifier
@@ -519,7 +520,7 @@ internal fun StoryboardReferenceBar(
         }
     }
     if (showRemove) {
-        val dlgShape = RoundedCornerShape(16.dp)
+        val dlgShape = Theme.cornerShape(16.dp)
         Dialog(onDismissRequest = { showRemove = false }) {
             Column(
                 modifier = Modifier

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.BrushPresetInfo
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -159,9 +159,9 @@ internal fun CategoryDragOverlay(
                 scaleX = 1.05f
                 scaleY = 1.05f
             }
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(Morandi.panelHi)
-            .border(1.5.dp, Morandi.accent.copy(alpha = 0.85f), RoundedCornerShape(8.dp)),
+            .border(1.5.dp, Morandi.accent.copy(alpha = 0.85f), Theme.cornerShape(8.dp)),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
@@ -212,9 +212,9 @@ internal fun PresetListDragOverlay(
                 scaleX = 1.03f
                 scaleY = 1.03f
             }
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(Morandi.panelHi)
-            .border(1.5.dp, Morandi.accent.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+            .border(1.5.dp, Morandi.accent.copy(alpha = 0.85f), Theme.cornerShape(8.dp))
             .padding(
                 start = if (showIcon) 5.dp else 8.dp,
                 end = 6.dp,
@@ -236,13 +236,13 @@ internal fun PresetListDragOverlay(
                         contentDescription = preset.name,
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(Morandi.panelHi)
                     )
                 }
@@ -300,7 +300,7 @@ internal fun PresetListDragOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(Theme.cornerShape(4.dp))
                         .background(Morandi.panel.copy(alpha = 0.18f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -375,9 +375,9 @@ internal fun PresetGridDragOverlay(
                     scaleX = 1.05f
                     scaleY = 1.05f
                 }
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Theme.cornerShape(8.dp))
                 .background(Morandi.panelHi)
-                .border(1.5.dp, Morandi.accent.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                .border(1.5.dp, Morandi.accent.copy(alpha = 0.85f), Theme.cornerShape(8.dp))
                 .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
@@ -396,13 +396,13 @@ internal fun PresetGridDragOverlay(
                             contentDescription = preset.name,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(Theme.cornerShape(4.dp))
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(Theme.cornerShape(4.dp))
                                 .background(Morandi.panel.copy(alpha = 0.5f))
                         )
                     }
@@ -432,7 +432,7 @@ internal fun PresetGridDragOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(Theme.cornerShape(4.dp))
                     .background(Morandi.panel.copy(alpha = 0.18f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -459,9 +459,9 @@ internal fun PresetGridDragOverlay(
                 scaleX = 1.08f
                 scaleY = 1.08f
             }
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(Morandi.panelHi)
-            .border(1.5.dp, Morandi.accent.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+            .border(1.5.dp, Morandi.accent.copy(alpha = 0.85f), Theme.cornerShape(8.dp))
             .padding(3.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -469,7 +469,7 @@ internal fun PresetGridDragOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Theme.cornerShape(6.dp))
                 .background(Morandi.panel.copy(alpha = 0.5f)),
             contentAlignment = Alignment.Center
         ) {
@@ -480,7 +480,7 @@ internal fun PresetGridDragOverlay(
                     contentDescription = preset.name,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(Theme.cornerShape(6.dp))
                 )
             }
             if (isModified) {

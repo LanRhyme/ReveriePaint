@@ -39,6 +39,7 @@ import com.reverie.paint.core.create3DLayer
 import com.reverie.paint.core.create3DLayerFromFile
 import com.reverie.paint.model.BuiltinModel3D
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 /**
  * 专为手机与平板优化的 3D 参考模型选择底栏
@@ -82,9 +83,9 @@ fun Model3DPickerSheet(
             contentAlignment = if (isPhone) Alignment.BottomCenter else Alignment.Center,
         ) {
             val sheetShape = if (isPhone) {
-                RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+                RoundedCornerShape(topStart = Theme.corner(24.dp), topEnd = Theme.corner(24.dp))
             } else {
-                RoundedCornerShape(20.dp)
+                Theme.cornerShape(20.dp)
             }
 
             Column(
@@ -194,9 +195,9 @@ fun Model3DPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(82.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(Theme.cornerShape(14.dp))
                                 .background(Morandi.panelHi)
-                                .border(0.75.dp, Morandi.hairline, RoundedCornerShape(14.dp))
+                                .border(0.75.dp, Morandi.hairline, Theme.cornerShape(14.dp))
                                 .clickable {
                                     vm.create3DLayer(model)
                                     onDismiss()
@@ -212,7 +213,7 @@ fun Model3DPickerSheet(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(40.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(Theme.cornerShape(10.dp))
                                         .background(Morandi.accent.copy(alpha = 0.15f)),
                                 ) {
                                     Icon(
@@ -255,9 +256,9 @@ fun Model3DPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(Theme.cornerShape(14.dp))
                         .background(Morandi.accent.copy(alpha = 0.14f))
-                        .border(1.dp, Morandi.accent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                        .border(1.dp, Morandi.accent.copy(alpha = 0.4f), Theme.cornerShape(14.dp))
                         .clickable {
                             objPickerLauncher.launch(arrayOf("*/*"))
                         }

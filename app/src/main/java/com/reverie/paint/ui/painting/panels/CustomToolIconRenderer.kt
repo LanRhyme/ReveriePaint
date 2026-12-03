@@ -9,7 +9,6 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import com.reverie.paint.model.Tool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.reverie.paint.ui.theme.Theme
 
 /**
  * 可选内置矢量图标库，按绘图类别分组排序。
@@ -219,7 +219,7 @@ fun CustomIconGlyph(
                     colorFilter = if (effectiveIcon.tintWithTheme) ColorFilter.tint(tint) else null,
                     modifier = Modifier
                         .size(size)
-                        .clip(RoundedCornerShape(5.dp)),
+                        .clip(Theme.cornerShape(5.dp)),
                 )
             } else if (defaultIconRes != null) {
                 Icon(

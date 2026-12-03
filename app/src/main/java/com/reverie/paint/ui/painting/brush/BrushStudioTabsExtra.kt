@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 
 private data class StudioPickerOption(
     val id: String,
@@ -71,7 +71,7 @@ private fun StudioOptionPickerDialog(
                     .fillMaxWidth(0.88f)
                     .widthIn(max = 420.dp)
                     .heightIn(max = 540.dp)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(Theme.cornerShape(20.dp))
                     .background(Morandi.panel)
                     .noRippleClickable {},
             ) {
@@ -110,7 +110,7 @@ private fun StudioOptionPickerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .pressScale(rowInteraction, pressedScale = 0.98f)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(Theme.cornerShape(10.dp))
                                     .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
                                     .clickable(interactionSource = rowInteraction, indication = null) {
                                         onSelect(opt.id)
@@ -198,7 +198,7 @@ internal fun ColorTabContent(
             Text(stringResource(R.string.brush_studio_color_secondary_mix), color = textMain, fontSize = 13.sp)
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(Theme.cornerShape(12.dp))
                     .background(Morandi.panelHi)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {
@@ -517,13 +517,13 @@ internal fun TextureTabContent(
                     modifier = Modifier
                         .size(56.dp)
                         .pressScale(previewInteraction)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .clickable(interactionSource = previewInteraction, indication = null) { onOpenPatternPicker() }
                         .padding(3.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
+                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(8.dp)))
                     PatternThumb(vm.brushTexturePattern, curPattern?.name)
                 }
 
@@ -551,7 +551,7 @@ internal fun TextureTabContent(
                 Box(
                     modifier = Modifier
                         .pressScale(chooseInteraction)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panelHi)
                         .clickable(interactionSource = chooseInteraction, indication = null) { onOpenPatternPicker() }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -726,13 +726,13 @@ internal fun MaskingTabContent(
                     modifier = Modifier
                         .size(48.dp)
                         .pressScale(previewInteraction)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .clickable(interactionSource = previewInteraction, indication = null) { onOpenMaskingTipPicker() }
                         .padding(2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
+                    CheckerboardBackground(modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(8.dp)))
                     if (maskTip?.bitmap != null) {
                         Image(bitmap = maskTip.bitmap.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize().padding(2.dp))
                     } else {
@@ -764,7 +764,7 @@ internal fun MaskingTabContent(
                 Box(
                     modifier = Modifier
                         .pressScale(chooseInteraction)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .background(Morandi.panelHi)
                         .clickable(interactionSource = chooseInteraction, indication = null) { onOpenMaskingTipPicker() }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -947,7 +947,7 @@ internal fun PresetTabContent(
                 modifier = Modifier
                     .size(64.dp)
                     .pressScale(thumbInteraction)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .background(Morandi.panelHi)
                     .clickable(interactionSource = thumbInteraction, indication = null) { onImportThumbnail() },
                 contentAlignment = Alignment.Center,
@@ -956,7 +956,7 @@ internal fun PresetTabContent(
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = preset?.name,
-                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                        modifier = Modifier.fillMaxSize().clip(Theme.cornerShape(10.dp)),
                     )
                 } else {
                     Icon(
@@ -1078,7 +1078,7 @@ internal fun PresetTabContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1108,7 +1108,7 @@ internal fun PresetTabContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1139,7 +1139,7 @@ internal fun PresetTabContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(Morandi.panelHi)
                 .padding(10.dp),
         ) {
@@ -1156,7 +1156,7 @@ internal fun PresetTabContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                 ) {
@@ -1168,7 +1168,7 @@ internal fun PresetTabContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .padding(horizontal = 10.dp, vertical = 7.dp),
                 ) {

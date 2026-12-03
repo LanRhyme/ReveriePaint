@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,6 +50,7 @@ import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
@@ -223,7 +223,7 @@ fun BrushStudioPage(
 
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panelHi)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
@@ -461,7 +461,7 @@ fun BrushStudioPage(
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 4.dp)
                         .pressScale(barInteraction)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panel)
                         .clickable(interactionSource = barInteraction, indication = null) { scratchpadVisible = true }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -499,7 +499,7 @@ fun BrushStudioPage(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .pressScale(navInteraction)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(Theme.cornerShape(12.dp))
                                             .background(if (sel) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent)
                                             .clickable(interactionSource = navInteraction, indication = null) { selectedTab = tab }
                                             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -564,7 +564,7 @@ fun BrushStudioPage(
                                 Box(
                                     modifier = Modifier
                                         .pressScale(tabInteraction)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(Theme.cornerShape(10.dp))
                                         .background(if (sel) Morandi.accent.copy(alpha = 0.16f) else Morandi.panelHi)
                                         .clickable(interactionSource = tabInteraction, indication = null) { selectedTab = tab }
                                         .padding(horizontal = 12.dp, vertical = 7.dp),

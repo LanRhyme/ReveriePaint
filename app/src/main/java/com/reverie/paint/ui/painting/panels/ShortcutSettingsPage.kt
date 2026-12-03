@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -96,6 +95,7 @@ import com.reverie.paint.model.shortcutPresetOverrides
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.getString
 import com.reverie.paint.core.showActionToast
 
@@ -106,8 +106,8 @@ private data class ShortcutConflictRequest(
     val conflicts: List<ShortcutDefinition>,
 )
 
-private val BlockShape = RoundedCornerShape(14.dp)
-private val ChipShape = RoundedCornerShape(9.dp)
+private val BlockShape = Theme.cornerShape(14.dp)
+private val ChipShape = Theme.cornerShape(9.dp)
 
 private enum class CapsuleState { BOUND, EMPTY, CONFLICT }
 
@@ -365,7 +365,7 @@ internal fun ShortcutSettingsPage(
                 ) { showResetConfirm = false }
             },
             containerColor = Morandi.panel,
-            shape = RoundedCornerShape(16.dp),
+            shape = Theme.cornerShape(16.dp),
         )
     }
 }
@@ -390,7 +390,7 @@ private fun ShortcutPageHeader(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Theme.cornerShape(8.dp))
                 .clickable { onBack() }
                 .padding(vertical = 4.dp, horizontal = 2.dp),
         ) {
@@ -409,7 +409,7 @@ private fun ShortcutPageHeader(
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(Theme.cornerShape(8.dp))
                 .background(Morandi.accent.copy(alpha = 0.12f))
                 .clickable { onReset() }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -462,7 +462,7 @@ private fun ShortcutSearchField(
             Box(
                 modifier = Modifier
                     .size(24.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(Theme.cornerShape(12.dp))
                     .clickable { onQueryChange("") },
                 contentAlignment = Alignment.Center,
             ) {
@@ -486,7 +486,7 @@ private fun ShortcutCategoryBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(11.dp))
+            .clip(Theme.cornerShape(11.dp))
             .background(Morandi.panelHi.copy(alpha = 0.4f))
             .horizontalScroll(rememberScrollState())
             .padding(3.dp),
@@ -518,7 +518,7 @@ private fun ShortcutChip(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(if (selected) Morandi.panel else Color.Transparent)
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 6.dp),
@@ -618,7 +618,7 @@ private fun ShortcutRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .background(if (hasConflict) Morandi.error.copy(alpha = 0.09f) else Color.Transparent)
             .clickable { onRecord() }
             .padding(start = 8.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
@@ -647,7 +647,7 @@ private fun ShortcutRow(
                 tint = Morandi.accent.copy(alpha = 0.75f),
                 modifier = Modifier
                     .size(18.dp)
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(Theme.cornerShape(9.dp))
                     .clickable { onReset() }
                     .padding(3.dp),
             )
@@ -691,7 +691,7 @@ private fun ShortcutKeyCapsule(
     }
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(Theme.cornerShape(6.dp))
             .background(background)
             .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {
@@ -799,7 +799,7 @@ private fun ShortcutRecordDialog(
             modifier = Modifier
                 .widthIn(min = minOf(340.dp, maxDialogW), max = minOf(420.dp, maxDialogW))
                 .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(Theme.cornerShape(16.dp))
                 .background(Morandi.panel)
                 .focusRequester(focusRequester)
                 .focusable()
@@ -879,7 +879,7 @@ private fun ShortcutRecordDialog(
                         color = Morandi.subText,
                         fontSize = 12.sp,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .clickable {
                                 if (activeSlot == 0) primary = "" else secondary = ""
                             }
@@ -891,7 +891,7 @@ private fun ShortcutRecordDialog(
                             color = Morandi.subText,
                             fontSize = 12.sp,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .clickable { onDismiss() }
                                 .padding(8.dp),
                         )
@@ -901,7 +901,7 @@ private fun ShortcutRecordDialog(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.accent)
                                 .clickable {
                                     val keys = listOf(primary, secondary)
@@ -934,7 +934,7 @@ private fun ShortcutSlotField(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(
                     if (active) Morandi.accent.copy(alpha = 0.12f + 0.08f * pulseAlpha) else Morandi.panelHi.copy(alpha = 0.45f)
                 )
@@ -973,7 +973,7 @@ private fun ShortcutSlotField(
                 Box(
                     modifier = Modifier
                         .size(24.dp)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(Theme.cornerShape(12.dp))
                         .clickable { onClear() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1051,7 +1051,7 @@ private fun ShortcutConflictDialog(
             ) { onCancel() }
         },
         containerColor = Morandi.panel,
-        shape = RoundedCornerShape(16.dp),
+        shape = Theme.cornerShape(16.dp),
     )
 }
 
@@ -1084,7 +1084,7 @@ private fun ShortcutPresetDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(Theme.cornerShape(9.dp))
                             .background(if (selected) Morandi.accent.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable { onPick(preset) }
                             .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -1123,7 +1123,7 @@ private fun ShortcutPresetDialog(
             ) { onDismiss() }
         },
         containerColor = Morandi.panel,
-        shape = RoundedCornerShape(16.dp),
+        shape = Theme.cornerShape(16.dp),
     )
 }
 
@@ -1140,7 +1140,7 @@ private fun DialogActionText(
         fontSize = 13.sp,
         fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(Theme.cornerShape(8.dp))
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 8.dp),
     )
@@ -1163,7 +1163,7 @@ private fun ShortcutSchemeDialog(
         Box(
             modifier = Modifier
                 .width(320.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(Theme.cornerShape(16.dp))
                 .background(Morandi.panel)
                 .padding(14.dp),
         ) {
@@ -1177,7 +1177,7 @@ private fun ShortcutSchemeDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.45f))
                         .padding(3.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1189,7 +1189,7 @@ private fun ShortcutSchemeDialog(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(Theme.cornerShape(8.dp))
                                 .background(if (mode == index) Morandi.panel else Color.Transparent)
                                 .clickable { mode = index }
                                 .padding(vertical = 7.dp),
@@ -1218,7 +1218,7 @@ private fun ShortcutSchemeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 160.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.32f))
                             .verticalScroll(rememberScrollState())
                             .padding(10.dp),
@@ -1235,7 +1235,7 @@ private fun ShortcutSchemeDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(120.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(Theme.cornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.32f))
                             .padding(10.dp),
                     ) {
@@ -1307,7 +1307,7 @@ private fun ShortcutSchemeDialog(
                     fontSize = 12.sp,
                     modifier = Modifier
                         .align(Alignment.End)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(Theme.cornerShape(8.dp))
                         .clickable { onDismiss() }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
@@ -1326,7 +1326,7 @@ private fun SchemeActionButton(
     Box(
         modifier = modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .background(if (primary) Morandi.accent else Morandi.panelHi.copy(alpha = 0.45f))
             .clickable { onClick() },
         contentAlignment = Alignment.Center,

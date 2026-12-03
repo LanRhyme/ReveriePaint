@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
@@ -89,6 +88,7 @@ import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
@@ -103,7 +103,7 @@ internal fun AnimationSettingsCard(
     onClose: () -> Unit,
     maxHeight: Dp = Dp.Infinity,
 ) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = Theme.cornerShape(18.dp)
     val alpha = vm.popupPanelOpacity
     val config = LocalConfiguration.current
     val isPortrait = config.screenWidthDp < config.screenHeightDp || config.screenWidthDp < 600
@@ -227,7 +227,7 @@ internal fun TimelineSettings(
             Box(
                 modifier = Modifier
                     .width(58.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(Theme.cornerShape(7.dp))
                     .clickable { showFpsInput = true }
                     .padding(vertical = 3.dp),
                 contentAlignment = Alignment.Center,
@@ -391,13 +391,13 @@ internal fun TimelineSettings(
                 vm.anim.audioClips.forEach { clip ->
                     val shortName = clip.name.substringAfterLast('/').substringBeforeLast('.').ifBlank { clip.name }
                     val muteInteraction = remember(clip.name) { MutableInteractionSource() }
-                    val muteShape = RoundedCornerShape(7.dp)
+                    val muteShape = Theme.cornerShape(7.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.55f))
-                            .glassBorder(RoundedCornerShape(8.dp))
+                            .glassBorder(Theme.cornerShape(8.dp))
                             .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -447,7 +447,7 @@ internal fun TimelineSettings(
             }
             removingAudioName?.let { targetName ->
                 val targetLabel = targetName.substringAfterLast('/').substringBeforeLast('.').ifBlank { targetName }
-                val dlgShape = RoundedCornerShape(16.dp)
+                val dlgShape = Theme.cornerShape(16.dp)
                 Dialog(onDismissRequest = { removingAudioName = null }) {
                     Column(
                         modifier = Modifier
@@ -729,7 +729,7 @@ private fun CompositionGuidesDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = Theme.cornerShape(16.dp)
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -751,7 +751,7 @@ private fun CompositionGuidesDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(Theme.cornerShape(8.dp))
                             .clickable { vm.toggleCompositionGuide(guide) }
                             .padding(vertical = 1.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -851,7 +851,7 @@ internal fun FpsInputDialog(
         focusRequester.requestFocus()
     }
 
-    val shape = RoundedCornerShape(16.dp)
+    val shape = Theme.cornerShape(16.dp)
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -956,16 +956,16 @@ internal fun OnionColorSwatch(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .clip(RoundedCornerShape(7.dp))
+            .clip(Theme.cornerShape(7.dp))
             .clickable { onPick() }
             .padding(horizontal = 4.dp, vertical = 3.dp),
     ) {
         Box(
             modifier = Modifier
                 .size(20.dp)
-                .clip(RoundedCornerShape(5.dp))
+                .clip(Theme.cornerShape(5.dp))
                 .background(color)
-                .glassBorder(RoundedCornerShape(5.dp)),
+                .glassBorder(Theme.cornerShape(5.dp)),
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(text = label, color = Morandi.subText, fontSize = 12.sp)
