@@ -959,9 +959,10 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
         val file = java.io.File(p.filePath)
         android.util.Log.d("RP_IO", "loadProject OP: file exists=${file.exists()}, length=${file.length()}")
         if (file.exists()) {
+            val actualFormat = sniffFileFormat(file) ?: file.extension.lowercase()
             val ok =
-                if (file.extension.equals("revp", ignoreCase = true) || file.extension.equals("kra", ignoreCase = true)) {
-                    if (file.extension.equals("revp", ignoreCase = true)) {
+                if (actualFormat == "revp" || actualFormat == "kra") {
+                    if (actualFormat == "revp") {
                         try {
                             java.util.zip.ZipFile(file).use { zip ->
                                 val metaEntry = zip.getEntry("meta.json")
@@ -995,7 +996,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                     val res = ReverieCoreBridge.loadRevp(file.absolutePath)
                     android.util.Log.d("RP_IO", "loadRevp returned $res, nativeDocW=${ReverieCoreBridge.docWidth()}, nativeDocH=${ReverieCoreBridge.docHeight()}, nativeLayers=${ReverieCoreBridge.layerCount()}")
                     res
-                } else if (file.extension.equals("psd", ignoreCase = true)) {
+                } else if (actualFormat == "psd") {
                     val res = ReverieCoreBridge.loadPsd(file.absolutePath)
                     android.util.Log.d("RP_IO", "loadPsd returned $res, nativeDocW=${ReverieCoreBridge.docWidth()}, nativeDocH=${ReverieCoreBridge.docHeight()}, nativeLayers=${ReverieCoreBridge.layerCount()}")
                     res
@@ -1006,7 +1007,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                 documentLoaded = true
                 // 非 .revp 加载不会重建资源表; 清掉上一个工程的 SRT/音频, 避免串进新文档。
                 // .revp 由 loadRevp 自己覆盖, 不能清, 否则会把刚载入的字幕抹掉。
-                if (!file.extension.equals("revp", ignoreCase = true)) clearInheritedRevAssets()
+                if (actualFormat != "revp") clearInheritedRevAssets()
                 isHealed = ReverieCoreBridge.isLastLoadHealed()
                 coreW = ReverieCoreBridge.docWidth()
                 coreH = ReverieCoreBridge.docHeight()
@@ -1022,7 +1023,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                 // 恢复退出时选中的图层
                 val nLayers = ReverieCoreBridge.layerCount()
                 var targetLayer = p.selectedLayerIndex
-                if (file.extension.equals("revp", ignoreCase = true)) {
+                if (actualFormat == "revp") {
                     try {
                         ZipFile(file).use { zip ->
                             val metaEntry = zip.getEntry("meta.json")

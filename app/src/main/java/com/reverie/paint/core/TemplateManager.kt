@@ -291,12 +291,12 @@ object TemplateManager {
         try {
             val contentResolver = context.contentResolver
             val originalName = ImageImportHelper.getFileName(context, uri) ?: "imported_template"
-            val ext = originalName.substringAfterLast('.', "revp").lowercase()
+            val nameExt = originalName.substringAfterLast('.', "").lowercase()
             val templateName = customName?.takeIf { it.isNotBlank() } ?: originalName.substringBeforeLast('.')
 
             val dir = getTemplatesDir(context)
             val id = UUID.randomUUID().toString()
-            var templateFile = File(dir, "$id.$ext")
+            var templateFile = File(dir, "$id.${nameExt.ifBlank { "tmp" }}")
             val thumbFile = File(dir, "${id}_thumb.png")
 
             // 复制文件到 templates 目录
@@ -305,6 +305,24 @@ object TemplateManager {
                     input.copyTo(output)
                 }
             } ?: return@withContext null
+
+            // 以文件头魔数与容器结构为准判定真实格式，避免系统 SAF 丢失扩展名时误判为 revp
+            val sniffed = sniffFileFormat(templateFile)
+            val supportedExts = setOf("revp", "kra", "psd")
+            val ext = when {
+                sniffed in supportedExts -> sniffed!!
+                nameExt in supportedExts -> nameExt
+                else -> {
+                    try { templateFile.delete() } catch (_: Exception) {}
+                    return@withContext null
+                }
+            }
+            if (templateFile.extension.lowercase() != ext) {
+                val renamed = File(dir, "$id.$ext")
+                if (templateFile.renameTo(renamed)) {
+                    templateFile = renamed
+                }
+            }
 
             var w = 1080
             var h = 1920
@@ -419,8 +437,9 @@ object TemplateManager {
 
         val timeTag = SimpleDateFormat("MMdd_HHmm", Locale.getDefault()).format(Date())
         var targetName = "${template.name}_$timeTag"
-        val isPsd = srcFile.extension.lowercase() == "psd"
-        val targetExt = if (isPsd) "revp" else srcFile.extension
+        val actualFormat = sniffFileFormat(srcFile) ?: srcFile.extension.lowercase()
+        val isPsd = actualFormat == "psd"
+        val targetExt = if (isPsd) "revp" else actualFormat.ifBlank { srcFile.extension }
         var targetFile = File(targetDir, "$targetName.$targetExt")
         var counter = 1
         while (targetFile.exists()) {
