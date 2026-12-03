@@ -109,7 +109,7 @@ import kotlin.math.roundToInt
  * 4. 4 大经典模式:
  *    - Tab 0 [色环]: 跟随 vm.colorWheelInnerShape 与 vm.colorModel 的外环色相 + 内置形取色区 (完整 180dp)
  *    - Tab 1 [色方]: 二维色域矩形 (支持全颜色模型双重渐变/像素缓冲池) + 彩虹色相滑块
- *    - Tab 2 [色板]: 当前调色板专属 SquarePaletteSwatchesGrid 矩阵 + 一键插槽增删
+ *    - Tab 2 [色板]: 记忆色 (recentColors) + 当前调色板专属 SquarePaletteSwatchesGrid 矩阵 + 一键插槽增删
  *    - Tab 3 [滑块]: 依据当前颜色模型自适应标签 (H/S/V 或 H/S/L 或 H/S/Y') 与 RGB 滑块
  */
 @Composable
@@ -913,7 +913,7 @@ private fun QuickColorSquareTab(
 }
 
 /**
- * Tab 2: 色板页面 (基于 SquarePaletteSwatchesGrid 统一构建)
+ * Tab 2: 记忆色与色板页面 (基于 SquarePaletteSwatchesGrid 统一构建)
  */
 @Composable
 private fun QuickColorPalettesTab(
@@ -932,7 +932,42 @@ private fun QuickColorPalettesTab(
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        // 顶部调色板标题与一键添加按键
+        // 1. 记忆色区域
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.color_recent_colors),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Morandi.text,
+                maxLines = 1,
+            )
+            if (vm.recentColors.isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.clear),
+                    fontSize = 10.sp,
+                    color = Morandi.subText,
+                    modifier = Modifier
+                        .clip(Theme.cornerShape(4.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            vm.clearRecentColors()
+                        }
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
+
+        SquarePaletteSwatchesGrid(
+            colors = vm.recentColors,
+            selectedColor = vm.brushColor,
+            onColorSelect = onColorSelected,
+        )
+
+        // 2. 当前调色板标题与一键添加按键
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -944,6 +979,7 @@ private fun QuickColorPalettesTab(
                 fontWeight = FontWeight.SemiBold,
                 color = Morandi.text,
                 maxLines = 1,
+                modifier = Modifier.weight(1f),
             )
 
             // [+] 存入色板按键
