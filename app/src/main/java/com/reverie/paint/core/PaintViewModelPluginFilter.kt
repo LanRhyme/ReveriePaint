@@ -1,0 +1,247 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * PaintViewModelPluginFilter.kt - 插件 Shader 滤镜会话编排 (ViewModel partial, AGENTS.md §6)
+ *
+ * 管线: beginFilterPreviewMulti 备份 → pluginShaderReadSource(引擎) → GL 渲染(独立线程)
+ *       → pluginShaderWritePreview(引擎, 选区混合) → commitFilterMulti 单步撤销 / cancelFilterMulti 回滚
+ * 预览串行化 (latest-state-wins): 同一时刻只有一帧在管线中, 中间改值合并为 pending 重请求
+ */
+package com.reverie.paint.core
+
+import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewModelScope
+import com.reverie.paint.R
+import com.reverie.paint.core.plugin.InstalledPlugin
+import com.reverie.paint.core.plugin.PluginDiagnostics
+import com.reverie.paint.core.plugin.PluginRepository
+import com.reverie.paint.core.plugin.PluginShaderRuntime
+import com.reverie.paint.model.plugin.PluginParamSchema
+import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.model.plugin.PluginPermission
+import com.reverie.paint.model.plugin.PluginType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+data class PluginFilterSession(
+    val pluginId: String,
+    val pluginName: String,
+    val indices: IntArray,
+)
+
+internal var PaintViewModel.pluginFilterSession: PluginFilterSession? by mutableStateOf(null)
+internal var PaintViewModel.pluginFilterPreviewOn: Boolean by mutableStateOf(true)
+internal var PaintViewModel.pluginFilterSchema: PluginParamSchema by mutableStateOf(PluginParamSchema.EMPTY)
+internal var PaintViewModel.pluginFilterValues: Map<String, PluginParamValue> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginShaderErrors: Map<String, String> by mutableStateOf(emptyMap())
+
+// 会话级私有持有者 (单实例引擎假设, 同 PaintViewModelFilters 的 pending runnable 惯例)
+private var pfRuntime: PluginShaderRuntime? = null
+private var pfSrcBitmap: Bitmap? = null
+private var pfBusy = false
+private var pfPending = false
+private var pfGeneration = 0
+private var pfSeed = 0f
+
+/** 启用且已授权 LAYER_WRITE 的 Shader 滤镜插件 (滤镜页插件入口列表) */
+internal fun PaintViewModel.enabledShaderPlugins(): List<InstalledPlugin> =
+    installedPlugins.filter {
+        !it.isBroken && it.enabled && it.manifest?.type == PluginType.FILTER_SHADER &&
+            PluginPermission.LAYER_WRITE in it.granted
+    }
+
+internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArray) {
+    if (!isAppContextReady()) return
+    if (pluginFilterSession != null) return
+    if (!ensureCollabEditTargetsEditable(indices.toList())) return
+    val plugin = installedPlugins.find { it.id == pluginId } ?: return
+    val manifest = plugin.manifest ?: return
+    if (manifest.type != PluginType.FILTER_SHADER || !plugin.enabled) return
+    if (PluginPermission.LAYER_WRITE !in plugin.granted) {
+        pluginPermissionPrompt = plugin
+        return
+    }
+    val shaderPath = manifest.shaderPath ?: return
+    viewModelScope.launch(Dispatchers.IO) {
+        val source = PluginRepository.readEntryText(plugin, shaderPath, 256L * 1024)
+        val schema = PluginRepository.loadParams(plugin)
+        val values = PluginRepository.loadParamValues(prefs, plugin, schema)
+        withContext(Dispatchers.Main) {
+            if (source == null) {
+                showActionToast(R.string.plugin_shader_read_failed)
+                return@withContext
+            }
+            if (pluginFilterSession != null) return@withContext
+            val runtime = PluginShaderRuntime(source)
+            runtime.start()
+            pfRuntime = runtime
+            pfSeed = Math.random().toFloat()
+            pfGeneration++
+            pfBusy = false
+            pfPending = false
+            val w = docWidth
+            val h = docHeight
+            pfSrcBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            pluginFilterSchema = schema
+            pluginFilterValues = values
+            pluginFilterPreviewOn = true
+            pluginFilterSession = PluginFilterSession(pluginId, plugin.displayName, indices)
+            PluginDiagnostics.log("filter.begin", "id" to pluginId, "layers" to indices.size)
+            runCore(render = false) {
+                ReverieCoreBridge.beginFilterPreviewMulti(indices)
+            }
+            requestPluginFilterPreview()
+        }
+    }
+}
+
+internal fun PaintViewModel.updatePluginFilterValue(key: String, value: PluginParamValue) {
+    val s = pluginFilterSession ?: return
+    val def = pluginFilterSchema.byKey[key] ?: return
+    pluginFilterValues = pluginFilterValues + (key to def.coerce(value))
+    if (isAppContextReady()) {
+        PluginRepository.saveParamValues(prefs, s.pluginId, pluginFilterValues)
+    }
+    requestPluginFilterPreview()
+}
+
+internal fun PaintViewModel.resetPluginFilterValues() {
+    val s = pluginFilterSession ?: return
+    pluginFilterValues = pluginFilterSchema.defaultValues()
+    if (isAppContextReady()) {
+        PluginRepository.saveParamValues(prefs, s.pluginId, pluginFilterValues)
+    }
+    requestPluginFilterPreview()
+}
+
+internal fun PaintViewModel.togglePluginFilterPreview() {
+    val s = pluginFilterSession ?: return
+    val next = !pluginFilterPreviewOn
+    pluginFilterPreviewOn = next
+    pfGeneration++
+    if (next) {
+        runCore(render = false) {
+            ReverieCoreBridge.beginFilterPreviewMulti(s.indices)
+        }
+        requestPluginFilterPreview()
+    } else {
+        runCore(after = { notifyLayerChanged() }) {
+            ReverieCoreBridge.cancelFilterMulti(s.indices)
+        }
+    }
+}
+
+internal fun PaintViewModel.requestPluginFilterPreview() {
+    val s = pluginFilterSession ?: return
+    val runtime = pfRuntime ?: return
+    val src = pfSrcBitmap ?: return
+    if (!pluginFilterPreviewOn || runtime.isFailed) return
+    if (pfBusy) {
+        pfPending = true
+        return
+    }
+    pfBusy = true
+    val gen = ++pfGeneration
+    val schema = pluginFilterSchema
+    val values = pluginFilterValues
+    val seed = pfSeed
+    runCore(render = false) {
+        val ok = ReverieCoreBridge.pluginShaderReadSource(s.indices[0], src)
+        if (!ok) {
+            mainHandler.post { pfBusy = false }
+            return@runCore
+        }
+        runtime.renderAsync(src, schema, values, seed) { result ->
+            mainHandler.post {
+                if (gen != pfGeneration || pluginFilterSession?.pluginId != s.pluginId) {
+                    pfBusy = false
+                    return@post
+                }
+                if (result == null) {
+                    pfBusy = false
+                    runtime.compileError?.let { err ->
+                        pluginShaderErrors = pluginShaderErrors + (s.pluginId to err)
+                        showActionToast(R.string.plugin_shader_compile_failed)
+                    }
+                    return@post
+                }
+                runCore(after = {
+                    pfBusy = false
+                    if (pfPending) {
+                        pfPending = false
+                        requestPluginFilterPreview()
+                    }
+                }) {
+                    ReverieCoreBridge.pluginShaderWritePreview(s.indices, result)
+                }
+            }
+        }
+    }
+}
+
+/** 提交: 先同步落最终 shader 结果, 再包成单步撤销 (与内置滤镜 commit 语义一致) */
+internal fun PaintViewModel.commitPluginFilter() {
+    val s = pluginFilterSession ?: return
+    val runtime = pfRuntime ?: return
+    val src = pfSrcBitmap ?: return
+    val schema = pluginFilterSchema
+    val values = pluginFilterValues
+    val seed = pfSeed
+    pfGeneration++
+    pfPending = false
+    runCore(after = {
+        notifyLayerChanged()
+        clearPluginFilterSession()
+    }) {
+        if (!runtime.isFailed) {
+            val okRead = ReverieCoreBridge.pluginShaderReadSource(s.indices[0], src)
+            if (okRead) {
+                val result = runtime.renderBlocking(src, schema, values, seed)
+                if (result != null) {
+                    ReverieCoreBridge.pluginShaderWritePreview(s.indices, result)
+                }
+            }
+        }
+        ReverieCoreBridge.commitFilterMulti(s.indices, s.pluginName)
+    }
+    PluginDiagnostics.log("filter.commit", "id" to s.pluginId)
+}
+
+internal fun PaintViewModel.cancelPluginFilter() {
+    val s = pluginFilterSession ?: return
+    pfGeneration++
+    pfPending = false
+    runCore(after = {
+        notifyLayerChanged()
+        clearPluginFilterSession()
+    }) {
+        ReverieCoreBridge.cancelFilterMulti(s.indices)
+    }
+    PluginDiagnostics.log("filter.cancel", "id" to s.pluginId)
+}
+
+internal fun PaintViewModel.clearPluginFilterSession() {
+    pluginFilterSession = null
+    pluginFilterSchema = PluginParamSchema.EMPTY
+    pluginFilterValues = emptyMap()
+    pluginFilterPreviewOn = true
+    pfRuntime?.destroy()
+    pfRuntime = null
+    pfSrcBitmap?.recycle()
+    pfSrcBitmap = null
+    pfBusy = false
+    pfPending = false
+}
+
+/** 文档切换/退出时调用 (resetPluginRuntimeState → teardownPluginRuntimes) */
+internal fun PaintViewModel.teardownPluginFilterSession() {
+    val s = pluginFilterSession ?: return
+    pfGeneration++
+    runCore(render = false) {
+        ReverieCoreBridge.cancelFilterMulti(s.indices)
+    }
+    clearPluginFilterSession()
+}

@@ -1,0 +1,177 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* ============================================================
+ * reverie_jni_plugin.cpp - 插件系统 JNI 薄层 (只做参数搬运, 业务在 ReverieCorePlugin.cpp)
+ * ============================================================ */
+#include <jni.h>
+#include <android/bitmap.h>
+#include <android/log.h>
+#include <QVector>
+#include <QString>
+#include "ReverieCore.h"
+#include "ReverieCorePlugin.h"
+#include "reverie_jni_common.h"
+
+static QVector<int> toIntVector(JNIEnv *env, jintArray arr)
+{
+    QVector<int> out;
+    if (!arr) return out;
+    const jsize n = env->GetArrayLength(arr);
+    if (n <= 0) return out;
+    jint *elems = env->GetIntArrayElements(arr, nullptr);
+    if (!elems) return out;
+    out.reserve(n);
+    for (jsize i = 0; i < n; ++i) out.append(elems[i]);
+    env->ReleaseIntArrayElements(arr, elems, JNI_ABORT);
+    return out;
+}
+
+extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginShaderReadSource(
+    JNIEnv *env, jobject, jint index, jobject bitmap)
+{
+    if (!bitmap) return JNI_FALSE;
+    AndroidBitmapInfo info;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
+    if (info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.stride != info.width * 4) return JNI_FALSE;
+    void *pixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
+    const bool ok = core()->pluginShaderReadSource(
+        index, static_cast<quint8 *>(pixels), static_cast<int>(info.width), static_cast<int>(info.height));
+    AndroidBitmap_unlockPixels(env, bitmap);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginShaderWritePreview(
+    JNIEnv *env, jobject, jintArray indices, jobject bitmap)
+{
+    if (!bitmap || !indices) return JNI_FALSE;
+    AndroidBitmapInfo info;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
+    if (info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.stride != info.width * 4) return JNI_FALSE;
+    void *pixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) return JNI_FALSE;
+    const QVector<int> idx = toIntVector(env, indices);
+    const bool ok = core()->pluginShaderWritePreview(
+        idx, static_cast<const quint8 *>(pixels), static_cast<int>(info.width), static_cast<int>(info.height));
+    AndroidBitmap_unlockPixels(env, bitmap);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+} // extern "C"
+
+// ---------------------------------------------------------------- Phase 3: QuickJS 沙盒
+
+static JavaVM *g_pluginVm = nullptr;
+static jclass g_hostBridgeClass = nullptr;
+static jmethodID g_hostInvokeMethod = nullptr;
+
+static std::string jstringToStd(JNIEnv *env, jstring s)
+{
+    if (!s) return std::string();
+    const char *c = env->GetStringUTFChars(s, nullptr);
+    if (!c) return std::string();
+    std::string out(c);
+    env->ReleaseStringUTFChars(s, c);
+    return out;
+}
+
+static jstring stdToJstring(JNIEnv *env, const std::string &s)
+{
+    return env->NewStringUTF(s.c_str());
+}
+
+/** 沙盒 host.invoke 向上调用 Java 白名单 API (在插件 JS 工作线程上执行) */
+static std::string pluginHostUpcall(const std::string &pluginId, const std::string &method, const std::string &args)
+{
+    if (!g_pluginVm || !g_hostBridgeClass || !g_hostInvokeMethod) {
+        return R"({"ok":false,"error":"host bridge not initialized"})";
+    }
+    JNIEnv *env = nullptr;
+    bool attached = false;
+    if (g_pluginVm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK) {
+        if (g_pluginVm->AttachCurrentThread(&env, nullptr) != JNI_OK || !env) {
+            return R"({"ok":false,"error":"cannot attach thread"})";
+        }
+        attached = true;
+    }
+    jstring jPlugin = env->NewStringUTF(pluginId.c_str());
+    jstring jMethod = env->NewStringUTF(method.c_str());
+    jstring jArgs = env->NewStringUTF(args.c_str());
+    auto jResult = static_cast<jstring>(
+        env->CallStaticObjectMethod(g_hostBridgeClass, g_hostInvokeMethod, jPlugin, jMethod, jArgs));
+    std::string out;
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        out = R"({"ok":false,"error":"host exception"})";
+    } else if (jResult) {
+        out = jstringToStd(env, jResult);
+    }
+    if (jResult) env->DeleteLocalRef(jResult);
+    env->DeleteLocalRef(jPlugin);
+    env->DeleteLocalRef(jMethod);
+    env->DeleteLocalRef(jArgs);
+    if (attached) g_pluginVm->DetachCurrentThread();
+    return out;
+}
+
+static void ensureHostBridge(JNIEnv *env)
+{
+    if (g_hostBridgeClass) return;
+    env->GetJavaVM(&g_pluginVm);
+    jclass local = env->FindClass("com/reverie/paint/core/plugin/PluginHostBridge");
+    if (!local) {
+        env->ExceptionClear();
+        return;
+    }
+    g_hostBridgeClass = static_cast<jclass>(env->NewGlobalRef(local));
+    env->DeleteLocalRef(local);
+    g_hostInvokeMethod = env->GetStaticMethodID(
+        g_hostBridgeClass, "invoke",
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+    if (!g_hostInvokeMethod) env->ExceptionClear();
+    reverie_plugin::jsSetHostInvoker(pluginHostUpcall);
+}
+
+extern "C" {
+
+JNIEXPORT jlong JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsCreate(
+    JNIEnv *env, jobject, jstring pluginId, jlong memoryLimit, jlong stackLimit)
+{
+    ensureHostBridge(env);
+    return reverie_plugin::jsCreate(jstringToStd(env, pluginId),
+                                    static_cast<uint64_t>(memoryLimit),
+                                    static_cast<uint64_t>(stackLimit));
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsEval(
+    JNIEnv *env, jobject, jlong handle, jstring code, jstring filename, jlong timeoutMs)
+{
+    const std::string err = reverie_plugin::jsEval(
+        handle, jstringToStd(env, code), jstringToStd(env, filename), timeoutMs);
+    return stdToJstring(env, err);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsCall(
+    JNIEnv *env, jobject, jlong handle, jstring fnName, jstring argsJson, jlong timeoutMs)
+{
+    const std::string result = reverie_plugin::jsCall(
+        handle, jstringToStd(env, fnName), jstringToStd(env, argsJson), timeoutMs);
+    return stdToJstring(env, result);
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsDestroy(JNIEnv *, jobject, jlong handle)
+{
+    reverie_plugin::jsDestroy(handle);
+}
+
+} // extern "C"

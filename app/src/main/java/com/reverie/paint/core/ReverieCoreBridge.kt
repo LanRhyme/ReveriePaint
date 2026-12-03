@@ -1563,6 +1563,13 @@ object ReverieCoreBridge {
     external fun cancelFilter(index: Int)
     external fun cancelFilterMulti(indices: IntArray)
 
+    // ===== 插件系统 (Phase 2: Shader 滤镜像素桥) =====
+    /** 读取滤镜备份(或当前)图层像素, 直通 BGRA → 直通 RGBA 写入 bitmap (须为文档尺寸) */
+    external fun pluginShaderReadSource(index: Int, bitmap: android.graphics.Bitmap): Boolean
+
+    /** 将 GL 渲染结果 (直通 RGBA) 选区混合后写回目标图层并刷新投影 (预览, 不入撤销) */
+    external fun pluginShaderWritePreview(indices: IntArray, bitmap: android.graphics.Bitmap): Boolean
+
     external fun selectionFromLayer(index: Int, mode: Int = 0): Boolean
 
     external fun hasSelection(): Boolean
