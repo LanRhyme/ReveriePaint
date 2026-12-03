@@ -216,6 +216,14 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
                 modifier = Modifier.weight(1f),
             )
         }
+        Text(
+            text = pluginTypeLabel(manifest.type) + " · " +
+                stringResource(R.string.plugin_version, plugin.storedVersion),
+            color = colors.subText,
+            fontSize = 10.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),

@@ -48,7 +48,6 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
     private var texture = 0
     private var vertexBuffer: FloatBuffer? = null
     private var readBuffer: ByteBuffer? = null
-    private var flipBuffer: ByteBuffer? = null
     private var resultBitmap: Bitmap? = null
 
     private val uniformLocations = HashMap<String, Int>()
@@ -68,14 +67,21 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
 
     override fun destroy() {
         val h = handler
+        val t = thread
         if (h != null) {
             h.post { releaseGl() }
-            h.post { thread?.quitSafely() }
+            h.post { t?.quitSafely() }
         } else {
-            thread?.quitSafely()
+            t?.quitSafely()
         }
         thread = null
         handler = null
+    }
+
+    override fun recycleSource(bitmap: Bitmap) {
+        // 在工作线程排队回收, 保证排在任何在途 render 之后, 避免 use-after-recycle
+        val h = handler
+        if (h != null) h.post { bitmap.recycle() } else bitmap.recycle()
     }
 
     /** 异步渲染 (GL 线程); 结果 bitmap 由运行时持有, 调用方用完前不得再次 render */
@@ -108,7 +114,11 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
             result = renderInternal(src, schema, values, seed)
             latch.countDown()
         }
-        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+            compileError = "shader render timed out (runtime isolated)"
+            PluginDiagnostics.log("shader.timeout")
+            return null
+        }
         return result
     }
 
@@ -204,17 +214,11 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
             PluginDiagnostics.log("shader.glError", "err" to err)
             return null
         }
-        // glReadPixels 自底向上, 翻转为顶_down 写入结果 bitmap
-        val flip = flipBuffer!!
-        val rowBytes = w * 4
-        val srcArr = read.array()
-        val dstArr = flip.array()
-        for (y in 0 until h) {
-            System.arraycopy(srcArr, (h - 1 - y) * rowBytes, dstArr, y * rowBytes, rowBytes)
-        }
-        flip.position(0)
+        // 纹理 t=0 = 画布顶行, 全屏 quad 使 v=0 落在 framebuffer 底行,
+        // glReadPixels 行 0 = framebuffer 底行 = 画布顶行 → 回读已是顶向下, 无需翻转
+        read.position(0)
         val result = resultBitmap!!
-        result.copyPixelsFromBuffer(flip)
+        result.copyPixelsFromBuffer(read)
         return result
     }
 
@@ -318,7 +322,6 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         if (readBuffer == null || readBuffer!!.capacity() < bytes) {
             // 堆缓冲: 回读后需 .array() 做垂直翻转 (direct buffer 无 backing array)
             readBuffer = ByteBuffer.allocate(bytes).order(ByteOrder.nativeOrder())
-            flipBuffer = ByteBuffer.allocate(bytes).order(ByteOrder.nativeOrder())
         }
         if (resultBitmap == null || resultBitmap!!.width != w || resultBitmap!!.height != h) {
             resultBitmap?.recycle()
@@ -381,7 +384,6 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         resultBitmap?.recycle()
         resultBitmap = null
         readBuffer = null
-        flipBuffer = null
         uniformLocations.clear()
     }
 

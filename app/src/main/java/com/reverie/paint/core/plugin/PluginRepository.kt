@@ -291,8 +291,11 @@ object PluginRepository {
                     target.mkdirs()
                 } else {
                     target.parentFile?.mkdirs()
-                    zip.getInputStream(e).use { input ->
+                    val capped = zip.getInputStream(e).use { input ->
                         target.outputStream().use { out -> copyWithCap(input, out, PluginPackageLimits.MAX_ENTRY_BYTES) }
+                    }
+                    if (!capped) {
+                        throw InstallAbort(PluginInstallErrorCode.PACKAGE_TOO_LARGE, name)
                     }
                 }
             }

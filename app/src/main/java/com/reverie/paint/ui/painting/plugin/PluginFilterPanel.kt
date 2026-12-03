@@ -54,12 +54,17 @@ import com.reverie.paint.core.togglePluginFilterPreview
 import com.reverie.paint.core.updatePluginFilterValue
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.evadablePanelContent
+import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Theme
+import dev.chrisbanes.haze.HazeState
 
 /**
  * 插件滤镜选择器 (滤镜页「插件滤镜」入口)
@@ -116,6 +121,15 @@ internal fun PluginFilterPickerDialog(
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
                             )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = pluginTypeLabel(plugin.manifest!!.type) + " · " +
+                                    stringResource(R.string.plugin_version, plugin.storedVersion) +
+                                    (plugin.manifest.author.ifBlank { "" }.let { if (it.isEmpty()) "" else " · $it" }),
+                                color = colors.subText,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                            )
                             if (error != null) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(
@@ -150,7 +164,11 @@ internal fun PluginFilterPickerDialog(
  * 插件滤镜会话调整面板 (画布底部悬浮; 画布本身显示实时预览像素)
  */
 @Composable
-internal fun PluginFilterPanel(vm: PaintViewModel, modifier: Modifier = Modifier) {
+internal fun PluginFilterPanel(
+    vm: PaintViewModel,
+    modifier: Modifier = Modifier,
+    hazeState: HazeState? = null,
+) {
     val session = vm.pluginFilterSession ?: return
     val colors = Theme.current
     val schema = vm.pluginFilterSchema
@@ -163,8 +181,17 @@ internal fun PluginFilterPanel(vm: PaintViewModel, modifier: Modifier = Modifier
         modifier = modifier
             .widthIn(max = 420.dp)
             .fillMaxWidth()
+            .reportUiSlot(vm, UiPanelSlot.PLUGIN_FILTER_PANEL)
             .clip(shape)
-            .background(colors.panel.copy(alpha = 0.96f))
+            .evadablePanelSurface(
+                vm = vm,
+                slot = UiPanelSlot.PLUGIN_FILTER_PANEL,
+                shape = shape,
+                baseOpacity = 0.96f,
+                hazeState = hazeState,
+                panelColor = colors.panel,
+            )
+            .evadablePanelContent(vm, UiPanelSlot.PLUGIN_FILTER_PANEL)
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -199,6 +226,7 @@ internal fun PluginFilterPanel(vm: PaintViewModel, modifier: Modifier = Modifier
                 paramLabels = localized?.paramLabels,
                 optionLabels = localized?.optionLabels,
                 onPickColor = { colorPickerKey = it },
+                onValueChange = { k, v -> vm.updatePluginFilterValue(k, v) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 260.dp)

@@ -64,6 +64,11 @@ internal fun PaintViewModel.enabledPixelFilterPlugins(): List<InstalledPlugin> =
 internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArray) {
     if (!isAppContextReady()) return
     if (pluginFilterSession != null) return
+    // 与内置滤镜会话互斥: 两者共用引擎 m_filterBackups 备份表, 交错会污染撤销/回滚
+    if (isFilterAdjustActive) {
+        showActionToast(R.string.plugin_filter_builtin_active)
+        return
+    }
     if (indices.isEmpty()) return
     if (!ensureCollabEditTargetsEditable(indices.toList())) return
     val plugin = installedPlugins.find { it.id == pluginId } ?: return
@@ -80,6 +85,7 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
         showActionToast(R.string.plugin_filter_too_large)
         return
     }
+    val beginGen = pluginDocGeneration
     viewModelScope.launch(Dispatchers.IO) {
         val runtime: PluginPixelRuntime? = if (isWasm) {
             val path = manifest.wasmPath
@@ -94,6 +100,12 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
         val values = PluginRepository.loadParamValues(prefs, plugin, schema)
         pfPendingRuntime = runtime
         withContext(Dispatchers.Main) {
+            // 协程在途期间文档已切换: 丢弃旧会话意图, 销毁运行时
+            if (beginGen != pluginDocGeneration) {
+                pfPendingRuntime = null
+                runtime?.destroy()
+                return@withContext
+            }
             if (runtime == null) {
                 pfPendingRuntime = null
                 showActionToast(R.string.plugin_shader_read_failed)
@@ -189,36 +201,29 @@ internal fun PaintViewModel.requestPluginFilterPreview() {
     val schema = pluginFilterSchema
     val values = pluginFilterValues
     val seed = pfSeed
-    runCore(render = false) {
-        val ok = ReverieCoreBridge.pluginShaderReadSource(s.indices[0], src)
-        if (!ok) {
-            mainHandler.post { pfBusy = false }
-            return@runCore
+    // 逐层 read/render/write: 多选时不能把第一层结果覆盖到其余层
+    runCore(after = {
+        pfBusy = false
+        if (pfPending) {
+            pfPending = false
+            requestPluginFilterPreview()
         }
-        runtime.renderAsync(src, schema, values, seed) { result ->
-            mainHandler.post {
-                if (gen != pfGeneration || pluginFilterSession?.pluginId != s.pluginId) {
-                    pfBusy = false
-                    return@post
-                }
-                if (result == null) {
-                    pfBusy = false
-                    runtime.compileError?.let { err ->
+    }) {
+        if (gen != pfGeneration) return@runCore
+        for (index in s.indices) {
+            if (!ReverieCoreBridge.pluginShaderReadSource(index, src)) continue
+            val result = runtime.renderBlocking(src, schema, values, seed)
+            if (result == null) {
+                val err = runtime.compileError
+                mainHandler.post {
+                    if (err != null) {
                         pluginShaderErrors = pluginShaderErrors + (s.pluginId to err)
                         showActionToast(R.string.plugin_shader_compile_failed)
                     }
-                    return@post
                 }
-                runCore(after = {
-                    pfBusy = false
-                    if (pfPending) {
-                        pfPending = false
-                        requestPluginFilterPreview()
-                    }
-                }) {
-                    ReverieCoreBridge.pluginShaderWritePreview(s.indices, result)
-                }
+                break
             }
+            ReverieCoreBridge.pluginShaderWritePreview(intArrayOf(index), result)
         }
     }
 }
@@ -239,6 +244,7 @@ internal fun PaintViewModel.commitPluginFilter() {
     pfPending = false
     // 运行时已隔离 (编译失败/超预算/超时): 像素未改动, 走回滚而非提交空撤销
     val failed = runtime.isFailed
+    val previewWasOn = pluginFilterPreviewOn
     runCore(after = {
         notifyLayerChanged()
         clearPluginFilterSession()
@@ -246,11 +252,13 @@ internal fun PaintViewModel.commitPluginFilter() {
         if (failed) {
             ReverieCoreBridge.cancelFilterMulti(s.indices)
         } else {
-            val okRead = ReverieCoreBridge.pluginShaderReadSource(s.indices[0], src)
-            if (okRead) {
+            // 预览关闭时像素已回滚: 重建备份后再落最终结果, 否则 commit 静默无效果
+            if (!previewWasOn) ReverieCoreBridge.beginFilterPreviewMulti(s.indices)
+            for (index in s.indices) {
+                if (!ReverieCoreBridge.pluginShaderReadSource(index, src)) continue
                 val result = runtime.renderBlocking(src, schema, values, seed)
                 if (result != null) {
-                    ReverieCoreBridge.pluginShaderWritePreview(s.indices, result)
+                    ReverieCoreBridge.pluginShaderWritePreview(intArrayOf(index), result)
                 }
             }
             ReverieCoreBridge.commitFilterMulti(s.indices, s.pluginName)
@@ -277,22 +285,29 @@ internal fun PaintViewModel.clearPluginFilterSession() {
     pluginFilterSchema = PluginParamSchema.EMPTY
     pluginFilterValues = emptyMap()
     pluginFilterPreviewOn = true
+    val src = pfSrcBitmap
+    pfSrcBitmap = null
+    val owner = pfRuntime ?: pfPendingRuntime
+    if (src != null) {
+        if (owner != null) owner.recycleSource(src) else src.recycle()
+    }
     pfPendingRuntime?.destroy()
     pfPendingRuntime = null
     pfRuntime?.destroy()
     pfRuntime = null
-    pfSrcBitmap?.recycle()
-    pfSrcBitmap = null
     pfBusy = false
     pfPending = false
 }
 
 /** 文档切换/退出时调用 (resetPluginRuntimeState → teardownPluginRuntimes) */
 internal fun PaintViewModel.teardownPluginFilterSession() {
-    val s = pluginFilterSession ?: return
+    val s = pluginFilterSession
     pfGeneration++
-    runCore(render = false) {
-        ReverieCoreBridge.cancelFilterMulti(s.indices)
+    if (s != null) {
+        runCore(render = false) {
+            ReverieCoreBridge.cancelFilterMulti(s.indices)
+        }
     }
+    // 无条件清理: begin 的 IO 协程在途时 pfPendingRuntime 也须销毁
     clearPluginFilterSession()
 }

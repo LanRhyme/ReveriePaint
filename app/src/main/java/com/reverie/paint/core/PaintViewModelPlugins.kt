@@ -134,6 +134,10 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
     }
     PluginRepository.setEnabled(prefs, id, enabled)
     installedPlugins = installedPlugins.map { if (it.id == id) it.copy(enabled = enabled) else it }
+    if (!enabled) {
+        if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
+        if (activePluginToolId == id) activePluginToolId = null
+    }
     syncPluginQuickActions()
     onPluginEnabledChanged(id, enabled)
 }
@@ -161,6 +165,8 @@ internal fun PaintViewModel.requestUninstallPlugin(id: String) {
 internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     pluginUninstallPrompt = null
     if (!isAppContextReady()) return
+    if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
+    if (activePluginToolId == id) activePluginToolId = null
     onPluginUninstalled(id)
     viewModelScope.launch(Dispatchers.IO) {
         PluginRepository.uninstall(appContext, prefs, id)

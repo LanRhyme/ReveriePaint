@@ -4824,4 +4824,8 @@
     <string name="plugin_export_done">Plugin export saved</string>
     <string name="plugin_export_failed">Plugin export failed</string>
     <string name="plugin_filter_too_large">Canvas too large for plugin filters, reduce canvas size first</string>
+    <string name="plugin_filter_builtin_active">A built-in filter session is active, finish it first</string>
+    <string name="plugin_tool_title">Plugin tool</string>
+    <string name="plugin_tool_select">Select plugin</string>
+    <string name="plugin_tool_empty">No enabled script plugins</string>
 </resources>

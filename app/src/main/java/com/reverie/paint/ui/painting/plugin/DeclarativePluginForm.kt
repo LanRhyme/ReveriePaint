@@ -126,6 +126,7 @@ internal fun PluginParamFormDialog(vm: PaintViewModel) {
                 paramLabels = localized?.paramLabels,
                 optionLabels = localized?.optionLabels,
                 onPickColor = { colorPickerKey = it },
+                onValueChange = { k, v -> vm.updatePluginFormValue(k, v) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 440.dp)
@@ -180,6 +181,7 @@ internal fun PluginParamControlList(
     paramLabels: Map<String, String>?,
     optionLabels: Map<String, Map<String, String>>?,
     onPickColor: (String) -> Unit,
+    onValueChange: (String, PluginParamValue) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -195,6 +197,7 @@ internal fun PluginParamControlList(
                 optionLabels = optionLabels?.get(def.key),
                 shape = settingGroupShape(index, schema.params.size),
                 onPickColor = { onPickColor(def.key) },
+                onValueChange = onValueChange,
             )
         }
     }
@@ -209,6 +212,7 @@ private fun PluginParamControl(
     optionLabels: Map<String, String>?,
     shape: RoundedCornerShape,
     onPickColor: () -> Unit,
+    onValueChange: (String, PluginParamValue) -> Unit,
 ) {
     val colors = Theme.current
     when (def) {
@@ -221,7 +225,7 @@ private fun PluginParamControl(
                 sliderFraction = fraction,
                 shape = shape,
             ) { f ->
-                vm.updatePluginFormValue(def.key, PluginParamValue.FloatVal(def.min + f * (def.max - def.min)))
+                onValueChange(def.key, PluginParamValue.FloatVal(def.min + f * (def.max - def.min)))
             }
         }
 
@@ -235,7 +239,7 @@ private fun PluginParamControl(
                 shape = shape,
             ) { f ->
                 val raw = (def.min + f * (def.max - def.min)).roundToInt()
-                vm.updatePluginFormValue(def.key, PluginParamValue.IntVal(raw))
+                onValueChange(def.key, PluginParamValue.IntVal(raw))
             }
         }
 
@@ -245,7 +249,7 @@ private fun PluginParamControl(
                 title = label,
                 checked = checked,
                 shape = shape,
-            ) { vm.updatePluginFormValue(def.key, PluginParamValue.BoolVal(it)) }
+            ) { onValueChange(def.key, PluginParamValue.BoolVal(it)) }
         }
 
         is PluginParamDef.Color -> {
@@ -294,7 +298,7 @@ private fun PluginParamControl(
                 shape = shape,
             ) { idx ->
                 def.options.getOrNull(idx)?.let {
-                    vm.updatePluginFormValue(def.key, PluginParamValue.SelectVal(it.value))
+                    onValueChange(def.key, PluginParamValue.SelectVal(it.value))
                 }
             }
         }
@@ -311,7 +315,7 @@ private fun PluginParamControl(
                 maxY = def.maxY,
                 shape = shape,
             ) { nx, ny ->
-                vm.updatePluginFormValue(def.key, PluginParamValue.PointVal(nx, ny))
+                onValueChange(def.key, PluginParamValue.PointVal(nx, ny))
             }
         }
     }

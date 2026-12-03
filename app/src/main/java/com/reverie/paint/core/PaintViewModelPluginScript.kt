@@ -18,8 +18,10 @@ import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.PluginHostBridge
 import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginScriptRuntime
+import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.model.CollabToolSupportPolicy
 import com.reverie.paint.model.QuickActionCatalog
+import com.reverie.paint.model.Tool
 import com.reverie.paint.model.plugin.PluginParamValueCodec
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
@@ -40,6 +42,22 @@ internal var PaintViewModel.pluginExportRequest: String? by mutableStateOf(null)
 /** 文档代际: 每次文档切换/新建/回主页递增, 用于拦截跨文档的脚本异步写操作 */
 internal var PaintViewModel.pluginDocGeneration: Int by mutableIntStateOf(0)
 private var PaintViewModel.pluginScriptDocGen: Int by mutableIntStateOf(-1)
+
+/** 当前插件工具 (Tool.PLUGIN) 选中的脚本插件 id */
+internal var PaintViewModel.activePluginToolId: String? by mutableStateOf(null)
+
+/** 可作为工具注册的插件: 启用且已授权的脚本插件 (宏工具, 不落笔) */
+internal fun PaintViewModel.pluginToolCandidates(): List<InstalledPlugin> =
+    installedPlugins.filter {
+        !it.isBroken && it.enabled && it.manifest?.type == PluginType.SCRIPT_JS &&
+            PluginPermission.LAYER_WRITE in it.granted
+    }
+
+internal fun PaintViewModel.selectPluginTool(id: String) {
+    activePluginToolId = id
+    openPluginForm(id)
+    applyTool(Tool.PLUGIN.id, force = true)
+}
 
 private const val SCRIPT_MEMORY_LIMIT = 32L * 1024 * 1024
 private const val SCRIPT_STACK_LIMIT = 1L * 1024 * 1024
@@ -320,15 +338,16 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         }
         "selection.selectAll", "selection.clear", "selection.invert" -> {
             if (!require(PluginPermission.SELECTION_WRITE)) return denied(PluginPermission.SELECTION_WRITE)
-            val ok = engineSync(notify = true) {
+            // 走 VM 动作包装: 引擎执行 + 主线程刷新选区蚂蚁线/hasSelection 镜像
+            val done = mainSync {
                 when (method) {
-                    "selection.selectAll" -> ReverieCoreBridge.selectAll()
-                    "selection.clear" -> ReverieCoreBridge.clearSelection()
-                    else -> ReverieCoreBridge.invertSelection()
+                    "selection.selectAll" -> selectAllCanvasAction()
+                    "selection.clear" -> clearSelectionAction()
+                    else -> invertSelectionAction()
                 }
-                true
-            } ?: return PluginHostBridge.error("engine timeout")
-            PluginHostBridge.ok(ok)
+            }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
         }
         "palettes.create" -> {
             if (!require(PluginPermission.PALETTE_WRITE)) return denied(PluginPermission.PALETTE_WRITE)

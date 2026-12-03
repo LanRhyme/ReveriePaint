@@ -49,7 +49,25 @@ class PluginWasmRuntime(
         onDone: (Bitmap?) -> Unit,
     ) {
         val h = handler ?: run { onDone(null); return }
-        h.post { onDone(processInternal(src, schema, values)) }
+        // wasm3 无指令 fuel: 死循环模块会占住工作线程, 看门狗超时先隔离回调,
+        // 避免 pfBusy 永真导致预览卡死 (泄漏线程为已文档化的沙盒限制)
+        val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        h.post {
+            val result = processInternal(src, schema, values)
+            if (completed.compareAndSet(false, true)) onDone(result)
+        }
+        h.postDelayed({
+            if (completed.compareAndSet(false, true)) {
+                compileError = "wasm processing timed out (module isolated)"
+                PluginDiagnostics.log("wasm.timeout", "entry" to entryFunc)
+                onDone(null)
+            }
+        }, WATCHDOG_MS)
+    }
+
+    override fun recycleSource(bitmap: Bitmap) {
+        val h = handler
+        if (h != null) h.post { bitmap.recycle() } else bitmap.recycle()
     }
 
     override fun renderBlocking(
@@ -125,5 +143,8 @@ class PluginWasmRuntime(
     companion object {
         /** 单次处理像素预算 (与 Shader 运行时一致) */
         const val MAX_PIXELS = 16_000_000L
+
+        /** 异步渲染看门狗 (死循环模块隔离) */
+        const val WATCHDOG_MS = 4_000L
     }
 }

@@ -4823,4 +4823,8 @@
     <string name="plugin_export_done">插件导出已保存</string>
     <string name="plugin_export_failed">插件导出失败</string>
     <string name="plugin_filter_too_large">画布超出插件滤镜像素预算，请先缩小画布</string>
+    <string name="plugin_filter_builtin_active">内置滤镜会话进行中，请先完成或放弃</string>
+    <string name="plugin_tool_title">插件工具</string>
+    <string name="plugin_tool_select">选择插件</string>
+    <string name="plugin_tool_empty">没有已启用的脚本插件</string>
 </resources>

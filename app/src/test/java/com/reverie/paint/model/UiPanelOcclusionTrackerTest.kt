@@ -630,7 +630,7 @@ class UiPanelOcclusionTrackerTest {
         val slot = UiPanelSlot.LAYER_FILTER_ADJUST_CARD
         assertFalse(slot.evadable)
         assertFalse(UiPanelSlot.EVADABLE_ARRAY.contains(slot))
-        assertEquals(12, UiPanelSlot.EVADABLE.size)
+        assertEquals(14, UiPanelSlot.EVADABLE.size)
         val tracker = UiPanelOcclusionTracker()
         val t = tracker.nextToken()
         tracker.update(slot, t, 10f, 10f, 310f, 410f, padH = 18f, padT = 12f, padB = 26f)

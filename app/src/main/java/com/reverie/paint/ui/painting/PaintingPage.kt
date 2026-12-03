@@ -1993,7 +1993,30 @@ fun PaintingPage(
                         targetOffsetY = { it / 2 },
                     ),
         ) {
-            com.reverie.paint.ui.painting.plugin.PluginFilterPanel(vm = vm)
+            com.reverie.paint.ui.painting.plugin.PluginFilterPanel(vm = vm, hazeState = hazeState)
+        }
+
+        // ---- Plugin tool options panel (Tool.PLUGIN, 宏工具不落笔) ----
+        androidx.compose.animation.AnimatedVisibility(
+            visible = tool == Tool.PLUGIN && chromeEntered,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomDockPadding),
+            enter =
+                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
+                    androidx.compose.animation.slideInVertically(
+                        Motion.enterSpring(),
+                        initialOffsetY = { it / 2 },
+                    ),
+            exit =
+                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
+                    androidx.compose.animation.slideOutVertically(
+                        Motion.exitTween(180),
+                        targetOffsetY = { it / 2 },
+                    ),
+        ) {
+            com.reverie.paint.ui.painting.plugin.PluginToolPanel(vm = vm, hazeState = hazeState)
         }
 
         // ---- Transform tool options panel ----

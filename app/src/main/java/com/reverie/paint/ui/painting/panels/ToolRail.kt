@@ -916,6 +916,7 @@ fun toolIcon(tool: Tool): Int =
         Tool.PERSPECTIVE -> R.drawable.ic_grid
         Tool.SHADING_ASSIST -> R.drawable.ic_moon
         Tool.PANEL -> R.drawable.ic_panel_frame
+        Tool.PLUGIN -> R.drawable.ic_plugin
         Tool.PAN -> R.drawable.ic_hand
         Tool.ZOOM -> R.drawable.ic_zoom_in
     }

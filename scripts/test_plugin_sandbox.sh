@@ -24,3 +24,9 @@ g++ -std=c++17 -O2 -Wall -Wextra \
     -o build/plugin-sandbox-test
 
 ./build/plugin-sandbox-test
+
+# Shader 约定 host 验证 (EGL surfaceless + GLESv2, 同 liquify host 测试先例)
+g++ -std=c++17 -O2 -Wall -Wextra \
+    tests/native/plugin_shader_test.cpp -lEGL -lGLESv2 \
+    -o build/plugin-shader-test
+EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 ./build/plugin-shader-test

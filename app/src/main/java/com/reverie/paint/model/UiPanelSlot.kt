@@ -58,6 +58,8 @@ enum class UiPanelSlot(
     UNDO_SCRUB_BAR(evadable = false, shadowPadHDp = 18f, shadowPadTopDp = 12f, shadowPadBottomDp = 26f),
     COUNTDOWN_TIMER_WINDOW(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     PLUGIN_WINDOW(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
+    PLUGIN_FILTER_PANEL(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
+    PLUGIN_TOOL_PANEL(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     ;
 
     val bit: Int get() = 1 shl ordinal
