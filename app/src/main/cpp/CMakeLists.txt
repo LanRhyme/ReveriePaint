@@ -329,6 +329,8 @@ add_library(reverie_core SHARED
     ReverieCoreInstance.cpp
     ReverieCoreCollab.cpp
     ReverieCorePlugin.cpp
+    ReverieCorePluginJs.cpp
+    ReverieCorePluginWasm.cpp
     ReverieCrashHandler.cpp
     ${KRITA_SRC_DIR}/plugins/impex/psd/psd_colormode_block.cpp
     ${KRITA_SRC_DIR}/plugins/impex/psd/psd_image_data.cpp

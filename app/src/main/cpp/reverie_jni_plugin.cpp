@@ -10,6 +10,7 @@
 #include <android/log.h>
 #include <QVector>
 #include <QString>
+#include <mutex>
 #include "ReverieCore.h"
 #include "ReverieCorePlugin.h"
 #include "reverie_jni_common.h"
@@ -122,20 +123,29 @@ static std::string pluginHostUpcall(const std::string &pluginId, const std::stri
 
 static void ensureHostBridge(JNIEnv *env)
 {
-    if (g_hostBridgeClass) return;
-    env->GetJavaVM(&g_pluginVm);
-    jclass local = env->FindClass("com/reverie/paint/core/plugin/PluginHostBridge");
-    if (!local) {
-        env->ExceptionClear();
-        return;
-    }
-    g_hostBridgeClass = static_cast<jclass>(env->NewGlobalRef(local));
-    env->DeleteLocalRef(local);
-    g_hostInvokeMethod = env->GetStaticMethodID(
-        g_hostBridgeClass, "invoke",
-        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
-    if (!g_hostInvokeMethod) env->ExceptionClear();
-    reverie_plugin::jsSetHostInvoker(pluginHostUpcall);
+    // call_once: 多个插件 JS 线程可能并发首次调用; 失败时清理全局引用避免悬垂 jclass
+    static std::once_flag once;
+    std::call_once(once, [env] {
+        env->GetJavaVM(&g_pluginVm);
+        jclass local = env->FindClass("com/reverie/paint/core/plugin/PluginHostBridge");
+        if (!local) {
+            env->ExceptionClear();
+            return;
+        }
+        jclass global = static_cast<jclass>(env->NewGlobalRef(local));
+        env->DeleteLocalRef(local);
+        jmethodID method = env->GetStaticMethodID(
+            global, "invoke",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+        if (!method) {
+            env->ExceptionClear();
+            env->DeleteGlobalRef(global);
+            return;
+        }
+        g_hostBridgeClass = global;
+        g_hostInvokeMethod = method;
+        reverie_plugin::jsSetHostInvoker(pluginHostUpcall);
+    });
 }
 
 extern "C" {

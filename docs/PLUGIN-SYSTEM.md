@@ -89,7 +89,10 @@
 
 模块必须导出 `memory` 与 `process(w:i32, h:i32, paramsOffset:i32, paramsLen:i32) -> i32`:
 宿主把直通 RGBA 像素写入 memory 偏移 0, params JSON 紧随其后; 模块**原地**处理像素, 返回 0 = 成功。
-像素预算 16M px, 运行时内存上限 64 MiB。示例见 `plugin-samples/sample-wasm-invert/wasm/main.c`, 编译:
+模块初始内存通常仅 1~2 页 (64KB/页), 宿主按所需字节自动 `ResizeMemory` 扩容 (总页数语义),
+上限 64 MiB; 像素预算 16M px, 超预算会话开始即优雅拒绝 (不分配全尺寸位图)。
+**C 作者注意**: 线性地址 0 在 C 语义里是空指针 (UB), 访问像素缓冲必须经 `volatile` 指针,
+否则 `-O2` 会把存储整段优化删除 (函数体只剩 `return 0`)。示例见 `plugin-samples/sample-wasm-invert/wasm/main.c`, 编译:
 
 ```bash
 clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
@@ -163,4 +166,6 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 - 示例包源: `plugin-samples/`; 打包: `./scripts/make_plugin_samples.sh` (同时生成 Zip Slip/压缩炸弹/坏 manifest 等恶意测试包于 `dist/malicious/`, 不入库)。
 - 机械门禁: `compileDebugKotlin` / `testDebugUnitTest` (model/plugin 单测) / `lintDebug`; 动 C++ 或 Bridge 后双 ABI 重编 + `check_jni_symbols.sh` + `check_native_symbols.sh`。
+- 沙盒 host 单测: `./scripts/test_plugin_sandbox.sh` (g++/gcc 直编 quickjs+wasm3, 不依赖 NDK):
+  覆盖 sample-wasm-invert 1080x1920 真实尺寸内存扩容、像素预算、QuickJS host 桥往返、中断超时、内存上限。
 - **已知环境限制**: 开发机 Waydroid 为 x86_64 + ARM 翻译, 本应用 (arm64 重型 Krita 引擎) 启动长期停留闪屏/ANR, 无法完成 UI 真机验收; 真机回归需在 ARM 设备执行 (见 PR 说明)。

@@ -52,6 +52,7 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
     private var resultBitmap: Bitmap? = null
 
     private val uniformLocations = HashMap<String, Int>()
+    private var maxTextureSize = 0
 
     @Volatile
     override var compileError: String? = null
@@ -128,6 +129,15 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         }
         if (!ensureEgl(w, h)) return null
         if (!ensureProgram()) return null
+        if (maxTextureSize == 0) {
+            val limit = IntArray(1)
+            GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, limit, 0)
+            maxTextureSize = limit[0]
+        }
+        if (maxTextureSize > 0 && (w > maxTextureSize || h > maxTextureSize)) {
+            compileError = "canvas exceeds GL max texture size ($maxTextureSize)"
+            return null
+        }
         if (!ensureBuffers(w, h)) return null
 
         GLES20.glViewport(0, 0, w, h)

@@ -4823,4 +4823,5 @@
     <string name="plugin_script_failed">%1$s failed, see run log</string>
     <string name="plugin_export_done">Plugin export saved</string>
     <string name="plugin_export_failed">Plugin export failed</string>
+    <string name="plugin_filter_too_large">Canvas too large for plugin filters, reduce canvas size first</string>
 </resources>

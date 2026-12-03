@@ -296,6 +296,7 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     pluginPermissionPrompt = null
     pluginUninstallPrompt = null
     pluginInstallError = null
+    pluginDocGeneration++
     resetPluginScriptState()
     teardownPluginRuntimes()
 }

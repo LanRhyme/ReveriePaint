@@ -9,6 +9,7 @@
 package com.reverie.paint.core
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
@@ -36,6 +37,10 @@ internal var PaintViewModel.pluginScriptLastResult: String? by mutableStateOf(nu
 /** 脚本请求导出 (EXPORT 权限): 由 UI 宿主消费并走 SAF 确认 */
 internal var PaintViewModel.pluginExportRequest: String? by mutableStateOf(null)
 
+/** 文档代际: 每次文档切换/新建/回主页递增, 用于拦截跨文档的脚本异步写操作 */
+internal var PaintViewModel.pluginDocGeneration: Int by mutableIntStateOf(0)
+private var PaintViewModel.pluginScriptDocGen: Int by mutableIntStateOf(-1)
+
 private const val SCRIPT_MEMORY_LIMIT = 32L * 1024 * 1024
 private const val SCRIPT_STACK_LIMIT = 1L * 1024 * 1024
 private const val SCRIPT_EVAL_TIMEOUT_MS = 5_000L
@@ -54,6 +59,7 @@ internal fun PaintViewModel.executePluginScript(id: String) {
     }
     val scriptPath = manifest.scriptPath ?: return
     pluginScriptBusy = true
+    pluginScriptDocGen = pluginDocGeneration
     viewModelScope.launch(Dispatchers.IO) {
         val source = PluginRepository.readEntryText(plugin, scriptPath, 256L * 1024)
         val schema = PluginRepository.loadParams(plugin)
@@ -98,6 +104,7 @@ internal fun PaintViewModel.resetPluginScriptState() {
     pluginScriptBusy = false
     pluginScriptLastResult = null
     pluginExportRequest = null
+    pluginScriptDocGen = -1
 }
 
 // ---------------------------------------------------------------- 快捷动作挂载
@@ -131,6 +138,10 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
     val plugin = installedPlugins.find { it.id == pluginId }
         ?: return PluginHostBridge.error("unknown plugin")
     if (!plugin.enabled) return PluginHostBridge.error("plugin disabled")
+    // 代际守卫: 脚本运行期间用户切换/关闭文档后, 拒绝把旧脚本的写操作落到新文档
+    if (pluginScriptDocGen != pluginDocGeneration) {
+        return PluginHostBridge.error("document changed during script run")
+    }
     val granted = plugin.granted
     val args = try {
         JSONObject(argsJson)
@@ -142,6 +153,16 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         PluginHostBridge.error("permission denied: ${perm.wireName}")
 
     fun require(perm: PluginPermission): Boolean = perm in granted
+
+    // 后台线程严禁弹 toast: 协同门控一律 showToast=false, 失败经脚本错误信封回主线程提示
+    fun layerEditable(index: Int): Boolean = ensureCollabLayerEditable(index, showToast = false)
+
+    fun propsEditable(index: Int): Boolean = ensureCollabLayerPropsEditable(index, showToast = false)
+
+    fun indexValid(index: Int): Boolean {
+        val n = engineSync { ReverieCoreBridge.layerCount() } ?: return false
+        return index in 0 until n
+    }
 
     return when (method) {
         // ---- 只读查询 ----
@@ -211,7 +232,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     ReverieCoreBridge.endUndoMacro()
                 }
                 syncLayersFromNative()
-                ReverieCoreBridge.layerCount() - 1
+                // addLayer 按当前插入位插入并设为当前层, 不能用 layerCount-1 猜测
+                ReverieCoreBridge.currentLayerIndex()
             } ?: return PluginHostBridge.error("engine timeout")
             PluginHostBridge.ok(JSONObject().put("index", index))
         }
@@ -220,7 +242,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val index = args.optInt("index", -1)
             val name = args.optString("name", "")
             if (name.isBlank()) return PluginHostBridge.error("name required")
-            if (!ensureCollabLayerPropsEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerName(index, name.trim())
                 syncLayersFromNative()
@@ -231,7 +254,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "layers.remove" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
-            if (!ensureCollabLayerEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.beginUndoMacro("")
                 try {
@@ -248,7 +272,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
             val visible = args.optBoolean("visible", true)
-            if (!ensureCollabLayerPropsEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerVisible(index, visible)
                 syncLayersFromNative()
@@ -260,7 +285,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
             val opacity = args.optDouble("opacity", 1.0).coerceIn(0.0, 1.0)
-            if (!ensureCollabLayerPropsEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerOpacity(index, opacity)
                 syncLayersFromNative()
@@ -271,17 +297,25 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "layers.mergeDown" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
-            if (!ensureCollabLayerEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!indexValid(index) || index < 1) {
+                return PluginHostBridge.error("layer index out of range or no layer below")
+            }
+            // 合并同时改动本层与下方目标层, 两者都必须可编辑
+            if (!layerEditable(index) || !layerEditable(index - 1)) {
+                return PluginHostBridge.error("layer not editable")
+            }
             val ok = engineSync(notify = true) {
+                var merged = false
                 ReverieCoreBridge.beginUndoMacro("")
                 try {
-                    ReverieCoreBridge.mergeDown(index)
+                    merged = ReverieCoreBridge.mergeDown(index)
                 } finally {
                     ReverieCoreBridge.endUndoMacro()
                 }
                 syncLayersFromNative()
-                true
+                merged
             } ?: return PluginHostBridge.error("engine timeout")
+            if (!ok) return PluginHostBridge.error("merge down rejected by engine")
             PluginHostBridge.ok(ok)
         }
         "selection.selectAll", "selection.clear", "selection.invert" -> {
@@ -315,7 +349,12 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             } else {
                 listOf(currentLayerIndex)
             }
-            if (!ensureCollabEditTargetsEditable(indices)) return PluginHostBridge.error("layer not editable")
+            if (indices.isEmpty() || indices.any { !indexValid(it) }) {
+                return PluginHostBridge.error("layer index out of range")
+            }
+            if (!ensureCollabEditTargetsEditable(indices, showToast = false)) {
+                return PluginHostBridge.error("layer not editable")
+            }
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.beginUndoMacro("")
                 try {
@@ -335,13 +374,35 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val w = args.optInt("width", 0)
             val h = args.optInt("height", 0)
             if (w <= 0 || h <= 0 || w > 16384 || h > 16384) return PluginHostBridge.error("invalid size")
-            val ok = engineSync(notify = true) {
+            var newSize: Pair<Int, Int>? = null
+            val ok = engineSync(
+                notify = false,
+                afterMain = {
+                    // 与 PaintViewModelTools.scaleImage 的 after 镜像更新保持一致
+                    val sz = newSize
+                    if (sz != null && sz.first > 0 && sz.second > 0 &&
+                        (sz.first != docWidth || sz.second != docHeight)
+                    ) {
+                        coreW = sz.first
+                        coreH = sz.second
+                        docWidth = sz.first
+                        docHeight = sz.second
+                        checkBrushSizeLimit()
+                        renderW = -1
+                        renderH = -1
+                        notifyLayerChanged(pixelChanged = true)
+                        triggerTimelapseCapture(isChanged = true, force = true)
+                    }
+                },
+            ) {
                 ReverieCoreBridge.beginUndoMacro("")
                 try {
                     ReverieCoreBridge.scaleImage(w, h, 0)
                 } finally {
                     ReverieCoreBridge.endUndoMacro()
                 }
+                newSize = ReverieCoreBridge.docWidth() to ReverieCoreBridge.docHeight()
+                syncLayersFromNative()
                 true
             } ?: return PluginHostBridge.error("engine timeout")
             PluginHostBridge.ok(ok)
@@ -397,14 +458,20 @@ internal fun PaintViewModel.exportPluginDocumentToUri(uri: android.net.Uri, form
 
 // ---------------------------------------------------------------- 线程桥 helpers
 
-/** 在引擎线程同步执行 (有界等待); notify=true 时 after 刷新图层镜像/脏标记 */
-private fun <T> PaintViewModel.engineSync(notify: Boolean = false, timeoutMs: Long = 2500, op: () -> T): T? {
+/** 在引擎线程同步执行 (有界等待); notify=true 时 after 刷新脏标记; afterMain 在主线程执行镜像更新 */
+private fun <T> PaintViewModel.engineSync(
+    notify: Boolean = false,
+    timeoutMs: Long = 2500,
+    afterMain: (() -> Unit)? = null,
+    op: () -> T,
+): T? {
     var out: T? = null
     val latch = CountDownLatch(1)
     runCore(
         render = false,
         after = {
             if (notify) notifyLayerChanged()
+            afterMain?.invoke()
             latch.countDown()
         },
     ) { out = op() }

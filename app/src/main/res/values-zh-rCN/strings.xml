@@ -4822,4 +4822,5 @@
     <string name="plugin_script_failed">%1$s 运行失败，查看运行日志</string>
     <string name="plugin_export_done">插件导出已保存</string>
     <string name="plugin_export_failed">插件导出失败</string>
+    <string name="plugin_filter_too_large">画布超出插件滤镜像素预算，请先缩小画布</string>
 </resources>

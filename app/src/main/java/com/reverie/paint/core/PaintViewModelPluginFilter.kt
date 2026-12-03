@@ -43,6 +43,11 @@ internal var PaintViewModel.pluginShaderErrors: Map<String, String> by mutableSt
 // 会话级私有持有者 (单实例引擎假设, 同 PaintViewModelFilters 的 pending runnable 惯例)
 private var pfRuntime: PluginPixelRuntime? = null
 private var pfSrcBitmap: Bitmap? = null
+
+// begin 的 IO 协程可能在 withContext 前被取消 (onCleared/文档切换),
+// 已创建的运行时由此持有者兜底销毁, 防 GL/线程泄漏
+@Volatile
+private var pfPendingRuntime: PluginPixelRuntime? = null
 private var pfBusy = false
 private var pfPending = false
 private var pfGeneration = 0
@@ -59,6 +64,7 @@ internal fun PaintViewModel.enabledPixelFilterPlugins(): List<InstalledPlugin> =
 internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArray) {
     if (!isAppContextReady()) return
     if (pluginFilterSession != null) return
+    if (indices.isEmpty()) return
     if (!ensureCollabEditTargetsEditable(indices.toList())) return
     val plugin = installedPlugins.find { it.id == pluginId } ?: return
     val manifest = plugin.manifest ?: return
@@ -66,6 +72,12 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
     if ((manifest.type != PluginType.FILTER_SHADER && !isWasm) || !plugin.enabled) return
     if (PluginPermission.LAYER_WRITE !in plugin.granted) {
         pluginPermissionPrompt = plugin
+        return
+    }
+    // 大图像素预算: 超预算优雅拒绝, 避免全尺寸 Bitmap + GL 纹理 + 结果位图三重分配 OOM
+    if (docWidth.toLong() * docHeight > PluginWasmRuntime.MAX_PIXELS) {
+        PluginDiagnostics.log("filter.tooLarge", "id" to pluginId, "w" to docWidth, "h" to docHeight)
+        showActionToast(R.string.plugin_filter_too_large)
         return
     }
     viewModelScope.launch(Dispatchers.IO) {
@@ -80,23 +92,39 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
         }
         val schema = PluginRepository.loadParams(plugin)
         val values = PluginRepository.loadParamValues(prefs, plugin, schema)
+        pfPendingRuntime = runtime
         withContext(Dispatchers.Main) {
             if (runtime == null) {
+                pfPendingRuntime = null
                 showActionToast(R.string.plugin_shader_read_failed)
                 return@withContext
             }
             if (pluginFilterSession != null) {
+                pfPendingRuntime = null
                 runtime.destroy()
                 return@withContext
             }
+            val w = docWidth
+            val h = docHeight
+            val src = try {
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                null
+            }
+            if (src == null) {
+                pfPendingRuntime = null
+                runtime.destroy()
+                PluginDiagnostics.log("filter.oom", "id" to pluginId, "w" to w, "h" to h)
+                showActionToast(R.string.plugin_filter_too_large)
+                return@withContext
+            }
+            pfPendingRuntime = null
             pfRuntime = runtime
             pfSeed = Math.random().toFloat()
             pfGeneration++
             pfBusy = false
             pfPending = false
-            val w = docWidth
-            val h = docHeight
-            pfSrcBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            pfSrcBitmap = src
             pluginFilterSchema = schema
             pluginFilterValues = values
             pluginFilterPreviewOn = true
@@ -150,6 +178,7 @@ internal fun PaintViewModel.requestPluginFilterPreview() {
     val s = pluginFilterSession ?: return
     val runtime = pfRuntime ?: return
     val src = pfSrcBitmap ?: return
+    if (s.indices.isEmpty()) return
     if (!pluginFilterPreviewOn || runtime.isFailed) return
     if (pfBusy) {
         pfPending = true
@@ -199,16 +228,24 @@ internal fun PaintViewModel.commitPluginFilter() {
     val s = pluginFilterSession ?: return
     val runtime = pfRuntime ?: return
     val src = pfSrcBitmap ?: return
+    if (s.indices.isEmpty()) {
+        cancelPluginFilter()
+        return
+    }
     val schema = pluginFilterSchema
     val values = pluginFilterValues
     val seed = pfSeed
     pfGeneration++
     pfPending = false
+    // 运行时已隔离 (编译失败/超预算/超时): 像素未改动, 走回滚而非提交空撤销
+    val failed = runtime.isFailed
     runCore(after = {
         notifyLayerChanged()
         clearPluginFilterSession()
     }) {
-        if (!runtime.isFailed) {
+        if (failed) {
+            ReverieCoreBridge.cancelFilterMulti(s.indices)
+        } else {
             val okRead = ReverieCoreBridge.pluginShaderReadSource(s.indices[0], src)
             if (okRead) {
                 val result = runtime.renderBlocking(src, schema, values, seed)
@@ -216,10 +253,10 @@ internal fun PaintViewModel.commitPluginFilter() {
                     ReverieCoreBridge.pluginShaderWritePreview(s.indices, result)
                 }
             }
+            ReverieCoreBridge.commitFilterMulti(s.indices, s.pluginName)
         }
-        ReverieCoreBridge.commitFilterMulti(s.indices, s.pluginName)
     }
-    PluginDiagnostics.log("filter.commit", "id" to s.pluginId)
+    PluginDiagnostics.log("filter.commit", "id" to s.pluginId, "failed" to failed)
 }
 
 internal fun PaintViewModel.cancelPluginFilter() {
@@ -240,6 +277,8 @@ internal fun PaintViewModel.clearPluginFilterSession() {
     pluginFilterSchema = PluginParamSchema.EMPTY
     pluginFilterValues = emptyMap()
     pluginFilterPreviewOn = true
+    pfPendingRuntime?.destroy()
+    pfPendingRuntime = null
     pfRuntime?.destroy()
     pfRuntime = null
     pfSrcBitmap?.recycle()
