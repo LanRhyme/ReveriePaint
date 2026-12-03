@@ -331,7 +331,7 @@ private fun QuickBrushStyleSection(
                         .background(if (selected) colors.accent else colors.panelHi)
                         .border(
                             1.dp,
-                            if (selected) colors.accent else colors.border.copy(alpha = 0.5f),
+                            if (selected) colors.accent else colors.hairline,
                             RoundedCornerShape(9.dp),
                         )
                         .clickable {
@@ -363,7 +363,7 @@ private fun QuickBrushStyleSection(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(colors.panelHi)
-                .border(1.dp, colors.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -474,7 +474,7 @@ private fun QuickBrushStyleSection(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .background(colors.panelHi)
-                .border(1.dp, colors.border.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -569,7 +569,7 @@ private fun QuickBrushFavoritesSection(
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(colors.panelHi.copy(alpha = 0.45f))
-                    .border(1.dp, colors.border.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+                    .border(1.dp, colors.hairline, RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(
@@ -604,7 +604,7 @@ private fun QuickBrushFavoritesSection(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(colors.panelHi)
-                            .border(1.dp, colors.border.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .border(1.dp, colors.hairline, RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                             .animateItem(),
                         verticalAlignment = Alignment.CenterVertically,

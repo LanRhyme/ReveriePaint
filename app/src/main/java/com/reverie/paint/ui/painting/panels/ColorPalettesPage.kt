@@ -17,7 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import androidx.compose.material3.Icon
@@ -400,128 +400,157 @@ fun PalettesPage(
 
     // Dialog: Add Current Color to Palette Picker
     if (showAddColorPalettePicker) {
-        AlertDialog(
+        ReDialogSurface(
             onDismissRequest = { showAddColorPalettePicker = false },
             containerColor = Morandi.panel,
-            shape = RoundedCornerShape(14.dp),
-            title = { Text(stringResource(R.string.color_pal_add_title), color = Morandi.text, fontSize = 14.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 240.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    for (pal in vm.allPalettes) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Morandi.panelHi)
-                                .clickable {
+            maxWidth = 360.dp,
+        ) {
+            Text(
+                text = stringResource(R.string.color_pal_add_title),
+                color = Morandi.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(12.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 240.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                for (pal in vm.allPalettes) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Morandi.panelHi)
+                            .clickable {
                                 vm.addColorToPalette(pal.id, currentColorHex)
                                 showAddColorPalettePicker = false
                                 Toast.makeText(context, context.getString(R.string.color_pal_save_to, pal.name), Toast.LENGTH_SHORT).show()
                             }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(text = pal.name, color = Morandi.text, fontSize = 13.sp)
-                        }
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(text = pal.name, color = Morandi.text, fontSize = 13.sp)
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = {
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 ReTextButton(stringResource(R.string.common_cancel), { showAddColorPalettePicker = false }, textColor = Morandi.subText)
             }
-        )
+        }
     }
 
     // Dialog: Create New Palette
     if (showCreatePaletteDialog) {
         TextInputGuard(vm)
-        AlertDialog(
+        ReDialogSurface(
             onDismissRequest = { showCreatePaletteDialog = false },
             containerColor = Morandi.panel,
-            shape = RoundedCornerShape(14.dp),
-            title = { Text(stringResource(R.string.color_pal_create_title), color = Morandi.text, fontSize = 14.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = newPaletteName,
-                    onValueChange = { newPaletteName = it },
-                    placeholder = { Text(stringResource(R.string.color_pal_name_hint), color = Morandi.subText, fontSize = 13.sp) },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Morandi.text,
-                        unfocusedTextColor = Morandi.text,
-                        focusedBorderColor = Morandi.accent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = Morandi.panelHi,
-                        unfocusedContainerColor = Morandi.panelHi,
-                    ),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
+            maxWidth = 360.dp,
+        ) {
+            Text(
+                text = stringResource(R.string.color_pal_create_title),
+                color = Morandi.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = newPaletteName,
+                onValueChange = { newPaletteName = it },
+                placeholder = { Text(stringResource(R.string.color_pal_name_hint), color = Morandi.subText, fontSize = 13.sp) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Morandi.text,
+                    unfocusedTextColor = Morandi.text,
+                    focusedBorderColor = Morandi.accent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = Morandi.panelHi,
+                    unfocusedContainerColor = Morandi.panelHi,
+                ),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReTextButton(stringResource(R.string.common_cancel), { showCreatePaletteDialog = false }, textColor = Morandi.subText)
+                Spacer(Modifier.width(8.dp))
                 ReTextButton(
-                    stringResource(R.string.color_pal_create_btn),
+                    text = stringResource(R.string.color_pal_create_btn),
                     onClick = {
                         if (newPaletteName.isNotBlank()) {
                             vm.createNewPalette(newPaletteName.trim(), listOf(currentColorHex))
                             showCreatePaletteDialog = false
                         }
                     },
-                    textColor = Morandi.accent,
+                    primary = true,
+                    fontWeight = FontWeight.Bold,
                 )
-            },
-            dismissButton = {
-                ReTextButton(stringResource(R.string.common_cancel), { showCreatePaletteDialog = false }, textColor = Morandi.subText)
             }
-        )
+        }
     }
 
     // Dialog: Rename Palette
     if (showRenameDialog != null) {
         TextInputGuard(vm)
         val palToRename = showRenameDialog!!
-        AlertDialog(
+        ReDialogSurface(
             onDismissRequest = { showRenameDialog = null },
             containerColor = Morandi.panel,
-            shape = RoundedCornerShape(14.dp),
-            title = { Text(stringResource(R.string.color_pal_rename_title), color = Morandi.text, fontSize = 14.sp, fontWeight = FontWeight.Bold) },
-            text = {
-                OutlinedTextField(
-                    value = renamePaletteText,
-                    onValueChange = { renamePaletteText = it },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Morandi.text,
-                        unfocusedTextColor = Morandi.text,
-                        focusedBorderColor = Morandi.accent,
-                        unfocusedBorderColor = Color.Transparent,
-                        focusedContainerColor = Morandi.panelHi,
-                        unfocusedContainerColor = Morandi.panelHi,
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
+            maxWidth = 360.dp,
+        ) {
+            Text(
+                text = stringResource(R.string.color_pal_rename_title),
+                color = Morandi.text,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = renamePaletteText,
+                onValueChange = { renamePaletteText = it },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Morandi.text,
+                    unfocusedTextColor = Morandi.text,
+                    focusedBorderColor = Morandi.accent,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedContainerColor = Morandi.panelHi,
+                    unfocusedContainerColor = Morandi.panelHi,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReTextButton(stringResource(R.string.common_cancel), { showRenameDialog = null }, textColor = Morandi.subText)
+                Spacer(Modifier.width(8.dp))
                 ReTextButton(
-                    stringResource(R.string.common_confirm),
+                    text = stringResource(R.string.common_confirm),
                     onClick = {
                         if (renamePaletteText.isNotBlank()) {
                             vm.renamePalette(palToRename.id, renamePaletteText.trim())
                             showRenameDialog = null
                         }
                     },
-                    textColor = Morandi.accent,
+                    primary = true,
+                    fontWeight = FontWeight.Bold,
                 )
-            },
-            dismissButton = {
-                ReTextButton(stringResource(R.string.common_cancel), { showRenameDialog = null }, textColor = Morandi.subText)
             }
-        )
+        }
     }
 }

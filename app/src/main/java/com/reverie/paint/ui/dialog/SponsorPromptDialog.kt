@@ -186,8 +186,9 @@ fun SponsorPromptDialog(
 
         BoxWithConstraints(
             modifier = Modifier
-                .fillMaxWidth(0.94f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 660.dp)
+                .fillMaxWidth()
                 .graphicsLayer {
                     this.scaleX = cardScale
                     this.scaleY = cardScale

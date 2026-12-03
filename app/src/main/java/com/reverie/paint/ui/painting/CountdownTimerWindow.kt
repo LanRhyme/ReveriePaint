@@ -219,7 +219,7 @@ internal fun CountdownTimerWindow(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                HorizontalDivider(color = Morandi.border.copy(alpha = 0.45f), thickness = 0.5.dp)
+                HorizontalDivider(color = Morandi.hairline, thickness = 0.5.dp)
 
                 Box(
                     modifier = Modifier
@@ -268,7 +268,7 @@ internal fun CountdownTimerWindow(
                             .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.65f))
-                            .border(1.dp, Morandi.border.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.CenterStart,
                     ) {

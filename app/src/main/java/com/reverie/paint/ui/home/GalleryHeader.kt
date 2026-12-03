@@ -669,16 +669,6 @@ internal fun GalleryFloatingHeader(
                                                     text = stringResource(R.string.gallery_show_card_meta),
                                                     icon = R.drawable.ic_info_circle,
                                                     selected = vm.galleryShowCardMeta,
-                                                    trailingIcon = if (vm.galleryShowCardMeta) {
-                                                        {
-                                                            Icon(
-                                                                painter = painterResource(R.drawable.ic_check),
-                                                                contentDescription = null,
-                                                                tint = colors.accent,
-                                                                modifier = Modifier.size(15.dp),
-                                                            )
-                                                        }
-                                                    } else null,
                                                     onClick = { onToggleShowCardMeta(!vm.galleryShowCardMeta) },
                                                 )
 
@@ -695,7 +685,6 @@ internal fun GalleryFloatingHeader(
                                                 SortMenuOption(
                                                     label = stringResource(R.string.gallery_sort_modified),
                                                     selected = vm.gallerySortMode == "MODIFIED",
-                                                    colors = colors,
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onSelectSortMode("MODIFIED")
@@ -704,7 +693,6 @@ internal fun GalleryFloatingHeader(
                                                 SortMenuOption(
                                                     label = stringResource(R.string.gallery_sort_name),
                                                     selected = vm.gallerySortMode == "NAME",
-                                                    colors = colors,
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onSelectSortMode("NAME")
@@ -713,7 +701,6 @@ internal fun GalleryFloatingHeader(
                                                 SortMenuOption(
                                                     label = stringResource(R.string.gallery_sort_strokes),
                                                     selected = vm.gallerySortMode == "STROKES",
-                                                    colors = colors,
                                                     onClick = {
                                                         onToggleMoreMenu(false)
                                                         onSelectSortMode("STROKES")
@@ -755,22 +742,11 @@ internal fun GalleryFloatingHeader(
 private fun SortMenuOption(
     label: String,
     selected: Boolean,
-    colors: AppColors,
     onClick: () -> Unit,
 ) {
     ReDropdownMenuItem(
         text = label,
         selected = selected,
-        trailingIcon = if (selected) {
-            {
-                Icon(
-                    painter = painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(15.dp),
-                )
-            }
-        } else null,
         onClick = onClick,
     )
 }

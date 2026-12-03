@@ -351,7 +351,7 @@ fun ReferenceAlbumPickerSheet(
                                     .background(Morandi.panel)
                                     .border(
                                         width = 1.dp,
-                                        color = Morandi.border,
+                                        color = Morandi.hairline,
                                         shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable {
@@ -390,7 +390,7 @@ fun ReferenceAlbumPickerSheet(
                                     .background(Color(0xFF141518))
                                     .border(
                                         width = if (isSelected) 2.5.dp else 0.5.dp,
-                                        color = if (isSelected) Morandi.accent else Morandi.border.copy(alpha = 0.3f),
+                                        color = if (isSelected) Morandi.accent else Morandi.hairline,
                                         shape = RoundedCornerShape(8.dp)
                                     )
                                     .clickable {

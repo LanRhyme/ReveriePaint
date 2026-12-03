@@ -714,7 +714,7 @@ private fun MaskLayerRowContent(
                 .clip(RoundedCornerShape(6.dp))
                 .border(
                     width = 1.dp,
-                    color = if (selected) Morandi.accent.copy(alpha = 0.7f) else Morandi.border.copy(alpha = 0.35f),
+                    color = if (selected) Morandi.accent.copy(alpha = 0.7f) else Morandi.hairline,
                     shape = RoundedCornerShape(6.dp),
                 ),
         ) {
@@ -923,7 +923,7 @@ internal fun LayerRowContent(
                     color = if (selected && !maskSelected && attachedMask != null) {
                         Morandi.accent
                     } else {
-                        Morandi.border.copy(alpha = 0.35f)
+                        Morandi.hairline
                     },
                     shape = RoundedCornerShape(7.dp),
                 ),
@@ -1017,7 +1017,7 @@ internal fun LayerRowContent(
                     .clip(RoundedCornerShape(7.dp))
                     .border(
                         width = if (maskSelected) 2.dp else 1.dp,
-                        color = if (maskSelected) Morandi.accent else Morandi.border.copy(alpha = 0.35f),
+                        color = if (maskSelected) Morandi.accent else Morandi.hairline,
                         shape = RoundedCornerShape(7.dp),
                     )
                     .noRippleClickable(onSelectMask),
@@ -1389,7 +1389,7 @@ private fun CollabLayerOwnerBadge(
         isOrphan -> colors.error.copy(alpha = 0.85f)
         isExclusive && isSelf -> ownerTint
         isExclusive -> ownerTint.copy(alpha = 0.65f)
-        else -> Morandi.border.copy(alpha = 0.45f)
+        else -> Morandi.hairline
     }
     val labelText = if (isExclusive) {
         vm.collabOwnerAvatarInitial(layer.ownerPeerId)

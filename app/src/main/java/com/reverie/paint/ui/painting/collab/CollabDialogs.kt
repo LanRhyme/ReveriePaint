@@ -204,7 +204,7 @@ internal fun CollabStatusButton(
                 .background(if (isActive) tint.copy(alpha = 0.16f) else colors.panelHi)
                 .border(
                     width = 1.dp,
-                    color = if (isActive) tint.copy(alpha = 0.45f) else colors.border,
+                    color = if (isActive) tint.copy(alpha = 0.45f) else colors.hairline,
                     shape = pillShape,
                 )
                 .clickable(onClick = handleClick)
@@ -1395,7 +1395,7 @@ private fun CollabOnlineRoomCard(
     val cardShape = RoundedCornerShape(12.dp)
     val isFull = room.peerCount >= room.maxPeers
     val countColor = if (isFull) colors.error else STATUS_GREEN
-    val borderColor = if (selected) colors.accent else colors.border
+    val borderColor = if (selected) colors.accent else colors.hairline
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2262,7 +2262,7 @@ internal fun CollabRoomSheet(
                                 }
                             }
 
-                            HorizontalDivider(color = colors.border.copy(alpha = 0.5f), thickness = 0.6.dp)
+                            HorizontalDivider(color = colors.hairline, thickness = 0.6.dp)
 
                             val nd = collab.networkDiag
                             val anyDirect = collab.peers.any { it.peerId != collab.selfPeerId && it.routeMode == CollabRouteMode.P2P_DIRECT }

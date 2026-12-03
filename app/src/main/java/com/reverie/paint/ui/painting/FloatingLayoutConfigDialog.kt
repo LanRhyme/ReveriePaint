@@ -239,7 +239,7 @@ fun FloatingLayoutConfigDialog(
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(colors.canvasBg)
-                                .border(1.dp, colors.border.copy(alpha = 0.22f), RoundedCornerShape(12.dp)),
+                                .border(1.dp, colors.hairline, RoundedCornerShape(12.dp)),
                         ) {
                             // Camera Notch Dot (Top Center)
                             Box(
@@ -258,7 +258,7 @@ fun FloatingLayoutConfigDialog(
                                     .align(Alignment.Center)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(colors.panel.copy(alpha = 0.35f))
-                                    .border(1.dp, colors.border.copy(alpha = 0.15f), RoundedCornerShape(8.dp)),
+                                    .border(1.dp, colors.hairline, RoundedCornerShape(8.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -312,7 +312,7 @@ fun FloatingLayoutConfigDialog(
                                         targetValue = when {
                                             isDropHovered -> colors.accent
                                             isSlotOccupied -> colors.accent.copy(alpha = 0.3f)
-                                            else -> colors.border.copy(alpha = 0.22f)
+                                            else -> colors.hairline
                                         },
                                         label = "slotBorder"
                                     )
@@ -1090,7 +1090,7 @@ private fun BoxWithConstraintsScope.DraggablePanelCapsule(
                 if (isSelected || isDragging) {
                     Modifier.border(1.2.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(7.dp))
                 } else {
-                    Modifier.border(1.dp, colors.border.copy(alpha = 0.35f), RoundedCornerShape(7.dp))
+                    Modifier.border(1.dp, colors.hairline, RoundedCornerShape(7.dp))
                 }
             )
             .padding(horizontal = 4.dp, vertical = 2.dp),

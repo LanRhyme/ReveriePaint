@@ -285,10 +285,11 @@ internal fun BrushBlendModePickerDialog(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
+                    .padding(horizontal = 20.dp)
                     .widthIn(max = 480.dp)
-                    .fillMaxHeight(0.82f)
+                    .fillMaxWidth()
                     .heightIn(max = 680.dp)
+                    .fillMaxHeight(0.82f)
                     .clip(RoundedCornerShape(20.dp))
                     .background(Morandi.panel)
                     .clickable(enabled = false) {}

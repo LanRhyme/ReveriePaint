@@ -5,13 +5,7 @@
 package com.reverie.paint.ui.painting.layers
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -44,7 +38,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -74,13 +70,23 @@ fun LayerHitPopup(
     anchor: Offset?,
     onDismiss: () -> Unit,
     onSelectLayer: (Int) -> Unit,
+    visible: Boolean = true,
 ) {
     val layers = remember(vm.layers, hitIndices) {
         hitIndices.mapNotNull { idx -> vm.layers.find { it.index == idx } }
     }
 
-    if (layers.isEmpty()) {
-        LaunchedEffect(Unit) { onDismiss() }
+    val visibleState = remember { MutableTransitionState(false) }
+    val showPopup = visible && layers.isNotEmpty()
+    LaunchedEffect(showPopup) {
+        visibleState.targetState = showPopup
+    }
+    LaunchedEffect(visible, layers.isEmpty()) {
+        if (visible && layers.isEmpty()) {
+            onDismiss()
+        }
+    }
+    if (!visibleState.currentState && !visibleState.targetState) {
         return
     }
 
@@ -89,21 +95,28 @@ fun LayerHitPopup(
     val screenWidthPx = windowInfo.containerSize.width
     val screenHeightPx = windowInfo.containerSize.height
 
-    val visibleState = remember {
-        MutableTransitionState(Motion.currentSpeed == UiAnimationSpeed.OFF)
-    }
-    LaunchedEffect(Unit) { visibleState.targetState = true }
-
+    val isDark = Morandi.panel.luminance() < 0.5f
     val popupShape = RoundedCornerShape(16.dp)
     val popupWidth = 240.dp
     val popupWidthPx = with(density) { popupWidth.roundToPx() }
     val marginPx = with(density) { 16.dp.roundToPx() }
+    val gap24Px = with(density) { 24.dp.roundToPx() }
+    val shadowPadHPx = with(density) { 12.dp.roundToPx() }
+    val shadowPadVPx = with(density) { 14.dp.roundToPx() }
 
     // Estimate popup height based on item count
     val estimatedHeightDp = 44.dp + (layers.size.coerceAtMost(6) * 44).dp
     val estimatedHeightPx = with(density) { estimatedHeightDp.roundToPx() }
 
-    val popupOffset = remember(anchor, screenWidthPx, screenHeightPx, popupWidthPx, estimatedHeightPx) {
+    val (popupOffset, origin) = remember(
+        anchor,
+        screenWidthPx,
+        screenHeightPx,
+        popupWidthPx,
+        estimatedHeightPx,
+        shadowPadHPx,
+        shadowPadVPx,
+    ) {
         if (anchor != null) {
             val anchorX = anchor.x.toInt()
             val anchorY = anchor.y.toInt()
@@ -114,27 +127,34 @@ fun LayerHitPopup(
             )
 
             // Prefer placing slightly above touch point, fallback to below, else clamp
-            val targetY = when {
-                anchorY - estimatedHeightPx - with(density) { 24.dp.roundToPx() } >= marginPx -> {
-                    anchorY - estimatedHeightPx - with(density) { 24.dp.roundToPx() }
+            val (targetY, originY) = when {
+                anchorY - estimatedHeightPx - gap24Px >= marginPx -> {
+                    (anchorY - estimatedHeightPx - gap24Px) to 1f
                 }
-                anchorY + with(density) { 24.dp.roundToPx() } + estimatedHeightPx <= screenHeightPx - marginPx -> {
-                    anchorY + with(density) { 24.dp.roundToPx() }
+                anchorY + gap24Px + estimatedHeightPx <= screenHeightPx - marginPx -> {
+                    (anchorY + gap24Px) to 0f
                 }
                 else -> {
                     (anchorY - estimatedHeightPx / 2).coerceIn(
                         marginPx,
                         (screenHeightPx - estimatedHeightPx - marginPx).coerceAtLeast(marginPx),
-                    )
+                    ) to 0.5f
                 }
             }
+            val pivotX = ((anchorX - targetX).toFloat() / popupWidthPx.coerceAtLeast(1).toFloat())
+                .coerceIn(0.1f, 0.9f)
 
-            IntOffset(targetX, targetY)
-        } else {
             IntOffset(
-                ((screenWidthPx - popupWidthPx) / 2).coerceAtLeast(marginPx),
-                ((screenHeightPx - estimatedHeightPx) / 2).coerceAtLeast(marginPx),
-            )
+                (targetX - shadowPadHPx).coerceAtLeast(0),
+                (targetY - shadowPadVPx).coerceAtLeast(0),
+            ) to TransformOrigin(pivotX, originY)
+        } else {
+            val targetX = ((screenWidthPx - popupWidthPx) / 2).coerceAtLeast(marginPx)
+            val targetY = ((screenHeightPx - estimatedHeightPx) / 2).coerceAtLeast(marginPx)
+            IntOffset(
+                (targetX - shadowPadHPx).coerceAtLeast(0),
+                (targetY - shadowPadVPx).coerceAtLeast(0),
+            ) to TransformOrigin.Center
         }
     }
 
@@ -147,25 +167,21 @@ fun LayerHitPopup(
             dismissOnBackPress = true,
         ),
     ) {
-        val enterTransition = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            EnterTransition.None
-        } else {
-            fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.82f)
-        }
-        val exitTransition = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            ExitTransition.None
-        } else {
-            fadeOut(Motion.exitTween(140)) + scaleOut(Motion.exitTween(140), targetScale = 0.88f)
-        }
         AnimatedVisibility(
             visibleState = visibleState,
-            enter = enterTransition,
-            exit = exitTransition,
+            enter = Motion.popupEnterTransition(origin),
+            exit = Motion.popupExitTransition(origin),
         ) {
             Box(
                 modifier = Modifier
-                    .padding(4.dp)
-                    .shadow(elevation = 12.dp, shape = popupShape)
+                    .padding(horizontal = 12.dp, vertical = 14.dp)
+                    .shadow(
+                        elevation = 12.dp,
+                        shape = popupShape,
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f),
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
+                        clip = false,
+                    )
                     .clip(popupShape)
                     .background(Morandi.panel.copy(alpha = 0.96f))
                     .glassBorder(popupShape)

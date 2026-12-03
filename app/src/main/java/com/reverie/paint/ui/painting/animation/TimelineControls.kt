@@ -163,7 +163,7 @@ private fun TransportGroup(vm: PaintViewModel) {
                 .background(prevBg)
                 .border(
                     width = if (flipActive) 1.dp else 0.5.dp,
-                    color = if (flipActive) Morandi.accent.copy(alpha = 0.45f) else Morandi.border.copy(alpha = 0.30f),
+                    color = if (flipActive) Morandi.accent.copy(alpha = 0.45f) else Morandi.hairline,
                     shape = prevShape,
                 )
                 .pointerInput(vm) {
@@ -276,7 +276,7 @@ private fun OverlayGroup(vm: PaintViewModel) {
             .background(onionBg)
             .border(
                 width = if (onionActive) 1.dp else 0.5.dp,
-                color = if (onionActive) Morandi.accent.copy(alpha = 0.45f) else Morandi.border.copy(alpha = 0.30f),
+                color = if (onionActive) Morandi.accent.copy(alpha = 0.45f) else Morandi.hairline,
                 shape = onionShape,
             )
             .pointerInput(vm) {
@@ -378,6 +378,6 @@ private fun GroupDivider() {
             .padding(horizontal = 6.dp)
             .width(1.dp)
             .height(18.dp)
-            .background(Morandi.border.copy(alpha = 0.5f)),
+            .background(Morandi.hairline),
     )
 }

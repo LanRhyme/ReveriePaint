@@ -153,7 +153,7 @@ internal fun AnimationSettingsCard(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp)
                 .height(1.dp)
-                .background(Morandi.border.copy(alpha = 0.32f)),
+                .background(Morandi.hairline),
         )
         TimelineSettings(vm = vm, modifier = Modifier.weight(1f, fill = false))
     }
@@ -878,7 +878,7 @@ internal fun FpsInputDialog(
                 colors =
                     androidx.compose.material3.OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Morandi.accent,
-                        unfocusedBorderColor = Morandi.border,
+                        unfocusedBorderColor = Morandi.hairline,
                         focusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
                         unfocusedContainerColor = Morandi.panelHi.copy(alpha = 0.55f),
                         cursorColor = Morandi.accent,

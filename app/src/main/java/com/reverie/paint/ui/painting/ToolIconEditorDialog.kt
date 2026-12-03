@@ -178,9 +178,10 @@ fun CustomIconEditorDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 420.dp)
                 .heightIn(max = 540.dp)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(Morandi.panel)
                 .glassBorder(RoundedCornerShape(18.dp))

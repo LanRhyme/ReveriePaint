@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -107,6 +108,8 @@ fun Modifier.reDialogSurface(
 fun ReDialogSurface(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    minWidth: Dp = 280.dp,
+    maxWidth: Dp = 440.dp,
     shape: Shape = RoundedCornerShape(24.dp),
     containerColor: Color = Theme.current.panelHi,
     properties: DialogProperties = DialogProperties(
@@ -142,9 +145,10 @@ fun ReDialogSurface(
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth(0.90f)
-                    .widthIn(min = 280.dp, max = 440.dp)
+                    .padding(horizontal = 20.dp)
+                    .widthIn(min = minWidth, max = maxWidth)
                     .then(modifier)
+                    .fillMaxWidth()
                     .clickable(
                         interactionSource = cardInteraction,
                         indication = null,
@@ -181,7 +185,8 @@ fun ReConfirmDialog(
 
     ReDialogSurface(
         onDismissRequest = onDismiss,
-        modifier = modifier.widthIn(max = 360.dp),
+        modifier = modifier,
+        maxWidth = 360.dp,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (iconRes != null) {

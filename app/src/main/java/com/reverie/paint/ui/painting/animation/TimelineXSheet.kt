@@ -275,14 +275,14 @@ internal fun TimelineXSheet(
                             style = style,
                         )
                         drawLine(
-                            color = Morandi.border.copy(alpha = 0.28f),
+                            color = Morandi.hairline.copy(alpha = Morandi.hairline.alpha * 0.5f),
                             start = Offset(0f, y + rowPx),
                             end = Offset(size.width, y + rowPx),
                             strokeWidth = 1f,
                         )
                     }
                     drawLine(
-                        color = Morandi.border.copy(alpha = 0.60f),
+                        color = Morandi.hairline,
                         start = Offset(size.width - 0.5f, bandTop),
                         end = Offset(size.width - 0.5f, bandTop + bandH),
                         strokeWidth = 1f,
@@ -468,7 +468,7 @@ internal fun TimelineXSheet(
                         for (r in firstRow..(lastRow + 1)) {
                             val y = r * rowPx
                             drawLine(
-                                color = Morandi.border.copy(alpha = if (r % 5 == 0) 0.55f else 0.28f),
+                                color = if (r % 5 == 0) Morandi.hairline else Morandi.hairline.copy(alpha = Morandi.hairline.alpha * 0.5f),
                                 start = Offset(0f, y),
                                 end = Offset(gridW, y),
                                 strokeWidth = 1f,
@@ -478,7 +478,7 @@ internal fun TimelineXSheet(
                         for (c in 0..tracks.size) {
                             val x = c * colPx
                             drawLine(
-                                color = Morandi.border.copy(alpha = 0.45f),
+                                color = Morandi.hairline,
                                 start = Offset(x, bandTop),
                                 end = Offset(x, bandTop + bandH),
                                 strokeWidth = 1f,

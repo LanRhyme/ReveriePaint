@@ -83,9 +83,10 @@ fun RecentAutoSavesDialog(
     ) {
         BoxWithConstraints(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 600.dp)
                 .heightIn(max = 650.dp)
+                .fillMaxWidth()
                 .reDialogSurface(containerColor = colors.panel),
         ) {
             val isCompact = maxWidth < 460.dp

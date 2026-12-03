@@ -2328,22 +2328,17 @@ fun PaintingPage(
             CanvasEditMenuCustomizeDialog(vm, onDismiss = { canvasEditMenuCustomizeOpen = false })
         }
 
-        androidx.compose.animation.AnimatedVisibility(
+        com.reverie.paint.ui.painting.layers.LayerHitPopup(
+            vm = vm,
+            hitIndices = vm.layerSelectHitIndices,
+            anchor = vm.layerSelectAnchor,
+            onDismiss = { vm.layerSelectPopupVisible = false },
+            onSelectLayer = { index ->
+                vm.selectLayer(index)
+                vm.layerSelectPopupVisible = false
+            },
             visible = vm.layerSelectPopupVisible && vm.layerSelectHitIndices.isNotEmpty(),
-            enter = fadeIn(Motion.enterSpring()),
-            exit = fadeOut(Motion.exitTween(140)),
-        ) {
-            com.reverie.paint.ui.painting.layers.LayerHitPopup(
-                vm = vm,
-                hitIndices = vm.layerSelectHitIndices,
-                anchor = vm.layerSelectAnchor,
-                onDismiss = { vm.layerSelectPopupVisible = false },
-                onSelectLayer = { index ->
-                    vm.selectLayer(index)
-                    vm.layerSelectPopupVisible = false
-                },
-            )
-        }
+        )
 
         // ---- Floating selection panel (Krita tool-options style) ----
         // Context-sensitive: shown while a selection tool is active, sliding

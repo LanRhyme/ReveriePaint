@@ -945,13 +945,13 @@ internal fun TimelineTrackArea(
                         if (layer.isGroup) {
                             // 组轨道发丝分隔线
                             drawLine(
-                                color = Morandi.border.copy(alpha = 0.25f),
+                                color = Morandi.hairline.copy(alpha = Morandi.hairline.alpha * 0.6f),
                                 start = Offset(scrollX, top),
                                 end = Offset(scrollX + trackW, top),
                                 strokeWidth = 1f,
                             )
                             drawLine(
-                                color = Morandi.border.copy(alpha = 0.25f),
+                                color = Morandi.hairline.copy(alpha = Morandi.hairline.alpha * 0.6f),
                                 start = Offset(scrollX, top + rowPx),
                                 end = Offset(scrollX + trackW, top + rowPx),
                                 strokeWidth = 1f,
@@ -1535,13 +1535,13 @@ internal fun TimelineTrackArea(
                                     size = Size(headerW, rowPx),
                                 )
                                 drawLine(
-                                    color = Morandi.border.copy(alpha = 0.35f),
+                                    color = Morandi.hairline,
                                     start = Offset(0f, i * rowPx),
                                     end = Offset(headerW, i * rowPx),
                                     strokeWidth = 1f,
                                 )
                                 drawLine(
-                                    color = Morandi.border.copy(alpha = 0.35f),
+                                    color = Morandi.hairline,
                                     start = Offset(0f, i * rowPx + rowPx),
                                     end = Offset(headerW, i * rowPx + rowPx),
                                     strokeWidth = 1f,
@@ -1717,7 +1717,7 @@ internal fun TimelineTrackArea(
 
             // —— 轨道头与轨道区分界线及宽度调整拖拽手柄 ——
             val isSplitterActive = isDraggingSplitter
-            val splitLineColor = if (isSplitterActive) Morandi.accent else Morandi.border.copy(alpha = 0.50f)
+            val splitLineColor = if (isSplitterActive) Morandi.accent else Morandi.hairline
             val splitLineWidth = if (isSplitterActive) 2.dp.toPx() else 1.dp.toPx()
             drawLine(
                 color = splitLineColor,

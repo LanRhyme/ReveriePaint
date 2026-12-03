@@ -123,7 +123,7 @@ internal fun PatternPickerDialog(
     ReDialogSurface(
         onDismissRequest = { if (!busy) onDismiss() },
         dismissOnBackdropTap = !busy,
-        modifier = Modifier.widthIn(max = 480.dp),
+        maxWidth = 480.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),

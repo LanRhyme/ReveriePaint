@@ -57,8 +57,9 @@ fun CrashRecoveryDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 480.dp)
+                .fillMaxWidth()
                 .reDialogSurface(containerColor = colors.panel)
                 .padding(22.dp),
         ) {

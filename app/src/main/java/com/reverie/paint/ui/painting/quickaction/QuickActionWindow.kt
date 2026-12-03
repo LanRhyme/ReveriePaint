@@ -1311,7 +1311,7 @@ private fun AdvancedActionsBrowser(
                 .height(34.dp)
                 .clip(RoundedCornerShape(9.dp))
                 .background(Morandi.panelHi)
-                .border(1.dp, Morandi.border.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
+                .border(1.dp, Morandi.hairline, RoundedCornerShape(9.dp))
                 .padding(horizontal = 10.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -1395,7 +1395,7 @@ private fun AdvancedActionsBrowser(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
                         .background(Morandi.panelHi)
-                        .border(1.dp, Morandi.border.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                        .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                         .clickable { onAddActionId(def.id) }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1625,7 +1625,7 @@ private fun QuickActionsStyleSection(
                                 .background(if (isSelected) Morandi.accent else Morandi.panelHi)
                                 .border(
                                     1.dp,
-                                    if (isSelected) Morandi.accent else Morandi.border.copy(alpha = 0.5f),
+                                    if (isSelected) Morandi.accent else Morandi.hairline,
                                     RoundedCornerShape(8.dp),
                                 )
                                 .clickable { onLayoutModeChange(mode) },
@@ -1651,7 +1651,7 @@ private fun QuickActionsStyleSection(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(Morandi.bg.copy(alpha = 0.45f))
-                .border(1.dp, Morandi.border.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                 .clickable { onShowLabelsChange(!showLabels) }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1674,7 +1674,7 @@ private fun QuickActionsStyleSection(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(Morandi.bg.copy(alpha = 0.45f))
-                .border(1.dp, Morandi.border.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -1730,7 +1730,7 @@ private fun ActiveActionRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.border.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1884,7 +1884,7 @@ private fun AvailableActionChip(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(Morandi.panelHi)
-            .border(1.dp, Morandi.border.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+            .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onAdd()

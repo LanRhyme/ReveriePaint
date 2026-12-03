@@ -192,7 +192,7 @@ fun ReDropdownMenu(
         ) {
             Box(
                 modifier = Modifier
-                    .padding(4.dp)
+                    .padding(horizontal = 12.dp, vertical = 14.dp)
                     .shadow(
                         elevation = 12.dp,
                         shape = effectiveShape,

@@ -382,7 +382,7 @@ internal fun FilterTopPillHUD(
                             .fillMaxWidth()
                             .height(trackHeightDp)
                             .clip(CircleShape)
-                            .background(Morandi.border.copy(alpha = 0.5f))
+                            .background(Morandi.hairline)
                     ) {
                         Box(
                             modifier = Modifier
@@ -414,7 +414,7 @@ internal fun FilterTopPillHUD(
                 modifier = Modifier
                     .width(1.dp)
                     .height(14.dp)
-                    .background(Morandi.border.copy(alpha = 0.6f))
+                    .background(Morandi.hairline)
             )
 
             // 按住对比原图按钮 (无底色极简设计)

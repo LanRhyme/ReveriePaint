@@ -92,9 +92,10 @@ fun ChangelogDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 520.dp)
                 .heightIn(max = 620.dp)
+                .fillMaxWidth()
                 .reDialogSurface(containerColor = Theme.current.panel)
                 .padding(22.dp),
         ) {

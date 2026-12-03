@@ -75,9 +75,10 @@ fun CrashReportDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 560.dp)
                 .heightIn(max = 680.dp)
+                .fillMaxWidth()
                 .reDialogSurface(containerColor = colors.panel)
                 .padding(22.dp),
         ) {

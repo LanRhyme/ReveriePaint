@@ -269,8 +269,9 @@ internal fun PressureCurveDetailDialog(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.92f)
+                .padding(horizontal = 20.dp)
                 .widthIn(max = 680.dp)
+                .fillMaxWidth()
                 .reDialogSurface(containerColor = colors.panel)
                 .padding(20.dp),
         ) {

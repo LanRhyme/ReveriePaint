@@ -84,10 +84,8 @@ internal fun CanvasEditMenuCustomizeDialog(vm: PaintViewModel, onDismiss: () -> 
 
     ReDialogSurface(
         onDismissRequest = onDismiss,
-        modifier = Modifier
-            .widthIn(max = 560.dp)
-            .fillMaxWidth()
-            .heightIn(max = minOf(windowHeight * 0.9f, 640.dp)),
+        maxWidth = 560.dp,
+        modifier = Modifier.heightIn(max = minOf(windowHeight * 0.9f, 640.dp)),
     ) {
         Column(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(

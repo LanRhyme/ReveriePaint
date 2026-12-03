@@ -235,7 +235,7 @@ internal fun CanvasTabPage(
                             focusedTextColor = Morandi.text,
                             unfocusedTextColor = Morandi.text,
                             focusedBorderColor = Morandi.accent,
-                            unfocusedBorderColor = Morandi.border,
+                            unfocusedBorderColor = Morandi.hairline,
                             errorBorderColor = Morandi.error,
                             focusedContainerColor = Morandi.panelHi,
                             unfocusedContainerColor = Morandi.panelHi,

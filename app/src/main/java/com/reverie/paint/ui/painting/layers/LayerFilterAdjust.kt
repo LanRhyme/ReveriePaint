@@ -389,7 +389,7 @@ internal fun FilterAdjustPage(
             }
         }
 
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.border))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.hairline))
 
         // Filter Content Body
         Column(
