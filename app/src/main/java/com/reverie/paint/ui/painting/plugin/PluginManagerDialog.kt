@@ -12,6 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,7 +49,9 @@ import com.reverie.paint.core.clearPluginLog
 import com.reverie.paint.core.confirmPluginPermissions
 import com.reverie.paint.core.confirmUninstallPlugin
 import com.reverie.paint.core.importPluginFromUri
+import com.reverie.paint.core.importPluginGradients
 import com.reverie.paint.core.importPluginPalette
+import com.reverie.paint.core.importPluginPatterns
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.openPluginForm
 import com.reverie.paint.core.openPluginLog
@@ -241,6 +245,7 @@ internal fun PluginManagerContent(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
     val colors = Theme.current
@@ -364,7 +369,10 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (manifest.type == PluginType.SCRIPT_JS) {
                         ReTextButton(
                             text = if (vm.pluginScriptBusy) {
@@ -378,11 +386,29 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                         )
                     }
                     if (manifest.type == PluginType.RESOURCE_PACK) {
-                        ReTextButton(
-                            text = stringResource(R.string.plugin_palette_import),
-                            onClick = { vm.importPluginPalette(plugin.id) },
-                            fontSize = 13.sp,
-                        )
+                        if (manifest.palettePath != null) {
+                            ReTextButton(
+                                text = stringResource(R.string.plugin_palette_import),
+                                onClick = { vm.importPluginPalette(plugin.id) },
+                                fontSize = 13.sp,
+                            )
+                        }
+                        if (manifest.gradientPath != null) {
+                            ReTextButton(
+                                text = stringResource(R.string.plugin_gradient_import),
+                                onClick = { vm.importPluginGradients(plugin.id) },
+                                enabled = plugin.enabled,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        if (manifest.patternPath != null) {
+                            ReTextButton(
+                                text = stringResource(R.string.plugin_pattern_import),
+                                onClick = { vm.importPluginPatterns(plugin.id) },
+                                enabled = plugin.enabled,
+                                fontSize = 13.sp,
+                            )
+                        }
                     }
                     if (manifest.paramsPath != null) {
                         ReTextButton(

@@ -4811,6 +4811,12 @@
     <string name="plugin_palette_import">Import palettes</string>
     <string name="plugin_palette_imported">Imported %1$d palette(s)</string>
     <string name="plugin_palette_import_failed">Cannot read the palette file</string>
+    <string name="plugin_gradient_import">Import gradients</string>
+    <string name="plugin_gradient_imported">Imported %1$d gradient(s)</string>
+    <string name="plugin_gradient_import_failed">Cannot read the gradient file</string>
+    <string name="plugin_pattern_import">Import patterns</string>
+    <string name="plugin_pattern_imported">Imported %1$d pattern(s)</string>
+    <string name="plugin_pattern_import_failed">Cannot import the pattern files</string>
     <string name="plugin_filters_entry">Plugin filters</string>
     <string name="plugin_filters_empty">No enabled shader filter plugins</string>
     <string name="plugin_shader_compile_failed">Plugin shader failed to compile, filter disabled</string>

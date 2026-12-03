@@ -6,7 +6,8 @@
   "minAppVersion": "1.12.0",
   "type": "resource_pack",
   "author": "ReveriePaint",
-  "description": "示例资源包: 一组莫兰迪色板",
+  "description": "示例资源包: 莫兰迪色板与渐变预设",
   "permissions": ["palette_read", "palette_write"],
-  "palette": "palette/colors.json"
+  "palette": "palette/colors.json",
+  "gradient": "gradients.json"
 }

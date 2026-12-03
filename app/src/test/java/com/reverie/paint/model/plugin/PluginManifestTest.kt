@@ -134,6 +134,45 @@ class PluginManifestTest {
         )
     }
 
+    private fun resourcePackJson(entries: String = "") = """
+        {"schemaVersion":1,"id":"org.x.pack","name":"Pack","version":"1.0.0","minAppVersion":"1.0.0",
+         "type":"resource_pack","permissions":["palette_write"]$entries}
+    """.trimIndent()
+
+    @Test
+    fun `resource pack accepts gradient or pattern as sole entry`() {
+        val g = ok(resourcePackJson(""", "gradient": "gradients.json""""))
+        assertNull(g.palettePath)
+        assertEquals("gradients.json", g.gradientPath)
+        assertEquals("gradients.json", g.primaryEntryPath())
+        val p = ok(resourcePackJson(""", "pattern": "patterns.json""""))
+        assertNull(p.palettePath)
+        assertEquals("patterns.json", p.patternPath)
+        assertEquals("patterns.json", p.primaryEntryPath())
+        val all = ok(resourcePackJson(""", "palette": "p.json", "gradient": "g.json", "pattern": "t.json""""))
+        assertEquals("p.json", all.primaryEntryPath())
+    }
+
+    @Test
+    fun `resource pack without any resource entry is rejected`() {
+        assertEquals(PluginManifestErrorCode.MISSING_ENTRY, errCode(resourcePackJson()))
+    }
+
+    @Test
+    fun `parses gradient and pattern paths and rejects unsafe ones`() {
+        val m = ok(manifestJson(extra = """, "gradient": "gradients.json", "pattern": "patterns.json""""))
+        assertEquals("gradients.json", m.gradientPath)
+        assertEquals("patterns.json", m.patternPath)
+        assertEquals(
+            PluginManifestErrorCode.UNSAFE_PATH,
+            errCode(manifestJson(extra = """, "gradient": "../evil.json"""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.UNSAFE_PATH,
+            errCode(manifestJson(extra = """, "pattern": "/abs/patterns.json"""")),
+        )
+    }
+
     @Test
     fun `rejects unsafe entry paths`() {
         assertEquals(

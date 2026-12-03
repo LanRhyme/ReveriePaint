@@ -186,11 +186,20 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         // ---- 只读查询 ----
         "document.info" -> {
             if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
+            val extra = engineSync {
+                JSONObject()
+                    .put("layerCount", ReverieCoreBridge.layerCount())
+                    .put("currentLayer", ReverieCoreBridge.currentLayerIndex())
+                    .put("hasSelection", ReverieCoreBridge.hasSelection())
+            } ?: return PluginHostBridge.error("engine timeout")
             PluginHostBridge.ok(
                 JSONObject()
                     .put("width", docWidth)
                     .put("height", docHeight)
                     .put("name", docName)
+                    .put("layerCount", extra.optInt("layerCount"))
+                    .put("currentLayer", extra.optInt("currentLayer"))
+                    .put("hasSelection", extra.optBoolean("hasSelection"))
             )
         }
         "layers.list" -> {
@@ -336,6 +345,91 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!ok) return PluginHostBridge.error("merge down rejected by engine")
             PluginHostBridge.ok(ok)
         }
+        "layers.duplicate" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val index = args.optInt("index", -1)
+            // 背景层 (index 0) 不可复制 (引擎 copyLayer 同样拒绝)
+            if (!indexValid(index) || index < 1) {
+                return PluginHostBridge.error("layer index out of range or background")
+            }
+            // VM 包装: 协同类型门控 + 副本名本地化 + 3D/文字状态搬移;
+            // JNI copyLayer 自带单步撤销 (含蒙版时内部宏), 不再外包宏
+            val done = mainSync { copyLayer(index) }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
+        "layers.move" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val index = args.optInt("index", -1)
+            val toIndex = args.optInt("toIndex", -1)
+            // 引擎约束: 背景层 (0) 既不能被移动也不能作为落点
+            if (!indexValid(index) || index < 1 || !indexValid(toIndex) || toIndex < 1) {
+                return PluginHostBridge.error("layer index out of range")
+            }
+            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
+            val ok = engineSync(notify = true) {
+                // JNI moveLayer 自带单步撤销 (KisImageLayerMoveCommand), 不重复包宏;
+                // 锁定/蒙版/组子树/协同落点组门控由引擎兜底
+                val moved = ReverieCoreBridge.moveLayer(index, toIndex)
+                syncLayersFromNative()
+                moved
+            } ?: return PluginHostBridge.error("engine timeout")
+            if (!ok) return PluginHostBridge.error("move rejected by engine")
+            PluginHostBridge.ok(true)
+        }
+        "layers.group" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val indicesArr = args.optJSONArray("indices")
+            val indices = if (indicesArr != null) {
+                (0 until indicesArr.length()).map { indicesArr.optInt(it, -1) }.distinct()
+            } else {
+                emptyList()
+            }
+            if (indices.isEmpty()) return PluginHostBridge.error("indices required")
+            if (indices.any { it < 1 || !indexValid(it) }) {
+                return PluginHostBridge.error("layer index out of range")
+            }
+            if (indices.any { !propsEditable(it) }) return PluginHostBridge.error("layer not editable")
+            val name = args.optString("name", "").ifBlank { "Plugin Group" }
+            var groupIndex = -1
+            val ok = engineSync(notify = true) {
+                // 锁定层不可入组: 脚本路径显式拒绝 (VM addGroupLayer 为过滤语义)
+                if (indices.any { ReverieCoreBridge.layerLocked(it) }) return@engineSync false
+                val ids = indices.map { ReverieCoreBridge.layerId(it) }.toSet()
+                // 建组与入组各自带撤销命令, 外层宏合并为单步撤销
+                ReverieCoreBridge.beginUndoMacro(name)
+                try {
+                    if (ReverieCoreBridge.addGroupLayer(name) < 0) return@engineSync false
+                    // 建组后索引漂移, 按 layerId 重新定位组与源层 (与 addGroupLayer VM 包装同策略)
+                    val groupIdx = ReverieCoreBridge.currentLayerIndex()
+                    val moveIndices = (1 until ReverieCoreBridge.layerCount()).filter {
+                        it != groupIdx && ReverieCoreBridge.layerId(it) in ids && !ReverieCoreBridge.layerLocked(it)
+                    }
+                    if (moveIndices.isEmpty()) return@engineSync false
+                    if (!ReverieCoreBridge.moveLayersToGroup(moveIndices.toIntArray(), groupIdx)) {
+                        return@engineSync false
+                    }
+                    // moveLayersToGroup 成功后引擎把当前层设为组 (重定位后的索引)
+                    groupIndex = ReverieCoreBridge.currentLayerIndex()
+                } finally {
+                    ReverieCoreBridge.endUndoMacro()
+                }
+                syncLayersFromNative()
+                true
+            } ?: return PluginHostBridge.error("engine timeout")
+            if (!ok) return PluginHostBridge.error("group rejected by engine")
+            PluginHostBridge.ok(JSONObject().put("index", groupIndex))
+        }
+        "layers.setActive" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val index = args.optInt("index", -1)
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            // VM setter: currentLayerIndex 镜像 + 切层闪现/3D 清理 + 引擎 setCurrentLayer;
+            // 纯选中不改内容, 无撤销语义
+            val done = mainSync { setCurrentLayer(index) }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
         "selection.selectAll", "selection.clear", "selection.invert" -> {
             if (!require(PluginPermission.SELECTION_WRITE)) return denied(PluginPermission.SELECTION_WRITE)
             // 走 VM 动作包装: 引擎执行 + 主线程刷新选区蚂蚁线/hasSelection 镜像
@@ -346,6 +440,17 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     else -> invertSelectionAction()
                 }
             }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
+        "selection.fromLayer" -> {
+            if (!require(PluginPermission.SELECTION_WRITE)) return denied(PluginPermission.SELECTION_WRITE)
+            val index = args.optInt("index", -1)
+            val mode = args.optInt("mode", 0)
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (mode !in 0..3) return PluginHostBridge.error("invalid mode")
+            // VM 包装: 引擎按图层 alpha 建选区 (自带单步撤销) + 蚂蚁线/hasSelection 镜像刷新
+            val done = mainSync { selectionFromLayer(index, mode) }
             if (!done) return PluginHostBridge.error("main thread timeout")
             PluginHostBridge.ok(true)
         }
@@ -426,6 +531,63 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             } ?: return PluginHostBridge.error("engine timeout")
             PluginHostBridge.ok(ok)
         }
+        "undo", "redo" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            // 变换预览期间引擎拒绝历史回滚 (C++ 兜底 no-op), 这里显式报错而不是假成功
+            if (isHistoryBlockedByTransform) {
+                return PluginHostBridge.error("history blocked during transform")
+            }
+            val isUndo = method == "undo"
+            var stepped = false
+            var newSize: Pair<Int, Int>? = null
+            val done = engineSync(
+                notify = false,
+                afterMain = {
+                    if (stepped) {
+                        // 与 PaintViewModelTools.undo 的 after 镜像更新保持一致:
+                        // 撤销可能回滚画布缩放, 尺寸镜像需跟随引擎
+                        val sz = newSize
+                        if (sz != null && sz.first > 0 && sz.second > 0) {
+                            coreW = sz.first
+                            coreH = sz.second
+                            if (sz.first != docWidth || sz.second != docHeight) {
+                                docWidth = sz.first
+                                docHeight = sz.second
+                                renderW = -1
+                                renderH = -1
+                                checkBrushSizeLimit()
+                                triggerTimelapseCapture(isChanged = true, force = true)
+                            }
+                        }
+                        // notifyLayerChanged 内部做 syncLayersFromNative/动画同步/渲染调度
+                        notifyLayerChanged(forceThumbs = false, pixelChanged = true)
+                        refreshSelection()
+                        refreshUndoCounts()
+                    }
+                },
+            ) {
+                val available = if (isUndo) ReverieCoreBridge.canUndo() else ReverieCoreBridge.canRedo()
+                if (!available) return@engineSync false
+                // 历史回滚本身就是撤销栈操作, 不包宏; 协同期间引擎走 collabUndo/collabRedo
+                if (isUndo) ReverieCoreBridge.undo() else ReverieCoreBridge.redo()
+                stepped = true
+                newSize = ReverieCoreBridge.docWidth() to ReverieCoreBridge.docHeight()
+                true
+            } ?: return PluginHostBridge.error("engine timeout")
+            if (!done) return PluginHostBridge.error(if (isUndo) "nothing to undo" else "nothing to redo")
+            PluginHostBridge.ok(true)
+        }
+        "document.save" -> {
+            // 保存落盘用户文件, 与导出同归 EXPORT 权限
+            if (!require(PluginPermission.EXPORT)) return denied(PluginPermission.EXPORT)
+            if (isCollabFullSaveRestricted()) {
+                return PluginHostBridge.error("save restricted in collab")
+            }
+            // 复用手动保存路径异步落盘 (.revp, 阻塞进度/失败提示由 UI 呈现), ok 仅表示已发起
+            val done = mainSync { saveProject(docName) {} }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
         "export.request" -> {
             if (!require(PluginPermission.EXPORT)) return denied(PluginPermission.EXPORT)
             val format = args.optString("format", "png").lowercase()
@@ -435,6 +597,63 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val done = mainSync { pluginExportRequest = format }
             if (!done) return PluginHostBridge.error("main thread timeout")
             PluginHostBridge.ok(null)
+        }
+        "selection.feather", "selection.grow", "selection.shrink", "selection.smooth" -> {
+            if (!require(PluginPermission.SELECTION_WRITE)) return denied(PluginPermission.SELECTION_WRITE)
+            val px = args.optInt("radius", args.optInt("px", 0)).coerceIn(0, 250)
+            if (px <= 0) return PluginHostBridge.error("radius/px must be > 0")
+            // VM 动作包装: 引擎执行 + 主线程刷新蚂蚁线镜像
+            val done = mainSync {
+                when (method) {
+                    "selection.feather" -> featherSelection(px)
+                    "selection.grow" -> expandSelection(px)
+                    "selection.shrink" -> contractSelection(px)
+                    else -> smoothSelection(px)
+                }
+            }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
+        "selection.save" -> {
+            if (!require(PluginPermission.SELECTION_WRITE)) return denied(PluginPermission.SELECTION_WRITE)
+            val name = args.optString("name", "").ifBlank { null }
+            val id = engineSync { ReverieCoreBridge.saveCurrentSelection(name) }
+                ?: return PluginHostBridge.error("engine timeout")
+            if (id < 0) return PluginHostBridge.error("no active selection")
+            PluginHostBridge.ok(JSONObject().put("id", id))
+        }
+        "layers.setBlendMode" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val index = args.optInt("index", -1)
+            val mode = args.optString("mode", "")
+            if (mode.isBlank()) return PluginHostBridge.error("mode required")
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
+            val done = mainSync { setLayerBlendMode(index, mode) }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
+        "layers.setAlphaLocked", "layers.setClipped" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val index = args.optInt("index", -1)
+            val flag = args.optBoolean("value", args.optBoolean("locked", args.optBoolean("clipped", false)))
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
+            val ok = engineSync(notify = true) {
+                ReverieCoreBridge.beginUndoMacro("")
+                try {
+                    if (method == "layers.setAlphaLocked") {
+                        ReverieCoreBridge.setLayerAlphaLocked(index, flag)
+                    } else {
+                        ReverieCoreBridge.setLayerClipped(index, flag)
+                    }
+                } finally {
+                    ReverieCoreBridge.endUndoMacro()
+                }
+                syncLayersFromNative()
+                true
+            } ?: return PluginHostBridge.error("engine timeout")
+            PluginHostBridge.ok(ok)
         }
         else -> PluginHostBridge.error("unknown method: $method")
     }

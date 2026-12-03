@@ -48,6 +48,8 @@ data class PluginManifest(
     val paramsPath: String?,
     val iconPath: String?,
     val palettePath: String?,
+    val gradientPath: String?,
+    val patternPath: String?,
     val i18n: Map<String, String>,
 ) {
     val highRiskPermissions: Set<PluginPermission>
@@ -57,12 +59,12 @@ data class PluginManifest(
     fun isCompatibleWith(appVersion: String): Boolean =
         VersionComparator.parse(appVersion) >= VersionComparator.parse(minAppVersion)
 
-    /** 按类型返回主入口文件路径 */
+    /** 按类型返回主入口文件路径 (RESOURCE_PACK 优先 palette, 三者至少其一) */
     fun primaryEntryPath(): String? = when (type) {
         PluginType.FILTER_SHADER -> shaderPath
         PluginType.SCRIPT_JS -> scriptPath
         PluginType.PIXEL_WASM -> wasmPath
-        PluginType.RESOURCE_PACK -> palettePath
+        PluginType.RESOURCE_PACK -> palettePath ?: gradientPath ?: patternPath
     }
 
     companion object {
@@ -149,6 +151,8 @@ data class PluginManifest(
                 paramsPath = paths["params"],
                 iconPath = paths["icon"],
                 palettePath = paths["palette"],
+                gradientPath = paths["gradient"],
+                patternPath = paths["pattern"],
                 i18n = emptyMap(),
             )
             if (manifest.primaryEntryPath() == null) {
@@ -165,7 +169,7 @@ data class PluginManifest(
             return PluginManifestResult.Ok(manifest.copy(i18n = i18n))
         }
 
-        private val PATH_FIELDS = listOf("shader", "script", "wasm", "params", "icon", "palette")
+        private val PATH_FIELDS = listOf("shader", "script", "wasm", "params", "icon", "palette", "gradient", "pattern")
 
         private fun parsePermissions(root: JSONObject): Set<PluginPermission>? {
             if (!root.has("permissions")) return emptySet()

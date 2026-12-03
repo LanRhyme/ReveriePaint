@@ -12,7 +12,8 @@
              ├─ FILTER_SHADER → PluginShaderRuntime (独立 EGL pbuffer + GLES2)
              ├─ PIXEL_WASM    → PluginWasmRuntime  (wasm3 纯解释器, 专用工作线程)
              ├─ SCRIPT_JS     → PluginScriptRuntime (quickjs-ng, 内存/栈/超时上限)
-             └─ RESOURCE_PACK → PluginPalettePack  (reverie-palette JSON / GIMP .gpl)
+             └─ RESOURCE_PACK → PluginPalettePack / PluginGradientPack / PluginPatternPack
+                                (色板 reverie-palette JSON / GIMP .gpl + 渐变 + 图案清单)
 ```
 
 - **禁止外部代码直连危险边界**: 不加载第三方 `.dex`/`.apk`/未受控 `.so`; 插件不能自绘 Compose UI, 参数面板由宿主按 `params.json` 声明式渲染 (莫兰迪风格)。
@@ -43,7 +44,8 @@
 ```
 
 - `id`: 仅小写字母/数字/点/短横线/下划线, 3~128 字符, 首字符字母数字, 禁连续点与首尾点。
-- `type`: `filter_shader` / `script_js` / `pixel_wasm` / `resource_pack`; 主入口字段分别为 `shader` / `script` / `wasm` / `palette`, 必填且必须真实存在于包内。
+- `type`: `filter_shader` / `script_js` / `pixel_wasm` / `resource_pack`; 主入口字段分别为 `shader` / `script` / `wasm` / `palette`,
+  必填且必须真实存在于包内; `resource_pack` 例外: `palette` / `gradient` / `pattern` 至少其一即可 (见 §2.5)。
 - `version` / `minAppVersion`: `x.y.z[-prerelease]`; 安装时按 `VersionComparator` 校验兼容性。
 - `permissions`: 见 §4; 出现未知权限名 → 整个 manifest 拒绝 (fail-closed)。
 - 所有路径字段必须通过 `PluginPathGuard.isSafeRelativePath` (禁绝对路径/`..`/反斜杠/控制字符)。
@@ -108,15 +110,79 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - `host.invoke(method, argsObject) -> string`: 返回 JSON 信封 `{"ok":bool,"value":…|"error":…}` (需 `JSON.parse`)。
 - `host.log(...)`: 写入插件运行日志。
 
-白名单方法 (权限见 §4): `document.info` / `layers.list` / `selection.info` / `palettes.list` / `colors.current` /
-`layers.create` / `layers.rename` / `layers.remove` / `layers.setVisible` / `layers.setOpacity` / `layers.mergeDown` /
-`selection.selectAll` / `selection.clear` / `selection.invert` / `palettes.create` / `filter.apply` / `canvas.resize` / `export.request`。
-写操作在引擎线程串行执行并包裹单步撤销; `canvas.resize` 协同期间拒绝; `export.request` 仅发起请求, 最终由用户 SAF 确认目标。
+白名单方法 (权限见 §4):
+
+| 方法 | 参数 | 权限 |
+|---|---|---|
+| `document.info` | — | `document_meta` |
+| `layers.list` | — | `layer_read` |
+| `selection.info` | — | `selection_read` |
+| `palettes.list` | — | `palette_read` |
+| `colors.current` | — | `palette_read` |
+| `layers.create` | `{name?}` | `layer_write` |
+| `layers.rename` | `{index, name}` | `layer_write` |
+| `layers.remove` | `{index}` | `layer_write` |
+| `layers.setVisible` | `{index, visible}` | `layer_write` |
+| `layers.setOpacity` | `{index, opacity}` | `layer_write` |
+| `layers.mergeDown` | `{index}` | `layer_write` |
+| `layers.duplicate` | `{index}` | `layer_write` |
+| `layers.move` | `{index, toIndex}` | `layer_write` |
+| `layers.group` | `{indices[], name?}` | `layer_write` |
+| `layers.setActive` | `{index}` | `layer_write` |
+| `selection.selectAll` / `selection.clear` / `selection.invert` | — | `selection_write` |
+| `selection.fromLayer` | `{index, mode?}` | `selection_write` |
+| `selection.feather` / `selection.grow` / `selection.shrink` / `selection.smooth` | `{radius\|px}` | `selection_write` |
+| `selection.save` | `{name?}` | `selection_write` |
+| `layers.setBlendMode` | `{index, mode}` | `layer_write` |
+| `layers.setAlphaLocked` / `layers.setClipped` | `{index, value}` | `layer_write` |
+| `palettes.create` | `{name?, colors[]}` | `palette_write` |
+| `filter.apply` | `{filterId, indices?}` | `layer_write` |
+| `canvas.resize` | `{width, height}` | `canvas_write` |
+| `undo` / `redo` | — | `layer_write` |
+| `document.save` | — | `export` |
+| `export.request` | `{format}` | `export` |
+
+语义说明:
+
+- `document.info` 返回 `width` / `height` / `name` / `layerCount` / `currentLayer` / `hasSelection`。
+- `layers.duplicate` 在源层上方复制并设副本为当前层 (背景层 index 0 不可复制); 走 VM 异步包装, `ok` 仅表示已发起。
+- `layers.move` 的 `index` / `toIndex` 均为扁平图层索引且必须 >0 (背景层不可移动/不可作落点); 锁定层、蒙版、组子树回环由引擎拒绝。
+- `layers.group` 新建图层组并把 `indices` 指定图层移入, 返回 `{index}` 为组索引; 锁定层显式拒绝, 建组+入组合并为单步撤销。
+- `layers.setActive` 仅切换当前层 (影响后续绘制落点), 不改内容、无撤销语义。
+- `selection.fromLayer` 按图层 alpha 建选区, `mode`: 0 替换 / 1 相加 / 2 相减 / 3 相交 (默认 0)。
+- `selection.feather/grow/shrink/smooth` 参数 1..250 px, 走 VM 动作包装刷新蚂蚁线镜像; `selection.save` 存当前选区为命名选区, 返回 `{id}`, 无活动选区报错。
+- `layers.setBlendMode` 的 `mode` 为混合模式 opId (与图层面板一致); `setAlphaLocked/setClipped` 单步撤销 + 镜像同步。
+- `undo` / `redo` 单步历史回滚, 无可回滚步时报错; 变换预览期间拒绝; 协同期间走引擎协同撤销语义。
+- `document.save` 复用手动保存路径异步落盘当前工程 (`.revp`), `ok` 仅表示已发起, 失败经 UI 提示; 协同保存策略受限时拒绝。
+- 写操作在引擎线程串行执行并包裹单步撤销 (VM/JNI 自带撤销命令的操作不重复包宏); `canvas.resize` 协同期间拒绝; `export.request` 仅发起请求, 最终由用户 SAF 确认目标。
+- 所有写方法受文档代际守卫 (脚本运行期间切换/关闭文档后拒绝落写) 与协同逐层门控约束; 失败统一返回 `{"ok":false,"error":…}`。
 
 ### 2.5 资源包 (`resource_pack`)
 
-`palette` 指向 reverie-palette JSON (`{"palettes":[{"name","colors":["#RRGGBB"]}]}`) 或 GIMP `.gpl` 文本;
-管理页「导入色板」写入用户色板 (需 `palette_write` 授权)。
+`palette` / `gradient` / `pattern` 三个资源字段**至少声明其一** (主入口仍优先取 `palette`), 声明的文件必须真实存在于包内。
+三类导入统一复用 `palette_write` 权限 (不新增权限枚举); 其中渐变/图案导入还要求插件处于**已启用**状态。
+
+- **色板** `palette`: 指向 reverie-palette JSON (`{"palettes":[{"name","colors":["#RRGGBB"]}]}`) 或 GIMP `.gpl` 文本;
+  管理页「导入色板」写入用户色板。
+- **渐变** `gradient`: 指向 reverie-gradients JSON:
+
+  ```json
+  { "format": "reverie-gradients", "gradients": [
+    { "name": "Dusk", "stops": [
+      { "pos": 0.0, "color": "#2C0B38" }, { "pos": 0.5, "color": "#B82E55" }, { "pos": 1.0, "color": "#FFF6A5" } ] }
+  ] }
+  ```
+
+  每条 `stops` 2~16 个, `pos` 取值 0..1 且严格递增; `color` 支持 `#RRGGBB` / `#AARRGGBB`;
+  `name` ≤100 字符, 每包 ≤32 条。管理页「导入渐变」经 `GradientPresetManager` 写入用户渐变预设 (渐变选择器自定义页可见)。
+- **图案** `pattern`: 指向 reverie-patterns 清单 (manifest 式, PNG 本体不由解析器解码):
+
+  ```json
+  { "format": "reverie-patterns", "patterns": [ { "name": "Paper", "file": "patterns/paper.png" } ] }
+  ```
+
+  `file` 必须通过 `PluginPathGuard.isSafeRelativePath` 且以 `.png` 结尾 (大小写不敏感), `name` ≤100 字符, 每包 ≤32 条。
+  管理页「导入图案」由宿主解码规范化 (边长 ≤2048px / PNG ≤16MB) 后经既有图案库管线登记落盘 (`patterns/`, 内容寻址去重)。
 
 ### 2.6 i18n
 
@@ -144,7 +210,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | `selection_read` | 低 | 选区状态 |
 | `selection_write` | 高 | 选区操作 |
 | `palette_read` | 低 | 色板/当前色 |
-| `palette_write` | 高 | 写入色板 |
+| `palette_write` | 高 | 写入色板/渐变/图案资源 (资源包三类导入统一复用此权限) |
 | `canvas_write` | 高 | 画布尺寸 (协同禁止) |
 | `export` | 高 | 发起导出 (SAF 确认) |
 | `network` | 高 | 预留, 当前无能力 |

@@ -22,14 +22,20 @@ import com.reverie.paint.core.plugin.PluginInstallResult
 import com.reverie.paint.core.plugin.PluginLocalization
 import com.reverie.paint.core.plugin.PluginLocalizedText
 import com.reverie.paint.core.plugin.PluginRepository
+import com.reverie.paint.model.GradientColorStop
+import com.reverie.paint.model.GradientPreset
+import com.reverie.paint.model.plugin.PluginGradientPack
 import com.reverie.paint.model.plugin.PluginPalettePack
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.model.plugin.PluginPatternPack
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
 
 /** 安装失败镜像 (UI 按 code 映射本地化文案) */
 data class PluginInstallFailure(val code: PluginInstallErrorCode, val detail: String?)
@@ -247,7 +253,7 @@ internal fun PaintViewModel.closePluginForm() {
     pluginFormValues = emptyMap()
 }
 
-// ---------------------------------------------------------------- 资源包色板导入
+// ---------------------------------------------------------------- 资源包导入 (色板/渐变/图案)
 
 /**
  * RESOURCE_PACK 插件: 解析包内色板文件并写入用户色板 (需 PALETTE_WRITE 已授权)
@@ -275,6 +281,90 @@ internal fun PaintViewModel.importPluginPalette(id: String) {
             }
             PluginDiagnostics.log("palette.import", "id" to id, "count" to palettes.size)
             showActionToast(R.string.plugin_palette_imported, null, palettes.size)
+        }
+    }
+}
+
+/**
+ * 渐变/图案导入公共门控: RESOURCE_PACK 已启用且授予 PALETTE_WRITE
+ * (复用现有权限枚举, 不新增权限; 语义见 docs/PLUGIN-SYSTEM.md §2.5)
+ * 未授权时弹权限确认对话框, 其余情况静默拒绝
+ */
+private fun PaintViewModel.pluginResourceImportGate(id: String): InstalledPlugin? {
+    if (!isAppContextReady()) return null
+    val plugin = installedPlugins.find { it.id == id } ?: return null
+    val manifest = plugin.manifest ?: return null
+    if (manifest.type != PluginType.RESOURCE_PACK || !plugin.enabled) return null
+    if (PluginPermission.PALETTE_WRITE !in plugin.granted) {
+        pluginPermissionPrompt = plugin
+        return null
+    }
+    return plugin
+}
+
+/**
+ * RESOURCE_PACK 插件: 解析包内渐变文件并写入用户渐变预设
+ * IO 读包 → 主线程经 GradientPresetManager 现有保存 API 落盘 (渐变选择器下次打开可见)
+ */
+internal fun PaintViewModel.importPluginGradients(id: String) {
+    val plugin = pluginResourceImportGate(id) ?: return
+    val path = plugin.manifest?.gradientPath ?: return
+    viewModelScope.launch(Dispatchers.IO) {
+        val text = PluginRepository.readEntryText(plugin, path)
+        val gradients = text?.let { PluginGradientPack.parse(it) }
+        withContext(Dispatchers.Main) {
+            if (gradients.isNullOrEmpty()) {
+                showActionToast(R.string.plugin_gradient_import_failed)
+                return@withContext
+            }
+            val added = gradients.map { g ->
+                GradientPreset(
+                    id = UUID.randomUUID().toString(),
+                    nameStr = g.name,
+                    stops = g.stops.map { GradientColorStop(it.position, it.colorArgb) },
+                    isBuiltIn = false,
+                )
+            }
+            val existing = GradientPresetManager.loadUserPresets(appContext)
+            GradientPresetManager.saveUserPresets(appContext, existing + added)
+            PluginDiagnostics.log("gradient.import", "id" to id, "count" to added.size)
+            showActionToast(R.string.plugin_gradient_imported, null, added.size)
+        }
+    }
+}
+
+/**
+ * RESOURCE_PACK 插件: 解析包内图案清单并经既有 PatternLibrary 落盘管线注册进图案库
+ * PNG 解码/规范化/登记全部在 IO 线程 (PatternLibrary 契约), 结果 toast 回主线程
+ */
+internal fun PaintViewModel.importPluginPatterns(id: String) {
+    val plugin = pluginResourceImportGate(id) ?: return
+    val path = plugin.manifest?.patternPath ?: return
+    viewModelScope.launch(Dispatchers.IO) {
+        val text = PluginRepository.readEntryText(plugin, path)
+        val entries = text?.let { PluginPatternPack.parse(it) }
+        var imported = 0
+        if (!entries.isNullOrEmpty()) {
+            for (entry in entries) {
+                val file = File(plugin.dir, entry.file)
+                if (!file.isFile) continue
+                // 清单名来自插件包 (不可信): 剔除路径分隔符/控制字符后作首选落盘名, 重名冲突由 ResourceStore 处理
+                val base = entry.name
+                    .filter { it.code >= 0x20 && it.code != 0x7f && it != '/' && it != '\\' }
+                    .trim().take(64).trimEnd('.').ifEmpty { "pattern" }
+                val ok = runCatching {
+                    PatternLibrary.import(appContext, Uri.fromFile(file), "$base.png")
+                }.isSuccess
+                if (ok) imported++
+            }
+        }
+        withContext(Dispatchers.Main) {
+            if (imported == 0) {
+                showActionToast(R.string.plugin_pattern_import_failed)
+            } else {
+                PluginDiagnostics.log("pattern.import", "id" to id, "count" to imported)
+                showActionToast(R.string.plugin_pattern_imported, null, imported)
+            }
         }
     }
 }

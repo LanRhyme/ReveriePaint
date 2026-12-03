@@ -39,7 +39,7 @@ enum class PluginPermission(
     /** 读取色板列表与颜色 */
     PALETTE_READ("palette_read", PluginPermissionRisk.LOW),
 
-    /** 写入色板 */
+    /** 写入色板 (资源包渐变/图案导入亦复用此权限, 见 docs/PLUGIN-SYSTEM.md §2.5) */
     PALETTE_WRITE("palette_write", PluginPermissionRisk.HIGH),
 
     /** 修改画布尺寸/裁剪 (协同期间被策略禁止) */

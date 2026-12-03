@@ -4810,6 +4810,12 @@
     <string name="plugin_palette_import">导入色板</string>
     <string name="plugin_palette_imported">已导入 %1$d 组色板</string>
     <string name="plugin_palette_import_failed">无法读取色板文件</string>
+    <string name="plugin_gradient_import">导入渐变</string>
+    <string name="plugin_gradient_imported">已导入 %1$d 组渐变</string>
+    <string name="plugin_gradient_import_failed">无法读取渐变文件</string>
+    <string name="plugin_pattern_import">导入图案</string>
+    <string name="plugin_pattern_imported">已导入 %1$d 个图案</string>
+    <string name="plugin_pattern_import_failed">无法导入图案文件</string>
     <string name="plugin_filters_entry">插件滤镜</string>
     <string name="plugin_filters_empty">没有已启用的 Shader 滤镜插件</string>
     <string name="plugin_shader_compile_failed">插件着色器编译失败，该滤镜已禁用</string>

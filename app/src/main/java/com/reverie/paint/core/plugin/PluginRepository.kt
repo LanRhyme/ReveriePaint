@@ -257,6 +257,7 @@ object PluginRepository {
             val declared = listOfNotNull(
                 manifest.shaderPath, manifest.scriptPath, manifest.wasmPath,
                 manifest.paramsPath, manifest.iconPath, manifest.palettePath,
+                manifest.gradientPath, manifest.patternPath,
             ) + manifest.i18n.values
             for (path in declared) {
                 if (zip.getEntry(path) == null) {
