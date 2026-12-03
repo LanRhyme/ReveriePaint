@@ -1,0 +1,72 @@
+{
+  "params": [
+    {
+      "key": "tint",
+      "type": "color",
+      "label": "Tint color",
+      "default": "#FF8A65"
+    },
+    {
+      "key": "amount",
+      "type": "float",
+      "label": "Tint amount",
+      "default": 0.35,
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.01
+    },
+    {
+      "key": "brightness",
+      "type": "float",
+      "label": "Brightness",
+      "default": 0.0,
+      "min": -1.0,
+      "max": 1.0,
+      "step": 0.01
+    },
+    {
+      "key": "contrast",
+      "type": "float",
+      "label": "Contrast",
+      "default": 1.0,
+      "min": 0.0,
+      "max": 2.0,
+      "step": 0.01
+    },
+    {
+      "key": "vignette",
+      "type": "int",
+      "label": "Vignette strength",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "step": 1
+    },
+    {
+      "key": "preserveAlpha",
+      "type": "toggle",
+      "label": "Preserve alpha",
+      "default": true
+    },
+    {
+      "key": "blendMode",
+      "type": "select",
+      "label": "Blend mode",
+      "default": "normal",
+      "options": [
+        { "value": "normal", "label": "Normal" },
+        { "value": "multiply", "label": "Multiply" },
+        { "value": "screen", "label": "Screen" },
+        { "value": "overlay", "label": "Overlay" }
+      ]
+    },
+    {
+      "key": "center",
+      "type": "point2d",
+      "label": "Vignette center",
+      "default": [0.5, 0.5],
+      "min": [0.0, 0.0],
+      "max": [1.0, 1.0]
+    }
+  ]
+}

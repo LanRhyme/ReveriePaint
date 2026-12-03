@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "org.reverie.sample.palette",
+  "name": "Sample Morandi Palette",
+  "version": "1.0.0",
+  "minAppVersion": "1.12.0",
+  "type": "resource_pack",
+  "author": "ReveriePaint",
+  "description": "示例资源包: 一组莫兰迪色板",
+  "permissions": ["palette_read", "palette_write"],
+  "palette": "palette/colors.json"
+}

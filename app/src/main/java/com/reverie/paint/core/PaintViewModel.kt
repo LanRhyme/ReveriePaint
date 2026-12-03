@@ -1502,6 +1502,7 @@ class PaintViewModel : ViewModel() {
         if (collab.isActive) {
             leaveCollabRoom(synchronousNativeStop = true)
         }
+        resetPluginRuntimeState()
         renderThread?.quitSafely()
         unregisterMemoryPressureCallbacks()
         renderThread = null

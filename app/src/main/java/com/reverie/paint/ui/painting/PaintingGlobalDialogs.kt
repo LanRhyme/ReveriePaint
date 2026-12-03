@@ -111,4 +111,8 @@ internal fun PaintingGlobalDialogs(
     if (vm.collab.showEndSaveDialog) {
         com.reverie.paint.ui.painting.collab.CollabEndSaveDialog(vm = vm)
     }
+
+    if (vm.pluginManagerOpen) {
+        com.reverie.paint.ui.painting.plugin.PluginManagerDialog(vm = vm)
+    }
 }

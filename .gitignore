@@ -44,3 +44,6 @@ copyright/
 
 # Agent 隔离 worktree (Qoder 子代理工作目录, 不入库)
 .qoder/worktrees/
+
+# 插件示例包构建产物 (源目录 plugin-samples/ 入库, dist 不入库)
+plugin-samples/dist/

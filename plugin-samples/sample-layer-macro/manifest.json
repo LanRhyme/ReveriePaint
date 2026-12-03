@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "org.reverie.sample.macro",
+  "name": "Sample Layer Macro",
+  "version": "1.0.0",
+  "minAppVersion": "1.12.0",
+  "type": "script_js",
+  "author": "ReveriePaint",
+  "description": "示例自动化脚本: 读取文档信息并新建一个草稿图层",
+  "permissions": ["document_meta", "layer_read", "layer_write"],
+  "script": "scripts/main.js",
+  "params": "params.json"
+}

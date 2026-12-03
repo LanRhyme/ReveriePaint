@@ -1,0 +1,202 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * PluginManifestTest.kt - manifest.json 解析校验与版本兼容性单元测试
+ */
+package com.reverie.paint.model.plugin
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PluginManifestTest {
+
+    private fun manifestJson(
+        id: String = "com.example.blur",
+        type: String = "filter_shader",
+        extra: String = "",
+    ) = """
+        {
+          "schemaVersion": 1,
+          "id": "$id",
+          "name": "Blur Plus",
+          "version": "1.0.0",
+          "minAppVersion": "1.12.0",
+          "type": "$type",
+          "author": "Tester",
+          "description": "A test filter",
+          "permissions": ["layer_read", "layer_write"],
+          "shader": "shaders/main.frag",
+          "script": "scripts/main.js",
+          "wasm": "wasm/main.wasm",
+          "palette": "palette/colors.json",
+          "params": "params.json",
+          "icon": "icon.png"$extra
+        }
+    """.trimIndent()
+
+    private fun ok(json: String): PluginManifest {
+        val r = PluginManifest.parse(json)
+        assertTrue("expected Ok but got $r", r is PluginManifestResult.Ok)
+        return (r as PluginManifestResult.Ok).manifest
+    }
+
+    private fun errCode(json: String): PluginManifestErrorCode {
+        val r = PluginManifest.parse(json)
+        assertTrue("expected Err but got $r", r is PluginManifestResult.Err)
+        return (r as PluginManifestResult.Err).code
+    }
+
+    @Test
+    fun `parses valid manifest with all fields`() {
+        val m = ok(manifestJson())
+        assertEquals("com.example.blur", m.id)
+        assertEquals("Blur Plus", m.name)
+        assertEquals(PluginType.FILTER_SHADER, m.type)
+        assertEquals("shaders/main.frag", m.shaderPath)
+        assertEquals("params.json", m.paramsPath)
+        assertEquals(
+            setOf(PluginPermission.LAYER_READ, PluginPermission.LAYER_WRITE),
+            m.permissions,
+        )
+        assertEquals(setOf(PluginPermission.LAYER_WRITE), m.highRiskPermissions)
+        assertEquals("shaders/main.frag", m.primaryEntryPath())
+    }
+
+    @Test
+    fun `rejects invalid json`() {
+        assertEquals(PluginManifestErrorCode.INVALID_JSON, errCode("not json"))
+        assertEquals(PluginManifestErrorCode.INVALID_JSON, errCode(""))
+    }
+
+    @Test
+    fun `rejects unsupported schema version`() {
+        assertEquals(
+            PluginManifestErrorCode.UNSUPPORTED_SCHEMA,
+            errCode(manifestJson().replace("\"schemaVersion\": 1", "\"schemaVersion\": 2")),
+        )
+    }
+
+    @Test
+    fun `rejects malformed plugin id`() {
+        assertEquals(PluginManifestErrorCode.INVALID_ID, errCode(manifestJson(id = "Bad ID")))
+        assertEquals(PluginManifestErrorCode.INVALID_ID, errCode(manifestJson(id = "../evil")))
+        assertEquals(PluginManifestErrorCode.INVALID_ID, errCode(manifestJson(id = "ab")))
+    }
+
+    @Test
+    fun `rejects missing name and malformed versions`() {
+        assertEquals(
+            PluginManifestErrorCode.MISSING_FIELD,
+            errCode(manifestJson().replace("\"name\": \"Blur Plus\"", "\"name\": \"\"")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_VERSION,
+            errCode(manifestJson().replace("\"version\": \"1.0.0\"", "\"version\": \"1.0\"")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_VERSION,
+            errCode(manifestJson().replace("\"minAppVersion\": \"1.12.0\"", "\"minAppVersion\": \"latest\"")),
+        )
+    }
+
+    @Test
+    fun `rejects unknown type and unknown permission fail closed`() {
+        assertEquals(PluginManifestErrorCode.UNKNOWN_TYPE, errCode(manifestJson(type = "native_so")))
+        assertEquals(
+            PluginManifestErrorCode.UNKNOWN_PERMISSION,
+            errCode(manifestJson().replace("\"layer_read\"", "\"arbitrary_code\"")),
+        )
+    }
+
+    @Test
+    fun `each type requires its primary entry`() {
+        val base = manifestJson()
+        assertEquals(
+            PluginManifestErrorCode.MISSING_ENTRY,
+            errCode(base.replace("\"shader\": \"shaders/main.frag\",", "")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.MISSING_ENTRY,
+            errCode(base.replace("\"type\": \"filter_shader\"", "\"type\": \"script_js\"")
+                .replace("\"script\": \"scripts/main.js\",", "")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.MISSING_ENTRY,
+            errCode(base.replace("\"type\": \"filter_shader\"", "\"type\": \"pixel_wasm\"")
+                .replace("\"wasm\": \"wasm/main.wasm\",", "")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.MISSING_ENTRY,
+            errCode(base.replace("\"type\": \"filter_shader\"", "\"type\": \"resource_pack\"")
+                .replace("\"palette\": \"palette/colors.json\",", "")),
+        )
+    }
+
+    @Test
+    fun `rejects unsafe entry paths`() {
+        assertEquals(
+            PluginManifestErrorCode.UNSAFE_PATH,
+            errCode(manifestJson().replace("\"shaders/main.frag\"", "\"../../evil.frag\"")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.UNSAFE_PATH,
+            errCode(manifestJson().replace("\"params.json\"", "\"/absolute/params.json\"")),
+        )
+    }
+
+    @Test
+    fun `optional fields may be absent`() {
+        val json = """
+            {"id":"org.x.min","name":"Min","version":"0.1.0","minAppVersion":"1.0.0",
+             "type":"script_js","script":"main.js"}
+        """.trimIndent()
+        val m = ok(json)
+        assertNull(m.paramsPath)
+        assertNull(m.iconPath)
+        assertTrue(m.permissions.isEmpty())
+        assertTrue(m.i18n.isEmpty())
+        assertEquals("main.js", m.primaryEntryPath())
+    }
+
+    @Test
+    fun `parses i18n map and rejects malformed locale or path`() {
+        val m = ok(manifestJson(extra = """, "i18n": {"zh-CN": "i18n/zh-CN.json", "ja": "i18n/ja.json"}"""))
+        assertEquals("i18n/zh-CN.json", m.i18n["zh-CN"])
+        assertEquals(
+            PluginManifestErrorCode.INVALID_I18N,
+            errCode(manifestJson(extra = """, "i18n": {"zh CN": "i18n/a.json"}""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_I18N,
+            errCode(manifestJson(extra = """, "i18n": {"ja": "../evil.json"}""")),
+        )
+    }
+
+    @Test
+    fun `version compatibility uses semver ordering`() {
+        val m = ok(manifestJson())
+        assertTrue(m.isCompatibleWith("1.12.0"))
+        assertTrue(m.isCompatibleWith("1.12.1"))
+        assertTrue(m.isCompatibleWith("2.0.0"))
+        assertFalse(m.isCompatibleWith("1.11.9"))
+        assertFalse(m.isCompatibleWith("1.12.0-beta1"))
+    }
+
+    @Test
+    fun `type wire names are case insensitive`() {
+        assertEquals(PluginType.SCRIPT_JS, PluginType.fromWire("SCRIPT_JS"))
+        assertEquals(PluginType.PIXEL_WASM, PluginType.fromWire(" pixel_wasm "))
+        assertNull(PluginType.fromWire("dex"))
+    }
+
+    @Test
+    fun `overlong text fields are rejected`() {
+        val longName = "n".repeat(PluginManifest.MAX_NAME_LENGTH + 1)
+        assertEquals(
+            PluginManifestErrorCode.FIELD_TOO_LONG,
+            errCode(manifestJson().replace("\"name\": \"Blur Plus\"", "\"name\": \"$longName\"")),
+        )
+    }
+}
