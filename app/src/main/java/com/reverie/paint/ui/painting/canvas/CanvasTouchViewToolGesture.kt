@@ -120,7 +120,12 @@ internal fun CanvasTouchView.handleToolDown(
         return
     }
     if (v.collab.isActive && com.reverie.paint.model.CollabToolSupportPolicy.requiresLayerWritePermission(t)) {
-        if (!v.ensureCollabLayerEditable(v.currentLayerIndex)) {
+        val editable = if (t == Tool.TRANSFORM || t == Tool.LIQUIFY) {
+            v.ensureCollabEditTargetsEditable()
+        } else {
+            v.ensureCollabLayerEditable(v.currentLayerIndex)
+        }
+        if (!editable) {
             return
         }
     }

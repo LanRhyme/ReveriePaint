@@ -2283,6 +2283,19 @@ internal fun PaintViewModel.ensureCollabLayerEditable(
     return false
 }
 
+/**
+ * 校验变换/液化等可作用于图层组子图层的目标列表在协同模式下是否全部可编辑。
+ * 图层组容器本身不可直接绘制，但其下属子图层若归属当前用户或为共享图层，则允许整组变换/液化。
+ */
+internal fun PaintViewModel.ensureCollabEditTargetsEditable(
+    targets: List<Int> = editTargetLayers(),
+    showToast: Boolean = true,
+): Boolean {
+    if (!collab.isActive) return true
+    if (targets.isEmpty()) return ensureCollabLayerEditable(currentLayerIndex, showToast = showToast)
+    return targets.all { ensureCollabLayerEditable(it, showToast = showToast) }
+}
+
 internal fun PaintViewModel.ensureCollabLayerPropsEditable(
     index: Int,
     showToast: Boolean = true,

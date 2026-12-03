@@ -1295,7 +1295,7 @@ internal fun PaintViewModel.moveLayerContent(
 ) {
     val layers = editTargetLayers()
     if (layers.isEmpty()) return
-    if (!ensureCollabLayerEditable(layers.first())) return
+    if (!ensureCollabEditTargetsEditable(layers)) return
     val multi = layers.size > 1 || selectedLayerIndices.isNotEmpty()
     val arr = if (multi) layers.toIntArray() else null
     runCore(render = true, after = {
@@ -1432,7 +1432,7 @@ internal fun PaintViewModel.applyTransform(
     originY: Double = -1.0,
 ) {
     val layers = editTargetLayers()
-    if (layers.isEmpty() || !ensureCollabLayerEditable(layers.first())) {
+    if (layers.isEmpty() || !ensureCollabEditTargetsEditable(layers)) {
         cancelTransformPreview()
         return
     }
@@ -1519,7 +1519,7 @@ internal fun PaintViewModel.applyPerspectiveTransform(
     origH: Double,
 ) {
     val layers = editTargetLayers()
-    if (layers.isEmpty() || !ensureCollabLayerEditable(layers.first())) {
+    if (layers.isEmpty() || !ensureCollabEditTargetsEditable(layers)) {
         cancelTransformPreview()
         return
     }
@@ -1584,7 +1584,7 @@ internal fun PaintViewModel.applyWarpMeshTransform(
     origH: Double,
 ) {
     val layers = editTargetLayers()
-    if (layers.isEmpty() || !ensureCollabLayerEditable(layers.first())) {
+    if (layers.isEmpty() || !ensureCollabEditTargetsEditable(layers)) {
         cancelTransformPreview()
         return
     }
@@ -1727,7 +1727,7 @@ internal fun PaintViewModel.applyPuppetWarpTransform(
         return
     }
     val layers = editTargetLayers()
-    if (layers.isEmpty() || !ensureCollabLayerEditable(layers.first())) {
+    if (layers.isEmpty() || !ensureCollabEditTargetsEditable(layers)) {
         cancelTransformPreview()
         return
     }
@@ -2209,10 +2209,10 @@ internal fun PaintViewModel.editTargetLayers(): List<Int> {
 /** One undo transaction for a whole liquify drag gesture. Selected layers
  *  (multi-select) warp together as one undo step. */
 internal fun PaintViewModel.liquifyBegin() {
-    if (!ensureCollabLayerEditable()) return
+    val layers = editTargetLayers()
+    if (!ensureCollabEditTargetsEditable(layers)) return
     liquifyPresentationGesture++
     liquifyPresentation.cancel()
-    val layers = editTargetLayers()
     val multi = layers.size > 1 || selectedLayerIndices.isNotEmpty()
     val arr = if (multi) layers.toIntArray() else null
     // Phase 2B: 每次手势开始时定一次"预览由谁画"(GPU 覆盖层 / 引擎侧 CPU 叠加), 并显式写进
@@ -2511,7 +2511,7 @@ internal fun PaintViewModel.startTransformPreview() {
     if (clipboardTransformBounds != null && transformPreviewBitmap != null) return
     if (docWidth <= 0 || docHeight <= 0) return
     val targets = editTargetLayers().toIntArray()
-    if (targets.isEmpty() || !ensureCollabLayerEditable(targets.first())) return
+    if (targets.isEmpty() || !ensureCollabEditTargetsEditable(targets.toList())) return
     val copyOnly = transformCopyOnly
     val gen = ++transformPreviewGen
     transformPreviewPending = true
