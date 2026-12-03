@@ -43,6 +43,8 @@ data class AppColors(
     val gridLine: Color, // canvas grid
     val canvasShadow: Color, // drop shadow under the document
     val error: Color = Color(0xFFD46A6A), // destructive / error actions
+    val hairline: Color = Color(0x1FFFFFFF), // functional subtle hairline dividers & strokes
+    val warning: Color = Color(0xFFD97757), // warning / caution highlights
 )
 
 /** Morandi Dark palette - refined neutral studio workspace, elevated dark graphite panels, specular hairline borders, elegant Morandi misty blue accent. */
@@ -63,6 +65,8 @@ val MorandiDarkColors =
         gridLine = Color(0x1FFFFFFF),
         canvasShadow = Color(0x80000000),
         error = Color(0xFFD46A6A),
+        hairline = Color(0x1FFFFFFF),
+        warning = Color(0xFFD97757),
     )
 
 /** Default iOS Light palette - soft Morandi warm studio workspace with balanced contrast. */
@@ -83,6 +87,8 @@ val MorandiLightColors =
         gridLine = Color(0x1F000000),
         canvasShadow = Color(0x1F000000),
         error = Color(0xFFD04444),
+        hairline = Color(0x1A000000),
+        warning = Color(0xFFC25E3C),
     )
 
 /** Alias for backward compatibility */
@@ -615,10 +621,29 @@ fun buildThemeColors(
     } else {
         blendColors(effectiveAccent, Color.Black, 0.14f)
     }
+    val hairlineAlpha = if (isDark) {
+        when (contrast) {
+            "SOFT" -> 0.09f
+            "HIGH" -> 0.16f
+            else -> 0.12f
+        }
+    } else {
+        when (contrast) {
+            "SOFT" -> 0.07f
+            "HIGH" -> 0.13f
+            else -> 0.10f
+        }
+    }
+    val hairline = baseColors.text.copy(alpha = hairlineAlpha)
+    val errorColor = if (isDark) Color(0xFFD46A6A) else Color(0xFFD04444)
+    val warningColor = if (isDark) Color(0xFFD97757) else Color(0xFFC25E3C)
     return baseColors.copy(
         accent = effectiveAccent,
         accentHi = accentHi,
         onAccent = computeOnAccent(effectiveAccent),
+        error = errorColor,
+        hairline = hairline,
+        warning = warningColor,
     )
 }
 

@@ -4,15 +4,25 @@
 
 package com.reverie.paint.ui.theme
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.TransformOrigin
 import com.reverie.paint.model.UiAnimationSpeed
 
 /**
@@ -21,6 +31,8 @@ import com.reverie.paint.model.UiAnimationSpeed
  */
 object Motion {
     var currentSpeed: UiAnimationSpeed by mutableStateOf(UiAnimationSpeed.NORMAL)
+
+    const val cardPressScale: Float = 0.96f
 
     val snapBouncy: AnimationSpec<Float>
         get() = when (currentSpeed) {
@@ -51,6 +63,19 @@ object Motion {
             UiAnimationSpeed.OFF -> snap()
         }
 
+    /** 通用自适应弹簧：响应三档动效开关 */
+    fun <T> springSpec(
+        dampingRatio: Float = 0.85f,
+        stiffness: Float = 450f,
+    ): FiniteAnimationSpec<T> = when (currentSpeed) {
+        UiAnimationSpeed.NORMAL -> spring(dampingRatio = dampingRatio, stiffness = stiffness)
+        UiAnimationSpeed.FAST -> spring(
+            dampingRatio = dampingRatio.coerceAtLeast(0.75f),
+            stiffness = (stiffness * 2.6f).coerceAtLeast(1100f),
+        )
+        UiAnimationSpeed.OFF -> snap()
+    }
+
     /** 面板出入场入场用泛型版本 */
     fun <T> enterSpring(): FiniteAnimationSpec<T> = when (currentSpeed) {
         UiAnimationSpeed.NORMAL -> spring(dampingRatio = 0.85f, stiffness = 350f)
@@ -63,6 +88,86 @@ object Motion {
         UiAnimationSpeed.NORMAL -> tween(baseMillis)
         UiAnimationSpeed.FAST -> tween(80)
         UiAnimationSpeed.OFF -> snap()
+    }
+
+    /** FlClash 锚点弹层膨胀弹簧（dampingRatio = 0.754, stiffness = 400） */
+    fun <T> popupSpring(): FiniteAnimationSpec<T> = when (currentSpeed) {
+        UiAnimationSpeed.NORMAL -> spring(dampingRatio = 0.754f, stiffness = 400f)
+        UiAnimationSpeed.FAST -> spring(dampingRatio = 0.86f, stiffness = 1200f)
+        UiAnimationSpeed.OFF -> snap()
+    }
+
+    /** 弹层动态圆角变形规格（入场约 70ms 后由紧致小圆角平滑过渡至卡片圆角） */
+    fun <T> popupCornerSpec(): FiniteAnimationSpec<T> = when (currentSpeed) {
+        UiAnimationSpeed.NORMAL -> spring(dampingRatio = 0.78f, stiffness = 420f)
+        UiAnimationSpeed.FAST -> tween(durationMillis = 70, easing = FastOutSlowInEasing)
+        UiAnimationSpeed.OFF -> snap()
+    }
+
+    val popupCornerDelayMillis: Long
+        get() = when (currentSpeed) {
+            UiAnimationSpeed.NORMAL -> 70L
+            UiAnimationSpeed.FAST -> 20L
+            UiAnimationSpeed.OFF -> 0L
+        }
+
+    fun popupEnterTransition(origin: TransformOrigin = TransformOrigin(0.5f, 0f)): EnterTransition =
+        when (currentSpeed) {
+            UiAnimationSpeed.NORMAL ->
+                fadeIn(tween(durationMillis = 130, easing = FastOutSlowInEasing)) +
+                    scaleIn(animationSpec = popupSpring(), initialScale = 0.86f, transformOrigin = origin)
+            UiAnimationSpeed.FAST ->
+                fadeIn(tween(durationMillis = 65, easing = FastOutSlowInEasing)) +
+                    scaleIn(animationSpec = popupSpring(), initialScale = 0.90f, transformOrigin = origin)
+            UiAnimationSpeed.OFF -> EnterTransition.None
+        }
+
+    fun popupExitTransition(origin: TransformOrigin = TransformOrigin(0.5f, 0f)): ExitTransition =
+        when (currentSpeed) {
+            UiAnimationSpeed.NORMAL ->
+                fadeOut(tween(durationMillis = 140, easing = FastOutLinearInEasing)) +
+                    scaleOut(
+                        animationSpec = tween(durationMillis = 150, easing = FastOutLinearInEasing),
+                        targetScale = 0.90f,
+                        transformOrigin = origin,
+                    )
+            UiAnimationSpeed.FAST ->
+                fadeOut(tween(durationMillis = 65, easing = FastOutLinearInEasing)) +
+                    scaleOut(
+                        animationSpec = tween(durationMillis = 70, easing = FastOutLinearInEasing),
+                        targetScale = 0.92f,
+                        transformOrigin = origin,
+                    )
+            UiAnimationSpeed.OFF -> ExitTransition.None
+        }
+
+    /** 下拉箭头旋转动画规格 */
+    fun chevronSpec(): FiniteAnimationSpec<Float> = when (currentSpeed) {
+        UiAnimationSpeed.NORMAL -> spring(dampingRatio = 0.82f, stiffness = 520f)
+        UiAnimationSpeed.FAST -> spring(dampingRatio = 0.90f, stiffness = 1400f)
+        UiAnimationSpeed.OFF -> snap()
+    }
+
+    /** 条件区域展开过渡 */
+    fun expandEnter(): EnterTransition = when (currentSpeed) {
+        UiAnimationSpeed.NORMAL ->
+            fadeIn(tween(durationMillis = 180, easing = FastOutSlowInEasing)) +
+                expandVertically(animationSpec = enterSpring())
+        UiAnimationSpeed.FAST ->
+            fadeIn(tween(durationMillis = 75, easing = FastOutSlowInEasing)) +
+                expandVertically(animationSpec = enterSpring())
+        UiAnimationSpeed.OFF -> EnterTransition.None
+    }
+
+    /** 条件区域收起过渡 */
+    fun collapseExit(): ExitTransition = when (currentSpeed) {
+        UiAnimationSpeed.NORMAL ->
+            fadeOut(tween(durationMillis = 140, easing = FastOutLinearInEasing)) +
+                shrinkVertically(animationSpec = exitTween(160))
+        UiAnimationSpeed.FAST ->
+            fadeOut(tween(durationMillis = 65, easing = FastOutLinearInEasing)) +
+                shrinkVertically(animationSpec = exitTween(75))
+        UiAnimationSpeed.OFF -> ExitTransition.None
     }
 }
 
