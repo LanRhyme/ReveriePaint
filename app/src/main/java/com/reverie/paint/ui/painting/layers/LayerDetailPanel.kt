@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -130,7 +131,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.ui.components.ReConfirmDialog
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
+import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
@@ -200,7 +204,7 @@ internal fun LayerDetailPage(
                 )
             }
 
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.border))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.hairline))
 
             Column(
                 modifier =
@@ -326,7 +330,7 @@ internal fun LayerDetailPage(
             )
         }
 
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.border))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.hairline))
 
         val isFillLayer = (layer?.nodeType == 2)
         val isFilterLayer = (layer?.nodeType == 3)
@@ -463,12 +467,11 @@ internal fun LayerDetailPage(
 
         if (isFillLayer) {
             var showPatterns by remember { mutableStateOf(false) }
-            androidx.compose.material3.TextButton(
+            ReTextButton(
+                text = stringResource(R.string.pattern_layer_choose),
                 onClick = { showPatterns = true },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
-            ) {
-                Text(stringResource(R.string.pattern_layer_choose), color = Morandi.accent)
-            }
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+            )
             if (showPatterns) com.reverie.paint.ui.painting.panels.PatternPickerDialog(
                 onSelect = { vm.setFillLayerPattern(index, it) },
                 onDismiss = { showPatterns = false },
@@ -503,7 +506,7 @@ internal fun LayerDetailPage(
                                 .size(24.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(currentFillColor)
-                                .border(1.dp, Morandi.border, RoundedCornerShape(6.dp)),
+                                .border(0.75.dp, Morandi.hairline, RoundedCornerShape(6.dp)),
                     )
                     Column {
                         Text(stringResource(R.string.layer_fill_color), color = Morandi.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
@@ -715,7 +718,7 @@ internal fun LayerDetailPage(
                                     .size(22.dp)
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(Color(currentStrokeColor))
-                                    .border(1.dp, Morandi.border, RoundedCornerShape(5.dp)),
+                                    .border(0.75.dp, Morandi.hairline, RoundedCornerShape(5.dp)),
                         )
                         Text(
                             stringResource(R.string.layer_stroke_color),
@@ -892,65 +895,17 @@ internal fun LayerDetailPage(
                 }
 
                 if (showRasterizeConfirm) {
-                    Dialog(onDismissRequest = { showRasterizeConfirm = false }) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth(0.9f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Morandi.panel)
-                                    .glassBorder(RoundedCornerShape(14.dp))
-                                    .padding(18.dp),
-                        ) {
-                            Column {
-                                Text(
-                                    stringResource(R.string.layer_stroke_rasterize),
-                                    color = Morandi.text,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    stringResource(R.string.layer_stroke_rasterize_desc),
-                                    color = Morandi.subText,
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp,
-                                )
-                                Spacer(Modifier.height(18.dp))
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(Morandi.panelHi)
-                                                .clickable { showRasterizeConfirm = false }
-                                                .padding(horizontal = 14.dp, vertical = 7.dp),
-                                    ) {
-                                        Text(stringResource(R.string.common_cancel), color = Morandi.text, fontSize = 13.sp)
-                                    }
-                                    Spacer(Modifier.width(10.dp))
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(Morandi.accent)
-                                                .clickable {
-                                                    showRasterizeConfirm = false
-                                                    vm.rasterizeCurrentLayerStroke(index)
-                                                }
-                                                .padding(horizontal = 14.dp, vertical = 7.dp),
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.layer_rasterize_confirm),
-                                            color = Morandi.onAccent,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    ReConfirmDialog(
+                        title = stringResource(R.string.layer_stroke_rasterize),
+                        message = stringResource(R.string.layer_stroke_rasterize_desc),
+                        confirmText = stringResource(R.string.layer_rasterize_confirm),
+                        cancelText = stringResource(R.string.common_cancel),
+                        onConfirm = {
+                            showRasterizeConfirm = false
+                            vm.rasterizeCurrentLayerStroke(index)
+                        },
+                        onDismiss = { showRasterizeConfirm = false },
+                    )
                 }
             }
         }
@@ -1035,7 +990,7 @@ internal fun LayerDetailPage(
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp)
                     .height(1.dp)
-                    .background(Morandi.border.copy(alpha = 0.5f)),
+                    .background(Morandi.hairline),
             )
         }
 
@@ -1092,7 +1047,7 @@ internal fun LayerDetailPage(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
                 .height(1.dp)
-                .background(Morandi.border),
+                .background(Morandi.hairline),
         )
 
         // Krita 8-color label picker (蒙版图层隐藏)
@@ -1134,7 +1089,7 @@ internal fun LayerDetailPage(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp)
                 .height(1.dp)
-                .background(Morandi.border),
+                .background(Morandi.hairline),
         )
 
         var showGroupPicker by remember { mutableStateOf(false) }
@@ -1159,200 +1114,100 @@ internal fun LayerDetailPage(
             }
 
         if (showRasterizeConfirm) {
-            androidx.compose.ui.window.Dialog(onDismissRequest = { showRasterizeConfirm = false }) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth(0.9f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Morandi.panel)
-                            .glassBorder(RoundedCornerShape(14.dp))
-                            .padding(18.dp),
-                ) {
-                    Column {
-                        Text(stringResource(R.string.layer_rasterize_dialog_title), color = Morandi.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            stringResource(R.string.layer_rasterize_dialog_desc),
-                            color = Morandi.subText,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Morandi.panelHi)
-                                        .clickable { showRasterizeConfirm = false }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                            ) {
-                                Text(stringResource(R.string.common_cancel), color = Morandi.text, fontSize = 13.sp)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Morandi.accent)
-                                        .clickable {
-                                            showRasterizeConfirm = false
-                                            vm.rasterizeLayer(index)
-                                            onBack()
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                            ) {
-                                Text(stringResource(R.string.layer_rasterize_confirm), color = Morandi.onAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-            }
+            ReConfirmDialog(
+                title = stringResource(R.string.layer_rasterize_dialog_title),
+                message = stringResource(R.string.layer_rasterize_dialog_desc),
+                confirmText = stringResource(R.string.layer_rasterize_confirm),
+                cancelText = stringResource(R.string.common_cancel),
+                onConfirm = {
+                    showRasterizeConfirm = false
+                    vm.rasterizeLayer(index)
+                    onBack()
+                },
+                onDismiss = { showRasterizeConfirm = false },
+            )
         }
 
         if (showGroupPicker) {
-            androidx.compose.ui.window.Dialog(onDismissRequest = { showGroupPicker = false }) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth(0.9f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Morandi.panel)
-                            .glassBorder(RoundedCornerShape(14.dp))
-                            .padding(18.dp),
-                ) {
-                    Column {
-                        Text(stringResource(R.string.layer_move_into_group_title), color = Morandi.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(12.dp))
-                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                            if (availableGroups.isEmpty()) {
-                                Text(stringResource(R.string.layer_no_other_groups), color = Morandi.subText, fontSize = 13.sp)
-                            } else {
-                                availableGroups.forEach { grp ->
-                                    Row(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .noRippleClickable {
-                                                    vm.moveLayerToGroup(index, grp.index)
-                                                    showGroupPicker = false
-                                                }.padding(vertical = 10.dp, horizontal = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Icon(
-                                            painterResource(R.drawable.ic_folder),
-                                            null,
-                                            tint = Morandi.icon,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Text(layerDisplayName(grp.name), color = Morandi.text, fontSize = 14.sp)
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Morandi.panelHi)
-                                        .clickable { showGroupPicker = false }
-                                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                            ) {
-                                Text(stringResource(R.string.common_cancel), color = Morandi.text, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-            }
+            MoveToGroupDialog(
+                availableGroups = availableGroups,
+                onSelectGroup = { grpIdx ->
+                    vm.moveLayerToGroup(index, grpIdx)
+                    showGroupPicker = false
+                },
+                onDismiss = { showGroupPicker = false },
+            )
         }
 
         if (showSelectionModeDialog) {
-            androidx.compose.ui.window.Dialog(onDismissRequest = { showSelectionModeDialog = false }) {
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth(0.9f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Morandi.panel)
-                            .glassBorder(RoundedCornerShape(14.dp))
-                            .padding(18.dp),
-                ) {
-                    Column {
-                        Text(
-                            stringResource(if (layer?.isGroup == true) R.string.layer_op_select_from_group else R.string.layer_op_select_from_layer),
-                            color = Morandi.text,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            stringResource(R.string.selection_combine_mode_desc),
-                            color = Morandi.subText,
-                            fontSize = 13.sp,
-                        )
-                        Spacer(Modifier.height(14.dp))
+            ReDialogSurface(
+                onDismissRequest = { showSelectionModeDialog = false },
+                modifier = Modifier.widthIn(max = 360.dp),
+            ) {
+                Text(
+                    stringResource(if (layer?.isGroup == true) R.string.layer_op_select_from_group else R.string.layer_op_select_from_layer),
+                    color = Morandi.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.selection_combine_mode_desc),
+                    color = Morandi.subText,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.height(14.dp))
 
-                        val modes = listOf(
-                            Triple(0, R.drawable.ic_sel_mode_new, R.string.selection_mode_replace),
-                            Triple(1, R.drawable.ic_sel_mode_add, R.string.selection_op_add),
-                            Triple(2, R.drawable.ic_sel_mode_sub, R.string.selection_op_subtract),
-                            Triple(3, R.drawable.ic_sel_mode_intersect, R.string.selection_op_intersect),
-                        )
+                val modes = listOf(
+                    Triple(0, R.drawable.ic_sel_mode_new, R.string.selection_mode_replace),
+                    Triple(1, R.drawable.ic_sel_mode_add, R.string.selection_op_add),
+                    Triple(2, R.drawable.ic_sel_mode_sub, R.string.selection_op_subtract),
+                    Triple(3, R.drawable.ic_sel_mode_intersect, R.string.selection_op_intersect),
+                )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            modes.forEach { (mode, icon, textRes) ->
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(Morandi.panelHi)
-                                            .clickable {
-                                                showSelectionModeDialog = false
-                                                vm.selectionFromLayer(index, mode)
-                                                onBack()
-                                                if (!vm.isLayerPanelPinned) {
-                                                    vm.layerPanelOpen = false
-                                                }
-                                            }
-                                            .padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(
-                                        painter = painterResource(icon),
-                                        contentDescription = null,
-                                        tint = Morandi.text,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Text(
-                                        stringResource(textRes),
-                                        color = Morandi.text,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Morandi.panelHi)
-                                        .clickable { showSelectionModeDialog = false }
-                                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                            ) {
-                                Text(stringResource(R.string.common_cancel), color = Morandi.text, fontSize = 13.sp)
-                            }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    modes.forEach { (mode, icon, textRes) ->
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(Morandi.panel)
+                                    .clickable {
+                                        showSelectionModeDialog = false
+                                        vm.selectionFromLayer(index, mode)
+                                        onBack()
+                                        if (!vm.isLayerPanelPinned) {
+                                            vm.layerPanelOpen = false
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(icon),
+                                contentDescription = null,
+                                tint = Morandi.text,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                stringResource(textRes),
+                                color = Morandi.text,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
                         }
                     }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    ReTextButton(
+                        text = stringResource(R.string.common_cancel),
+                        onClick = { showSelectionModeDialog = false },
+                        textColor = Morandi.subText,
+                    )
                 }
             }
         }
@@ -1770,7 +1625,7 @@ internal fun BlendModesPage(
             }
             Text(stringResource(R.string.layer_blend_mode), color = Morandi.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.border))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.hairline))
 
         Box(
             modifier = Modifier
@@ -1792,7 +1647,7 @@ internal fun BlendModesPage(
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp, vertical = 6.dp)
                                     .height(0.8.dp)
-                                    .background(Morandi.border.copy(alpha = 0.5f))
+                                    .background(Morandi.hairline)
                             )
                         }
                     }
@@ -1967,7 +1822,7 @@ private fun Layer3DDetailPage(
             Spacer(Modifier.width(4.dp))
         }
 
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.border))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Morandi.hairline))
 
         // 2. 渲染风格切换 (石膏素模 / 光影切面 / 结构线框)
         if (state != null) {
@@ -2017,7 +1872,7 @@ private fun Layer3DDetailPage(
                 }
             }
 
-            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Morandi.border.copy(alpha = 0.5f)))
+            Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Morandi.hairline))
         }
 
         // 3. 不透明度调节
@@ -2060,7 +1915,7 @@ private fun Layer3DDetailPage(
             modifier = Modifier.padding(horizontal = 14.dp),
         )
 
-        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Morandi.border))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Morandi.hairline))
 
         // 4. Krita 8 色标签选择器
         Row(
@@ -2092,7 +1947,7 @@ private fun Layer3DDetailPage(
             }
         }
 
-        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Morandi.border))
+        Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(Morandi.hairline))
 
         // 5. 3D 参考可用操作列表 (严格移除混合模式、剪切蒙版、Alpha锁定/继承、翻转、选区等无关项)
         Column {
@@ -2132,119 +1987,91 @@ private fun Layer3DDetailPage(
         }
 
         if (showRasterizeConfirm) {
-            Dialog(onDismissRequest = { showRasterizeConfirm = false }) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Morandi.panel)
-                        .glassBorder(RoundedCornerShape(14.dp))
-                        .padding(18.dp),
-                ) {
-                    Column {
-                        Text(
-                            stringResource(R.string.layer_3d_rasterize),
-                            color = Morandi.text,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
+            ReConfirmDialog(
+                title = stringResource(R.string.layer_3d_rasterize),
+                message = stringResource(R.string.layer_3d_rasterize_dialog_desc),
+                confirmText = stringResource(R.string.layer_rasterize_confirm),
+                cancelText = stringResource(R.string.common_cancel),
+                onConfirm = {
+                    showRasterizeConfirm = false
+                    vm.rasterize3DLayer(layer.id)
+                    onBack()
+                },
+                onDismiss = { showRasterizeConfirm = false },
+            )
+        }
+
+        if (showGroupPicker) {
+            MoveToGroupDialog(
+                availableGroups = availableGroups,
+                onSelectGroup = { grpIdx ->
+                    vm.moveLayerToGroup(index, grpIdx)
+                    showGroupPicker = false
+                },
+                onDismiss = { showGroupPicker = false },
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoveToGroupDialog(
+    availableGroups: List<PaintViewModel.LayerUiState>,
+    onSelectGroup: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ReDialogSurface(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(max = 360.dp),
+    ) {
+        Text(
+            stringResource(R.string.layer_move_into_group_title),
+            color = Morandi.text,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(12.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 280.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            if (availableGroups.isEmpty()) {
+                Text(
+                    stringResource(R.string.layer_no_other_groups),
+                    color = Morandi.subText,
+                    fontSize = 13.sp,
+                )
+            } else {
+                availableGroups.forEach { grp ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onSelectGroup(grp.index) }
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_folder),
+                            contentDescription = null,
+                            tint = Morandi.icon,
+                            modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            stringResource(R.string.layer_3d_rasterize_dialog_desc),
-                            color = Morandi.subText,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
-                        )
-                        Spacer(Modifier.height(18.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Morandi.panelHi)
-                                    .clickable { showRasterizeConfirm = false }
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                            ) {
-                                Text(stringResource(R.string.common_cancel), color = Morandi.text, fontSize = 13.sp)
-                            }
-                            Spacer(Modifier.width(10.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Morandi.accent)
-                                    .clickable {
-                                        showRasterizeConfirm = false
-                                        vm.rasterize3DLayer(layer.id)
-                                        onBack()
-                                    }
-                                    .padding(horizontal = 14.dp, vertical = 7.dp),
-                            ) {
-                                Text(
-                                    stringResource(R.string.layer_rasterize_confirm),
-                                    color = Morandi.onAccent,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
+                        Text(layerDisplayName(grp.name), color = Morandi.text, fontSize = 14.sp)
                     }
                 }
             }
         }
-
-        if (showGroupPicker) {
-            Dialog(onDismissRequest = { showGroupPicker = false }) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Morandi.panel)
-                        .glassBorder(RoundedCornerShape(14.dp))
-                        .padding(18.dp),
-                ) {
-                    Column {
-                        Text(stringResource(R.string.layer_move_into_group_title), color = Morandi.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(12.dp))
-                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                            if (availableGroups.isEmpty()) {
-                                Text(stringResource(R.string.layer_no_other_groups), color = Morandi.subText, fontSize = 13.sp)
-                            } else {
-                                availableGroups.forEach { grp ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .noRippleClickable {
-                                                vm.moveLayerToGroup(index, grp.index)
-                                                showGroupPicker = false
-                                            }.padding(vertical = 10.dp, horizontal = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        Icon(
-                                            painterResource(R.drawable.ic_folder),
-                                            null,
-                                            tint = Morandi.icon,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Text(layerDisplayName(grp.name), color = Morandi.text, fontSize = 14.sp)
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Morandi.panelHi)
-                                    .clickable { showGroupPicker = false }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                            ) {
-                                Text(stringResource(R.string.common_cancel), color = Morandi.text, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-            }
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            ReTextButton(
+                text = stringResource(R.string.common_cancel),
+                onClick = onDismiss,
+                textColor = Morandi.subText,
+            )
         }
     }
 }

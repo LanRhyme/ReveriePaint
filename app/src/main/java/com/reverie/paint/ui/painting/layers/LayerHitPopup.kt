@@ -4,10 +4,14 @@
 
 package com.reverie.paint.ui.painting.layers
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,10 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +45,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
@@ -59,8 +59,10 @@ import androidx.compose.ui.window.PopupProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.thumbFor
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Morandi
-import kotlin.math.roundToInt
+import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.glassBorder
 
 /**
  * Lightweight floating bubble panel displaying layers present under the touch point.
@@ -87,20 +89,12 @@ fun LayerHitPopup(
     val screenWidthPx = windowInfo.containerSize.width
     val screenHeightPx = windowInfo.containerSize.height
 
-    var entered by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { entered = true }
+    val visibleState = remember {
+        MutableTransitionState(Motion.currentSpeed == UiAnimationSpeed.OFF)
+    }
+    LaunchedEffect(Unit) { visibleState.targetState = true }
 
-    val animScale by animateFloatAsState(
-        targetValue = if (entered) 1.0f else 0.6f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 380f),
-        label = "layerHitPopupScale",
-    )
-    val animAlpha by animateFloatAsState(
-        targetValue = if (entered) 1.0f else 0.0f,
-        animationSpec = tween(150, easing = FastOutSlowInEasing),
-        label = "layerHitPopupAlpha",
-    )
-
+    val popupShape = RoundedCornerShape(16.dp)
     val popupWidth = 240.dp
     val popupWidthPx = with(density) { popupWidth.roundToPx() }
     val marginPx = with(density) { 16.dp.roundToPx() }
@@ -153,20 +147,31 @@ fun LayerHitPopup(
             dismissOnBackPress = true,
         ),
     ) {
-        Box(
-            modifier = Modifier
-                .graphicsLayer {
-                    scaleX = animScale
-                    scaleY = animScale
-                    alpha = animAlpha
-                }
-                .shadow(elevation = 12.dp, shape = RoundedCornerShape(16.dp))
-                .clip(RoundedCornerShape(16.dp))
-                .background(Morandi.panel.copy(alpha = 0.96f))
-                .border(BorderStroke(1.dp, Morandi.border), RoundedCornerShape(16.dp))
-                .width(popupWidth)
-                .padding(vertical = 8.dp, horizontal = 10.dp),
+        val enterTransition = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            EnterTransition.None
+        } else {
+            fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.82f)
+        }
+        val exitTransition = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            ExitTransition.None
+        } else {
+            fadeOut(Motion.exitTween(140)) + scaleOut(Motion.exitTween(140), targetScale = 0.88f)
+        }
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = enterTransition,
+            exit = exitTransition,
         ) {
+            Box(
+                modifier = Modifier
+                    .padding(4.dp)
+                    .shadow(elevation = 12.dp, shape = popupShape)
+                    .clip(popupShape)
+                    .background(Morandi.panel.copy(alpha = 0.96f))
+                    .glassBorder(popupShape)
+                    .width(popupWidth)
+                    .padding(vertical = 8.dp, horizontal = 10.dp),
+            ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Header: Title and count badge
                 Row(
@@ -204,7 +209,7 @@ fun LayerHitPopup(
 
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .clickable { onDismiss() },
                         contentAlignment = Alignment.Center,
@@ -213,7 +218,7 @@ fun LayerHitPopup(
                             painter = painterResource(R.drawable.ic_x),
                             contentDescription = stringResource(R.string.common_close),
                             tint = Morandi.subText,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }
@@ -273,7 +278,7 @@ fun LayerHitPopup(
                                     .size(30.dp)
                                     .clip(RoundedCornerShape(5.dp))
                                     .border(
-                                        BorderStroke(0.5.dp, Morandi.border),
+                                        BorderStroke(0.5.dp, Morandi.hairline),
                                         RoundedCornerShape(5.dp),
                                     ),
                                 contentAlignment = Alignment.Center,
@@ -334,6 +339,7 @@ fun LayerHitPopup(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -137,7 +137,7 @@ fun QuickBrushWindow(
     }
 
     val windowShape = remember(isCollapsed) {
-        if (isCollapsed) RoundedCornerShape(22.dp) else RoundedCornerShape(22.dp)
+        if (isCollapsed) RoundedCornerShape(22.dp) else RoundedCornerShape(20.dp)
     }
 
 
@@ -382,7 +382,7 @@ fun QuickBrushWindow(
                             modifier = Modifier
                                 .width(22.dp)
                                 .height(1.dp)
-                                .background(Morandi.border.copy(alpha = 0.5f))
+                                .background(Morandi.hairline)
                         )
 
                         // 底部操作区 (仅保留齿轮管理，关闭按钮仅在缩起时显示)
@@ -513,7 +513,7 @@ fun QuickBrushWindow(
                             modifier = Modifier
                                 .width(1.dp)
                                 .height(22.dp)
-                                .background(Morandi.border.copy(alpha = 0.5f))
+                                .background(Morandi.hairline)
                         )
 
                         // 笔刷横向排列或空状态

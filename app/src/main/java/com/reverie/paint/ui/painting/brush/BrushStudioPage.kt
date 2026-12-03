@@ -10,9 +10,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReIconButton
@@ -45,6 +51,7 @@ import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
@@ -279,6 +286,7 @@ fun BrushStudioPage(
                     ) {
                         ReDropdownMenuItem(
                             text = stringResource(R.string.brush_studio_rename_brush),
+                            icon = R.drawable.ic_rename,
                             onClick = {
                                 showMenu = false
                                 showRenameDialog = true
@@ -286,6 +294,7 @@ fun BrushStudioPage(
                         )
                         ReDropdownMenuItem(
                             text = stringResource(R.string.brush_studio_import_thumbnail),
+                            icon = R.drawable.ic_image,
                             onClick = {
                                 showMenu = false
                                 importThumbnailLauncher.launch("image/*")
@@ -293,6 +302,7 @@ fun BrushStudioPage(
                         )
                         ReDropdownMenuItem(
                             text = stringResource(R.string.brush_share_action),
+                            icon = R.drawable.ic_share,
                             onClick = {
                                 showMenu = false
                                 preset?.let { vm.shareBrushPreset(context, it.id) }
@@ -300,6 +310,7 @@ fun BrushStudioPage(
                         )
                         ReDropdownMenuItem(
                             text = stringResource(R.string.brush_export_group_action),
+                            icon = R.drawable.ic_export,
                             onClick = {
                                 showMenu = false
                                 preset?.group?.let { vm.exportBrushGroup(context, it) }
@@ -307,6 +318,7 @@ fun BrushStudioPage(
                         )
                         ReDropdownMenuItem(
                             text = stringResource(R.string.brush_studio_reset_params),
+                            icon = R.drawable.ic_refresh,
                             onClick = {
                                 showMenu = false
                                 vm.resetBrushParams()
@@ -315,6 +327,7 @@ fun BrushStudioPage(
                         if (preset?.isBuiltIn != true) {
                             ReDropdownMenuItem(
                                 text = stringResource(R.string.brush_studio_delete_brush),
+                                icon = R.drawable.ic_trash,
                                 isDestructive = true,
                                 onClick = {
                                     showMenu = false
@@ -348,7 +361,20 @@ fun BrushStudioPage(
                     }
                     AnimatedContent(
                         targetState = selectedTab,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        transitionSpec = {
+                            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else {
+                                val forward = targetState.ordinal >= initialState.ordinal
+                                (fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) {
+                                    if (forward) it / 8 else -it / 8
+                                }).togetherWith(
+                                    fadeOut(Motion.exitTween(100)) + slideOutHorizontally(Motion.exitTween(110)) {
+                                        if (forward) -it / 8 else it / 8
+                                    },
+                                )
+                            }
+                        },
                         label = "studioTabAnim",
                     ) { tab ->
                         Column(
@@ -688,49 +714,31 @@ fun BrushStudioPage(
 
         // 还原修改确认弹窗
         if (showRevertConfirmDialog) {
-            AlertDialog(
-                onDismissRequest = { showRevertConfirmDialog = false },
-                title = { Text(stringResource(R.string.brush_studio_revert_changes), color = textMain, fontSize = 15.sp) },
-                text = { Text(stringResource(R.string.brush_studio_revert_confirm), color = textSub, fontSize = 13.sp) },
-                confirmButton = {
-                    ReTextButton(
-                        stringResource(R.string.common_confirm),
-                        onClick = {
-                            vm.revertBrushStudioSnapshot()
-                            showRevertConfirmDialog = false
-                            Toast.makeText(context, revertToast, Toast.LENGTH_SHORT).show()
-                        },
-                        textColor = Morandi.accent,
-                        fontWeight = FontWeight.Bold,
-                    )
+            ReConfirmDialog(
+                title = stringResource(R.string.brush_studio_revert_changes),
+                message = stringResource(R.string.brush_studio_revert_confirm),
+                confirmText = stringResource(R.string.common_confirm),
+                onConfirm = {
+                    vm.revertBrushStudioSnapshot()
+                    showRevertConfirmDialog = false
+                    Toast.makeText(context, revertToast, Toast.LENGTH_SHORT).show()
                 },
-                dismissButton = {
-                    ReTextButton(stringResource(R.string.common_cancel), { showRevertConfirmDialog = false }, textColor = textSub)
-                },
-                containerColor = Morandi.panel,
+                onDismiss = { showRevertConfirmDialog = false },
             )
         }
 
         if (showDeleteConfirmDialog && preset != null) {
-            AlertDialog(
-                onDismissRequest = { showDeleteConfirmDialog = false },
-                title = { Text(stringResource(R.string.brush_studio_delete_dialog_title), color = textMain, fontSize = 15.sp) },
-                text = { Text(stringResource(R.string.brush_studio_delete_dialog_msg, preset.name), color = textSub, fontSize = 13.sp) },
-                confirmButton = {
-                    ReTextButton(
-                        stringResource(R.string.common_delete),
-                        onClick = {
-                            vm.deleteBrushPreset(presetIndex)
-                            showDeleteConfirmDialog = false
-                            Toast.makeText(context, brushDeletedToast, Toast.LENGTH_SHORT).show()
-                        },
-                        textColor = Morandi.error,
-                    )
+            ReConfirmDialog(
+                title = stringResource(R.string.brush_studio_delete_dialog_title),
+                message = stringResource(R.string.brush_studio_delete_dialog_msg, preset.name),
+                confirmText = stringResource(R.string.common_delete),
+                isDestructive = true,
+                onConfirm = {
+                    vm.deleteBrushPreset(presetIndex)
+                    showDeleteConfirmDialog = false
+                    Toast.makeText(context, brushDeletedToast, Toast.LENGTH_SHORT).show()
                 },
-                dismissButton = {
-                    ReTextButton(stringResource(R.string.common_cancel), { showDeleteConfirmDialog = false }, textColor = textSub)
-                },
-                containerColor = Morandi.panel,
+                onDismiss = { showDeleteConfirmDialog = false },
             )
         }
     }

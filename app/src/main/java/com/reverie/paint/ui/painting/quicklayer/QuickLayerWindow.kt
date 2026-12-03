@@ -152,7 +152,7 @@ fun QuickLayerWindow(
     val defaultH = with(density) { if (isCollapsed) 48.dp.toPx() else 290.dp.toPx() }
 
     val windowShape = remember(isCollapsed) {
-        if (isCollapsed) CircleShape else RoundedCornerShape(16.dp)
+        if (isCollapsed) CircleShape else RoundedCornerShape(20.dp)
     }
 
 
@@ -464,7 +464,7 @@ fun QuickLayerWindow(
                                             .padding(horizontal = 10.dp, vertical = 4.dp)
                                             .fillMaxWidth()
                                             .height(0.5.dp)
-                                            .background(Morandi.border.copy(alpha = 0.25f))
+                                            .background(Morandi.hairline)
                                     )
 
                                     // 2. 剪贴蒙版开关
@@ -512,7 +512,7 @@ fun QuickLayerWindow(
                                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                                                 .fillMaxWidth()
                                                 .height(0.5.dp)
-                                                .background(Morandi.border.copy(alpha = 0.25f))
+                                                .background(Morandi.hairline)
                                         )
 
                                         ReDropdownMenuItem(
@@ -548,7 +548,7 @@ fun QuickLayerWindow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(0.6.dp)
-                            .background(Morandi.border.copy(alpha = 0.35f))
+                            .background(Morandi.hairline)
                     )
 
                     // 2. 纵向图层列表 (每个图层高度 46dp, 独立左侧眼睛显隐区 + 右侧预览区与名称)
@@ -704,7 +704,7 @@ fun QuickLayerWindow(
                                 hostThumbActive && attachedMask != null -> Morandi.accent
                                 hostThumbActive -> if (layer.colorLabel > 0) labelColor.copy(alpha = 0.6f) else Morandi.accent.copy(alpha = 0.6f)
                                 layer.colorLabel > 0 -> labelColor.copy(alpha = 0.35f)
-                                else -> Morandi.border
+                                else -> Morandi.hairline
                             }
 
                             Column(
@@ -901,7 +901,7 @@ fun QuickLayerWindow(
                                         modifier = Modifier
                                             .width(0.5.dp)
                                             .fillMaxHeight()
-                                            .background(Morandi.border.copy(alpha = 0.15f))
+                                            .background(Morandi.hairline)
                                     )
 
                                     // 2.2 右侧图层内容区域 (对齐主图层面板全行微染底色，轻触微缩)
@@ -1311,7 +1311,7 @@ fun QuickLayerWindow(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(0.5.dp)
-                                        .background(Morandi.border.copy(alpha = 0.22f))
+                                        .background(Morandi.hairline)
                                 )
                             }
                         }
@@ -1436,7 +1436,7 @@ private fun QuickPairedMaskThumb(
                 .clip(RoundedCornerShape(4.dp))
                 .border(
                     width = if (maskSelected) 1.5.dp else 0.5.dp,
-                    color = if (maskSelected) Morandi.accent else Morandi.border.copy(alpha = 0.6f),
+                    color = if (maskSelected) Morandi.accent else Morandi.hairline,
                     shape = RoundedCornerShape(4.dp),
                 )
                 .clickable(onClick = onClick),

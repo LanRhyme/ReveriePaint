@@ -5,6 +5,8 @@
 package com.reverie.paint.ui.painting.brush
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -18,9 +20,13 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.components.ReConfirmDialog
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.painting.TextInputGuard
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.text.BasicTextField
@@ -174,6 +180,7 @@ fun BrushPanel(
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
     var showBatchMoveDialog by remember { mutableStateOf(false) }
     var categoryMenuTarget by remember { mutableStateOf<String?>(null) }
+    var showCategoryOverflowMenu by remember { mutableStateOf(false) }
     var renameCategoryTarget by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var movePresetName by remember { mutableStateOf<String?>(null) }
@@ -600,14 +607,16 @@ fun BrushPanel(
                 AnimatedContent(
                     targetState = view,
                 transitionSpec = {
-                    if (targetState is BrushView.Detail && initialState is BrushView.List) {
-                        (slideInHorizontally { it } + fadeIn(tween(180)))
-                            .togetherWith(slideOutHorizontally { -it / 3 } + fadeOut(tween(120)))
+                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else if (targetState is BrushView.Detail && initialState is BrushView.List) {
+                        (slideInHorizontally(Motion.enterSpring()) { it } + fadeIn(Motion.enterSpring()))
+                            .togetherWith(slideOutHorizontally(Motion.exitTween(150)) { -it / 3 } + fadeOut(Motion.exitTween(120)))
                     } else if (targetState is BrushView.List && initialState is BrushView.Detail) {
-                        (slideInHorizontally { -it / 3 } + fadeIn(tween(180)))
-                            .togetherWith(slideOutHorizontally { it } + fadeOut(tween(120)))
+                        (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(Motion.enterSpring()))
+                            .togetherWith(slideOutHorizontally(Motion.exitTween(150)) { it } + fadeOut(Motion.exitTween(120)))
                     } else {
-                        fadeIn() togetherWith fadeOut()
+                        fadeIn(Motion.enterSpring()) togetherWith fadeOut(Motion.exitTween(120))
                     }
                 },
                 label = "brushPages"
@@ -785,6 +794,31 @@ fun BrushPanel(
                                                         modifier = Modifier.weight(1f, fill = false)
                                                     )
                                                 }
+                                                val isSpecialCat = cat in setOf("全部", "常用", "最近")
+                                                val isBuiltInCat = isSpecialCat || vm.isBuiltInGroup(cat)
+                                                val catIndexInList = categories.indexOf(cat)
+                                                CategoryDropdownMenu(
+                                                    expanded = categoryMenuTarget == cat,
+                                                    categoryName = cat,
+                                                    isBuiltIn = isBuiltInCat,
+                                                    isSpecialPinned = isSpecialCat,
+                                                    canMoveUp = !isSpecialCat && catIndexInList > 3,
+                                                    canMoveDown = !isSpecialCat && catIndexInList >= 3 && catIndexInList < categories.size - 1,
+                                                    onDismiss = { categoryMenuTarget = null },
+                                                    onMoveUp = { vm.moveCategoryUp(cat, categories) },
+                                                    onMoveDown = { vm.moveCategoryDown(cat, categories) },
+                                                    onExportGroup = { vm.exportBrushGroup(context, cat) },
+                                                    onBatchManage = {
+                                                        selectedCategory = cat
+                                                        isBatchMode = true
+                                                        selectedPresets = emptySet()
+                                                    },
+                                                    onRename = { renameCategoryTarget = cat },
+                                                    onDelete = {
+                                                        deleteGroupWithPresets = true
+                                                        groupPendingDelete = cat
+                                                    },
+                                                )
                                             }
                                         }
                                     }
@@ -1024,12 +1058,38 @@ fun BrushPanel(
                                                         )
                                                     }
                                                 }
-                                                BrushHeaderActionButton(
-                                                    iconRes = R.drawable.ic_dots_vertical,
-                                                    contentDescription = stringResource(R.string.brush_group_more_options),
-                                                    highlighted = categoryMenuTarget == selectedCategory,
-                                                    onClick = { categoryMenuTarget = selectedCategory },
-                                                )
+                                                Box {
+                                                    BrushHeaderActionButton(
+                                                        iconRes = R.drawable.ic_dots_vertical,
+                                                        contentDescription = stringResource(R.string.brush_group_more_options),
+                                                        highlighted = showCategoryOverflowMenu,
+                                                        onClick = { showCategoryOverflowMenu = true },
+                                                    )
+                                                    val isSpecialCat = selectedCategory in setOf("全部", "常用", "最近")
+                                                    val isBuiltInCat = isSpecialCat || vm.isBuiltInGroup(selectedCategory)
+                                                    val catIndexInList = categories.indexOf(selectedCategory)
+                                                    CategoryDropdownMenu(
+                                                        expanded = showCategoryOverflowMenu,
+                                                        categoryName = selectedCategory,
+                                                        isBuiltIn = isBuiltInCat,
+                                                        isSpecialPinned = isSpecialCat,
+                                                        canMoveUp = !isSpecialCat && catIndexInList > 3,
+                                                        canMoveDown = !isSpecialCat && catIndexInList >= 3 && catIndexInList < categories.size - 1,
+                                                        onDismiss = { showCategoryOverflowMenu = false },
+                                                        onMoveUp = { vm.moveCategoryUp(selectedCategory, categories) },
+                                                        onMoveDown = { vm.moveCategoryDown(selectedCategory, categories) },
+                                                        onExportGroup = { vm.exportBrushGroup(context, selectedCategory) },
+                                                        onBatchManage = {
+                                                            isBatchMode = true
+                                                            selectedPresets = emptySet()
+                                                        },
+                                                        onRename = { renameCategoryTarget = selectedCategory },
+                                                        onDelete = {
+                                                            deleteGroupWithPresets = true
+                                                            groupPendingDelete = selectedCategory
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1601,7 +1661,7 @@ fun BrushPanel(
                                     Row(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(8.dp))
-                                            .background(if (hasSelection) Color(0xFFC86464).copy(alpha = 0.15f) else Morandi.panelHi.copy(alpha = 0.4f))
+                                            .background(if (hasSelection) Morandi.error.copy(alpha = 0.15f) else Morandi.panelHi.copy(alpha = 0.4f))
                                             .clickable(enabled = hasSelection) { showBatchDeleteConfirm = true }
                                             .padding(horizontal = 10.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -1610,12 +1670,12 @@ fun BrushPanel(
                                         Icon(
                                             painter = painterResource(R.drawable.ic_trash),
                                             contentDescription = null,
-                                            tint = if (hasSelection) Color(0xFFC86464) else Morandi.subText.copy(alpha = 0.4f),
+                                            tint = if (hasSelection) Morandi.error else Morandi.subText.copy(alpha = 0.4f),
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Text(
                                             stringResource(R.string.brush_batch_delete),
-                                            color = if (hasSelection) Color(0xFFC86464) else Morandi.subText.copy(alpha = 0.4f),
+                                            color = if (hasSelection) Morandi.error else Morandi.subText.copy(alpha = 0.4f),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Medium
                                         )
@@ -1823,34 +1883,6 @@ fun BrushPanel(
             },
         )
     }
-    if (categoryMenuTarget != null) {
-        val cat = categoryMenuTarget!!
-        val isSpecialPinned = cat in setOf("全部", "常用", "最近")
-        val isBuiltIn = isSpecialPinned || vm.isBuiltInGroup(cat)
-        val catIdx = categories.indexOf(cat)
-        val context = LocalContext.current
-        CategoryMenuDialog(
-            categoryName = cat,
-            isBuiltIn = isBuiltIn,
-            isSpecialPinned = isSpecialPinned,
-            canMoveUp = !isSpecialPinned && catIdx > 3,
-            canMoveDown = !isSpecialPinned && catIdx >= 3 && catIdx < categories.size - 1,
-            onDismiss = { categoryMenuTarget = null },
-            onMoveUp = { vm.moveCategoryUp(cat, categories) },
-            onMoveDown = { vm.moveCategoryDown(cat, categories) },
-            onExportGroup = { vm.exportBrushGroup(context, cat) },
-            onBatchManage = {
-                selectedCategory = cat
-                isBatchMode = true
-                selectedPresets = emptySet()
-            },
-            onRename = { renameCategoryTarget = cat },
-            onDelete = {
-                deleteGroupWithPresets = true
-                groupPendingDelete = cat
-            },
-        )
-    }
     if (renameCategoryTarget != null) {
         TextInputGuard(vm)
         val cat = renameCategoryTarget!!
@@ -1905,55 +1937,66 @@ fun BrushPanel(
         val customCount = presetsInGrp.count { !it.isBuiltIn }
         val builtInCount = presetsInGrp.count { it.isBuiltIn }
 
-        androidx.compose.material3.AlertDialog(
+        ReDialogSurface(
             onDismissRequest = { groupPendingDelete = null },
-            title = { Text(stringResource(R.string.brush_delete_group_title), color = Morandi.text, fontSize = 15.sp) },
-            text = {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.brush_delete_group_msg, brushCategoryDisplayName(grp)),
-                        color = Morandi.text,
-                        fontSize = 13.sp
+            modifier = Modifier.widthIn(max = 360.dp),
+        ) {
+            Text(
+                stringResource(R.string.brush_delete_group_title),
+                color = Morandi.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.brush_delete_group_msg, brushCategoryDisplayName(grp)),
+                color = Morandi.text,
+                fontSize = 13.5.sp,
+            )
+            if (customCount > 0) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { deleteGroupWithPresets = !deleteGroupWithPresets }
+                        .padding(vertical = 4.dp)
+                ) {
+                    Checkbox(
+                        checked = deleteGroupWithPresets,
+                        onCheckedChange = { deleteGroupWithPresets = it },
+                        colors = CheckboxDefaults.colors(
+                            checkedColor = Morandi.accent,
+                            uncheckedColor = Morandi.subText,
+                            checkmarkColor = Color.White
+                        ),
+                        modifier = Modifier.size(20.dp)
                     )
-                    if (customCount > 0) {
-                        Spacer(Modifier.height(10.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { deleteGroupWithPresets = !deleteGroupWithPresets }
-                                .padding(vertical = 4.dp)
-                        ) {
-                            Checkbox(
-                                checked = deleteGroupWithPresets,
-                                onCheckedChange = { deleteGroupWithPresets = it },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = Morandi.accent,
-                                    uncheckedColor = Morandi.subText,
-                                    checkmarkColor = Color.White
-                                ),
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(R.string.brush_delete_group_with_presets, customCount),
-                                color = Morandi.text,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                    if (builtInCount > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            stringResource(R.string.brush_delete_group_builtin_note, builtInCount),
-                            color = Morandi.subText,
-                            fontSize = 11.sp
-                        )
-                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.brush_delete_group_with_presets, customCount),
+                        color = Morandi.text,
+                        fontSize = 12.5.sp
+                    )
                 }
-            },
-            confirmButton = {
+            }
+            if (builtInCount > 0) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.brush_delete_group_builtin_note, builtInCount),
+                    color = Morandi.subText,
+                    fontSize = 11.5.sp
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                ReTextButton(
+                    stringResource(R.string.common_cancel),
+                    onClick = { groupPendingDelete = null },
+                    textColor = Morandi.subText,
+                )
+                Spacer(Modifier.width(8.dp))
                 ReTextButton(
                     stringResource(R.string.common_delete),
                     onClick = {
@@ -1961,14 +2004,12 @@ fun BrushPanel(
                         if (selectedCategory == grp) selectedCategory = "全部"
                         groupPendingDelete = null
                     },
-                    textColor = Color(0xFFC86464),
+                    containerColor = Morandi.error,
+                    contentColor = Color.White,
+                    fontWeight = FontWeight.Bold,
                 )
-            },
-            dismissButton = {
-                ReTextButton(stringResource(R.string.common_cancel), { groupPendingDelete = null }, textColor = Morandi.subText)
-            },
-            containerColor = Morandi.panelHi,
-        )
+            }
+        }
     }
     if (showBatchDeleteConfirm) {
         val targets = remember(selectedPresets, vm.brushPresets) {
@@ -1976,48 +2017,30 @@ fun BrushPanel(
         }
         val customCount = targets.count { !it.isBuiltIn }
         val builtInCount = targets.count { it.isBuiltIn }
+        val msg = if (builtInCount > 0) {
+            stringResource(R.string.brush_batch_delete_dialog_msg, customCount) + "\n" +
+                stringResource(R.string.brush_batch_delete_builtin_skipped, builtInCount)
+        } else {
+            stringResource(R.string.brush_batch_delete_dialog_msg, customCount)
+        }
 
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showBatchDeleteConfirm = false },
-            title = { Text(stringResource(R.string.brush_batch_delete_dialog_title), color = Morandi.text, fontSize = 15.sp) },
-            text = {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        stringResource(R.string.brush_batch_delete_dialog_msg, customCount),
-                        color = Morandi.text,
-                        fontSize = 13.sp
-                    )
-                    if (builtInCount > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            stringResource(R.string.brush_batch_delete_builtin_skipped, builtInCount),
-                            color = Morandi.subText,
-                            fontSize = 11.sp
-                        )
-                    }
-                }
+        ReConfirmDialog(
+            title = stringResource(R.string.brush_batch_delete_dialog_title),
+            message = msg,
+            confirmText = stringResource(R.string.common_delete),
+            isDestructive = true,
+            onConfirm = {
+                val deleted = vm.deleteBrushPresetsBatch(selectedPresets.toList())
+                android.widget.Toast.makeText(
+                    context,
+                    context.getString(R.string.brush_batch_delete_success, deleted),
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                showBatchDeleteConfirm = false
+                isBatchMode = false
+                selectedPresets = emptySet()
             },
-            confirmButton = {
-                ReTextButton(
-                    stringResource(R.string.common_delete),
-                    onClick = {
-                        val deleted = vm.deleteBrushPresetsBatch(selectedPresets.toList())
-                        android.widget.Toast.makeText(
-                            context,
-                            context.getString(R.string.brush_batch_delete_success, deleted),
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
-                        showBatchDeleteConfirm = false
-                        isBatchMode = false
-                        selectedPresets = emptySet()
-                    },
-                    textColor = Color(0xFFC86464),
-                )
-            },
-            dismissButton = {
-                ReTextButton(stringResource(R.string.common_cancel), { showBatchDeleteConfirm = false }, textColor = Morandi.subText)
-            },
-            containerColor = Morandi.panelHi,
+            onDismiss = { showBatchDeleteConfirm = false },
         )
     }
     if (showBatchMoveDialog) {
@@ -2129,7 +2152,7 @@ private fun PresetGridCard(
                         .size(16.dp)
                         .clip(CircleShape)
                         .background(if (isChecked) Morandi.accent else Morandi.panel.copy(alpha = 0.85f))
-                        .border(1.dp, if (isChecked) Morandi.accent else Morandi.border, CircleShape),
+                        .border(1.dp, if (isChecked) Morandi.accent else Morandi.hairline, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isChecked) {
@@ -2255,7 +2278,7 @@ private fun PresetTwoColumnCard(
                         .size(14.dp)
                         .clip(CircleShape)
                         .background(if (isChecked) Morandi.accent else Color.Transparent)
-                        .border(1.dp, if (isChecked) Morandi.accent else Morandi.border, CircleShape),
+                        .border(1.dp, if (isChecked) Morandi.accent else Morandi.hairline, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (isChecked) {
@@ -2388,7 +2411,7 @@ private fun PresetListRow(
                     .size(18.dp)
                     .clip(CircleShape)
                     .background(if (isChecked) Morandi.accent else Color.Transparent)
-                    .border(1.5.dp, if (isChecked) Morandi.accent else Morandi.border, CircleShape),
+                    .border(1.5.dp, if (isChecked) Morandi.accent else Morandi.hairline, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 if (isChecked) {

@@ -6,13 +6,13 @@ package com.reverie.paint.ui.painting.layers
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -20,7 +20,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -186,6 +188,15 @@ private sealed interface LayerView {
     data object FiltersCreate : LayerView
 }
 
+private fun LayerView.navDepth(): Int = when (this) {
+    is LayerView.List -> 0
+    is LayerView.Detail -> 1
+    is LayerView.FiltersCreate -> 1
+    is LayerView.BlendModes -> if (fromList) 1 else 2
+    is LayerView.Filters -> if (indices.size <= 1) 2 else 1
+    is LayerView.FilterAdjust -> 3
+}
+
 /**
  * Layer panel (画世界 Pro style)
  *
@@ -349,14 +360,21 @@ fun LayerPanel(
             AnimatedContent(
                 targetState = view,
                 transitionSpec = {
-                    if (targetState is LayerView.Detail && initialState is LayerView.List) {
-                        (slideInHorizontally { it } + fadeIn(tween(180)))
-                            .togetherWith(slideOutHorizontally { -it / 3 } + fadeOut(tween(120)))
-                    } else if (targetState is LayerView.List && initialState is LayerView.Detail) {
-                        (slideInHorizontally { -it / 3 } + fadeIn(tween(180)))
-                            .togetherWith(slideOutHorizontally { it } + fadeOut(tween(120)))
+                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                        EnterTransition.None togetherWith ExitTransition.None
                     } else {
-                        fadeIn() togetherWith fadeOut()
+                        val targetDepth = targetState.navDepth()
+                        val initialDepth = initialState.navDepth()
+                        when {
+                            targetDepth > initialDepth ->
+                                (slideInHorizontally(Motion.enterSpring()) { it } + fadeIn(Motion.enterSpring()))
+                                    .togetherWith(slideOutHorizontally(Motion.exitTween(150)) { -it / 3 } + fadeOut(Motion.exitTween(120)))
+                            targetDepth < initialDepth ->
+                                (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(Motion.enterSpring()))
+                                    .togetherWith(slideOutHorizontally(Motion.exitTween(150)) { it } + fadeOut(Motion.exitTween(120)))
+                            else ->
+                                fadeIn(Motion.enterSpring()) togetherWith fadeOut(Motion.exitTween(120))
+                        }
                     }
                 },
                 label = "layerPages",
@@ -699,7 +717,7 @@ private fun RenameDialog(
                         .width(320.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Morandi.panel)
-                        .border(1.dp, Morandi.border, RoundedCornerShape(16.dp))
+                        .border(0.75.dp, Morandi.hairline, RoundedCornerShape(16.dp))
                         .noRippleClickable { /* block click pass-through */ }
                         .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -743,7 +761,7 @@ private fun RenameDialog(
                             focusedTextColor = Morandi.text,
                             unfocusedTextColor = Morandi.text,
                             focusedBorderColor = Morandi.accent,
-                            unfocusedBorderColor = Morandi.border,
+                            unfocusedBorderColor = Morandi.hairline,
                             focusedContainerColor = Morandi.panelHi,
                             unfocusedContainerColor = Morandi.panelHi,
                             cursorColor = Morandi.accent,

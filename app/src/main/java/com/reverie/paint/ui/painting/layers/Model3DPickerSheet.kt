@@ -104,7 +104,7 @@ fun Model3DPickerSheet(
                     .clickable(enabled = false) {} // 拦截点击穿透
                     .clip(sheetShape)
                     .background(Morandi.panel)
-                    .border(1.dp, Morandi.border.copy(alpha = 0.4f), sheetShape)
+                    .border(0.75.dp, Morandi.hairline, sheetShape)
                     .padding(horizontal = 20.dp, vertical = 14.dp)
                     .navigationBarsPadding(),
             ) {
@@ -196,7 +196,7 @@ fun Model3DPickerSheet(
                                 .height(82.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(Morandi.panelHi)
-                                .border(1.dp, Morandi.border.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .border(0.75.dp, Morandi.hairline, RoundedCornerShape(14.dp))
                                 .clickable {
                                     vm.create3DLayer(model)
                                     onDismiss()

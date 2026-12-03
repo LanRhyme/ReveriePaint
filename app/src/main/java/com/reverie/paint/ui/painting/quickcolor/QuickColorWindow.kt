@@ -184,7 +184,7 @@ fun QuickColorWindow(
     }
 
     val windowShape = remember(isCollapsed) {
-        if (isCollapsed) CircleShape else RoundedCornerShape(16.dp)
+        if (isCollapsed) CircleShape else RoundedCornerShape(20.dp)
     }
 
 
@@ -382,7 +382,7 @@ fun QuickColorWindow(
                             // 右侧：前背景双色重叠预览 (点击翻转动效交换) 与关闭按钮
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 val swapSource = remember { MutableInteractionSource() }
                                 var swapRotationTarget by remember { mutableFloatStateOf(0f) }
@@ -453,7 +453,7 @@ fun QuickColorWindow(
                                                 .align(Alignment.BottomEnd)
                                                 .clip(RoundedCornerShape(3.5.dp))
                                                 .background(parsedSecondaryColor)
-                                                .border(0.5.dp, Morandi.border, RoundedCornerShape(3.5.dp))
+                                                .border(0.5.dp, Morandi.hairline, RoundedCornerShape(3.5.dp))
                                         )
                                         // 前景色块 (左上)
                                         Box(
@@ -462,7 +462,7 @@ fun QuickColorWindow(
                                                 .align(Alignment.TopStart)
                                                 .clip(RoundedCornerShape(3.5.dp))
                                                 .background(parsedCurrentColor)
-                                                .border(0.5.dp, Morandi.border, RoundedCornerShape(3.5.dp))
+                                                .border(0.5.dp, Morandi.hairline, RoundedCornerShape(3.5.dp))
                                         )
                                     }
                                 }
@@ -473,16 +473,16 @@ fun QuickColorWindow(
                                     val settingsColors = com.reverie.paint.ui.theme.Theme.current
                                     Box(
                                         modifier = Modifier
-                                            .size(22.dp)
+                                            .size(36.dp)
                                             .clip(CircleShape)
                                             .clickable { quickColorSettingsOpen = true },
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(
-                                            text = "⋯",
-                                            color = settingsColors.subText,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_dots_vertical),
+                                            contentDescription = stringResource(R.string.common_settings),
+                                            tint = settingsColors.subText,
+                                            modifier = Modifier.size(16.dp),
                                         )
                                     }
                                     ReDropdownMenu(

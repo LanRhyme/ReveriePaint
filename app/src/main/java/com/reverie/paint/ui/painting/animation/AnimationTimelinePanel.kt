@@ -9,11 +9,15 @@ import android.view.View
 import android.view.ViewConfiguration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -53,10 +57,12 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.refreshFrameThumbs
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.model.TimelineViewMode
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
@@ -164,7 +170,7 @@ internal fun AnimationTimelinePanel(
     }
     val panelHeight by animateDpAsState(
         targetValue = targetHeightDp,
-        animationSpec = if (dragging) snap() else spring(dampingRatio = 0.78f, stiffness = 400f),
+        animationSpec = if (dragging) snap() else Motion.springSpec(dampingRatio = 0.78f, stiffness = 400f),
         label = "timelinePanelHeight",
     )
 
@@ -181,7 +187,7 @@ internal fun AnimationTimelinePanel(
         val targetWidthDp = if (isFloating && viewMode == TimelineViewMode.BAR) 180.dp else maxAvailableWidth
         val panelWidth by animateDpAsState(
             targetValue = targetWidthDp,
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = 400f),
+            animationSpec = Motion.springSpec(dampingRatio = 0.78f, stiffness = 400f),
             label = "timelinePanelWidth",
         )
 
@@ -191,8 +197,16 @@ internal fun AnimationTimelinePanel(
         ) {
             AnimatedVisibility(
                 visible = vm.anim.toolbarExpanded && viewMode != TimelineViewMode.BAR,
-                enter = fadeIn(spring(stiffness = 500f)) + slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 400f)) { it / 2 },
-                exit = fadeOut(spring(stiffness = 500f)) + slideOutHorizontally(spring(dampingRatio = 0.8f, stiffness = 400f)) { it / 2 },
+                enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(Motion.enterSpring()) + slideInHorizontally(Motion.enterSpring()) { it / 2 }
+                },
+                exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                    ExitTransition.None
+                } else {
+                    fadeOut(Motion.exitTween(140)) + slideOutHorizontally(Motion.exitTween(160)) { it / 2 }
+                },
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -309,7 +323,7 @@ private fun TimelinePanelSurface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Morandi.border.copy(alpha = 0.45f)),
+                    .background(Morandi.hairline),
             )
         }
         var dragStartHeightPx by remember { mutableFloatStateOf(0f) }
@@ -357,120 +371,124 @@ private fun TimelinePanelSurface(
             modifier = Modifier.fillMaxWidth().height(if (isFloating && viewMode == TimelineViewMode.BAR) 28.dp else HANDLE_H),
         )
 
-        when (viewMode) {
-            TimelineViewMode.BAR -> Unit
+        AnimatedContent(
+            targetState = viewMode,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            transitionSpec = {
+                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    (fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.96f))
+                        .togetherWith(fadeOut(Motion.exitTween(120)))
+                        .using(SizeTransform(clip = true))
+                }
+            },
+            label = "timelineViewModeTransition",
+        ) { mode ->
+            when (mode) {
+                TimelineViewMode.BAR -> Box(Modifier.fillMaxSize())
 
-            TimelineViewMode.FLIPBOOK -> {
-                TimelineFlipbookBar(
-                    vm = vm,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                )
-                AnimatedContent(
-                    targetState = vm.anim.isMultiSelectMode,
-                    transitionSpec = {
-                        (slideInVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeIn())
-                            .togetherWith(slideOutVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeOut())
-                    },
-                    label = "flipbookBottomBarTransition",
-                ) { isMulti ->
-                    if (isMulti) {
-                        TimelineBatchBar(vm = vm, modifier = Modifier.fillMaxWidth().height(controlH))
-                    } else {
-                        TimelineControls(
-                            vm = vm,
-                            modifier = Modifier.fillMaxWidth().height(controlH),
-                            compact = compact,
-                            onToggleSettings = onToggleSettings,
-                        )
+                TimelineViewMode.FLIPBOOK -> Column(Modifier.fillMaxSize()) {
+                    TimelineFlipbookBar(
+                        vm = vm,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+                    TimelineModeBottomControls(
+                        vm = vm,
+                        controlH = controlH,
+                        compact = compact,
+                        onToggleSettings = onToggleSettings,
+                    )
+                    FramesToLayersProgressOverlay(vm = vm)
+                }
+
+                TimelineViewMode.TIMELINE -> Column(Modifier.fillMaxSize()) {
+                    Row(modifier = Modifier.fillMaxWidth().height(RULER_H)) {
+                        Spacer(modifier = Modifier.width(trackHeaderW))
+                        TimelineRuler(vm = vm, modifier = Modifier.weight(1f).fillMaxSize())
                     }
+
+                    TimelineTrackArea(
+                        vm = vm,
+                        rowPx = rowPx,
+                        scrollY = scrollY,
+                        onScrollYChange = onScrollYChange,
+                        maxScrollY = maxScrollY,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .onSizeChanged { onTrackViewportChange(it.height.toFloat()) },
+                        trackHeaderW = trackHeaderW,
+                        timelineTracks = timelineTracks,
+                        onTrackHeaderWChange = onTrackHeaderWChange,
+                    )
+
+                    TimelineAudioTracks(
+                        vm = vm,
+                        trackHeaderW = trackHeaderW,
+                    )
+
+                    TimelineModeBottomControls(
+                        vm = vm,
+                        controlH = controlH,
+                        compact = compact,
+                        onToggleSettings = onToggleSettings,
+                    )
+
+                    FramesToLayersProgressOverlay(vm = vm)
                 }
-                FramesToLayersProgressOverlay(vm = vm)
+
+                TimelineViewMode.XSHEET -> Column(Modifier.fillMaxSize()) {
+                    TimelineXSheet(
+                        vm = vm,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
+
+                    TimelineModeBottomControls(
+                        vm = vm,
+                        controlH = controlH,
+                        compact = compact,
+                        onToggleSettings = onToggleSettings,
+                    )
+
+                    FramesToLayersProgressOverlay(vm = vm)
+                }
             }
+        }
+    }
+}
 
-            TimelineViewMode.TIMELINE -> {
-                Row(modifier = Modifier.fillMaxWidth().height(RULER_H)) {
-                    Spacer(modifier = Modifier.width(trackHeaderW))
-                    TimelineRuler(vm = vm, modifier = Modifier.weight(1f).fillMaxSize())
-                }
-
-                TimelineTrackArea(
-                    vm = vm,
-                    rowPx = rowPx,
-                    scrollY = scrollY,
-                    onScrollYChange = onScrollYChange,
-                    maxScrollY = maxScrollY,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .onSizeChanged { onTrackViewportChange(it.height.toFloat()) },
-                    trackHeaderW = trackHeaderW,
-                    timelineTracks = timelineTracks,
-                    onTrackHeaderWChange = onTrackHeaderWChange,
-                )
-
-                TimelineAudioTracks(
-                    vm = vm,
-                    trackHeaderW = trackHeaderW,
-                )
-
-                AnimatedContent(
-                    targetState = vm.anim.isMultiSelectMode,
-                    transitionSpec = {
-                        (slideInVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeIn())
-                            .togetherWith(slideOutVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeOut())
-                    },
-                    label = "bottomBarTransition",
-                ) { isMulti ->
-                    if (isMulti) {
-                        TimelineBatchBar(
-                            vm = vm,
-                            modifier = Modifier.fillMaxWidth().height(controlH),
-                        )
-                    } else {
-                        TimelineControls(
-                            vm = vm,
-                            modifier = Modifier.fillMaxWidth().height(controlH),
-                            compact = compact,
-                            onToggleSettings = onToggleSettings,
-                        )
-                    }
-                }
-
-                FramesToLayersProgressOverlay(vm = vm)
+@Composable
+private fun TimelineModeBottomControls(
+    vm: PaintViewModel,
+    controlH: Dp,
+    compact: Boolean,
+    onToggleSettings: () -> Unit,
+) {
+    AnimatedContent(
+        targetState = vm.anim.isMultiSelectMode,
+        transitionSpec = {
+            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else {
+                (slideInVertically(Motion.enterSpring()) { it } + fadeIn(Motion.enterSpring()))
+                    .togetherWith(slideOutVertically(Motion.exitTween(150)) { it } + fadeOut(Motion.exitTween(120)))
             }
-
-            TimelineViewMode.XSHEET -> {
-                TimelineXSheet(
-                    vm = vm,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                )
-
-                AnimatedContent(
-                    targetState = vm.anim.isMultiSelectMode,
-                    transitionSpec = {
-                        val enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeIn()
-                        val exit = slideOutVertically(spring(dampingRatio = 0.8f, stiffness = 400f)) { it } + fadeOut()
-                        enter togetherWith exit
-                    },
-                    label = "xsheetBottomBarTransition",
-                ) { isMulti ->
-                    if (isMulti) {
-                        TimelineBatchBar(
-                            vm = vm,
-                            modifier = Modifier.fillMaxWidth().height(controlH),
-                        )
-                    } else {
-                        TimelineControls(
-                            vm = vm,
-                            modifier = Modifier.fillMaxWidth().height(controlH),
-                            compact = compact,
-                            onToggleSettings = onToggleSettings,
-                        )
-                    }
-                }
-
-                FramesToLayersProgressOverlay(vm = vm)
-            }
+        },
+        label = "timelineBottomBarTransition",
+    ) { isMulti ->
+        if (isMulti) {
+            TimelineBatchBar(
+                vm = vm,
+                modifier = Modifier.fillMaxWidth().height(controlH),
+            )
+        } else {
+            TimelineControls(
+                vm = vm,
+                modifier = Modifier.fillMaxWidth().height(controlH),
+                compact = compact,
+                onToggleSettings = onToggleSettings,
+            )
         }
     }
 }

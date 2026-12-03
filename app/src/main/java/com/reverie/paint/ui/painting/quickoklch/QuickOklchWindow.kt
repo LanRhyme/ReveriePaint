@@ -155,7 +155,7 @@ fun QuickOklchWindow(
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val isCollapsed = vm.quickOklchCollapsed
     val windowShape = remember(isCollapsed) {
-        if (isCollapsed) CircleShape else RoundedCornerShape(16.dp)
+        if (isCollapsed) CircleShape else RoundedCornerShape(20.dp)
     }
 
     var pickerMode by rememberSaveable { mutableStateOf(OklchPickerMode.HUE_PLANE) }
@@ -406,7 +406,7 @@ fun QuickOklchWindow(
                                             .align(Alignment.BottomEnd)
                                             .clip(CircleShape)
                                             .background(parsedSecondaryColor)
-                                            .border(1.dp, Morandi.border, CircleShape)
+                                            .border(1.dp, Morandi.hairline, CircleShape)
                                     )
                                     Box(
                                         modifier = Modifier
@@ -603,7 +603,7 @@ private fun OklchLCSlicePlaneView(
                 .height(150.dp)
                 .clip(planeShape)
                 .background(Color(0xFF1E2024))
-                .border(1.dp, Morandi.border, planeShape)
+                .border(1.dp, Morandi.hairline, planeShape)
         ) {
             Canvas(
                 modifier = Modifier
@@ -901,7 +901,7 @@ private fun OklchLightnessWheelView(
 
                 // 矢量外轮廓圆环描边
                 drawCircle(
-                    color = Morandi.border,
+                    color = Morandi.hairline,
                     radius = radius,
                     center = Offset(cx, cy),
                     style = Stroke(width = 1.5.dp.toPx()),
@@ -1169,7 +1169,7 @@ private fun OklchSteppedSlider(
                 .weight(1f)
                 .height(18.dp)
                 .clip(RoundedCornerShape(9.dp))
-                .border(1.dp, Morandi.border, RoundedCornerShape(9.dp))
+                .border(1.dp, Morandi.hairline, RoundedCornerShape(9.dp))
                 .background(trackBrush)
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -1362,7 +1362,7 @@ private fun OklchValueInputDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
                         .background(Morandi.panelHi.copy(alpha = 0.5f))
-                        .border(1.dp, Morandi.border, RoundedCornerShape(8.dp))
+                        .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .focusRequester(focusRequester),
                 )

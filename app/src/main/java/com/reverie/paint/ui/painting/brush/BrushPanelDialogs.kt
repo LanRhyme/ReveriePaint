@@ -5,20 +5,22 @@
 package com.reverie.paint.ui.painting.brush
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -26,11 +28,11 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.*
-import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
 
 @Composable
-internal fun CategoryMenuDialog(
+internal fun CategoryDropdownMenu(
+    expanded: Boolean,
     categoryName: String,
     isBuiltIn: Boolean,
     isSpecialPinned: Boolean = false,
@@ -45,65 +47,107 @@ internal fun CategoryMenuDialog(
     onDelete: () -> Unit,
 ) {
     val displayCatName = brushCategoryDisplayName(categoryName)
-    val moveUpText = stringResource(R.string.brush_group_move_up)
-    val moveDownText = stringResource(R.string.brush_group_move_down)
-    val exportGroupText = stringResource(R.string.brush_export_group_action)
-    val batchManageText = stringResource(R.string.brush_batch_manage)
-    val renameText = stringResource(R.string.brush_group_rename)
-    val deleteText = stringResource(R.string.brush_group_delete)
-    val builtinTagText = stringResource(R.string.brush_group_builtin_tag)
-
-    androidx.compose.material3.AlertDialog(
+    ReDropdownMenu(
+        expanded = expanded,
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.brush_group_header, displayCatName), color = Morandi.text, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp) },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                val menuItems = mutableListOf<Pair<String, () -> Unit>>()
-                if (canMoveUp) {
-                    menuItems.add(moveUpText to onMoveUp)
-                }
-                if (canMoveDown) {
-                    menuItems.add(moveDownText to onMoveDown)
-                }
-                if (!isSpecialPinned) {
-                    menuItems.add(exportGroupText to onExportGroup)
-                }
-                menuItems.add(batchManageText to onBatchManage)
-                if (!isBuiltIn) {
-                    menuItems.add(renameText to onRename)
-                    menuItems.add(deleteText to onDelete)
-                } else if (!isSpecialPinned) {
-                    menuItems.add(builtinTagText to {})
-                }
-                menuItems.forEach { (label, act) ->
-                    val isDelete = label == deleteText
-                    val isHint = label == builtinTagText
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = !isHint) {
-                                onDismiss()
-                                act()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            label,
-                            color = if (isDelete) Color(0xFFC86464) else if (isHint) Morandi.subText.copy(alpha = 0.6f) else Morandi.text,
-                            fontSize = 13.sp,
-                            fontWeight = if (isDelete) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
+        minWidth = 188.dp,
+        header = {
+            Text(
+                text = stringResource(R.string.brush_group_header, displayCatName),
+                color = Morandi.subText,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+            )
         },
-        confirmButton = {},
-        dismissButton = {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
-        },
-        shape = RoundedCornerShape(14.dp),
-        containerColor = Morandi.panelHi,
+    ) {
+        if (canMoveUp) {
+            ReDropdownMenuItem(
+                text = stringResource(R.string.brush_group_move_up),
+                icon = R.drawable.ic_arrow_up,
+                onClick = {
+                    onDismiss()
+                    onMoveUp()
+                },
+            )
+        }
+        if (canMoveDown) {
+            ReDropdownMenuItem(
+                text = stringResource(R.string.brush_group_move_down),
+                icon = R.drawable.ic_arrow_down,
+                onClick = {
+                    onDismiss()
+                    onMoveDown()
+                },
+            )
+        }
+        if (!isSpecialPinned) {
+            ReDropdownMenuItem(
+                text = stringResource(R.string.brush_export_group_action),
+                icon = R.drawable.ic_export,
+                onClick = {
+                    onDismiss()
+                    onExportGroup()
+                },
+            )
+        }
+        ReDropdownMenuItem(
+            text = stringResource(R.string.brush_batch_manage),
+            icon = R.drawable.ic_circle_check,
+            onClick = {
+                onDismiss()
+                onBatchManage()
+            },
+        )
+        if (!isBuiltIn) {
+            ReDropdownMenuItem(
+                text = stringResource(R.string.brush_group_rename),
+                icon = R.drawable.ic_rename,
+                onClick = {
+                    onDismiss()
+                    onRename()
+                },
+            )
+            ReDropdownMenuItem(
+                text = stringResource(R.string.brush_group_delete),
+                icon = R.drawable.ic_trash,
+                isDestructive = true,
+                onClick = {
+                    onDismiss()
+                    onDelete()
+                },
+            )
+        } else if (!isSpecialPinned) {
+            Text(
+                text = stringResource(R.string.brush_group_builtin_tag),
+                color = Morandi.subText.copy(alpha = 0.65f),
+                fontSize = 11.5.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BrushDialogInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    val fieldShape = RoundedCornerShape(10.dp)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        cursorBrush = SolidColor(Morandi.accent),
+        textStyle = TextStyle(color = Morandi.text, fontSize = 14.sp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(fieldShape)
+            .background(Morandi.panel)
+            .border(0.75.dp, Morandi.hairline, fieldShape)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
     )
 }
 
@@ -115,37 +159,33 @@ internal fun RenameBrushGroupDialog(
     onRename: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf(initialName) }
-    androidx.compose.material3.AlertDialog(
+    val trimmed = name.trim()
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.brush_group_rename_title), color = Morandi.text) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.brush_group_rename_hint), color = Morandi.subText, fontSize = 12.sp)
-                androidx.compose.foundation.text.BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Morandi.text, fontSize = 14.sp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Morandi.panel, RoundedCornerShape(6.dp))
-                        .padding(10.dp),
-                )
-            }
-        },
-        confirmButton = {
+        modifier = Modifier.widthIn(max = 360.dp),
+    ) {
+        Text(
+            stringResource(R.string.brush_group_rename_title),
+            color = Morandi.text,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.brush_group_rename_hint), color = Morandi.subText, fontSize = 12.5.sp)
+        Spacer(Modifier.height(10.dp))
+        BrushDialogInputField(value = name, onValueChange = { name = it })
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
+            Spacer(Modifier.width(8.dp))
             ReTextButton(
                 stringResource(R.string.common_confirm),
-                onClick = { onRename(name.trim()) },
-                enabled = name.isNotBlank() && name.trim() != initialName,
-                textColor = Morandi.accent,
+                onClick = { onRename(trimmed) },
+                primary = true,
+                enabled = trimmed.isNotBlank() && trimmed != initialName,
             )
-        },
-        dismissButton = {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
-        },
-        containerColor = Morandi.panelHi,
-    )
+        }
+    }
 }
 
 /** Long-press menu: move up/down, duplicate, rename, delete or move to a group. */
@@ -177,80 +217,76 @@ internal fun ReorderBrushMenu(
     val moveToGroupText = stringResource(R.string.brush_move_to_group)
     val deleteBrushText = stringResource(R.string.brush_delete_brush_item)
 
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val translatedName = BrushPresetTranslations.getTranslatedDisplayName(context, presetName)
 
-    androidx.compose.material3.AlertDialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(
-                    presetName,
-                    color = Morandi.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (translatedName != null) {
-                    Spacer(Modifier.height(2.dp))
+        modifier = Modifier.widthIn(max = 340.dp),
+    ) {
+        Text(
+            presetName,
+            color = Morandi.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        if (translatedName != null) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                translatedName,
+                color = Morandi.subText,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.fillMaxWidth()) {
+            val menuItems = mutableListOf(
+                (if (isFavorite) favRemoveText else favAddText) to onToggleFavorite,
+                duplicateText to onDuplicate,
+                shareText to onShare,
+            )
+            if (isModified) {
+                menuItems.add(resetText to onReset)
+            }
+            if (!isBuiltIn) {
+                menuItems.add(renameText to onRename)
+            }
+            menuItems.add(moveUpText to onUp)
+            menuItems.add(moveDownText to onDown)
+            menuItems.add(moveToGroupText to onMoveGroup)
+            if (!isBuiltIn) {
+                menuItems.add(deleteBrushText to onDelete)
+            }
+            menuItems.forEach { (label, act) ->
+                val isDelete = label == deleteBrushText
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            onDismiss()
+                            act()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
                     Text(
-                        translatedName,
-                        color = Morandi.subText,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        label,
+                        color = if (isDelete) Morandi.error else Morandi.text,
+                        fontSize = 13.5.sp,
+                        fontWeight = if (isDelete) FontWeight.SemiBold else FontWeight.Medium,
                     )
                 }
             }
-        },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                val menuItems = mutableListOf(
-                    (if (isFavorite) favRemoveText else favAddText) to onToggleFavorite,
-                    duplicateText to onDuplicate,
-                    shareText to onShare,
-                )
-                if (isModified) {
-                    menuItems.add(resetText to onReset)
-                }
-                if (!isBuiltIn) {
-                    menuItems.add(renameText to onRename)
-                }
-                menuItems.add(moveUpText to onUp)
-                menuItems.add(moveDownText to onDown)
-                menuItems.add(moveToGroupText to onMoveGroup)
-                if (!isBuiltIn) {
-                    menuItems.add(deleteBrushText to onDelete)
-                }
-                menuItems.forEach { (label, act) ->
-                    val isDelete = label == deleteBrushText
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                onDismiss()
-                                act()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        Text(
-                            label,
-                            color = if (isDelete) Color(0xFFC86464) else Morandi.text,
-                            fontSize = 13.sp,
-                            fontWeight = if (isDelete) FontWeight.SemiBold else FontWeight.Normal,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
-        },
-        containerColor = Morandi.panelHi,
-    )
+        }
+    }
 }
 
 /** Dialog to create a new custom brush preset. */
@@ -262,34 +298,41 @@ internal fun NewBrushPresetDialog(
 ) {
     var name by remember { mutableStateOf("") }
     val defaultCustomGroupName = stringResource(R.string.brush_studio_custom_brush)
-    var selectedGroup by remember { mutableStateOf(groups.firstOrNull() ?: defaultCustomGroupName) }
-    androidx.compose.material3.AlertDialog(
+    val selectedGroup = remember(groups, defaultCustomGroupName) {
+        groups.firstOrNull() ?: defaultCustomGroupName
+    }
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.brush_new_dialog_title), color = Morandi.text) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.brush_new_dialog_hint), color = Morandi.subText, fontSize = 12.sp)
-                androidx.compose.foundation.text.BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Morandi.text, fontSize = 14.sp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Morandi.panel, RoundedCornerShape(6.dp))
-                        .padding(10.dp),
-                )
-                Text(stringResource(R.string.brush_new_base_template), color = Morandi.subText.copy(alpha = 0.7f), fontSize = 11.sp)
-            }
-        },
-        confirmButton = {
-            ReTextButton(stringResource(R.string.common_create), { onCreate(name.trim(), selectedGroup) }, enabled = name.isNotBlank(), textColor = Morandi.accent)
-        },
-        dismissButton = {
+        modifier = Modifier.widthIn(max = 360.dp),
+    ) {
+        Text(
+            stringResource(R.string.brush_new_dialog_title),
+            color = Morandi.text,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.brush_new_dialog_hint), color = Morandi.subText, fontSize = 12.5.sp)
+        Spacer(Modifier.height(10.dp))
+        BrushDialogInputField(value = name, onValueChange = { name = it })
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.brush_new_base_template),
+            color = Morandi.subText.copy(alpha = 0.75f),
+            fontSize = 11.sp,
+        )
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
-        },
-        containerColor = Morandi.panelHi,
-    )
+            Spacer(Modifier.width(8.dp))
+            ReTextButton(
+                stringResource(R.string.common_create),
+                onClick = { onCreate(name.trim(), selectedGroup) },
+                primary = true,
+                enabled = name.isNotBlank(),
+            )
+        }
+    }
 }
 
 /** Dialog to rename a brush preset. */
@@ -300,32 +343,32 @@ internal fun RenameBrushPresetDialog(
     onRename: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf(initialName) }
-    androidx.compose.material3.AlertDialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.brush_studio_rename_dialog_title), color = Morandi.text) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.brush_studio_rename_dialog_hint), color = Morandi.subText, fontSize = 12.sp)
-                androidx.compose.foundation.text.BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Morandi.text, fontSize = 14.sp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Morandi.panel, RoundedCornerShape(6.dp))
-                        .padding(10.dp),
-                )
-            }
-        },
-        confirmButton = {
-            ReTextButton(stringResource(R.string.common_save), { onRename(name.trim()) }, enabled = name.isNotBlank(), textColor = Morandi.accent)
-        },
-        dismissButton = {
+        modifier = Modifier.widthIn(max = 360.dp),
+    ) {
+        Text(
+            stringResource(R.string.brush_studio_rename_dialog_title),
+            color = Morandi.text,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.brush_studio_rename_dialog_hint), color = Morandi.subText, fontSize = 12.5.sp)
+        Spacer(Modifier.height(10.dp))
+        BrushDialogInputField(value = name, onValueChange = { name = it })
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
-        },
-        containerColor = Morandi.panelHi,
-    )
+            Spacer(Modifier.width(8.dp))
+            ReTextButton(
+                stringResource(R.string.common_save),
+                onClick = { onRename(name.trim()) },
+                primary = true,
+                enabled = name.isNotBlank(),
+            )
+        }
+    }
 }
 
 /** Dialog to create a new user brush group. */
@@ -336,41 +379,38 @@ internal fun NewBrushGroupDialog(
     onCreate: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
+    val trimmed = name.trim()
+    val alreadyExists = existing.contains(trimmed)
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.brush_new_group_title), color = Morandi.text) },
-        text = {
-            Column {
-                Text(stringResource(R.string.brush_new_group_hint), color = Morandi.subText, fontSize = 13.sp)
-                Spacer(Modifier.height(8.dp))
-                androidx.compose.foundation.text.BasicTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = Morandi.text, fontSize = 15.sp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Morandi.panel, RoundedCornerShape(8.dp))
-                        .padding(12.dp),
-                )
-                if (existing.contains(name.trim())) {
-                    Text(stringResource(R.string.brush_group_already_exists), color = Color(0xFFB05552), fontSize = 11.sp)
-                }
-            }
-        },
-        confirmButton = {
+        modifier = Modifier.widthIn(max = 360.dp),
+    ) {
+        Text(
+            stringResource(R.string.brush_new_group_title),
+            color = Morandi.text,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(stringResource(R.string.brush_new_group_hint), color = Morandi.subText, fontSize = 13.sp)
+        Spacer(Modifier.height(10.dp))
+        BrushDialogInputField(value = name, onValueChange = { name = it })
+        if (alreadyExists) {
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.brush_group_already_exists), color = Morandi.error, fontSize = 11.5.sp)
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
+            Spacer(Modifier.width(8.dp))
             ReTextButton(
                 stringResource(R.string.common_create),
-                onClick = { onCreate(name.trim()) },
-                enabled = name.isNotBlank() && !existing.contains(name.trim()),
-                textColor = Morandi.accent,
+                onClick = { onCreate(trimmed) },
+                primary = true,
+                enabled = name.isNotBlank() && !alreadyExists,
             )
-        },
-        dismissButton = {
-            ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
-        },
-        containerColor = Morandi.panelHi,
-    )
+        }
+    }
 }
 
 /** Dialog to move a preset into a group. */
@@ -382,35 +422,38 @@ internal fun MoveBrushGroupDialog(
     onMove: (String) -> Unit,
     title: String? = null,
 ) {
-    androidx.compose.material3.AlertDialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        title = { Text(title ?: stringResource(R.string.brush_move_to_group_title), color = Morandi.text) },
-        text = {
-            Column(Modifier.fillMaxWidth()) {
-                Text(presetName, color = Morandi.subText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                    items(groups) { g ->
-                        val groupDisplayName = brushCategoryDisplayName(g)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { onMove(g) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                        ) {
-                            Text(groupDisplayName, color = Morandi.text, fontSize = 14.sp)
-                        }
-                    }
+        modifier = Modifier.widthIn(max = 360.dp),
+    ) {
+        Text(
+            title ?: stringResource(R.string.brush_move_to_group_title),
+            color = Morandi.text,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(presetName, color = Morandi.subText, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(10.dp))
+        LazyColumn(Modifier.heightIn(max = 280.dp)) {
+            items(groups) { g ->
+                val groupDisplayName = brushCategoryDisplayName(g)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onMove(g) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(groupDisplayName, color = Morandi.text, fontSize = 14.sp)
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = Morandi.subText)
-        },
-        containerColor = Morandi.panelHi,
-    )
+        }
+    }
 }
 
 /** Second-level page: brush property sliders for the active preset. */

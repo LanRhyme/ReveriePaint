@@ -4,18 +4,18 @@
 
 package com.reverie.paint.ui.painting.animation
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,15 +33,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,9 +73,12 @@ import com.reverie.paint.core.frameThumbKey
 import com.reverie.paint.core.playbackEndFrame
 import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.setCurrentLayer
-import com.reverie.paint.ui.theme.Morandi
-import kotlin.math.roundToInt
 import com.reverie.paint.core.showActionToast
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.glassBorder
+import kotlin.math.roundToInt
 
 /** 长按菜单命中态: 命中的图层索引 + 块起始帧 (空白格则该格帧号) + 弹出锚点 (Canvas 局部 px) */
 internal class FrameMenuState(
@@ -106,10 +111,10 @@ internal fun FrameMenuItem(
     val isPressed by interaction.collectIsPressedAsState()
     val bgAnim by animateColorAsState(
         targetValue = if (isPressed) {
-            if (isDestructive) Color(0xFFE55D42).copy(alpha = 0.16f)
+            if (isDestructive) Morandi.error.copy(alpha = 0.16f)
             else Morandi.accent.copy(alpha = 0.16f)
         } else Color.Transparent,
-        animationSpec = spring(stiffness = 600f),
+        animationSpec = Motion.springSpec(stiffness = 600f),
         label = "menuItemBg",
     )
 
@@ -129,7 +134,7 @@ internal fun FrameMenuItem(
     ) {
         Text(
             text = text,
-            color = if (isDestructive) Color(0xFFE55D42) else textColor,
+            color = if (isDestructive) Morandi.error else textColor,
             fontSize = 12.5.sp,
             fontWeight = if (isDestructive || badge != null) FontWeight.SemiBold else FontWeight.Medium,
         )
@@ -163,7 +168,6 @@ internal fun FrameMenuPopup(
     haptics: HapticFeedback,
     onDismiss: () -> Unit,
 ) {
-    val menuShape = RoundedCornerShape(14.dp)
     val menuW = 176.dp
 
     val canPaste = vm.anim.hasFrameClipboard
@@ -290,124 +294,91 @@ internal fun FrameMenuPopup(
     val clampedScreenY = idealScreenY.coerceIn(padPx, (screenHeightPx - menuHpx - padPx).coerceAtLeast(padPx))
     val y = clampedScreenY - trackAreaTopInWindow
 
-    val animProgress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        animProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 550f),
-        )
-    }
-
-    Popup(
-        alignment = Alignment.TopStart,
+    TimelineContextMenuPopup(
         offset = IntOffset(x.roundToInt(), y.roundToInt()),
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = false, dismissOnClickOutside = true),
+        menuWidth = menuW,
+        onDismiss = onDismiss,
     ) {
-        Column(
-            modifier = Modifier
-                .graphicsLayer {
-                    val p = animProgress.value
-                    scaleX = 0.85f + 0.15f * p
-                    scaleY = 0.85f + 0.15f * p
-                    alpha = p
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                }
-                .clip(menuShape)
-                .background(Morandi.panelHi.copy(alpha = 0.96f))
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color.White.copy(alpha = 0.05f),
-                        ),
-                    ),
-                    shape = menuShape,
+        if (menu.onBlock) {
+            val curKey = frameThumbKey(menu.layer, menu.time)
+            val curTag = vm.anim.keyframeTags[curKey] ?: 0
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = androidx.compose.ui.res.stringResource(R.string.timeline_color_tag),
+                    color = Morandi.subText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
                 )
-                .width(menuW)
-                .padding(horizontal = 2.dp, vertical = 5.dp),
-        ) {
-            if (menu.onBlock) {
-                val curKey = frameThumbKey(menu.layer, menu.time)
-                val curTag = vm.anim.keyframeTags[curKey] ?: 0
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = androidx.compose.ui.res.stringResource(R.string.timeline_color_tag),
-                        color = Morandi.subText,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
+                    val tags = listOf(
+                        0 to Morandi.subText.copy(alpha = 0.35f),
+                        1 to Color(0xFFE55D42), // 原画 Key (橙红)
+                        2 to Color(0xFF3F77B0), // 中割 Breakdown (群青)
+                        3 to Color(0xFF4FA06B), // 草稿 Guide (青绿)
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val tags = listOf(
-                            0 to Morandi.subText.copy(alpha = 0.35f),
-                            1 to Color(0xFFE55D42), // 原画 Key (橙红)
-                            2 to Color(0xFF3F77B0), // 中割 Breakdown (群青)
-                            3 to Color(0xFF4FA06B), // 草稿 Guide (青绿)
+                    tags.forEach { (tagVal, color) ->
+                        val isSel = curTag == tagVal
+                        val scale by animateFloatAsState(
+                            targetValue = if (isSel) 1.15f else 1.0f,
+                            animationSpec = Motion.springSnap,
+                            label = "tagScale",
                         )
-                        tags.forEach { (tagVal, color) ->
-                            val isSel = curTag == tagVal
-                            val scale by animateFloatAsState(
-                                targetValue = if (isSel) 1.15f else 1.0f,
-                                label = "tagScale",
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(17.dp)
-                                    .graphicsLayer {
-                                        scaleX = scale
-                                        scaleY = scale
-                                    }
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .clickable {
-                                        onDismiss()
-                                        vm.setCurrentLayer(menu.layer)
-                                        vm.animationSetKeyframeTag(menu.layer, menu.time, tagVal)
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (isSel) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(5.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White),
-                                    )
+                        Box(
+                            modifier = Modifier
+                                .size(17.dp)
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
                                 }
+                                .clip(CircleShape)
+                                .background(color)
+                                .clickable {
+                                    onDismiss()
+                                    vm.setCurrentLayer(menu.layer)
+                                    vm.animationSetKeyframeTag(menu.layer, menu.time, tagVal)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isSel) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(5.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White),
+                                )
                             }
                         }
                     }
                 }
-                Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.8.dp)
-                        .background(Morandi.border.copy(alpha = 0.5f))
-                        .padding(bottom = 2.dp),
-                )
             }
-            items.forEach { (label, action) ->
-                val isDestructive = label == strDeleteFrame || label == strRippleDelete
-                val isAi = label == strInbetween
-                FrameMenuItem(
-                    text = label,
-                    isDestructive = isDestructive,
-                    badge = if (isAi) "AI" else null,
-                ) {
-                    onDismiss()
-                    vm.setCurrentLayer(menu.layer)
-                    action()
-                }
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 2.dp)
+                    .fillMaxWidth()
+                    .height(0.8.dp)
+                    .background(Morandi.hairline),
+            )
+        }
+        items.forEach { (label, action) ->
+            val isDestructive = label == strDeleteFrame || label == strRippleDelete
+            val isAi = label == strInbetween
+            FrameMenuItem(
+                text = label,
+                isDestructive = isDestructive,
+                badge = if (isAi) "AI" else null,
+            ) {
+                onDismiss()
+                vm.setCurrentLayer(menu.layer)
+                action()
             }
         }
     }
@@ -423,7 +394,6 @@ internal fun TrackMenuPopup(
     rowPx: Float,
     onDismiss: () -> Unit,
 ) {
-    val menuShape = RoundedCornerShape(14.dp)
     val menuW = 146.dp
     val canDelete = vm.layers.size > 1
 
@@ -519,54 +489,67 @@ internal fun TrackMenuPopup(
     val clampedScreenY = idealScreenY.coerceIn(padPx, (screenHeightPx - menuHpx - padPx).coerceAtLeast(padPx))
     val y = clampedScreenY - trackAreaTopInWindow
 
-    val animProgress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        animProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(dampingRatio = 0.72f, stiffness = 550f),
-        )
+    TimelineContextMenuPopup(
+        offset = IntOffset(x.roundToInt(), y.roundToInt()),
+        menuWidth = menuW,
+        onDismiss = onDismiss,
+    ) {
+        items.forEach { (label, action) ->
+            val isDelete = label == strDeleteLayer
+            FrameMenuItem(
+                text = label,
+                isDestructive = isDelete,
+            ) {
+                onDismiss()
+                action()
+            }
+        }
     }
+}
+
+@Composable
+private fun TimelineContextMenuPopup(
+    offset: IntOffset,
+    menuWidth: Dp,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val menuShape = RoundedCornerShape(14.dp)
+    val isDark = Morandi.panel.luminance() < 0.5f
+    val visibleState = remember {
+        MutableTransitionState(Motion.currentSpeed == UiAnimationSpeed.OFF)
+    }
+    LaunchedEffect(Unit) { visibleState.targetState = true }
+    val origin = TransformOrigin(0.5f, 1f)
 
     Popup(
         alignment = Alignment.TopStart,
-        offset = IntOffset(x.roundToInt(), y.roundToInt()),
+        offset = offset,
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = false, dismissOnClickOutside = true),
     ) {
-        Column(
-            modifier = Modifier
-                .graphicsLayer {
-                    val p = animProgress.value
-                    scaleX = 0.85f + 0.15f * p
-                    scaleY = 0.85f + 0.15f * p
-                    alpha = p
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                }
-                .clip(menuShape)
-                .background(Morandi.panelHi.copy(alpha = 0.96f))
-                .border(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.22f),
-                            Color.White.copy(alpha = 0.05f),
-                        ),
-                    ),
-                    shape = menuShape,
-                )
-                .width(menuW)
-                .padding(horizontal = 2.dp, vertical = 5.dp),
+        AnimatedVisibility(
+            visibleState = visibleState,
+            enter = Motion.popupEnterTransition(origin),
+            exit = Motion.popupExitTransition(origin),
         ) {
-            items.forEach { (label, action) ->
-                val isDelete = label == strDeleteLayer
-                FrameMenuItem(
-                    text = label,
-                    isDestructive = isDelete,
-                ) {
-                    onDismiss()
-                    action()
-                }
-            }
+            Column(
+                modifier = Modifier
+                    .padding(4.dp)
+                    .shadow(
+                        elevation = 12.dp,
+                        shape = menuShape,
+                        spotColor = Color.Black.copy(alpha = if (isDark) 0.36f else 0.14f),
+                        ambientColor = Color.Black.copy(alpha = if (isDark) 0.16f else 0.06f),
+                        clip = false,
+                    )
+                    .clip(menuShape)
+                    .background(Morandi.panelHi.copy(alpha = 0.96f))
+                    .glassBorder(menuShape)
+                    .width(menuWidth)
+                    .padding(horizontal = 2.dp, vertical = 5.dp),
+                content = content,
+            )
         }
     }
 }

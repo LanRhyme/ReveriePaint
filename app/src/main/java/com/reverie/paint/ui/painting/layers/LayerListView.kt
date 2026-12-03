@@ -710,7 +710,7 @@ internal fun LayerListView(
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                                 .fillMaxWidth()
                                 .height(0.5.dp)
-                                .background(Morandi.border.copy(alpha = 0.25f))
+                                .background(Morandi.hairline)
                         )
 
                         // --- 2. 蒙版板块 ---
@@ -770,7 +770,7 @@ internal fun LayerListView(
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
                                 .fillMaxWidth()
                                 .height(0.5.dp)
-                                .background(Morandi.border.copy(alpha = 0.25f))
+                                .background(Morandi.hairline)
                         )
 
                         // --- 3. 快捷生成板块 ---
@@ -804,7 +804,7 @@ internal fun LayerListView(
                 modifier = Modifier
                     .width(1.dp)
                     .height(16.dp)
-                    .background(Morandi.border.copy(alpha = 0.45f)),
+                    .background(Morandi.hairline),
             )
 
             // 右侧：图层操作与属性状态

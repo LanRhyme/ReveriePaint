@@ -170,9 +170,8 @@ fun QuickActionWindow(
     val windowShape = remember(isCollapsed, layoutMode) {
         if (isCollapsed) {
             RoundedCornerShape(22.dp)
-        } else when (layoutMode) {
-            QuickActionLayoutMode.ROW, QuickActionLayoutMode.COLUMN -> RoundedCornerShape(24.dp)
-            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> RoundedCornerShape(20.dp)
+        } else {
+            RoundedCornerShape(20.dp)
         }
     }
 
