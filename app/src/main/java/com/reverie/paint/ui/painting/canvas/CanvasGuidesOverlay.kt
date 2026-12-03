@@ -144,14 +144,6 @@ private fun clipLineToRect(
 /** 上一次记录辅助线慢绘制的时间，避免每帧刷日志 */
 private var lastGuideDrawSlowLogMs = 0L
 
-private fun DrawScope.drawDrawingGuidesImpl(
-    vm: PaintViewModel,
-    bmpWidth: Float,
-    bmpHeight: Float,
-    zoom: Float,
-    fitScale: Float,
-)
-
 internal fun DrawScope.drawDrawingGuides(
     vm: PaintViewModel,
     bmpWidth: Float,
@@ -177,7 +169,7 @@ internal fun DrawScope.drawDrawingGuides(
     }
 }
 
-internal fun DrawScope.drawDrawingGuidesImpl(
+private fun DrawScope.drawDrawingGuidesImpl(
     vm: PaintViewModel,
     bmpWidth: Float,
     bmpHeight: Float,
