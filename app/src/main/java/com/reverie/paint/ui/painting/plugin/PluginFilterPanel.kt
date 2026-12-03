@@ -42,7 +42,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.beginPluginFilter
 import com.reverie.paint.core.cancelPluginFilter
 import com.reverie.paint.core.commitPluginFilter
-import com.reverie.paint.core.enabledShaderPlugins
+import com.reverie.paint.core.enabledPixelFilterPlugins
 import com.reverie.paint.core.pluginFilterPreviewOn
 import com.reverie.paint.core.pluginFilterSchema
 import com.reverie.paint.core.pluginFilterSession
@@ -72,7 +72,7 @@ internal fun PluginFilterPickerDialog(
     onStarted: () -> Unit,
 ) {
     val colors = Theme.current
-    val plugins = vm.enabledShaderPlugins()
+    val plugins = vm.enabledPixelFilterPlugins()
     ReDialogSurface(onDismissRequest = onDismiss, maxWidth = 380.dp) {
         Text(
             text = stringResource(R.string.plugin_filters_entry),

@@ -1452,6 +1452,7 @@
     <string name="quick_action_clear_layer">Clear Layer</string>
     <string name="quick_action_disable_touch">Disable Touch</string>
     <string name="quick_action_pan">Pan Canvas</string>
+    <string name="quick_action_plugin_window">Plugin window</string>
 
     <!-- Quick Color Strings -->
     <string name="tool_quick_color">Quick Color</string>
@@ -4816,4 +4817,10 @@
     <string name="plugin_shader_read_failed">Cannot read the plugin shader source</string>
     <string name="plugin_filter_apply">Apply</string>
     <string name="plugin_filter_preview">Preview</string>
+    <string name="plugin_script_run">Run</string>
+    <string name="plugin_script_running">Running…</string>
+    <string name="plugin_script_done">%1$s finished</string>
+    <string name="plugin_script_failed">%1$s failed, see run log</string>
+    <string name="plugin_export_done">Plugin export saved</string>
+    <string name="plugin_export_failed">Plugin export failed</string>
 </resources>

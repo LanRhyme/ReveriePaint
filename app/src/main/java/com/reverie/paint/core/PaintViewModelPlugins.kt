@@ -66,6 +66,7 @@ internal fun PaintViewModel.refreshInstalledPlugins() {
             installedPlugins = list
             pluginIcons = icons
             pluginTexts = texts
+            syncPluginQuickActions()
         }
     }
 }
@@ -105,6 +106,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             installedPlugins = list
             pluginIcons = icons
             pluginTexts = texts
+            syncPluginQuickActions()
             when (result) {
                 is PluginInstallResult.Success -> {
                     if (result.needsPermissionConfirm) {
@@ -132,6 +134,7 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
     }
     PluginRepository.setEnabled(prefs, id, enabled)
     installedPlugins = installedPlugins.map { if (it.id == id) it.copy(enabled = enabled) else it }
+    syncPluginQuickActions()
     onPluginEnabledChanged(id, enabled)
 }
 
@@ -146,6 +149,7 @@ internal fun PaintViewModel.confirmPluginPermissions(id: String) {
         if (it.id == id) it.copy(enabled = true, granted = manifest.permissions) else it
     }
     pluginPermissionPrompt = null
+    syncPluginQuickActions()
     onPluginEnabledChanged(id, true)
     showActionToast(R.string.plugin_enabled_toast, null, plugin.displayName)
 }
@@ -167,6 +171,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
             installedPlugins = list
             pluginIcons = icons
             pluginTexts = texts
+            syncPluginQuickActions()
             if (pluginFormPluginId == id) closePluginForm()
             if (pluginDetailId == id) pluginDetailId = null
         }
@@ -291,6 +296,7 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     pluginPermissionPrompt = null
     pluginUninstallPrompt = null
     pluginInstallError = null
+    resetPluginScriptState()
     teardownPluginRuntimes()
 }
 

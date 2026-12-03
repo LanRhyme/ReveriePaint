@@ -174,4 +174,38 @@ Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsDestroy(JNIEnv *, jobject,
     reverie_plugin::jsDestroy(handle);
 }
 
+// ---------------------------------------------------------------- Phase 4: WASM 像素沙盒
+
+JNIEXPORT jstring JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginWasmProcess(
+    JNIEnv *env, jobject, jbyteArray wasmBytes, jstring entryFunc, jobject bitmap,
+    jstring paramsJson, jlong maxPixels)
+{
+    if (!wasmBytes || !bitmap) return stdToJstring(env, "invalid wasm input");
+    const jsize wasmLen = env->GetArrayLength(wasmBytes);
+    if (wasmLen <= 0 || wasmLen > 16 * 1024 * 1024) return stdToJstring(env, "wasm module size invalid");
+    jbyte *wasm = env->GetByteArrayElements(wasmBytes, nullptr);
+    if (!wasm) return stdToJstring(env, "cannot read wasm bytes");
+
+    AndroidBitmapInfo info;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
+        info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.stride != info.width * 4) {
+        env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
+        return stdToJstring(env, "invalid pixel bitmap");
+    }
+    void *pixels = nullptr;
+    if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
+        return stdToJstring(env, "cannot lock pixel bitmap");
+    }
+    const std::string err = reverie_plugin::wasmProcess(
+        reinterpret_cast<const uint8_t *>(wasm), static_cast<size_t>(wasmLen),
+        jstringToStd(env, entryFunc), static_cast<uint8_t *>(pixels),
+        static_cast<int>(info.width), static_cast<int>(info.height),
+        jstringToStd(env, paramsJson), static_cast<uint64_t>(maxPixels));
+    AndroidBitmap_unlockPixels(env, bitmap);
+    env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
+    return stdToJstring(env, err);
+}
+
 } // extern "C"

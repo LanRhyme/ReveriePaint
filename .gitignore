@@ -47,3 +47,6 @@ copyright/
 
 # 插件示例包构建产物 (源目录 plugin-samples/ 入库, dist 不入库)
 plugin-samples/dist/
+
+# 示例 wasm 的 C 源与编译产物 (产物入库以便直接打包)
+!plugin-samples/sample-wasm-invert/wasm/main.wasm

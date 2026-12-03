@@ -703,6 +703,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         quickLayerCollapsed = prefs.getBoolean("quick_layer_collapsed", false)
         quickLayerPinned = prefs.getBoolean("quick_layer_pinned", true)
 
+        // 插件快捷悬浮小窗持久化恢复 (方向标记 isLandscapeMode 已在上方确定)
+        restorePluginWindowState()
+
         loadToolOptions()
         applyCurrentTheme()
     }

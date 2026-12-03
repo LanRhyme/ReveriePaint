@@ -514,6 +514,11 @@ class PaintViewModel : ViewModel() {
     internal var countdownWindowX_port: Float = -1f
     internal var countdownWindowY_port: Float = -1f
 
+    internal var pluginWindowX_land: Float = -1f
+    internal var pluginWindowY_land: Float = -1f
+    internal var pluginWindowX_port: Float = -1f
+    internal var pluginWindowY_port: Float = -1f
+
     // Quick Actions Tool Window State (快捷操作浮窗)
     var quickActionWindowOpen by mutableStateOf(false)
     var quickActionWindowWasOpen = false
@@ -535,6 +540,14 @@ class PaintViewModel : ViewModel() {
     var countdownDeadlineElapsedMs by mutableLongStateOf(0L)
     var countdownRunning by mutableStateOf(false)
     internal var countdownJob: Job? = null
+
+    // Plugin floating tool window state (插件快捷悬浮小窗)
+    var pluginWindowOpen by mutableStateOf(false)
+    var pluginWindowWasOpen = false
+    var pluginWindowX by mutableFloatStateOf(-1f)
+    var pluginWindowY by mutableFloatStateOf(-1f)
+    var pluginWindowWidth by mutableFloatStateOf(0f)
+    var pluginWindowHeight by mutableFloatStateOf(0f)
 
     // Quick Brush Tool Window State (快捷笔刷浮窗)
     var quickBrushWindowOpen by mutableStateOf(false)

@@ -28,4 +28,14 @@ std::string jsCall(int64_t handle, const std::string &fnName, const std::string 
 
 void jsDestroy(int64_t handle);
 
+/**
+ * Phase 4: WASM 像素算法沙盒 (wasm3 解释器, 无 JIT)
+ *
+ * 模块约定: 导出 memory 与 `process(w:i32, h:i32, paramsOffset:i32, paramsLen:i32) -> i32`;
+ * 宿主把直通 RGBA 像素写入 memory 偏移 0, params JSON 紧随其后; 模块原地处理, 返回 0 = 成功。
+ * 像素预算 maxPixels 与运行时内存上限防 OOM; 返回空串 = 成功, 否则错误描述
+ */
+std::string wasmProcess(const uint8_t *wasmBytes, size_t wasmLen, const std::string &entryFunc,
+                        uint8_t *rgba, int w, int h, const std::string &paramsJson, uint64_t maxPixels);
+
 } // namespace reverie_plugin

@@ -16,8 +16,10 @@ import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.core.plugin.PluginDiagnostics
+import com.reverie.paint.core.plugin.PluginPixelRuntime
 import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginShaderRuntime
+import com.reverie.paint.core.plugin.PluginWasmRuntime
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginPermission
@@ -39,17 +41,18 @@ internal var PaintViewModel.pluginFilterValues: Map<String, PluginParamValue> by
 internal var PaintViewModel.pluginShaderErrors: Map<String, String> by mutableStateOf(emptyMap())
 
 // 会话级私有持有者 (单实例引擎假设, 同 PaintViewModelFilters 的 pending runnable 惯例)
-private var pfRuntime: PluginShaderRuntime? = null
+private var pfRuntime: PluginPixelRuntime? = null
 private var pfSrcBitmap: Bitmap? = null
 private var pfBusy = false
 private var pfPending = false
 private var pfGeneration = 0
 private var pfSeed = 0f
 
-/** 启用且已授权 LAYER_WRITE 的 Shader 滤镜插件 (滤镜页插件入口列表) */
-internal fun PaintViewModel.enabledShaderPlugins(): List<InstalledPlugin> =
+/** 启用且已授权 LAYER_WRITE 的像素滤镜插件 (Shader / WASM, 滤镜页插件入口列表) */
+internal fun PaintViewModel.enabledPixelFilterPlugins(): List<InstalledPlugin> =
     installedPlugins.filter {
-        !it.isBroken && it.enabled && it.manifest?.type == PluginType.FILTER_SHADER &&
+        !it.isBroken && it.enabled &&
+            (it.manifest?.type == PluginType.FILTER_SHADER || it.manifest?.type == PluginType.PIXEL_WASM) &&
             PluginPermission.LAYER_WRITE in it.granted
     }
 
@@ -59,24 +62,33 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
     if (!ensureCollabEditTargetsEditable(indices.toList())) return
     val plugin = installedPlugins.find { it.id == pluginId } ?: return
     val manifest = plugin.manifest ?: return
-    if (manifest.type != PluginType.FILTER_SHADER || !plugin.enabled) return
+    val isWasm = manifest.type == PluginType.PIXEL_WASM
+    if ((manifest.type != PluginType.FILTER_SHADER && !isWasm) || !plugin.enabled) return
     if (PluginPermission.LAYER_WRITE !in plugin.granted) {
         pluginPermissionPrompt = plugin
         return
     }
-    val shaderPath = manifest.shaderPath ?: return
     viewModelScope.launch(Dispatchers.IO) {
-        val source = PluginRepository.readEntryText(plugin, shaderPath, 256L * 1024)
+        val runtime: PluginPixelRuntime? = if (isWasm) {
+            val path = manifest.wasmPath
+            val bytes = path?.let { PluginRepository.readEntryBytes(plugin, it, 16L * 1024 * 1024) }
+            if (bytes == null) null else PluginWasmRuntime(bytes).also { it.start() }
+        } else {
+            val path = manifest.shaderPath
+            val source = path?.let { PluginRepository.readEntryText(plugin, it, 256L * 1024) }
+            if (source == null) null else PluginShaderRuntime(source).also { it.start() }
+        }
         val schema = PluginRepository.loadParams(plugin)
         val values = PluginRepository.loadParamValues(prefs, plugin, schema)
         withContext(Dispatchers.Main) {
-            if (source == null) {
+            if (runtime == null) {
                 showActionToast(R.string.plugin_shader_read_failed)
                 return@withContext
             }
-            if (pluginFilterSession != null) return@withContext
-            val runtime = PluginShaderRuntime(source)
-            runtime.start()
+            if (pluginFilterSession != null) {
+                runtime.destroy()
+                return@withContext
+            }
             pfRuntime = runtime
             pfSeed = Math.random().toFloat()
             pfGeneration++

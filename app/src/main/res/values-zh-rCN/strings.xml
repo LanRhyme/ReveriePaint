@@ -1452,6 +1452,7 @@
     <string name="quick_action_clear_layer">清空图层</string>
     <string name="quick_action_disable_touch">禁用触控</string>
     <string name="quick_action_pan">移动画布</string>
+    <string name="quick_action_plugin_window">插件小窗</string>
 
     <!-- Quick Color Strings -->
     <string name="tool_quick_color">快捷颜色</string>
@@ -4815,4 +4816,10 @@
     <string name="plugin_shader_read_failed">无法读取插件着色器源码</string>
     <string name="plugin_filter_apply">应用</string>
     <string name="plugin_filter_preview">预览</string>
+    <string name="plugin_script_run">运行</string>
+    <string name="plugin_script_running">运行中…</string>
+    <string name="plugin_script_done">%1$s 运行完成</string>
+    <string name="plugin_script_failed">%1$s 运行失败，查看运行日志</string>
+    <string name="plugin_export_done">插件导出已保存</string>
+    <string name="plugin_export_failed">插件导出失败</string>
 </resources>

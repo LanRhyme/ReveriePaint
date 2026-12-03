@@ -133,7 +133,7 @@ fun QuickActionWindow(
             actionToastIcon = toastIcon
         } else {
             val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-            actionToastText = if (titleRes != null) resources.getString(titleRes) else actionId
+            actionToastText = if (titleRes != null) resources.getString(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
             actionToastIcon = R.drawable.ic_shortcut
         }
         actionToastRevision++
@@ -652,7 +652,7 @@ private fun QuickActionButton(
     val source = remember { MutableInteractionSource() }
     val builtIn = QuickAction.fromId(actionId)
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-    val labelText = if (titleRes != null) stringResource(titleRes) else actionId
+    val labelText = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
     val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
     val customIcon = vm.customToolIcons[QuickActionCatalog.customIconKey(actionId)]
 
@@ -1065,6 +1065,14 @@ private fun QuickActionsEditDialog(
                                                         onAdd = { addActionId(action.id) },
                                                     )
                                                 }
+                                                QuickActionCatalog.dynamicActions()
+                                                    .filter { it.id !in currentActionIds }
+                                                    .forEach { dyn ->
+                                                        AvailableActionChip(
+                                                            actionId = dyn.id,
+                                                            onAdd = { addActionId(dyn.id) },
+                                                        )
+                                                    }
                                             }
                                         }
                                     }
@@ -1192,6 +1200,14 @@ private fun QuickActionsEditDialog(
                                                         onAdd = { addActionId(action.id) },
                                                     )
                                                 }
+                                                QuickActionCatalog.dynamicActions()
+                                                    .filter { it.id !in currentActionIds }
+                                                    .forEach { dyn ->
+                                                        AvailableActionChip(
+                                                            actionId = dyn.id,
+                                                            onAdd = { addActionId(dyn.id) },
+                                                        )
+                                                    }
                                             }
                                         }
                                     }
@@ -1280,7 +1296,7 @@ private fun QuickActionsEditDialog(
     val targetEditId = editingIconActionId
     if (targetEditId != null) {
         val titleRes = QuickActionCatalog.resolveTitleRes(targetEditId)
-        val label = if (titleRes != null) stringResource(titleRes) else targetEditId
+        val label = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(targetEditId)?.title ?: targetEditId)
         CustomIconEditorDialog(
             targetKey = QuickActionCatalog.customIconKey(targetEditId),
             targetLabel = label,
@@ -1536,7 +1552,7 @@ private fun MiniActionItem(
     uiScale: Float = 1.0f,
 ) {
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-    val label = if (titleRes != null) stringResource(titleRes) else actionId
+    val label = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
     val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
     val customIcon = vm.customToolIcons[QuickActionCatalog.customIconKey(actionId)]
     if (showLabel) {
@@ -1723,7 +1739,7 @@ private fun ActiveActionRow(
 ) {
     val haptic = LocalHapticFeedback.current
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-    val label = if (titleRes != null) stringResource(titleRes) else actionId
+    val label = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
     val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
     val customIcon = vm.customToolIcons[QuickActionCatalog.customIconKey(actionId)]
 
@@ -1879,7 +1895,7 @@ private fun AvailableActionChip(
 ) {
     val haptic = LocalHapticFeedback.current
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-    val label = if (titleRes != null) stringResource(titleRes) else actionId
+    val label = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
     val iconRes = QuickActionCatalog.resolveDefaultIconRes(actionId) ?: R.drawable.ic_shortcut
 
     Row(

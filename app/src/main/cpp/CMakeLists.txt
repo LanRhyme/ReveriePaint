@@ -272,6 +272,25 @@ target_include_directories(reverie_quickjs PUBLIC ${QUICKJS_ROOT})
 target_compile_definitions(reverie_quickjs PRIVATE _GNU_SOURCE)
 target_compile_options(reverie_quickjs PRIVATE -O2 -fPIC -Wno-everything)
 
+# vendored wasm3 0.5.0 (MIT, 见 third_party/wasm3-src/LICENSE): 插件像素算法纯解释器沙盒。
+# 不编 WASI/libc API (沙盒无文件系统/系统调用能力), 像素经宿主共享缓冲区进出
+set(WASM3_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/wasm3-src)
+add_library(reverie_wasm3 STATIC
+    ${WASM3_ROOT}/m3_bind.c
+    ${WASM3_ROOT}/m3_code.c
+    ${WASM3_ROOT}/m3_compile.c
+    ${WASM3_ROOT}/m3_core.c
+    ${WASM3_ROOT}/m3_emit.c
+    ${WASM3_ROOT}/m3_env.c
+    ${WASM3_ROOT}/m3_exec.c
+    ${WASM3_ROOT}/m3_function.c
+    ${WASM3_ROOT}/m3_info.c
+    ${WASM3_ROOT}/m3_module.c
+    ${WASM3_ROOT}/m3_parse.c
+)
+target_include_directories(reverie_wasm3 PUBLIC ${WASM3_ROOT})
+target_compile_options(reverie_wasm3 PRIVATE -O2 -fPIC -Wno-everything)
+
 # 核心库: 引擎实现 (不含任何 Java_ 符号)。JNI 层通过 NEEDED 依赖它,
 # 这样「Kotlin <-> 引擎」的边界固定在 C ABI (reverie_core.h) 上。
 add_library(reverie_core SHARED
@@ -393,7 +412,8 @@ target_link_libraries(reverie_jni reverie_core)
 
 # 茶绘 P2P 动态加载 libeasytier_ffi.so (按需 dlopen, 需要 dl 库)
 # reverie_quickjs: 插件脚本沙盒 (静态链入, 闭包不新增 .so)
-target_link_libraries(reverie_core dl webp_anim reverie_quickjs)
+# reverie_wasm3: 插件像素算法沙盒 (静态链入, 闭包不新增 .so)
+target_link_libraries(reverie_core dl webp_anim reverie_quickjs reverie_wasm3)
 
 add_custom_command(TARGET reverie_jni POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

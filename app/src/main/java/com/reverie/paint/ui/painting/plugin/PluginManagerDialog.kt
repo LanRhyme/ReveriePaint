@@ -54,6 +54,8 @@ import com.reverie.paint.core.openPluginLog
 import com.reverie.paint.core.pluginDetailId
 import com.reverie.paint.core.pluginFormPluginId
 import com.reverie.paint.core.pluginIcons
+import com.reverie.paint.core.pluginScriptBusy
+import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.pluginImportBusy
 import com.reverie.paint.core.pluginInstallError
 import com.reverie.paint.core.pluginLogOpen
@@ -363,6 +365,18 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (manifest.type == PluginType.SCRIPT_JS) {
+                        ReTextButton(
+                            text = if (vm.pluginScriptBusy) {
+                                stringResource(R.string.plugin_script_running)
+                            } else {
+                                stringResource(R.string.plugin_script_run)
+                            },
+                            onClick = { vm.executePluginScript(plugin.id) },
+                            enabled = !vm.pluginScriptBusy,
+                            fontSize = 13.sp,
+                        )
+                    }
                     if (manifest.type == PluginType.RESOURCE_PACK) {
                         ReTextButton(
                             text = stringResource(R.string.plugin_palette_import),

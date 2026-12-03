@@ -294,4 +294,91 @@ void jsDestroy(int64_t handle)
     delete sb;
 }
 
+/* ============================================================
+ * Phase 4: WASM 像素算法沙盒 (wasm3 纯解释器, 无 JIT / 无 W^X 问题)
+ *
+ * 调用方 (Kotlin 专用 wasm 工作线程) 串行调用; 像素预算 + 运行时内存上限防 OOM。
+ * 注意: wasm3 无指令 fuel 机制, 死循环模块会占住该工作线程 (宿主 UI/引擎不受影响),
+ * Kotlin 侧有界等待超时后隔离标记该插件, 见 docs/PLUGIN-SYSTEM.md 安全边界
+ * ============================================================ */
+#include <wasm3.h>
+#include <cstring>
+
+namespace {
+constexpr uint64_t kWasmRuntimeMemoryLimit = 64ull * 1024 * 1024;
+constexpr uint32_t kWasmStackSize = 512 * 1024;
+} // namespace
+
+std::string wasmProcess(const uint8_t *wasmBytes, size_t wasmLen, const std::string &entryFunc,
+                        uint8_t *rgba, int w, int h, const std::string &paramsJson, uint64_t maxPixels)
+{
+    if (!wasmBytes || wasmLen == 0 || !rgba || w <= 0 || h <= 0) return "invalid wasm input";
+    const uint64_t pixels = static_cast<uint64_t>(w) * h;
+    if (pixels > maxPixels) return "pixel budget exceeded";
+    const size_t pixelBytes = static_cast<size_t>(pixels) * 4;
+    if (pixelBytes + paramsJson.size() > kWasmRuntimeMemoryLimit) return "payload exceeds memory limit";
+
+    IM3Environment env = m3_NewEnvironment();
+    if (!env) return "cannot create wasm environment";
+    IM3Runtime runtime = m3_NewRuntime(env, kWasmStackSize, nullptr);
+    if (!runtime) {
+        m3_FreeEnvironment(env);
+        return "cannot create wasm runtime";
+    }
+    std::string error;
+    do {
+        IM3Module module = nullptr;
+        M3Result r = m3_ParseModule(env, &module, wasmBytes, static_cast<uint32_t>(wasmLen));
+        if (r) {
+            error = std::string("parse: ") + r;
+            break;
+        }
+        r = m3_LoadModule(runtime, module);
+        if (r) {
+            error = std::string("load: ") + r;
+            break;
+        }
+        uint32_t memSize = 0;
+        uint8_t *mem = m3_GetMemory(runtime, &memSize, 0);
+        if (!mem) {
+            error = "module must export memory";
+            break;
+        }
+        if (static_cast<uint64_t>(memSize) < pixelBytes + paramsJson.size()) {
+            error = "module memory too small for pixel buffer";
+            break;
+        }
+        IM3Function fn = nullptr;
+        r = m3_FindFunction(&fn, runtime, entryFunc.c_str());
+        if (r || !fn) {
+            error = std::string("entry function not found: ") + entryFunc;
+            break;
+        }
+        std::memcpy(mem, rgba, pixelBytes);
+        if (!paramsJson.empty()) {
+            std::memcpy(mem + pixelBytes, paramsJson.data(), paramsJson.size());
+        }
+        r = m3_CallV(fn, static_cast<uint32_t>(w), static_cast<uint32_t>(h),
+                     static_cast<uint32_t>(pixelBytes), static_cast<uint32_t>(paramsJson.size()));
+        if (r) {
+            error = std::string("trap: ") + r;
+            break;
+        }
+        uint32_t ret = 1;
+        r = m3_GetResultsV(fn, &ret);
+        if (r) {
+            error = std::string("result: ") + r;
+            break;
+        }
+        if (ret != 0) {
+            error = "module returned error code " + std::to_string(ret);
+            break;
+        }
+        std::memcpy(rgba, mem, pixelBytes);
+    } while (false);
+    m3_FreeRuntime(runtime);
+    m3_FreeEnvironment(env);
+    return error;
+}
+
 } // namespace reverie_plugin

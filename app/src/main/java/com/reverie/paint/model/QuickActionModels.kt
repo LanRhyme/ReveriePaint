@@ -44,6 +44,7 @@ enum class QuickAction(
     TOGGLE_QUICK_LAYER("toggle_quick_layer", R.string.quick_action_toggle_quick_layer, R.drawable.ic_layers),
     SHADING_ASSIST("shading_assist", R.string.shading_assist_title, R.drawable.ic_moon),
     PAN("pan", R.string.quick_action_pan, R.drawable.ic_hand),
+    PLUGIN_WINDOW("plugin_window", R.string.quick_action_plugin_window, R.drawable.ic_plugin),
     ;
 
     companion object {
@@ -94,6 +95,23 @@ data class QuickActionsConfig(
 object QuickActionCatalog {
     const val CUSTOM_ICON_KEY_PREFIX = "qa:"
 
+    /** 动态动作 (插件脚本等): 由 core 层注册, model 只持有数据保持纯 Kotlin */
+    data class DynamicAction(val id: String, val title: String, @param:DrawableRes val iconRes: Int)
+
+    private val dynamicActions = LinkedHashMap<String, DynamicAction>()
+
+    fun registerDynamic(id: String, title: String, @DrawableRes iconRes: Int) {
+        dynamicActions[id] = DynamicAction(id, title, iconRes)
+    }
+
+    fun retainDynamic(ids: Set<String>) {
+        dynamicActions.keys.retainAll(ids)
+    }
+
+    fun dynamicAction(id: String): DynamicAction? = dynamicActions[id]
+
+    fun dynamicActions(): List<DynamicAction> = dynamicActions.values.toList()
+
     private val shortcutMap: Map<String, ShortcutDefinition> by lazy {
         ALL_SHORTCUT_DEFINITIONS.associateBy { it.id }
     }
@@ -101,7 +119,7 @@ object QuickActionCatalog {
     fun customIconKey(actionId: String): String = "$CUSTOM_ICON_KEY_PREFIX$actionId"
 
     fun isSupportedActionId(id: String): Boolean =
-        QuickAction.fromId(id) != null || shortcutMap.containsKey(id)
+        QuickAction.fromId(id) != null || shortcutMap.containsKey(id) || dynamicActions.containsKey(id)
 
     @StringRes
     fun resolveTitleRes(actionId: String): Int? =
@@ -109,7 +127,7 @@ object QuickActionCatalog {
 
     @DrawableRes
     fun resolveDefaultIconRes(actionId: String): Int? =
-        QuickAction.fromId(actionId)?.iconRes
+        QuickAction.fromId(actionId)?.iconRes ?: dynamicActions[actionId]?.iconRes
 
     fun resolveShortcut(actionId: String): ShortcutDefinition? =
         shortcutMap[actionId]

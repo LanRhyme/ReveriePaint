@@ -30,7 +30,7 @@ import java.nio.FloatBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-class PluginShaderRuntime(private val fragmentSource: String) {
+class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRuntime {
 
     /** 单次渲染像素预算 (防 OOM / 超 GL 纹理上限) */
     var maxPixels: Int = 16_000_000
@@ -54,10 +54,10 @@ class PluginShaderRuntime(private val fragmentSource: String) {
     private val uniformLocations = HashMap<String, Int>()
 
     @Volatile
-    var compileError: String? = null
+    override var compileError: String? = null
         private set
 
-    val isFailed: Boolean get() = compileError != null
+    override val isFailed: Boolean get() = compileError != null
 
     fun start() {
         if (thread != null) return
@@ -65,7 +65,7 @@ class PluginShaderRuntime(private val fragmentSource: String) {
         handler = Handler(thread!!.looper)
     }
 
-    fun destroy() {
+    override fun destroy() {
         val h = handler
         if (h != null) {
             h.post { releaseGl() }
@@ -78,7 +78,7 @@ class PluginShaderRuntime(private val fragmentSource: String) {
     }
 
     /** 异步渲染 (GL 线程); 结果 bitmap 由运行时持有, 调用方用完前不得再次 render */
-    fun renderAsync(
+    override fun renderAsync(
         src: Bitmap,
         schema: PluginParamSchema,
         values: Map<String, PluginParamValue>,
@@ -93,12 +93,12 @@ class PluginShaderRuntime(private val fragmentSource: String) {
     }
 
     /** 同步渲染 (提交路径在引擎线程调用, 有界等待); 失败返回 null */
-    fun renderBlocking(
+    override fun renderBlocking(
         src: Bitmap,
         schema: PluginParamSchema,
         values: Map<String, PluginParamValue>,
         seed: Float,
-        timeoutMs: Long = 3000,
+        timeoutMs: Long,
     ): Bitmap? {
         val h = handler ?: return null
         var result: Bitmap? = null
@@ -306,7 +306,8 @@ class PluginShaderRuntime(private val fragmentSource: String) {
     private fun ensureBuffers(w: Int, h: Int): Boolean {
         val bytes = w * h * 4
         if (readBuffer == null || readBuffer!!.capacity() < bytes) {
-            readBuffer = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+            // 堆缓冲: 回读后需 .array() 做垂直翻转 (direct buffer 无 backing array)
+            readBuffer = ByteBuffer.allocate(bytes).order(ByteOrder.nativeOrder())
             flipBuffer = ByteBuffer.allocate(bytes).order(ByteOrder.nativeOrder())
         }
         if (resultBitmap == null || resultBitmap!!.width != w || resultBitmap!!.height != h) {

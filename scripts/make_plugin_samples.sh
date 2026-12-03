@@ -15,7 +15,7 @@ root, out = sys.argv[1], sys.argv[2]
 samples = os.path.join(root, "plugin-samples")
 
 # ---- 合法示例包 ----
-for name in ("sample-tint-filter", "sample-palette", "sample-layer-macro"):
+for name in ("sample-tint-filter", "sample-palette", "sample-layer-macro", "sample-wasm-invert"):
     src = os.path.join(samples, name)
     if not os.path.isdir(src):
         continue

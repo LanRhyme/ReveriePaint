@@ -115,4 +115,6 @@ internal fun PaintingGlobalDialogs(
     if (vm.pluginManagerOpen) {
         com.reverie.paint.ui.painting.plugin.PluginManagerDialog(vm = vm)
     }
+
+    com.reverie.paint.ui.painting.plugin.PluginExportHost(vm = vm)
 }
