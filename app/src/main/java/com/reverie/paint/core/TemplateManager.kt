@@ -73,13 +73,18 @@ object TemplateManager {
                     val filePath = obj.optString("filePath")
                     if (filePath.isNotEmpty() && File(filePath).exists()) {
                         val file = File(filePath)
+                        val actualExt = if (file.exists()) {
+                            sniffFileFormat(file) ?: file.extension.lowercase()
+                        } else {
+                            file.extension.lowercase()
+                        }
                         var previewPath = obj.optString("previewPath", "")
                         if (previewPath.isEmpty() || !File(previewPath).exists()) {
                             val candidateThumb = File(getTemplatesDir(context), "${file.nameWithoutExtension}_thumb.png")
                             if (candidateThumb.exists() && candidateThumb.length() > 0) {
                                 previewPath = candidateThumb.absolutePath
                                 metaNeedsUpdate = true
-                            } else if (file.extension.lowercase() == "revp" || file.extension.lowercase() == "kra") {
+                            } else if (actualExt == "revp" || actualExt == "kra") {
                                 try {
                                     ZipFile(file).use { zf ->
                                         val entry = zf.getEntry("thumbnail.png")
@@ -100,7 +105,7 @@ object TemplateManager {
                                 } catch (e: Exception) {
                                     android.util.Log.w("TemplateManager", "Failed to extract thumbnail in loadTemplateData", e)
                                 }
-                            } else if (file.extension.lowercase() == "psd") {
+                            } else if (actualExt == "psd") {
                                 if (PsdMetadataReader.extractThumbnail(file, candidateThumb)) {
                                     previewPath = candidateThumb.absolutePath
                                     metaNeedsUpdate = true
@@ -111,7 +116,7 @@ object TemplateManager {
                         var h = obj.optInt("height", 1920)
                         var dpi = obj.optInt("dpi", 300)
                         var layerCount = obj.optInt("layerCount", 1)
-                        if (file.extension.lowercase() == "psd" && (w == 1080 && h == 1920)) {
+                        if (actualExt == "psd" && (w == 1080 && h == 1920)) {
                             val psdMeta = PsdMetadataReader.readMetadata(file)
                             if (psdMeta != null && (psdMeta.width != 1080 || psdMeta.height != 1920 || psdMeta.layerCount > 1)) {
                                 w = psdMeta.width
