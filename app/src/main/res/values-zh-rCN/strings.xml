@@ -3101,6 +3101,8 @@
     <string name="theme_ui_scale_desc">缩放画布四周的工具栏、顶栏及各浮动面板</string>
     <string name="theme_quick_slider_height_title">侧边滑块面板长度</string>
     <string name="theme_quick_slider_height_desc">调整绘画界面左下角笔刷大小与不透明度滑块的长度</string>
+    <string name="theme_corner_scale_title">界面圆角大小</string>
+    <string name="theme_corner_scale_desc">调节面板、卡片与弹窗的全局圆角弧度</string>
     <string name="theme_left_hand_mode_title">左手作画模式</string>
     <string name="theme_left_hand_mode_desc">将快捷工具栏与滑块停靠至屏幕右侧，便于左手执笔绘图</string>
     <string name="theme_category_layout">界面布局</string>

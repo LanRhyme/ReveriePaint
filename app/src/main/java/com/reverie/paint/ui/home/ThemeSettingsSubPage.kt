@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Layers
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
@@ -121,6 +122,7 @@ import com.reverie.paint.core.updateSelectionMaskOpacity
 import com.reverie.paint.core.updateThemeContrast
 import com.reverie.paint.core.updateThemeMode
 import com.reverie.paint.core.updateThemeStyle
+import com.reverie.paint.core.updateUiCornerScale
 import com.reverie.paint.core.updateUiOpacity
 import com.reverie.paint.core.importHomeBackground
 
@@ -757,7 +759,7 @@ internal fun ThemeSettingsSubPage(
                     summary = stringResource(R.string.theme_opacity_main_panel_desc),
                     valueText = "${(vm.uiOpacity * 100).toInt()}%",
                     sliderFraction = ((vm.uiOpacity - 0.2f) / 0.8f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(0, 4),
+                    shape = settingGroupShape(0, 5),
                     onValueChange = { vm.updateUiOpacity((0.2f + it * 0.8f).coerceIn(0.2f, 1f)) },
                 )
 
@@ -767,7 +769,7 @@ internal fun ThemeSettingsSubPage(
                     summary = stringResource(R.string.theme_opacity_floating_panel_desc),
                     valueText = "${(vm.popupPanelOpacity * 100).toInt()}%",
                     sliderFraction = ((vm.popupPanelOpacity - 0.2f) / 0.8f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(1, 4),
+                    shape = settingGroupShape(1, 5),
                     onValueChange = { vm.updatePopupPanelOpacity((0.2f + it * 0.8f).coerceIn(0.2f, 1f)) },
                 )
 
@@ -777,7 +779,7 @@ internal fun ThemeSettingsSubPage(
                     summary = stringResource(R.string.theme_ui_scale_desc),
                     valueText = "${(vm.paintingUiScale * 100).toInt()}%",
                     sliderFraction = ((vm.paintingUiScale - 0.75f) / (1.35f - 0.75f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(2, 4),
+                    shape = settingGroupShape(2, 5),
                     onValueChange = { fraction ->
                         val newScale = 0.75f + fraction * (1.35f - 0.75f)
                         vm.updatePaintingUiScale(newScale)
@@ -790,10 +792,23 @@ internal fun ThemeSettingsSubPage(
                     summary = stringResource(R.string.theme_quick_slider_height_desc),
                     valueText = "${vm.quickSliderHeightDp} dp",
                     sliderFraction = ((vm.quickSliderHeightDp - 100f) / (260f - 100f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(3, 4),
+                    shape = settingGroupShape(3, 5),
                     onValueChange = { fraction ->
                         val newHeight = (100f + fraction * 160f).roundToInt()
                         vm.updateQuickSliderHeight(newHeight)
+                    },
+                )
+
+                SettingSliderGroupItem(
+                    icon = Icons.Rounded.RoundedCorner,
+                    title = stringResource(R.string.theme_corner_scale_title),
+                    summary = stringResource(R.string.theme_corner_scale_desc),
+                    valueText = "${(vm.uiCornerScale * 100).roundToInt()}%",
+                    sliderFraction = (vm.uiCornerScale / 1.5f).coerceIn(0f, 1f),
+                    shape = settingGroupShape(4, 5),
+                    onValueChange = { fraction ->
+                        val stepped = ((fraction * 30f).roundToInt() / 20f).coerceIn(0f, 1.5f)
+                        vm.updateUiCornerScale(stepped)
                     },
                 )
             }

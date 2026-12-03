@@ -44,6 +44,22 @@ internal fun PaintViewModel.updatePaintingUiScale(scale: Float) {
     }
 }
 
+internal fun PaintViewModel.updateUiCornerScale(scale: Float) {
+    val safe = if (scale.isNaN()) 1.0f else scale
+    val clamped = safe.coerceIn(
+        com.reverie.paint.ui.theme.MIN_CORNER_SCALE,
+        com.reverie.paint.ui.theme.MAX_CORNER_SCALE,
+    )
+    uiCornerScale = clamped
+    com.reverie.paint.ui.theme.Theme.cornerScale = clamped
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putFloat("uiCornerScale", clamped)
+            .apply()
+    }
+}
+
 internal fun PaintViewModel.updateLayerRowHeight(height: Int) {
     layerRowHeightDp = height.coerceIn(40, 80)
     if (isAppContextReady()) {

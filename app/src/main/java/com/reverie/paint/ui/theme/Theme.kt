@@ -6,16 +6,22 @@ package com.reverie.paint.ui.theme
 
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.BrushPreset
 import com.reverie.paint.model.CanvasPreset
 
@@ -666,12 +672,60 @@ fun getMonetColors(
     return buildThemeColors(isDark = isDark, accent = fallbackAccent, contrast = contrast, style = style)
 }
 
+const val MIN_CORNER_SCALE: Float = 0.0f
+const val MAX_CORNER_SCALE: Float = 1.6f
+
+/**
+ * Global UI corner radius tokens scaled by [scale] (clamped to [MIN_CORNER_SCALE]..[MAX_CORNER_SCALE]).
+ * Defaults at `scale = 1.0f`: xs=4dp, sm=8dp, md=12dp, lg=16dp, card=18dp, panel=20dp, dialog=24dp.
+ */
+@Immutable
+data class AppCorners(
+    val scale: Float = 1.0f,
+) {
+    private val safeScale: Float =
+        (if (scale.isNaN()) 1.0f else scale).coerceIn(MIN_CORNER_SCALE, MAX_CORNER_SCALE)
+
+    val xs: Dp = (4.dp * safeScale).coerceAtLeast(0.dp)
+    val sm: Dp = (8.dp * safeScale).coerceAtLeast(0.dp)
+    val md: Dp = (12.dp * safeScale).coerceAtLeast(0.dp)
+    val lg: Dp = (16.dp * safeScale).coerceAtLeast(0.dp)
+    val card: Dp = (18.dp * safeScale).coerceAtLeast(0.dp)
+    val panel: Dp = (20.dp * safeScale).coerceAtLeast(0.dp)
+    val dialog: Dp = (24.dp * safeScale).coerceAtLeast(0.dp)
+
+    fun dp(base: Dp): Dp = (base * safeScale).coerceAtLeast(0.dp)
+
+    fun shape(base: Dp): RoundedCornerShape = RoundedCornerShape(dp(base))
+}
+
 /**
  * Active theme. UI code reads [Theme.current]; a theme system can swap
  * this (light/dark/accent presets or user-defined colors) at runtime.
  */
 object Theme {
     var current by mutableStateOf(MorandiColors)
+
+    private var _cornerScale by mutableFloatStateOf(1.0f)
+    private var _corners by mutableStateOf(AppCorners(1.0f))
+
+    var cornerScale: Float
+        get() = _cornerScale
+        set(value) {
+            val safe = if (value.isNaN()) 1.0f else value
+            val clamped = safe.coerceIn(MIN_CORNER_SCALE, MAX_CORNER_SCALE)
+            if (_cornerScale != clamped) {
+                _cornerScale = clamped
+                _corners = AppCorners(clamped)
+            }
+        }
+
+    val corners: AppCorners
+        get() = _corners
+
+    fun corner(base: Dp): Dp = (base * _cornerScale).coerceAtLeast(0.dp)
+
+    fun cornerShape(base: Dp): RoundedCornerShape = RoundedCornerShape(corner(base))
 }
 
 /** Backwards-compatible alias so existing call sites can migrate gradually. */
