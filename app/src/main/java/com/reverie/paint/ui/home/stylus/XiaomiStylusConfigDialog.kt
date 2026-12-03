@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.stylus.XiaomiPencilModel
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.updateXiaomiDoubleTapAction
 import com.reverie.paint.core.updateXiaomiFocusButtonAction
@@ -83,8 +84,7 @@ internal fun XiaomiStylusConfigDialog(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 460.dp)
                 .heightIn(max = 680.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(20.dp),
         ) {
             Column(

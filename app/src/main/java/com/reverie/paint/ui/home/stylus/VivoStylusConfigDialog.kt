@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.updateStylusStrokePredictionEnabled
 import com.reverie.paint.core.updateVivoDoubleTapAction
@@ -81,8 +82,7 @@ internal fun VivoStylusConfigDialog(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 460.dp)
                 .heightIn(max = 680.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(20.dp),
         ) {
             Column(

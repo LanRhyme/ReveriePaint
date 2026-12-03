@@ -46,7 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
@@ -85,7 +87,7 @@ internal fun NewFolderDialog(
             modifier = Modifier
                 .width(328.dp)
                 .imePadding()
-                .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(22.dp),
         ) {
             Column {
@@ -165,7 +167,7 @@ internal fun RenameProjectDialog(
             modifier = Modifier
                 .width(328.dp)
                 .imePadding()
-                .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(22.dp),
         ) {
             Column {
@@ -257,7 +259,7 @@ internal fun MoveProjectDialog(
         Box(
             modifier = Modifier
                 .width(328.dp)
-                .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(22.dp),
         ) {
             Column {
@@ -390,93 +392,23 @@ internal fun DeleteProjectDialog(
     onDismiss: () -> Unit,
 ) {
     val isFolder = target.isFolder
-    val errorColor = colors.error
-    val onErrorColor = errorColor.optimalTextColor()
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(328.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .studioDialogSurface(colors, RoundedCornerShape(24.dp))
-                    .padding(22.dp),
-            ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(errorColor.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_alert_triangle),
-                                contentDescription = null,
-                                tint = errorColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = if (isFolder) stringResource(R.string.home_dialog_delete_folder_title) else stringResource(R.string.home_dialog_delete_project_title),
-                            color = colors.text,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = if (isFolder) {
-                            stringResource(R.string.home_dialog_delete_folder_confirm, target.name)
-                        } else {
-                            stringResource(R.string.home_dialog_delete_project_confirm, target.name)
-                        },
-                        color = colors.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = colors.subText, fontSize = 14.sp)
-                        Spacer(Modifier.width(8.dp))
-                        ReTextButton(
-                            text = stringResource(R.string.home_dialog_confirm_delete),
-                            onClick = {
-                                onDismiss()
-                                onDelete()
-                            },
-                            primary = true,
-                            containerColor = errorColor,
-                            contentColor = onErrorColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ReConfirmDialog(
+        title = if (isFolder) stringResource(R.string.home_dialog_delete_folder_title) else stringResource(R.string.home_dialog_delete_project_title),
+        message = if (isFolder) {
+            stringResource(R.string.home_dialog_delete_folder_confirm, target.name)
+        } else {
+            stringResource(R.string.home_dialog_delete_project_confirm, target.name)
+        },
+        confirmText = stringResource(R.string.home_dialog_confirm_delete),
+        cancelText = stringResource(R.string.common_cancel),
+        isDestructive = true,
+        onConfirm = {
+            onDismiss()
+            onDelete()
+        },
+        onDismiss = onDismiss,
+        modifier = Modifier.width(328.dp),
+    )
 }
 
 @Composable
@@ -486,89 +418,19 @@ internal fun BatchDeleteConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val errorColor = colors.error
-    val onErrorColor = errorColor.optimalTextColor()
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(328.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .studioDialogSurface(colors, RoundedCornerShape(24.dp))
-                    .padding(22.dp),
-            ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(errorColor.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_alert_triangle),
-                                contentDescription = null,
-                                tint = errorColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.home_dialog_batch_delete_title),
-                            color = colors.text,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = stringResource(R.string.home_dialog_batch_delete_confirm, count),
-                        color = colors.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ReTextButton(stringResource(R.string.common_cancel), onDismiss, textColor = colors.subText, fontSize = 14.sp)
-                        Spacer(Modifier.width(8.dp))
-                        ReTextButton(
-                            text = stringResource(R.string.home_dialog_confirm_delete),
-                            onClick = {
-                                onDismiss()
-                                onConfirm()
-                            },
-                            primary = true,
-                            containerColor = errorColor,
-                            contentColor = onErrorColor,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ReConfirmDialog(
+        title = stringResource(R.string.home_dialog_batch_delete_title),
+        message = stringResource(R.string.home_dialog_batch_delete_confirm, count),
+        confirmText = stringResource(R.string.home_dialog_confirm_delete),
+        cancelText = stringResource(R.string.common_cancel),
+        isDestructive = true,
+        onConfirm = {
+            onDismiss()
+            onConfirm()
+        },
+        onDismiss = onDismiss,
+        modifier = Modifier.width(328.dp),
+    )
 }
 
 @Composable
@@ -604,7 +466,7 @@ internal fun ChooseFolderCoverDialog(
                         indication = null,
                         onClick = {},
                     )
-                    .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                    .reDialogSurface(containerColor = colors.panel)
                     .padding(22.dp),
             ) {
                 Column {
@@ -836,7 +698,7 @@ internal fun ProjectDetailsDialog(
                 .widthIn(max = 440.dp)
                 .heightIn(max = 600.dp)
                 .fillMaxWidth()
-                .studioDialogSurface(colors, RoundedCornerShape(24.dp))
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(20.dp),
         ) {
             Column(

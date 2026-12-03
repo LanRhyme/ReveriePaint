@@ -5,11 +5,11 @@
 package com.reverie.paint.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -41,9 +41,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.components.liquidHighlight
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.AppColors
+import com.reverie.paint.ui.theme.Motion
 import dev.chrisbanes.haze.HazeState
 
 @Composable
@@ -131,7 +133,7 @@ private fun SelectionActionButton(
     val interactionSource = remember { MutableInteractionSource() }
     val contentColor by animateColorAsState(
         targetValue = if (enabled) tint else colors.subText.copy(alpha = 0.38f),
-        animationSpec = tween(180),
+        animationSpec = Motion.exitTween(180),
         label = "ActionBtnColor",
     )
     val haptic = LocalHapticFeedback.current
@@ -193,18 +195,29 @@ internal fun CardSelectionBadge(
 ) {
     AnimatedVisibility(
         visible = isSelectMode,
-        enter = scaleIn(spring(dampingRatio = 0.7f, stiffness = 400f)) + fadeIn(tween(160)),
-        exit = scaleOut(tween(120)) + fadeOut(tween(120)),
+        enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            EnterTransition.None
+        } else {
+            scaleIn(Motion.springSpec(dampingRatio = 0.7f, stiffness = 400f)) + fadeIn(Motion.exitTween(160))
+        },
+        exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            ExitTransition.None
+        } else {
+            scaleOut(Motion.exitTween(120)) + fadeOut(Motion.exitTween(120))
+        },
         modifier = modifier,
     ) {
         val bgColor by animateColorAsState(
             targetValue = if (isSelected) colors.accent else Color(0xFF141418).copy(alpha = 0.48f),
-            animationSpec = tween(180),
+            animationSpec = Motion.exitTween(180),
             label = "BadgeBgColor",
         )
         val badgeScale by animateFloatAsState(
             targetValue = if (isSelected) 1.08f else 1.0f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+            animationSpec = Motion.springSpec(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow,
+            ),
             label = "BadgeScale",
         )
 
@@ -220,8 +233,16 @@ internal fun CardSelectionBadge(
         ) {
             AnimatedVisibility(
                 visible = isSelected,
-                enter = scaleIn(spring(dampingRatio = 0.65f, stiffness = 500f)) + fadeIn(tween(120)),
-                exit = scaleOut(tween(100)) + fadeOut(tween(100)),
+                enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                    EnterTransition.None
+                } else {
+                    scaleIn(Motion.springSpec(dampingRatio = 0.65f, stiffness = 500f)) + fadeIn(Motion.exitTween(120))
+                },
+                exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                    ExitTransition.None
+                } else {
+                    scaleOut(Motion.exitTween(100)) + fadeOut(Motion.exitTween(100))
+                },
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_check),

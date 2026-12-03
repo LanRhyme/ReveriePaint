@@ -40,6 +40,7 @@ import com.reverie.paint.core.CrashHandler
 import com.reverie.paint.core.telemetry.TelemetryPrefs
 import com.reverie.paint.core.telemetry.TelemetryReporter
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -77,8 +78,7 @@ fun CrashReportDialog(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 560.dp)
                 .heightIn(max = 680.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(22.dp),
         ) {
             Column(
@@ -187,7 +187,7 @@ fun CrashReportDialog(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(colors.bg)
-                        .border(1.dp, colors.panelHi, RoundedCornerShape(12.dp))
+                        .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
                         .padding(10.dp),
                 ) {
                     Row(

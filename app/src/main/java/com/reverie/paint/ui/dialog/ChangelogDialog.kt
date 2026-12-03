@@ -49,6 +49,7 @@ import com.reverie.paint.core.LanguageManager
 import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
@@ -94,8 +95,7 @@ fun ChangelogDialog(
                 .fillMaxWidth(0.9f)
                 .widthIn(max = 520.dp)
                 .heightIn(max = 620.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Morandi.panel)
+                .reDialogSurface(containerColor = Theme.current.panel)
                 .padding(22.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {

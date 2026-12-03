@@ -4723,4 +4723,20 @@
     <string name="template_share_failed">Share failed: %s</string>
     <string name="template_batch_share_title">Batch Share (%d templates)</string>
     <string name="template_batch_share_failed">Batch share failed: %s</string>
+
+    <!-- UI unification: home & dialogs -->
+    <string name="backup_detail_projects">%1$d artwork projects</string>
+    <string name="backup_detail_autosaves">%1$d auto-save snapshots</string>
+    <string name="backup_detail_brushes">%1$d presets, %2$d brush tips &amp; textures</string>
+    <string name="backup_detail_palettes">%1$d palettes</string>
+    <string name="backup_detail_settings">General preferences &amp; UI layout</string>
+    <string name="backup_detail_shortcuts">%1$d shortcut &amp; key bindings</string>
+    <string name="backup_detail_references">Reference images &amp; custom fonts</string>
+    <string name="diagnostics_line_count">%1$d diagnostic lines</string>
+    <string name="diagnostics_summary_only">Summary only</string>
+    <string name="diagnostics_expand_full">Show full log</string>
+    <string name="diagnostics_omitted_lines">... (%1$d lines omitted, tap Show full log to expand) ...</string>
+    <string name="stats_strokes_wan">%.1fW</string>
+    <string name="stats_strokes_k">%.1fk</string>
+    <string name="stats_date_pattern">MMM d, yyyy</string>
 </resources>

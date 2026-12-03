@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -42,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
@@ -67,125 +67,139 @@ fun KritaTextToolDialog(
 
     val textColor = remember(brushColorHex) { parseColor(brushColorHex) }
 
-    AlertDialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        title = {
+        containerColor = Morandi.panelHi,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_text),
+                    contentDescription = null,
+                    tint = Morandi.accent,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    androidx.compose.ui.res.stringResource(R.string.krita_text_tool_title),
+                    color = Morandi.text,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+
+            // Color swatch
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(textColor)
+                        .border(1.dp, Morandi.hairline, CircleShape)
+                )
+                Text(androidx.compose.ui.res.stringResource(R.string.color_current), color = Morandi.subText, fontSize = 11.sp)
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Multi-line Text Editor
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                minLines = 3,
+                maxLines = 6,
+                placeholder = { Text(androidx.compose.ui.res.stringResource(R.string.typography_dialog_placeholder), color = Morandi.subText, fontSize = 13.sp) },
+                modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Morandi.accent,
+                    unfocusedBorderColor = Morandi.hairline,
+                    focusedContainerColor = Morandi.panel,
+                    unfocusedContainerColor = Morandi.panel,
+                    cursorColor = Morandi.accent,
+                    focusedTextColor = Morandi.text,
+                    unfocusedTextColor = Morandi.text,
+                ),
+            )
+
+            // Style Controls: Bold, Italic, Alignments
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_text),
-                        contentDescription = null,
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        androidx.compose.ui.res.stringResource(R.string.krita_text_tool_title),
-                        color = Morandi.text,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-
-                // Color swatch
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(textColor)
-                            .border(1.dp, Morandi.border, CircleShape)
-                    )
-                    Text(androidx.compose.ui.res.stringResource(R.string.color_current), color = Morandi.subText, fontSize = 11.sp)
-                }
+                TextOptChip("B", isBold, Modifier.weight(1f)) { isBold = !isBold }
+                TextOptChip("I", isItalic, Modifier.weight(1f)) { isItalic = !isItalic }
+                TextOptChip(androidx.compose.ui.res.stringResource(R.string.typography_align_left), alignment == TextAlign.Left, Modifier.weight(1f)) { alignment = TextAlign.Left }
+                TextOptChip(androidx.compose.ui.res.stringResource(R.string.typography_align_center), alignment == TextAlign.Center, Modifier.weight(1f)) { alignment = TextAlign.Center }
+                TextOptChip(androidx.compose.ui.res.stringResource(R.string.typography_align_right), alignment == TextAlign.Right, Modifier.weight(1f)) { alignment = TextAlign.Right }
             }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Multi-line Text Editor
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    minLines = 3,
-                    maxLines = 6,
-                    placeholder = { Text(androidx.compose.ui.res.stringResource(R.string.typography_dialog_placeholder), color = Morandi.subText, fontSize = 13.sp) },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Morandi.accent,
-                        unfocusedBorderColor = Morandi.border,
-                        focusedContainerColor = Morandi.panel,
-                        unfocusedContainerColor = Morandi.panel,
-                        cursorColor = Morandi.accent,
-                        focusedTextColor = Morandi.text,
-                        unfocusedTextColor = Morandi.text,
-                    ),
+
+            // Font Size Slider
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(androidx.compose.ui.res.stringResource(R.string.typography_font_size), color = Morandi.text, fontSize = 12.sp, modifier = Modifier.width(36.dp))
+                ReSlider(
+                    value = ((fontSize - 12f) / 188f).coerceIn(0f, 1f),
+                    onValue = { frac -> fontSize = 12f + frac * 188f },
+                    modifier = Modifier.weight(1f),
                 )
+                Text(
+                    "${fontSize.roundToInt()}pt",
+                    color = Morandi.text,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.width(42.dp),
+                )
+            }
 
-                // Style Controls: Bold, Italic, Alignments
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+            // Live Preview Card
+            if (text.isNotBlank()) {
+                Text(androidx.compose.ui.res.stringResource(R.string.preview), color = Morandi.subText, fontSize = 11.sp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp, max = 110.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Morandi.bg)
+                        .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
+                        .padding(10.dp),
                 ) {
-                    TextOptChip("B", isBold, Modifier.weight(1f)) { isBold = !isBold }
-                    TextOptChip("I", isItalic, Modifier.weight(1f)) { isItalic = !isItalic }
-                    TextOptChip(androidx.compose.ui.res.stringResource(R.string.typography_align_left), alignment == TextAlign.Left, Modifier.weight(1f)) { alignment = TextAlign.Left }
-                    TextOptChip(androidx.compose.ui.res.stringResource(R.string.typography_align_center), alignment == TextAlign.Center, Modifier.weight(1f)) { alignment = TextAlign.Center }
-                    TextOptChip(androidx.compose.ui.res.stringResource(R.string.typography_align_right), alignment == TextAlign.Right, Modifier.weight(1f)) { alignment = TextAlign.Right }
-                }
-
-                // Font Size Slider
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(androidx.compose.ui.res.stringResource(R.string.typography_font_size), color = Morandi.text, fontSize = 12.sp, modifier = Modifier.width(36.dp))
-                    ReSlider(
-                        value = ((fontSize - 12f) / 188f).coerceIn(0f, 1f),
-                        onValue = { frac -> fontSize = 12f + frac * 188f },
-                        modifier = Modifier.weight(1f),
-                    )
                     Text(
-                        "${fontSize.roundToInt()}pt",
-                        color = Morandi.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.width(42.dp),
+                        text = text,
+                        color = textColor,
+                        fontSize = (fontSize * 0.45f).coerceIn(11f, 32f).sp,
+                        fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
+                        fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
+                        textAlign = alignment,
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                }
-
-                // Live Preview Card
-                if (text.isNotBlank()) {
-                    Text(androidx.compose.ui.res.stringResource(R.string.preview), color = Morandi.subText, fontSize = 11.sp)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp, max = 110.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Morandi.bg)
-                            .border(1.dp, Morandi.border, RoundedCornerShape(8.dp))
-                            .padding(10.dp),
-                    ) {
-                        Text(
-                            text = text,
-                            color = textColor,
-                            fontSize = (fontSize * 0.45f).coerceIn(11f, 32f).sp,
-                            fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
-                            fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal,
-                            textAlign = alignment,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
                 }
             }
-        },
-        confirmButton = {
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReTextButton(
+                text = androidx.compose.ui.res.stringResource(R.string.cancel),
+                onClick = onDismiss,
+                textColor = Morandi.subText,
+            )
+            Spacer(Modifier.width(8.dp))
             ReTextButton(
                 text = androidx.compose.ui.res.stringResource(R.string.krita_text_place),
                 onClick = {
@@ -194,18 +208,10 @@ fun KritaTextToolDialog(
                     }
                     onDismiss()
                 },
-                textColor = Morandi.accentHi,
+                primary = true,
             )
-        },
-        dismissButton = {
-            ReTextButton(
-                text = androidx.compose.ui.res.stringResource(R.string.cancel),
-                onClick = onDismiss,
-                textColor = Morandi.subText,
-            )
-        },
-        containerColor = Morandi.panelHi,
-    )
+        }
+    }
 }
 
 @Composable
@@ -219,14 +225,14 @@ private fun TextOptChip(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
             .background(if (selected) Morandi.accent else Morandi.panel)
-            .border(1.dp, if (selected) Morandi.accent else Morandi.border, RoundedCornerShape(6.dp))
+            .border(1.dp, if (selected) Morandi.accent else Morandi.hairline, RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 5.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,
-            color = if (selected) Color.White else Morandi.text,
+            color = if (selected) Morandi.onAccent else Morandi.text,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         )

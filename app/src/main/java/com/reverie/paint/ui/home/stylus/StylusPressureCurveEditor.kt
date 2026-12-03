@@ -52,7 +52,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 
 /**
@@ -94,7 +96,7 @@ internal fun CompactPressureCurveCard(
                     .size(width = 110.dp, height = 90.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.panel)
-                    .border(1.dp, colors.border, RoundedCornerShape(10.dp)),
+                    .border(1.dp, colors.hairline, RoundedCornerShape(10.dp)),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
                     val w = size.width
@@ -269,8 +271,7 @@ internal fun PressureCurveDetailDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 680.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(20.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -441,7 +442,7 @@ internal fun StylusTestStrokeCanvas(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(colors.panelHi)
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp)),
+            .border(1.dp, colors.hairline, RoundedCornerShape(14.dp)),
     ) {
         Canvas(
             modifier = Modifier
@@ -583,7 +584,7 @@ internal fun PressureCurveEditor(
             .fillMaxSize()
             .clip(RoundedCornerShape(14.dp))
             .background(colors.panelHi)
-            .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -862,36 +863,30 @@ internal fun CurvePresetIcon(
 @Composable
 internal fun PressureCurveHelpDialog(onDismiss: () -> Unit) {
     val colors = Theme.current
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .width(340.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.panel)
-                .padding(20.dp),
+    ReDialogSurface(
+        onDismissRequest = onDismiss,
+        containerColor = colors.panel,
+        modifier = Modifier.width(340.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.stylus_curve_help_title),
+            color = colors.text,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = stringResource(R.string.stylus_curve_help_content),
+            color = colors.subText,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
         ) {
-            Column {
-                Text(
-                    text = stringResource(R.string.stylus_curve_help_title),
-                    color = colors.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.stylus_curve_help_content),
-                    color = colors.subText,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-                Spacer(Modifier.height(16.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    ReTextButton(stringResource(R.string.stylus_curve_i_know), onDismiss, textColor = colors.accent, fontWeight = FontWeight.Bold)
-                }
-            }
+            ReTextButton(stringResource(R.string.stylus_curve_i_know), onDismiss, textColor = colors.accent, fontWeight = FontWeight.Bold)
         }
     }
 }

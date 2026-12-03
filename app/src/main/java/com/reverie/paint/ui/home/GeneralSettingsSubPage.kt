@@ -5,7 +5,9 @@
 package com.reverie.paint.ui.home
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +44,7 @@ import com.reverie.paint.core.LanguageManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 
 @Composable
@@ -162,52 +165,64 @@ internal fun GeneralSettingsSubPage(
                     onCheckedChange = { vm.updateAutoSaveEnabled(it) },
                 )
 
-                if (vm.autoSaveEnabled) {
-                    SettingSegmentGroupItem(
-                        icon = Icons.Rounded.Schedule,
-                        title = stringResource(R.string.settings_auto_save_interval),
-                        summary = stringResource(R.string.settings_auto_save_interval_sub),
-                        options = intervalOptions,
-                        selected = vm.autoSaveIntervalMinutes,
-                        shape = settingGroupShape(1, autoSaveTotal),
-                        onSelect = { vm.updateAutoSaveIntervalMinutes(it) },
-                    )
+                AnimatedVisibility(
+                    visible = vm.autoSaveEnabled,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        SettingSegmentGroupItem(
+                            icon = Icons.Rounded.Schedule,
+                            title = stringResource(R.string.settings_auto_save_interval),
+                            summary = stringResource(R.string.settings_auto_save_interval_sub),
+                            options = intervalOptions,
+                            selected = vm.autoSaveIntervalMinutes,
+                            shape = settingGroupShape(1, autoSaveTotal),
+                            onSelect = { vm.updateAutoSaveIntervalMinutes(it) },
+                        )
 
-                    SettingSegmentGroupItem(
-                        icon = Icons.Rounded.History,
-                        title = stringResource(R.string.settings_auto_save_max_snapshots),
-                        summary = stringResource(R.string.settings_auto_save_max_snapshots_sub),
-                        options = snapshotCountOptions,
-                        selected = vm.autoSaveMaxSnapshots,
-                        shape = settingGroupShape(2, autoSaveTotal),
-                        onSelect = { vm.updateAutoSaveMaxSnapshots(it) },
-                    )
+                        SettingSegmentGroupItem(
+                            icon = Icons.Rounded.History,
+                            title = stringResource(R.string.settings_auto_save_max_snapshots),
+                            summary = stringResource(R.string.settings_auto_save_max_snapshots_sub),
+                            options = snapshotCountOptions,
+                            selected = vm.autoSaveMaxSnapshots,
+                            shape = settingGroupShape(2, autoSaveTotal),
+                            onSelect = { vm.updateAutoSaveMaxSnapshots(it) },
+                        )
 
-                    SettingSwitchGroupItem(
-                        icon = Icons.Rounded.NotificationsActive,
-                        title = stringResource(R.string.settings_auto_save_toast),
-                        summary = stringResource(R.string.settings_auto_save_toast_sub),
-                        checked = vm.autoSaveToastEnabled,
-                        shape = settingGroupShape(3, autoSaveTotal),
-                        onCheckedChange = { vm.updateAutoSaveToastEnabled(it) },
-                    )
+                        SettingSwitchGroupItem(
+                            icon = Icons.Rounded.NotificationsActive,
+                            title = stringResource(R.string.settings_auto_save_toast),
+                            summary = stringResource(R.string.settings_auto_save_toast_sub),
+                            checked = vm.autoSaveToastEnabled,
+                            shape = settingGroupShape(3, autoSaveTotal),
+                            onCheckedChange = { vm.updateAutoSaveToastEnabled(it) },
+                        )
 
-                    SettingNavGroupItem(
-                        icon = Icons.Rounded.History,
-                        title = stringResource(R.string.settings_auto_save_history),
-                        summary = stringResource(R.string.settings_auto_save_history_sub),
-                        shape = settingGroupShape(4, autoSaveTotal),
-                        onClick = { showAutoSaveHistoryDialog = true },
-                    )
+                        SettingNavGroupItem(
+                            icon = Icons.Rounded.History,
+                            title = stringResource(R.string.settings_auto_save_history),
+                            summary = stringResource(R.string.settings_auto_save_history_sub),
+                            shape = settingGroupShape(4, autoSaveTotal),
+                            onClick = { showAutoSaveHistoryDialog = true },
+                        )
+                    }
                 }
             }
 
-            if (vm.autoSaveEnabled) {
-                Spacer(Modifier.height(8.dp))
-                SettingInfoCard(
-                    title = stringResource(R.string.settings_auto_save_info_title),
-                    text = stringResource(R.string.settings_auto_save_info_desc),
-                )
+            AnimatedVisibility(
+                visible = vm.autoSaveEnabled,
+                enter = Motion.expandEnter(),
+                exit = Motion.collapseExit(),
+            ) {
+                Column {
+                    Spacer(Modifier.height(8.dp))
+                    SettingInfoCard(
+                        title = stringResource(R.string.settings_auto_save_info_title),
+                        text = stringResource(R.string.settings_auto_save_info_desc),
+                    )
+                }
             }
 
             // Section 2.5: 延时摄影录制
@@ -223,73 +238,79 @@ internal fun GeneralSettingsSubPage(
                     onCheckedChange = { vm.updateTimelapseRecordingEnabled(it) },
                 )
 
-                if (vm.timelapseRecordingEnabled) {
-                    val resolutionOptions = listOf(
-                        720 to stringResource(R.string.settings_timelapse_res_720p),
-                        1080 to stringResource(R.string.settings_timelapse_res_1080p),
-                        1440 to stringResource(R.string.settings_timelapse_res_2k),
-                        2160 to stringResource(R.string.settings_timelapse_res_4k),
-                    )
+                AnimatedVisibility(
+                    visible = vm.timelapseRecordingEnabled,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        val resolutionOptions = listOf(
+                            720 to stringResource(R.string.settings_timelapse_res_720p),
+                            1080 to stringResource(R.string.settings_timelapse_res_1080p),
+                            1440 to stringResource(R.string.settings_timelapse_res_2k),
+                            2160 to stringResource(R.string.settings_timelapse_res_4k),
+                        )
 
-                    SettingSegmentGroupItem(
-                        icon = Icons.Rounded.AspectRatio,
-                        title = stringResource(R.string.settings_timelapse_resolution),
-                        summary = stringResource(R.string.settings_timelapse_resolution_sub),
-                        options = resolutionOptions,
-                        selected = vm.timelapseResolution,
-                        shape = settingGroupShape(1, timelapseTotal),
-                        onSelect = { vm.updateTimelapseResolution(it) },
-                    )
+                        SettingSegmentGroupItem(
+                            icon = Icons.Rounded.AspectRatio,
+                            title = stringResource(R.string.settings_timelapse_resolution),
+                            summary = stringResource(R.string.settings_timelapse_resolution_sub),
+                            options = resolutionOptions,
+                            selected = vm.timelapseResolution,
+                            shape = settingGroupShape(1, timelapseTotal),
+                            onSelect = { vm.updateTimelapseResolution(it) },
+                        )
 
-                    val qualityOptions = listOf(
-                        75 to stringResource(R.string.settings_timelapse_quality_standard),
-                        85 to stringResource(R.string.settings_timelapse_quality_high),
-                        95 to stringResource(R.string.settings_timelapse_quality_ultra),
-                    )
+                        val qualityOptions = listOf(
+                            75 to stringResource(R.string.settings_timelapse_quality_standard),
+                            85 to stringResource(R.string.settings_timelapse_quality_high),
+                            95 to stringResource(R.string.settings_timelapse_quality_ultra),
+                        )
 
-                    SettingSegmentGroupItem(
-                        icon = Icons.Rounded.AutoFixHigh,
-                        title = stringResource(R.string.settings_timelapse_quality),
-                        summary = stringResource(R.string.settings_timelapse_quality_sub),
-                        options = qualityOptions,
-                        selected = vm.timelapseQuality,
-                        shape = settingGroupShape(2, timelapseTotal),
-                        onSelect = { vm.updateTimelapseQuality(it) },
-                    )
+                        SettingSegmentGroupItem(
+                            icon = Icons.Rounded.AutoFixHigh,
+                            title = stringResource(R.string.settings_timelapse_quality),
+                            summary = stringResource(R.string.settings_timelapse_quality_sub),
+                            options = qualityOptions,
+                            selected = vm.timelapseQuality,
+                            shape = settingGroupShape(2, timelapseTotal),
+                            onSelect = { vm.updateTimelapseQuality(it) },
+                        )
 
-                    val intervalOptions = listOf(
-                        200L to stringResource(R.string.settings_timelapse_interval_sec_unit, "0.2"),
-                        500L to stringResource(R.string.settings_timelapse_interval_sec_unit, "0.5"),
-                        1000L to stringResource(R.string.settings_timelapse_interval_sec_unit, "1.0"),
-                        2000L to stringResource(R.string.settings_timelapse_interval_sec_unit, "2.0"),
-                    )
+                        val intervalOptions = listOf(
+                            200L to stringResource(R.string.settings_timelapse_interval_sec_unit, "0.2"),
+                            500L to stringResource(R.string.settings_timelapse_interval_sec_unit, "0.5"),
+                            1000L to stringResource(R.string.settings_timelapse_interval_sec_unit, "1.0"),
+                            2000L to stringResource(R.string.settings_timelapse_interval_sec_unit, "2.0"),
+                        )
 
-                    SettingSegmentGroupItem(
-                        icon = Icons.Rounded.Schedule,
-                        title = stringResource(R.string.settings_timelapse_min_interval),
-                        summary = stringResource(R.string.settings_timelapse_min_interval_sub),
-                        options = intervalOptions,
-                        selected = vm.timelapseMinIntervalMs,
-                        shape = settingGroupShape(3, timelapseTotal),
-                        onSelect = { vm.updateTimelapseMinInterval(it) },
-                    )
+                        SettingSegmentGroupItem(
+                            icon = Icons.Rounded.Schedule,
+                            title = stringResource(R.string.settings_timelapse_min_interval),
+                            summary = stringResource(R.string.settings_timelapse_min_interval_sub),
+                            options = intervalOptions,
+                            selected = vm.timelapseMinIntervalMs,
+                            shape = settingGroupShape(3, timelapseTotal),
+                            onSelect = { vm.updateTimelapseMinInterval(it) },
+                        )
 
-                    val maxFramesOptions = listOf(
-                        1000 to stringResource(R.string.settings_timelapse_frames_unit, 1000),
-                        2000 to stringResource(R.string.settings_timelapse_frames_unit, 2000),
-                        3000 to stringResource(R.string.settings_timelapse_frames_unit, 3000),
-                        5000 to stringResource(R.string.settings_timelapse_frames_unit, 5000),
-                    )
+                        val maxFramesOptions = listOf(
+                            1000 to stringResource(R.string.settings_timelapse_frames_unit, 1000),
+                            2000 to stringResource(R.string.settings_timelapse_frames_unit, 2000),
+                            3000 to stringResource(R.string.settings_timelapse_frames_unit, 3000),
+                            5000 to stringResource(R.string.settings_timelapse_frames_unit, 5000),
+                        )
 
-                    SettingSegmentGroupItem(
-                        icon = Icons.Rounded.Speed,
-                        title = stringResource(R.string.settings_timelapse_max_frames),
-                        summary = stringResource(R.string.settings_timelapse_max_frames_sub),
-                        options = maxFramesOptions,
-                        selected = vm.timelapseMaxFrames,
-                        shape = settingGroupShape(4, timelapseTotal),
-                        onSelect = { vm.updateTimelapseMaxFrames(it) },
-                    )
+                        SettingSegmentGroupItem(
+                            icon = Icons.Rounded.Speed,
+                            title = stringResource(R.string.settings_timelapse_max_frames),
+                            summary = stringResource(R.string.settings_timelapse_max_frames_sub),
+                            options = maxFramesOptions,
+                            selected = vm.timelapseMaxFrames,
+                            shape = settingGroupShape(4, timelapseTotal),
+                            onSelect = { vm.updateTimelapseMaxFrames(it) },
+                        )
+                    }
                 }
             }
 

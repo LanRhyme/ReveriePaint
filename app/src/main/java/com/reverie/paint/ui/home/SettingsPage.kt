@@ -5,8 +5,8 @@
 package com.reverie.paint.ui.home
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -44,8 +44,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import com.reverie.paint.ui.components.verticalFeatherEdge
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -76,6 +74,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.parseColor
 
@@ -243,7 +243,7 @@ fun SettingsPageContent(
                 modifier = Modifier
                     .width(1.dp)
                     .fillMaxHeight()
-                    .background(colors.border),
+                    .background(colors.hairline),
             )
 
             // Right: Detail Content Pane (Full width to allow swiping anywhere to scroll)
@@ -258,7 +258,11 @@ fun SettingsPageContent(
                 AnimatedContent(
                     targetState = subPage,
                     transitionSpec = {
-                        fadeIn(tween(180)).togetherWith(fadeOut(tween(140)))
+                        if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        } else {
+                            fadeIn(Motion.exitTween(180)).togetherWith(fadeOut(Motion.exitTween(140)))
+                        }
                     },
                     label = "TabletDetailTransition",
                     modifier = Modifier.fillMaxSize(),
@@ -290,12 +294,14 @@ fun SettingsPageContent(
             AnimatedContent(
                 targetState = subPage,
                 transitionSpec = {
-                    if (targetState != SettingsSubPage.MAIN) {
-                        (slideInHorizontally(tween(250, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200)))
-                            .togetherWith(slideOutHorizontally(tween(200)) { -it / 3 } + fadeOut(tween(150)))
+                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else if (targetState != SettingsSubPage.MAIN) {
+                        (slideInHorizontally(Motion.enterSpring()) { it } + fadeIn(Motion.exitTween(200)))
+                            .togetherWith(slideOutHorizontally(Motion.exitTween(200)) { -it / 3 } + fadeOut(Motion.exitTween(150)))
                     } else {
-                        (slideInHorizontally(tween(250, easing = FastOutSlowInEasing)) { -it / 3 } + fadeIn(tween(200)))
-                            .togetherWith(slideOutHorizontally(tween(200)) { it } + fadeOut(tween(150)))
+                        (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(Motion.exitTween(200)))
+                            .togetherWith(slideOutHorizontally(Motion.exitTween(200)) { it } + fadeOut(Motion.exitTween(150)))
                     }
                 },
                 label = "SettingsSubPageTransition",

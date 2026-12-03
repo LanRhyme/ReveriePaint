@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,7 +27,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -44,9 +44,15 @@ import com.reverie.paint.core.AutoSaveHistoryManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.restoreAutoSaveSnapshot
 import com.reverie.paint.model.AutoSaveSnapshot
+import com.reverie.paint.ui.components.ReChevronIcon
+import com.reverie.paint.ui.components.ReConfirmDialog
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import java.io.File
 import java.text.SimpleDateFormat
@@ -80,9 +86,7 @@ fun RecentAutoSavesDialog(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 600.dp)
                 .heightIn(max = 650.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(colors.panel)
-                .border(1.dp, colors.panelHi, RoundedCornerShape(24.dp)),
+                .reDialogSurface(containerColor = colors.panel),
         ) {
             val isCompact = maxWidth < 460.dp
             Column(
@@ -145,12 +149,15 @@ fun RecentAutoSavesDialog(
                         ) {
                             // 容量设置下拉
                             var showCapacityMenu by remember { mutableStateOf(false) }
+                            val capInteraction = remember { MutableInteractionSource() }
                             Box {
                                 Row(
                                     modifier = Modifier
+                                        .pressScale(capInteraction, pressedScale = Motion.cardPressScale)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(colors.panelHi)
-                                        .clickable { showCapacityMenu = true }
+                                        .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
+                                        .clickable(interactionSource = capInteraction, indication = null) { showCapacityMenu = true }
                                         .padding(horizontal = 10.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -161,13 +168,10 @@ fun RecentAutoSavesDialog(
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_chevron),
-                                        contentDescription = null,
+                                    ReChevronIcon(
+                                        expanded = showCapacityMenu,
                                         tint = colors.accent,
-                                        modifier = Modifier
-                                            .size(11.dp)
-                                            .rotate(90f),
+                                        size = 11.dp,
                                     )
                                 }
                                 ReDropdownMenu(
@@ -183,16 +187,6 @@ fun RecentAutoSavesDialog(
                                                 stringResource(R.string.settings_snapshot_count_unit, count)
                                             },
                                             selected = isSelected,
-                                            trailingIcon = if (isSelected) {
-                                                {
-                                                    Icon(
-                                                        painterResource(R.drawable.ic_check),
-                                                        contentDescription = null,
-                                                        tint = colors.accent,
-                                                        modifier = Modifier.size(16.dp),
-                                                    )
-                                                }
-                                            } else null,
                                             onClick = {
                                                 vm.updateAutoSaveMaxSnapshots(count)
                                                 snapshots = AutoSaveHistoryManager.getSnapshots(context)
@@ -273,12 +267,15 @@ fun RecentAutoSavesDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         var showCapacityMenu by remember { mutableStateOf(false) }
+                        val capInteraction = remember { MutableInteractionSource() }
                         Box {
                             Row(
                                 modifier = Modifier
+                                    .pressScale(capInteraction, pressedScale = Motion.cardPressScale)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(colors.panelHi)
-                                    .clickable { showCapacityMenu = true }
+                                    .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
+                                    .clickable(interactionSource = capInteraction, indication = null) { showCapacityMenu = true }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -289,13 +286,10 @@ fun RecentAutoSavesDialog(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_chevron),
-                                    contentDescription = null,
+                                ReChevronIcon(
+                                    expanded = showCapacityMenu,
                                     tint = colors.accent,
-                                    modifier = Modifier
-                                        .size(11.dp)
-                                        .rotate(90f),
+                                    size = 11.dp,
                                 )
                             }
                             ReDropdownMenu(
@@ -311,16 +305,6 @@ fun RecentAutoSavesDialog(
                                             stringResource(R.string.settings_snapshot_count_unit, count)
                                         },
                                         selected = isSelected,
-                                        trailingIcon = if (isSelected) {
-                                            {
-                                                Icon(
-                                                    painterResource(R.drawable.ic_check),
-                                                    contentDescription = null,
-                                                    tint = colors.accent,
-                                                    modifier = Modifier.size(16.dp),
-                                                )
-                                            }
-                                        } else null,
                                         onClick = {
                                             vm.updateAutoSaveMaxSnapshots(count)
                                             snapshots = AutoSaveHistoryManager.getSnapshots(context)
@@ -417,60 +401,19 @@ fun RecentAutoSavesDialog(
 
     // 清空全部二次确认对话框
     if (showClearConfirm) {
-        Dialog(
-            onDismissRequest = { showClearConfirm = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.85f)
-                    .widthIn(max = 400.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(colors.panel)
-                    .border(1.dp, colors.panelHi, RoundedCornerShape(20.dp))
-                    .padding(20.dp),
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.auto_save_clear_confirm_title),
-                        color = colors.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.auto_save_clear_confirm_desc),
-                        color = colors.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        ReTextButton(
-                            text = stringResource(R.string.common_cancel),
-                            onClick = { showClearConfirm = false },
-                            primary = false,
-                            textColor = colors.subText,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ReTextButton(
-                            text = stringResource(R.string.auto_save_clear_all),
-                            onClick = {
-                                AutoSaveHistoryManager.clearSnapshots(context)
-                                snapshots = emptyList()
-                                showClearConfirm = false
-                            },
-                            primary = true,
-                            containerColor = Color(0xFFC86464),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            }
-        }
+        ReConfirmDialog(
+            title = stringResource(R.string.auto_save_clear_confirm_title),
+            message = stringResource(R.string.auto_save_clear_confirm_desc),
+            confirmText = stringResource(R.string.auto_save_clear_all),
+            cancelText = stringResource(R.string.common_cancel),
+            isDestructive = true,
+            onConfirm = {
+                AutoSaveHistoryManager.clearSnapshots(context)
+                snapshots = emptyList()
+                showClearConfirm = false
+            },
+            onDismiss = { showClearConfirm = false },
+        )
     }
 
     // 恢复确认对话框
@@ -654,88 +597,76 @@ private fun RestoreConfirmDialog(
     onRestoreAsCopy: () -> Unit,
 ) {
     val colors = Theme.current
-    Dialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        containerColor = colors.panel,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.88f)
-                .widthIn(max = 460.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
-                .border(1.dp, colors.panelHi, RoundedCornerShape(22.dp))
-                .padding(20.dp),
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(colors.accent.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            tint = colors.accent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = stringResource(R.string.auto_save_restore_confirm_title),
-                        color = colors.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                Text(
-                    text = if (hasUnsavedChanges) {
-                        stringResource(R.string.auto_save_restore_confirm_msg)
-                    } else {
-                        stringResource(R.string.auto_save_restore_confirm_msg_clean, snapshot.displayName)
-                    },
-                    color = colors.subText,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent.copy(alpha = 0.15f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(20.dp),
                 )
-
-                Spacer(Modifier.height(20.dp))
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    // 方式 1: 载入画布
-                    ReTextButton(
-                        text = stringResource(R.string.auto_save_restore_replace),
-                        onClick = onRestoreReplace,
-                        primary = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    // 方式 2: 新建为画廊副本
-                    ReTextButton(
-                        text = stringResource(R.string.auto_save_restore_as_copy),
-                        onClick = onRestoreAsCopy,
-                        primary = false,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    // 取消
-                    ReTextButton(
-                        text = stringResource(R.string.cancel),
-                        onClick = onDismiss,
-                        primary = false,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
             }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = stringResource(R.string.auto_save_restore_confirm_title),
+                color = colors.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = if (hasUnsavedChanges) {
+                stringResource(R.string.auto_save_restore_confirm_msg)
+            } else {
+                stringResource(R.string.auto_save_restore_confirm_msg_clean, snapshot.displayName)
+            },
+            color = colors.subText,
+            fontSize = 14.sp,
+            lineHeight = 20.sp,
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            // 方式 1: 载入画布
+            ReTextButton(
+                text = stringResource(R.string.auto_save_restore_replace),
+                onClick = onRestoreReplace,
+                primary = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            // 方式 2: 新建为画廊副本
+            ReTextButton(
+                text = stringResource(R.string.auto_save_restore_as_copy),
+                onClick = onRestoreAsCopy,
+                primary = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            // 取消
+            ReTextButton(
+                text = stringResource(R.string.cancel),
+                onClick = onDismiss,
+                primary = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

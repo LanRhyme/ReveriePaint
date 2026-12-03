@@ -4722,4 +4722,20 @@
     <string name="template_share_failed">分享失败: %s</string>
     <string name="template_batch_share_title">批量分享 (%d 个模板)</string>
     <string name="template_batch_share_failed">批量分享失败: %s</string>
+
+    <!-- UI unification: home & dialogs -->
+    <string name="backup_detail_projects">%1$d 个画作工程</string>
+    <string name="backup_detail_autosaves">%1$d 个自动保存草稿</string>
+    <string name="backup_detail_brushes">%1$d 个预设, %2$d 个笔尖纹理</string>
+    <string name="backup_detail_palettes">%1$d 个色板</string>
+    <string name="backup_detail_settings">通用偏好与界面布局</string>
+    <string name="backup_detail_shortcuts">%1$d 组快捷键与按键映射</string>
+    <string name="backup_detail_references">参考图与用户字体</string>
+    <string name="diagnostics_line_count">共 %1$d 行诊断记录</string>
+    <string name="diagnostics_summary_only">仅看摘要</string>
+    <string name="diagnostics_expand_full">展开完整</string>
+    <string name="diagnostics_omitted_lines">... (中间已省略 %1$d 行，点击右上角展开完整查看) ...</string>
+    <string name="stats_strokes_wan">%.1f万</string>
+    <string name="stats_strokes_k">%.1fk</string>
+    <string name="stats_date_pattern">yyyy年MM月dd日</string>
 </resources>

@@ -36,10 +36,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -61,6 +59,7 @@ import com.reverie.paint.core.CreationStatsManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.model.DailyActivity
+import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.theme.Theme
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -171,10 +170,12 @@ private fun OverviewMetricsCards(stats: CreationStatsSummary) {
     // 重组(数字单位会停在旧语言), lint 的 NonObservableLocale 就是查这个
     val uiLocale = uiLocale()
     val isChinese = uiLocale.language == "zh"
+    val strokesWanFormat = stringResource(R.string.stats_strokes_wan)
+    val strokesKFormat = stringResource(R.string.stats_strokes_k)
     val strokesText = if (isChinese && stats.totalStrokes >= 10000) {
-        String.format(uiLocale, "%.1f万", stats.totalStrokes / 10000.0)
+        String.format(uiLocale, strokesWanFormat, stats.totalStrokes / 10000.0)
     } else if (!isChinese && stats.totalStrokes >= 10000) {
-        String.format(uiLocale, "%.1fk", stats.totalStrokes / 1000.0)
+        String.format(uiLocale, strokesKFormat, stats.totalStrokes / 1000.0)
     } else {
         String.format(uiLocale, "%,d", stats.totalStrokes)
     }
@@ -201,7 +202,7 @@ private fun OverviewMetricsCards(stats: CreationStatsSummary) {
                     .widthIn(min = 150.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(colors.panel)
-                    .border(1.dp, if (colors.border != Color.Transparent) colors.border else colors.subText.copy(alpha = 0.12f), RoundedCornerShape(16.dp))
+                    .border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 14.dp),
             ) {
                 Column {
@@ -249,13 +250,15 @@ private fun OverviewMetricsCards(stats: CreationStatsSummary) {
 @Composable
 private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
     val colors = Theme.current
-    val visibleBorder = if (colors.border != Color.Transparent) colors.border else colors.subText.copy(alpha = 0.12f)
+    val visibleBorder = colors.hairline
     val todayStr = remember { CreationStatsManager.getTodayString() }
     var selectedDate by remember { mutableStateOf(todayStr) }
 
+    val uiLocale = uiLocale()
+    val datePattern = stringResource(R.string.stats_date_pattern)
     val sdf = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-    val displayDateSdf = remember { SimpleDateFormat("yyyy年MM月dd日", Locale.getDefault()) }
-    val monthSdf = remember { SimpleDateFormat("MMM", Locale.getDefault()) }
+    val displayDateSdf = remember(datePattern, uiLocale) { SimpleDateFormat(datePattern, uiLocale) }
+    val monthSdf = remember(uiLocale) { SimpleDateFormat("MMM", uiLocale) }
 
     // 计算 52 周各单元格日期与分布
     val gridWeeks = remember {
@@ -550,7 +553,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
 @Composable
 private fun CreationPreferencesCards(stats: CreationStatsSummary) {
     val colors = Theme.current
-    val visibleBorder = if (colors.border != Color.Transparent) colors.border else colors.subText.copy(alpha = 0.12f)
+    val visibleBorder = colors.hairline
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -709,7 +712,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
 private fun StatsResetCard(onReset: () -> Unit) {
     val colors = Theme.current
     var confirm by remember { mutableStateOf(false) }
-    val visibleBorder = if (colors.border != Color.Transparent) colors.border else colors.subText.copy(alpha = 0.12f)
+    val visibleBorder = colors.hairline
 
     Box(
         modifier = Modifier
@@ -749,26 +752,17 @@ private fun StatsResetCard(onReset: () -> Unit) {
     }
 
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            containerColor = colors.bg,
-            titleContentColor = colors.text,
-            textContentColor = colors.subText,
-            title = { Text(stringResource(R.string.stats_reset_title)) },
-            text = { Text(stringResource(R.string.stats_reset_confirm)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirm = false
-                    onReset()
-                }) {
-                    Text(stringResource(R.string.clear), color = colors.accent)
-                }
+        ReConfirmDialog(
+            title = stringResource(R.string.stats_reset_title),
+            message = stringResource(R.string.stats_reset_confirm),
+            confirmText = stringResource(R.string.clear),
+            cancelText = stringResource(R.string.common_cancel),
+            isDestructive = true,
+            onConfirm = {
+                confirm = false
+                onReset()
             },
-            dismissButton = {
-                TextButton(onClick = { confirm = false }) {
-                    Text(stringResource(R.string.common_cancel), color = colors.text)
-                }
-            },
+            onDismiss = { confirm = false },
         )
     }
 }
@@ -777,7 +771,7 @@ private fun StatsResetCard(onReset: () -> Unit) {
 private fun PinWidgetsCard() {
     val colors = Theme.current
     val context = LocalContext.current
-    val visibleBorder = if (colors.border != Color.Transparent) colors.border else colors.subText.copy(alpha = 0.12f)
+    val visibleBorder = colors.hairline
 
     Box(
         modifier = Modifier

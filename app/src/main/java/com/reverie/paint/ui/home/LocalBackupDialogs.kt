@@ -50,6 +50,7 @@ import com.reverie.paint.core.backup.ConflictResolution
 import com.reverie.paint.core.backup.LocalBackupEngine
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -77,8 +78,7 @@ internal fun LocalBackupExportDialog(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(24.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(24.dp),
         ) {
             Column(
@@ -194,8 +194,7 @@ internal fun LocalBackupRestoreDialog(
             modifier = Modifier
                 .widthIn(max = 540.dp)
                 .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(24.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(24.dp),
         ) {
             Column(
@@ -248,13 +247,17 @@ internal fun LocalBackupRestoreDialog(
                 for (cat in availableCategories) {
                     val isChecked = state.selectedRestoreCategories.contains(cat)
                     val detail = when (cat) {
-                        BackupCategory.PROJECTS -> "${inspection.manifest.projects.size} 个画作工程"
-                        BackupCategory.AUTOSAVE -> "${inspection.manifest.autosaves.size} 个自动保存草稿"
-                        BackupCategory.BRUSHES -> "${inspection.manifest.brushPresets.size} 个预设, ${inspection.manifest.brushTips.size + inspection.manifest.brushPatterns.size} 个笔尖纹理"
-                        BackupCategory.PALETTES -> "${inspection.manifest.palettesCount} 个色板"
-                        BackupCategory.SETTINGS_LAYOUT -> "通用偏好与界面布局"
-                        BackupCategory.SHORTCUTS_STYLUS -> "${inspection.manifest.shortcutsCount} 组快捷键与按键映射"
-                        BackupCategory.REFERENCES_FONTS -> "参考图与用户字体"
+                        BackupCategory.PROJECTS -> stringResource(R.string.backup_detail_projects, inspection.manifest.projects.size)
+                        BackupCategory.AUTOSAVE -> stringResource(R.string.backup_detail_autosaves, inspection.manifest.autosaves.size)
+                        BackupCategory.BRUSHES -> stringResource(
+                            R.string.backup_detail_brushes,
+                            inspection.manifest.brushPresets.size,
+                            inspection.manifest.brushTips.size + inspection.manifest.brushPatterns.size,
+                        )
+                        BackupCategory.PALETTES -> stringResource(R.string.backup_detail_palettes, inspection.manifest.palettesCount)
+                        BackupCategory.SETTINGS_LAYOUT -> stringResource(R.string.backup_detail_settings)
+                        BackupCategory.SHORTCUTS_STYLUS -> stringResource(R.string.backup_detail_shortcuts, inspection.manifest.shortcutsCount)
+                        BackupCategory.REFERENCES_FONTS -> stringResource(R.string.backup_detail_references)
                     }
                     BackupCategoryItemRow(
                         category = cat,
@@ -378,8 +381,7 @@ internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
         Box(
             modifier = Modifier
                 .width(320.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {

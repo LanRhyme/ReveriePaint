@@ -5,7 +5,9 @@
 package com.reverie.paint.ui.home.stylus
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.reverie.paint.ui.components.ReChevronIcon
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import androidx.compose.material3.Icon
@@ -39,6 +42,8 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
+import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 
 /** 手写笔配置弹窗分组卡片容器 (底色为 panelHi，彻底杜绝内部多层嵌套圆角) */
@@ -204,11 +209,14 @@ internal fun StylusDialogDropdownItem(
         )
         Spacer(Modifier.width(10.dp))
         Box {
+            val triggerInteraction = remember { MutableInteractionSource() }
             Row(
                 modifier = Modifier
+                    .pressScale(triggerInteraction, pressedScale = Motion.cardPressScale)
                     .clip(RoundedCornerShape(8.dp))
                     .background(colors.panel)
-                    .clickable { expanded = true }
+                    .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
+                    .clickable(interactionSource = triggerInteraction, indication = null) { expanded = true }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -219,11 +227,10 @@ internal fun StylusDialogDropdownItem(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.width(4.dp))
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron),
-                    contentDescription = null,
+                ReChevronIcon(
+                    expanded = expanded,
                     tint = colors.accent,
-                    modifier = Modifier.size(12.dp),
+                    size = 12.dp,
                 )
             }
 
@@ -236,16 +243,6 @@ internal fun StylusDialogDropdownItem(
                     ReDropdownMenuItem(
                         text = opt,
                         selected = isSelected,
-                        trailingIcon = if (isSelected) {
-                            {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_check),
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        } else null,
                         onClick = {
                             onSelect(idx)
                             expanded = false
@@ -364,7 +361,7 @@ internal fun StylusDialogDivider() {
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .height(0.6.dp)
-            .background(colors.border.copy(alpha = 0.25f)),
+            .background(colors.hairline),
     )
 }
 
@@ -374,12 +371,14 @@ internal fun StylusDialogDoneButton(
     onClick: () -> Unit,
 ) {
     val colors = Theme.current
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .pressScale(interaction, pressedScale = Motion.cardPressScale)
             .clip(RoundedCornerShape(12.dp))
             .background(colors.accent)
-            .clickable(onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {

@@ -4,7 +4,9 @@
 
 package com.reverie.paint.ui.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,6 +60,7 @@ import com.reverie.paint.ui.home.stylus.SamsungStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.StylusTipCalibrationDialog
 import com.reverie.paint.ui.home.stylus.VivoStylusConfigDialog
 import com.reverie.paint.ui.home.stylus.XiaomiStylusConfigDialog
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.home.stylus.GenericStylusConfigDialog
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.updateBrushCursorMode
@@ -285,25 +288,31 @@ internal fun StylusSettingsSubPage(
                     shape = settingGroupShape(0, audioTotal),
                     onCheckedChange = { vm.updateStylusAudioEnabled(it) },
                 )
-                if (vm.stylusAudioEnabled) {
-                    SettingDropdownGroupItem(
-                        icon = Icons.Rounded.Edit,
-                        title = stringResource(R.string.stylus_sound_type),
-                        summary = stringResource(R.string.stylus_sound_type_desc),
-                        currentText = audioTypeOptions.getOrElse(vm.stylusAudioType.ordinal) { audioTypeOptions[0] },
-                        options = audioTypeOptions,
-                        shape = settingGroupShape(1, audioTotal),
-                        onSelect = { vm.updateStylusAudioType(com.reverie.paint.core.stylus.StylusAudioType.fromOrdinal(it)) },
-                    )
-                    SettingSliderGroupItem(
-                        icon = Icons.AutoMirrored.Rounded.VolumeDown,
-                        title = stringResource(R.string.stylus_sound_volume),
-                        summary = stringResource(R.string.stylus_sound_volume_desc),
-                        valueText = "${(vm.stylusAudioVolume * 100).toInt()}%",
-                        sliderFraction = vm.stylusAudioVolume,
-                        shape = settingGroupShape(2, audioTotal),
-                        onValueChange = { vm.updateStylusAudioVolume(it) },
-                    )
+                AnimatedVisibility(
+                    visible = vm.stylusAudioEnabled,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        SettingDropdownGroupItem(
+                            icon = Icons.Rounded.Edit,
+                            title = stringResource(R.string.stylus_sound_type),
+                            summary = stringResource(R.string.stylus_sound_type_desc),
+                            currentText = audioTypeOptions.getOrElse(vm.stylusAudioType.ordinal) { audioTypeOptions[0] },
+                            options = audioTypeOptions,
+                            shape = settingGroupShape(1, audioTotal),
+                            onSelect = { vm.updateStylusAudioType(com.reverie.paint.core.stylus.StylusAudioType.fromOrdinal(it)) },
+                        )
+                        SettingSliderGroupItem(
+                            icon = Icons.AutoMirrored.Rounded.VolumeDown,
+                            title = stringResource(R.string.stylus_sound_volume),
+                            summary = stringResource(R.string.stylus_sound_volume_desc),
+                            valueText = "${(vm.stylusAudioVolume * 100).toInt()}%",
+                            sliderFraction = vm.stylusAudioVolume,
+                            shape = settingGroupShape(2, audioTotal),
+                            onValueChange = { vm.updateStylusAudioVolume(it) },
+                        )
+                    }
                 }
             }
 

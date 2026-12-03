@@ -16,6 +16,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +42,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import com.reverie.paint.ui.components.ReChevronIcon
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
+import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.theme.Motion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -348,7 +352,7 @@ internal fun SettingRadioGroupItem(
                             shape = CircleShape,
                         )
                         .background(
-                            if (selected) Color.White else Color.Transparent,
+                            if (selected) colors.onAccent else Color.Transparent,
                             shape = CircleShape,
                         ),
                 )
@@ -487,11 +491,14 @@ internal fun SettingDropdownGroupItem(
             }
             Spacer(Modifier.width(12.dp))
             Box {
+                val triggerInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
+                        .pressScale(triggerInteraction, pressedScale = Motion.cardPressScale)
                         .clip(RoundedCornerShape(8.dp))
                         .background(colors.panelHi)
-                        .clickable { expanded = true }
+                        .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
+                        .clickable(interactionSource = triggerInteraction, indication = null) { expanded = true }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -502,11 +509,10 @@ internal fun SettingDropdownGroupItem(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.width(4.dp))
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron),
-                        contentDescription = null,
+                    ReChevronIcon(
+                        expanded = expanded,
                         tint = colors.accent,
-                        modifier = Modifier.size(12.dp),
+                        size = 12.dp,
                     )
                 }
 
@@ -519,16 +525,6 @@ internal fun SettingDropdownGroupItem(
                         ReDropdownMenuItem(
                             text = opt,
                             selected = isSelected,
-                            trailingIcon = if (isSelected) {
-                                {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_check),
-                                        contentDescription = null,
-                                        tint = colors.accent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            } else null,
                             onClick = {
                                 onSelect(idx)
                                 expanded = false
@@ -985,7 +981,7 @@ internal fun SettingsCardDivider() {
         modifier = Modifier
             .fillMaxWidth()
             .height(0.6.dp)
-            .background(colors.border.copy(alpha = 0.25f)),
+            .background(colors.hairline),
     )
 }
 

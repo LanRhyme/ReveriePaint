@@ -16,7 +16,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.fadeIn
@@ -296,7 +295,7 @@ internal fun GalleryFloatingHeader(
             isScrolled -> 0.52f
             else -> 0f
         },
-        animationSpec = tween(220),
+        animationSpec = Motion.exitTween(220),
         label = "GalleryTopScrimTop",
     )
     val scrimMidAlpha by animateFloatAsState(
@@ -306,7 +305,7 @@ internal fun GalleryFloatingHeader(
             isScrolled -> 0.18f
             else -> 0f
         },
-        animationSpec = tween(220),
+        animationSpec = Motion.exitTween(220),
         label = "GalleryTopScrimMid",
     )
     val scrimColor = if (hasCustomBg) Color.Black else colors.bg
@@ -333,16 +332,11 @@ internal fun GalleryFloatingHeader(
             AnimatedContent(
                 targetState = isSearchActive && !isSelectMode,
                 transitionSpec = {
-                    when (Motion.currentSpeed) {
-                        UiAnimationSpeed.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                        UiAnimationSpeed.FAST -> {
-                            (fadeIn(tween(90)) + scaleIn(tween(90), initialScale = 0.95f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                                .togetherWith(fadeOut(tween(70)) + scaleOut(tween(70), targetScale = 0.95f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                        }
-                        UiAnimationSpeed.NORMAL -> {
-                            (fadeIn(tween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.92f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                                .togetherWith(fadeOut(Motion.exitTween(110)) + scaleOut(Motion.exitTween(130), targetScale = 0.94f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
-                        }
+                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(Motion.exitTween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.92f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
+                            .togetherWith(fadeOut(Motion.exitTween(110)) + scaleOut(Motion.exitTween(130), targetScale = 0.94f, transformOrigin = TransformOrigin(0.92f, 0.5f)))
                     }
                 },
                 label = "GalleryHeaderSearchSwitch",
@@ -380,36 +374,22 @@ internal fun GalleryFloatingHeader(
                                     else -> "GALLERY"
                                 },
                                 transitionSpec = {
-                                    when (Motion.currentSpeed) {
-                                        UiAnimationSpeed.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                                        UiAnimationSpeed.FAST -> {
-                                            if (targetState == "FOLDER") {
-                                                (slideInHorizontally(tween(90)) { it / 4 } + fadeIn(tween(90)))
-                                                    .togetherWith(slideOutHorizontally(tween(70)) { -it / 4 } + fadeOut(tween(70)))
-                                            } else if (initialState == "FOLDER") {
-                                                (slideInHorizontally(tween(90)) { -it / 4 } + fadeIn(tween(90)))
-                                                    .togetherWith(slideOutHorizontally(tween(70)) { it / 4 } + fadeOut(tween(70)))
-                                            } else {
-                                                fadeIn(tween(90)).togetherWith(fadeOut(tween(70)))
-                                            }
-                                        }
-                                        UiAnimationSpeed.NORMAL -> {
-                                            if (targetState == "FOLDER") {
-                                                (slideInHorizontally(Motion.enterSpring()) { it / 3 } + fadeIn(tween(200)))
-                                                    .togetherWith(
-                                                        slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) { -it / 3 } +
-                                                            fadeOut(tween(150)),
-                                                    )
-                                            } else if (initialState == "FOLDER") {
-                                                (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(tween(200)))
-                                                    .togetherWith(
-                                                        slideOutHorizontally(tween(170, easing = FastOutSlowInEasing)) { it / 3 } +
-                                                            fadeOut(tween(150)),
-                                                    )
-                                            } else {
-                                                fadeIn(tween(180)).togetherWith(fadeOut(tween(140)))
-                                            }
-                                        }
+                                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                        EnterTransition.None togetherWith ExitTransition.None
+                                    } else if (targetState == "FOLDER") {
+                                        (slideInHorizontally(Motion.enterSpring()) { it / 3 } + fadeIn(Motion.exitTween(200)))
+                                            .togetherWith(
+                                                slideOutHorizontally(Motion.exitTween(170)) { -it / 3 } +
+                                                    fadeOut(Motion.exitTween(150)),
+                                            )
+                                    } else if (initialState == "FOLDER") {
+                                        (slideInHorizontally(Motion.enterSpring()) { -it / 3 } + fadeIn(Motion.exitTween(200)))
+                                            .togetherWith(
+                                                slideOutHorizontally(Motion.exitTween(170)) { it / 3 } +
+                                                    fadeOut(Motion.exitTween(150)),
+                                            )
+                                    } else {
+                                        fadeIn(Motion.exitTween(180)).togetherWith(fadeOut(Motion.exitTween(140)))
                                     }
                                 },
                                 label = "GalleryHeaderTitleState",
@@ -453,12 +433,14 @@ internal fun GalleryFloatingHeader(
                                         AnimatedContent(
                                             targetState = selectedCount,
                                             transitionSpec = {
-                                                if (targetState > initialState) {
-                                                    (slideInVertically(tween(170)) { -it / 2 } + fadeIn(tween(170)))
-                                                        .togetherWith(slideOutVertically(tween(130)) { it / 2 } + fadeOut(tween(130)))
+                                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                } else if (targetState > initialState) {
+                                                    (slideInVertically(Motion.exitTween(170)) { -it / 2 } + fadeIn(Motion.exitTween(170)))
+                                                        .togetherWith(slideOutVertically(Motion.exitTween(130)) { it / 2 } + fadeOut(Motion.exitTween(130)))
                                                 } else {
-                                                    (slideInVertically(tween(170)) { it / 2 } + fadeIn(tween(170)))
-                                                        .togetherWith(slideOutVertically(tween(130)) { -it / 2 } + fadeOut(tween(130)))
+                                                    (slideInVertically(Motion.exitTween(170)) { it / 2 } + fadeIn(Motion.exitTween(170)))
+                                                        .togetherWith(slideOutVertically(Motion.exitTween(130)) { -it / 2 } + fadeOut(Motion.exitTween(130)))
                                                 }
                                             },
                                             label = "GallerySelectedCountAnim",
@@ -504,8 +486,12 @@ internal fun GalleryFloatingHeader(
                                         AnimatedContent(
                                             targetState = itemCount,
                                             transitionSpec = {
-                                                fadeIn(tween(200, easing = FastOutSlowInEasing))
-                                                    .togetherWith(fadeOut(tween(130)))
+                                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                                    EnterTransition.None togetherWith ExitTransition.None
+                                                } else {
+                                                    fadeIn(Motion.exitTween(200))
+                                                        .togetherWith(fadeOut(Motion.exitTween(130)))
+                                                }
                                             },
                                             label = "GalleryItemCountAnim",
                                         ) { count ->
@@ -880,7 +866,7 @@ private fun FolderBackPill(
 
     val fgColor by animateColorAsState(
         targetValue = if (isExitDrop) colors.onAccent else colors.text,
-        animationSpec = tween(150),
+        animationSpec = Motion.exitTween(150),
         label = "FolderPillFg",
     )
 

@@ -4,9 +4,6 @@ package com.reverie.paint.ui.home
 import android.text.format.Formatter
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,7 +16,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.clearReferenceCache
 import com.reverie.paint.core.refreshReferenceCacheSize
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.components.ReConfirmDialog
 
 @Composable
 internal fun ReferenceCacheSettings(
@@ -27,7 +24,6 @@ internal fun ReferenceCacheSettings(
     shape: androidx.compose.foundation.shape.RoundedCornerShape = settingGroupShape(0, 1),
     showTitle: Boolean = true,
 ) {
-    val colors = Theme.current
     val context = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
     LaunchedEffect(vm) { vm.refreshReferenceCacheSize() }
@@ -56,23 +52,16 @@ internal fun ReferenceCacheSettings(
         )
     }
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            containerColor = colors.bg,
-            titleContentColor = colors.text,
-            textContentColor = colors.subText,
-            title = { Text(stringResource(R.string.reference_cache_clear)) },
-            text = { Text(stringResource(R.string.reference_cache_confirm)) },
-            confirmButton = {
-                TextButton(onClick = { confirm = false; vm.clearReferenceCache() }) {
-                    Text(stringResource(R.string.clear), color = colors.accent)
-                }
+        ReConfirmDialog(
+            title = stringResource(R.string.reference_cache_clear),
+            message = stringResource(R.string.reference_cache_confirm),
+            confirmText = stringResource(R.string.clear),
+            cancelText = stringResource(R.string.common_cancel),
+            onConfirm = {
+                confirm = false
+                vm.clearReferenceCache()
             },
-            dismissButton = {
-                TextButton(onClick = { confirm = false }) {
-                    Text(stringResource(R.string.common_cancel), color = colors.text)
-                }
-            },
+            onDismiss = { confirm = false },
         )
     }
 }

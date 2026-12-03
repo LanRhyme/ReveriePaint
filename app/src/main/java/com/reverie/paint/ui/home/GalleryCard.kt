@@ -7,15 +7,13 @@ package com.reverie.paint.ui.home
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -168,11 +166,7 @@ internal fun ArtworkThumbnailBox(
     }
     val thumbFade by animateFloatAsState(
         targetValue = if (thumb != null) 1f else 0f,
-        animationSpec = when (Motion.currentSpeed) {
-            UiAnimationSpeed.OFF -> snap()
-            UiAnimationSpeed.FAST -> tween(90)
-            UiAnimationSpeed.NORMAL -> tween(240)
-        },
+        animationSpec = Motion.exitTween(240),
         label = "ThumbFade",
     )
 
@@ -190,11 +184,10 @@ internal fun ArtworkThumbnailBox(
     // 拖拽互叠合并提示脉冲光圈
     val mergePulse by animateFloatAsState(
         targetValue = if (isMergeTarget) 1.07f else 1.0f,
-        animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            snap()
-        } else {
-            spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-        },
+        animationSpec = Motion.springSpec(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
         label = "MergePulse",
     )
 
@@ -369,8 +362,16 @@ internal fun ArtworkThumbnailBox(
         // 400ms 合并蓄力环形进度指示
         AnimatedVisibility(
             visible = isMergePending && !isMergeTarget,
-            enter = scaleIn(initialScale = 0.75f, animationSpec = tween(120)) + fadeIn(tween(120)),
-            exit = fadeOut(tween(80)),
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None
+            } else {
+                scaleIn(initialScale = 0.75f, animationSpec = Motion.exitTween(120)) + fadeIn(Motion.exitTween(120))
+            },
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                ExitTransition.None
+            } else {
+                fadeOut(Motion.exitTween(80))
+            },
             modifier = Modifier.align(Alignment.Center),
         ) {
             Box(
@@ -409,11 +410,19 @@ internal fun ArtworkThumbnailBox(
         // 互叠合成新画集浮动提示徽章
         AnimatedVisibility(
             visible = isMergeTarget,
-            enter = scaleIn(
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                initialScale = 0.8f,
-            ) + fadeIn(tween(140)),
-            exit = scaleOut(tween(120), targetScale = 0.9f) + fadeOut(tween(100)),
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None
+            } else {
+                scaleIn(
+                    Motion.springSpec(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                    initialScale = 0.8f,
+                ) + fadeIn(Motion.exitTween(140))
+            },
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                ExitTransition.None
+            } else {
+                scaleOut(Motion.exitTween(120), targetScale = 0.9f) + fadeOut(Motion.exitTween(100))
+            },
             modifier = Modifier.align(Alignment.Center),
         ) {
             Row(
@@ -459,16 +468,15 @@ internal fun FolderThumbnailBox(
 ) {
     val hoverRingWidth by animateDpAsState(
         targetValue = if (isFolderHovered) 3.dp else 0.dp,
-        animationSpec =
-            spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium,
-            ),
+        animationSpec = Motion.springSpec(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
         label = "FolderHoverRingWidth",
     )
     val hoverRingAlpha by animateFloatAsState(
         targetValue = if (isFolderHovered) 1f else 0f,
-        animationSpec = tween(160),
+        animationSpec = Motion.exitTween(160),
         label = "FolderHoverRingAlpha",
     )
     val ringAlpha = if (borderStrokeWidth > 0.dp) 1f else hoverRingAlpha
@@ -597,7 +605,7 @@ internal fun FolderThumbnailBox(
         val finalRingWidth = maxOf(hoverRingWidth, borderStrokeWidth)
         val coverHoverLift by animateFloatAsState(
             targetValue = if (isFolderHovered) 1f else 0f,
-            animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) snap() else Motion.snapBouncy,
+            animationSpec = Motion.snapBouncy,
             label = "FolderCoverHoverLift",
         )
         Box(
@@ -694,11 +702,19 @@ internal fun FolderThumbnailBox(
         // Drop hint badge when dragging project over folder
         AnimatedVisibility(
             visible = isFolderHovered,
-            enter = scaleIn(
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                initialScale = 0.8f,
-            ) + fadeIn(tween(140)),
-            exit = scaleOut(tween(120), targetScale = 0.9f) + fadeOut(tween(100)),
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None
+            } else {
+                scaleIn(
+                    Motion.springSpec(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+                    initialScale = 0.8f,
+                ) + fadeIn(Motion.exitTween(140))
+            },
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                ExitTransition.None
+            } else {
+                scaleOut(Motion.exitTween(120), targetScale = 0.9f) + fadeOut(Motion.exitTween(100))
+            },
             modifier = Modifier.align(Alignment.Center),
         ) {
             Row(
@@ -780,8 +796,8 @@ internal fun CardMetaSection(
         // 副标题行: 居中展示尺寸、笔画或相对时间 / 自动保存状态 / 画集作品数 (可由右上角菜单切换显隐)
         AnimatedVisibility(
             visible = showDetails,
-            enter = expandVertically(tween(180)) + fadeIn(tween(180)),
-            exit = shrinkVertically(tween(140)) + fadeOut(tween(120)),
+            enter = Motion.expandEnter(),
+            exit = Motion.collapseExit(),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(2.dp))

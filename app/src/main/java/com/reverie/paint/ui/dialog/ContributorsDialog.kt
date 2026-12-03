@@ -43,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.theme.Motion
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.R
@@ -218,7 +221,7 @@ fun ContributorsDialog(onDismiss: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize(0.92f)
-                .clip(RoundedCornerShape(28.dp))
+                .reDialogSurface(shape = RoundedCornerShape(28.dp), containerColor = Morandi.panel)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
@@ -331,20 +334,31 @@ private fun FloatingBubbleGrid(
 ) {
     val scrollState = rememberScrollState()
 
-    val infiniteTransition = rememberInfiniteTransition(label = "float")
-    val time by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.2831853f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 8000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "floatTime",
-    )
+    val time = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+        0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "float")
+        val animatedTime by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.2831853f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 8000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "floatTime",
+        )
+        animatedTime
+    }
 
-    val fadeAnim = remember { Animatable(0f) }
+    val fadeAnim = remember {
+        Animatable(if (Motion.currentSpeed == UiAnimationSpeed.OFF) 1f else 0f)
+    }
     LaunchedEffect(Unit) {
-        fadeAnim.animateTo(1f, animationSpec = tween(600))
+        if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            fadeAnim.snapTo(1f)
+        } else {
+            fadeAnim.animateTo(1f, animationSpec = Motion.exitTween(600))
+        }
     }
 
     Column(

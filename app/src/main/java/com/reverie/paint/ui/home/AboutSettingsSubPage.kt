@@ -56,8 +56,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.core.UpdateManager
@@ -531,94 +531,89 @@ private fun LicensesDialog(onDismiss: () -> Unit) {
         OpenSourceLibrary("AndroidX Core & Lifecycle", "Google LLC", "Apache-2.0", "Android platform extensions and lifecycle components"),
     )
 
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .height(460.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
-                .padding(20.dp),
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Text(
-                    text = stringResource(R.string.about_oss_title),
-                    color = colors.text,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.about_oss_subtitle),
-                    color = colors.subText,
-                    fontSize = 12.sp,
-                )
+    ReDialogSurface(
+        onDismissRequest = onDismiss,
+        containerColor = colors.panel,
+        modifier = Modifier.height(460.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Text(
+                text = stringResource(R.string.about_oss_title),
+                color = colors.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = stringResource(R.string.about_oss_subtitle),
+                color = colors.subText,
+                fontSize = 12.sp,
+            )
 
-                Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(14.dp))
 
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(libraries) { lib ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(colors.panelHi)
-                                .padding(12.dp),
-                        ) {
-                            Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(libraries) { lib ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(colors.panelHi)
+                            .padding(12.dp),
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = lib.name,
+                                    color = colors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .background(colors.panel)
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
                                 ) {
                                     Text(
-                                        text = lib.name,
-                                        color = colors.text,
-                                        fontSize = 13.sp,
+                                        text = lib.license,
+                                        color = colors.accent,
+                                        fontSize = 10.sp,
                                         fontWeight = FontWeight.Bold,
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(colors.panel)
-                                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    ) {
-                                        Text(
-                                            text = lib.license,
-                                            color = colors.accent,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                        )
-                                    }
                                 }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = lib.author,
-                                    color = colors.subText,
-                                    fontSize = 11.sp,
-                                )
-                                Spacer(Modifier.height(3.dp))
-                                Text(
-                                    text = lib.description,
-                                    color = colors.subText.copy(alpha = 0.8f),
-                                    fontSize = 11.sp,
-                                )
                             }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = lib.author,
+                                color = colors.subText,
+                                fontSize = 11.sp,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = lib.description,
+                                color = colors.subText.copy(alpha = 0.8f),
+                                fontSize = 11.sp,
+                            )
                         }
                     }
                 }
+            }
 
-                Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    ReTextButton(stringResource(R.string.common_confirm), onDismiss, textColor = colors.accent, fontWeight = FontWeight.Bold)
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                ReTextButton(stringResource(R.string.common_confirm), onDismiss, textColor = colors.accent, fontWeight = FontWeight.Bold)
             }
         }
     }

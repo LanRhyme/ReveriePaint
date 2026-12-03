@@ -45,6 +45,7 @@ import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import java.util.Locale
@@ -76,8 +77,7 @@ fun UpdateDialog(
                 .fillMaxWidth(0.9f)
                 .widthIn(max = 480.dp)
                 .heightIn(max = 620.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Morandi.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(22.dp),
         ) {
             Column(
@@ -271,12 +271,12 @@ fun UpdateDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFFE57373).copy(alpha = 0.15f))
+                                    .background(colors.error.copy(alpha = 0.15f))
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
                                 Text(
                                     text = "${stringResource(R.string.dialog_update_failed)}: ${UpdateManager.downloadError ?: stringResource(R.string.network_error)}",
-                                    color = Color(0xFFE57373),
+                                    color = colors.error,
                                     fontSize = 12.sp,
                                 )
                             }
@@ -416,32 +416,13 @@ fun UpdateDialog(
                                     textColor = Morandi.subText,
                                 )
 
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Morandi.accent)
-                                        .clickable {
-                                            UpdateManager.startDownload(context, release)
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.FileDownload,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(
-                                            text = stringResource(R.string.dialog_update_btn_update),
-                                            color = Color.White,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    }
-                                }
+                                ReTextButton(
+                                    text = stringResource(R.string.dialog_update_btn_update),
+                                    onClick = { UpdateManager.startDownload(context, release) },
+                                    primary = true,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
 
                             DownloadStatus.DOWNLOADING -> {
@@ -451,21 +432,13 @@ fun UpdateDialog(
                                     textColor = Morandi.subText,
                                 )
 
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Morandi.panelHi)
-                                        .clickable { onDismiss() }
-                                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.dialog_update_btn_background),
-                                        color = colors.text,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                }
+                                ReTextButton(
+                                    text = stringResource(R.string.dialog_update_btn_background),
+                                    onClick = { onDismiss() },
+                                    textColor = colors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
                             }
 
                             DownloadStatus.FAILED -> {
@@ -475,46 +448,28 @@ fun UpdateDialog(
                                     textColor = Morandi.subText,
                                 )
 
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Morandi.accent)
-                                        .clickable {
-                                            UpdateManager.startDownload(context, release)
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.dialog_update_btn_retry),
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
+                                ReTextButton(
+                                    text = stringResource(R.string.dialog_update_btn_retry),
+                                    onClick = { UpdateManager.startDownload(context, release) },
+                                    primary = true,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
 
                             DownloadStatus.COMPLETED -> {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(Morandi.accent)
-                                        .clickable {
-                                            val file = UpdateManager.downloadedApkFile
-                                            if (file != null) {
-                                                UpdateManager.installApk(context, file)
-                                            }
+                                ReTextButton(
+                                    text = stringResource(R.string.dialog_update_btn_install),
+                                    onClick = {
+                                        val file = UpdateManager.downloadedApkFile
+                                        if (file != null) {
+                                            UpdateManager.installApk(context, file)
                                         }
-                                        .padding(horizontal = 18.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.dialog_update_btn_install),
-                                        color = Color.White,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
+                                    },
+                                    primary = true,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
                         }
                     }

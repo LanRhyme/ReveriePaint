@@ -38,6 +38,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.DiagnosticsManager
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Morandi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -73,9 +74,7 @@ fun DiagnosticsDialog(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 580.dp)
                 .heightIn(max = 700.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Morandi.panel)
-                .border(1.dp, Morandi.border, RoundedCornerShape(24.dp))
+                .reDialogSurface(containerColor = Morandi.panel)
                 .padding(22.dp),
         ) {
             Column(
@@ -167,7 +166,7 @@ fun DiagnosticsDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
                             .background(Morandi.panelHi.copy(alpha = 0.35f))
-                            .border(1.dp, Morandi.border, RoundedCornerShape(12.dp))
+                            .border(1.dp, Morandi.hairline, RoundedCornerShape(12.dp))
                             .padding(10.dp),
                     ) {
                         Row(
@@ -176,13 +175,16 @@ fun DiagnosticsDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "共 $lineCount 行诊断记录",
+                                text = stringResource(R.string.diagnostics_line_count, lineCount),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = Morandi.text,
                             )
                             Text(
-                                text = if (showFullLog) "仅看摘要" else "展开完整",
+                                text = stringResource(
+                                    if (showFullLog) R.string.diagnostics_summary_only
+                                    else R.string.diagnostics_expand_full,
+                                ),
                                 fontSize = 12.sp,
                                 color = Morandi.accent,
                                 modifier = Modifier
@@ -195,14 +197,16 @@ fun DiagnosticsDialog(
 
                         val scrollState = rememberScrollState()
                         val horizScrollState = rememberScrollState()
-                        val displayContent = remember(content, showFullLog) {
-                            if (showFullLog) {
+                        val omittedTemplate = stringResource(R.string.diagnostics_omitted_lines)
+                        val displayContent = remember(content, showFullLog, omittedTemplate) {
+                            val lines = content.lines()
+                            if (showFullLog || lines.size <= 50) {
                                 content
                             } else {
-                                val lines = content.lines()
                                 val head = lines.take(25).joinToString("\n")
                                 val tail = lines.takeLast(25).joinToString("\n")
-                                "$head\n\n... (中间已省略 ${lines.size - 50} 行，点击右上角展开完整查看) ...\n\n$tail"
+                                val omitted = String.format(omittedTemplate, lines.size - 50)
+                                "$head\n\n$omitted\n\n$tail"
                             }
                         }
 

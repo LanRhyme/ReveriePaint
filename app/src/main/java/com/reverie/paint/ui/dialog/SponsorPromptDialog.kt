@@ -7,9 +7,6 @@ package com.reverie.paint.ui.dialog
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,6 +60,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.liquidHighlight
 import com.reverie.paint.ui.components.pressGrow
@@ -95,26 +94,36 @@ fun SponsorPromptDialog(
     val cardInteraction = remember { MutableInteractionSource() }
 
     var isExiting by remember { mutableStateOf(false) }
-    val animProgress = remember { Animatable(0f) }
+    val animProgress = remember {
+        Animatable(if (Motion.currentSpeed == UiAnimationSpeed.OFF) 1f else 0f)
+    }
 
     LaunchedEffect(Unit) {
-        animProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = spring(
-                dampingRatio = 0.82f,
-                stiffness = 180f,
-            ),
-        )
+        if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            animProgress.snapTo(1f)
+        } else {
+            animProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = Motion.springSpec(
+                    dampingRatio = 0.82f,
+                    stiffness = 180f,
+                ),
+            )
+        }
     }
 
     val animateDismiss: (afterDismiss: (() -> Unit)?) -> Unit = { callback ->
         if (!isExiting) {
             isExiting = true
             scope.launch {
-                animProgress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
-                )
+                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                    animProgress.snapTo(0f)
+                } else {
+                    animProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = Motion.exitTween(280),
+                    )
+                }
                 onDismiss()
                 callback?.invoke()
             }
@@ -128,7 +137,7 @@ fun SponsorPromptDialog(
     }
 
     val scrimColor = Color(0xCC0C0D10)
-    val visibleBorder = if (colors.border != Color.Transparent) colors.border else colors.subText.copy(alpha = 0.22f)
+    val visibleBorder = colors.hairline
 
     val p = animProgress.value.coerceIn(0f, 1f)
     val cardScale = 0.90f + 0.10f * p
@@ -362,7 +371,7 @@ fun SponsorPromptDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(colors.panel.copy(alpha = 0.60f))
-                                .border(1.dp, colors.border.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                         ) {
                             Row(
@@ -439,7 +448,7 @@ fun SponsorPromptDialog(
                                     .clip(RoundedCornerShape(13.dp))
                                     .liquidHighlight(secondaryInteraction, Color.White, radius = 40.dp)
                                     .background(colors.panel)
-                                    .border(1.dp, colors.border.copy(alpha = 0.5f), RoundedCornerShape(13.dp))
+                                    .border(1.dp, colors.hairline, RoundedCornerShape(13.dp))
                                     .clickable(interactionSource = secondaryInteraction, indication = null) {
                                         animateDismiss { onViewSponsorList() }
                                     },

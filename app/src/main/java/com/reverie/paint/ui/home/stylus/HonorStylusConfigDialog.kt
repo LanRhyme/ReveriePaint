@@ -34,6 +34,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.updateHonorDoubleTapAction
 import com.reverie.paint.core.updateHonorHapticsEnabled
@@ -78,8 +79,7 @@ internal fun HonorStylusConfigDialog(
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 460.dp)
                 .heightIn(max = 700.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(20.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {

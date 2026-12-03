@@ -39,6 +39,7 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.ReFab
 import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -231,8 +232,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize(0.92f)
-                .clip(RoundedCornerShape(28.dp))
-                .background(Morandi.panelHi),
+                .reDialogSurface(shape = RoundedCornerShape(28.dp), containerColor = Morandi.panelHi),
         ) {
             when {
                 isLoading -> {

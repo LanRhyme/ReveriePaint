@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.calibrateStylusTipFromTap
 import com.reverie.paint.core.nudgeStylusTipOffset
@@ -110,8 +111,7 @@ internal fun StylusTipCalibrationDialog(
             modifier = Modifier
                 .widthIn(max = 720.dp)
                 .fillMaxWidth(0.92f)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(20.dp),
         ) {
             Column(
@@ -312,7 +312,7 @@ private fun CalibrationPad(
             .height(170.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(colors.panelHi)
-            .border(1.dp, colors.border.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
             .onSizeChanged(onSizeChanged)
             .pointerInteropFilter { event ->
                 // pointerInteropFilter 收到的坐标已被平移到本 Composable 局部坐标系。
@@ -344,7 +344,7 @@ private fun CalibrationPad(
                 true
             },
     ) {
-        val grid = colors.border.copy(alpha = 0.35f)
+        val grid = colors.hairline
         val accent = colors.accent
         val cx = size.width / 2f
         val cy = size.height / 2f
@@ -466,7 +466,7 @@ private fun CalibrationTestPad(
 
     val accentArgb = colors.accent.toArgb()
     val padArgb = colors.panelHi.toArgb()
-    val gridArgb = colors.border.copy(alpha = 0.28f).toArgb()
+    val gridArgb = colors.hairline.toArgb()
     val hintArgb = colors.subText.copy(alpha = 0.55f).toArgb()
     val clearLabel = stringResource(R.string.stylus_tip_offset_test_clear)
 

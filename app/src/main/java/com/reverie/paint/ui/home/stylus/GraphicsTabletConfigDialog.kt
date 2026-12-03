@@ -58,6 +58,7 @@ import com.reverie.paint.core.updateTabletAntiTouchBypassEnabled
 import com.reverie.paint.core.updateTabletAspectMode
 import com.reverie.paint.core.updateTabletDriverMode
 import com.reverie.paint.core.updateTabletMappingScope
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.core.updateTabletRotationMode
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
@@ -157,8 +158,7 @@ internal fun GraphicsTabletConfigDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 450.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(colors.panel)
+                .reDialogSurface(containerColor = colors.panel)
                 .padding(20.dp),
         ) {
             Column(

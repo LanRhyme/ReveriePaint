@@ -218,7 +218,7 @@ internal fun SyncSettingsSubPage(
                             SyncDivider()
                             SyncInlineAction(
                                 text = stringResource(R.string.sync_disconnect),
-                                color = Color(0xFFE05555),
+                                color = colors.error,
                                 modifier = Modifier.weight(1f),
                             ) { vm.disconnectSync() }
                         }
@@ -437,7 +437,7 @@ private fun SyncDivider() {
             Modifier
                 .width(1.dp)
                 .height(20.dp)
-                .background(colors.border),
+                .background(colors.hairline),
     )
 }
 
@@ -533,7 +533,7 @@ private fun SyncStatusLine(vm: PaintViewModel) {
             SyncConnectionStatus.IDLE -> return
             SyncConnectionStatus.TESTING -> stringResource(R.string.sync_status_testing) to colors.subText
             SyncConnectionStatus.OK -> connected to colors.accent
-            SyncConnectionStatus.FAILED -> syncFailureText(state.statusDetail) to Color(0xFFE05555)
+            SyncConnectionStatus.FAILED -> syncFailureText(state.statusDetail) to colors.error
         }
     Text(
         text = text,
@@ -602,7 +602,7 @@ private fun SyncResultLine(vm: PaintViewModel) {
                     ) {
                         Text(
                             text = stringResource(R.string.sync_status_failed) + " (" + state.lastBackupError + ")",
-                            color = Color(0xFFE05555),
+                            color = colors.error,
                             fontSize = 12.sp,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -649,12 +649,12 @@ private fun SyncResultLine(vm: PaintViewModel) {
                     val parts = listOfNotNull(uploaded, downloaded, updated, cleaned, remoteNewer, conflicts, failed)
                     Text(
                         text = if (parts.isEmpty()) stringResource(R.string.sync_result_none) else parts.joinToString(" · "),
-                        color = if (state.lastBackupFailed > 0) Color(0xFFE05555) else colors.accent,
+                        color = if (state.lastBackupFailed > 0) colors.error else colors.accent,
                         fontSize = 12.sp,
                     )
                     if (state.lastBackupError.isNotBlank()) {
                         Spacer(Modifier.height(2.dp))
-                        Text(text = state.lastBackupError, color = Color(0xFFE05555), fontSize = 11.sp)
+                        Text(text = state.lastBackupError, color = colors.error, fontSize = 11.sp)
                     }
                     if (state.lastBackupNotice.isNotBlank()) {
                         Spacer(Modifier.height(2.dp))
@@ -710,7 +710,7 @@ private fun SyncInputFieldItem(
                     focusedTextColor = colors.text,
                     unfocusedTextColor = colors.text,
                     focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.border,
+                    unfocusedBorderColor = colors.hairline,
                     cursorColor = colors.accent,
                 ),
         )

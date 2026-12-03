@@ -33,7 +33,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,11 +62,15 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.AuthorProfile
 import com.reverie.paint.model.AuthorProfilePreset
+import com.reverie.paint.ui.components.ReChevronIcon
+import com.reverie.paint.ui.components.ReConfirmDialog
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.optimalTextColor
 import com.reverie.paint.core.getHomeCustomBgFile
@@ -215,7 +218,7 @@ internal fun AuthorSettingsSubPage(
                             .background(colors.panelHi)
                             .border(
                                 width = 1.dp,
-                                color = if (isCopyrightFocused) colors.accent else colors.border.copy(alpha = 0.5f),
+                                color = if (isCopyrightFocused) colors.accent else colors.hairline,
                                 shape = RoundedCornerShape(8.dp),
                             )
                             .padding(horizontal = 12.dp),
@@ -276,7 +279,7 @@ internal fun AuthorSettingsSubPage(
                                     .background(if (isSelected) colors.accent else colors.panelHi)
                                     .border(
                                         width = 1.dp,
-                                        color = if (isSelected) colors.accent else colors.border.copy(alpha = 0.35f),
+                                        color = if (isSelected) colors.accent else colors.hairline,
                                         shape = RoundedCornerShape(8.dp),
                                     )
                                     .clickable(interactionSource = chipInteraction, indication = null) {
@@ -306,7 +309,7 @@ internal fun AuthorSettingsSubPage(
                         .fillMaxWidth()
                         .pressScale(clearInteraction, pressedScale = 0.97f)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFFE05555).copy(alpha = 0.10f))
+                        .background(colors.error.copy(alpha = 0.10f))
                         .clickable(interactionSource = clearInteraction, indication = null) {
                             showClearConfirmDialog = true
                         }
@@ -317,13 +320,13 @@ internal fun AuthorSettingsSubPage(
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = null,
-                        tint = Color(0xFFE05555),
+                        tint = colors.error,
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.author_clear_fields),
-                        color = Color(0xFFE05555),
+                        color = colors.error,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -336,88 +339,66 @@ internal fun AuthorSettingsSubPage(
 
     // 二次确认清空对话框
     if (showClearConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearConfirmDialog = false },
-            containerColor = colors.panelHi,
-            shape = RoundedCornerShape(16.dp),
-            title = {
-                Text(
-                    text = stringResource(R.string.author_clear_confirm_title),
-                    color = colors.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+        ReConfirmDialog(
+            title = stringResource(R.string.author_clear_confirm_title),
+            message = stringResource(R.string.author_clear_confirm_msg),
+            confirmText = stringResource(R.string.clear),
+            cancelText = stringResource(R.string.cancel),
+            isDestructive = true,
+            onConfirm = {
+                vm.updateAuthorProfile(AuthorProfile(enabled = profile.enabled))
+                showClearConfirmDialog = false
+                Toast.makeText(context, R.string.author_cleared_toast, Toast.LENGTH_SHORT).show()
             },
-            text = {
-                Text(
-                    text = stringResource(R.string.author_clear_confirm_msg),
-                    color = colors.subText,
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp,
-                )
-            },
-            confirmButton = {
-                ReTextButton(
-                    text = stringResource(R.string.clear),
-                    primary = true,
-                    containerColor = Color(0xFFE05555),
-                    contentColor = Color.White,
-                    onClick = {
-                        vm.updateAuthorProfile(AuthorProfile(enabled = profile.enabled))
-                        showClearConfirmDialog = false
-                        Toast.makeText(context, R.string.author_cleared_toast, Toast.LENGTH_SHORT).show()
-                    },
-                )
-            },
-            dismissButton = {
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
-                    textColor = colors.subText,
-                    onClick = { showClearConfirmDialog = false },
-                )
-            },
+            onDismiss = { showClearConfirmDialog = false },
         )
     }
 
     // 新建预设对话框
     if (showCreatePresetDialog) {
         var newPresetName by remember { mutableStateOf("") }
-        AlertDialog(
+        ReDialogSurface(
             onDismissRequest = { showCreatePresetDialog = false },
-            containerColor = colors.panelHi,
-            shape = RoundedCornerShape(16.dp),
-            title = {
-                Text(
-                    text = stringResource(R.string.author_preset_create_dialog_title),
-                    color = colors.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
+            modifier = Modifier.widthIn(max = 360.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.author_preset_create_dialog_title),
+                color = colors.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.panel)
+                    .border(1.dp, colors.hairline, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicTextField(
+                    value = newPresetName,
+                    onValueChange = { newPresetName = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp),
+                    cursorBrush = SolidColor(colors.accent),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            },
-            text = {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.panel)
-                            .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 12.dp),
-                        contentAlignment = Alignment.CenterStart,
-                    ) {
-                        BasicTextField(
-                            value = newPresetName,
-                            onValueChange = { newPresetName = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp),
-                            cursorBrush = SolidColor(colors.accent),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            },
-            confirmButton = {
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReTextButton(
+                    text = stringResource(R.string.cancel),
+                    textColor = colors.subText,
+                    onClick = { showCreatePresetDialog = false },
+                )
+                Spacer(Modifier.width(8.dp))
                 ReTextButton(
                     text = stringResource(R.string.confirm),
                     primary = true,
@@ -426,15 +407,8 @@ internal fun AuthorSettingsSubPage(
                         showCreatePresetDialog = false
                     },
                 )
-            },
-            dismissButton = {
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
-                    textColor = colors.subText,
-                    onClick = { showCreatePresetDialog = false },
-                )
-            },
-        )
+            }
+        }
     }
 
     // 预设管理对话框
@@ -489,7 +463,7 @@ private fun AuthorProfileCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(colors.panelHi)
-            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+            .border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
             .padding(16.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -549,11 +523,14 @@ private fun AuthorProfileCard(
 
                 // 预设选择胶囊 (对齐通用 SettingDropdownGroupItem 样式)
                 Box {
+                    val triggerInteraction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
+                            .pressScale(triggerInteraction, pressedScale = Motion.cardPressScale)
                             .clip(RoundedCornerShape(8.dp))
                             .background(colors.panel)
-                            .clickable { showDropdown = true }
+                            .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
+                            .clickable(interactionSource = triggerInteraction, indication = null) { showDropdown = true }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -565,11 +542,10 @@ private fun AuthorProfileCard(
                             maxLines = 1,
                         )
                         Spacer(Modifier.width(4.dp))
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron),
-                            contentDescription = null,
+                        ReChevronIcon(
+                            expanded = showDropdown,
                             tint = colors.accent,
-                            modifier = Modifier.size(12.dp),
+                            size = 12.dp,
                         )
                     }
 
@@ -582,16 +558,6 @@ private fun AuthorProfileCard(
                             ReDropdownMenuItem(
                                 text = preset.name,
                                 selected = isActive,
-                                trailingIcon = if (isActive) {
-                                    {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_check),
-                                            contentDescription = null,
-                                            tint = colors.accent,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                    }
-                                } else null,
                                 onClick = {
                                     showDropdown = false
                                     vm.switchAuthorProfile(preset.id)
@@ -605,7 +571,7 @@ private fun AuthorProfileCard(
                         }
 
                         HorizontalDivider(
-                            color = colors.border.copy(alpha = 0.4f),
+                            color = colors.hairline,
                             thickness = 0.6.dp,
                             modifier = Modifier.padding(vertical = 4.dp),
                         )
@@ -663,7 +629,7 @@ private fun AuthorProfileCard(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(colors.panel)
-                            .border(0.8.dp, colors.border, RoundedCornerShape(6.dp))
+                            .border(0.8.dp, colors.hairline, RoundedCornerShape(6.dp))
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
@@ -714,7 +680,7 @@ private fun AuthorInputFieldItem(
                 .background(colors.panelHi)
                 .border(
                     width = 1.dp,
-                    color = if (isFocused) colors.accent else colors.border.copy(alpha = 0.5f),
+                    color = if (isFocused) colors.accent else colors.hairline,
                     shape = RoundedCornerShape(8.dp),
                 )
                 .padding(horizontal = 12.dp),
@@ -771,156 +737,165 @@ private fun AuthorPresetManageDialog(
     var renameDraft by remember { mutableStateOf("") }
     var presetToDelete by remember { mutableStateOf<AuthorProfilePreset?>(null) }
 
-    AlertDialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        containerColor = colors.panelHi,
-        shape = RoundedCornerShape(16.dp),
-        title = {
-            Text(
-                text = stringResource(R.string.author_preset_manage_title),
-                color = colors.text,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 340.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                vm.authorProfilePresets.forEach { preset ->
-                    val isActive = preset.id == vm.activeAuthorProfileId
-                    Row(
+        modifier = Modifier.widthIn(max = 420.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.author_preset_manage_title),
+            color = colors.text,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(14.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 340.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            vm.authorProfilePresets.forEach { preset ->
+                val isActive = preset.id == vm.activeAuthorProfileId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isActive) colors.accent.copy(alpha = 0.12f) else colors.panel)
+                        .border(
+                            1.dp,
+                            if (isActive) colors.accent.copy(alpha = 0.35f) else colors.hairline,
+                            RoundedCornerShape(10.dp),
+                        )
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isActive) colors.accent.copy(alpha = 0.12f) else colors.panel)
-                            .border(
-                                1.dp,
-                                if (isActive) colors.accent.copy(alpha = 0.35f) else colors.border.copy(alpha = 0.4f),
-                                RoundedCornerShape(10.dp),
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clickable {
-                                    vm.switchAuthorProfile(preset.id)
-                                },
-                        ) {
-                            Text(
-                                text = preset.name,
-                                color = if (isActive) colors.accent else colors.text,
-                                fontSize = 13.sp,
-                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                        }
-
-                        // 复制预设
-                        IconButton(
-                            onClick = { vm.duplicateAuthorProfilePreset(preset.id) },
-                            modifier = Modifier.size(28.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_copy),
-                                contentDescription = stringResource(R.string.author_preset_duplicate),
-                                tint = colors.subText,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-
-                        // 重命名预设
-                        IconButton(
-                            onClick = {
-                                presetToRename = preset
-                                renameDraft = preset.name
+                            .weight(1f)
+                            .clickable {
+                                vm.switchAuthorProfile(preset.id)
                             },
+                    ) {
+                        Text(
+                            text = preset.name,
+                            color = if (isActive) colors.accent else colors.text,
+                            fontSize = 13.sp,
+                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+
+                    // 复制预设
+                    IconButton(
+                        onClick = { vm.duplicateAuthorProfilePreset(preset.id) },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_copy),
+                            contentDescription = stringResource(R.string.author_preset_duplicate),
+                            tint = colors.subText,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+
+                    // 重命名预设
+                    IconButton(
+                        onClick = {
+                            presetToRename = preset
+                            renameDraft = preset.name
+                        },
+                        modifier = Modifier.size(28.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = stringResource(R.string.author_preset_rename_dialog_title),
+                            tint = colors.subText,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+
+                    // 删除预设 (保留至少 1 项)
+                    if (vm.authorProfilePresets.size > 1) {
+                        IconButton(
+                            onClick = { presetToDelete = preset },
                             modifier = Modifier.size(28.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Edit,
-                                contentDescription = stringResource(R.string.author_preset_rename_dialog_title),
-                                tint = colors.subText,
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = stringResource(R.string.common_delete),
+                                tint = colors.error,
                                 modifier = Modifier.size(16.dp),
                             )
-                        }
-
-                        // 删除预设 (保留至少 1 项)
-                        if (vm.authorProfilePresets.size > 1) {
-                            IconButton(
-                                onClick = { presetToDelete = preset },
-                                modifier = Modifier.size(28.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = stringResource(R.string.common_delete),
-                                    tint = Color(0xFFE05555),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            ReTextButton(
-                text = stringResource(R.string.common_done),
-                primary = true,
-                onClick = onDismiss,
-            )
-        },
-        dismissButton = {
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             ReTextButton(
                 text = stringResource(R.string.author_preset_create_action),
                 textColor = colors.accent,
                 onClick = onCreateNew,
             )
-        },
-    )
+            Spacer(Modifier.width(8.dp))
+            ReTextButton(
+                text = stringResource(R.string.common_done),
+                primary = true,
+                onClick = onDismiss,
+            )
+        }
+    }
 
     // 重命名子对话框
     if (presetToRename != null) {
         val target = presetToRename!!
-        AlertDialog(
+        ReDialogSurface(
             onDismissRequest = { presetToRename = null },
-            containerColor = colors.panelHi,
-            shape = RoundedCornerShape(16.dp),
-            title = {
-                Text(
-                    text = stringResource(R.string.author_preset_rename_dialog_title),
-                    color = colors.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+            modifier = Modifier.widthIn(max = 360.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.author_preset_rename_dialog_title),
+                color = colors.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(colors.panel)
+                    .border(1.dp, colors.hairline, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicTextField(
+                    value = renameDraft,
+                    onValueChange = { renameDraft = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp),
+                    cursorBrush = SolidColor(colors.accent),
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            },
-            text = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(40.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(colors.panel)
-                        .border(1.dp, colors.border, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    BasicTextField(
-                        value = renameDraft,
-                        onValueChange = { renameDraft = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = colors.text, fontSize = 13.5.sp),
-                        cursorBrush = SolidColor(colors.accent),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReTextButton(
+                    text = stringResource(R.string.cancel),
+                    textColor = colors.subText,
+                    onClick = { presetToRename = null },
+                )
+                Spacer(Modifier.width(8.dp))
                 ReTextButton(
                     text = stringResource(R.string.confirm),
                     primary = true,
@@ -929,58 +904,24 @@ private fun AuthorPresetManageDialog(
                         presetToRename = null
                     },
                 )
-            },
-            dismissButton = {
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
-                    textColor = colors.subText,
-                    onClick = { presetToRename = null },
-                )
-            },
-        )
+            }
+        }
     }
 
     // 删除确认子对话框
     if (presetToDelete != null) {
         val target = presetToDelete!!
-        AlertDialog(
-            onDismissRequest = { presetToDelete = null },
-            containerColor = colors.panelHi,
-            shape = RoundedCornerShape(16.dp),
-            title = {
-                Text(
-                    text = stringResource(R.string.author_preset_delete_confirm_title),
-                    color = colors.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                )
+        ReConfirmDialog(
+            title = stringResource(R.string.author_preset_delete_confirm_title),
+            message = stringResource(R.string.author_preset_delete_confirm_msg),
+            confirmText = stringResource(R.string.common_delete),
+            cancelText = stringResource(R.string.cancel),
+            isDestructive = true,
+            onConfirm = {
+                vm.deleteAuthorProfilePreset(target.id)
+                presetToDelete = null
             },
-            text = {
-                Text(
-                    text = stringResource(R.string.author_preset_delete_confirm_msg),
-                    color = colors.subText,
-                    fontSize = 13.sp,
-                )
-            },
-            confirmButton = {
-                ReTextButton(
-                    text = stringResource(R.string.common_delete),
-                    primary = true,
-                    containerColor = Color(0xFFE05555),
-                    contentColor = Color.White,
-                    onClick = {
-                        vm.deleteAuthorProfilePreset(target.id)
-                        presetToDelete = null
-                    },
-                )
-            },
-            dismissButton = {
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
-                    textColor = colors.subText,
-                    onClick = { presetToDelete = null },
-                )
-            },
+            onDismiss = { presetToDelete = null },
         )
     }
 }

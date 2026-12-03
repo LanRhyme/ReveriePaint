@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.ui.components.TelemetryNoticeBar
+import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import com.reverie.paint.ui.dialog.SponsorPromptDialog
@@ -411,7 +412,10 @@ fun HomePage(vm: PaintViewModel) {
             properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         ) {
             Box(
-                modifier = Modifier.studioDialogSurface(colors, RoundedCornerShape(20.dp)),
+                modifier = Modifier.reDialogSurface(
+                    shape = RoundedCornerShape(20.dp),
+                    containerColor = colors.panel,
+                ),
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
@@ -484,24 +488,15 @@ fun HomePage(vm: PaintViewModel) {
                 targetState = selectedTab,
                 transitionSpec = {
                     val dir = if (targetState > initialState) 1 else -1
-                    when (Motion.currentSpeed) {
-                        UiAnimationSpeed.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                        UiAnimationSpeed.FAST -> {
-                            (slideInHorizontally(tween(90, easing = FastOutSlowInEasing)) { dir * (it / 20) } +
-                                fadeIn(tween(90)))
-                                .togetherWith(
-                                    slideOutHorizontally(tween(70, easing = FastOutSlowInEasing)) { -dir * (it / 24) } +
-                                        fadeOut(tween(70)),
-                                )
-                        }
-                        UiAnimationSpeed.NORMAL -> {
-                            (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { dir * (it / 16) } +
-                                fadeIn(tween(240, easing = FastOutSlowInEasing)))
-                                .togetherWith(
-                                    slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -dir * (it / 20) } +
-                                        fadeOut(tween(160)),
-                                )
-                        }
+                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (slideInHorizontally(Motion.enterSpring()) { dir * (it / 16) } +
+                            fadeIn(Motion.exitTween(240)))
+                            .togetherWith(
+                                slideOutHorizontally(Motion.exitTween(180)) { -dir * (it / 20) } +
+                                    fadeOut(Motion.exitTween(160)),
+                            )
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -546,59 +541,38 @@ fun HomePage(vm: PaintViewModel) {
                     AnimatedContent(
                         targetState = currentFolder?.filePath,
                         transitionSpec = {
-                            when (Motion.currentSpeed) {
-                                UiAnimationSpeed.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                                UiAnimationSpeed.FAST -> {
-                                    if (targetState != null) {
-                                        (
-                                            fadeIn(tween(100)) +
-                                                scaleIn(tween(100), initialScale = 0.72f, transformOrigin = folderOrigin)
-                                        ).togetherWith(
-                                            fadeOut(tween(80)) + scaleOut(tween(80), targetScale = 1.05f),
+                            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                EnterTransition.None togetherWith ExitTransition.None
+                            } else if (targetState != null) {
+                                (
+                                    fadeIn(Motion.exitTween(240)) +
+                                        scaleIn(
+                                            animationSpec = Motion.springSpec(dampingRatio = 0.78f, stiffness = 360f),
+                                            initialScale = 0.56f,
+                                            transformOrigin = folderOrigin,
                                         )
-                                    } else {
-                                        (
-                                            fadeIn(tween(100)) +
-                                                scaleIn(tween(100), initialScale = 1.05f)
-                                        ).togetherWith(
-                                            fadeOut(tween(80)) +
-                                                scaleOut(tween(80), targetScale = 0.72f, transformOrigin = folderOrigin),
+                                ).togetherWith(
+                                    fadeOut(Motion.exitTween(160)) +
+                                        scaleOut(
+                                            animationSpec = Motion.exitTween(200),
+                                            targetScale = 1.10f,
+                                        ),
+                                )
+                            } else {
+                                (
+                                    fadeIn(Motion.exitTween(240)) +
+                                        scaleIn(
+                                            animationSpec = Motion.exitTween(220),
+                                            initialScale = 1.08f,
                                         )
-                                    }
-                                }
-                                UiAnimationSpeed.NORMAL -> {
-                                    if (targetState != null) {
-                                        (
-                                            fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                                                scaleIn(
-                                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
-                                                    initialScale = 0.56f,
-                                                    transformOrigin = folderOrigin,
-                                                )
-                                        ).togetherWith(
-                                            fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-                                                scaleOut(
-                                                    animationSpec = tween(200, easing = FastOutSlowInEasing),
-                                                    targetScale = 1.10f,
-                                                ),
-                                        )
-                                    } else {
-                                        (
-                                            fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                                                scaleIn(
-                                                    animationSpec = tween(220, easing = FastOutSlowInEasing),
-                                                    initialScale = 1.08f,
-                                                )
-                                        ).togetherWith(
-                                            fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-                                                scaleOut(
-                                                    animationSpec = spring(dampingRatio = 0.84f, stiffness = 420f),
-                                                    targetScale = 0.56f,
-                                                    transformOrigin = folderOrigin,
-                                                ),
-                                        )
-                                    }
-                                }
+                                ).togetherWith(
+                                    fadeOut(Motion.exitTween(160)) +
+                                        scaleOut(
+                                            animationSpec = Motion.springSpec(dampingRatio = 0.84f, stiffness = 420f),
+                                            targetScale = 0.56f,
+                                            transformOrigin = folderOrigin,
+                                        ),
+                                )
                             }
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -680,30 +654,25 @@ fun HomePage(vm: PaintViewModel) {
                                         val isPressed by interactionSource.collectIsPressedAsState()
                                         val cardPressScale by animateFloatAsState(
                                             targetValue = if (isPressed) 0.955f else 1.0f,
-                                            animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                                snap()
-                                            } else {
-                                                spring(
-                                                    dampingRatio = 0.76f,
-                                                    stiffness = 520f,
-                                                )
-                                            },
+                                            animationSpec = Motion.springSpec(
+                                                dampingRatio = 0.76f,
+                                                stiffness = 520f,
+                                            ),
                                             label = "CardScaleAnim",
                                         )
 
                                         val cardSelectScale by animateFloatAsState(
                                             targetValue = if (isSelectMode && isSelected) 0.96f else 1.0f,
-                                            animationSpec =
-                                                spring(
-                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                    stiffness = Spring.StiffnessMediumLow,
-                                                ),
+                                            animationSpec = Motion.springSpec(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
                                             label = "CardSelectScale",
                                         )
 
                                         val borderStrokeWidth by animateDpAsState(
                                             targetValue = if (isSelectMode && isSelected) 2.5.dp else 0.dp,
-                                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                                            animationSpec = Motion.springSpec(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                                             label = "CardBorderWidth",
                                         )
 
@@ -715,7 +684,7 @@ fun HomePage(vm: PaintViewModel) {
                                                 } else {
                                                     Color.Transparent
                                                 },
-                                            animationSpec = tween(180),
+                                            animationSpec = Motion.exitTween(180),
                                             label = "CardSelectTint",
                                         )
 
@@ -725,16 +694,15 @@ fun HomePage(vm: PaintViewModel) {
                                         var holdLifted by remember { mutableStateOf(false) }
                                         val holdLiftScale by animateFloatAsState(
                                             targetValue = if (holdLifted) 1.045f else 1.0f,
-                                            animationSpec =
-                                                spring(
-                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                    stiffness = Spring.StiffnessMediumLow,
-                                                ),
+                                            animationSpec = Motion.springSpec(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
                                             label = "CardHoldLift",
                                         )
                                         val holdRingWidth by animateDpAsState(
                                             targetValue = if (holdLifted) 2.dp else 0.dp,
-                                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                                            animationSpec = Motion.springSpec(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
                                             label = "CardHoldRing",
                                         )
                                         val cardRingWidth = maxOf(borderStrokeWidth, holdRingWidth)
@@ -745,24 +713,19 @@ fun HomePage(vm: PaintViewModel) {
                                         // 画集卡片按压或拖拽悬停扇形展开: 单个进度驱动三层, Procreate 宽幅弹性扇开
                                         val fanPress by animateFloatAsState(
                                             targetValue = if (isPressed || isFolderHovered) 1f else 0f,
-                                            animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                                snap()
-                                            } else {
-                                                spring(
-                                                    dampingRatio = 0.62f,
-                                                    stiffness = 360f,
-                                                )
-                                            },
+                                            animationSpec = Motion.springSpec(
+                                                dampingRatio = 0.62f,
+                                                stiffness = 360f,
+                                            ),
                                             label = "FanPress",
                                         )
 
                                         val folderHoverScale by animateFloatAsState(
                                             targetValue = if (isFolderHovered) 1.07f else 1.0f,
-                                            animationSpec =
-                                                spring(
-                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                    stiffness = Spring.StiffnessMediumLow,
-                                                ),
+                                            animationSpec = Motion.springSpec(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
                                             label = "FolderHoverScale",
                                         )
 
@@ -774,7 +737,7 @@ fun HomePage(vm: PaintViewModel) {
                                                 draggingProject != null && !isDropFocus -> 0.80f
                                                 else -> 1f
                                             },
-                                            animationSpec = tween(150),
+                                            animationSpec = Motion.exitTween(150),
                                             label = "DragFocusAlpha",
                                         )
                                         val dragSourceScale by animateFloatAsState(
@@ -785,20 +748,12 @@ fun HomePage(vm: PaintViewModel) {
                                         var pressNormOffset by remember { mutableStateOf(Offset.Zero) }
                                         val pressTiltX by animateFloatAsState(
                                             targetValue = if (Motion.currentSpeed == UiAnimationSpeed.OFF) 0f else -pressNormOffset.y * 5.5f,
-                                            animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                                snap()
-                                            } else {
-                                                spring(dampingRatio = 0.72f, stiffness = 480f)
-                                            },
+                                            animationSpec = Motion.springSpec(dampingRatio = 0.72f, stiffness = 480f),
                                             label = "CardTiltX",
                                         )
                                         val pressTiltY by animateFloatAsState(
                                             targetValue = if (Motion.currentSpeed == UiAnimationSpeed.OFF) 0f else pressNormOffset.x * 5.5f,
-                                            animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                                snap()
-                                            } else {
-                                                spring(dampingRatio = 0.72f, stiffness = 480f)
-                                            },
+                                            animationSpec = Motion.springSpec(dampingRatio = 0.72f, stiffness = 480f),
                                             label = "CardTiltY",
                                         )
                                         var itemCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -810,7 +765,7 @@ fun HomePage(vm: PaintViewModel) {
                                                     .animateItem(
                                                         fadeInSpec = null,
                                                         placementSpec = Motion.enterSpring(),
-                                                        fadeOutSpec = tween(140, easing = FastOutSlowInEasing),
+                                                        fadeOutSpec = Motion.exitTween(140),
                                                     )
                                                     .graphicsLayer {
                                                         // 入场/按压/3D倾角/选中/拖拽悬停全部在图层阶段取值, 逐帧不触发重组
@@ -1352,15 +1307,15 @@ fun HomePage(vm: PaintViewModel) {
         // 悬浮毛玻璃顶栏 (与底栏同处 hazeSource 兄弟层级以正确采样实时模糊, 切页相位对齐 HomeTabTransition)
         AnimatedVisibility(
             visible = selectedTab == 0,
-            enter = when (Motion.currentSpeed) {
-                UiAnimationSpeed.OFF -> EnterTransition.None
-                UiAnimationSpeed.FAST -> slideInHorizontally(tween(90, easing = FastOutSlowInEasing)) { -(it / 20) } + fadeIn(tween(90))
-                UiAnimationSpeed.NORMAL -> slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -(it / 16) } + fadeIn(tween(240, easing = FastOutSlowInEasing))
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None
+            } else {
+                slideInHorizontally(Motion.enterSpring()) { -(it / 16) } + fadeIn(Motion.exitTween(240))
             },
-            exit = when (Motion.currentSpeed) {
-                UiAnimationSpeed.OFF -> ExitTransition.None
-                UiAnimationSpeed.FAST -> slideOutHorizontally(tween(70, easing = FastOutSlowInEasing)) { -(it / 24) } + fadeOut(tween(70))
-                UiAnimationSpeed.NORMAL -> slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { -(it / 20) } + fadeOut(tween(160))
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                ExitTransition.None
+            } else {
+                slideOutHorizontally(Motion.exitTween(180)) { -(it / 20) } + fadeOut(Motion.exitTween(160))
             },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
@@ -1425,28 +1380,17 @@ fun HomePage(vm: PaintViewModel) {
         AnimatedContent(
             targetState = inGallerySelectMode,
             transitionSpec = {
-                when (Motion.currentSpeed) {
-                    UiAnimationSpeed.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                    UiAnimationSpeed.FAST -> {
-                        (slideInVertically(tween(90, easing = FastOutSlowInEasing)) { it / 2 } +
-                            scaleIn(tween(90), initialScale = 0.94f) +
-                            fadeIn(tween(90)))
-                            .togetherWith(
-                                slideOutVertically(tween(70)) { it / 2 } +
-                                    scaleOut(tween(70), targetScale = 0.94f) +
-                                    fadeOut(tween(70)),
-                            )
-                    }
-                    UiAnimationSpeed.NORMAL -> {
-                        (slideInVertically(spring(dampingRatio = 0.80f, stiffness = 420f)) { it / 2 } +
-                            scaleIn(spring(dampingRatio = 0.82f, stiffness = 420f), initialScale = 0.94f) +
-                            fadeIn(tween(200)))
-                            .togetherWith(
-                                slideOutVertically(tween(160, easing = FastOutSlowInEasing)) { it / 2 } +
-                                    scaleOut(tween(150), targetScale = 0.94f) +
-                                    fadeOut(tween(140)),
-                            )
-                    }
+                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    (slideInVertically(Motion.springSpec(dampingRatio = 0.80f, stiffness = 420f)) { it / 2 } +
+                        scaleIn(Motion.springSpec(dampingRatio = 0.82f, stiffness = 420f), initialScale = 0.94f) +
+                        fadeIn(Motion.exitTween(200)))
+                        .togetherWith(
+                            slideOutVertically(Motion.exitTween(160)) { it / 2 } +
+                                scaleOut(Motion.exitTween(150), targetScale = 0.94f) +
+                                fadeOut(Motion.exitTween(140)),
+                        )
                 }
             },
             modifier = Modifier
