@@ -57,6 +57,7 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -127,6 +128,7 @@ fun ExternalBrushImportDialog(
 
     ReDialogSurface(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Theme.corners.dialog),
         containerColor = Morandi.panel,
         modifier = Modifier.width(360.dp),
     ) {
@@ -182,12 +184,13 @@ fun ExternalBrushImportDialog(
                 Spacer(Modifier.height(14.dp))
 
                 // File list preview
+                val previewListShape = RoundedCornerShape(Theme.corners.md)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(previewListShape)
                         .background(Morandi.panelHi.copy(alpha = 0.5f))
-                        .border(1.dp, Morandi.hairline, RoundedCornerShape(12.dp))
+                        .border(1.dp, Morandi.hairline, previewListShape)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .heightIn(max = 120.dp)
                         .verticalScroll(rememberScrollState()),
@@ -236,11 +239,12 @@ fun ExternalBrushImportDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    val groupChipShape = Theme.cornerShape(14.dp)
                     existingGroups.take(6).forEach { group ->
                         val isSelected = !isCustomGroupMode && selectedGroup == group
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(groupChipShape)
                                 .background(
                                     if (isSelected) Morandi.accent
                                     else Morandi.panelHi.copy(alpha = 0.8f)
@@ -248,7 +252,7 @@ fun ExternalBrushImportDialog(
                                 .border(
                                     1.dp,
                                     if (isSelected) Morandi.accent else Morandi.hairline,
-                                    RoundedCornerShape(14.dp)
+                                    groupChipShape
                                 )
                                 .clickable {
                                     isCustomGroupMode = false
@@ -270,7 +274,7 @@ fun ExternalBrushImportDialog(
                     val isNewSelected = isCustomGroupMode
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(groupChipShape)
                             .background(
                                 if (isNewSelected) Morandi.accent
                                 else Morandi.panelHi.copy(alpha = 0.8f)
@@ -278,7 +282,7 @@ fun ExternalBrushImportDialog(
                             .border(
                                 1.dp,
                                 if (isNewSelected) Morandi.accent else Morandi.hairline,
-                                RoundedCornerShape(14.dp)
+                                groupChipShape
                             )
                             .clickable {
                                 isCustomGroupMode = true
@@ -303,12 +307,13 @@ fun ExternalBrushImportDialog(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Spacer(Modifier.height(10.dp))
+                        val inputShape = Theme.cornerShape(10.dp)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(inputShape)
                                 .background(Morandi.panelHi.copy(alpha = 0.6f))
-                                .border(1.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                                .border(1.dp, Morandi.hairline, inputShape)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
                             if (customGroupName.isEmpty()) {

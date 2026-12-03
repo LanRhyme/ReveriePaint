@@ -232,7 +232,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize(0.92f)
-                .reDialogSurface(shape = RoundedCornerShape(28.dp), containerColor = Morandi.panelHi),
+                .reDialogSurface(shape = RoundedCornerShape(Theme.corners.dialog), containerColor = Morandi.panelHi),
         ) {
             when {
                 isLoading -> {
@@ -270,7 +270,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                         Spacer(Modifier.height(4.dp))
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(Theme.corners.sm))
                                 .background(Morandi.panel)
                                 .clickable { reloadTrigger++ }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -322,7 +322,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.md))
                                     .background(Morandi.panel)
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                             ) {
@@ -403,7 +403,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.md))
                                     .background(Morandi.panel)
                                     .padding(horizontal = 14.dp, vertical = 10.dp),
                             ) {
@@ -464,7 +464,7 @@ private fun SponsorListItem(item: SponsorItem) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(Theme.cornerShape(14.dp))
             .background(Morandi.panel)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
@@ -521,7 +521,7 @@ private fun SponsorListItem(item: SponsorItem) {
 
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(Theme.cornerShape(6.dp))
                     .background(Morandi.panelHi)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
             ) {

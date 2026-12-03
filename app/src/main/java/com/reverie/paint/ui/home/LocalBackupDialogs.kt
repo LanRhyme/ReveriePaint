@@ -78,7 +78,10 @@ internal fun LocalBackupExportDialog(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth(0.92f)
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(24.dp),
         ) {
             Column(
@@ -194,7 +197,10 @@ internal fun LocalBackupRestoreDialog(
             modifier = Modifier
                 .widthIn(max = 540.dp)
                 .fillMaxWidth(0.92f)
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(24.dp),
         ) {
             Column(
@@ -222,7 +228,7 @@ internal fun LocalBackupRestoreDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(Theme.cornerShape(14.dp))
                         .background(colors.panelHi.copy(alpha = 0.5f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -282,7 +288,7 @@ internal fun LocalBackupRestoreDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(Theme.cornerShape(14.dp))
                             .background(colors.panelHi.copy(alpha = 0.4f))
                             .padding(14.dp),
                     ) {
@@ -315,7 +321,7 @@ internal fun LocalBackupRestoreDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(Theme.cornerShape(14.dp))
                             .background(colors.panelHi.copy(alpha = 0.4f))
                             .padding(14.dp),
                     ) {
@@ -448,15 +454,16 @@ private fun BackupCategoryItemRow(
         BackupCategory.REFERENCES_FONTS -> R.string.backup_cat_references_desc
     }
 
+    val rowShape = Theme.cornerShape(14.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(rowShape)
             .background(if (isChecked) colors.accent.copy(alpha = 0.08f) else colors.panelHi.copy(alpha = 0.35f))
             .border(
                 width = 1.dp,
                 color = if (isChecked) colors.accent.copy(alpha = 0.4f) else Color.Transparent,
-                shape = RoundedCornerShape(14.dp),
+                shape = rowShape,
             )
             .pressScale(interaction, pressedScale = 0.98f)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -531,7 +538,7 @@ private fun ConflictRadioRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(Theme.cornerShape(10.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 4.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -159,7 +159,10 @@ internal fun GraphicsTabletConfigDialog(
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 450.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(
@@ -234,7 +237,7 @@ internal fun GraphicsTabletConfigDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp, vertical = 8.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(Theme.cornerShape(10.dp))
                                     .background(colors.accent.copy(alpha = 0.14f))
                                     .clickable { manager.requestUsbPermission() }
                                     .padding(vertical = 10.dp),
@@ -415,7 +418,7 @@ internal fun GraphicsTabletConfigDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(colors.accent.copy(alpha = 0.08f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.Top,

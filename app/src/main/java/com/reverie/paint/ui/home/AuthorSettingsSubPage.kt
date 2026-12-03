@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.home
 
 import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -210,16 +211,17 @@ internal fun AuthorSettingsSubPage(
                     )
                     Spacer(Modifier.height(8.dp))
                     var isCopyrightFocused by remember { mutableStateOf(false) }
+                    val copyrightInputShape = RoundedCornerShape(Theme.corners.sm)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(40.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(copyrightInputShape)
                             .background(colors.panelHi)
                             .border(
                                 width = 1.dp,
                                 color = if (isCopyrightFocused) colors.accent else colors.hairline,
-                                shape = RoundedCornerShape(8.dp),
+                                shape = copyrightInputShape,
                             )
                             .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.CenterStart,
@@ -272,15 +274,16 @@ internal fun AuthorSettingsSubPage(
                         quickLicenses.forEach { lic ->
                             val chipInteraction = remember { MutableInteractionSource() }
                             val isSelected = profile.copyright.trim().equals(lic, ignoreCase = true)
+                            val chipShape = RoundedCornerShape(Theme.corners.sm)
                             Box(
                                 modifier = Modifier
                                     .pressScale(chipInteraction, pressedScale = 0.94f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(chipShape)
                                     .background(if (isSelected) colors.accent else colors.panelHi)
                                     .border(
                                         width = 1.dp,
                                         color = if (isSelected) colors.accent else colors.hairline,
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = chipShape,
                                     )
                                     .clickable(interactionSource = chipInteraction, indication = null) {
                                         vm.updateAuthorProfile(profile.copy(copyright = lic))
@@ -308,7 +311,7 @@ internal fun AuthorSettingsSubPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pressScale(clearInteraction, pressedScale = 0.97f)
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(Theme.cornerShape(14.dp))
                         .background(colors.error.copy(alpha = 0.10f))
                         .clickable(interactionSource = clearInteraction, indication = null) {
                             showClearConfirmDialog = true
@@ -359,6 +362,7 @@ internal fun AuthorSettingsSubPage(
         var newPresetName by remember { mutableStateOf("") }
         ReDialogSurface(
             onDismissRequest = { showCreatePresetDialog = false },
+            shape = RoundedCornerShape(Theme.corners.dialog),
             modifier = Modifier.widthIn(max = 360.dp),
         ) {
             Text(
@@ -368,13 +372,14 @@ internal fun AuthorSettingsSubPage(
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(14.dp))
+            val createInputShape = RoundedCornerShape(Theme.corners.sm)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(createInputShape)
                     .background(colors.panel)
-                    .border(1.dp, colors.hairline, RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.hairline, createInputShape)
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {
@@ -458,12 +463,13 @@ private fun AuthorProfileCard(
     val initialChar = (profile.nickname.ifBlank { profile.name }).trim().take(1).uppercase()
     val switchToastFormat = stringResource(R.string.author_preset_switched_toast)
 
+    val cardShape = RoundedCornerShape(Theme.corners.lg)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(cardShape)
             .background(colors.panelHi)
-            .border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
+            .border(1.dp, colors.hairline, cardShape)
             .padding(16.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -524,12 +530,23 @@ private fun AuthorProfileCard(
                 // 预设选择胶囊 (对齐通用 SettingDropdownGroupItem 样式)
                 Box {
                     val triggerInteraction = remember { MutableInteractionSource() }
+                    val triggerShape = RoundedCornerShape(Theme.corners.sm)
+                    val triggerBg by animateColorAsState(
+                        targetValue = if (showDropdown) colors.accent.copy(alpha = 0.12f) else colors.panel,
+                        animationSpec = Motion.exitTween(160),
+                        label = "AuthorPresetTriggerBg",
+                    )
+                    val triggerBorder by animateColorAsState(
+                        targetValue = if (showDropdown) colors.accent.copy(alpha = 0.45f) else colors.hairline,
+                        animationSpec = Motion.exitTween(160),
+                        label = "AuthorPresetTriggerBorder",
+                    )
                     Row(
                         modifier = Modifier
                             .pressScale(triggerInteraction, pressedScale = Motion.cardPressScale)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.panel)
-                            .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
+                            .clip(triggerShape)
+                            .background(triggerBg)
+                            .border(0.75.dp, triggerBorder, triggerShape)
                             .clickable(interactionSource = triggerInteraction, indication = null) { showDropdown = true }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -606,9 +623,10 @@ private fun AuthorProfileCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val isEnabled = profile.enabled
+                val tagShape = Theme.cornerShape(6.dp)
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(tagShape)
                         .background(
                             if (isEnabled) colors.accent.copy(alpha = 0.12f)
                             else colors.subText.copy(alpha = 0.12f),
@@ -627,9 +645,9 @@ private fun AuthorProfileCard(
                 if (profile.copyright.isNotBlank()) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(tagShape)
                             .background(colors.panel)
-                            .border(0.8.dp, colors.hairline, RoundedCornerShape(6.dp))
+                            .border(0.8.dp, colors.hairline, tagShape)
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     ) {
                         Text(
@@ -672,16 +690,17 @@ private fun AuthorInputFieldItem(
             fontWeight = FontWeight.Medium,
         )
         Spacer(Modifier.height(8.dp))
+        val inputShape = RoundedCornerShape(Theme.corners.sm)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(40.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(inputShape)
                 .background(colors.panelHi)
                 .border(
                     width = 1.dp,
                     color = if (isFocused) colors.accent else colors.hairline,
-                    shape = RoundedCornerShape(8.dp),
+                    shape = inputShape,
                 )
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterStart,
@@ -739,6 +758,7 @@ private fun AuthorPresetManageDialog(
 
     ReDialogSurface(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Theme.corners.dialog),
         modifier = Modifier.widthIn(max = 420.dp),
     ) {
         Text(
@@ -755,17 +775,18 @@ private fun AuthorPresetManageDialog(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val presetRowShape = Theme.cornerShape(10.dp)
             vm.authorProfilePresets.forEach { preset ->
                 val isActive = preset.id == vm.activeAuthorProfileId
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(presetRowShape)
                         .background(if (isActive) colors.accent.copy(alpha = 0.12f) else colors.panel)
                         .border(
                             1.dp,
                             if (isActive) colors.accent.copy(alpha = 0.35f) else colors.hairline,
-                            RoundedCornerShape(10.dp),
+                            presetRowShape,
                         )
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -856,6 +877,7 @@ private fun AuthorPresetManageDialog(
         val target = presetToRename!!
         ReDialogSurface(
             onDismissRequest = { presetToRename = null },
+            shape = RoundedCornerShape(Theme.corners.dialog),
             modifier = Modifier.widthIn(max = 360.dp),
         ) {
             Text(
@@ -865,13 +887,14 @@ private fun AuthorPresetManageDialog(
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(14.dp))
+            val renameInputShape = RoundedCornerShape(Theme.corners.sm)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(renameInputShape)
                     .background(colors.panel)
-                    .border(1.dp, colors.hairline, RoundedCornerShape(8.dp))
+                    .border(1.dp, colors.hairline, renameInputShape)
                     .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.CenterStart,
             ) {

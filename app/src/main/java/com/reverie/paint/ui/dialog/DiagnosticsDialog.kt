@@ -40,6 +40,7 @@ import com.reverie.paint.core.DiagnosticsManager
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -75,7 +76,10 @@ fun DiagnosticsDialog(
                 .widthIn(max = 580.dp)
                 .heightIn(max = 700.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = Morandi.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = Morandi.panel,
+                )
                 .padding(22.dp),
         ) {
             Column(
@@ -161,13 +165,14 @@ fun DiagnosticsDialog(
                     val lineCount = remember(content) { content.lines().size }
 
                     // 日志内容预览区域
+                    val logBoxShape = RoundedCornerShape(Theme.corners.md)
                     Column(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(logBoxShape)
                             .background(Morandi.panelHi.copy(alpha = 0.35f))
-                            .border(1.dp, Morandi.hairline, RoundedCornerShape(12.dp))
+                            .border(1.dp, Morandi.hairline, logBoxShape)
                             .padding(10.dp),
                     ) {
                         Row(

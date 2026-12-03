@@ -104,7 +104,7 @@ internal fun SpenAirGestureSection(vm: PaintViewModel) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Theme.corners.md))
             .background(colors.accent.copy(alpha = 0.08f))
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top,
@@ -155,7 +155,7 @@ internal fun SpenAirGestureSection(vm: PaintViewModel) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Theme.corners.md))
             .background(colors.panelHi)
             .clickable { vm.resetSpenAirBindings() }
             .padding(vertical = 11.dp),

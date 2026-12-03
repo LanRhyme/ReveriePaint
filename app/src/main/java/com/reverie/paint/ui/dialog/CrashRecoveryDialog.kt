@@ -60,7 +60,10 @@ fun CrashRecoveryDialog(
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 480.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -110,7 +113,7 @@ fun CrashRecoveryDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(Theme.cornerShape(14.dp))
                         .background(colors.panelHi)
                         .padding(14.dp),
                 ) {

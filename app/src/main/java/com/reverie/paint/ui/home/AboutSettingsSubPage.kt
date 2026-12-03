@@ -155,7 +155,7 @@ fun AboutSettingsSubPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(if (compact) 110.dp else 135.dp)
-                .clip(RoundedCornerShape(22.dp))
+                .clip(Theme.cornerShape(22.dp))
                 .background(colors.panel),
         ) {
             // Painterly fluid acrylic & watercolor waves
@@ -252,7 +252,7 @@ fun AboutSettingsSubPage(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(colors.accent.copy(alpha = 0.18f))
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                         ) {
@@ -295,7 +295,7 @@ fun AboutSettingsSubPage(
                 icon = Icons.Rounded.Language,
                 title = stringResource(R.string.settings_website),
                 summary = stringResource(R.string.settings_website_sub),
-                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
+                shape = settingGroupShape(0, 4),
                 onClick = { uriHandler.openUri("https://github.com/LanRhyme/ReveriePaint") },
             )
 
@@ -304,7 +304,7 @@ fun AboutSettingsSubPage(
                 icon = Icons.Rounded.CloudDownload,
                 title = stringResource(R.string.settings_mirrorchyan),
                 summary = stringResource(R.string.settings_mirrorchyan_sub),
-                shape = RoundedCornerShape(4.dp),
+                shape = settingGroupShape(1, 4),
                 onClick = { uriHandler.openUri(UpdateManager.MIRRORCHYAN_PROJECT_URL) },
             )
 
@@ -313,7 +313,7 @@ fun AboutSettingsSubPage(
                 icon = Icons.Rounded.People,
                 title = stringResource(R.string.settings_contributors),
                 summary = stringResource(R.string.settings_contributors_sub),
-                shape = RoundedCornerShape(4.dp),
+                shape = settingGroupShape(2, 4),
                 onClick = { showContributorsDialog = true },
             )
 
@@ -322,7 +322,7 @@ fun AboutSettingsSubPage(
                 icon = Icons.Rounded.Favorite,
                 title = stringResource(R.string.settings_sponsors),
                 summary = stringResource(R.string.settings_sponsors_sub),
-                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+                shape = settingGroupShape(3, 4),
                 onClick = { showSponsorsDialog = true },
             )
         }
@@ -350,7 +350,7 @@ fun AboutSettingsSubPage(
                 rightWidget = {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(Theme.corners.sm))
                             .background(colors.panelHi)
                             .clickable {
                                 if (!UpdateManager.isChecking) {
@@ -387,7 +387,7 @@ fun AboutSettingsSubPage(
                         }
                     }
                 },
-                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 4.dp),
+                shape = settingGroupShape(0, 5),
                 onClick = {
                     if (!UpdateManager.isChecking) {
                         UpdateManager.checkForUpdates(context, isManual = true)
@@ -400,7 +400,7 @@ fun AboutSettingsSubPage(
                 icon = Icons.Rounded.NewReleases,
                 title = stringResource(R.string.settings_changelog_title),
                 summary = stringResource(R.string.settings_changelog_sub),
-                shape = RoundedCornerShape(4.dp),
+                shape = settingGroupShape(1, 5),
                 onClick = { showChangelogDialog = true },
             )
 
@@ -409,7 +409,7 @@ fun AboutSettingsSubPage(
                 icon = Icons.Rounded.Sync,
                 title = stringResource(R.string.settings_auto_check_update),
                 summary = stringResource(R.string.settings_auto_check_update_sub),
-                shape = RoundedCornerShape(4.dp),
+                shape = settingGroupShape(2, 5),
                 rightWidget = {
                     ReSwitch(
                         checked = autoCheckUpdates,
@@ -431,7 +431,7 @@ fun AboutSettingsSubPage(
                 icon = Icons.Rounded.Description,
                 title = stringResource(R.string.settings_licenses),
                 summary = stringResource(R.string.settings_licenses_sub),
-                shape = RoundedCornerShape(4.dp),
+                shape = settingGroupShape(3, 5),
                 onClick = { showLicensesDialog = true },
             )
 
@@ -440,7 +440,7 @@ fun AboutSettingsSubPage(
                 icon = Icons.AutoMirrored.Rounded.Article,
                 title = stringResource(R.string.settings_export_log),
                 summary = stringResource(R.string.settings_export_log_sub),
-                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 18.dp, bottomEnd = 18.dp),
+                shape = settingGroupShape(4, 5),
                 onClick = { showDiagnosticsDialog = true },
             )
         }
@@ -451,7 +451,7 @@ fun AboutSettingsSubPage(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(Theme.corners.card))
                 .background(colors.panel)
                 .padding(18.dp),
         ) {
@@ -461,7 +461,7 @@ fun AboutSettingsSubPage(
                         modifier = Modifier
                             .width(3.5.dp)
                             .height(14.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(Theme.cornerShape(2.dp))
                             .background(colors.accent),
                     )
                     Spacer(Modifier.width(8.dp))
@@ -533,6 +533,7 @@ private fun LicensesDialog(onDismiss: () -> Unit) {
 
     ReDialogSurface(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Theme.corners.dialog),
         containerColor = colors.panel,
         modifier = Modifier.height(460.dp),
     ) {
@@ -560,7 +561,7 @@ private fun LicensesDialog(onDismiss: () -> Unit) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(Theme.corners.md))
                             .background(colors.panelHi)
                             .padding(12.dp),
                     ) {
@@ -578,7 +579,7 @@ private fun LicensesDialog(onDismiss: () -> Unit) {
                                 )
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(Theme.corners.xs))
                                         .background(colors.panel)
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                 ) {

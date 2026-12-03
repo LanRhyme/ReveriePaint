@@ -79,7 +79,10 @@ fun CrashReportDialog(
                 .widthIn(max = 560.dp)
                 .heightIn(max = 680.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column(
@@ -159,7 +162,7 @@ fun CrashReportDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(colors.panelHi.copy(alpha = 0.4f))
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -182,13 +185,14 @@ fun CrashReportDialog(
                 }
 
                 // 日志内容预览 / 展开区域
+                val crashLogShape = RoundedCornerShape(Theme.corners.md)
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(crashLogShape)
                         .background(colors.bg)
-                        .border(1.dp, colors.hairline, RoundedCornerShape(12.dp))
+                        .border(1.dp, colors.hairline, crashLogShape)
                         .padding(10.dp),
                 ) {
                     Row(

@@ -413,7 +413,7 @@ fun HomePage(vm: PaintViewModel) {
         ) {
             Box(
                 modifier = Modifier.reDialogSurface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(Theme.corners.panel),
                     containerColor = colors.panel,
                 ),
             ) {

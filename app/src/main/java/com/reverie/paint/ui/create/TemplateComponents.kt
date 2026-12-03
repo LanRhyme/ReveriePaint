@@ -16,6 +16,7 @@ import java.io.FileOutputStream
 import java.util.zip.ZipFile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -91,6 +92,7 @@ import com.reverie.paint.ui.components.ReTextInput
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -217,7 +219,7 @@ fun TemplateStudioSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(Morandi.panel)
                     .clickable { showNewCategoryDialog = true }
                     .padding(vertical = 8.dp, horizontal = 10.dp),
@@ -257,13 +259,14 @@ fun TemplateStudioSection(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // 搜索框
+                val searchShape = Theme.cornerShape(10.dp)
                 Row(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(searchShape)
                         .background(Morandi.panelHi)
-                        .border(0.8.dp, Morandi.hairline, RoundedCornerShape(10.dp))
+                        .border(0.8.dp, Morandi.hairline, searchShape)
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -311,7 +314,7 @@ fun TemplateStudioSection(
                 Row(
                     modifier = Modifier
                         .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.accent.copy(alpha = 0.16f))
                         .clickable {
                             templateImportLauncher.launch(
@@ -345,7 +348,7 @@ fun TemplateStudioSection(
                 Box(
                     modifier = Modifier
                         .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(Theme.cornerShape(10.dp))
                         .background(if (isBatchMode) Morandi.accent else Morandi.panelHi)
                         .clickable {
                             isBatchMode = !isBatchMode
@@ -661,11 +664,20 @@ private fun CategoryTagItem(
     var showMenu by remember { mutableStateOf(false) }
 
     Box {
+        val rowBg by animateColorAsState(
+            targetValue = when {
+                showMenu -> Morandi.accent.copy(alpha = 0.20f)
+                isSelected -> Morandi.accent.copy(alpha = 0.18f)
+                else -> Color.Transparent
+            },
+            animationSpec = Motion.exitTween(160),
+            label = "TemplateCatBg",
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (isSelected) Morandi.accent.copy(alpha = 0.18f) else Color.Transparent)
+                .clip(RoundedCornerShape(Theme.corners.sm))
+                .background(rowBg)
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
@@ -806,15 +818,16 @@ private fun TemplateCardItem(
     var showMenu by remember { mutableStateOf(false) }
     val thumbBitmap = rememberTemplateThumbnail(template)
 
+    val cardShape = RoundedCornerShape(Theme.corners.md)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(cardShape)
             .background(Morandi.panelHi)
             .border(
                 width = if (isSelected) 1.5.dp else 0.8.dp,
                 color = if (isSelected) Morandi.accent else Morandi.hairline,
-                shape = RoundedCornerShape(12.dp)
+                shape = cardShape
             )
             .clickable(onClick = onClick)
             .padding(10.dp),
@@ -828,7 +841,7 @@ private fun TemplateCardItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1.35f)
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(Color(0xFF141518)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -889,7 +902,7 @@ private fun TemplateCardItem(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
+                        .clip(RoundedCornerShape(Theme.corners.xs))
                         .background(Morandi.panel)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
@@ -918,12 +931,23 @@ private fun TemplateCardItem(
 
                 if (!isBatchMode) {
                     val menuInteraction = remember { MutableInteractionSource() }
+                    val menuBg by animateColorAsState(
+                        targetValue = if (showMenu) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent,
+                        animationSpec = Motion.exitTween(160),
+                        label = "TemplateMenuBg",
+                    )
+                    val menuTint by animateColorAsState(
+                        targetValue = if (showMenu) Morandi.accent else Morandi.subText,
+                        animationSpec = Motion.exitTween(160),
+                        label = "TemplateMenuTint",
+                    )
                     Box {
                         Box(
                             modifier = Modifier
                                 .size(36.dp)
                                 .pressScale(menuInteraction, pressedScale = 0.92f)
                                 .clip(CircleShape)
+                                .background(menuBg)
                                 .clickable(
                                     interactionSource = menuInteraction,
                                     indication = LocalIndication.current,
@@ -933,7 +957,7 @@ private fun TemplateCardItem(
                             Icon(
                                 painter = painterResource(R.drawable.ic_dots_vertical),
                                 contentDescription = null,
-                                tint = Morandi.subText,
+                                tint = menuTint,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -1002,13 +1026,14 @@ private fun BatchActionsBar(
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val batchBarShape = Theme.cornerShape(14.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .shadow(8.dp, RoundedCornerShape(14.dp))
-            .clip(RoundedCornerShape(14.dp))
+            .shadow(8.dp, batchBarShape)
+            .clip(batchBarShape)
             .background(Morandi.panelHi)
-            .border(0.8.dp, Morandi.hairline, RoundedCornerShape(14.dp))
+            .border(0.8.dp, Morandi.hairline, batchBarShape)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1088,6 +1113,7 @@ private fun InputTextDialog(
 
     ReDialogSurface(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Theme.corners.dialog),
         modifier = Modifier.widthIn(max = 360.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1142,6 +1168,7 @@ private fun CategoryPickerRadioDialog(
 
     ReDialogSurface(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Theme.corners.dialog),
         modifier = Modifier.widthIn(max = 360.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1160,7 +1187,7 @@ private fun CategoryPickerRadioDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(Theme.corners.sm))
                             .background(if (selected == cat) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
                             .clickable { selected = cat }
                             .padding(horizontal = 12.dp, vertical = 8.dp),

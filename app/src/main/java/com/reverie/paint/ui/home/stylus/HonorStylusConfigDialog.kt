@@ -80,7 +80,10 @@ internal fun HonorStylusConfigDialog(
                 .widthIn(max = 460.dp)
                 .heightIn(max = 700.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -131,7 +134,7 @@ internal fun HonorStylusConfigDialog(
                                 Spacer(Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(colors.accent.copy(alpha = 0.2f))
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                 ) {
@@ -211,7 +214,7 @@ internal fun HonorStylusConfigDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(Theme.corners.md))
                             .background(colors.accent.copy(alpha = 0.08f))
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.Top,

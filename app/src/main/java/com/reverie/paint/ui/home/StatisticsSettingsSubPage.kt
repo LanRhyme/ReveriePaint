@@ -195,14 +195,15 @@ private fun OverviewMetricsCards(stats: CreationStatsSummary) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
         maxItemsInEachRow = 3,
     ) {
+        val cardShape = RoundedCornerShape(Theme.corners.lg)
         for (item in items) {
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .widthIn(min = 150.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(cardShape)
                     .background(colors.panel)
-                    .border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
+                    .border(1.dp, colors.hairline, cardShape)
                     .padding(horizontal = 14.dp, vertical = 14.dp),
             ) {
                 Column {
@@ -308,12 +309,13 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
         scrollState.scrollTo(scrollState.maxValue)
     }
 
+    val cardShape = RoundedCornerShape(Theme.corners.panel)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
             .background(colors.panel)
-            .border(1.dp, visibleBorder, RoundedCornerShape(20.dp))
+            .border(1.dp, visibleBorder, cardShape)
             .padding(18.dp),
     ) {
         Column {
@@ -332,7 +334,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                 // Streak tag
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(Theme.corners.sm))
                         .background(colors.accent.copy(alpha = 0.12f))
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -442,16 +444,17 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                                     else -> colors.accent
                                 }
 
+                                val cellShape = Theme.cornerShape(2.5.dp)
                                 Box(
                                     modifier = Modifier
                                         .size(12.dp)
-                                        .clip(RoundedCornerShape(2.5.dp))
+                                        .clip(cellShape)
                                         .background(cellColor)
                                         .then(
                                             if (isSelected) {
-                                                Modifier.border(1.5.dp, colors.text, RoundedCornerShape(2.5.dp))
+                                                Modifier.border(1.5.dp, colors.text, cellShape)
                                             } else if (!isFuture && level == 0) {
-                                                Modifier.border(0.5.dp, visibleBorder, RoundedCornerShape(2.5.dp))
+                                                Modifier.border(0.5.dp, visibleBorder, cellShape)
                                             } else {
                                                 Modifier
                                             }
@@ -526,13 +529,14 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                         colors.accent.copy(alpha = 0.78f),
                         colors.accent,
                     )
+                    val legendShape = Theme.cornerShape(2.dp)
                     for (c in legendLevels) {
                         Box(
                             modifier = Modifier
                                 .size(10.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(legendShape)
                                 .background(c)
-                                .border(0.5.dp, visibleBorder, RoundedCornerShape(2.dp)),
+                                .border(0.5.dp, visibleBorder, legendShape),
                         )
                     }
                     Text(
@@ -555,6 +559,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
     val colors = Theme.current
     val visibleBorder = colors.hairline
 
+    val cardShape = RoundedCornerShape(Theme.corners.card)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -563,9 +568,9 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
         Box(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(cardShape)
                 .background(colors.panel)
-                .border(1.dp, visibleBorder, RoundedCornerShape(18.dp))
+                .border(1.dp, visibleBorder, cardShape)
                 .padding(16.dp),
         ) {
             Column {
@@ -616,18 +621,19 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
+                                val barShape = Theme.cornerShape(2.dp)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(4.dp)
-                                        .clip(RoundedCornerShape(2.dp))
+                                        .clip(barShape)
                                         .background(colors.subText.copy(alpha = 0.12f)),
                                 ) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth((count.toFloat() / maxCount).coerceIn(0.05f, 1f))
                                             .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp))
+                                            .clip(barShape)
                                             .background(colors.accent),
                                     )
                                 }
@@ -642,9 +648,9 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
         Box(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(18.dp))
+                .clip(cardShape)
                 .background(colors.panel)
-                .border(1.dp, visibleBorder, RoundedCornerShape(18.dp))
+                .border(1.dp, visibleBorder, cardShape)
                 .padding(16.dp),
         ) {
             Column {
@@ -679,7 +685,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
                                     .background(colors.bg.copy(alpha = 0.5f))
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -714,12 +720,13 @@ private fun StatsResetCard(onReset: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val visibleBorder = colors.hairline
 
+    val cardShape = RoundedCornerShape(Theme.corners.panel)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
             .background(colors.panel)
-            .border(1.dp, visibleBorder, RoundedCornerShape(20.dp))
+            .border(1.dp, visibleBorder, cardShape)
             .padding(18.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -730,7 +737,7 @@ private fun StatsResetCard(onReset: () -> Unit) {
             )
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(Theme.corners.md))
                     .clickable { confirm = true }
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -773,12 +780,13 @@ private fun PinWidgetsCard() {
     val context = LocalContext.current
     val visibleBorder = colors.hairline
 
+    val cardShape = RoundedCornerShape(Theme.corners.panel)
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(cardShape)
             .background(colors.panel)
-            .border(1.dp, visibleBorder, RoundedCornerShape(20.dp))
+            .border(1.dp, visibleBorder, cardShape)
             .padding(18.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -841,11 +849,12 @@ private fun PinWidgetButton(
     colors: com.reverie.paint.ui.theme.AppColors,
     onClick: () -> Unit,
 ) {
+    val btnShape = RoundedCornerShape(Theme.corners.md)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(btnShape)
             .background(colors.accent.copy(alpha = 0.12f))
-            .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .border(1.dp, colors.accent.copy(alpha = 0.35f), btnShape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

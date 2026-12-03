@@ -111,7 +111,10 @@ internal fun StylusTipCalibrationDialog(
             modifier = Modifier
                 .widthIn(max = 720.dp)
                 .fillMaxWidth(0.92f)
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(
@@ -215,7 +218,7 @@ internal fun StylusTipCalibrationDialog(
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(Theme.corners.sm))
                                 .background(colors.panel)
                                 .clickable(enabled = !offset.isZero) { vm.resetStylusTipOffset() }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -256,7 +259,7 @@ internal fun StylusTipCalibrationDialog(
                                     val selected = candidate == step
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(RoundedCornerShape(Theme.corners.sm))
                                             .background(if (selected) colors.accent else colors.panel)
                                             .clickable { step = candidate }
                                             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -306,13 +309,14 @@ private fun CalibrationPad(
     val tapSlopPx = with(LocalDensity.current) { 20.dp.toPx() }
     // 落点记录: 只在"轻点"时取点 —— 用户顺手在校准板上划一笔不该改写已调好的校准值
     val tapAnchor = remember { FloatArray(2) { Float.NaN } }
+    val padShape = Theme.cornerShape(14.dp)
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
             .height(170.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(padShape)
             .background(colors.panelHi)
-            .border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
+            .border(1.dp, colors.hairline, padShape)
             .onSizeChanged(onSizeChanged)
             .pointerInteropFilter { event ->
                 // pointerInteropFilter 收到的坐标已被平移到本 Composable 局部坐标系。
@@ -485,7 +489,7 @@ private fun CalibrationTestPad(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(170.dp)
-                .clip(RoundedCornerShape(14.dp)),
+                .clip(Theme.cornerShape(14.dp)),
             update = { view ->
                 view.onStrokeActiveChanged = onStrokeActive
                 view.accentColor = accentArgb
@@ -500,7 +504,7 @@ private fun CalibrationTestPad(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(Theme.corners.sm))
                 .background(colors.panel.copy(alpha = 0.9f))
                 .clickable { padView?.resetTestPad() }
                 .padding(horizontal = 10.dp, vertical = 5.dp),

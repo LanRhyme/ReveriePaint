@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.dialog
 
 import android.graphics.BitmapFactory
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,7 +88,10 @@ fun RecentAutoSavesDialog(
                 .widthIn(max = 600.dp)
                 .heightIn(max = 650.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = colors.panel),
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                ),
         ) {
             val isCompact = maxWidth < 460.dp
             Column(
@@ -149,59 +153,18 @@ fun RecentAutoSavesDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             // 容量设置下拉
-                            var showCapacityMenu by remember { mutableStateOf(false) }
-                            val capInteraction = remember { MutableInteractionSource() }
-                            Box {
-                                Row(
-                                    modifier = Modifier
-                                        .pressScale(capInteraction, pressedScale = Motion.cardPressScale)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(colors.panelHi)
-                                        .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
-                                        .clickable(interactionSource = capInteraction, indication = null) { showCapacityMenu = true }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.auto_save_capacity_pill, vm.autoSaveMaxSnapshots),
-                                        color = colors.accent,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Spacer(Modifier.width(4.dp))
-                                    ReChevronIcon(
-                                        expanded = showCapacityMenu,
-                                        tint = colors.accent,
-                                        size = 11.dp,
-                                    )
-                                }
-                                ReDropdownMenu(
-                                    expanded = showCapacityMenu,
-                                    onDismissRequest = { showCapacityMenu = false },
-                                ) {
-                                    listOf(3, 5, 8, 12, 16, 24).forEach { count ->
-                                        val isSelected = count == vm.autoSaveMaxSnapshots
-                                        ReDropdownMenuItem(
-                                            text = if (count == 8) {
-                                                stringResource(R.string.settings_snapshot_count_default, count)
-                                            } else {
-                                                stringResource(R.string.settings_snapshot_count_unit, count)
-                                            },
-                                            selected = isSelected,
-                                            onClick = {
-                                                vm.updateAutoSaveMaxSnapshots(count)
-                                                snapshots = AutoSaveHistoryManager.getSnapshots(context)
-                                                showCapacityMenu = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
+                            AutoSaveCapacityDropdown(
+                                maxSnapshots = vm.autoSaveMaxSnapshots,
+                                onSelectCount = { count ->
+                                    vm.updateAutoSaveMaxSnapshots(count)
+                                    snapshots = AutoSaveHistoryManager.getSnapshots(context)
+                                },
+                            )
 
                             if (snapshots.isNotEmpty()) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(Theme.corners.sm))
                                         .background(colors.panelHi)
                                         .clickable { showClearConfirm = true }
                                         .padding(horizontal = 9.dp, vertical = 6.dp),
@@ -267,59 +230,18 @@ fun RecentAutoSavesDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        var showCapacityMenu by remember { mutableStateOf(false) }
-                        val capInteraction = remember { MutableInteractionSource() }
-                        Box {
-                            Row(
-                                modifier = Modifier
-                                    .pressScale(capInteraction, pressedScale = Motion.cardPressScale)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(colors.panelHi)
-                                    .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
-                                    .clickable(interactionSource = capInteraction, indication = null) { showCapacityMenu = true }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.auto_save_capacity_pill, vm.autoSaveMaxSnapshots),
-                                    color = colors.accent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                ReChevronIcon(
-                                    expanded = showCapacityMenu,
-                                    tint = colors.accent,
-                                    size = 11.dp,
-                                )
-                            }
-                            ReDropdownMenu(
-                                expanded = showCapacityMenu,
-                                onDismissRequest = { showCapacityMenu = false },
-                            ) {
-                                listOf(3, 5, 8, 12, 16, 24).forEach { count ->
-                                    val isSelected = count == vm.autoSaveMaxSnapshots
-                                    ReDropdownMenuItem(
-                                        text = if (count == 8) {
-                                            stringResource(R.string.settings_snapshot_count_default, count)
-                                        } else {
-                                            stringResource(R.string.settings_snapshot_count_unit, count)
-                                        },
-                                        selected = isSelected,
-                                        onClick = {
-                                            vm.updateAutoSaveMaxSnapshots(count)
-                                            snapshots = AutoSaveHistoryManager.getSnapshots(context)
-                                            showCapacityMenu = false
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                        AutoSaveCapacityDropdown(
+                            maxSnapshots = vm.autoSaveMaxSnapshots,
+                            onSelectCount = { count ->
+                                vm.updateAutoSaveMaxSnapshots(count)
+                                snapshots = AutoSaveHistoryManager.getSnapshots(context)
+                            },
+                        )
 
                         if (snapshots.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
                                     .background(colors.panelHi)
                                     .clickable { showClearConfirm = true }
                                     .padding(horizontal = 9.dp, vertical = 6.dp),
@@ -351,7 +273,7 @@ fun RecentAutoSavesDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(200.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(Theme.corners.lg))
                             .background(colors.panelHi),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -467,7 +389,7 @@ private fun SnapshotCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Theme.corners.lg))
             .background(colors.panelHi)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -476,7 +398,7 @@ private fun SnapshotCard(
         Box(
             modifier = Modifier
                 .size(64.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(Theme.cornerShape(10.dp))
                 .background(colors.panel),
             contentAlignment = Alignment.Center,
         ) {
@@ -517,7 +439,7 @@ private fun SnapshotCard(
                     Spacer(Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(Theme.corners.xs))
                             .background(colors.accent.copy(alpha = 0.2f))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
@@ -554,7 +476,7 @@ private fun SnapshotCard(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(Theme.cornerShape(10.dp))
                     .background(colors.accent.copy(alpha = 0.15f))
                     .clickable { onRestore() }
                     .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -600,6 +522,7 @@ private fun RestoreConfirmDialog(
     val colors = Theme.current
     ReDialogSurface(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Theme.corners.dialog),
         containerColor = colors.panel,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -668,6 +591,73 @@ private fun RestoreConfirmDialog(
                 primary = false,
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+@Composable
+private fun AutoSaveCapacityDropdown(
+    maxSnapshots: Int,
+    onSelectCount: (Int) -> Unit,
+) {
+    val colors = Theme.current
+    var showCapacityMenu by remember { mutableStateOf(false) }
+    val capInteraction = remember { MutableInteractionSource() }
+    val triggerShape = RoundedCornerShape(Theme.corners.sm)
+    val triggerBg by animateColorAsState(
+        targetValue = if (showCapacityMenu) colors.accent.copy(alpha = 0.12f) else colors.panelHi,
+        animationSpec = Motion.exitTween(160),
+        label = "AutoSaveCapTriggerBg",
+    )
+    val triggerBorder by animateColorAsState(
+        targetValue = if (showCapacityMenu) colors.accent.copy(alpha = 0.45f) else colors.hairline,
+        animationSpec = Motion.exitTween(160),
+        label = "AutoSaveCapTriggerBorder",
+    )
+
+    Box {
+        Row(
+            modifier = Modifier
+                .pressScale(capInteraction, pressedScale = Motion.cardPressScale)
+                .clip(triggerShape)
+                .background(triggerBg)
+                .border(0.75.dp, triggerBorder, triggerShape)
+                .clickable(interactionSource = capInteraction, indication = null) { showCapacityMenu = true }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.auto_save_capacity_pill, maxSnapshots),
+                color = colors.accent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.width(4.dp))
+            ReChevronIcon(
+                expanded = showCapacityMenu,
+                tint = colors.accent,
+                size = 11.dp,
+            )
+        }
+        ReDropdownMenu(
+            expanded = showCapacityMenu,
+            onDismissRequest = { showCapacityMenu = false },
+        ) {
+            listOf(3, 5, 8, 12, 16, 24).forEach { count ->
+                val isSelected = count == maxSnapshots
+                ReDropdownMenuItem(
+                    text = if (count == 8) {
+                        stringResource(R.string.settings_snapshot_count_default, count)
+                    } else {
+                        stringResource(R.string.settings_snapshot_count_unit, count)
+                    },
+                    selected = isSelected,
+                    onClick = {
+                        onSelectCount(count)
+                        showCapacityMenu = false
+                    },
+                )
+            }
         }
     }
 }

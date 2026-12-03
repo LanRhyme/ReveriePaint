@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.home.stylus
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -56,7 +57,7 @@ internal fun StylusDialogCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Theme.corners.lg))
             .background(colors.panelHi)
             .padding(vertical = 4.dp),
         content = content,
@@ -96,7 +97,7 @@ internal fun StylusDialogHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(colors.accent.copy(alpha = 0.15f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
@@ -210,12 +211,23 @@ internal fun StylusDialogDropdownItem(
         Spacer(Modifier.width(10.dp))
         Box {
             val triggerInteraction = remember { MutableInteractionSource() }
+            val triggerShape = RoundedCornerShape(Theme.corners.sm)
+            val triggerBg by animateColorAsState(
+                targetValue = if (expanded) colors.accent.copy(alpha = 0.12f) else colors.panel,
+                animationSpec = Motion.exitTween(160),
+                label = "StylusDropdownTriggerBg",
+            )
+            val triggerBorder by animateColorAsState(
+                targetValue = if (expanded) colors.accent.copy(alpha = 0.45f) else colors.hairline,
+                animationSpec = Motion.exitTween(160),
+                label = "StylusDropdownTriggerBorder",
+            )
             Row(
                 modifier = Modifier
                     .pressScale(triggerInteraction, pressedScale = Motion.cardPressScale)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.panel)
-                    .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
+                    .clip(triggerShape)
+                    .background(triggerBg)
+                    .border(0.75.dp, triggerBorder, triggerShape)
                     .clickable(interactionSource = triggerInteraction, indication = null) { expanded = true }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -376,7 +388,7 @@ internal fun StylusDialogDoneButton(
         modifier = Modifier
             .fillMaxWidth()
             .pressScale(interaction, pressedScale = Motion.cardPressScale)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(Theme.corners.md))
             .background(colors.accent)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 12.dp),

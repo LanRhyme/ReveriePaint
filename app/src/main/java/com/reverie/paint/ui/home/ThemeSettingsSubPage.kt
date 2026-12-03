@@ -400,13 +400,14 @@ internal fun ThemeSettingsSubPage(
                             items(canvasPresetSwatches) { hex ->
                                 if (hex == "DEFAULT") {
                                     val isDefaultSelected = vm.canvasBgColorHex == "DEFAULT" || vm.canvasBgColorHex.isBlank()
+                                    val defaultSwatchShape = Theme.cornerShape(19.dp)
                                     Box(
                                         modifier = Modifier
                                             .height(38.dp)
-                                            .clip(RoundedCornerShape(19.dp))
+                                            .clip(defaultSwatchShape)
                                             .background(colors.panelHi)
                                             .then(
-                                                if (isDefaultSelected) Modifier.border(2.dp, colors.accent, RoundedCornerShape(19.dp)) else Modifier
+                                                if (isDefaultSelected) Modifier.border(2.dp, colors.accent, defaultSwatchShape) else Modifier
                                             )
                                             .clickable { vm.updateCanvasBgColor("DEFAULT") }
                                             .padding(horizontal = 14.dp),
@@ -574,13 +575,14 @@ internal fun ThemeSettingsSubPage(
                             bgFile?.let { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }
                         }
 
+                        val previewShape = RoundedCornerShape(Theme.corners.md)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(130.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(previewShape)
                                 .background(colors.panelHi)
-                                .border(1.dp, colors.hairline, RoundedCornerShape(12.dp)),
+                                .border(1.dp, colors.hairline, previewShape),
                             contentAlignment = Alignment.Center,
                         ) {
                             if (bgBitmap != null && vm.homeCustomBgEnabled) {

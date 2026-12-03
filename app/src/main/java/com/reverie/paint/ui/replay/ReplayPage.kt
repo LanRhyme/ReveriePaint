@@ -18,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -443,7 +444,7 @@ fun ReplayPage(vm: PaintViewModel) {
         ) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(Theme.corners.lg))
                     .background(Color.Black.copy(alpha = 0.55f))
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -539,7 +540,7 @@ fun ReplayPage(vm: PaintViewModel) {
                             Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(Theme.cornerShape(6.dp))
                                     .background(colors.accent.copy(alpha = 0.15f))
                                     .padding(horizontal = 8.dp, vertical = 2.dp),
                             ) {
@@ -569,7 +570,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         if (frameFiles.size >= 10) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(Theme.cornerShape(10.dp))
                                     .background(colors.panelHi.copy(alpha = 0.6f))
                                     .clickable { showCompactConfirmDialog = true }
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -596,7 +597,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         // 清理延时摄影按钮
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(colors.panelHi.copy(alpha = 0.6f))
                                 .clickable { showClearConfirmDialog = true }
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -622,7 +623,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         // 导出按钮 (主题色高亮按钮)
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(Theme.cornerShape(10.dp))
                                 .background(colors.accent)
                                 .clickable {
                                     isPlaying = false
@@ -677,7 +678,7 @@ fun ReplayPage(vm: PaintViewModel) {
             } else {
                 0f
             }
-            val dockShape = RoundedCornerShape(22.dp)
+            val dockShape = Theme.cornerShape(22.dp)
 
             Box(
                 modifier = Modifier
@@ -856,12 +857,28 @@ fun ReplayPage(vm: PaintViewModel) {
                     Box {
                         val currentSpeedLabel = if (speed % 1f == 0f) "${speed.toInt()}x" else "${String.format(Locale.US, "%.1f", speed)}x"
                         val speedTriggerInteraction = remember { MutableInteractionSource() }
+                        val speedTriggerShape = RoundedCornerShape(Theme.corners.sm)
+                        val speedTriggerBg by animateColorAsState(
+                            targetValue = if (showSpeedDropdown) colors.accent.copy(alpha = 0.12f) else colors.panelHi.copy(alpha = 0.85f),
+                            animationSpec = Motion.exitTween(160),
+                            label = "ReplaySpeedTriggerBg",
+                        )
+                        val speedTriggerBorder by animateColorAsState(
+                            targetValue = if (showSpeedDropdown) colors.accent.copy(alpha = 0.45f) else colors.hairline,
+                            animationSpec = Motion.exitTween(160),
+                            label = "ReplaySpeedTriggerBorder",
+                        )
+                        val speedTriggerTint by animateColorAsState(
+                            targetValue = if (showSpeedDropdown) colors.accent else colors.text,
+                            animationSpec = Motion.exitTween(160),
+                            label = "ReplaySpeedTriggerTint",
+                        )
                         Row(
                             modifier = Modifier
-                                .pressScale(speedTriggerInteraction, pressedScale = 0.94f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(colors.panelHi.copy(alpha = 0.85f))
-                                .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
+                                .pressScale(speedTriggerInteraction, pressedScale = Motion.cardPressScale)
+                                .clip(speedTriggerShape)
+                                .background(speedTriggerBg)
+                                .border(0.75.dp, speedTriggerBorder, speedTriggerShape)
                                 .clickable(
                                     interactionSource = speedTriggerInteraction,
                                     indication = LocalIndication.current,
@@ -872,13 +889,13 @@ fun ReplayPage(vm: PaintViewModel) {
                         ) {
                             Text(
                                 text = currentSpeedLabel,
-                                color = colors.text,
+                                color = speedTriggerTint,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             ReChevronIcon(
                                 expanded = showSpeedDropdown,
-                                tint = colors.subText,
+                                tint = if (showSpeedDropdown) colors.accent else colors.subText,
                                 size = 12.dp,
                             )
                         }
@@ -943,6 +960,7 @@ fun ReplayPage(vm: PaintViewModel) {
             val totalBytes = remember(frameFiles) { vm.getTimelapseTotalBytes(project) }
             ReDialogSurface(
                 onDismissRequest = { showClearConfirmDialog = false },
+                shape = RoundedCornerShape(Theme.corners.dialog),
                 modifier = Modifier.widthIn(max = 420.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -958,12 +976,13 @@ fun ReplayPage(vm: PaintViewModel) {
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                     )
+                    val infoShape = Theme.cornerShape(10.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(infoShape)
                             .background(colors.panel)
-                            .border(0.75.dp, colors.hairline, RoundedCornerShape(10.dp))
+                            .border(0.75.dp, colors.hairline, infoShape)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Text(
@@ -1013,6 +1032,7 @@ fun ReplayPage(vm: PaintViewModel) {
             ReDialogSurface(
                 onDismissRequest = { if (!isCompacting) showCompactConfirmDialog = false },
                 dismissOnBackdropTap = !isCompacting,
+                shape = RoundedCornerShape(Theme.corners.dialog),
                 modifier = Modifier.widthIn(max = 420.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1028,12 +1048,13 @@ fun ReplayPage(vm: PaintViewModel) {
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
                     )
+                    val compactInfoShape = Theme.cornerShape(10.dp)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(compactInfoShape)
                             .background(colors.panel)
-                            .border(0.75.dp, colors.hairline, RoundedCornerShape(10.dp))
+                            .border(0.75.dp, colors.hairline, compactInfoShape)
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         val estimatedNewCount = (frameFiles.size + 1) / 2
@@ -1066,7 +1087,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         if (isCompacting) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.card))
                                     .background(colors.accent.copy(alpha = 0.7f))
                                     .padding(horizontal = 20.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
@@ -1249,7 +1270,7 @@ private fun TimelapseExportSheet(
                 modifier = Modifier
                     .padding(top = 10.dp, bottom = 4.dp)
                     .size(width = 36.dp, height = 4.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .clip(Theme.cornerShape(2.dp))
                     .background(colors.hairline)
             )
         },
@@ -1277,7 +1298,7 @@ private fun TimelapseExportSheet(
                     Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(Theme.cornerShape(6.dp))
                             .background(colors.panelHi)
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
@@ -1326,7 +1347,7 @@ private fun TimelapseExportSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
+                            .clip(RoundedCornerShape(Theme.corners.xs)),
                         color = colors.accent,
                         trackColor = colors.panelHi,
                     )
@@ -1673,7 +1694,7 @@ private fun TimelapseExportSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(RoundedCornerShape(Theme.corners.sm))
                             .clickable { onTriggerClear() }
                             .padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -1715,6 +1736,7 @@ private fun CustomSpeedDialog(
 
     ReDialogSurface(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Theme.corners.dialog),
         modifier = Modifier.widthIn(max = 400.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1732,7 +1754,7 @@ private fun CustomSpeedDialog(
                 // 倍速徽章展示
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(Theme.corners.sm))
                         .background(colors.accent.copy(alpha = 0.15f))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
@@ -1843,16 +1865,17 @@ private fun CustomSpeedDialog(
                     val isSel = (currentVal == p)
                     val pText = if (p % 1f == 0f) "${p.toInt()}x" else "${p}x"
                     val pillInteraction = remember { MutableInteractionSource() }
+                    val pillShape = RoundedCornerShape(Theme.corners.sm)
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .pressScale(pillInteraction, pressedScale = 0.93f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(pillShape)
                             .background(if (isSel) colors.accent else colors.panel)
                             .border(
                                 width = 0.75.dp,
                                 color = if (isSel) colors.accent else colors.hairline,
-                                shape = RoundedCornerShape(8.dp),
+                                shape = pillShape,
                             )
                             .clickable(
                                 interactionSource = pillInteraction,

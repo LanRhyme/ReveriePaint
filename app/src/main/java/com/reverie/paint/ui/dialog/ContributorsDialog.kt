@@ -221,7 +221,7 @@ fun ContributorsDialog(onDismiss: () -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize(0.92f)
-                .reDialogSurface(shape = RoundedCornerShape(28.dp), containerColor = Morandi.panel)
+                .reDialogSurface(shape = RoundedCornerShape(Theme.corners.dialog), containerColor = Morandi.panel)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(

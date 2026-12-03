@@ -126,7 +126,10 @@ internal fun GenericStylusConfigDialog(
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 440.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(
@@ -268,7 +271,7 @@ internal fun GenericStylusConfigDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(colors.accent.copy(alpha = 0.08f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.Top,

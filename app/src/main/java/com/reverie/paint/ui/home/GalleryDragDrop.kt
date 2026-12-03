@@ -5,11 +5,9 @@
 package com.reverie.paint.ui.home
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -45,6 +43,7 @@ import com.reverie.paint.model.Project
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -69,7 +68,7 @@ internal fun FloatingDragProxy(
     val density = LocalDensity.current
     val halfSizePx = with(density) { (dragCardSize / 2).toPx() }
     val isDark = colors.isDarkTheme()
-    val proxyShape = RoundedCornerShape(12.dp)
+    val proxyShape = RoundedCornerShape(Theme.corners.md)
     val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
     val aspectRatio = remember(project.width, project.height) {
         if (project.width > 0 && project.height > 0) {
@@ -97,7 +96,7 @@ internal fun FloatingDragProxy(
         animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
             snap()
         } else {
-            spring(dampingRatio = 0.88f, stiffness = 1400f)
+            Motion.springSpec(dampingRatio = 0.88f, stiffness = 1400f)
         },
         label = "DragProxyFollowPos",
     )
@@ -122,7 +121,7 @@ internal fun FloatingDragProxy(
         animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
             snap()
         } else {
-            spring(dampingRatio = 0.62f, stiffness = 280f)
+            Motion.springSpec(dampingRatio = 0.62f, stiffness = 280f)
         },
         label = "DragProxyTilt",
     )

@@ -247,6 +247,7 @@ fun CreatePage(vm: PaintViewModel) {
     if (showSavePresetDialog) {
         ReDialogSurface(
             onDismissRequest = { showSavePresetDialog = false },
+            shape = RoundedCornerShape(Theme.corners.dialog),
             modifier = Modifier.widthIn(max = 380.dp),
         ) {
             Text(
@@ -356,6 +357,7 @@ fun CreatePage(vm: PaintViewModel) {
     if (showLargeCanvasConfirmDialog) {
         ReDialogSurface(
             onDismissRequest = { showLargeCanvasConfirmDialog = false },
+            shape = RoundedCornerShape(Theme.corners.dialog),
             modifier = Modifier.widthIn(max = 400.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -393,7 +395,7 @@ fun CreatePage(vm: PaintViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .clickable { dontRemindAgainChecked = !dontRemindAgainChecked }
                     .padding(vertical = 4.dp),
             ) {
@@ -507,12 +509,13 @@ fun CreatePage(vm: PaintViewModel) {
             val currentFolder = vm.currentFolder
             if (currentFolder != null && currentFolder.isFolder) {
                 Spacer(Modifier.width(12.dp))
+                val folderChipShape = Theme.cornerShape(14.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(folderChipShape)
                         .background(colors.panelHi)
-                        .border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
+                        .border(1.dp, colors.hairline, folderChipShape)
                         .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 ) {
                     Icon(
@@ -566,7 +569,7 @@ fun CreatePage(vm: PaintViewModel) {
             Box(
                 modifier = Modifier
                     .height(38.dp)
-                    .clip(RoundedCornerShape(19.dp))
+                    .clip(Theme.cornerShape(19.dp))
                     .background(if (collabOn) colors.accent else colors.panelHi)
                     .clickable { vm.collab.pendingCreateMode = !collabOn }
                     .padding(horizontal = 12.dp),
@@ -598,7 +601,7 @@ fun CreatePage(vm: PaintViewModel) {
             Box(
                 modifier = Modifier
                     .height(38.dp)
-                    .clip(RoundedCornerShape(19.dp))
+                    .clip(Theme.cornerShape(19.dp))
                     .background(colors.panelHi)
                     .clickable { imagePickerLauncher.launch("image/*") }
                     .padding(horizontal = 14.dp),
@@ -630,14 +633,15 @@ fun CreatePage(vm: PaintViewModel) {
             enter = Motion.expandEnter(),
             exit = Motion.collapseExit(),
         ) {
+            val collabBannerShape = Theme.cornerShape(14.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 10.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(collabBannerShape)
                     .background(colors.panelHi)
-                    .border(1.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                    .border(1.dp, colors.accent.copy(alpha = 0.45f), collabBannerShape)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1089,7 +1093,7 @@ private fun PaperCanvasPreview(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Theme.corners.lg))
             .background(colors.panel)
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -1118,7 +1122,7 @@ private fun PaperCanvasPreview(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(130.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(Theme.corners.md))
                 .background(colors.panelHi.copy(alpha = 0.5f))
                 .padding(12.dp),
             contentAlignment = Alignment.Center
@@ -1155,7 +1159,7 @@ private fun PaperCanvasPreview(
             Box(
                 modifier = Modifier
                     .size(animW, animH)
-                    .border(1.5.dp, colors.accent, RoundedCornerShape(4.dp))
+                    .border(1.5.dp, colors.accent, RoundedCornerShape(Theme.corners.xs))
                     .background(colors.accent.copy(alpha = 0.06f)),
                 contentAlignment = Alignment.Center
             ) {
@@ -1206,10 +1210,11 @@ private fun OrientationToggle(
     modifier: Modifier = Modifier
 ) {
     val colors = Theme.current
+    val pillOptionShape = Theme.cornerShape(15.dp)
     Row(
         modifier = modifier
             .height(34.dp)
-            .clip(RoundedCornerShape(17.dp))
+            .clip(Theme.cornerShape(17.dp))
             .background(colors.panelHi)
             .padding(2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1217,7 +1222,7 @@ private fun OrientationToggle(
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(15.dp))
+                .clip(pillOptionShape)
                 .background(if (isLandscape) colors.accent else Color.Transparent)
                 .clickable { onToggle(true) }
                 .padding(horizontal = 12.dp),
@@ -1245,7 +1250,7 @@ private fun OrientationToggle(
         Box(
             modifier = Modifier
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(15.dp))
+                .clip(pillOptionShape)
                 .background(if (!isLandscape) colors.accent else Color.Transparent)
                 .clickable { onToggle(false) }
                 .padding(horizontal = 12.dp),
@@ -1290,7 +1295,7 @@ private fun CanvasDimensionsCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Theme.corners.lg))
             .background(colors.panel)
             .padding(16.dp)
     ) {
@@ -1312,7 +1317,7 @@ private fun CanvasDimensionsCard(
                 // Unit switcher segmented pills
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(Theme.corners.sm))
                         .background(colors.panelHi)
                         .padding(2.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -1321,7 +1326,7 @@ private fun CanvasDimensionsCard(
                         val isSelected = unit == u
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(if (isSelected) colors.accent else Color.Transparent)
                                 .clickable { onUnitChange(u) }
                                 .padding(horizontal = 7.dp, vertical = 3.dp),
@@ -1340,7 +1345,7 @@ private fun CanvasDimensionsCard(
                 // Swap dimensions button
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(Theme.corners.sm))
                         .background(colors.panelHi)
                         .clickable { onSwap() }
                         .padding(horizontal = 7.dp, vertical = 4.dp),
@@ -1409,7 +1414,7 @@ private fun CanvasDimensionsCard(
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(colors.panelHi)
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1453,7 +1458,7 @@ private fun CanvasDimensionsCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(Theme.corners.sm))
                         .background(if (isSelected) colors.accent else colors.panelHi)
                         .clickable { onPpiChange(ppiOption.toString()) }
                         .padding(vertical = 6.dp),
@@ -1486,11 +1491,12 @@ private fun PortraitPresetBottomBar(
     modifier: Modifier = Modifier
 ) {
     val colors = Theme.current
+    val barShape = RoundedCornerShape(Theme.corners.card)
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(6.dp, RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
+            .shadow(6.dp, barShape)
+            .clip(barShape)
             .background(colors.panel)
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
@@ -1521,7 +1527,7 @@ private fun PortraitPresetBottomBar(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(Theme.corners.xs))
                                 .background(colors.warning.copy(alpha = 0.15f))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
@@ -1553,7 +1559,7 @@ private fun PortraitPresetBottomBar(
                 Box(
                     modifier = Modifier
                         .height(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(Theme.corners.card))
                         .background(if (animationCanvas) colors.accent else colors.panelHi)
                         .clickable { onAnimationCanvasChange(!animationCanvas) }
                         .padding(horizontal = 10.dp),
@@ -1603,7 +1609,7 @@ private fun PortraitPresetBottomBar(
                 Box(
                     modifier = Modifier
                         .height(36.dp)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(Theme.corners.card))
                         .background(colors.panelHi)
                         .clickable { onCustomize() }
                         .padding(horizontal = 12.dp),
@@ -1623,7 +1629,7 @@ private fun PortraitPresetBottomBar(
                     modifier = Modifier
                         .pressScale(createSource, pressedScale = Motion.cardPressScale)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(19.dp))
+                        .clip(Theme.cornerShape(19.dp))
                         .background(colors.accent)
                         .clickable(interactionSource = createSource, indication = LocalIndication.current) { onCreate() }
                         .padding(horizontal = 16.dp),
@@ -1674,7 +1680,7 @@ private fun CreateCanvasActions(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(Theme.cornerShape(14.dp))
                 .background(colors.panelHi)
                 .clickable { onAnimationCanvasChange(!animationCanvas) }
                 .padding(horizontal = 14.dp, vertical = 11.dp),
@@ -1694,7 +1700,7 @@ private fun CreateCanvasActions(
                 Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(Theme.cornerShape(5.dp))
                         .background(colors.accent.copy(alpha = 0.16f))
                         .padding(horizontal = 5.dp, vertical = 1.dp)
                 ) {
@@ -1729,7 +1735,7 @@ private fun CreateCanvasActions(
             modifier = Modifier
                 .weight(0.38f)
                 .height(50.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(Theme.corners.lg))
                 .background(colors.panelHi)
                 .clickable { onSavePreset() },
             contentAlignment = Alignment.Center
@@ -1755,7 +1761,7 @@ private fun CreateCanvasActions(
                 .weight(0.62f)
                 .pressScale(createSource, pressedScale = Motion.cardPressScale)
                 .height(50.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(Theme.corners.lg))
                 .background(colors.accent)
                 .clickable(interactionSource = createSource, indication = LocalIndication.current) { onCreate() },
             contentAlignment = Alignment.Center
@@ -1777,12 +1783,13 @@ private fun CanvasPerformanceWarningBanner(
     modifier: Modifier = Modifier
 ) {
     val warnColor = Theme.current.warning
+    val bannerShape = RoundedCornerShape(Theme.corners.md)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(bannerShape)
             .background(warnColor.copy(alpha = 0.08f))
-            .border(1.dp, warnColor.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+            .border(1.dp, warnColor.copy(alpha = 0.25f), bannerShape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.Top
     ) {
@@ -1829,7 +1836,7 @@ private fun CanvasPresetCard(
         modifier = modifier
             .fillMaxWidth()
             .pressScale(itemSource, pressedScale = 0.98f)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(Theme.cornerShape(14.dp))
             .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else colors.panel)
             .clickable(interactionSource = itemSource, indication = LocalIndication.current) { onClick() }
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -1841,7 +1848,7 @@ private fun CanvasPresetCard(
                 modifier = Modifier
                     .width(3.dp)
                     .height(26.dp)
-                    .clip(RoundedCornerShape(1.5.dp))
+                    .clip(Theme.cornerShape(1.5.dp))
                     .background(colors.accent)
             )
             Spacer(Modifier.width(10.dp))
@@ -1861,7 +1868,7 @@ private fun CanvasPresetCard(
                 if (item.isCustom) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(Theme.corners.xs))
                             .background(colors.accent.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
@@ -1874,7 +1881,7 @@ private fun CanvasPresetCard(
                 if (isLargePreset) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(4.dp))
+                            .clip(RoundedCornerShape(Theme.corners.xs))
                             .background(colors.warning.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
@@ -2000,8 +2007,8 @@ private fun SegmentedTabSwitcher(
             .height(38.dp),
         trackColor = colors.panelHi,
         pillColor = colors.accent,
-        trackCornerRadius = 19.dp,
-        pillCornerRadius = 16.dp,
+        trackCornerRadius = Theme.corner(19.dp),
+        pillCornerRadius = Theme.corners.lg,
         trackPadding = 3.dp,
     ) { index, isActive ->
         Text(
@@ -2053,7 +2060,7 @@ private fun SizeInputField(
                 Text(unit, color = colors.subText, fontSize = 11.sp, modifier = Modifier.padding(end = 12.dp))
             },
             textStyle = androidx.compose.ui.text.TextStyle(color = colors.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(Theme.corners.md),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = colors.panelHi,
                 unfocusedContainerColor = colors.panelHi,

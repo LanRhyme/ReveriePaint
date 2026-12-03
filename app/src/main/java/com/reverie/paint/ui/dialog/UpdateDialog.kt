@@ -78,7 +78,10 @@ fun UpdateDialog(
                 .widthIn(max = 480.dp)
                 .heightIn(max = 620.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column(
@@ -153,7 +156,7 @@ fun UpdateDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(Morandi.panelHi)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -178,7 +181,7 @@ fun UpdateDialog(
                     if (release.apkAsset != null && release.apkAsset.size > 0L) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .background(Morandi.accent.copy(alpha = 0.15f))
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         ) {
@@ -209,7 +212,7 @@ fun UpdateDialog(
                         .weight(1f, fill = false)
                         .heightIn(min = 90.dp, max = 280.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(Morandi.panelHi)
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .verticalScroll(scrollState),
@@ -256,7 +259,7 @@ fun UpdateDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(6.dp)
-                                    .clip(RoundedCornerShape(3.dp)),
+                                    .clip(Theme.cornerShape(3.dp)),
                                 color = Morandi.accent,
                                 trackColor = Morandi.panelHi,
                             )
@@ -271,7 +274,7 @@ fun UpdateDialog(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
                                     .background(colors.error.copy(alpha = 0.15f))
                                     .padding(horizontal = 12.dp, vertical = 8.dp),
                             ) {
@@ -284,7 +287,7 @@ fun UpdateDialog(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
                                     .background(Morandi.accent.copy(alpha = 0.12f))
                                     .clickable { uriHandler.openUri(UpdateManager.MIRRORCHYAN_PROJECT_URL) }
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -322,7 +325,7 @@ fun UpdateDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(Theme.corners.sm))
                                 .background(Morandi.accent.copy(alpha = 0.15f))
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         ) {
@@ -363,7 +366,7 @@ fun UpdateDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(Theme.corners.sm))
                                 .background(Morandi.accent.copy(alpha = 0.14f))
                                 .clickable { uriHandler.openUri(UpdateManager.MIRRORCHYAN_PROJECT_URL) }
                                 .padding(horizontal = 9.dp, vertical = 6.dp),
@@ -390,7 +393,7 @@ fun UpdateDialog(
 
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(Theme.corners.sm))
                                 .clickable { uriHandler.openUri(release.htmlUrl) }
                                 .padding(horizontal = 6.dp, vertical = 6.dp),
                             contentAlignment = Alignment.Center,

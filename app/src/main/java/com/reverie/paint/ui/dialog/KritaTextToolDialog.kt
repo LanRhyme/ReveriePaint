@@ -45,6 +45,7 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.parseColor
 import kotlin.math.roundToInt
 
@@ -69,6 +70,7 @@ fun KritaTextToolDialog(
 
     ReDialogSurface(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(Theme.corners.dialog),
         containerColor = Morandi.panelHi,
     ) {
         Row(
@@ -165,13 +167,14 @@ fun KritaTextToolDialog(
             // Live Preview Card
             if (text.isNotBlank()) {
                 Text(androidx.compose.ui.res.stringResource(R.string.preview), color = Morandi.subText, fontSize = 11.sp)
+                val previewShape = RoundedCornerShape(Theme.corners.sm)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 48.dp, max = 110.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(previewShape)
                         .background(Morandi.bg)
-                        .border(1.dp, Morandi.hairline, RoundedCornerShape(8.dp))
+                        .border(1.dp, Morandi.hairline, previewShape)
                         .padding(10.dp),
                 ) {
                     Text(
@@ -221,11 +224,12 @@ private fun TextOptChip(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val chipShape = Theme.cornerShape(6.dp)
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(chipShape)
             .background(if (selected) Morandi.accent else Morandi.panel)
-            .border(1.dp, if (selected) Morandi.accent else Morandi.hairline, RoundedCornerShape(6.dp))
+            .border(1.dp, if (selected) Morandi.accent else Morandi.hairline, chipShape)
             .clickable(onClick = onClick)
             .padding(vertical = 5.dp),
         contentAlignment = Alignment.Center,

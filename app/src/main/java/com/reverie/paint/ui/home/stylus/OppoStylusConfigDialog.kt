@@ -81,7 +81,10 @@ internal fun OppoStylusConfigDialog(
                 .widthIn(max = 460.dp)
                 .heightIn(max = 680.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -131,7 +134,7 @@ internal fun OppoStylusConfigDialog(
                                 Spacer(Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(Theme.cornerShape(6.dp))
                                         .background(colors.accent.copy(alpha = 0.15f))
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                 ) {

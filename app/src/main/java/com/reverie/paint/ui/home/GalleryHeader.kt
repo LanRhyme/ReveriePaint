@@ -96,6 +96,7 @@ import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.collab.CollabStatusButton
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
 import dev.chrisbanes.haze.HazeState
 
@@ -138,7 +139,7 @@ internal fun artboardHairlineBrush(colors: AppColors): Brush =
 @Composable
 internal fun Modifier.studioDialogSurface(
     colors: AppColors,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(Theme.corners.dialog),
 ): Modifier {
     val isDark = colors.isDarkTheme()
     val enter = remember {
@@ -226,14 +227,26 @@ internal fun GalleryHeaderIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = colors.icon,
+    expanded: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val highlightColor = if (colors.isDarkTheme()) Color.White else colors.accent
+    val bgColor by animateColorAsState(
+        targetValue = if (expanded) colors.accent.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = Motion.exitTween(160),
+        label = "GalleryHeaderIconBg",
+    )
+    val effectiveTint by animateColorAsState(
+        targetValue = if (expanded) colors.accent else tint,
+        animationSpec = Motion.exitTween(160),
+        label = "GalleryHeaderIconTint",
+    )
     Box(
         modifier = modifier
             .size(34.dp)
             .pressScale(interaction, pressedScale = 0.86f)
             .clip(CircleShape)
+            .background(bgColor)
             .liquidHighlight(interaction, highlightColor, radius = 20.dp)
             .clickable(
                 interactionSource = interaction,
@@ -245,7 +258,7 @@ internal fun GalleryHeaderIconButton(
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
-            tint = tint,
+            tint = effectiveTint,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -521,16 +534,11 @@ internal fun GalleryFloatingHeader(
                         AnimatedContent(
                             targetState = isSelectMode,
                             transitionSpec = {
-                                when (Motion.currentSpeed) {
-                                    UiAnimationSpeed.OFF -> EnterTransition.None togetherWith ExitTransition.None
-                                    UiAnimationSpeed.FAST -> {
-                                        (fadeIn(tween(90)) + scaleIn(tween(90), initialScale = 0.94f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                            .togetherWith(fadeOut(tween(70)) + scaleOut(tween(70), targetScale = 0.94f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                    }
-                                    UiAnimationSpeed.NORMAL -> {
-                                        (fadeIn(tween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.90f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                            .togetherWith(fadeOut(Motion.exitTween(120)) + scaleOut(Motion.exitTween(140), targetScale = 0.92f, transformOrigin = TransformOrigin(1f, 0.5f)))
-                                    }
+                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    (fadeIn(Motion.exitTween(180)) + scaleIn(Motion.enterSpring(), initialScale = 0.90f, transformOrigin = TransformOrigin(1f, 0.5f)))
+                                        .togetherWith(fadeOut(Motion.exitTween(120)) + scaleOut(Motion.exitTween(140), targetScale = 0.92f, transformOrigin = TransformOrigin(1f, 0.5f)))
                                 }
                             },
                             label = "GalleryHeaderRightActionSwitch",
@@ -617,6 +625,7 @@ internal fun GalleryFloatingHeader(
                                                 iconRes = R.drawable.ic_dots_vertical,
                                                 contentDescription = stringResource(R.string.common_more),
                                                 colors = colors,
+                                                expanded = showMoreMenu,
                                                 onClick = { onToggleMoreMenu(true) },
                                             )
 
@@ -776,8 +785,8 @@ private fun GalleryCardSizeSelector(
             .height(34.dp),
         trackColor = colors.panel.copy(alpha = 0.72f),
         pillColor = colors.accent,
-        trackCornerRadius = 10.dp,
-        pillCornerRadius = 7.dp,
+        trackCornerRadius = Theme.corner(10.dp),
+        pillCornerRadius = Theme.corner(7.dp),
         trackPadding = 3.dp,
     ) { index, isActive ->
         Text(
@@ -1147,6 +1156,8 @@ internal fun GalleryEmptyState(
                 )
 
                 val backCardColor = if (isDark) blendColors(colors.panelHi, colors.bg, 0.35f) else blendColors(colors.panel, Color.Black, 0.04f)
+                val backCardShape = Theme.cornerShape(14.dp)
+                val frontCardShape = RoundedCornerShape(Theme.corners.card)
                 Box(
                     modifier = Modifier
                         .size(56.dp)
@@ -1155,9 +1166,9 @@ internal fun GalleryEmptyState(
                             translationX = (-14).dp.toPx()
                             translationY = 4.dp.toPx()
                         }
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(backCardShape)
                         .background(backCardColor)
-                        .border(0.75.dp, artboardHairlineBrush(colors), RoundedCornerShape(14.dp)),
+                        .border(0.75.dp, artboardHairlineBrush(colors), backCardShape),
                 )
 
                 Box(
@@ -1168,9 +1179,9 @@ internal fun GalleryEmptyState(
                             translationX = 14.dp.toPx()
                             translationY = (-3).dp.toPx()
                         }
-                        .clip(RoundedCornerShape(14.dp))
+                        .clip(backCardShape)
                         .background(colors.panelHi)
-                        .border(0.75.dp, artboardHairlineBrush(colors), RoundedCornerShape(14.dp)),
+                        .border(0.75.dp, artboardHairlineBrush(colors), backCardShape),
                 )
 
                 Box(
@@ -1178,13 +1189,13 @@ internal fun GalleryEmptyState(
                         .size(62.dp)
                         .shadow(
                             elevation = if (isDark) 14.dp else 10.dp,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = frontCardShape,
                             spotColor = Color.Black.copy(alpha = if (isDark) 0.45f else 0.14f),
                             clip = false,
                         )
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(frontCardShape)
                         .background(colors.panel)
-                        .border(0.75.dp, studioHairlineBrush(colors), RoundedCornerShape(18.dp)),
+                        .border(0.75.dp, studioHairlineBrush(colors), frontCardShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

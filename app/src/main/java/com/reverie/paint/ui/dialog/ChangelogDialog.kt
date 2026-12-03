@@ -96,7 +96,10 @@ fun ChangelogDialog(
                 .widthIn(max = 520.dp)
                 .heightIn(max = 620.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = Theme.current.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = Theme.current.panel,
+                )
                 .padding(22.dp),
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -162,7 +165,7 @@ fun ChangelogDialog(
                         .weight(1f, fill = false)
                         .heightIn(min = 120.dp, max = 430.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(Morandi.panelHi)
                         .padding(horizontal = 14.dp, vertical = 12.dp)
                         .verticalScroll(rememberScrollState()),

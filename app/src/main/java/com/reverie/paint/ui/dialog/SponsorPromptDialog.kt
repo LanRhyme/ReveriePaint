@@ -184,6 +184,7 @@ fun SponsorPromptDialog(
                 )
         )
 
+        val dialogShape = RoundedCornerShape(Theme.corners.dialog)
         BoxWithConstraints(
             modifier = Modifier
                 .padding(horizontal = 20.dp)
@@ -198,13 +199,13 @@ fun SponsorPromptDialog(
                 }
                 .shadow(
                     elevation = 28.dp,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = dialogShape,
                     ambientColor = Color.Black.copy(alpha = 0.55f),
                     spotColor = Color.Black.copy(alpha = 0.65f),
                 )
-                .clip(RoundedCornerShape(24.dp))
+                .clip(dialogShape)
                 .background(colors.panelHi)
-                .border(1.dp, visibleBorder, RoundedCornerShape(24.dp))
+                .border(1.dp, visibleBorder, dialogShape)
                 .clickable(
                     interactionSource = cardInteraction,
                     indication = null,
@@ -305,12 +306,13 @@ fun SponsorPromptDialog(
                         }
 
                         // Bottom Stamp
+                        val stampShape = Theme.cornerShape(6.dp)
                         Box(
                             modifier = Modifier
                                 .graphicsLayer(rotationZ = -3f)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(stampShape)
                                 .background(colors.panelHi.copy(alpha = 0.85f))
-                                .border(1.dp, colors.accent.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                .border(1.dp, colors.accent.copy(alpha = 0.35f), stampShape)
                                 .padding(horizontal = 7.dp, vertical = 3.5.dp),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -367,12 +369,13 @@ fun SponsorPromptDialog(
                         }
 
                         // Sincere Letter Card
+                        val letterCardShape = Theme.cornerShape(14.dp)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(letterCardShape)
                                 .background(colors.panel.copy(alpha = 0.60f))
-                                .border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
+                                .border(1.dp, colors.hairline, letterCardShape)
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                         ) {
                             Row(
@@ -383,7 +386,7 @@ fun SponsorPromptDialog(
                                     modifier = Modifier
                                         .width(3.dp)
                                         .height(44.dp)
-                                        .clip(RoundedCornerShape(2.dp))
+                                        .clip(Theme.cornerShape(2.dp))
                                         .background(colors.accent.copy(alpha = 0.55f))
                                 )
                                 Text(
@@ -402,13 +405,14 @@ fun SponsorPromptDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            val btnShape = Theme.cornerShape(13.dp)
                             // Primary CTA: Coffee / Afdian
                             Box(
                                 modifier = Modifier
                                     .weight(1.35f)
                                     .height(42.dp)
                                     .pressGrow(primaryInteraction, growFraction = 0.03f)
-                                    .clip(RoundedCornerShape(13.dp))
+                                    .clip(btnShape)
                                     .liquidHighlight(primaryInteraction, Color.White, radius = 40.dp)
                                     .background(colors.accent)
                                     .clickable(interactionSource = primaryInteraction, indication = null) {
@@ -446,10 +450,10 @@ fun SponsorPromptDialog(
                                     .weight(1.0f)
                                     .height(42.dp)
                                     .pressScale(secondaryInteraction, pressedScale = 0.97f)
-                                    .clip(RoundedCornerShape(13.dp))
+                                    .clip(btnShape)
                                     .liquidHighlight(secondaryInteraction, Color.White, radius = 40.dp)
                                     .background(colors.panel)
-                                    .border(1.dp, colors.hairline, RoundedCornerShape(13.dp))
+                                    .border(1.dp, colors.hairline, btnShape)
                                     .clickable(interactionSource = secondaryInteraction, indication = null) {
                                         animateDismiss { onViewSponsorList() }
                                     },
@@ -552,6 +556,7 @@ fun SponsorPromptDialog(
                     }
 
                     // Compact Milestone Badges
+                    val compactCardShape = RoundedCornerShape(Theme.corners.md)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -559,7 +564,7 @@ fun SponsorPromptDialog(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(compactCardShape)
                                 .background(colors.panel)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -589,7 +594,7 @@ fun SponsorPromptDialog(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(compactCardShape)
                                 .background(colors.panel)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -621,7 +626,7 @@ fun SponsorPromptDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(compactCardShape)
                             .background(colors.panel.copy(alpha = 0.6f))
                             .padding(12.dp),
                     ) {
@@ -642,7 +647,7 @@ fun SponsorPromptDialog(
                             modifier = Modifier
                                 .weight(1.3f)
                                 .height(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(compactCardShape)
                                 .background(colors.accent)
                                 .clickable {
                                     try {
@@ -666,7 +671,7 @@ fun SponsorPromptDialog(
                             modifier = Modifier
                                 .weight(1.0f)
                                 .height(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(compactCardShape)
                                 .background(colors.panel)
                                 .clickable {
                                     animateDismiss { onViewSponsorList() }

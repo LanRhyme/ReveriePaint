@@ -491,7 +491,7 @@ private fun SyncConnectedBadge() {
     Box(
         modifier =
             Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Theme.cornerShape(6.dp))
                 .background(colors.accent.copy(alpha = 0.15f))
                 .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
@@ -613,7 +613,7 @@ private fun SyncResultLine(vm: PaintViewModel) {
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(Theme.corners.xs))
                                 .background(colors.panelHi)
                                 .clickable {
                                     coroutineScope.launch(Dispatchers.IO) {

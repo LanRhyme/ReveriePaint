@@ -54,6 +54,7 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.TimelapseStorage
 import com.reverie.paint.ui.theme.AppColors
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.optimalTextColor
 import java.io.File
 import java.text.SimpleDateFormat
@@ -87,7 +88,10 @@ internal fun NewFolderDialog(
             modifier = Modifier
                 .width(328.dp)
                 .imePadding()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column {
@@ -102,7 +106,7 @@ internal fun NewFolderDialog(
                     value = folderName,
                     onValueChange = onFolderNameChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Theme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     placeholder = { Text(stringResource(R.string.home_dialog_folder_name_hint), color = colors.subText) },
@@ -167,7 +171,10 @@ internal fun RenameProjectDialog(
             modifier = Modifier
                 .width(328.dp)
                 .imePadding()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column {
@@ -182,7 +189,7 @@ internal fun RenameProjectDialog(
                     value = name,
                     onValueChange = onNameChange,
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(Theme.corners.md),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     isError = errorText != null,
@@ -259,7 +266,10 @@ internal fun MoveProjectDialog(
         Box(
             modifier = Modifier
                 .width(328.dp)
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(22.dp),
         ) {
             Column {
@@ -287,7 +297,7 @@ internal fun MoveProjectDialog(
                     ) {
                         var rowIdx = 0
                         if (hasRootOption) {
-                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = 14.dp, smallRadius = 4.dp)
+                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = Theme.corner(14.dp), smallRadius = Theme.corners.xs)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -321,7 +331,7 @@ internal fun MoveProjectDialog(
                         }
 
                         folderChoices.forEach { (folderName, count) ->
-                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = 14.dp, smallRadius = 4.dp)
+                            val rowShape = settingGroupShape(rowIdx++, totalRows, radius = Theme.corner(14.dp), smallRadius = Theme.corners.xs)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -466,7 +476,10 @@ internal fun ChooseFolderCoverDialog(
                         indication = null,
                         onClick = {},
                     )
-                    .reDialogSurface(containerColor = colors.panel)
+                    .reDialogSurface(
+                        shape = RoundedCornerShape(Theme.corners.dialog),
+                        containerColor = colors.panel,
+                    )
                     .padding(22.dp),
             ) {
                 Column {
@@ -531,24 +544,25 @@ internal fun ChooseFolderCoverDialog(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(Theme.corners.md))
                                         .clickable {
                                             onSelectCover(item)
                                             onDismiss()
                                         }
                                         .padding(4.dp),
                                 ) {
+                                    val coverShape = Theme.cornerShape(10.dp)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .aspectRatio(1f)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(coverShape)
                                             .background(colors.panelHi)
                                             .then(
                                                 if (isCover) {
-                                                    Modifier.border(2.5.dp, colors.accent, RoundedCornerShape(10.dp))
+                                                    Modifier.border(2.5.dp, colors.accent, coverShape)
                                                 } else {
-                                                    Modifier.border(0.75.dp, hairlineBrush, RoundedCornerShape(10.dp))
+                                                    Modifier.border(0.75.dp, hairlineBrush, coverShape)
                                                 },
                                             ),
                                     ) {
@@ -698,7 +712,10 @@ internal fun ProjectDetailsDialog(
                 .widthIn(max = 440.dp)
                 .heightIn(max = 600.dp)
                 .fillMaxWidth()
-                .reDialogSurface(containerColor = colors.panel)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(20.dp),
         ) {
             Column(
@@ -711,13 +728,14 @@ internal fun ProjectDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val thumbShape = RoundedCornerShape(Theme.corners.md)
                     Box(
                         modifier = Modifier
                             .size(64.dp)
-                            .shadow(6.dp, RoundedCornerShape(12.dp), clip = false)
-                            .clip(RoundedCornerShape(12.dp))
+                            .shadow(6.dp, thumbShape, clip = false)
+                            .clip(thumbShape)
                             .background(colors.panelHi)
-                            .border(0.75.dp, hairlineBrush, RoundedCornerShape(12.dp)),
+                            .border(0.75.dp, hairlineBrush, thumbShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (thumb != null) {
@@ -825,12 +843,13 @@ internal fun ProjectDetailsDialog(
                 Spacer(Modifier.height(14.dp))
 
                 // Detail Items Card
+                val detailCardShape = RoundedCornerShape(Theme.corners.lg)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(detailCardShape)
                         .background(colors.panelHi.copy(alpha = 0.55f))
-                        .border(0.75.dp, hairlineBrush, RoundedCornerShape(16.dp))
+                        .border(0.75.dp, hairlineBrush, detailCardShape)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     if (project.isFolder) {
@@ -882,7 +901,7 @@ internal fun ProjectDetailsDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(Theme.cornerShape(6.dp))
                                 .clickable {
                                     val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                                     cm?.setPrimaryClip(android.content.ClipData.newPlainText("path", displayPath))
@@ -945,7 +964,7 @@ private fun QuickMetricTile(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(Theme.cornerShape(14.dp))
             .background(colors.panelHi.copy(alpha = 0.72f))
             .padding(horizontal = 10.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.Start,

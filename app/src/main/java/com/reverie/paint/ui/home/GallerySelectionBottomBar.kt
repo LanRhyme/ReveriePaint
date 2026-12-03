@@ -46,6 +46,7 @@ import com.reverie.paint.ui.components.liquidHighlight
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 
 @Composable
@@ -143,7 +144,7 @@ private fun SelectionActionButton(
         horizontalArrangement = Arrangement.Center,
         modifier = modifier
             .pressScale(interactionSource, pressedScale = if (enabled) 0.92f else 1.0f)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(Theme.cornerShape(22.dp))
             .then(
                 if (enabled) {
                     Modifier

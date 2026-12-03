@@ -58,6 +58,7 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.components.liquidSheen
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.blendColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -192,7 +193,7 @@ internal fun ArtworkThumbnailBox(
     )
 
     val isDark = colors.isDarkTheme()
-    val artShape = RoundedCornerShape(12.dp)
+    val artShape = RoundedCornerShape(Theme.corners.md)
     val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
     val backdropColor = if (thumb != null) {
         if (isDark) colors.panelHi else Color.White
@@ -365,7 +366,7 @@ internal fun ArtworkThumbnailBox(
             enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
                 EnterTransition.None
             } else {
-                scaleIn(initialScale = 0.75f, animationSpec = Motion.exitTween(120)) + fadeIn(Motion.exitTween(120))
+                scaleIn(initialScale = 0.75f, animationSpec = Motion.enterSpring()) + fadeIn(Motion.exitTween(120))
             },
             exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
                 ExitTransition.None
@@ -512,7 +513,7 @@ internal fun FolderThumbnailBox(
     }
 
     val isDark = colors.isDarkTheme()
-    val stackShape = RoundedCornerShape(12.dp)
+    val stackShape = RoundedCornerShape(Theme.corners.md)
     val hairlineBrush = remember(isDark) { artboardHairlineBrush(colors) }
     val backHairlineColor = if (isDark) Color.White.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.12f)
     val back1Fill = if (isDark) blendColors(colors.panelHi, Color.White, 0.08f) else blendColors(colors.panel, Color.Black, 0.07f)
@@ -658,13 +659,14 @@ internal fun FolderThumbnailBox(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
+                val innerFolderShape = RoundedCornerShape(Theme.corners.sm)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(10.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(innerFolderShape)
                         .background(colors.panel.copy(alpha = 0.55f))
-                        .border(0.5.dp, hairlineBrush, RoundedCornerShape(8.dp)),
+                        .border(0.5.dp, hairlineBrush, innerFolderShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Column(
@@ -771,7 +773,7 @@ internal fun CardMetaSection(
         // 标题行: 点击弹出重命名对话框
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
+                .clip(Theme.cornerShape(6.dp))
                 .combinedClickable(
                     enabled = true,
                     indication = null,
