@@ -1004,13 +1004,16 @@ internal fun PresetTabContent(
 
     // 2. Krita 引擎切换与精度
     StudioGroupCard(stringResource(R.string.brush_studio_engine_title)) {
-        StudioSelectorRow(
-            label = stringResource(R.string.brush_studio_engine_picker_title),
-            valueText = stringResource(curEngineRes),
-            textMain = textMain,
-            textSub = textSub,
-            onClick = { showEnginePicker = true },
-        )
+        // MyPaint 笔刷（.myb）没有 Krita XML、引擎不可替换：切换入口强制锁定
+        StudioGated(studioGateReason(vm, ControlId.PAINTOP_ID), textSub) {
+            StudioSelectorRow(
+                label = stringResource(R.string.brush_studio_engine_picker_title),
+                valueText = stringResource(curEngineRes),
+                textMain = textMain,
+                textSub = textSub,
+                onClick = { showEnginePicker = true },
+            )
+        }
 
         StudioInnerDivider()
 

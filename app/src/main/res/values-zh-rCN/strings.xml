@@ -4190,7 +4190,7 @@
     <string name="gesture_trigger_quick_pinch">快速双捏</string>
     <string name="gesture_trigger_none">无</string>
     <string name="brush_gate_mypaint">MyPaint 笔刷（.myb）不支持此项</string>
-    <string name="brush_gate_colorsmudge_only">仅涂抹引擎（colorsmudge）的笔刷有效，当前笔刷引擎不读取此项</string>
+    <string name="brush_gate_colorsmudge_only">已锁定，请先在「预设引擎」切换到混色涂抹 (Color Smudge) 引擎后设置</string>
     <string name="brush_gate_no_brush_def">当前笔刷引擎没有笔尖定义，此项不起作用</string>
     <string name="brush_gate_auto_tip_only">图片笔尖不支持（仅作用于参数化笔尖）</string>
     <string name="brush_gate_direct_paint_engine">直绘类引擎（涂抹/形变/滤镜/克隆）固定直接绘制到图层，不支持切换冲刷/堆积</string>

@@ -1827,11 +1827,25 @@ object PresetPropertyMap {
      */
     fun applyToXml(xml: String, controls: Map<ControlId, Any>, eff: BrushParams): String {
         if (controls.isEmpty()) return xml
-        val ctx = PresetContext.of(xml)
+        var ctx = PresetContext.of(xml)
         var x = xml
+        // 若同批覆盖包含引擎切换 (PAINTOP_ID), 须先写入并刷新 PresetContext,
+        // 否则后续依赖新引擎的控件 (如 colorsmudge 专属涂抹参数) 会按旧引擎被判不适用而跳过。
+        controls[ControlId.PAINTOP_ID]?.let { v ->
+            val sp = byId[ControlId.PAINTOP_ID]
+            if (sp != null && sp.applicable(ctx)) {
+                val w = sp.write
+                if (w != null) {
+                    x = w(x, v, eff)
+                    val target = PaintOpIds.canonical(s(v))
+                    if (target != ctx.paintOpId) ctx = PresetContext.of(x)
+                }
+            }
+        }
         val groups = LinkedHashSet<String>()
         val groupCovered = LinkedHashSet<ControlId>()
         for (sp in specs) {
+            if (sp.id == ControlId.PAINTOP_ID) continue
             val v = controls[sp.id] ?: continue
             if (!sp.applicable(ctx)) continue
             val g = sp.id.group

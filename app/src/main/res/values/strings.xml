@@ -4190,7 +4190,7 @@
     <string name="gesture_trigger_quick_pinch">Quick Pinch</string>
     <string name="gesture_trigger_none">None</string>
     <string name="brush_gate_mypaint">Not supported by MyPaint brushes (.myb)</string>
-    <string name="brush_gate_colorsmudge_only">Only affects Color Smudge (colorsmudge) brushes; this brush engine ignores it</string>
+    <string name="brush_gate_colorsmudge_only">Locked — switch the engine to \"Color Smudge\" in the Preset tab first</string>
     <string name="brush_gate_no_brush_def">This brush engine has no tip definition; this setting has no effect</string>
     <string name="brush_gate_auto_tip_only">Not supported by image tips (parametric tips only)</string>
     <string name="brush_gate_direct_paint_engine">Direct-paint engines always paint directly without Wash/Build-up mode</string>
