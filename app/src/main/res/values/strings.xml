@@ -4717,4 +4717,10 @@
     <string name="collab_canvas_untitled">Current Canvas</string>
     <string name="collab_project_menu_host">Host Collab from Canvas</string>
     <string name="collab_existing_project_meta">%1$d × %2$d px · %3$d layers</string>
+
+    <!-- UI unification: create -->
+    <string name="template_share_title">Share Template</string>
+    <string name="template_share_failed">Share failed: %s</string>
+    <string name="template_batch_share_title">Batch Share (%d templates)</string>
+    <string name="template_batch_share_failed">Batch share failed: %s</string>
 </resources>

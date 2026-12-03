@@ -16,17 +16,21 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -55,17 +59,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -79,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -94,7 +95,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
@@ -109,13 +109,25 @@ import com.reverie.paint.core.getTimelapseFrameFiles
 import com.reverie.paint.core.getTimelapseTotalBytes
 import com.reverie.paint.core.shareTimelapse
 import com.reverie.paint.model.Project
+import com.reverie.paint.model.UiAnimationSpeed
+import com.reverie.paint.ui.components.ReChevronIcon
+import com.reverie.paint.ui.components.ReChip
+import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.theme.Glass
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.theme.optimalTextColor
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -167,6 +179,7 @@ fun ReplayPage(vm: PaintViewModel) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val colors = Theme.current
+    val hazeState = rememberHazeState()
     val project = vm.replayProject
     var refreshTrigger by remember { mutableIntStateOf(0) }
     val frameFiles = remember(project, vm.currentProjectFile, refreshTrigger) {
@@ -350,6 +363,7 @@ fun ReplayPage(vm: PaintViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (vm.blurBackground) Modifier.hazeSource(hazeState) else Modifier)
                 .background(colors.canvasBg)
                 .pointerInput(Unit) {
                     detectTapGestures(
@@ -420,8 +434,8 @@ fun ReplayPage(vm: PaintViewModel) {
         // ---- 沉浸模式下播放状态角标 (控制条隐藏且正在播放时提示) ----
         AnimatedVisibility(
             visible = isPlaying && !showControls,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) EnterTransition.None else fadeIn(Motion.enterSpring()),
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) ExitTransition.None else fadeOut(Motion.exitTween(160)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -438,7 +452,7 @@ fun ReplayPage(vm: PaintViewModel) {
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFFFF6B6B)),
+                        .background(colors.error),
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
@@ -452,16 +466,33 @@ fun ReplayPage(vm: PaintViewModel) {
         // ---- 顶部全宽统一样式导航栏 ----
         AnimatedVisibility(
             visible = showControls,
-            enter = fadeIn() + slideInVertically { -it },
-            exit = fadeOut() + slideOutVertically { -it },
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None
+            } else {
+                fadeIn(Motion.enterSpring()) + slideInVertically(animationSpec = Motion.enterSpring()) { -it }
+            },
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                ExitTransition.None
+            } else {
+                fadeOut(Motion.exitTween(180)) + slideOutVertically(animationSpec = Motion.exitTween(180)) { -it }
+            },
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
-            Surface(
-                color = colors.panel.copy(alpha = 0.95f),
-                tonalElevation = 4.dp,
-                shadowElevation = 8.dp,
-                border = BorderStroke(1.dp, colors.panelHi.copy(alpha = 0.6f)),
-                modifier = Modifier.fillMaxWidth(),
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .shadow(
+                        elevation = 8.dp,
+                        spotColor = Color.Black.copy(alpha = 0.25f),
+                        clip = false,
+                    )
+                    .then(
+                        if (vm.blurBackground) {
+                            Modifier.hazeEffect(state = hazeState, style = Glass.barStyle(0.90f))
+                        } else {
+                            Modifier.background(colors.panel.copy(alpha = 0.95f))
+                        },
+                    ),
             ) {
                 Row(
                     modifier = Modifier
@@ -616,14 +647,23 @@ fun ReplayPage(vm: PaintViewModel) {
                         }
                     }
                 }
+                HorizontalDivider(thickness = 0.75.dp, color = colors.hairline)
             }
         }
 
         // ---- 底部浮动控制条 ----
         AnimatedVisibility(
             visible = showControls && frameFiles.isNotEmpty(),
-            enter = fadeIn() + slideInVertically { it },
-            exit = fadeOut() + slideOutVertically { it },
+            enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                EnterTransition.None
+            } else {
+                fadeIn(Motion.enterSpring()) + slideInVertically(animationSpec = Motion.enterSpring()) { it }
+            },
+            exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                ExitTransition.None
+            } else {
+                fadeOut(Motion.exitTween(180)) + slideOutVertically(animationSpec = Motion.exitTween(180)) { it }
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -637,17 +677,28 @@ fun ReplayPage(vm: PaintViewModel) {
             } else {
                 0f
             }
+            val dockShape = RoundedCornerShape(22.dp)
 
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.panel.copy(alpha = 0.95f),
-                tonalElevation = 6.dp,
-                shadowElevation = 10.dp,
-                border = BorderStroke(1.dp, colors.panelHi.copy(alpha = 0.6f)),
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 840.dp)
-                    .height(56.dp),
+                    .height(56.dp)
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = dockShape,
+                        spotColor = Color.Black.copy(alpha = 0.28f),
+                        clip = false,
+                    )
+                    .clip(dockShape)
+                    .then(
+                        if (vm.blurBackground) {
+                            Modifier.hazeEffect(state = hazeState, style = Glass.dockStyle())
+                        } else {
+                            Modifier.background(colors.panel.copy(alpha = 0.95f))
+                        },
+                    )
+                    .glassBorder(dockShape),
             ) {
                 Row(
                     modifier = Modifier
@@ -804,11 +855,17 @@ fun ReplayPage(vm: PaintViewModel) {
                     // 倍速切换小胶囊 (统一 ReDropdownMenu 风格)
                     Box {
                         val currentSpeedLabel = if (speed % 1f == 0f) "${speed.toInt()}x" else "${String.format(Locale.US, "%.1f", speed)}x"
+                        val speedTriggerInteraction = remember { MutableInteractionSource() }
                         Row(
                             modifier = Modifier
+                                .pressScale(speedTriggerInteraction, pressedScale = 0.94f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(colors.panelHi.copy(alpha = 0.8f))
-                                .clickable { showSpeedDropdown = true }
+                                .background(colors.panelHi.copy(alpha = 0.85f))
+                                .border(0.75.dp, colors.hairline, RoundedCornerShape(8.dp))
+                                .clickable(
+                                    interactionSource = speedTriggerInteraction,
+                                    indication = LocalIndication.current,
+                                ) { showSpeedDropdown = true }
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -819,17 +876,18 @@ fun ReplayPage(vm: PaintViewModel) {
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chevron_down),
-                                contentDescription = null,
+                            ReChevronIcon(
+                                expanded = showSpeedDropdown,
                                 tint = colors.subText,
-                                modifier = Modifier.size(12.dp),
+                                size = 12.dp,
                             )
                         }
 
                         ReDropdownMenu(
                             expanded = showSpeedDropdown,
                             onDismissRequest = { showSpeedDropdown = false },
+                            useHaze = vm.blurBackground,
+                            hazeState = hazeState,
                         ) {
                             presetSpeeds.forEach { sp ->
                                 val isSel = (speed == sp)
@@ -844,7 +902,8 @@ fun ReplayPage(vm: PaintViewModel) {
                                 )
                             }
                             HorizontalDivider(
-                                color = colors.subText.copy(alpha = 0.15f),
+                                color = colors.hairline,
+                                thickness = 0.5.dp,
                                 modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp),
                             )
                             val isCustom = (speed !in presetSpeeds)
@@ -882,81 +941,68 @@ fun ReplayPage(vm: PaintViewModel) {
         // ---- 清理延时摄影二次确认弹窗 ----
         if (showClearConfirmDialog) {
             val totalBytes = remember(frameFiles) { vm.getTimelapseTotalBytes(project) }
-            Dialog(onDismissRequest = { showClearConfirmDialog = false }) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.panel,
-                    tonalElevation = 6.dp,
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .widthIn(max = 420.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+            ReDialogSurface(
+                onDismissRequest = { showClearConfirmDialog = false },
+                modifier = Modifier.widthIn(max = 420.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.timelapse_clear_title),
+                        color = colors.text,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.timelapse_clear_desc),
+                        color = colors.subText,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.panel)
+                            .border(0.75.dp, colors.hairline, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.timelapse_clear_title),
-                            color = colors.text,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = stringResource(R.string.timelapse_clear_info, frameFiles.size, formatByteSize(totalBytes)),
+                            color = colors.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
                         )
-                        Text(
-                            text = stringResource(R.string.timelapse_clear_desc),
-                            color = colors.subText,
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ReTextButton(
+                            text = stringResource(R.string.cancel),
+                            onClick = { showClearConfirmDialog = false },
+                            textColor = colors.subText,
+                        )
+                        ReTextButton(
+                            text = stringResource(R.string.timelapse_clear_confirm),
+                            onClick = {
+                                showClearConfirmDialog = false
+                                vm.clearTimelapseData(project)
+                                Toast.makeText(
+                                    context,
+                                    R.string.timelapse_cleared_toast,
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                                vm.exitReplay()
+                            },
+                            primary = true,
+                            containerColor = colors.error,
+                            contentColor = colors.error.optimalTextColor(),
                             fontSize = 13.sp,
-                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.panelHi.copy(alpha = 0.5f))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.timelapse_clear_info, frameFiles.size, formatByteSize(totalBytes)),
-                                color = colors.accent,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ReTextButton(
-                                text = stringResource(R.string.cancel),
-                                onClick = { showClearConfirmDialog = false },
-                                textColor = colors.text,
-                            )
-                            Button(
-                                onClick = {
-                                    showClearConfirmDialog = false
-                                    vm.clearTimelapseData(project)
-                                    Toast.makeText(
-                                        context,
-                                        R.string.timelapse_cleared_toast,
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                    vm.exitReplay()
-                                },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.error,
-                                    contentColor = Color.White,
-                                ),
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.timelapse_clear_confirm),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                        }
                     }
                 }
             }
@@ -964,67 +1010,78 @@ fun ReplayPage(vm: PaintViewModel) {
 
         // ---- 延时摄影瘦身抽稀二次确认弹窗 ----
         if (showCompactConfirmDialog) {
-            Dialog(onDismissRequest = { if (!isCompacting) showCompactConfirmDialog = false }) {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.panel,
-                    tonalElevation = 6.dp,
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .widthIn(max = 420.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+            ReDialogSurface(
+                onDismissRequest = { if (!isCompacting) showCompactConfirmDialog = false },
+                dismissOnBackdropTap = !isCompacting,
+                modifier = Modifier.widthIn(max = 420.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = stringResource(R.string.timelapse_compact_title),
+                        color = colors.text,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.timelapse_compact_desc),
+                        color = colors.subText,
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.panel)
+                            .border(0.75.dp, colors.hairline, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
+                        val estimatedNewCount = (frameFiles.size + 1) / 2
+                        val estimatedFreed = totalBytesSnapshot / 2
                         Text(
-                            text = stringResource(R.string.timelapse_compact_title),
-                            color = colors.text,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
+                            text = stringResource(
+                                R.string.timelapse_compact_info,
+                                frameFiles.size,
+                                estimatedNewCount,
+                                formatByteSize(estimatedFreed),
+                            ),
+                            color = colors.accent,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
                         )
-                        Text(
-                            text = stringResource(R.string.timelapse_compact_desc),
-                            color = colors.subText,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp,
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ReTextButton(
+                            text = stringResource(R.string.cancel),
+                            onClick = { if (!isCompacting) showCompactConfirmDialog = false },
+                            enabled = !isCompacting,
+                            textColor = colors.subText,
                         )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(colors.panelHi.copy(alpha = 0.5f))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                        ) {
-                            val estimatedNewCount = (frameFiles.size + 1) / 2
-                            val estimatedFreed = totalBytesSnapshot / 2
-                            Text(
-                                text = stringResource(
-                                    R.string.timelapse_compact_info,
-                                    frameFiles.size,
-                                    estimatedNewCount,
-                                    formatByteSize(estimatedFreed),
-                                ),
-                                color = colors.accent,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        if (isCompacting) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(colors.accent.copy(alpha = 0.7f))
+                                    .padding(horizontal = 20.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.onAccent,
+                                )
+                            }
+                        } else {
                             ReTextButton(
-                                text = stringResource(R.string.cancel),
-                                onClick = { if (!isCompacting) showCompactConfirmDialog = false },
-                                textColor = colors.text,
-                            )
-                            Button(
+                                text = stringResource(R.string.timelapse_compact_confirm),
                                 onClick = {
-                                    if (isCompacting) return@Button
+                                    if (isCompacting) return@ReTextButton
                                     isCompacting = true
                                     coroutineScope.launch {
                                         withContext(Dispatchers.IO) {
@@ -1047,26 +1104,10 @@ fun ReplayPage(vm: PaintViewModel) {
                                         }
                                     }
                                 },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.accent,
-                                    contentColor = Color.White,
-                                ),
-                                shape = RoundedCornerShape(10.dp),
-                            ) {
-                                if (isCompacting) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                        color = Color.White,
-                                    )
-                                } else {
-                                    Text(
-                                        text = stringResource(R.string.timelapse_compact_confirm),
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
+                                primary = true,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                         }
                     }
                 }
@@ -1202,14 +1243,14 @@ private fun TimelapseExportSheet(
         },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = colors.panel,
-        tonalElevation = 8.dp,
+        tonalElevation = 0.dp,
         dragHandle = {
             Box(
                 modifier = Modifier
                     .padding(top = 10.dp, bottom = 4.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(colors.panelHi)
+                    .background(colors.hairline)
             )
         },
     ) {
@@ -1340,23 +1381,12 @@ private fun TimelapseExportSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf("mp4" to "MP4", "gif" to "GIF", "zip" to "ZIP").forEach { (fmt, label) ->
-                                val isSel = exportFormat == fmt
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isSel) colors.accent else colors.panelHi.copy(alpha = 0.6f))
-                                        .clickable { exportFormat = fmt }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (isSel) colors.onAccent else colors.text,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                }
+                                ReChip(
+                                    text = label,
+                                    selected = exportFormat == fmt,
+                                    onTap = { exportFormat = fmt },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
@@ -1380,23 +1410,12 @@ private fun TimelapseExportSheet(
                                     60 to "60s",
                                     0 to stringResource(R.string.replay_export_duration_original),
                                 ).forEach { (sec, label) ->
-                                    val isSel = selectedDurationSec == sec
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isSel) colors.accent else colors.panelHi.copy(alpha = 0.6f))
-                                            .clickable { selectedDurationSec = sec }
-                                            .padding(vertical = 9.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            color = if (isSel) colors.onAccent else colors.text,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                        )
-                                    }
+                                    ReChip(
+                                        text = label,
+                                        selected = selectedDurationSec == sec,
+                                        onTap = { selectedDurationSec = sec },
+                                        modifier = Modifier.weight(1f),
+                                    )
                                 }
                             }
                         }
@@ -1480,23 +1499,12 @@ private fun TimelapseExportSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(1.0f to "100%", 0.5f to "50%", 0.25f to "25%").forEach { (scale, label) ->
-                                val isSel = selectedScale == scale
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (isSel) colors.accent else colors.panelHi.copy(alpha = 0.6f))
-                                        .clickable { selectedScale = scale }
-                                        .padding(vertical = 9.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (isSel) colors.onAccent else colors.text,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
-                                    )
-                                }
+                                ReChip(
+                                    text = label,
+                                    selected = selectedScale == scale,
+                                    onTap = { selectedScale = scale },
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
@@ -1546,33 +1554,24 @@ private fun TimelapseExportSheet(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (exportFormat == "zip") {
-                            Button(
+                            ReTextButton(
+                                text = stringResource(R.string.replay_export_save_zip),
+                                icon = R.drawable.ic_export,
+                                primary = true,
                                 onClick = {
                                     createDocLauncher.launch("application/zip" to "${safeDocName}_timelapse.zip")
                                 },
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(46.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.accent,
-                                    contentColor = colors.onAccent,
-                                ),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_export),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.replay_export_save_zip),
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                )
-                            }
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                            )
                         } else {
-                            Button(
+                            ReTextButton(
+                                text = stringResource(R.string.replay_export_save_gallery),
+                                icon = R.drawable.ic_export,
+                                primary = true,
                                 onClick = {
                                     isExporting = true
                                     exportProgress = 0f
@@ -1606,28 +1605,17 @@ private fun TimelapseExportSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(46.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colors.accent,
-                                    contentColor = colors.onAccent,
-                                ),
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_export),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    text = stringResource(R.string.replay_export_save_gallery),
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                )
-                            }
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                            )
                         }
 
                         // 系统分享按钮
-                        OutlinedButton(
+                        ReTextButton(
+                            text = stringResource(R.string.common_share),
+                            icon = R.drawable.ic_share,
+                            primary = false,
+                            textColor = colors.text,
                             onClick = {
                                 isExporting = true
                                 exportProgress = 0f
@@ -1676,25 +1664,9 @@ private fun TimelapseExportSheet(
                             modifier = Modifier
                                 .weight(0.7f)
                                 .height(46.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, colors.panelHi),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = colors.text,
-                            ),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_share),
-                                contentDescription = null,
-                                tint = colors.text,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.common_share),
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 14.sp,
-                            )
-                        }
+                            fontWeight = FontWeight.Medium,
+                            fontSize = 14.sp,
+                        )
                     }
 
                     // 7. 抽屉底部清理延时摄影入口
@@ -1741,178 +1713,184 @@ private fun CustomSpeedDialog(
     var currentVal by remember { mutableFloatStateOf(initialSpeed.coerceIn(0.25f, 128f)) }
     val quickPresets = remember { listOf(1.5f, 3f, 6f, 10f, 20f, 48f, 96f) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = colors.panel,
-            tonalElevation = 6.dp,
-            modifier = Modifier
-                .fillMaxWidth(0.92f)
-                .widthIn(max = 400.dp),
-        ) {
-            Column(
-                modifier = Modifier.padding(22.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+    ReDialogSurface(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.widthIn(max = 400.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Text(
+                    text = stringResource(R.string.replay_custom_speed_title),
+                    color = colors.text,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                // 倍速徽章展示
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(colors.accent.copy(alpha = 0.15f))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
+                    val badgeText = if (currentVal % 1f == 0f) "${currentVal.toInt()}x" else "${String.format(Locale.US, "%.1f", currentVal)}x"
                     Text(
-                        text = stringResource(R.string.replay_custom_speed_title),
-                        color = colors.text,
-                        fontSize = 17.sp,
+                        text = badgeText,
+                        color = colors.accent,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                    // 倍速徽章展示
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.accent.copy(alpha = 0.15f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    ) {
-                        val badgeText = if (currentVal % 1f == 0f) "${currentVal.toInt()}x" else "${String.format(Locale.US, "%.1f", currentVal)}x"
-                        Text(
-                            text = badgeText,
-                            color = colors.accent,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
                 }
+            }
 
-                Text(
-                    text = stringResource(R.string.replay_speed_custom_desc),
-                    color = colors.subText,
-                    fontSize = 12.sp,
-                )
+            Text(
+                text = stringResource(R.string.replay_speed_custom_desc),
+                color = colors.subText,
+                fontSize = 12.sp,
+            )
 
-                // 滑块与微调步进器
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    // 减速微调按钮
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(colors.panelHi)
-                            .clickable {
-                                val delta = when {
-                                    currentVal > 20f -> 5f
-                                    currentVal > 5f -> 1f
-                                    else -> 0.5f
-                                }
-                                currentVal = (currentVal - delta).coerceAtLeast(0.25f)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("-", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Box(modifier = Modifier.weight(1f)) {
-                        // 非线性映射，前半段细致调节 0.25~16，后半段平滑过渡 16~128
-                        val sliderFrac = if (currentVal <= 16f) {
-                            ((currentVal - 0.25f) / (16f - 0.25f)) * 0.5f
-                        } else {
-                            0.5f + ((currentVal - 16f) / (128f - 16f)) * 0.5f
-                        }
-                        ReSlider(
-                            value = sliderFrac.coerceIn(0f, 1f),
-                            onValue = { f ->
-                                val mapped = if (f <= 0.5f) {
-                                    0.25f + (f / 0.5f) * (16f - 0.25f)
-                                } else {
-                                    16f + ((f - 0.5f) / 0.5f) * (128f - 16f)
-                                }
-                                currentVal = if (mapped < 10f) {
-                                    (mapped * 2).roundToInt() / 2f
-                                } else {
-                                    mapped.roundToInt().toFloat()
-                                }
-                            },
-                            height = 20,
-                        )
-                    }
-
-                    // 加速微调按钮
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(colors.panelHi)
-                            .clickable {
-                                val delta = when {
-                                    currentVal >= 20f -> 5f
-                                    currentVal >= 5f -> 1f
-                                    else -> 0.5f
-                                }
-                                currentVal = (currentVal + delta).coerceAtMost(128f)
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("+", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                // 快捷倍速预设小胶囊
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    quickPresets.forEach { p ->
-                        val isSel = (currentVal == p)
-                        val pText = if (p % 1f == 0f) "${p.toInt()}x" else "${p}x"
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (isSel) colors.accent else colors.panelHi)
-                                .clickable { currentVal = p }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = pText,
-                                color = if (isSel) colors.onAccent else colors.text,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        }
-                    }
-                }
-
-                // 底部操作区
-                Row(
+            // 滑块与微调步进器
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                // 减速微调按钮
+                val decInteraction = remember { MutableInteractionSource() }
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .size(32.dp)
+                        .pressScale(decInteraction, pressedScale = 0.90f)
+                        .clip(CircleShape)
+                        .background(colors.panel)
+                        .border(0.75.dp, colors.hairline, CircleShape)
+                        .clickable(
+                            interactionSource = decInteraction,
+                            indication = LocalIndication.current,
+                        ) {
+                            val delta = when {
+                                currentVal > 20f -> 5f
+                                currentVal > 5f -> 1f
+                                else -> 0.5f
+                            }
+                            currentVal = (currentVal - delta).coerceAtLeast(0.25f)
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    ReTextButton(
-                        text = stringResource(R.string.cancel),
-                        onClick = onDismiss,
-                        textColor = colors.text,
+                    Text("-", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+
+                Box(modifier = Modifier.weight(1f)) {
+                    // 非线性映射，前半段细致调节 0.25~16，后半段平滑过渡 16~128
+                    val sliderFrac = if (currentVal <= 16f) {
+                        ((currentVal - 0.25f) / (16f - 0.25f)) * 0.5f
+                    } else {
+                        0.5f + ((currentVal - 16f) / (128f - 16f)) * 0.5f
+                    }
+                    ReSlider(
+                        value = sliderFrac.coerceIn(0f, 1f),
+                        onValue = { f ->
+                            val mapped = if (f <= 0.5f) {
+                                0.25f + (f / 0.5f) * (16f - 0.25f)
+                            } else {
+                                16f + ((f - 0.5f) / 0.5f) * (128f - 16f)
+                            }
+                            currentVal = if (mapped < 10f) {
+                                (mapped * 2).roundToInt() / 2f
+                            } else {
+                                mapped.roundToInt().toFloat()
+                            }
+                        },
+                        height = 20,
                     )
-                    Button(
-                        onClick = { onConfirm(currentVal) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colors.accent,
-                            contentColor = colors.onAccent,
-                        ),
-                        shape = RoundedCornerShape(10.dp),
+                }
+
+                // 加速微调按钮
+                val incInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .pressScale(incInteraction, pressedScale = 0.90f)
+                        .clip(CircleShape)
+                        .background(colors.panel)
+                        .border(0.75.dp, colors.hairline, CircleShape)
+                        .clickable(
+                            interactionSource = incInteraction,
+                            indication = LocalIndication.current,
+                        ) {
+                            val delta = when {
+                                currentVal >= 20f -> 5f
+                                currentVal >= 5f -> 1f
+                                else -> 0.5f
+                            }
+                            currentVal = (currentVal + delta).coerceAtMost(128f)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("+", color = colors.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            // 快捷倍速预设小胶囊
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                quickPresets.forEach { p ->
+                    val isSel = (currentVal == p)
+                    val pText = if (p % 1f == 0f) "${p.toInt()}x" else "${p}x"
+                    val pillInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .pressScale(pillInteraction, pressedScale = 0.93f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSel) colors.accent else colors.panel)
+                            .border(
+                                width = 0.75.dp,
+                                color = if (isSel) colors.accent else colors.hairline,
+                                shape = RoundedCornerShape(8.dp),
+                            )
+                            .clickable(
+                                interactionSource = pillInteraction,
+                                indication = LocalIndication.current,
+                            ) { currentVal = p }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = stringResource(R.string.confirm),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            text = pText,
+                            color = if (isSel) colors.onAccent else colors.text,
+                            fontSize = 11.sp,
+                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
                         )
                     }
                 }
+            }
+
+            // 底部操作区
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReTextButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = onDismiss,
+                    textColor = colors.subText,
+                )
+                ReTextButton(
+                    text = stringResource(R.string.confirm),
+                    onClick = { onConfirm(currentVal) },
+                    primary = true,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }

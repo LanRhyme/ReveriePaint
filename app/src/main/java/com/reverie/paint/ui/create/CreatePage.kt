@@ -7,13 +7,13 @@ package com.reverie.paint.ui.create
 import android.app.ActivityManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,12 +28,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
-import java.util.Locale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -46,8 +44,15 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.LargeBitmapTilingPolicy
+import com.reverie.paint.ui.components.ReConfirmDialog
+import com.reverie.paint.ui.components.ReDialogSurface
+import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTextInput
+import com.reverie.paint.ui.components.pressScale
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.theme.optimalTextColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -240,32 +245,42 @@ fun CreatePage(vm: PaintViewModel) {
 
     // Save Preset Dialog
     if (showSavePresetDialog) {
-        AlertDialog(
+        ReDialogSurface(
             onDismissRequest = { showSavePresetDialog = false },
-            title = { Text(stringResource(R.string.create_preset_save_title), color = colors.text, fontWeight = FontWeight.Bold) },
-            text = {
-                Column {
-                    Text(stringResource(R.string.create_preset_name_hint), color = colors.subText, fontSize = 13.sp)
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = newPresetName,
-                        onValueChange = { newPresetName = it },
-                        placeholder = { Text("${widthVal}×${heightVal}", color = colors.subText) },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = colors.accent,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = colors.panelHi,
-                            unfocusedContainerColor = colors.panelHi
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            },
-            confirmButton = {
+            modifier = Modifier.widthIn(max = 380.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.create_preset_save_title),
+                color = colors.text,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.create_preset_name_hint),
+                color = colors.subText,
+                fontSize = 13.sp,
+            )
+            Spacer(Modifier.height(12.dp))
+            ReTextInput(
+                value = newPresetName,
+                onValueChange = { newPresetName = it },
+                placeholder = "${widthVal}×${heightVal}",
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 ReTextButton(
-                    stringResource(R.string.common_save),
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { showSavePresetDialog = false },
+                    textColor = colors.subText,
+                )
+                Spacer(Modifier.width(8.dp))
+                ReTextButton(
+                    text = stringResource(R.string.common_save),
                     onClick = {
                         val pName = newPresetName.ifBlank { context.getString(R.string.create_preset_default_title_format, widthVal, heightVal) }
                         val newItem = CanvasPresetItem(
@@ -281,40 +296,28 @@ fun CreatePage(vm: PaintViewModel) {
                         showSavePresetDialog = false
                         presetTab = 1
                     },
-                    textColor = colors.accent,
+                    primary = true,
                     fontWeight = FontWeight.Bold,
                 )
-            },
-            dismissButton = {
-                ReTextButton(stringResource(R.string.common_cancel), { showSavePresetDialog = false }, textColor = colors.subText)
-            },
-            containerColor = colors.panel
-        )
+            }
+        }
     }
 
     // Delete Preset Dialog
     if (presetToDelete != null) {
         val target = presetToDelete!!
-        AlertDialog(
-            onDismissRequest = { presetToDelete = null },
-            title = { Text(stringResource(R.string.create_preset_delete_title), color = colors.text, fontWeight = FontWeight.Bold) },
-            text = { Text(context.getString(R.string.create_preset_delete_confirm, target.name), color = colors.subText, fontSize = 14.sp) },
-            confirmButton = {
-                ReTextButton(
-                    stringResource(R.string.common_delete),
-                    onClick = {
-                        customPresets.removeAll { it.id == target.id }
-                        CustomPresetManager.savePresets(context, customPresets)
-                        presetToDelete = null
-                    },
-                    textColor = colors.accent,
-                    fontWeight = FontWeight.Bold
-                )
+        ReConfirmDialog(
+            title = stringResource(R.string.create_preset_delete_title),
+            message = context.getString(R.string.create_preset_delete_confirm, target.name),
+            confirmText = stringResource(R.string.common_delete),
+            cancelText = stringResource(R.string.common_cancel),
+            isDestructive = true,
+            onDismiss = { presetToDelete = null },
+            onConfirm = {
+                customPresets.removeAll { it.id == target.id }
+                CustomPresetManager.savePresets(context, customPresets)
+                presetToDelete = null
             },
-            dismissButton = {
-                ReTextButton(stringResource(R.string.common_cancel), onClick = { presetToDelete = null }, textColor = colors.subText)
-            },
-            containerColor = colors.panel
         )
     }
 
@@ -351,61 +354,78 @@ fun CreatePage(vm: PaintViewModel) {
 
     // Large Canvas Confirmation Dialog
     if (showLargeCanvasConfirmDialog) {
-        AlertDialog(
+        ReDialogSurface(
             onDismissRequest = { showLargeCanvasConfirmDialog = false },
-            icon = {
-                Icon(
-                    painterResource(R.drawable.ic_alert_triangle),
-                    contentDescription = null,
-                    tint = Color(0xFFD97757),
-                    modifier = Modifier.size(28.dp)
-                )
-            },
-            title = {
+            modifier = Modifier.widthIn(max = 400.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(colors.warning.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_alert_triangle),
+                        contentDescription = null,
+                        tint = colors.warning,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = stringResource(R.string.create_large_canvas_dialog_title),
                     color = colors.text,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp
+                    fontSize = 18.sp,
                 )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = stringResource(R.string.create_large_canvas_dialog_desc, widthVal, heightVal, singleLayerMb),
-                        color = colors.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { dontRemindAgainChecked = !dontRemindAgainChecked }
-                            .padding(vertical = 4.dp)
-                    ) {
-                        Checkbox(
-                            checked = dontRemindAgainChecked,
-                            onCheckedChange = { dontRemindAgainChecked = it },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = colors.accent,
-                                uncheckedColor = colors.subText,
-                                checkmarkColor = colors.onAccent
-                            ),
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.create_large_canvas_dialog_dont_remind),
-                            color = colors.subText,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-            },
-            confirmButton = {
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = stringResource(R.string.create_large_canvas_dialog_desc, widthVal, heightVal, singleLayerMb),
+                color = colors.subText,
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { dontRemindAgainChecked = !dontRemindAgainChecked }
+                    .padding(vertical = 4.dp),
+            ) {
+                Checkbox(
+                    checked = dontRemindAgainChecked,
+                    onCheckedChange = { dontRemindAgainChecked = it },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colors.accent,
+                        uncheckedColor = colors.subText,
+                        checkmarkColor = colors.onAccent,
+                    ),
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.create_large_canvas_dialog_dont_remind),
+                    color = colors.subText,
+                    fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReTextButton(
+                    text = stringResource(R.string.create_large_canvas_dialog_adjust),
+                    onClick = { showLargeCanvasConfirmDialog = false },
+                    textColor = colors.subText,
+                )
+                Spacer(Modifier.width(8.dp))
                 ReTextButton(
                     text = stringResource(R.string.create_large_canvas_dialog_continue),
                     onClick = {
@@ -416,19 +436,13 @@ fun CreatePage(vm: PaintViewModel) {
                         showLargeCanvasConfirmDialog = false
                         executeStartPainting()
                     },
-                    textColor = Color(0xFFD97757),
-                    fontWeight = FontWeight.Bold
+                    primary = true,
+                    containerColor = colors.warning,
+                    contentColor = colors.warning.optimalTextColor(),
+                    fontWeight = FontWeight.Bold,
                 )
-            },
-            dismissButton = {
-                ReTextButton(
-                    text = stringResource(R.string.create_large_canvas_dialog_adjust),
-                    onClick = { showLargeCanvasConfirmDialog = false },
-                    textColor = colors.subText
-                )
-            },
-            containerColor = colors.panel
-        )
+            }
+        }
     }
 
     val onSwapDimensions = {
@@ -498,7 +512,7 @@ fun CreatePage(vm: PaintViewModel) {
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
                         .background(colors.panelHi)
-                        .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                        .border(1.dp, colors.hairline, RoundedCornerShape(14.dp))
                         .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 ) {
                     Icon(
@@ -613,8 +627,8 @@ fun CreatePage(vm: PaintViewModel) {
 
         AnimatedVisibility(
             visible = vm.collab.pendingCreateMode,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically(),
+            enter = Motion.expandEnter(),
+            exit = Motion.collapseExit(),
         ) {
             Row(
                 modifier = Modifier
@@ -818,7 +832,7 @@ fun CreatePage(vm: PaintViewModel) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = stringResource(R.string.create_max_layers_desc, maxLayers),
-                                    color = if (maxLayers < 10) Color(0xFFD97757) else colors.accent,
+                                    color = if (maxLayers < 10) colors.warning else colors.accent,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -826,7 +840,7 @@ fun CreatePage(vm: PaintViewModel) {
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = stringResource(R.string.create_layer_warning_low),
-                                        color = Color(0xFFD97757),
+                                        color = colors.warning,
                                         fontSize = 11.sp
                                     )
                                 }
@@ -835,8 +849,8 @@ fun CreatePage(vm: PaintViewModel) {
 
                         AnimatedVisibility(
                             visible = isLargeCanvas,
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
+                            enter = Motion.expandEnter(),
+                            exit = Motion.collapseExit(),
                         ) {
                             CanvasPerformanceWarningBanner(
                                 singleLayerMb = singleLayerMb,
@@ -1012,7 +1026,7 @@ fun CreatePage(vm: PaintViewModel) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = stringResource(R.string.create_max_layers_desc, maxLayers),
-                                        color = if (maxLayers < 10) Color(0xFFD97757) else colors.accent,
+                                        color = if (maxLayers < 10) colors.warning else colors.accent,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1020,7 +1034,7 @@ fun CreatePage(vm: PaintViewModel) {
                                         Spacer(Modifier.width(4.dp))
                                         Text(
                                             text = stringResource(R.string.create_layer_warning_low),
-                                            color = Color(0xFFD97757),
+                                            color = colors.warning,
                                             fontSize = 11.sp
                                         )
                                     }
@@ -1029,8 +1043,8 @@ fun CreatePage(vm: PaintViewModel) {
 
                             AnimatedVisibility(
                                 visible = isLargeCanvas,
-                                enter = fadeIn() + expandVertically(),
-                                exit = fadeOut() + shrinkVertically()
+                                enter = Motion.expandEnter(),
+                                exit = Motion.collapseExit(),
                             ) {
                                 CanvasPerformanceWarningBanner(
                                     singleLayerMb = singleLayerMb,
@@ -1125,12 +1139,12 @@ private fun PaperCanvasPreview(
 
             val animW by animateDpAsState(
                 targetValue = targetW,
-                animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing),
+                animationSpec = Motion.enterSpring(),
                 label = "previewAnimW"
             )
             val animH by animateDpAsState(
                 targetValue = targetH,
-                animationSpec = tween(durationMillis = 280, easing = LinearOutSlowInEasing),
+                animationSpec = Motion.enterSpring(),
                 label = "previewAnimH"
             )
 
@@ -1508,19 +1522,19 @@ private fun PortraitPresetBottomBar(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(Color(0xFFD97757).copy(alpha = 0.15f))
+                                .background(colors.warning.copy(alpha = 0.15f))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Icon(
                                 painterResource(R.drawable.ic_alert_triangle),
                                 contentDescription = null,
-                                tint = Color(0xFFD97757),
+                                tint = colors.warning,
                                 modifier = Modifier.size(10.dp)
                             )
                             Spacer(Modifier.width(2.dp))
                             Text(
                                 text = stringResource(R.string.create_large_canvas_tag),
-                                color = Color(0xFFD97757),
+                                color = colors.warning,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1604,20 +1618,14 @@ private fun PortraitPresetBottomBar(
                 }
 
                 val createSource = remember { MutableInteractionSource() }
-                val isCreatePressed by createSource.collectIsPressedAsState()
-                val btnScale by animateFloatAsState(
-                    targetValue = if (isCreatePressed) 0.96f else 1.0f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                    label = "PortraitCreateScale"
-                )
 
                 Box(
                     modifier = Modifier
-                        .scale(btnScale)
+                        .pressScale(createSource, pressedScale = Motion.cardPressScale)
                         .height(38.dp)
                         .clip(RoundedCornerShape(19.dp))
                         .background(colors.accent)
-                        .clickable(interactionSource = createSource, indication = null) { onCreate() }
+                        .clickable(interactionSource = createSource, indication = LocalIndication.current) { onCreate() }
                         .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -1704,7 +1712,10 @@ private fun CreateCanvasActions(
                 fontSize = 11.sp
             )
             Spacer(Modifier.width(10.dp))
-            AnimationCanvasToggle(checked = animationCanvas)
+            ReSwitch(
+                checked = animationCanvas,
+                onChecked = onAnimationCanvasChange,
+            )
         }
 
         Spacer(Modifier.height(10.dp))
@@ -1738,21 +1749,15 @@ private fun CreateCanvasActions(
         }
 
         val createSource = remember { MutableInteractionSource() }
-        val isCreatePressed by createSource.collectIsPressedAsState()
-        val btnScale by animateFloatAsState(
-            targetValue = if (isCreatePressed) 0.96f else 1.0f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-            label = "CreateActionScale"
-        )
 
         Box(
             modifier = Modifier
                 .weight(0.62f)
-                .scale(btnScale)
+                .pressScale(createSource, pressedScale = Motion.cardPressScale)
                 .height(50.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(colors.accent)
-                .clickable(interactionSource = createSource, indication = null) { onCreate() },
+                .clickable(interactionSource = createSource, indication = LocalIndication.current) { onCreate() },
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -1767,31 +1772,11 @@ private fun CreateCanvasActions(
 }
 
 @Composable
-private fun AnimationCanvasToggle(checked: Boolean) {
-    val colors = Theme.current
-    Box(
-        modifier = Modifier
-            .size(width = 40.dp, height = 22.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(if (checked) colors.accent else colors.subText.copy(alpha = 0.35f))
-    ) {
-        Box(
-            modifier = Modifier
-                .align(if (checked) Alignment.CenterEnd else Alignment.CenterStart)
-                .padding(horizontal = 3.dp)
-                .size(16.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(colors.onAccent)
-        )
-    }
-}
-
-@Composable
 private fun CanvasPerformanceWarningBanner(
     singleLayerMb: Int,
     modifier: Modifier = Modifier
 ) {
-    val warnColor = Color(0xFFD97757)
+    val warnColor = Theme.current.warning
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1839,20 +1824,14 @@ private fun CanvasPresetCard(
 ) {
     val colors = Theme.current
     val itemSource = remember { MutableInteractionSource() }
-    val isItemPressed by itemSource.collectIsPressedAsState()
-    val itemScale by animateFloatAsState(
-        targetValue = if (isItemPressed) 0.98f else 1.0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-        label = "PresetItemScale"
-    )
 
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .scale(itemScale)
+            .pressScale(itemSource, pressedScale = 0.98f)
             .clip(RoundedCornerShape(14.dp))
             .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else colors.panel)
-            .clickable(interactionSource = itemSource, indication = null) { onClick() }
+            .clickable(interactionSource = itemSource, indication = LocalIndication.current) { onClick() }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1896,12 +1875,12 @@ private fun CanvasPresetCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color(0xFFD97757).copy(alpha = 0.15f))
+                            .background(colors.warning.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 2.dp)
                     ) {
                         Text(
                             stringResource(R.string.create_large_canvas_tag),
-                            color = Color(0xFFD97757),
+                            color = colors.warning,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium
                         )

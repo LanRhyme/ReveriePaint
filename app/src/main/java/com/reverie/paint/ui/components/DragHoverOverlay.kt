@@ -5,6 +5,8 @@
 package com.reverie.paint.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -33,7 +35,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 
 @Composable
 fun DragHoverOverlay(
@@ -43,8 +47,16 @@ fun DragHoverOverlay(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn() + scaleIn(initialScale = 0.96f),
-        exit = fadeOut() + scaleOut(targetScale = 0.96f),
+        enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            EnterTransition.None
+        } else {
+            fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.96f)
+        },
+        exit = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+            ExitTransition.None
+        } else {
+            fadeOut(Motion.exitTween(160)) + scaleOut(Motion.exitTween(160), targetScale = 0.96f)
+        },
         modifier = modifier.fillMaxSize().zIndex(999f),
     ) {
         Box(
@@ -62,7 +74,7 @@ fun DragHoverOverlay(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = Morandi.panel.copy(alpha = 0.96f),
-                border = BorderStroke(1.dp, Morandi.border),
+                border = BorderStroke(1.dp, Morandi.hairline),
                 shadowElevation = 14.dp,
             ) {
                 Row(

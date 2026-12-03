@@ -4716,4 +4716,10 @@
     <string name="collab_canvas_untitled">未命名画布</string>
     <string name="collab_project_menu_host">从此画布发起茶绘</string>
     <string name="collab_existing_project_meta">%1$d × %2$d px · %3$d 个图层</string>
+
+    <!-- UI unification: create -->
+    <string name="template_share_title">分享模板</string>
+    <string name="template_share_failed">分享失败: %s</string>
+    <string name="template_batch_share_title">批量分享 (%d 个模板)</string>
+    <string name="template_batch_share_failed">批量分享失败: %s</string>
 </resources>

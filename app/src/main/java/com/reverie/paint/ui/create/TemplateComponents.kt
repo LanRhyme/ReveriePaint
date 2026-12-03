@@ -16,13 +16,8 @@ import java.io.FileOutputStream
 import java.util.zip.ZipFile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -52,15 +47,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,8 +75,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
@@ -94,8 +82,15 @@ import com.reverie.paint.core.PsdMetadataReader
 import com.reverie.paint.core.TemplateManager
 import com.reverie.paint.core.loadProject
 import com.reverie.paint.model.CanvasTemplate
+import com.reverie.paint.ui.components.ReConfirmDialog
+import com.reverie.paint.ui.components.ReDialogSurface
+import com.reverie.paint.ui.components.ReDropdownMenu
+import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTextInput
+import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Motion
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -111,7 +106,7 @@ fun TemplateStudioSection(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
-    var categories by remember { mutableStateOf(listOf("漫画", "插画", "纸纹", TemplateManager.CATEGORY_UNCATEGORIZED)) }
+    var categories by remember { mutableStateOf(emptyList<String>()) }
     var templates by remember { mutableStateOf(emptyList<CanvasTemplate>()) }
     var selectedCategory by remember { mutableStateOf(TemplateManager.CATEGORY_ALL) }
     var searchQuery by remember { mutableStateOf("") }
@@ -194,7 +189,7 @@ fun TemplateStudioSection(
 
             HorizontalDivider(
                 modifier = Modifier.padding(vertical = 4.dp),
-                color = Morandi.border.copy(alpha = 0.5f),
+                color = Morandi.hairline,
                 thickness = 0.8.dp,
             )
 
@@ -245,7 +240,7 @@ fun TemplateStudioSection(
             }
         }
 
-        VerticalDivider(color = Morandi.border, thickness = 0.8.dp)
+        VerticalDivider(color = Morandi.hairline, thickness = 0.8.dp)
 
         // 2. 右侧主体内容区域 (搜索栏/工具栏 + 模板卡片网格 + 批量操作底栏)
         Column(
@@ -268,7 +263,7 @@ fun TemplateStudioSection(
                         .height(38.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(Morandi.panelHi)
-                        .border(0.8.dp, Morandi.border, RoundedCornerShape(10.dp))
+                        .border(0.8.dp, Morandi.hairline, RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -361,7 +356,7 @@ fun TemplateStudioSection(
                 ) {
                     Text(
                         text = stringResource(if (isBatchMode) R.string.template_batch_done else R.string.template_batch_mode),
-                        color = if (isBatchMode) Color.White else Morandi.text,
+                        color = if (isBatchMode) Morandi.onAccent else Morandi.text,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -449,22 +444,25 @@ fun TemplateStudioSection(
                 }
 
                 // 批量编辑浮动底栏
-                if (isBatchMode) {
-                    Box(modifier = Modifier.align(Alignment.BottomCenter)) {
-                        BatchActionsBar(
-                            selectedCount = selectedIds.size,
-                            totalCount = filteredTemplates.size,
-                            onSelectAll = {
-                                selectedIds = if (selectedIds.size == filteredTemplates.size) emptySet() else filteredTemplates.map { it.id }.toSet()
-                            },
-                            onMoveCategory = { showBatchMoveDialog = true },
-                            onShare = {
-                                val files = filteredTemplates.filter { selectedIds.contains(it.id) }.map { File(it.filePath) }
-                                shareTemplateFilesBatch(context, files)
-                            },
-                            onDelete = { showBatchDeleteConfirm = true },
-                        )
-                    }
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isBatchMode,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
+                    BatchActionsBar(
+                        selectedCount = selectedIds.size,
+                        totalCount = filteredTemplates.size,
+                        onSelectAll = {
+                            selectedIds = if (selectedIds.size == filteredTemplates.size) emptySet() else filteredTemplates.map { it.id }.toSet()
+                        },
+                        onMoveCategory = { showBatchMoveDialog = true },
+                        onShare = {
+                            val files = filteredTemplates.filter { selectedIds.contains(it.id) }.map { File(it.filePath) }
+                            shareTemplateFilesBatch(context, files)
+                        },
+                        onDelete = { showBatchDeleteConfirm = true },
+                    )
                 }
             }
         }
@@ -610,9 +608,13 @@ private fun shareTemplateFile(context: Context, file: File) {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "分享模板"))
+        context.startActivity(Intent.createChooser(intent, context.getString(R.string.template_share_title)))
     } catch (e: Exception) {
-        Toast.makeText(context, "分享失败: ${e.message}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            context,
+            context.getString(R.string.template_share_failed, e.message ?: ""),
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 }
 
@@ -633,9 +635,15 @@ private fun shareTemplateFilesBatch(context: Context, files: List<File>) {
             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "批量分享 (${uris.size} 个模板)"))
+        context.startActivity(
+            Intent.createChooser(intent, context.getString(R.string.template_batch_share_title, uris.size))
+        )
     } catch (e: Exception) {
-        Toast.makeText(context, "批量分享失败: ${e.message}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            context,
+            context.getString(R.string.template_batch_share_failed, e.message ?: ""),
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 }
 
@@ -686,36 +694,30 @@ private fun CategoryTagItem(
         }
 
         // 长按呼出的下拉操作菜单
-        if (showMenu) {
-            DropdownMenu(
-                expanded = showMenu,
-                onDismissRequest = { showMenu = false },
-                modifier = Modifier.background(Morandi.panel),
-            ) {
-                if (onRename != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.template_action_rename), color = Morandi.text, fontSize = 13.sp) },
-                        onClick = {
-                            showMenu = false
-                            onRename()
-                        },
-                        leadingIcon = {
-                            Icon(painter = painterResource(R.drawable.ic_rename), contentDescription = null, tint = Morandi.subText, modifier = Modifier.size(16.dp))
-                        },
-                    )
-                }
-                if (onDelete != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.common_delete), color = Color(0xFFE57373), fontSize = 13.sp) },
-                        onClick = {
-                            showMenu = false
-                            onDelete()
-                        },
-                        leadingIcon = {
-                            Icon(painter = painterResource(R.drawable.ic_trash), contentDescription = null, tint = Color(0xFFE57373), modifier = Modifier.size(16.dp))
-                        },
-                    )
-                }
+        ReDropdownMenu(
+            expanded = showMenu,
+            onDismissRequest = { showMenu = false },
+        ) {
+            if (onRename != null) {
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.template_action_rename),
+                    icon = R.drawable.ic_rename,
+                    onClick = {
+                        showMenu = false
+                        onRename()
+                    },
+                )
+            }
+            if (onDelete != null) {
+                ReDropdownMenuItem(
+                    text = stringResource(R.string.common_delete),
+                    icon = R.drawable.ic_trash,
+                    isDestructive = true,
+                    onClick = {
+                        showMenu = false
+                        onDelete()
+                    },
+                )
             }
         }
     }
@@ -811,7 +813,7 @@ private fun TemplateCardItem(
             .background(Morandi.panelHi)
             .border(
                 width = if (isSelected) 1.5.dp else 0.8.dp,
-                color = if (isSelected) Morandi.accent else Morandi.border,
+                color = if (isSelected) Morandi.accent else Morandi.hairline,
                 shape = RoundedCornerShape(12.dp)
             )
             .clickable(onClick = onClick)
@@ -862,7 +864,7 @@ private fun TemplateCardItem(
                             Icon(
                                 painter = painterResource(R.drawable.ic_check),
                                 contentDescription = null,
-                                tint = Color.White,
+                                tint = Morandi.onAccent,
                                 modifier = Modifier.size(14.dp),
                             )
                         }
@@ -906,7 +908,7 @@ private fun TemplateCardItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = "${template.width}×${template.height} • ${template.layerCount}图层",
+                    text = "${template.width}×${template.height} • ${stringResource(R.string.template_layer_count_format, template.layerCount)}",
                     color = Morandi.subText,
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -915,70 +917,71 @@ private fun TemplateCardItem(
                 )
 
                 if (!isBatchMode) {
+                    val menuInteraction = remember { MutableInteractionSource() }
                     Box {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_dots_vertical),
-                            contentDescription = null,
-                            tint = Morandi.subText,
+                        Box(
                             modifier = Modifier
-                                .size(20.dp)
+                                .size(36.dp)
+                                .pressScale(menuInteraction, pressedScale = 0.92f)
                                 .clip(CircleShape)
-                                .clickable { showMenu = true }
-                                .padding(2.dp),
-                        )
-                        DropdownMenu(
+                                .clickable(
+                                    interactionSource = menuInteraction,
+                                    indication = LocalIndication.current,
+                                ) { showMenu = true },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_dots_vertical),
+                                contentDescription = null,
+                                tint = Morandi.subText,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        ReDropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
-                            modifier = Modifier.background(Morandi.panel),
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.template_action_create), color = Morandi.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium) },
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.template_action_create),
+                                icon = R.drawable.ic_plus,
+                                textColor = Morandi.accent,
+                                iconColor = Morandi.accent,
                                 onClick = {
                                     showMenu = false
                                     onClick()
                                 },
-                                leadingIcon = {
-                                    Icon(painter = painterResource(R.drawable.ic_plus), contentDescription = null, tint = Morandi.accent, modifier = Modifier.size(16.dp))
-                                },
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.template_action_rename), color = Morandi.text, fontSize = 13.sp) },
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.template_action_rename),
+                                icon = R.drawable.ic_rename,
                                 onClick = {
                                     showMenu = false
                                     onRename()
                                 },
-                                leadingIcon = {
-                                    Icon(painter = painterResource(R.drawable.ic_rename), contentDescription = null, tint = Morandi.subText, modifier = Modifier.size(16.dp))
-                                },
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.template_action_move), color = Morandi.text, fontSize = 13.sp) },
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.template_action_move),
+                                icon = R.drawable.ic_folder,
                                 onClick = {
                                     showMenu = false
                                     onMoveCategory()
                                 },
-                                leadingIcon = {
-                                    Icon(painter = painterResource(R.drawable.ic_folder), contentDescription = null, tint = Morandi.subText, modifier = Modifier.size(16.dp))
-                                },
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.template_action_export), color = Morandi.text, fontSize = 13.sp) },
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.template_action_export),
+                                icon = R.drawable.ic_share,
                                 onClick = {
                                     showMenu = false
                                     onExport()
                                 },
-                                leadingIcon = {
-                                    Icon(painter = painterResource(R.drawable.ic_share), contentDescription = null, tint = Morandi.subText, modifier = Modifier.size(16.dp))
-                                },
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.template_action_delete), color = Color(0xFFE57373), fontSize = 13.sp) },
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.template_action_delete),
+                                icon = R.drawable.ic_trash,
+                                isDestructive = true,
                                 onClick = {
                                     showMenu = false
                                     onDelete()
-                                },
-                                leadingIcon = {
-                                    Icon(painter = painterResource(R.drawable.ic_trash), contentDescription = null, tint = Color(0xFFE57373), modifier = Modifier.size(16.dp))
                                 },
                             )
                         }
@@ -1002,10 +1005,10 @@ private fun BatchActionsBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .shadow(8.dp, RoundedCornerShape(14.dp))
             .clip(RoundedCornerShape(14.dp))
             .background(Morandi.panelHi)
-            .border(0.8.dp, Morandi.border, RoundedCornerShape(14.dp))
-            .shadow(8.dp, RoundedCornerShape(14.dp))
+            .border(0.8.dp, Morandi.hairline, RoundedCornerShape(14.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1045,7 +1048,7 @@ private fun BatchActionsBar(
             ReTextButton(
                 text = stringResource(R.string.template_batch_delete),
                 enabled = selectedCount > 0,
-                textColor = Color(0xFFE57373),
+                textColor = Morandi.error,
                 onClick = onDelete,
             )
         }
@@ -1062,93 +1065,14 @@ private fun TemplateConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(320.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Morandi.panel)
-                    .border(0.8.dp, Morandi.border, RoundedCornerShape(18.dp))
-                    .padding(22.dp),
-            ) {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (isDestructive) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFFF5252).copy(alpha = 0.12f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_alert_triangle),
-                                    contentDescription = null,
-                                    tint = Color(0xFFFF5252),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                        }
-                        Text(
-                            text = title,
-                            color = Morandi.text,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = message,
-                        color = Morandi.subText,
-                        fontSize = 13.sp,
-                        lineHeight = 18.sp,
-                    )
-                    Spacer(Modifier.height(22.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ReTextButton(
-                            text = stringResource(R.string.common_cancel),
-                            onClick = onDismiss,
-                            textColor = Morandi.subText,
-                            fontSize = 14.sp,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        ReTextButton(
-                            text = confirmText,
-                            onClick = onConfirm,
-                            primary = true,
-                            containerColor = if (isDestructive) Color(0xFFFF5252) else Morandi.accent,
-                            contentColor = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    ReConfirmDialog(
+        title = title,
+        message = message,
+        confirmText = confirmText,
+        isDestructive = isDestructive,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }
 
 /** 通用文本输入对话框 */
@@ -1162,86 +1086,44 @@ private fun InputTextDialog(
 ) {
     var text by remember { mutableStateOf(initialText) }
 
-    Dialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.widthIn(max = 360.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(320.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Morandi.panel)
-                    .border(0.8.dp, Morandi.border, RoundedCornerShape(18.dp))
-                    .padding(22.dp),
+        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(
+                text = title,
+                color = Morandi.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
+
+            ReTextInput(
+                value = text,
+                onValueChange = { text = it },
+                placeholder = hint,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        text = title,
-                        color = Morandi.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Morandi.panelHi)
-                            .border(0.8.dp, Morandi.border, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 14.sp),
-                        cursorBrush = SolidColor(Morandi.accent),
-                        decorationBox = { inner ->
-                            if (text.isEmpty()) {
-                                Text(text = hint, color = Morandi.subText, fontSize = 14.sp)
-                            }
-                            inner()
-                        },
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ReTextButton(
-                            text = stringResource(R.string.common_cancel),
-                            onClick = onDismiss,
-                            textColor = Morandi.subText,
-                            fontSize = 14.sp,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        ReTextButton(
-                            text = stringResource(R.string.common_confirm),
-                            onClick = { onConfirm(text.trim()) },
-                            enabled = text.isNotBlank(),
-                            primary = true,
-                            containerColor = Morandi.accent,
-                            contentColor = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
-                    }
-                }
+                ReTextButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = onDismiss,
+                    textColor = Morandi.subText,
+                    fontSize = 14.sp,
+                )
+                Spacer(Modifier.width(8.dp))
+                ReTextButton(
+                    text = stringResource(R.string.common_confirm),
+                    onClick = { onConfirm(text.trim()) },
+                    enabled = text.isNotBlank(),
+                    primary = true,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                )
             }
         }
     }
@@ -1258,97 +1140,70 @@ private fun CategoryPickerRadioDialog(
 ) {
     var selected by remember { mutableStateOf(currentCategory.ifEmpty { categories.firstOrNull() ?: TemplateManager.CATEGORY_UNCATEGORIZED }) }
 
-    Dialog(
+    ReDialogSurface(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.widthIn(max = 360.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(320.dp)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Morandi.panel)
-                    .border(0.8.dp, Morandi.border, RoundedCornerShape(18.dp))
-                    .padding(22.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(
-                        text = title,
-                        color = Morandi.text,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(
+                text = title,
+                color = Morandi.text,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+            )
 
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 240.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 240.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(categories) { cat ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected == cat) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
+                            .clickable { selected = cat }
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        items(categories) { cat ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (selected == cat) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
-                                    .clickable { selected = cat }
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = cat,
-                                    color = if (selected == cat) Morandi.accent else Morandi.text,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (selected == cat) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                                if (selected == cat) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_check),
-                                        contentDescription = null,
-                                        tint = Morandi.accent,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
+                        Text(
+                            text = cat,
+                            color = if (selected == cat) Morandi.accent else Morandi.text,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected == cat) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                        if (selected == cat) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = Morandi.accent,
+                                modifier = Modifier.size(16.dp),
+                            )
                         }
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ReTextButton(
-                            text = stringResource(R.string.common_cancel),
-                            onClick = onDismiss,
-                            textColor = Morandi.subText,
-                            fontSize = 14.sp,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        ReTextButton(
-                            text = stringResource(R.string.common_confirm),
-                            onClick = { onSelect(selected) },
-                            primary = true,
-                            containerColor = Morandi.accent,
-                            contentColor = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
-                    }
                 }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ReTextButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = onDismiss,
+                    textColor = Morandi.subText,
+                    fontSize = 14.sp,
+                )
+                Spacer(Modifier.width(8.dp))
+                ReTextButton(
+                    text = stringResource(R.string.common_confirm),
+                    onClick = { onSelect(selected) },
+                    primary = true,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                )
             }
         }
     }
