@@ -120,5 +120,10 @@ internal fun PaintingGlobalDialogs(
         com.reverie.paint.ui.painting.plugin.PluginConsoleDialog(vm = vm)
     }
 
+    // 参数对话框: 管理页打开时由管理页自己挂载, 其余入口 (悬浮窗等) 在此兜底
+    if (vm.pluginFormDialogId != null && !vm.pluginManagerOpen) {
+        com.reverie.paint.ui.painting.plugin.PluginParamFormDialog(vm = vm)
+    }
+
     com.reverie.paint.ui.painting.plugin.PluginExportHost(vm = vm)
 }

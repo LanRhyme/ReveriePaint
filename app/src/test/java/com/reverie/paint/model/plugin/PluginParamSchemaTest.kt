@@ -217,4 +217,151 @@ class PluginParamSchemaTest {
         assertEquals(null, parseHexColor("#GGGGGG"))
         assertEquals("#FF102030", PluginParamValueCodec.formatHexColor(0xFF102030.toInt()))
     }
+
+    @Test
+    fun `float without positive step is clamped but not snapped`() {
+        val def = ok("""{"params":[{"key":"a","type":"float","min":0,"max":1,"step":0}]}""").byKey["a"]!!
+        // step<=0 → 只钳制不吸附
+        val v = def.coerce(PluginParamValue.FloatVal(0.537f)) as PluginParamValue.FloatVal
+        assertEquals(0.537f, v.value, 1e-6f)
+        assertEquals(PluginParamValue.FloatVal(1f), def.coerce(PluginParamValue.FloatVal(9f)))
+        assertEquals(PluginParamValue.FloatVal(0f), def.coerce(PluginParamValue.FloatVal(-9f)))
+        // 缺省 step 同样是 0 (不吸附)
+        val noStep = ok("""{"params":[{"key":"b","type":"float","min":0,"max":1}]}""").byKey["b"]!!
+        val raw = noStep.coerce(PluginParamValue.FloatVal(0.537f)) as PluginParamValue.FloatVal
+        assertEquals(0.537f, raw.value, 1e-6f)
+        // 负步进在解析期就被拒
+        assertEquals(
+            PluginParamErrorCode.INVALID_RANGE,
+            errCode("""{"params":[{"key":"a","type":"float","min":0,"max":1,"step":-0.1}]}"""),
+        )
+    }
+
+    @Test
+    fun `int step below one is rejected as invalid range`() {
+        assertEquals(
+            PluginParamErrorCode.INVALID_RANGE,
+            errCode("""{"params":[{"key":"a","type":"int","min":0,"max":10,"step":0}]}"""),
+        )
+        assertEquals(
+            PluginParamErrorCode.INVALID_RANGE,
+            errCode("""{"params":[{"key":"a","type":"int","min":0,"max":10,"step":-2}]}"""),
+        )
+        // 小数 step 被截断为 0 后同样非法
+        assertEquals(
+            PluginParamErrorCode.INVALID_RANGE,
+            errCode("""{"params":[{"key":"a","type":"int","min":0,"max":10,"step":0.5}]}"""),
+        )
+        // step=1 合法且不吸附
+        val def = ok("""{"params":[{"key":"a","type":"int","min":0,"max":10,"step":1}]}""").byKey["a"]!!
+        assertEquals(PluginParamValue.IntVal(7), def.coerce(PluginParamValue.IntVal(7)))
+    }
+
+    @Test
+    fun `option count and option value length limits are enforced`() {
+        val atLimit = (0 until PluginParamSchema.MAX_OPTIONS).joinToString(",") { """{"value":"v$it"}""" }
+        assertTrue(
+            PluginParamSchema.parse("""{"params":[{"key":"a","type":"select","options":[$atLimit]}]}""")
+                is PluginParamSchemaResult.Ok,
+        )
+        val tooMany = (0..PluginParamSchema.MAX_OPTIONS).joinToString(",") { """{"value":"v$it"}""" }
+        assertEquals(
+            PluginParamErrorCode.INVALID_OPTIONS,
+            errCode("""{"params":[{"key":"a","type":"select","options":[$tooMany]}]}"""),
+        )
+        val longValue = "v".repeat(PluginParamSchema.MAX_OPTION_VALUE_LENGTH + 1)
+        assertEquals(
+            PluginParamErrorCode.INVALID_OPTIONS,
+            errCode("""{"params":[{"key":"a","type":"select","options":[{"value":"$longValue"}]}]}"""),
+        )
+        val maxValue = "v".repeat(PluginParamSchema.MAX_OPTION_VALUE_LENGTH)
+        assertTrue(
+            PluginParamSchema.parse("""{"params":[{"key":"a","type":"select","options":[{"value":"$maxValue"}]}]}""")
+                is PluginParamSchemaResult.Ok,
+        )
+    }
+
+    @Test
+    fun `param label longer than limit is rejected`() {
+        val longLabel = "L".repeat(PluginParamSchema.MAX_LABEL_LENGTH + 1)
+        assertEquals(
+            PluginParamErrorCode.INVALID_STRUCTURE,
+            errCode("""{"params":[{"key":"a","type":"toggle","label":"$longLabel"}]}"""),
+        )
+        val maxLabel = "L".repeat(PluginParamSchema.MAX_LABEL_LENGTH)
+        assertEquals(
+            maxLabel,
+            ok("""{"params":[{"key":"a","type":"toggle","label":"$maxLabel"}]}""").params[0].label,
+        )
+    }
+
+    @Test
+    fun `point2d min and max arrays must hold exactly two finite numbers`() {
+        assertEquals(
+            PluginParamErrorCode.INVALID_POINT,
+            errCode("""{"params":[{"key":"a","type":"point2d","min":[0],"max":[1,1]}]}"""),
+        )
+        assertEquals(
+            PluginParamErrorCode.INVALID_POINT,
+            errCode("""{"params":[{"key":"a","type":"point2d","min":[0,0],"max":[1]}]}"""),
+        )
+        assertEquals(
+            PluginParamErrorCode.INVALID_POINT,
+            errCode("""{"params":[{"key":"a","type":"point2d","min":[0,0,0],"max":[1,1]}]}"""),
+        )
+        assertEquals(
+            PluginParamErrorCode.INVALID_POINT,
+            errCode("""{"params":[{"key":"a","type":"point2d","min":[],"max":[1,1]}]}"""),
+        )
+        assertEquals(
+            PluginParamErrorCode.INVALID_POINT,
+            errCode("""{"params":[{"key":"a","type":"point2d","min":["a","b"],"max":[1,1]}]}"""),
+        )
+        // min > max (任一轴) 判为区间非法
+        assertEquals(
+            PluginParamErrorCode.INVALID_RANGE,
+            errCode("""{"params":[{"key":"a","type":"point2d","min":[1,1],"max":[0,0]}]}"""),
+        )
+        assertEquals(
+            PluginParamErrorCode.INVALID_RANGE,
+            errCode("""{"params":[{"key":"a","type":"point2d","min":[0,1],"max":[1,0]}]}"""),
+        )
+    }
+
+    @Test
+    fun `value codec rejects type mismatches and falls back to defaults`() {
+        val toggle = ok("""{"params":[{"key":"flag","type":"toggle","default":false}]}""")
+        // 字符串 "true" 不是 Boolean → 回落默认 false
+        assertEquals(
+            PluginParamValue.BoolVal(false),
+            PluginParamValueCodec.fromJson("""{"flag":"true"}""", toggle)["flag"],
+        )
+        // 数字同样不是 Boolean
+        assertEquals(
+            PluginParamValue.BoolVal(false),
+            PluginParamValueCodec.fromJson("""{"flag":1}""", toggle)["flag"],
+        )
+        // 真布尔正常解码
+        assertEquals(
+            PluginParamValue.BoolVal(true),
+            PluginParamValueCodec.fromJson("""{"flag":true}""", toggle)["flag"],
+        )
+
+        val s = ok(fullJson)
+        // point2d 数组长度为 3 → 丢弃并回落默认
+        assertEquals(
+            PluginParamValue.PointVal(0.25f, 0.75f),
+            PluginParamValueCodec.fromJson("""{"center":[0.1,0.2,0.3]}""", s)["center"],
+        )
+        // point2d 不是数组 → 回落默认
+        assertEquals(
+            PluginParamValue.PointVal(0.25f, 0.75f),
+            PluginParamValueCodec.fromJson("""{"center":{"x":1,"y":2}}""", s)["center"],
+        )
+        // 长度为 2 时正常解码
+        assertEquals(
+            PluginParamValue.PointVal(0.1f, 0.9f),
+            PluginParamValueCodec.fromJson("""{"center":[0.1,0.9]}""", s)["center"],
+        )
+    }
 }

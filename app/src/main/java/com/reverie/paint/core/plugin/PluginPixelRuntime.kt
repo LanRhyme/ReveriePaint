@@ -20,14 +20,6 @@ interface PluginPixelRuntime {
         onDone: (Bitmap?) -> Unit,
     )
 
-    fun renderBlocking(
-        src: Bitmap,
-        schema: PluginParamSchema,
-        values: Map<String, PluginParamValue>,
-        seed: Float,
-        timeoutMs: Long = 3000,
-    ): Bitmap?
-
     /** 在工作线程排队回收源位图 (排在在途 render 之后, 防 use-after-recycle) */
     fun recycleSource(bitmap: Bitmap)
 

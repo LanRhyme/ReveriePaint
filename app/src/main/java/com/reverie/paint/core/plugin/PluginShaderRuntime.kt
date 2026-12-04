@@ -8,6 +8,8 @@
  * Uniform 约定 (见 docs/PLUGIN-SYSTEM.md):
  *   sampler2D uInput; vec2 uResolution; float uTime; float uSeed;
  *   params.json 自定义: float/int/toggle/select → float u<key>; color → vec4 u<key>; point2d → vec2 u<key>
+ *   参数 uniform 先按 "u"+key 原样解析, 缺失时回落首字母大写的 "u"+Key (兼容第三方插件),
+ *   两种写法都没有时按 key 记一次诊断日志 (位置按 key 缓存, 每个 shader 只解析一次)
  */
 package com.reverie.paint.core.plugin
 
@@ -18,7 +20,6 @@ import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
-import android.opengl.GLUtils
 import android.os.Handler
 import android.os.HandlerThread
 import com.reverie.paint.model.plugin.PluginParamDef
@@ -27,8 +28,6 @@ import com.reverie.paint.model.plugin.PluginParamValue
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRuntime {
 
@@ -48,9 +47,13 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
     private var texture = 0
     private var vertexBuffer: FloatBuffer? = null
     private var readBuffer: ByteBuffer? = null
+    private var uploadBuffer: ByteBuffer? = null
     private var resultBitmap: Bitmap? = null
 
     private val uniformLocations = HashMap<String, Int>()
+
+    /** 参数 uniform 位置 (按 params.json 的 key 缓存, 每个 shader 每个 key 只解析一次) */
+    private val paramLocations = HashMap<String, Int>()
     private var maxTextureSize = 0
 
     @Volatile
@@ -99,29 +102,6 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         }
     }
 
-    /** 同步渲染 (提交路径在引擎线程调用, 有界等待); 失败返回 null */
-    override fun renderBlocking(
-        src: Bitmap,
-        schema: PluginParamSchema,
-        values: Map<String, PluginParamValue>,
-        seed: Float,
-        timeoutMs: Long,
-    ): Bitmap? {
-        val h = handler ?: return null
-        var result: Bitmap? = null
-        val latch = CountDownLatch(1)
-        h.post {
-            result = renderInternal(src, schema, values, seed)
-            latch.countDown()
-        }
-        if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-            compileError = "shader render timed out (runtime isolated)"
-            PluginDiagnostics.log("shader.timeout")
-            return null
-        }
-        return result
-    }
-
     // ---------------------------------------------------------------- GL 内部
 
     private fun renderInternal(
@@ -157,7 +137,16 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
-        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, src, 0)
+        // 裸字节上传: JNI 写入 bitmap 内存的是直通 RGBA 字节流, 走 GLUtils.texImage2D(Bitmap)
+        // 会经 Bitmap 语义通道 (ARGB 通道序/预乘) 改写, 与 uInput 直通约定不符
+        val upload = uploadBuffer!!
+        upload.clear()
+        src.copyPixelsToBuffer(upload)
+        upload.position(0)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0,
+            GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, upload,
+        )
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
@@ -170,22 +159,24 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         setUniform1f("uSeed", seed)
         for (def in schema.params) {
             val v = values[def.key] ?: def.defaultValue()
+            // 位置按 key 缓存, 渲染热路径不再拼字符串
+            val l = paramLoc(def.key)
             when (def) {
                 is PluginParamDef.FloatSlider ->
-                    setUniform1f("u" + def.key, (v as? PluginParamValue.FloatVal)?.value ?: def.default)
+                    uniform1f(l, (v as? PluginParamValue.FloatVal)?.value ?: def.default)
                 is PluginParamDef.IntSlider ->
-                    setUniform1f("u" + def.key, ((v as? PluginParamValue.IntVal)?.value ?: def.default).toFloat())
+                    uniform1f(l, ((v as? PluginParamValue.IntVal)?.value ?: def.default).toFloat())
                 is PluginParamDef.Toggle ->
-                    setUniform1f("u" + def.key, if ((v as? PluginParamValue.BoolVal)?.value == true) 1f else 0f)
+                    uniform1f(l, if ((v as? PluginParamValue.BoolVal)?.value == true) 1f else 0f)
                 is PluginParamDef.Select -> {
                     val sel = (v as? PluginParamValue.SelectVal)?.value ?: def.default
                     val idx = def.options.indexOfFirst { it.value == sel }.coerceAtLeast(0)
-                    setUniform1f("u" + def.key, idx.toFloat())
+                    uniform1f(l, idx.toFloat())
                 }
                 is PluginParamDef.Color -> {
                     val argb = (v as? PluginParamValue.ColorVal)?.argb ?: def.defaultArgb
-                    setUniform4f(
-                        "u" + def.key,
+                    uniform4f(
+                        l,
                         ((argb shr 16) and 0xFF) / 255f,
                         ((argb shr 8) and 0xFF) / 255f,
                         (argb and 0xFF) / 255f,
@@ -194,7 +185,7 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
                 }
                 is PluginParamDef.Point2D -> {
                     val p = v as? PluginParamValue.PointVal
-                    setUniform2f("u" + def.key, p?.x ?: def.defaultX, p?.y ?: def.defaultY)
+                    uniform2f(l, p?.x ?: def.defaultX, p?.y ?: def.defaultY)
                 }
             }
         }
@@ -320,8 +311,10 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
     private fun ensureBuffers(w: Int, h: Int): Boolean {
         val bytes = w * h * 4
         if (readBuffer == null || readBuffer!!.capacity() < bytes) {
-            // 堆缓冲: 回读后需 .array() 做垂直翻转 (direct buffer 无 backing array)
             readBuffer = ByteBuffer.allocate(bytes).order(ByteOrder.nativeOrder())
+        }
+        if (uploadBuffer == null || uploadBuffer!!.capacity() < bytes) {
+            uploadBuffer = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
         }
         if (resultBitmap == null || resultBitmap!!.width != w || resultBitmap!!.height != h) {
             resultBitmap?.recycle()
@@ -339,6 +332,35 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
     private fun loc(name: String): Int =
         uniformLocations.getOrPut(name) { GLES20.glGetUniformLocation(program, name) }
 
+    /**
+     * 参数 uniform 位置: 先试 "u"+key, 再试首字母大写的 "u"+Key (兼容第三方插件的旧式命名);
+     * 结果按 key 缓存, 每个 shader 只解析一次; 两种写法都缺失时记一次诊断日志 (不留静默 0)
+     */
+    private fun paramLoc(key: String): Int {
+        paramLocations[key]?.let { return it }
+        val lower = GLES20.glGetUniformLocation(program, "u" + key)
+        val resolved = if (lower >= 0) {
+            lower
+        } else {
+            GLES20.glGetUniformLocation(program, "u" + key.replaceFirstChar { it.uppercase() })
+        }
+        paramLocations[key] = resolved
+        if (resolved < 0) PluginDiagnostics.log("shader.uniformMissing", "key" to key)
+        return resolved
+    }
+
+    private fun uniform1f(location: Int, v: Float) {
+        if (location >= 0) GLES20.glUniform1f(location, v)
+    }
+
+    private fun uniform2f(location: Int, x: Float, y: Float) {
+        if (location >= 0) GLES20.glUniform2f(location, x, y)
+    }
+
+    private fun uniform4f(location: Int, x: Float, y: Float, z: Float, w: Float) {
+        if (location >= 0) GLES20.glUniform4f(location, x, y, z, w)
+    }
+
     private fun setUniform1i(name: String, v: Int) {
         val l = loc(name)
         if (l >= 0) GLES20.glUniform1i(l, v)
@@ -352,11 +374,6 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
     private fun setUniform2f(name: String, x: Float, y: Float) {
         val l = loc(name)
         if (l >= 0) GLES20.glUniform2f(l, x, y)
-    }
-
-    private fun setUniform4f(name: String, x: Float, y: Float, z: Float, w: Float) {
-        val l = loc(name)
-        if (l >= 0) GLES20.glUniform4f(l, x, y, z, w)
     }
 
     private fun releaseGlSurfaceOnly() {
@@ -384,7 +401,9 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         resultBitmap?.recycle()
         resultBitmap = null
         readBuffer = null
+        uploadBuffer = null
         uniformLocations.clear()
+        paramLocations.clear()
     }
 
     companion object {

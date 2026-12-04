@@ -327,4 +327,54 @@ class PluginManifestTest {
             errCode(manifestJson().replace("\"name\": \"Blur Plus\"", "\"name\": \"$longName\"")),
         )
     }
+
+    @Test
+    fun `permissions must be an array of non empty known names`() {
+        val original = "\"permissions\": [\"layer_read\", \"layer_write\"]"
+        fun code(perms: String) = errCode(manifestJson().replace(original, "\"permissions\": $perms"))
+        // 非数组一律按未知权限拒绝 (fail closed)
+        assertEquals(PluginManifestErrorCode.UNKNOWN_PERMISSION, code("\"layer_read\""))
+        assertEquals(PluginManifestErrorCode.UNKNOWN_PERMISSION, code("{\"a\":\"b\"}"))
+        assertEquals(PluginManifestErrorCode.UNKNOWN_PERMISSION, code("3"))
+        assertEquals(PluginManifestErrorCode.UNKNOWN_PERMISSION, code("null"))
+        // 空字符串元素整份拒绝
+        assertEquals(PluginManifestErrorCode.UNKNOWN_PERMISSION, code("[\"layer_read\", \"\"]"))
+        assertEquals(PluginManifestErrorCode.UNKNOWN_PERMISSION, code("[\"\"]"))
+        // 合法数组仍然通过
+        val m = ok(manifestJson().replace(original, "\"permissions\": [\"layer_read\"]"))
+        assertEquals(setOf(PluginPermission.LAYER_READ), m.permissions)
+    }
+
+    @Test
+    fun `i18n entry count limit is enforced`() {
+        fun entries(n: Int) = (0 until n).joinToString(",") { i ->
+            val tag = "l" + ('a' + (i / 26)) + ('a' + (i % 26))
+            "\"$tag\":\"i18n/$tag.json\""
+        }
+        val atLimit = ok(manifestJson(extra = """, "i18n": {${entries(PluginManifest.MAX_I18N_ENTRIES)}}"""))
+        assertEquals(PluginManifest.MAX_I18N_ENTRIES, atLimit.i18n.size)
+        assertEquals(
+            PluginManifestErrorCode.INVALID_I18N,
+            errCode(manifestJson(extra = """, "i18n": {${entries(PluginManifest.MAX_I18N_ENTRIES + 1)}}""")),
+        )
+    }
+
+    @Test
+    fun `manifest text over the json budget is rejected before parsing`() {
+        val padded = manifestJson() + " ".repeat(PluginPackageLimits.MAX_JSON_BYTES.toInt())
+        val r = PluginManifest.parse(padded)
+        assertTrue("expected Err but got $r", r is PluginManifestResult.Err)
+        val err = r as PluginManifestResult.Err
+        assertEquals(PluginManifestErrorCode.FIELD_TOO_LONG, err.code)
+        assertEquals("manifest.json", err.detail)
+        // 未超上限的原文照常解析
+        assertTrue(PluginManifest.parse(manifestJson()) is PluginManifestResult.Ok)
+    }
+
+    @Test
+    fun `absent schema version defaults to current`() {
+        val m = ok(manifestJson().replace("\"schemaVersion\": 1,", ""))
+        assertEquals(1, m.schemaVersion)
+        assertEquals(PluginManifest.CURRENT_SCHEMA_VERSION, m.schemaVersion)
+    }
 }

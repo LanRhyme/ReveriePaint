@@ -129,14 +129,14 @@ int main()
     glUniform1f(glGetUniformLocation(prog, "uSeed"), 0.5f);
     // params 默认值: tint #FF8A65, amount 0.35, brightness 0, contrast 1, vignette 0,
     // preserveAlpha 1, blendMode normal(0), center (0.5,0.5)
-    glUniform4f(glGetUniformLocation(prog, "uTint"), 1.f, 0x8A / 255.f, 0x65 / 255.f, 1.f);
-    glUniform1f(glGetUniformLocation(prog, "uAmount"), 0.35f);
-    glUniform1f(glGetUniformLocation(prog, "uBrightness"), 0.f);
-    glUniform1f(glGetUniformLocation(prog, "uContrast"), 1.f);
-    glUniform1f(glGetUniformLocation(prog, "uVignette"), 0.f);
-    glUniform1f(glGetUniformLocation(prog, "uPreserveAlpha"), 1.f);
-    glUniform1f(glGetUniformLocation(prog, "uBlendMode"), 0.f);
-    glUniform2f(glGetUniformLocation(prog, "uCenter"), 0.5f, 0.5f);
+    glUniform4f(glGetUniformLocation(prog, "utint"), 1.f, 0x8A / 255.f, 0x65 / 255.f, 1.f);
+    glUniform1f(glGetUniformLocation(prog, "uamount"), 0.35f);
+    glUniform1f(glGetUniformLocation(prog, "ubrightness"), 0.f);
+    glUniform1f(glGetUniformLocation(prog, "ucontrast"), 1.f);
+    glUniform1f(glGetUniformLocation(prog, "uvignette"), 0.f);
+    glUniform1f(glGetUniformLocation(prog, "upreserveAlpha"), 1.f);
+    glUniform1f(glGetUniformLocation(prog, "ublendMode"), 0.f);
+    glUniform2f(glGetUniformLocation(prog, "ucenter"), 0.5f, 0.5f);
 
     const float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
     GLint aPos = glGetAttribLocation(prog, "aPos");

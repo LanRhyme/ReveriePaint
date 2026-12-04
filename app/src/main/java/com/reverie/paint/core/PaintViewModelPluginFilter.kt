@@ -27,6 +27,7 @@ import com.reverie.paint.model.plugin.PluginType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class PluginFilterSession(
     val pluginId: String,
@@ -201,31 +202,105 @@ internal fun PaintViewModel.requestPluginFilterPreview() {
     val schema = pluginFilterSchema
     val values = pluginFilterValues
     val seed = pfSeed
-    // 逐层 read/render/write: 多选时不能把第一层结果覆盖到其余层
-    runCore(after = {
+    // 逐层 read(引擎线程) → render(插件线程) → write(引擎线程): 渲染不占引擎线程, 卡死的插件只拖住自己
+    renderPluginFilterLayers(s, runtime, src, schema, values, seed, gen) { err ->
+        if (err != null) {
+            pluginShaderErrors = pluginShaderErrors + (s.pluginId to err)
+            showActionToast(R.string.plugin_shader_compile_failed)
+        }
         pfBusy = false
         if (pfPending) {
             pfPending = false
             requestPluginFilterPreview()
         }
-    }) {
-        if (gen != pfGeneration) return@runCore
-        for (index in s.indices) {
-            if (!ReverieCoreBridge.pluginShaderReadSource(index, src)) continue
-            val result = runtime.renderBlocking(src, schema, values, seed)
-            if (result == null) {
-                val err = runtime.compileError
-                mainHandler.post {
-                    if (err != null) {
-                        pluginShaderErrors = pluginShaderErrors + (s.pluginId to err)
-                        showActionToast(R.string.plugin_shader_compile_failed)
-                    }
-                }
-                break
-            }
-            ReverieCoreBridge.pluginShaderWritePreview(intArrayOf(index), result)
+    }
+}
+
+/** 单层渲染看门狗: 插件线程卡死 (GL 死循环/无返回) 时隔离该插件, 不让预览链永久挂起 */
+private const val PF_RENDER_WATCHDOG_MS = 6_000L
+
+/**
+ * 逐层管线: 引擎线程读源 → 插件工作线程渲染 → 引擎线程写回
+ *
+ * 渲染走 renderAsync, 引擎线程全程不阻塞; 任一层失败/超时即终止整条链并回调错误描述 (null = 全部成功)
+ */
+private fun PaintViewModel.renderPluginFilterLayers(
+    s: PluginFilterSession,
+    runtime: PluginPixelRuntime,
+    src: Bitmap,
+    schema: PluginParamSchema,
+    values: Map<String, PluginParamValue>,
+    seed: Float,
+    gen: Int,
+    onFinished: (error: String?) -> Unit,
+) {
+    val indices = s.indices
+    val chainDone = AtomicBoolean(false)
+    var layer = 0
+
+    fun finish(error: String?) {
+        if (chainDone.compareAndSet(false, true)) {
+            mainHandler.post { onFinished(error) }
         }
     }
+
+    fun stale(): Boolean = chainDone.get() || gen != pfGeneration || pluginFilterSession !== s
+
+    fun next() {
+        if (stale()) {
+            finish(null)
+            return
+        }
+        if (layer >= indices.size) {
+            finish(null)
+            return
+        }
+        val index = indices[layer]
+        var read = false
+        runCore(render = false, after = {
+            if (stale()) {
+                finish(null)
+                return@runCore
+            }
+            if (!read) {
+                layer++
+                next()
+                return@runCore
+            }
+            val layerDone = AtomicBoolean(false)
+            val watchdog = Runnable {
+                if (layerDone.compareAndSet(false, true)) {
+                    PluginDiagnostics.log("filter.renderWatchdog", "id" to s.pluginId)
+                    finish("render timed out (plugin isolated)")
+                }
+            }
+            mainHandler.postDelayed(watchdog, PF_RENDER_WATCHDOG_MS)
+            runtime.renderAsync(src, schema, values, seed) { result ->
+                if (!layerDone.compareAndSet(false, true)) return@renderAsync
+                mainHandler.removeCallbacks(watchdog)
+                if (stale()) {
+                    finish(null)
+                    return@renderAsync
+                }
+                if (result == null) {
+                    finish(runtime.compileError ?: "render failed")
+                    return@renderAsync
+                }
+                runCore(render = false, after = {
+                    layer++
+                    next()
+                }) {
+                    if (gen == pfGeneration && pluginFilterSession === s) {
+                        ReverieCoreBridge.pluginShaderWritePreview(intArrayOf(index), result)
+                    }
+                }
+            }
+        }) {
+            read = ReverieCoreBridge.pluginShaderReadSource(index, src)
+        }
+    }
+
+    next()
 }
 
 /** 提交: 先同步落最终 shader 结果, 再包成单步撤销 (与内置滤镜 commit 语义一致) */
@@ -242,30 +317,44 @@ internal fun PaintViewModel.commitPluginFilter() {
     val seed = pfSeed
     pfGeneration++
     pfPending = false
+    val gen = pfGeneration
     // 运行时已隔离 (编译失败/超预算/超时): 像素未改动, 走回滚而非提交空撤销
-    val failed = runtime.isFailed
-    val previewWasOn = pluginFilterPreviewOn
-    runCore(after = {
-        notifyLayerChanged()
-        com.reverie.paint.core.plugin.PluginEvents.post("filter.committed", s.pluginName)
-        clearPluginFilterSession()
-    }) {
-        if (failed) {
+    if (runtime.isFailed) {
+        runCore(after = {
+            notifyLayerChanged()
+            clearPluginFilterSession()
+        }) {
             ReverieCoreBridge.cancelFilterMulti(s.indices)
-        } else {
-            // 预览关闭时像素已回滚: 重建备份后再落最终结果, 否则 commit 静默无效果
-            if (!previewWasOn) ReverieCoreBridge.beginFilterPreviewMulti(s.indices)
-            for (index in s.indices) {
-                if (!ReverieCoreBridge.pluginShaderReadSource(index, src)) continue
-                val result = runtime.renderBlocking(src, schema, values, seed)
-                if (result != null) {
-                    ReverieCoreBridge.pluginShaderWritePreview(intArrayOf(index), result)
-                }
+        }
+        PluginDiagnostics.log("filter.commit", "id" to s.pluginId, "failed" to true)
+        return
+    }
+    // 预览关闭时像素已回滚: 重建备份后再落最终结果, 否则 commit 静默无效果
+    if (!pluginFilterPreviewOn) {
+        runCore(render = false) {
+            ReverieCoreBridge.beginFilterPreviewMulti(s.indices)
+        }
+    }
+    renderPluginFilterLayers(s, runtime, src, schema, values, seed, gen) { err ->
+        if (err != null) {
+            pluginShaderErrors = pluginShaderErrors + (s.pluginId to err)
+            runCore(after = {
+                notifyLayerChanged()
+                clearPluginFilterSession()
+            }) {
+                ReverieCoreBridge.cancelFilterMulti(s.indices)
             }
+            return@renderPluginFilterLayers
+        }
+        runCore(after = {
+            notifyLayerChanged()
+            com.reverie.paint.core.plugin.PluginEvents.post("filter.committed", s.pluginName)
+            clearPluginFilterSession()
+        }) {
             ReverieCoreBridge.commitFilterMulti(s.indices, s.pluginName)
         }
     }
-    PluginDiagnostics.log("filter.commit", "id" to s.pluginId, "failed" to failed)
+    PluginDiagnostics.log("filter.commit", "id" to s.pluginId, "failed" to false)
 }
 
 internal fun PaintViewModel.cancelPluginFilter() {
@@ -286,6 +375,8 @@ internal fun PaintViewModel.clearPluginFilterSession() {
     pluginFilterSchema = PluginParamSchema.EMPTY
     pluginFilterValues = emptyMap()
     pluginFilterPreviewOn = true
+    // 编译错误是会话级诊断: 会话结束即清, 免得重装/换文档后还挂着上一次的失败徽标
+    pluginShaderErrors = emptyMap()
     val src = pfSrcBitmap
     pfSrcBitmap = null
     val owner = pfRuntime ?: pfPendingRuntime

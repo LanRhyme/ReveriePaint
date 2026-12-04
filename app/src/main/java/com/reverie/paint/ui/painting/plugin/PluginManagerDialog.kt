@@ -55,11 +55,12 @@ import com.reverie.paint.core.importPluginPalette
 import com.reverie.paint.core.importPluginPatterns
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.openPluginConsole
-import com.reverie.paint.core.openPluginForm
+import com.reverie.paint.core.openPluginFormDialog
 import com.reverie.paint.core.openPluginLog
 import com.reverie.paint.core.pluginBrushImportBusy
 import com.reverie.paint.core.pluginConsoleOpen
 import com.reverie.paint.core.pluginDetailId
+import com.reverie.paint.core.pluginFormDialogId
 import com.reverie.paint.core.pluginFormPluginId
 import com.reverie.paint.core.pluginIcons
 import com.reverie.paint.core.pluginScriptBusy
@@ -254,7 +255,7 @@ internal fun PluginManagerContent(
     if (vm.pluginLogOpen) {
         PluginLogDialog(vm)
     }
-    if (vm.pluginFormPluginId != null) {
+    if (vm.pluginFormDialogId != null) {
         PluginParamFormDialog(vm)
     }
     // 绘画页宿主由 PaintingGlobalDialogs 挂载控制台; 主页设置子页 (embedded) 在此自带
@@ -473,7 +474,7 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                     if (manifest.paramsPath != null) {
                         ReTextButton(
                             text = stringResource(R.string.plugin_open_params),
-                            onClick = { vm.openPluginForm(plugin.id) },
+                            onClick = { vm.openPluginFormDialog(plugin.id) },
                             fontSize = 13.sp,
                         )
                     }

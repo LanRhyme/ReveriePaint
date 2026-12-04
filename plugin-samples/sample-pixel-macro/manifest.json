@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "org.reverie.sample.pixel",
+  "name": "Sample Pixel Macro",
+  "version": "1.0.0",
+  "minAppVersion": "1.12.0",
+  "type": "script_js",
+  "author": "ReveriePaint",
+  "description": "示例像素脚本: 读取画布中心方块像素, 在脚本内反色后写回 (单步撤销)",
+  "permissions": ["document_meta", "layer_read", "layer_write"],
+  "script": "scripts/main.js",
+  "params": "params.json"
+}

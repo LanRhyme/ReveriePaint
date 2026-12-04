@@ -255,7 +255,7 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
             if (manifest.paramsPath != null) {
                 ReTextButton(
                     text = stringResource(R.string.plugin_open_params),
-                    onClick = { vm.openPluginForm(plugin.id) },
+                    onClick = { vm.openPluginFormDialog(plugin.id) },
                     fontSize = 11.5.sp,
                     textColor = colors.subText,
                 )

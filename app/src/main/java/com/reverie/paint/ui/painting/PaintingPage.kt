@@ -1040,7 +1040,7 @@ fun PaintingPage(
                         vm.showLowStorageDialog || vm.showLowMemoryDialog ||
                         vm.showToolbarSqueezedDialog ||
                         canvasEditMenuCustomizeOpen || vm.shadingAssistDialogOpen ||
-                        vm.pluginManagerOpen ||
+                        vm.pluginManagerOpen || vm.pluginConsoleOpen ||
                         vm.activeLayerDrag != null,
                 ),
                 drawingGuidePanelOpen = drawingGuidePanelOpen,
@@ -1979,7 +1979,8 @@ fun PaintingPage(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomDockPadding),
+                    .padding(bottom = bottomDockPadding)
+                    .zIndex(31f),
             enter =
                 androidx.compose.animation.fadeIn(Motion.enterSpring()) +
                     androidx.compose.animation.slideInVertically(
@@ -2002,7 +2003,8 @@ fun PaintingPage(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomDockPadding),
+                    .padding(bottom = bottomDockPadding)
+                    .zIndex(31f),
             enter =
                 androidx.compose.animation.fadeIn(Motion.enterSpring()) +
                     androidx.compose.animation.slideInVertically(

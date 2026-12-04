@@ -15,8 +15,6 @@ import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginParamValueCodec
 import java.nio.ByteBuffer
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 class PluginWasmRuntime(
     private val wasmBytes: ByteArray,
@@ -68,28 +66,6 @@ class PluginWasmRuntime(
     override fun recycleSource(bitmap: Bitmap) {
         val h = handler
         if (h != null) h.post { bitmap.recycle() } else bitmap.recycle()
-    }
-
-    override fun renderBlocking(
-        src: Bitmap,
-        schema: PluginParamSchema,
-        values: Map<String, PluginParamValue>,
-        seed: Float,
-        timeoutMs: Long,
-    ): Bitmap? {
-        val h = handler ?: return null
-        var result: Bitmap? = null
-        val latch = CountDownLatch(1)
-        h.post {
-            result = processInternal(src, schema, values)
-            latch.countDown()
-        }
-        if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
-            compileError = "wasm processing timed out (module isolated)"
-            PluginDiagnostics.log("wasm.timeout", "entry" to entryFunc)
-            return null
-        }
-        return result
     }
 
     private fun processInternal(

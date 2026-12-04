@@ -10,6 +10,7 @@ package com.reverie.paint.core
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
@@ -55,10 +56,22 @@ private var PaintViewModel.pluginScriptDocGen: Int by mutableIntStateOf(-1)
 /** 控制台等同步发起路径在主线程对齐代际守卫 (不新增绕过通道: 仍要求绑定启用插件) */
 internal fun PaintViewModel.armPluginScriptDocGuard() {
     pluginScriptDocGen = pluginDocGeneration
+    pluginScriptEventFloor = PluginEvents.latestSeq()
 }
+
+/** 同步桥失败时的错误信封: 代际已变说明跨文档, 明确告知而不是伪装成超时 */
+internal fun PaintViewModel.pluginSyncFailure(what: String): String =
+    if (pluginScriptDocGen != pluginDocGeneration) {
+        PluginHostBridge.error("document changed during script run")
+    } else {
+        PluginHostBridge.error(what)
+    }
 
 /** 当前插件工具 (Tool.PLUGIN) 选中的脚本插件 id */
 internal var PaintViewModel.activePluginToolId: String? by mutableStateOf(null)
+
+/** 本次脚本/控制台运行的事件拉取下限: 之前的会话历史 (含其它文档名) 一律不可见 */
+private var PaintViewModel.pluginScriptEventFloor: Long by mutableLongStateOf(0L)
 
 /** 可作为工具注册的插件: 启用且已授权的脚本插件 (宏工具, 不落笔) */
 internal fun PaintViewModel.pluginToolCandidates(): List<InstalledPlugin> =
@@ -84,12 +97,21 @@ private const val PLUGIN_STORE_KEY_MAX = 64
 private const val PLUGIN_STORE_VALUE_MAX_BYTES = 8 * 1024
 private const val PLUGIN_STORE_QUOTA_BYTES = 64 * 1024
 private const val PLUGIN_EVENT_POLL_MAX = 64
+
+/** 脚本可创建的存储选区上限 (引擎侧存量, 与 UI 共享同一份) */
+private const val PLUGIN_STORED_SELECTION_MAX = 16
+
+/** 引擎内置滤镜 id 上限 (ReverieCoreFilters.cpp applyFilterMulti: 0 灰度 / 1 反相 / 2 模糊 / 3 锐化) */
+private const val PLUGIN_FILTER_ID_MAX = 3
 private val PLUGIN_HEX_COLOR = Regex("^#[0-9a-fA-F]{6}$")
 
 // ---------------------------------------------------------------- 执行入口
 
 internal fun PaintViewModel.executePluginScript(id: String) {
-    if (!isAppContextReady() || pluginScriptBusy) return
+    // 入口名在主线程取快照并立即清空: 早退路径 (忙碌/未找到/停用/待授权) 不得把上一个动作的入口留给下一次运行
+    val entry = (pluginScriptEntry?.trim() ?: "").ifEmpty { "main" }
+    pluginScriptEntry = null
+    if (!isAppContextReady() || pluginScriptBusy || pluginConsoleBusy) return
     val plugin = installedPlugins.find { it.id == id } ?: return
     val manifest = plugin.manifest ?: return
     if (manifest.type != PluginType.SCRIPT_JS || !plugin.enabled) return
@@ -98,10 +120,9 @@ internal fun PaintViewModel.executePluginScript(id: String) {
         return
     }
     val scriptPath = manifest.scriptPath ?: return
-    // 入口名在主线程取快照 (动作发起方可能紧接着改属性), 执行结束统一清空
-    val entry = (pluginScriptEntry?.trim() ?: "").ifEmpty { "main" }
     pluginScriptBusy = true
     pluginScriptDocGen = pluginDocGeneration
+    pluginScriptEventFloor = PluginEvents.latestSeq()
     viewModelScope.launch(Dispatchers.IO) {
         val source = PluginRepository.readEntryText(plugin, scriptPath, 256L * 1024)
         val schema = PluginRepository.loadParams(plugin)
@@ -126,7 +147,6 @@ internal fun PaintViewModel.executePluginScript(id: String) {
         PluginDiagnostics.log("script.run", "id" to id, "entry" to entry, "result" to envelope.take(200))
         withContext(Dispatchers.Main) {
             pluginScriptBusy = false
-            pluginScriptEntry = null
             pluginScriptLastResult = envelope
             val ok = try {
                 JSONObject(envelope).optBoolean("ok", false)
@@ -217,7 +237,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     .put("layerCount", ReverieCoreBridge.layerCount())
                     .put("currentLayer", ReverieCoreBridge.currentLayerIndex())
                     .put("hasSelection", ReverieCoreBridge.hasSelection())
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(
                 JSONObject()
                     .put("width", docWidth)
@@ -246,13 +266,13 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     )
                 }
                 out
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(arr)
         }
         "selection.info" -> {
             if (!require(PluginPermission.SELECTION_READ)) return denied(PluginPermission.SELECTION_READ)
             val active = engineSync { ReverieCoreBridge.hasSelection() }
-                ?: return PluginHostBridge.error("engine timeout")
+                ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(JSONObject().put("active", active))
         }
         "palettes.list" -> {
@@ -287,7 +307,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 syncLayersFromNative()
                 // addLayer 按当前插入位插入并设为当前层, 不能用 layerCount-1 猜测
                 ReverieCoreBridge.currentLayerIndex()
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(JSONObject().put("index", index))
         }
         "layers.rename" -> {
@@ -301,7 +321,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 ReverieCoreBridge.setLayerName(index, name.trim())
                 syncLayersFromNative()
                 true
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
         }
         "layers.remove" -> {
@@ -318,7 +338,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 }
                 syncLayersFromNative()
                 true
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
         }
         "layers.setVisible" -> {
@@ -331,7 +351,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 ReverieCoreBridge.setLayerVisible(index, visible)
                 syncLayersFromNative()
                 true
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
         }
         "layers.setOpacity" -> {
@@ -344,7 +364,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 ReverieCoreBridge.setLayerOpacity(index, opacity)
                 syncLayersFromNative()
                 true
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
         }
         "layers.mergeDown" -> {
@@ -367,7 +387,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 }
                 syncLayersFromNative()
                 merged
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             if (!ok) return PluginHostBridge.error("merge down rejected by engine")
             PluginHostBridge.ok(ok)
         }
@@ -381,7 +401,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             // VM 包装: 协同类型门控 + 副本名本地化 + 3D/文字状态搬移;
             // JNI copyLayer 自带单步撤销 (含蒙版时内部宏), 不再外包宏
             val done = mainSync { copyLayer(index) }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "layers.move" -> {
@@ -399,7 +419,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 val moved = ReverieCoreBridge.moveLayer(index, toIndex)
                 syncLayersFromNative()
                 moved
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             if (!ok) return PluginHostBridge.error("move rejected by engine")
             PluginHostBridge.ok(true)
         }
@@ -442,7 +462,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 }
                 syncLayersFromNative()
                 true
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             if (!ok) return PluginHostBridge.error("group rejected by engine")
             PluginHostBridge.ok(JSONObject().put("index", groupIndex))
         }
@@ -453,7 +473,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             // VM setter: currentLayerIndex 镜像 + 切层闪现/3D 清理 + 引擎 setCurrentLayer;
             // 纯选中不改内容, 无撤销语义
             val done = mainSync { setCurrentLayer(index) }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "selection.selectAll", "selection.clear", "selection.invert" -> {
@@ -466,7 +486,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     else -> invertSelectionAction()
                 }
             }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "selection.fromLayer" -> {
@@ -477,7 +497,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (mode !in 0..3) return PluginHostBridge.error("invalid mode")
             // VM 包装: 引擎按图层 alpha 建选区 (自带单步撤销) + 蚂蚁线/hasSelection 镜像刷新
             val done = mainSync { selectionFromLayer(index, mode) }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "palettes.create" -> {
@@ -487,12 +507,16 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val colors = (0 until colorsArr.length()).mapNotNull { colorsArr.optString(it).ifBlank { null } }
             if (colors.isEmpty()) return PluginHostBridge.error("colors required")
             val done = mainSync { createNewPalette(name, colors) }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(null)
         }
         "filter.apply" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val filterId = args.optInt("filterId", -1)
+            // 引擎 applyFilterMulti 的 switch 只认 0..3 (灰度/反相/模糊/锐化), 越界会推一个空撤销步
+            if (filterId !in 0..PLUGIN_FILTER_ID_MAX) {
+                return PluginHostBridge.error("filterId must be 0..$PLUGIN_FILTER_ID_MAX")
+            }
             val indicesArr = args.optJSONArray("indices")
             val indices = if (indicesArr != null) {
                 (0 until indicesArr.length()).map { indicesArr.optInt(it) }
@@ -513,7 +537,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     ReverieCoreBridge.endUndoMacro()
                 }
                 true
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
         }
         "canvas.resize" -> {
@@ -554,7 +578,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 newSize = ReverieCoreBridge.docWidth() to ReverieCoreBridge.docHeight()
                 syncLayersFromNative()
                 true
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
         }
         "undo", "redo" -> {
@@ -599,7 +623,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 stepped = true
                 newSize = ReverieCoreBridge.docWidth() to ReverieCoreBridge.docHeight()
                 true
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             if (!done) return PluginHostBridge.error(if (isUndo) "nothing to undo" else "nothing to redo")
             PluginHostBridge.ok(true)
         }
@@ -611,7 +635,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             }
             // 复用手动保存路径异步落盘 (.revp, 阻塞进度/失败提示由 UI 呈现), ok 仅表示已发起
             val done = mainSync { saveProject(docName) {} }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "export.request" -> {
@@ -621,7 +645,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 return PluginHostBridge.error("unsupported format")
             }
             val done = mainSync { pluginExportRequest = format }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(null)
         }
         "selection.feather", "selection.grow", "selection.shrink", "selection.smooth" -> {
@@ -637,14 +661,20 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     else -> smoothSelection(px)
                 }
             }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "selection.save" -> {
             if (!require(PluginPermission.SELECTION_WRITE)) return denied(PluginPermission.SELECTION_WRITE)
+            // 引擎存储选区是整幅克隆且无上限, 脚本循环调用会直接撑爆内存: 复用 UI 侧同一份存量做硬上限
+            val stored = engineSync { ReverieCoreBridge.storedSelectionCount() }
+                ?: return pluginSyncFailure("engine timeout")
+            if (stored >= PLUGIN_STORED_SELECTION_MAX) {
+                return PluginHostBridge.error("stored selection limit reached ($PLUGIN_STORED_SELECTION_MAX)")
+            }
             val name = args.optString("name", "").ifBlank { null }
             val id = engineSync { ReverieCoreBridge.saveCurrentSelection(name) }
-                ?: return PluginHostBridge.error("engine timeout")
+                ?: return pluginSyncFailure("engine timeout")
             if (id < 0) return PluginHostBridge.error("no active selection")
             PluginHostBridge.ok(JSONObject().put("id", id))
         }
@@ -656,7 +686,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val done = mainSync { setLayerBlendMode(index, mode) }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "layers.setAlphaLocked", "layers.setClipped" -> {
@@ -678,7 +708,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 }
                 syncLayersFromNative()
                 true
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
         }
 
@@ -696,7 +726,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     .put("blendMode", ReverieCoreBridge.layerBlendMode(index))
                     .put("alphaLocked", ReverieCoreBridge.layerAlphaLocked(index))
                     .put("clipped", ReverieCoreBridge.layerClipped(index))
-            } ?: return PluginHostBridge.error("engine timeout")
+            } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(info)
         }
 
@@ -708,7 +738,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!size.isFinite() || size <= 0.0) return PluginHostBridge.error("size must be > 0")
             // VM setter 内部按当前画布/笔刷上下限夹取 (与 UI 滑块一致)
             val done = mainSync { updateBrushSize(size) }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "brush.setOpacity", "brush.setFlow" -> {
@@ -719,7 +749,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 return PluginHostBridge.error(if (isOpacity) "opacity must be in 0..1" else "flow must be in 0..1")
             }
             val done = mainSync { if (isOpacity) updateBrushOpacity(v) else updateBrushFlow(v) }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "brush.setColor" -> {
@@ -728,7 +758,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!PLUGIN_HEX_COLOR.matches(color)) return PluginHostBridge.error("color must be #RRGGBB")
             // VM setter: 蒙版灰度约束 + 色板/取色器镜像 + prefs 持久化 + 引擎 setBrushColor
             val done = mainSync { updateBrushColor(color) }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "brush.selectPreset" -> {
@@ -745,7 +775,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     found = true
                 }
             }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             if (!found) return PluginHostBridge.error("preset not found")
             PluginHostBridge.ok(true)
         }
@@ -780,8 +810,78 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     requestUiCommand(UI_CMD_VIEW_FLIP_X)
                 }
             }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
+        }
+
+        // ---- 像素级读写 (≈Krita Node.pixelData / setPixelData 的区域子集) ----
+        "pixels.read" -> {
+            if (!require(PluginPermission.LAYER_READ)) return denied(PluginPermission.LAYER_READ)
+            val index = args.optInt("index", currentLayerIndex)
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            pluginPixelsRead(index, args)
+        }
+        "pixels.write" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val index = args.optInt("index", currentLayerIndex)
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
+            pluginPixelsWrite(index, plugin.displayName, args)
+        }
+
+        // ---- 图层几何 (≈Krita Node.flipNode / scaleNode / rotateNode / shearNode / moveNode) ----
+        "layers.flip" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val index = args.optInt("index", currentLayerIndex)
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
+            val axis = args.optString("axis", "horizontal").lowercase()
+            if (axis != "horizontal" && axis != "vertical") {
+                return PluginHostBridge.error("axis must be horizontal or vertical")
+            }
+            pluginLayersFlip(index, axis == "horizontal")
+        }
+        "layers.transform" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val index = args.optInt("index", currentLayerIndex)
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
+            pluginLayersTransform(index, args)
+        }
+        "layers.fill" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val index = args.optInt("index", currentLayerIndex)
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
+            val color = args.optString("color", "")
+            if (!PLUGIN_HEX_COLOR.matches(color)) return PluginHostBridge.error("color must be #rrggbb")
+            pluginLayersFill(index, color)
+        }
+
+        // ---- 画布几何 (≈Krita Document.crop / flip) ----
+        "canvas.crop" -> {
+            if (!require(PluginPermission.CANVAS_WRITE)) return denied(PluginPermission.CANVAS_WRITE)
+            if (!CollabToolSupportPolicy.canResizeOrCropCanvas(collab.isActive)) {
+                return PluginHostBridge.error("canvas crop disabled in collab")
+            }
+            val x = args.optInt("x", 0)
+            val y = args.optInt("y", 0)
+            val w = args.optInt("width", 0)
+            val h = args.optInt("height", 0)
+            if (w <= 0 || h <= 0 || x < 0 || y < 0 ||
+                x.toLong() + w > docWidth || y.toLong() + h > docHeight
+            ) {
+                return PluginHostBridge.error("crop region out of document bounds")
+            }
+            pluginCanvasCrop(x, y, w, h)
+        }
+        "canvas.flip" -> {
+            if (!require(PluginPermission.CANVAS_WRITE)) return denied(PluginPermission.CANVAS_WRITE)
+            val axis = args.optString("axis", "horizontal").lowercase()
+            if (axis != "horizontal" && axis != "vertical") {
+                return PluginHostBridge.error("axis must be horizontal or vertical")
+            }
+            pluginCanvasFlip(axis == "horizontal")
         }
 
         // ---- 插件私有 KV (≈Krita Document.readSetting/writeSetting 的插件私有子集, 无需额外权限) ----
@@ -794,7 +894,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             var value: String? = null
             // 值只存字符串: opt 取原始对象再安全转型, 键不存在/非字符串一律回落 null
             val done = mainSync { value = readPluginStore(prefs, pluginId).opt(key) as? String }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(JSONObject().put("value", value ?: JSONObject.NULL))
         }
         "store.set" -> {
@@ -820,7 +920,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     prefs.edit().putString(PLUGIN_STORE_KEY_PREFIX + pluginId, serialized).apply()
                 }
             }
-            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!done) return pluginSyncFailure("main thread timeout")
             val err = quotaError
             if (err != null) return PluginHostBridge.error(err)
             PluginHostBridge.ok(true)
@@ -829,13 +929,16 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         // ---- 事件拉取 (≈Krita Notifier 的 pull 子集; 只读粗粒度事件, 归 document_meta) ----
         "events.poll" -> {
             if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
-            val since = args.optLong("since", 0L)
+            // since 不得低于本次运行的起点: 更早的会话历史 (含其它文档名) 对本次脚本不可见
+            val since = maxOf(args.optLong("since", 0L), pluginScriptEventFloor)
             val events = PluginEvents.poll(since, PLUGIN_EVENT_POLL_MAX)
             // 先取 latest 再兜住本批最大 seq: 拉取期间新到的事件不会被下一轮 since 跳过
             val seq = maxOf(PluginEvents.latestSeq(), events.lastOrNull()?.seq ?: 0L)
             val arr = JSONArray()
             for (e in events) {
-                arr.put(JSONObject().put("seq", e.seq).put("type", e.type).put("detail", e.detail))
+                // 文档类事件不带 detail: 文件名属于用户隐私, 不因低风险权限外泄
+                val detail = if (e.type.startsWith("document.")) "" else e.detail
+                arr.put(JSONObject().put("seq", e.seq).put("type", e.type).put("detail", detail))
             }
             PluginHostBridge.ok(JSONObject().put("seq", seq).put("events", arr))
         }
@@ -885,33 +988,46 @@ internal fun PaintViewModel.exportPluginDocumentToUri(uri: android.net.Uri, form
 // ---------------------------------------------------------------- 线程桥 helpers
 
 /** 在引擎线程同步执行 (有界等待); notify=true 时 after 刷新脏标记; afterMain 在主线程执行镜像更新 */
-private fun <T> PaintViewModel.engineSync(
+internal fun <T> PaintViewModel.engineSync(
     notify: Boolean = false,
     timeoutMs: Long = 2500,
     afterMain: (() -> Unit)? = null,
     op: () -> T,
 ): T? {
+    // 排队期间文档可能已切换: 闭包内复核代际, 超时后仍在排队的 op 不得落到新文档
+    val gen = pluginDocGeneration
     var out: T? = null
     val latch = CountDownLatch(1)
     runCore(
         render = false,
         after = {
-            if (notify) notifyLayerChanged()
-            afterMain?.invoke()
+            if (gen == pluginDocGeneration) {
+                if (notify) notifyLayerChanged()
+                afterMain?.invoke()
+            }
             latch.countDown()
         },
-    ) { out = op() }
+    ) {
+        if (gen != pluginDocGeneration) return@runCore
+        out = op()
+    }
     latch.await(timeoutMs, TimeUnit.MILLISECONDS)
     return out
 }
 
 private fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boolean {
+    val gen = pluginDocGeneration
+    var ran = false
     val latch = CountDownLatch(1)
     mainHandler.post {
-        op()
+        if (gen == pluginDocGeneration) {
+            op()
+            ran = true
+        }
         latch.countDown()
     }
-    return latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+    val inTime = latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+    return inTime && ran
 }
 
 // ---------------------------------------------------------------- 插件视图态 / 私有 KV helpers

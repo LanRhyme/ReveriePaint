@@ -13,6 +13,47 @@ import com.reverie.paint.core.ReverieCoreBridge
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
+/**
+ * 宿主前置脚本: 只向 host 对象追加 base64 编解码 (pixels.read/write 的二进制通道),
+ * 不触碰任何全局符号; 插件可用 host.base64.encode(Uint8Array) / host.base64.decode(string)
+ */
+private const val HOST_PRELUDE = """
+(function () {
+  var T = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  function encode(u8) {
+    var n = u8.length, out = "", i = 0;
+    for (; i + 2 < n; i += 3) {
+      var v = (u8[i] << 16) | (u8[i + 1] << 8) | u8[i + 2];
+      out += T.charAt((v >> 18) & 63) + T.charAt((v >> 12) & 63) + T.charAt((v >> 6) & 63) + T.charAt(v & 63);
+    }
+    var rem = n - i;
+    if (rem === 1) {
+      var a = u8[i] << 16;
+      out += T.charAt((a >> 18) & 63) + T.charAt((a >> 12) & 63) + "==";
+    } else if (rem === 2) {
+      var b = (u8[i] << 16) | (u8[i + 1] << 8);
+      out += T.charAt((b >> 18) & 63) + T.charAt((b >> 12) & 63) + T.charAt((b >> 6) & 63) + "=";
+    }
+    return out;
+  }
+  function decode(s) {
+    var clean = String(s).replace(/[^A-Za-z0-9+/]/g, "");
+    var n = clean.length, out = new Uint8Array(Math.floor(n * 3 / 4)), o = 0, acc = 0, bits = 0;
+    for (var i = 0; i < n; i++) {
+      acc = (acc << 6) | T.indexOf(clean.charAt(i));
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        out[o++] = (acc >> bits) & 255;
+        acc &= (1 << bits) - 1;
+      }
+    }
+    return out.subarray(0, o);
+  }
+  host.base64 = { encode: encode, decode: decode };
+})();
+"""
+
 class PluginScriptRuntime(private val pluginId: String) {
 
     private var thread: HandlerThread? = null
@@ -38,8 +79,20 @@ class PluginScriptRuntime(private val pluginId: String) {
         latch.await(3, TimeUnit.SECONDS)
         if (!ok) {
             PluginDiagnostics.log("script.createFail", "id" to pluginId)
+            // 创建失败/等待超时: 立即回收线程, 并销毁可能已建好的运行时, 否则每次运行泄漏一条 HandlerThread
+            val stale = handle
+            handler = null
+            thread = null
+            if (stale != 0L) h.post { ReverieCoreBridge.pluginJsDestroy(stale) }
+            h.post { t.quitSafely() }
+            return false
         }
-        return ok
+        // 宿主前置脚本: 只做加法 (host.base64), 失败不阻断插件本身
+        val preludeError = evalBlocking(HOST_PRELUDE, "<host-prelude>", 2_000L)
+        if (preludeError != null) {
+            PluginDiagnostics.log("script.preludeFail", "id" to pluginId, "err" to preludeError.take(200))
+        }
+        return true
     }
 
     /** 执行全局脚本; null = 成功, 否则错误描述 */

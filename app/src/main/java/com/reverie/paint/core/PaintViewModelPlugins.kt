@@ -20,6 +20,7 @@ import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.PluginInstallErrorCode
 import com.reverie.paint.core.plugin.PluginInstallResult
 import com.reverie.paint.core.plugin.PluginLocalization
+import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.core.plugin.PluginLocalizedText
 import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginScriptRuntime
@@ -73,6 +74,9 @@ internal var PaintViewModel.pluginConsolePluginId: String? by mutableStateOf(nul
 
 /** 当前打开的声明式参数表单 (插件 id + schema + 用户值) */
 internal var PaintViewModel.pluginFormPluginId: String? by mutableStateOf(null)
+
+/** 显式请求弹出的参数对话框 (管理页/悬浮窗「调整参数」); 工具面板内联表单不置此位 */
+internal var PaintViewModel.pluginFormDialogId: String? by mutableStateOf(null)
 internal var PaintViewModel.pluginFormSchema: PluginParamSchema by mutableStateOf(PluginParamSchema.EMPTY)
 internal var PaintViewModel.pluginFormValues: Map<String, PluginParamValue> by mutableStateOf(emptyMap())
 
@@ -266,6 +270,12 @@ internal fun PaintViewModel.openPluginForm(id: String) {
     }
 }
 
+/** 打开参数对话框 (与工具面板的内联表单共用同一份表单态, 但只有这里会弹窗) */
+internal fun PaintViewModel.openPluginFormDialog(id: String) {
+    pluginFormDialogId = id
+    openPluginForm(id)
+}
+
 internal fun PaintViewModel.updatePluginFormValue(key: String, value: PluginParamValue) {
     val id = pluginFormPluginId ?: return
     val def = pluginFormSchema.byKey[key] ?: return
@@ -309,6 +319,7 @@ internal fun PaintViewModel.closePluginForm() {
         }
     }
     pluginFormPluginId = null
+    pluginFormDialogId = null
     pluginFormSchema = PluginParamSchema.EMPTY
     pluginFormValues = emptyMap()
 }
@@ -319,14 +330,9 @@ internal fun PaintViewModel.closePluginForm() {
  * RESOURCE_PACK 插件: 解析包内色板文件并写入用户色板 (需 PALETTE_WRITE 已授权)
  */
 internal fun PaintViewModel.importPluginPalette(id: String) {
-    if (!isAppContextReady()) return
-    val plugin = installedPlugins.find { it.id == id } ?: return
+    // 与渐变/图案/笔刷同一道门: 停用的资源包不得写用户色板
+    val plugin = pluginResourceImportGate(id) ?: return
     val manifest = plugin.manifest ?: return
-    if (manifest.type != PluginType.RESOURCE_PACK) return
-    if (PluginPermission.PALETTE_WRITE !in plugin.granted) {
-        pluginPermissionPrompt = plugin
-        return
-    }
     val path = manifest.palettePath ?: return
     viewModelScope.launch(Dispatchers.IO) {
         val text = PluginRepository.readEntryText(plugin, path)
@@ -543,7 +549,8 @@ internal fun PaintViewModel.clearPluginConsoleOutput() {
  * 未绑定时仅纯 JS 可用。结果/错误追加进输出镜像, 显示上限 64KB
  */
 internal fun PaintViewModel.runPluginConsole() {
-    if (!isAppContextReady() || pluginConsoleBusy) return
+    // 与脚本运行互斥: 两者共用同一份代际守卫与引擎线程, 并发会互相覆盖授权
+    if (!isAppContextReady() || pluginConsoleBusy || pluginScriptBusy) return
     val code = pluginConsoleInput
     if (code.isBlank()) return
     if (code.length > CONSOLE_INPUT_CAP) {
@@ -618,6 +625,13 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     pluginUninstallPrompt = null
     pluginInstallError = null
     pluginDocGeneration++
+    // 事件缓冲是应用级: 换文档即清空, 避免上一个文档的事件 (含文件名) 被下一个文档里的插件读到
+    PluginEvents.clear()
+    // 面板/对话框属于上一个文档的会话, 不带到下一个文档
+    pluginManagerOpen = false
+    pluginConsoleOpen = false
+    pluginDetailId = null
+    pluginBrushImportBusy = false
     resetPluginScriptState()
     teardownPluginRuntimes()
 }

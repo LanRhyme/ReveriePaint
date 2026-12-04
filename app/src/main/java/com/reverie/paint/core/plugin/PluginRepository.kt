@@ -282,6 +282,8 @@ object PluginRepository {
             // 解压 (canonicalPath 前缀复核 = Zip Slip 第二道防线)
             staging.mkdirs()
             val stagingCanonical = staging.canonicalPath
+            // 预算按**实际写出字节**记账: 中央目录声明的 size/compressedSize 可伪造 (声明 0 即绕过总量与膨胀比)
+            var actualTotal = 0L
             for (e in entries) {
                 val name = if (e.isDirectory) e.name.trimEnd('/') else e.name
                 val target = File(staging, name)
@@ -292,12 +294,21 @@ object PluginRepository {
                     target.mkdirs()
                 } else {
                     target.parentFile?.mkdirs()
-                    val capped = zip.getInputStream(e).use { input ->
-                        target.outputStream().use { out -> copyWithCap(input, out, PluginPackageLimits.MAX_ENTRY_BYTES) }
+                    val remaining = PluginPackageLimits.MAX_TOTAL_BYTES - actualTotal
+                    val written = zip.getInputStream(e).use { input ->
+                        target.outputStream().use { out ->
+                            copyWithBudget(input, out, PluginPackageLimits.MAX_ENTRY_BYTES, remaining)
+                        }
                     }
-                    if (!capped) {
+                    if (written < 0L) {
                         throw InstallAbort(PluginInstallErrorCode.PACKAGE_TOO_LARGE, name)
                     }
+                    if (e.compressedSize > 0 &&
+                        written > e.compressedSize * PluginPackageLimits.MAX_COMPRESSION_RATIO
+                    ) {
+                        throw InstallAbort(PluginInstallErrorCode.COMPRESSION_BOMB, name)
+                    }
+                    actualTotal += written
                 }
             }
             return manifest to schema
@@ -321,6 +332,29 @@ object PluginRepository {
             out.write(buf, 0, n)
         }
         return true
+    }
+
+    /**
+     * 解压单条目并同时受单条目上限与剩余总量预算约束
+     *
+     * @return 实际写出字节数; 任一预算超限返回 -1 (已写出的部分由调用方随 staging 一起丢弃)
+     */
+    private fun copyWithBudget(
+        input: InputStream,
+        out: java.io.OutputStream,
+        entryCap: Long,
+        totalRemaining: Long,
+    ): Long {
+        val buf = ByteArray(64 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > entryCap || total > totalRemaining) return -1L
+            out.write(buf, 0, n)
+        }
+        return total
     }
 
     // ---------------------------------------------------------------- 扫描

@@ -1,0 +1,57 @@
+// Sample Pixel Macro - ReveriePaint 插件像素脚本示例
+// 宿主 API: host.invoke(method, argsObject) 返回 JSON 信封字符串 {ok, value|error}
+// 像素为直通 RGBA8 (未预乘, 行优先, 原点在画布左上), 二进制通道走 host.base64
+// 入口约定: function main(params) — params 为 params.json 声明式表单的用户值
+function main(params) {
+    if (!host.base64) {
+        return { ok: false, error: "host.base64 unavailable" };
+    }
+
+    const info = JSON.parse(host.invoke("document.info", {}));
+    if (!info.ok) {
+        host.log("document.info failed:", info.error);
+        return { ok: false, error: info.error };
+    }
+    const docW = info.value.width;
+    const docH = info.value.height;
+    const layer = info.value.currentLayer;
+
+    // 以画布中心为原点取正方形区域, 并夹到文档内 (宿主单次区域上限 1024x1024)
+    const size = Math.max(1, Math.min(params.size || 64, docW, docH, 1024));
+    const x = Math.floor((docW - size) / 2);
+    const y = Math.floor((docH - size) / 2);
+
+    const read = JSON.parse(host.invoke("pixels.read", {
+        index: layer, x: x, y: y, width: size, height: size,
+    }));
+    if (!read.ok) {
+        host.log("pixels.read failed:", read.error);
+        return { ok: false, error: read.error };
+    }
+    const region = read.value;
+    const bytes = host.base64.decode(region.data);
+    if (bytes.length !== region.width * region.height * 4) {
+        return { ok: false, error: "unexpected pixel buffer length" };
+    }
+
+    // 只反色前三个颜色通道, 第四个字节 (alpha) 原样保留
+    const opaque = params.forceOpaque === true;
+    for (let i = 0; i < bytes.length; i += 4) {
+        bytes[i] = 255 - bytes[i];
+        bytes[i + 1] = 255 - bytes[i + 1];
+        bytes[i + 2] = 255 - bytes[i + 2];
+        if (opaque) bytes[i + 3] = 255;
+    }
+
+    const written = JSON.parse(host.invoke("pixels.write", {
+        index: layer, x: x, y: y, width: region.width, height: region.height,
+        data: host.base64.encode(bytes),
+    }));
+    if (!written.ok) {
+        host.log("pixels.write failed:", written.error);
+        return { ok: false, error: written.error };
+    }
+
+    host.log("inverted", region.width + "x" + region.height, "at", x + "," + y, "layer", layer);
+    return { ok: true, layer: layer, x: x, y: y, width: region.width, height: region.height };
+}
