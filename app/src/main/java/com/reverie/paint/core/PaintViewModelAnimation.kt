@@ -536,14 +536,21 @@ internal class AnimationState {
 // ============================================================
 
 /**
- * 从引擎重新读取动画元信息, 必须在 reverie-render 线程调用
- * (即写在 runCore 的 op 块里)。
+ * 从引擎重新读取动画元信息。
  *
- * 已知遗留: 主体仍直接在引擎线程写 `anim.*` 快照状态; 彻底修需拆成"引擎线程读 + 主线程写"两段
- * (四个子同步 + 关键帧缓存都要拆, 且在播放热路径上, 需真机回归)。音频资源那部分已单独拆分
- * (见 [syncAudioAssetsFromNative]): JNI 读与磁盘写在引擎线程, 镜像更新回主线程。
+ * **单一写者**: 所有 `anim.*` 写入都排到 reverie-render 线程 (已在该线程时内联执行),
+ * 主线程调用会被转投, 避免主线程与引擎线程并发写同一批快照字段造成交错。
+ *
+ * 已知遗留: 写入仍在渲染线程而非主线程 (彻底修需把本函数与四个子同步 + 关键帧缓存拆成
+ * "引擎线程读 + 主线程写"两段, 其中图层标记同步是读改写引擎资产, 风险高且在播放热路径上,
+ * 需真机回归)。音频资源那部分已单独拆分 (见 [syncAudioAssetsFromNative])。
  */
 internal fun PaintViewModel.syncAnimationFromNative() {
+    val h = renderHandler
+    if (h != null && android.os.Looper.myLooper() !== h.looper) {
+        h.post { syncAnimationFromNative() }
+        return
+    }
     anim.enabled = ReverieCoreBridge.animationEnabled()
     anim.currentTime = ReverieCoreBridge.animationCurrentTime()
     anim.length = maxOf(1, ReverieCoreBridge.animationLength())
@@ -1854,7 +1861,8 @@ internal fun PaintViewModel.animationGenerateInbetween(
  * 这里直接投到 reverie-render 线程, 保持引擎调用不上 UI 线程 (铁律 2)。
  */
 internal fun PaintViewModel.syncAnimationFromNativeAfter() {
-    renderHandler?.post { syncAnimationFromNative() }
+    // syncAnimationFromNative 内部已保证单一写者 (非渲染线程调用会自行转投)
+    syncAnimationFromNative()
     // 缩略图刷新不依赖时间轴面板是否展开: 内容同步后主动催一次
     mainHandler.post { refreshFrameThumbs() }
 }
@@ -2185,7 +2193,7 @@ internal fun PaintViewModel.refreshFrameThumbs() {
     // 关键帧缓存还没建立 (面板刚打开 / 首次同步尚未落地) 时,
     // 先催一次引擎同步再退出。LaunchedEffect 会在 revision 自增后重跑。
     if (cache.isEmpty()) {
-        renderHandler?.post { syncAnimationFromNative() }
+        syncAnimationFromNative()
         return
     }
 
