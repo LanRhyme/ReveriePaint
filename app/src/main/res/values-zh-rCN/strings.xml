@@ -4848,4 +4848,7 @@
     <string name="plugin_console_bind">沙盒绑定</string>
     <string name="plugin_console_bind_none">未绑定，宿主 API 不可用</string>
     <string name="plugin_console_too_large">输入超出大小上限</string>
+    <string name="plugin_default_layer_name">插件图层</string>
+    <string name="plugin_default_group_name">插件图层组</string>
+    <string name="plugin_default_palette_name">插件色板</string>
 </resources>

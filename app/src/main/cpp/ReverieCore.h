@@ -485,9 +485,9 @@ public:
 
     // Plugins: shader filter pixel bridge (host GLES runtime renders, engine owns pixels).
     // Session lifecycle reuses beginFilterPreviewMulti/commitFilterMulti/cancelFilterMulti.
-    // readSource: backup (or live) layer pixels, straight BGRA -> straight RGBA for GL upload.
+    // readSource: backup (or live) layer pixels, premultiplied BGRA -> premultiplied RGBA for GL upload.
     bool pluginShaderReadSource(int index, quint8 *rgbaOut, int w, int h);
-    // writePreview: straight RGBA shader result -> BGRA, selection-blended vs backup, written back.
+    // writePreview: premultiplied RGBA shader result -> BGRA, selection-blended vs backup, written back.
     bool pluginShaderWritePreview(const QVector<int> &indices, const quint8 *rgbaIn, int w, int h);
 
     // Selection: build a pixel selection from the layer's alpha channel and

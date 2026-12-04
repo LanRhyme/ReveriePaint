@@ -4849,4 +4849,7 @@
     <string name="plugin_console_bind">Sandbox binding</string>
     <string name="plugin_console_bind_none">None (host API unavailable)</string>
     <string name="plugin_console_too_large">Input exceeds the size limit</string>
+    <string name="plugin_default_layer_name">Plugin Layer</string>
+    <string name="plugin_default_group_name">Plugin Group</string>
+    <string name="plugin_default_palette_name">Plugin Palette</string>
 </resources>

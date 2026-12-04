@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
- * ic_plugin.xml - 插件系统图标 (Tabler puzzle, 描边风格供 tint)
+ * PluginLocalization.kt - 插件 i18n 覆盖文本加载
  */
 package com.reverie.paint.core.plugin
 

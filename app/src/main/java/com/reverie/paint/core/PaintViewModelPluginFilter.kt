@@ -52,11 +52,21 @@ private var pfSrcBitmap: Bitmap? = null
 private var pfPendingRuntime: PluginPixelRuntime? = null
 private var pfBusy = false
 private var pfPending = false
+
+/** 链在 GL/引擎线程判失效时读它, 故必须 volatile (写侧全在主线程) */
+@Volatile
 private var pfGeneration = 0
 private var pfSeed = 0f
 
+/** 会话镜像: 链与写回守卫读它, 不跨线程读 Compose 快照状态 */
+@Volatile
+private var pfSessionMirror: PluginFilterSession? = null
+
 /** 提交在途: 期间冻结参数/预览开关/预览重算, 否则代际被顶掉会让提交链中止却仍提交最后一次预览的像素 */
 private var pfCommitting = false
+
+/** 单层写回目标 (复用单元素数组, 避免每层每帧分配) */
+private val pfWriteTargets = IntArray(1)
 
 /** 逐层管线结果: 失败 / 中止 (会话已失效, 不得提交) / 实际写出的层数 */
 private class PluginFilterChainResult(val error: String?, val aborted: Boolean, val written: Int)
@@ -149,6 +159,7 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
             pluginFilterValues = values
             pluginFilterPreviewOn = true
             pluginFilterSession = PluginFilterSession(pluginId, plugin.displayName, indices)
+            pfSessionMirror = pluginFilterSession
             PluginDiagnostics.log("filter.begin", "id" to pluginId, "layers" to indices.size)
             runCore(render = false) {
                 ReverieCoreBridge.beginFilterPreviewMulti(indices)
@@ -215,8 +226,9 @@ internal fun PaintViewModel.requestPluginFilterPreview() {
     val seed = pfSeed
     // 逐层 read(引擎线程) → render(插件线程) → write(引擎线程): 渲染不占引擎线程, 卡死的插件只拖住自己
     renderPluginFilterLayers(s, runtime, src, schema, values, seed, gen) { res ->
-        // 会话已结束 (取消/切换文档): 只收尾忙碌位, 不再写错误徽标或弹提示
-        if (pluginFilterSession === s && res.error != null) {
+        // 旧链的迟到回调: 会话已清/已换, 不得动新会话的忙碌位与错误徽标
+        if (pfSessionMirror !== s) return@renderPluginFilterLayers
+        if (res.error != null) {
             pluginShaderErrors = pluginShaderErrors + (s.pluginId to res.error)
             showActionToast(R.string.plugin_shader_compile_failed)
         }
@@ -259,7 +271,7 @@ private fun PaintViewModel.renderPluginFilterLayers(
         }
     }
 
-    fun stale(): Boolean = chainDone.get() || gen != pfGeneration || pluginFilterSession !== s
+    fun stale(): Boolean = chainDone.get() || gen != pfGeneration || pfSessionMirror !== s
 
     fun next() {
         if (stale()) {
@@ -312,8 +324,9 @@ private fun PaintViewModel.renderPluginFilterLayers(
                     layer++
                     next()
                 }) {
-                    if (gen == pfGeneration && pluginFilterSession === s) {
-                        if (ReverieCoreBridge.pluginShaderWritePreview(intArrayOf(index), result)) {
+                    if (gen == pfGeneration && pfSessionMirror === s) {
+                        pfWriteTargets[0] = index
+                        if (ReverieCoreBridge.pluginShaderWritePreview(pfWriteTargets, result)) {
                             written.incrementAndGet()
                         } else {
                             PluginDiagnostics.log("filter.writeSkip", "id" to s.pluginId, "layer" to index)
@@ -365,6 +378,11 @@ internal fun PaintViewModel.commitPluginFilter() {
         }
     }
     renderPluginFilterLayers(s, runtime, src, schema, values, seed, gen) { res ->
+        // 链跑完到回调之间会话可能已取消/切文档: 引擎备份已被回滚, 再提交只会误报 committed 事件
+        if (pfSessionMirror !== s || gen != pfGeneration) {
+            PluginDiagnostics.log("filter.commitAborted", "id" to s.pluginId)
+            return@renderPluginFilterLayers
+        }
         pfCommitting = false
         // 中止 = 取消/切换文档已负责回滚与会话清理, 再提交就是把预览残留像素写进撤销栈
         if (res.aborted) {
@@ -415,6 +433,7 @@ internal fun PaintViewModel.cancelPluginFilter() {
 
 internal fun PaintViewModel.clearPluginFilterSession() {
     pluginFilterSession = null
+    pfSessionMirror = null
     pluginFilterSchema = PluginParamSchema.EMPTY
     pluginFilterValues = emptyMap()
     pluginFilterPreviewOn = true
@@ -422,17 +441,17 @@ internal fun PaintViewModel.clearPluginFilterSession() {
     pluginShaderErrors = emptyMap()
     val src = pfSrcBitmap
     pfSrcBitmap = null
-    val owner = pfRuntime ?: pfPendingRuntime
+    val owners = listOfNotNull(pfRuntime, pfPendingRuntime).distinct()
     pfRuntime = null
     pfPendingRuntime = null
-    if (owner == null) {
+    if (owners.isEmpty()) {
         src?.recycle()
     } else {
         // 回收与销毁都排在引擎队列之后: 在途的 pluginShaderReadSource 仍可能往位图里写像素,
         // 而 destroy 会关掉工作线程 (之后 recycleSource 只能主线程直接回收, 可能撞上在途 render)
         runCore(render = false, after = {
-            src?.let { owner.recycleSource(it) }
-            owner.destroy()
+            src?.let { owners.first().recycleSource(it) }
+            owners.forEach { it.destroy() }
         }) { }
     }
     pfBusy = false

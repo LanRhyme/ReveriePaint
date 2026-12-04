@@ -257,10 +257,13 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         val pbAttribs = intArrayOf(EGL14.EGL_WIDTH, w, EGL14.EGL_HEIGHT, h, EGL14.EGL_NONE)
         val surf = EGL14.eglCreatePbufferSurface(d, config, pbAttribs, 0)
         if (surf == EGL14.EGL_NO_SURFACE) {
+            EGL14.eglDestroyContext(d, ctx)
             compileError = "eglCreatePbufferSurface failed"
             return false
         }
         if (!EGL14.eglMakeCurrent(d, surf, surf, ctx)) {
+            EGL14.eglDestroySurface(d, surf)
+            EGL14.eglDestroyContext(d, ctx)
             compileError = "eglMakeCurrent failed"
             return false
         }
@@ -395,6 +398,7 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         paramLocations.clear()
     }
 
+    /** 全量释放: 只销毁本运行时的 surface/context, 不 eglTerminate (默认 display 是进程级共享资源) */
     private fun releaseGl() {
         val d = display
         if (d != null && d != EGL14.EGL_NO_DISPLAY) {
@@ -403,7 +407,6 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
             if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
             surface?.let { EGL14.eglDestroySurface(d, it) }
             context?.let { EGL14.eglDestroyContext(d, it) }
-            EGL14.eglTerminate(d)
         }
         program = 0
         texture = 0

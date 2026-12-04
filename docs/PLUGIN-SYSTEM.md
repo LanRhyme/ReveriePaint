@@ -147,8 +147,12 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | `selection.fromLayer` | `{index, mode?}` | `selection_write` |
 | `selection.feather` / `selection.grow` / `selection.shrink` / `selection.smooth` | `{radius\|px}` | `selection_write` |
 | `selection.save` | `{name?}` | `selection_write` |
+| `selection.list` | — | `selection_read` |
+| `selection.load` | `{index, mode?}` | `selection_write` |
+| `selection.delete` | `{index}` | `selection_write` |
 | `layers.setBlendMode` | `{index, mode}` | `layer_write` |
 | `layers.setAlphaLocked` / `layers.setClipped` | `{index, value}` | `layer_write` |
+| `layers.setLocked` | `{index, value}` | `layer_write` |
 | `palettes.create` | `{name?, colors[]}` | `palette_write` |
 | `filter.apply` | `{filterId (0..3), indices?}` | `layer_write` |
 | `canvas.resize` | `{width, height}` | `canvas_write` |
@@ -190,6 +194,10 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - `undo` / `redo` 单步历史回滚, 无可回滚步时报错; 变换预览期间拒绝; 协同期间走引擎协同撤销语义。
 - `document.save` 复用手动保存路径异步落盘当前工程 (`.revp`), `ok` 仅表示已发起, 失败经 UI 提示; 协同保存策略受限时拒绝。
 - `layers.info` 返回单层只读详情 `name` / `visible` / `locked` / `opacity` / `blendMode` / `alphaLocked` / `clipped`; 索引越界报错。
+- `layers.setLocked` 复用 VM setter (协同锁门控 + 图层镜像同步), 与图层面板开关同一条路径, 不入撤销栈。
+- **存储选区** (≈Krita 选区存储): `selection.save` 返回 `{id}`, 受引擎存量上限 16 约束 (与 UI 共享同一份存量, 存量检查与保存在同一次引擎往返内完成);
+  `selection.list` 返回 `{count, items:[{index,id,name}]}` (变换工具的临时暂存选区对脚本不可见); `selection.load` 的 `mode` 取 0..3 (替换/相加/相减/相交, 缺省 0), `selection.delete` 按 `index` 删除;
+  三者的索引校验与暂存过滤在同一次引擎往返内完成, 越界或命中暂存项一律报 `stored selection index out of range`; `load` / `delete` 复用 UI 动作 (引擎执行 + 主线程刷新蚂蚁线/存量镜像 + 提示)。
 - **笔刷态归 `layer_write`**: `brush.*` 改的是后续绘制的落墨参数 (尺寸/不透明度/流量/颜色/预设), 与图层写同风险级, 不放行低风险权限。
   `setSize` 要求 `size>0` 并按当前画布/笔刷上下限夹取; `setOpacity` / `setFlow` 要求 0..1; `setColor` 只接受 `#RRGGBB` (蒙版编辑态自动去饱和为灰度);
   `selectPreset` 先按稳定 id 匹配、回落显示名, 走 VM 异步加载包装 (防抖 + 互斥队列), `ok` 仅表示已发起。
@@ -223,8 +231,9 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
   (`plugin filter session active` / `filter session active` / `transform preview active`), 不与在途引擎状态叠加。
 - 写操作在引擎线程串行执行并包裹单步撤销 (VM/JNI 自带撤销命令的操作不重复包宏); `canvas.resize` / `canvas.crop` 协同期间拒绝; `export.request` 仅发起请求, 最终由用户 SAF 确认目标。
 - 同步桥预算: 常规 Host API 引擎线程等待 2500 ms、主线程等待 1500 ms, 像素/几何操作放宽到 8000 ms;
-  等待失败返回 `engine timeout` / `main thread timeout`, 若排队期间文档代际已变则统一返回 `document changed during script run` (闭包内复核代际, 不落到新文档)。
-- 所有写方法受文档代际守卫 (脚本运行期间切换/关闭文档后拒绝落写) 与协同逐层门控约束; 失败统一返回 `{"ok":false,"error":…}`。
+  等待失败返回 `engine timeout` / `main thread timeout`, 若排队期间文档代际已变则统一返回 `document changed during script run` (闭包内复核代际, 不落到新文档),
+  若本次运行已被新运行或会话重置取代则返回 `script run superseded` (闭包内复核运行令牌, 过期运行的排队写操作一律丢弃)。
+- 所有写方法受运行令牌与文档代际守卫 (脚本运行期间切换/关闭文档后拒绝落写) 与协同逐层门控约束; 失败统一返回 `{"ok":false,"error":…}`。
 
 ### 2.5 资源包 (`resource_pack`)
 
@@ -291,7 +300,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | `document_meta` | 低 | 文档宽高/名称 |
 | `layer_read` | 低 | 图层树元数据与图层像素 (`pixels.read`) |
 | `layer_write` | 高 | 建/改/删/合并图层, 滤镜与像素写回, 图层几何变换 |
-| `selection_read` | 低 | 选区状态 |
+| `selection_read` | 低 | 选区状态与存储选区列表 (`selection.info` / `selection.list`) |
 | `selection_write` | 高 | 选区操作 |
 | `palette_read` | 低 | 色板/当前色 |
 | `palette_write` | 高 | 写入色板/渐变/图案/笔刷资源 (资源包四类导入统一复用此权限) |

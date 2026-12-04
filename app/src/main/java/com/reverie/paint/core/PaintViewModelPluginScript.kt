@@ -9,8 +9,6 @@
 package com.reverie.paint.core
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
@@ -50,9 +48,27 @@ internal var PaintViewModel.pluginScriptEntry: String? by mutableStateOf(null)
 /** 脚本请求导出 (EXPORT 权限): 由 UI 宿主消费并走 SAF 确认 */
 internal var PaintViewModel.pluginExportRequest: String? by mutableStateOf(null)
 
+/**
+ * 插件运行守卫: 文档代际 / 运行序号 / 事件下限
+ *
+ * 这些值在 JS 工作线程、引擎线程与主线程之间跨线程读, 故用 @Volatile 普通字段而非 Compose 快照状态
+ * (扩展属性没有 backing field, 只能收进持有者对象)
+ */
+private object PluginRunGuards {
+    @Volatile var docGeneration: Int = 0
+    @Volatile var scriptDocGen: Int = -1
+    @Volatile var runSeq: Long = 0L
+    @Volatile var eventFloor: Long = 0L
+}
+
 /** 文档代际: 每次文档切换/新建/回主页递增, 用于拦截跨文档的脚本异步写操作 */
-internal var PaintViewModel.pluginDocGeneration: Int by mutableIntStateOf(0)
-private var PaintViewModel.pluginScriptDocGen: Int by mutableIntStateOf(-1)
+internal var PaintViewModel.pluginDocGeneration: Int
+    get() = PluginRunGuards.docGeneration
+    set(value) { PluginRunGuards.docGeneration = value }
+
+private var PaintViewModel.pluginScriptDocGen: Int
+    get() = PluginRunGuards.scriptDocGen
+    set(value) { PluginRunGuards.scriptDocGen = value }
 
 /**
  * 运行序号: 每次脚本/控制台运行与每次会话重置自增
@@ -60,7 +76,9 @@ private var PaintViewModel.pluginScriptDocGen: Int by mutableIntStateOf(-1)
  * 令牌写进 JS 工作线程的 ThreadLocal, 分发层按令牌识别调用归属; 仅靠文档代际不够 ——
  * 新运行会重设代际, 旧文档里仍在跑的脚本就能借新代际通过守卫并写进新文档
  */
-internal var PaintViewModel.pluginScriptRunSeq: Long by mutableLongStateOf(0L)
+internal var PaintViewModel.pluginScriptRunSeq: Long
+    get() = PluginRunGuards.runSeq
+    set(value) { PluginRunGuards.runSeq = value }
 
 /** 开启一次脚本/控制台运行: 自增令牌并对齐代际守卫与事件下限 */
 internal fun PaintViewModel.beginPluginRun(): Long {
@@ -70,19 +88,22 @@ internal fun PaintViewModel.beginPluginRun(): Long {
     return token
 }
 
-/** 同步桥失败时的错误信封: 代际已变说明跨文档, 明确告知而不是伪装成超时 */
-internal fun PaintViewModel.pluginSyncFailure(what: String): String =
-    if (pluginScriptDocGen != pluginDocGeneration) {
+/** 同步桥失败时的错误信封: 代际已变说明跨文档, 令牌失配说明本次运行已被取代, 都不伪装成超时 */
+internal fun PaintViewModel.pluginSyncFailure(what: String): String = when {
+    pluginScriptDocGen != pluginDocGeneration ->
         PluginHostBridge.error("document changed during script run")
-    } else {
-        PluginHostBridge.error(what)
-    }
+    PluginRunContext.token.get()?.let { it != pluginScriptRunSeq } == true ->
+        PluginHostBridge.error("script run superseded")
+    else -> PluginHostBridge.error(what)
+}
 
 /** 当前插件工具 (Tool.PLUGIN) 选中的脚本插件 id */
 internal var PaintViewModel.activePluginToolId: String? by mutableStateOf(null)
 
 /** 本次脚本/控制台运行的事件拉取下限: 之前的会话历史 (含其它文档名) 一律不可见 */
-private var PaintViewModel.pluginScriptEventFloor: Long by mutableLongStateOf(0L)
+private var PaintViewModel.pluginScriptEventFloor: Long
+    get() = PluginRunGuards.eventFloor
+    set(value) { PluginRunGuards.eventFloor = value }
 
 /** 可作为工具注册的插件: 启用且已授权的脚本插件 (宏工具, 不落笔) */
 internal fun PaintViewModel.pluginToolCandidates(): List<InstalledPlugin> =
@@ -111,6 +132,9 @@ private const val PLUGIN_EVENT_POLL_MAX = 64
 
 /** 脚本可创建的存储选区上限 (引擎侧存量, 与 UI 共享同一份) */
 private const val PLUGIN_STORED_SELECTION_MAX = 16
+
+/** 变换工具临时暂存选区的名字前缀 (对脚本不可见, 与 UI 列表同一过滤口径) */
+private const val PLUGIN_TRANSIENT_SELECTION_PREFIX = "__transient_transform_stash_"
 
 /** 引擎内置滤镜 id 上限 (ReverieCoreFilters.cpp applyFilterMulti: 0 灰度 / 1 反相 / 2 模糊 / 3 锐化) */
 private const val PLUGIN_FILTER_ID_MAX = 3
@@ -183,6 +207,8 @@ internal fun PaintViewModel.resetPluginScriptState() {
     // 自增令牌: 让仍在跑的旧运行 (含控制台) 立刻失去 host.invoke 资格
     pluginScriptRunSeq++
     pluginScriptBusy = false
+    // 控制台与脚本共用令牌: 只清脚本忙碌位会让文档切换后的控制台按钮永久禁用 (旧运行的完成回调已早退)
+    pluginConsoleBusy = false
     pluginScriptLastResult = null
     pluginScriptEntry = null
     pluginExportRequest = null
@@ -213,14 +239,7 @@ internal fun PaintViewModel.syncPluginQuickActions() {
  * pluginId 由沙盒绑定注入; 权限按该插件已授权集校验, 未授权一律拒绝
  */
 internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: String, argsJson: String): String {
-    if (method == "__log") {
-        PluginDiagnostics.log("script.log", "id" to pluginId, "msg" to argsJson.take(500))
-        return PluginHostBridge.ok(null)
-    }
-    val plugin = installedPlugins.find { it.id == pluginId }
-        ?: return PluginHostBridge.error("unknown plugin")
-    if (!plugin.enabled) return PluginHostBridge.error("plugin disabled")
-    // 运行令牌: 过期运行 (文档已切换 / 已被新运行取代) 一律拒绝, 不给它重设代际后写进新文档的机会
+    // 运行令牌: 过期运行 (文档已切换 / 已被新运行取代) 一律拒绝, 连日志也不收, 免得旧运行往新会话写诊断
     val token = PluginRunContext.token.get()
     if (token == null || token != pluginScriptRunSeq) {
         return if (pluginScriptDocGen != pluginDocGeneration) {
@@ -233,6 +252,13 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
     if (pluginScriptDocGen != pluginDocGeneration) {
         return PluginHostBridge.error("document changed during script run")
     }
+    if (method == "__log") {
+        PluginDiagnostics.log("script.log", "id" to pluginId, "msg" to argsJson.take(500))
+        return PluginHostBridge.ok(null)
+    }
+    val plugin = installedPlugins.find { it.id == pluginId }
+        ?: return PluginHostBridge.error("unknown plugin")
+    if (!plugin.enabled) return PluginHostBridge.error("plugin disabled")
     val granted = plugin.granted
     val args = try {
         JSONObject(argsJson)
@@ -323,7 +349,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         // ---- 受控写操作 ----
         "layers.create" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
-            val name = args.optString("name", "").ifBlank { "Plugin Layer" }
+            val name = args.optString("name", "").ifBlank { getString(R.string.plugin_default_layer_name) }
             val index = engineSync(notify = true) {
                 ReverieCoreBridge.beginUndoMacro(name)
                 try {
@@ -466,7 +492,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 return PluginHostBridge.error("layer index out of range")
             }
             if (indices.any { !propsEditable(it) }) return PluginHostBridge.error("layer not editable")
-            val name = args.optString("name", "").ifBlank { "Plugin Group" }
+            val name = args.optString("name", "").ifBlank { getString(R.string.plugin_default_group_name) }
             var groupIndex = -1
             val ok = engineSync(notify = true) {
                 // 锁定层不可入组: 脚本路径显式拒绝 (VM addGroupLayer 为过滤语义)
@@ -532,7 +558,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         }
         "palettes.create" -> {
             if (!require(PluginPermission.PALETTE_WRITE)) return denied(PluginPermission.PALETTE_WRITE)
-            val name = args.optString("name", "").ifBlank { "Plugin Palette" }
+            val name = args.optString("name", "").ifBlank { getString(R.string.plugin_default_palette_name) }
             val colorsArr = args.optJSONArray("colors") ?: JSONArray()
             val colors = (0 until colorsArr.length()).mapNotNull { colorsArr.optString(it).ifBlank { null } }
             if (colors.isEmpty()) return PluginHostBridge.error("colors required")
@@ -553,8 +579,12 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             } else {
                 listOf(currentLayerIndex)
             }
-            if (indices.isEmpty() || indices.size > PLUGIN_INDICES_MAX || indices.any { !indexValid(it) }) {
-                return PluginHostBridge.error("layer index out of range (max $PLUGIN_INDICES_MAX indices)")
+            if (indices.isEmpty()) return PluginHostBridge.error("indices required")
+            if (indices.size > PLUGIN_INDICES_MAX) {
+                return PluginHostBridge.error("too many indices (max $PLUGIN_INDICES_MAX)")
+            }
+            if (indices.any { !indexValid(it) }) {
+                return PluginHostBridge.error("layer index out of range")
             }
             if (!ensureCollabEditTargetsEditable(indices, showToast = false)) {
                 return PluginHostBridge.error("layer not editable")
@@ -713,6 +743,51 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (id < 0) return PluginHostBridge.error("no active selection")
             PluginHostBridge.ok(JSONObject().put("id", id))
         }
+        "selection.list" -> {
+            if (!require(PluginPermission.SELECTION_READ)) return denied(PluginPermission.SELECTION_READ)
+            val items = engineSync {
+                val count = ReverieCoreBridge.storedSelectionCount()
+                val arr = JSONArray()
+                for (i in 0 until count) {
+                    val name = ReverieCoreBridge.storedSelectionName(i)
+                    // 变换工具的临时暂存选区不是用户可见存量, 与 UI 列表同一过滤口径
+                    if (name.startsWith(PLUGIN_TRANSIENT_SELECTION_PREFIX)) continue
+                    arr.put(
+                        JSONObject()
+                            .put("index", i)
+                            .put("id", ReverieCoreBridge.storedSelectionId(i))
+                            .put("name", name),
+                    )
+                }
+                arr
+            } ?: return pluginSyncFailure("engine timeout")
+            PluginHostBridge.ok(JSONObject().put("count", items.length()).put("items", items))
+        }
+        "selection.load", "selection.delete" -> {
+            if (!require(PluginPermission.SELECTION_WRITE)) return denied(PluginPermission.SELECTION_WRITE)
+            val index = args.optInt("index", -1)
+            val mode = args.optInt("mode", 0)
+            if (method == "selection.load" && mode !in 0..3) {
+                return PluginHostBridge.error("mode must be 0..3 (replace/add/subtract/intersect)")
+            }
+            // 索引校验与暂存过滤在同一次引擎往返内完成
+            val valid = engineSync {
+                val count = ReverieCoreBridge.storedSelectionCount()
+                if (index !in 0 until count) return@engineSync false
+                !ReverieCoreBridge.storedSelectionName(index).startsWith(PLUGIN_TRANSIENT_SELECTION_PREFIX)
+            } ?: return pluginSyncFailure("engine timeout")
+            if (!valid) return PluginHostBridge.error("stored selection index out of range")
+            // 复用 UI 动作: 引擎执行 + 主线程刷新蚂蚁线/存量镜像 + 提示, 与选区浮窗点击同一条路径
+            val done = mainSync {
+                if (method == "selection.load") {
+                    loadStoredSelectionAction(index, mode)
+                } else {
+                    deleteStoredSelectionAction(index)
+                }
+            }
+            if (!done) return pluginSyncFailure("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
         "layers.setBlendMode" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
@@ -724,11 +799,17 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
-        "layers.setAlphaLocked", "layers.setClipped" -> {
+        "layers.setAlphaLocked", "layers.setClipped", "layers.setLocked" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
             val flag = args.optBoolean("value", args.optBoolean("locked", args.optBoolean("clipped", false)))
             if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (method == "layers.setLocked") {
+                // 复用 VM setter: 协同锁门控 + 图层镜像同步, 与图层面板开关同一条路径
+                val done = mainSync { setLayerLocked(index, flag) }
+                if (!done) return pluginSyncFailure("main thread timeout")
+                return PluginHostBridge.ok(true)
+            }
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.beginUndoMacro("")
@@ -1033,21 +1114,22 @@ internal fun <T> PaintViewModel.engineSync(
     afterMain: (() -> Unit)? = null,
     op: () -> T,
 ): T? {
-    // 排队期间文档可能已切换: 闭包内复核代际, 超时后仍在排队的 op 不得落到新文档
+    // 排队期间文档可能已切换或本次运行已被取代: 闭包内复核代际与运行令牌, 仍在排队的 op 不得落到新文档/新会话
     val gen = pluginDocGeneration
+    val token = PluginRunContext.token.get()
     var out: T? = null
     val latch = CountDownLatch(1)
     runCore(
         render = false,
         after = {
-            if (gen == pluginDocGeneration) {
+            if (gen == pluginDocGeneration && (token == null || token == pluginScriptRunSeq)) {
                 if (notify) notifyLayerChanged()
                 afterMain?.invoke()
             }
             latch.countDown()
         },
     ) {
-        if (gen != pluginDocGeneration) return@runCore
+        if (gen != pluginDocGeneration || (token != null && token != pluginScriptRunSeq)) return@runCore
         out = op()
     }
     latch.await(timeoutMs, TimeUnit.MILLISECONDS)
@@ -1056,10 +1138,11 @@ internal fun <T> PaintViewModel.engineSync(
 
 private fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boolean {
     val gen = pluginDocGeneration
+    val token = PluginRunContext.token.get()
     var ran = false
     val latch = CountDownLatch(1)
     mainHandler.post {
-        if (gen == pluginDocGeneration) {
+        if (gen == pluginDocGeneration && (token == null || token == pluginScriptRunSeq)) {
             op()
             ran = true
         }
