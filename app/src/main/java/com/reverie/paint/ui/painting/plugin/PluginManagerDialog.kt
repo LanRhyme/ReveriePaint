@@ -32,9 +32,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -337,6 +339,20 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                 onChecked = { vm.setPluginEnabled(plugin.id, it) },
                 enabled = !plugin.isBroken,
             )
+            Spacer(Modifier.width(6.dp))
+            // 展开指示: 行可点开看详情与操作 (运行 / 参数 / 卸载), 没有指示用户找不到入口
+            val chevronDeg by androidx.compose.animation.core.animateFloatAsState(
+                targetValue = if (expanded) 0f else -90f,
+                label = "pluginRowChevron",
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_down),
+                contentDescription = null,
+                tint = colors.subText.copy(alpha = 0.6f),
+                modifier = Modifier
+                    .size(14.dp)
+                    .rotate(chevronDeg),
+            )
         }
 
         if (expanded) {
@@ -347,6 +363,14 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                     color = colors.subText,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                // 损坏的插件没有可执行操作, 但必须留卸载入口, 否则用户只能去清文件
+                ReTextButton(
+                    text = stringResource(R.string.plugin_uninstall),
+                    onClick = { vm.requestUninstallPlugin(plugin.id) },
+                    fontSize = 13.sp,
+                    textColor = colors.error,
                 )
             } else if (manifest != null) {
                 val description = localized?.description ?: manifest.description
