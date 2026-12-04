@@ -433,6 +433,7 @@ fun LayerPanel(
                             vm = vm,
                             indices = v.indices,
                             initialCategoryId = initialFilterCategoryId,
+                            onClosePanel = onClose,
                             onBack = {
                                 if (v.indices.size == 1) {
                                     view = LayerView.Detail(v.index)

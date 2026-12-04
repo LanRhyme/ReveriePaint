@@ -483,6 +483,13 @@ public:
     void cancelFilter(int index);
     void cancelFilterMulti(const QVector<int> &indices);
 
+    // Plugins: shader filter pixel bridge (host GLES runtime renders, engine owns pixels).
+    // Session lifecycle reuses beginFilterPreviewMulti/commitFilterMulti/cancelFilterMulti.
+    // readSource: backup (or live) layer pixels, premultiplied BGRA -> premultiplied RGBA for GL upload.
+    bool pluginShaderReadSource(int index, quint8 *rgbaOut, int w, int h);
+    // writePreview: premultiplied RGBA shader result -> BGRA, selection-blended vs backup, written back.
+    bool pluginShaderWritePreview(const QVector<int> &indices, const quint8 *rgbaIn, int w, int h);
+
     // Selection: build a pixel selection from the layer's alpha channel and
     // constrain painting to it (KisSelection, Krita mechanism)
     bool selectionFromLayer(int index, int mode = 0);

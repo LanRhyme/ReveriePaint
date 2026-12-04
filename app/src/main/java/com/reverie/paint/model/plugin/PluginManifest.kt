@@ -1,0 +1,468 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * PluginManifest.kt - manifest.json 数据模型/解析校验/版本兼容性 (纯 Kotlin, 可 JVM 单测)
+ */
+package com.reverie.paint.model.plugin
+
+import com.reverie.paint.model.VersionComparator
+import org.json.JSONObject
+
+enum class PluginType(val wireName: String) {
+    /** Shader 实时滤镜/程序化生成器 */
+    FILTER_SHADER("filter_shader"),
+
+    /** QuickJS 自动化脚本/批处理宏 */
+    SCRIPT_JS("script_js"),
+
+    /** WASM CPU 像素算法 */
+    PIXEL_WASM("pixel_wasm"),
+
+    /** 调色板等资源包 */
+    RESOURCE_PACK("resource_pack"),
+    ;
+
+    companion object {
+        private val byWire = entries.associateBy { it.wireName }
+        fun fromWire(value: String): PluginType? = byWire[value.trim().lowercase()]
+    }
+}
+
+/**
+ * 脚本插件的单个可触发动作 (≈Krita Extension.createAction)
+ *
+ * [id] 为 ASCII 标识符 (动态快捷动作 id 的一段), [entry] 为脚本内全局函数名 (默认 main)
+ */
+data class PluginAction(
+    val id: String,
+    val name: String,
+    val entry: String = PluginManifest.DEFAULT_SCRIPT_ENTRY,
+)
+
+/**
+ * 脚本插件声明的独立工具 (宿主为每个插件注册到工具轨)
+ *
+ * [id] 为 ASCII 标识符 (本类内唯一), [entry] 为脚本内全局函数名 (必填),
+ * [iconPath] 可选, 给出时必须是包内安全相对路径
+ */
+data class PluginToolDef(
+    val id: String,
+    val name: String,
+    val iconPath: String?,
+    val entry: String,
+)
+
+/**
+ * 脚本插件声明的悬浮面板 (宿主注册为可停靠/浮动的参数面板)
+ *
+ * [paramsPath] 指向声明式参数表单 (PluginParamSchema), 可选;
+ * [htmlPath] 指向沙盒 WebView HTML 入口, 可选 (提供时优先渲染 HTML UI)
+ */
+data class PluginPanelDef(
+    val id: String,
+    val name: String,
+    val iconPath: String?,
+    val entry: String,
+    val paramsPath: String?,
+    val htmlPath: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+)
+
+/**
+ * 脚本插件声明的对话框 (宿主注册为可唤起的插件对话框)
+ *
+ * [paramsPath] 指向声明式参数表单 (PluginParamSchema), 可选;
+ * [htmlPath] 指向沙盒 WebView HTML 入口, 可选
+ */
+data class PluginDialogDef(
+    val id: String,
+    val name: String,
+    val iconPath: String?,
+    val entry: String,
+    val paramsPath: String?,
+    val htmlPath: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+)
+
+/**
+ * 工具/面板/对话框声明的解析中间态 (三类校验规则一致, 仅存储形态不同)
+ */
+private data class ParsedDeclaration(
+    val id: String,
+    val name: String,
+    val iconPath: String?,
+    val entry: String,
+    val paramsPath: String?,
+    val htmlPath: String?,
+    val width: Int?,
+    val height: Int?,
+)
+
+/**
+ * 插件清单 (manifest.json)
+ *
+ * 所有路径字段均为包内安全相对路径 (经 PluginPathGuard 校验)
+ */
+data class PluginManifest(
+    val schemaVersion: Int,
+    val id: String,
+    val name: String,
+    val version: String,
+    val minAppVersion: String,
+    val type: PluginType,
+    val author: String,
+    val description: String,
+    val permissions: Set<PluginPermission>,
+    val shaderPath: String?,
+    val scriptPath: String?,
+    val wasmPath: String?,
+    val paramsPath: String?,
+    val iconPath: String?,
+    val palettePath: String?,
+    val gradientPath: String?,
+    val patternPath: String?,
+    val i18n: Map<String, String>,
+    /** 可选多动作声明 (仅 script_js 消费; 空 = 只有主入口 main) */
+    val actions: List<PluginAction> = emptyList(),
+    /** 可选笔刷资源相对路径 (.kpp / .abr), 仅 resource_pack 消费 */
+    val brushes: List<String> = emptyList(),
+    /** 可选独立工具声明 (仅 script_js 可声明; 空 = 不注册工具) */
+    val tools: List<PluginToolDef> = emptyList(),
+    /** 可选悬浮面板声明 (仅 script_js 可声明; 空 = 不注册面板) */
+    val panels: List<PluginPanelDef> = emptyList(),
+    /** 可选对话框声明 (仅 script_js 可声明; 空 = 不注册对话框) */
+    val dialogs: List<PluginDialogDef> = emptyList(),
+) {
+    val highRiskPermissions: Set<PluginPermission>
+        get() = permissions.filterTo(linkedSetOf()) { it.isHighRisk }
+
+    /** 当前应用版本是否满足 minAppVersion */
+    fun isCompatibleWith(appVersion: String): Boolean =
+        VersionComparator.parse(appVersion) >= VersionComparator.parse(minAppVersion)
+
+    /** 按类型返回主入口文件路径 (RESOURCE_PACK 优先 palette, 四者至少其一) */
+    fun primaryEntryPath(): String? = when (type) {
+        PluginType.FILTER_SHADER -> shaderPath
+        PluginType.SCRIPT_JS -> scriptPath
+        PluginType.PIXEL_WASM -> wasmPath
+        PluginType.RESOURCE_PACK -> palettePath ?: gradientPath ?: patternPath ?: brushes.firstOrNull()
+    }
+
+    companion object {
+        const val CURRENT_SCHEMA_VERSION = 1
+        const val MAX_NAME_LENGTH = 100
+        const val MAX_AUTHOR_LENGTH = 100
+        const val MAX_DESCRIPTION_LENGTH = 2000
+        const val MAX_I18N_ENTRIES = 16
+
+        /** 单插件动作数上限 (≈Krita Extension 动作集合的移动端子集) */
+        const val MAX_ACTIONS = 8
+
+        /** 单插件独立工具声明数上限 */
+        const val MAX_TOOLS = 8
+
+        /** 单插件悬浮面板声明数上限 */
+        const val MAX_PANELS = 8
+
+        /** 单插件对话框声明数上限 */
+        const val MAX_DIALOGS = 8
+
+        /** 资源包笔刷条目上限 */
+        const val MAX_BRUSH_ENTRIES = 32
+
+        /** 脚本默认入口函数名 */
+        const val DEFAULT_SCRIPT_ENTRY = "main"
+
+        /** 资源包可导入的笔刷扩展名 (小写比较) */
+        val BRUSH_EXTENSIONS = setOf("kpp", "abr")
+
+        private val VERSION_REGEX = Regex("""^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$""")
+        private val LOCALE_REGEX = Regex("""^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$""")
+
+        fun parse(json: String): PluginManifestResult {
+            if (json.length > PluginPackageLimits.MAX_JSON_BYTES) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.FIELD_TOO_LONG, "manifest.json")
+            }
+            val root = try {
+                JSONObject(json)
+            } catch (_: Exception) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_JSON)
+            }
+
+            val schemaVersion = root.optInt("schemaVersion", CURRENT_SCHEMA_VERSION)
+            if (schemaVersion != CURRENT_SCHEMA_VERSION) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.UNSUPPORTED_SCHEMA, schemaVersion.toString())
+            }
+
+            val id = root.optString("id", "")
+            if (!PluginPathGuard.isValidPluginId(id)) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_ID, id.ifEmpty { null })
+            }
+            val name = root.optString("name", "").trim()
+            if (name.isEmpty()) return PluginManifestResult.Err(PluginManifestErrorCode.MISSING_FIELD, "name")
+            if (name.length > MAX_NAME_LENGTH) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.FIELD_TOO_LONG, "name")
+            }
+            val version = root.optString("version", "")
+            if (!VERSION_REGEX.matches(version)) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_VERSION, "version")
+            }
+            val minAppVersion = root.optString("minAppVersion", "")
+            if (!VERSION_REGEX.matches(minAppVersion)) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_VERSION, "minAppVersion")
+            }
+            val type = PluginType.fromWire(root.optString("type", ""))
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.UNKNOWN_TYPE, root.optString("type", ""))
+
+            val author = root.optString("author", "").trim()
+            if (author.length > MAX_AUTHOR_LENGTH) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.FIELD_TOO_LONG, "author")
+            }
+            val description = root.optString("description", "").trim()
+            if (description.length > MAX_DESCRIPTION_LENGTH) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.FIELD_TOO_LONG, "description")
+            }
+
+            val permissions = parsePermissions(root)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.UNKNOWN_PERMISSION)
+
+            val paths = HashMap<String, String?>()
+            for (field in PATH_FIELDS) {
+                if (!root.has(field)) {
+                    paths[field] = null
+                    continue
+                }
+                paths[field] = PluginPathGuard.normalize(root.optString(field, ""))
+                    ?: return PluginManifestResult.Err(PluginManifestErrorCode.UNSAFE_PATH, field)
+            }
+
+            // 类型主入口必须存在
+            val actions = parseActions(root)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_ACTIONS)
+            val brushes = parseBrushes(root)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_BRUSHES)
+            // 工具/面板/对话框仅 script_js 可声明, 其它类型一旦出现该字段即整份拒绝
+            val tools = parseDeclarations(root, type, "tools", MAX_TOOLS)
+                ?.map { PluginToolDef(it.id, it.name, it.iconPath, it.entry) }
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_TOOLS)
+            val panels = parseDeclarations(root, type, "panels", MAX_PANELS, allowHtml = true)
+                ?.map { PluginPanelDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath, it.htmlPath, it.width, it.height) }
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_PANELS)
+            val dialogs = parseDeclarations(root, type, "dialogs", MAX_DIALOGS, allowHtml = true)
+                ?.map { PluginDialogDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath, it.htmlPath, it.width, it.height) }
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_DIALOGS)
+            val manifest = PluginManifest(
+                schemaVersion = schemaVersion,
+                id = id,
+                name = name,
+                version = version,
+                minAppVersion = minAppVersion,
+                type = type,
+                author = author,
+                description = description,
+                permissions = permissions,
+                shaderPath = paths["shader"],
+                scriptPath = paths["script"],
+                wasmPath = paths["wasm"],
+                paramsPath = paths["params"],
+                iconPath = paths["icon"],
+                palettePath = paths["palette"],
+                gradientPath = paths["gradient"],
+                patternPath = paths["pattern"],
+                i18n = emptyMap(),
+                actions = actions,
+                brushes = brushes,
+                tools = tools,
+                panels = panels,
+                dialogs = dialogs,
+            )
+            if (manifest.primaryEntryPath() == null) {
+                val field = when (type) {
+                    PluginType.FILTER_SHADER -> "shader"
+                    PluginType.SCRIPT_JS -> "script"
+                    PluginType.PIXEL_WASM -> "wasm"
+                    PluginType.RESOURCE_PACK -> "palette"
+                }
+                return PluginManifestResult.Err(PluginManifestErrorCode.MISSING_ENTRY, field)
+            }
+
+            val i18n = parseI18n(root) ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_I18N)
+            return PluginManifestResult.Ok(manifest.copy(i18n = i18n))
+        }
+
+        private val PATH_FIELDS = listOf("shader", "script", "wasm", "params", "icon", "palette", "gradient", "pattern")
+
+        private fun parsePermissions(root: JSONObject): Set<PluginPermission>? {
+            if (!root.has("permissions")) return emptySet()
+            val arr = root.optJSONArray("permissions") ?: return null
+            val values = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val v = arr.optString(i, "")
+                if (v.isEmpty()) return null
+                values.add(v)
+            }
+            return PluginPermission.parseSet(values)
+        }
+
+        private fun parseI18n(root: JSONObject): Map<String, String>? {
+            if (!root.has("i18n")) return emptyMap()
+            val obj = root.optJSONObject("i18n") ?: return null
+            if (obj.length() > MAX_I18N_ENTRIES) return null
+            val result = LinkedHashMap<String, String>()
+            for (key in obj.keys()) {
+                if (!LOCALE_REGEX.matches(key)) return null
+                val path = PluginPathGuard.normalize(obj.optString(key, "")) ?: return null
+                result[key] = path
+            }
+            return result
+        }
+
+        /**
+         * 可选 `actions: [{id, name, entry?}]` (≤[MAX_ACTIONS] 条):
+         * id / entry 必须为 ASCII 标识符, id 全表唯一, name 非空且 ≤[MAX_NAME_LENGTH];
+         * entry 缺省为 [DEFAULT_SCRIPT_ENTRY]。任何不合法 → null (整份 manifest 拒绝)
+         */
+        private fun parseActions(root: JSONObject): List<PluginAction>? {
+            if (!root.has("actions")) return emptyList()
+            val arr = root.optJSONArray("actions") ?: return null
+            if (arr.length() > MAX_ACTIONS) return null
+            val result = ArrayList<PluginAction>(arr.length())
+            val seen = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: return null
+                val id = obj.optString("id", "").trim()
+                if (!PluginPathGuard.isValidParamKey(id) || !seen.add(id)) return null
+                val name = obj.optString("name", "").trim()
+                if (name.isEmpty() || name.length > MAX_NAME_LENGTH) return null
+                val entry = if (obj.has("entry")) obj.optString("entry", "").trim() else DEFAULT_SCRIPT_ENTRY
+                if (!PluginPathGuard.isValidParamKey(entry)) return null
+                result.add(PluginAction(id, name, entry))
+            }
+            return result
+        }
+
+        /**
+         * 可选 `tools` / `panels` / `dialogs` 声明 (每类独立计数, ≤ 对应上限):
+         *
+         * - 仅 [PluginType.SCRIPT_JS] 可声明, 其它类型一旦出现该字段即整份拒绝
+         * - id / entry 必须为 ASCII 标识符 (≤64, 见 [PluginPathGuard.isValidParamKey]), id 在本类内唯一
+         * - entry 必填 (无默认值, 区别于 actions 的 [DEFAULT_SCRIPT_ENTRY] 兜底)
+         * - name 非空且 ≤[MAX_NAME_LENGTH]
+         * - icon / params 可选; 给出时必须经 [PluginPathGuard.normalize] 规范化 (拒绝 `..`/绝对路径等)
+         *
+         * 任何一条不合法 → null (整份 manifest 拒绝)
+         */
+        private fun parseDeclarations(
+            root: JSONObject,
+            type: PluginType,
+            field: String,
+            limit: Int,
+            allowHtml: Boolean = false,
+        ): List<ParsedDeclaration>? {
+            if (!root.has(field)) return emptyList()
+            if (type != PluginType.SCRIPT_JS) return null
+            val arr = root.optJSONArray(field) ?: return null
+            if (arr.length() > limit) return null
+            val result = ArrayList<ParsedDeclaration>(arr.length())
+            val seen = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: return null
+                val id = obj.optString("id", "").trim()
+                if (!PluginPathGuard.isValidParamKey(id) || !seen.add(id)) return null
+                val name = obj.optString("name", "").trim()
+                if (name.isEmpty() || name.length > MAX_NAME_LENGTH) return null
+                val htmlPath = if (allowHtml) {
+                    rawOptionalString(obj, "html")?.let { PluginPathGuard.normalize(it) ?: return null }
+                } else {
+                    if (obj.has("html") && !obj.isNull("html")) return null
+                    null
+                }
+                val rawEntry = rawOptionalString(obj, "entry")?.trim()
+                val entry = if (htmlPath != null && rawEntry.isNullOrEmpty()) {
+                    ""
+                } else {
+                    val e = rawEntry.orEmpty()
+                    if (!PluginPathGuard.isValidParamKey(e)) return null
+                    e
+                }
+                val iconPath = rawOptionalString(obj, "icon")?.let {
+                    PluginPathGuard.normalize(it) ?: return null
+                }
+                val paramsPath = rawOptionalString(obj, "params")?.let {
+                    PluginPathGuard.normalize(it) ?: return null
+                }
+                val width = if (allowHtml) {
+                    if (!isOptionalIntInRange(obj, "width", 160, 420)) return null
+                    if (obj.has("width") && !obj.isNull("width")) obj.getInt("width") else null
+                } else {
+                    null
+                }
+                val height = if (allowHtml) {
+                    if (!isOptionalIntInRange(obj, "height", 120, 480)) return null
+                    if (obj.has("height") && !obj.isNull("height")) obj.getInt("height") else null
+                } else {
+                    null
+                }
+                result.add(ParsedDeclaration(id, name, iconPath, entry, paramsPath, htmlPath, width, height))
+            }
+            return result
+        }
+
+        private fun isOptionalIntInRange(obj: JSONObject, field: String, min: Int, max: Int): Boolean {
+            if (!obj.has(field) || obj.isNull(field)) return true
+            val v = obj.opt(field) as? Number ?: return false
+            val d = v.toDouble()
+            return d.isFinite() && d == kotlin.math.floor(d) && d >= min.toDouble() && d <= max.toDouble()
+        }
+
+        /** 读取可选字符串字段的原文; 缺省或显式 JSON null → null (避免被 optString 兜底成字面量 "null") */
+        private fun rawOptionalString(obj: JSONObject, field: String): String? {
+            if (!obj.has(field) || obj.isNull(field)) return null
+            return obj.optString(field, "")
+        }
+
+        /**
+         * 可选 `brushes: ["brushes/x.kpp", …]` (≤[MAX_BRUSH_ENTRIES] 条):
+         * 每条经路径守卫规范化, 扩展名限 [BRUSH_EXTENSIONS] (大小写不敏感), 不允许重复
+         */
+        private fun parseBrushes(root: JSONObject): List<String>? {
+            if (!root.has("brushes")) return emptyList()
+            val arr = root.optJSONArray("brushes") ?: return null
+            if (arr.length() > MAX_BRUSH_ENTRIES) return null
+            val result = ArrayList<String>(arr.length())
+            val seen = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val path = PluginPathGuard.normalize(arr.optString(i, "")) ?: return null
+                val ext = path.substringAfterLast('.', "").lowercase()
+                if (ext !in BRUSH_EXTENSIONS || !seen.add(path)) return null
+                result.add(path)
+            }
+            return result
+        }
+    }
+}
+
+enum class PluginManifestErrorCode {
+    INVALID_JSON,
+    MISSING_FIELD,
+    INVALID_ID,
+    INVALID_VERSION,
+    UNSUPPORTED_SCHEMA,
+    UNKNOWN_TYPE,
+    UNKNOWN_PERMISSION,
+    MISSING_ENTRY,
+    UNSAFE_PATH,
+    FIELD_TOO_LONG,
+    INVALID_I18N,
+    INVALID_ACTIONS,
+    INVALID_BRUSHES,
+    INVALID_TOOLS,
+    INVALID_PANELS,
+    INVALID_DIALOGS,
+}
+
+sealed class PluginManifestResult {
+    data class Ok(val manifest: PluginManifest) : PluginManifestResult()
+    data class Err(val code: PluginManifestErrorCode, val detail: String? = null) : PluginManifestResult()
+}

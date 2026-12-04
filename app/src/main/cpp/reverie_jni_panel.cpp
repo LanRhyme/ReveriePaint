@@ -21,7 +21,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_panelMeta(JNIEnv *env, jobject, ji
     const QString json = core()->panelMeta(index);
     // 约定: 无/非分格返回 null (Kotlin 侧 String?), 有元数据返回非空串
     if (json.isEmpty()) return nullptr;
-    return env->NewStringUTF(json.toUtf8().constData());
+    return reverieQStringToJstring(env, json);
 }
 
 JNIEXPORT void JNICALL
@@ -31,9 +31,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setPanelMeta(JNIEnv *env, jobject,
         core()->setPanelMeta(index, QString());
         return;
     }
-    const char *c = env->GetStringUTFChars(json, nullptr);
-    core()->setPanelMeta(index, QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(json, c);
+    const std::string utf8 = reverieJstringToStd(env, json);
+    core()->setPanelMeta(index, QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
 }
 
 JNIEXPORT jboolean JNICALL

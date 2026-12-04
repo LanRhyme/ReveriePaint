@@ -1040,6 +1040,7 @@ fun PaintingPage(
                         vm.showLowStorageDialog || vm.showLowMemoryDialog ||
                         vm.showToolbarSqueezedDialog ||
                         canvasEditMenuCustomizeOpen || vm.shadingAssistDialogOpen ||
+                        vm.pluginManagerOpen || vm.pluginConsoleOpen ||
                         vm.activeLayerDrag != null,
                 ),
                 drawingGuidePanelOpen = drawingGuidePanelOpen,
@@ -1970,6 +1971,54 @@ fun PaintingPage(
                 hazeState = filterHaze,
                 opacity = vm.popupPanelOpacity,
             )
+        }
+
+        // ---- Plugin shader filter session panel (Phase 2) ----
+        androidx.compose.animation.AnimatedVisibility(
+            visible = vm.pluginFilterSession != null && chromeEntered,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomDockPadding)
+                    .zIndex(31f),
+            enter =
+                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
+                    androidx.compose.animation.slideInVertically(
+                        Motion.enterSpring(),
+                        initialOffsetY = { it / 2 },
+                    ),
+            exit =
+                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
+                    androidx.compose.animation.slideOutVertically(
+                        Motion.exitTween(180),
+                        targetOffsetY = { it / 2 },
+                    ),
+        ) {
+            com.reverie.paint.ui.painting.plugin.PluginFilterPanel(vm = vm, hazeState = hazeState)
+        }
+
+        // ---- Plugin tool options panel (Tool.PLUGIN, 宏工具不落笔) ----
+        androidx.compose.animation.AnimatedVisibility(
+            visible = tool == Tool.PLUGIN && vm.activePluginTool() != null && chromeEntered,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomDockPadding)
+                    .zIndex(31f),
+            enter =
+                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
+                    androidx.compose.animation.slideInVertically(
+                        Motion.enterSpring(),
+                        initialOffsetY = { it / 2 },
+                    ),
+            exit =
+                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
+                    androidx.compose.animation.slideOutVertically(
+                        Motion.exitTween(180),
+                        targetOffsetY = { it / 2 },
+                    ),
+        ) {
+            com.reverie.paint.ui.painting.plugin.PluginToolPanel(vm = vm, hazeState = hazeState)
         }
 
         // ---- Transform tool options panel ----

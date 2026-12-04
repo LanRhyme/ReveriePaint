@@ -79,9 +79,15 @@ internal fun PaintViewModel.animationOpenCel(layerIndex: Int, time: Int) {
     val id = layers.getOrNull(layerIndex)?.id ?: return
     val generation = anim.storyboard.generation
     var changed = false
+    var targetLayer = -1
     runCore(after = {
         if (generation == anim.storyboard.generation) {
+            if (targetLayer >= 0) anim.selectedTrack = targetLayer
+            // notifyLayerChanged 内部已在主线程同步图层镜像
             notifyLayerChanged(contentChanged = changed)
+        } else {
+            // 代际已变也要同步一次: op 可能已经改了引擎
+            syncLayersFromNative()
         }
     }) {
         if (generation != anim.storyboard.generation) return@runCore
@@ -91,9 +97,9 @@ internal fun PaintViewModel.animationOpenCel(layerIndex: Int, time: Int) {
         ReverieCoreBridge.setCurrentLayer(layer)
         ReverieCoreBridge.setAnimationCurrentTime(time, false)
         changed = prepareAnimationCel(layer, time, preserveDrawing = true)
-        syncLayersFromNative()
+        // 动画同步的 JNI 读必须留在引擎线程 (铁律 2); anim.* 的跨线程写是已知遗留
         syncAnimationFromNative()
-        anim.selectedTrack = layer
+        targetLayer = layer
     }
 }
 
@@ -116,10 +122,16 @@ internal fun PaintViewModel.animationConfirmDeleteTrack(request: TimelineDeleteR
     anim.deleteTrackRequest = null
     if (request.generation != anim.storyboard.generation) return
     var changed = false
+    var removedId: Long? = null
     runCore(after = {
         if (request.generation == anim.storyboard.generation) {
+            removedId?.let { active3DLayers = active3DLayers - it }
             clearLayerSelection()
+            // notifyLayerChanged 内部已在主线程同步图层镜像
             notifyLayerChanged(contentChanged = changed)
+        } else {
+            // 代际已变也要同步一次: op 可能已经改了引擎
+            syncLayersFromNative()
         }
     }) {
         if (request.generation != anim.storyboard.generation) return@runCore
@@ -131,8 +143,8 @@ internal fun PaintViewModel.animationConfirmDeleteTrack(request: TimelineDeleteR
         val previousCount = ReverieCoreBridge.layerCount()
         ReverieCoreBridge.removeLayer(index)
         changed = ReverieCoreBridge.layerCount() < previousCount
-        if (changed) active3DLayers = active3DLayers - request.layerId
-        syncLayersFromNative()
+        if (changed) removedId = request.layerId
+        // 动画同步的 JNI 读必须留在引擎线程 (铁律 2); anim.* 的跨线程写是已知遗留
         syncAnimationFromNative()
     }
 }

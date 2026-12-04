@@ -196,7 +196,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_revAssetNames(JNIEnv *env, jobject
     jclass strClass = env->FindClass("java/lang/String");
     jobjectArray out = env->NewObjectArray(jsize(names.size()), strClass, nullptr);
     for (int i = 0; i < names.size(); ++i) {
-        env->SetObjectArrayElement(out, i, env->NewStringUTF(names[i].toUtf8().constData()));
+        env->SetObjectArrayElement(out, i, reverieQStringToJstring(env, names[i]));
     }
     return out;
 }
@@ -206,9 +206,8 @@ JNIEXPORT jbyteArray JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_revAssetBytes(JNIEnv *env, jobject, jstring name)
 {
     if (!name) return nullptr;
-    const char *nameChars = env->GetStringUTFChars(name, nullptr);
-    const QByteArray data = core()->revAssetBytes(QString::fromUtf8(nameChars));
-    env->ReleaseStringUTFChars(name, nameChars);
+    const std::string nameUtf8 = reverieJstringToStd(env, name);
+    const QByteArray data = core()->revAssetBytes(QString::fromUtf8(nameUtf8.data(), static_cast<int>(nameUtf8.size())));
     if (data.isEmpty()) return nullptr;
     jbyteArray out = env->NewByteArray(jsize(data.size()));
     if (!out || env->ExceptionCheck()) {
@@ -458,11 +457,10 @@ Java_com_reverie_paint_core_ReverieCoreBridge_storeRevAsset(JNIEnv *env, jobject
     if (!name || !data) return;
     const jsize len = env->GetArrayLength(data);
     if (len <= 0) return;
-    const char *nameChars = env->GetStringUTFChars(name, nullptr);
+    const std::string nameUtf8 = reverieJstringToStd(env, name);
     QByteArray buf(len, 0);
     env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte *>(buf.data()));
-    core()->storeRevAsset(QString::fromUtf8(nameChars), buf);
-    env->ReleaseStringUTFChars(name, nameChars);
+    core()->storeRevAsset(QString::fromUtf8(nameUtf8.data(), static_cast<int>(nameUtf8.size())), buf);
 }
 
 // 自动中割 (Auto In-betweening)

@@ -293,11 +293,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_saveCurrentSelection(JNIEnv *env, 
 {
     QString n;
     if (name) {
-        const char *utf = env->GetStringUTFChars(name, nullptr);
-        if (utf) {
-            n = QString::fromUtf8(utf);
-            env->ReleaseStringUTFChars(name, utf);
-        }
+        const std::string utf8 = reverieJstringToStd(env, name);
+        n = QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
     }
     return core()->saveCurrentSelection(n);
 }
@@ -325,11 +322,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_renameStoredSelection(JNIEnv *env,
 {
     QString n;
     if (name) {
-        const char *utf = env->GetStringUTFChars(name, nullptr);
-        if (utf) {
-            n = QString::fromUtf8(utf);
-            env->ReleaseStringUTFChars(name, utf);
-        }
+        const std::string utf8 = reverieJstringToStd(env, name);
+        n = QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
     }
     return core()->renameStoredSelection(index, n);
 }
@@ -344,14 +338,14 @@ JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_storedSelectionName(JNIEnv *env, jobject, jint index)
 {
     const QString n = core()->storedSelectionName(index);
-    return env->NewStringUTF(n.toUtf8().constData());
+    return reverieQStringToJstring(env, n);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_storedSelectionId(JNIEnv *env, jobject, jint index)
 {
     const QString id = core()->storedSelectionId(index);
-    return env->NewStringUTF(id.toUtf8().constData());
+    return reverieQStringToJstring(env, id);
 }
 
 JNIEXPORT jintArray JNICALL

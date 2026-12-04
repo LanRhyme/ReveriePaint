@@ -24,11 +24,11 @@ extern "C" {
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushSecondaryColor(JNIEnv *env, jobject, jstring color)
 {
-    const char *c = env->GetStringUTFChars(color, nullptr);
-    if (c) {
-        core()->setBrushSecondaryColor(QColor(QString::fromUtf8(c)));
-        env->ReleaseStringUTFChars(color, c);
-    }
+    if (!color) return;
+    std::string utf8;
+    // 取字符失败 (OOM) 时跳过, 与原先 `if (c)` 一致
+    if (!reverieJstringToStdChecked(env, color, utf8)) return;
+    core()->setBrushSecondaryColor(QColor(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()))));
 }
 
 JNIEXPORT void JNICALL
@@ -46,18 +46,16 @@ Java_com_reverie_paint_core_ReverieCoreBridge_brushPressureFraction(JNIEnv *, jo
 JNIEXPORT jint JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadBrushPresetsFromDir(JNIEnv *env, jobject, jstring dirPath)
 {
-    const char *p = env->GetStringUTFChars(dirPath, nullptr);
-    const int n = core()->loadBrushPresetsFromDir(QString::fromUtf8(p));
-    env->ReleaseStringUTFChars(dirPath, p);
+    const std::string utf8 = reverieJstringToStd(env, dirPath);
+    const int n = core()->loadBrushPresetsFromDir(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return n;
 }
 
 JNIEXPORT jint JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadBrushResources(JNIEnv *env, jobject, jstring dirPath)
 {
-    const char *p = env->GetStringUTFChars(dirPath, nullptr);
-    const int n = core()->loadBrushResources(QString::fromUtf8(p));
-    env->ReleaseStringUTFChars(dirPath, p);
+    const std::string utf8 = reverieJstringToStd(env, dirPath);
+    const int n = core()->loadBrushResources(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return n;
 }
 
@@ -65,9 +63,8 @@ JNIEXPORT jint JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadPatternResources(JNIEnv *env, jobject, jstring dirPath)
 {
     if (!dirPath) return 0;
-    const char *p = env->GetStringUTFChars(dirPath, nullptr);
-    const int n = core()->loadPatternResources(QString::fromUtf8(p));
-    env->ReleaseStringUTFChars(dirPath, p);
+    const std::string utf8 = reverieJstringToStd(env, dirPath);
+    const int n = core()->loadPatternResources(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return n;
 }
 
@@ -81,9 +78,8 @@ JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadBrushPresetFile(JNIEnv *env, jobject, jstring path)
 {
     if (!path) return JNI_FALSE;
-    const char *p = env->GetStringUTFChars(path, nullptr);
-    const bool ok = core()->loadBrushPresetFile(QString::fromUtf8(p));
-    env->ReleaseStringUTFChars(path, p);
+    const std::string utf8 = reverieJstringToStd(env, path);
+    const bool ok = core()->loadBrushPresetFile(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -125,35 +121,35 @@ JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetName(JNIEnv *env, jobject, jint index)
 {
     const QString name = core()->brushPresetName(index);
-    return env->NewStringUTF(name.toUtf8().constData());
+    return reverieQStringToJstring(env, name);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetPaintOpId(JNIEnv *env, jobject, jint index)
 {
     const QString id = core()->brushPresetPaintOpId(index);
-    return env->NewStringUTF(id.toUtf8().constData());
+    return reverieQStringToJstring(env, id);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetCompositeOp(JNIEnv *env, jobject, jint index)
 {
     const QString op = core()->brushPresetCompositeOp(index);
-    return env->NewStringUTF(op.toUtf8().constData());
+    return reverieQStringToJstring(env, op);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_currentBrushPaintOpId(JNIEnv *env, jobject)
 {
     const QString id = core()->currentBrushPaintOpId();
-    return env->NewStringUTF(id.toUtf8().constData());
+    return reverieQStringToJstring(env, id);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetTipFilename(JNIEnv *env, jobject, jint index)
 {
     const QString tip = core()->brushPresetTipFilename(index);
-    return env->NewStringUTF(tip.toUtf8().constData());
+    return reverieQStringToJstring(env, tip);
 }
 
 JNIEXPORT jbyteArray JNICALL
@@ -271,9 +267,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setPresetIsEraser(JNIEnv *, jobjec
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushCompositeOp(JNIEnv *env, jobject, jstring op)
 {
-    const char *o = env->GetStringUTFChars(op, nullptr);
-    core()->setBrushCompositeOp(QString::fromUtf8(o));
-    env->ReleaseStringUTFChars(op, o);
+    const std::string utf8 = reverieJstringToStd(env, op);
+    core()->setBrushCompositeOp(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
 }
 
 JNIEXPORT void JNICALL
@@ -285,9 +280,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setBrushMirror(JNIEnv *, jobject, 
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushColor(JNIEnv *env, jobject, jstring color)
 {
-    const char *c = env->GetStringUTFChars(color, nullptr);
-    core()->setBrushColorName(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(color, c);
+    const std::string utf8 = reverieJstringToStd(env, color);
+    core()->setBrushColorName(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
 }
 
 JNIEXPORT void JNICALL

@@ -65,6 +65,8 @@ internal fun PaintViewModel.runFilterPreview(
 
 internal fun PaintViewModel.beginFilterPreview(indices: List<Int>) {
     if (indices.isEmpty()) return
+    // 插件滤镜会话占用同一备份表: 先回滚插件预览再开内置会话 (引擎队列 FIFO 保序)
+    if (pluginFilterSession != null) cancelPluginFilter()
     isFilterAdjustActive = true
     val h = renderHandler
     if (h != null) {
@@ -155,7 +157,10 @@ internal fun PaintViewModel.commitFilter(
     }
     pendingFilterPreviewRunnable = null
     filterPreviewJob?.cancel()
-    runCore(after = ::notifyLayerChanged) {
+    runCore(after = {
+        notifyLayerChanged()
+        com.reverie.paint.core.plugin.PluginEvents.post("filter.committed", filterName)
+    }) {
         ReverieCoreBridge.commitFilterMulti(indices.toIntArray(), filterName)
     }
 }

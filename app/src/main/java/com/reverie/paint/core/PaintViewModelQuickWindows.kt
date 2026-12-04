@@ -256,6 +256,8 @@ internal fun PaintViewModel.handleOrientationChange(
         referenceWindowY_land = referenceWindowY
         countdownWindowX_land = countdownWindowX
         countdownWindowY_land = countdownWindowY
+        pluginWindowX_land = pluginWindowX
+        pluginWindowY_land = pluginWindowY
     } else {
         quickActionWindowX_port = quickActionWindowX
         quickActionWindowY_port = quickActionWindowY
@@ -272,6 +274,8 @@ internal fun PaintViewModel.handleOrientationChange(
         referenceWindowY_port = referenceWindowY
         countdownWindowX_port = countdownWindowX
         countdownWindowY_port = countdownWindowY
+        pluginWindowX_port = pluginWindowX
+        pluginWindowY_port = pluginWindowY
     }
 
     // 2. 切换方向标记
@@ -308,6 +312,10 @@ internal fun PaintViewModel.handleOrientationChange(
             countdownWindowX = countdownWindowX_land
             countdownWindowY = countdownWindowY_land
         }
+        if (isFloatingWindowPositioned(pluginWindowX_land, pluginWindowY_land)) {
+            pluginWindowX = pluginWindowX_land
+            pluginWindowY = pluginWindowY_land
+        }
     } else {
         if (isFloatingWindowPositioned(quickActionWindowX_port, quickActionWindowY_port)) {
             quickActionWindowX = quickActionWindowX_port
@@ -338,6 +346,10 @@ internal fun PaintViewModel.handleOrientationChange(
             countdownWindowX = countdownWindowX_port
             countdownWindowY = countdownWindowY_port
         }
+        if (isFloatingWindowPositioned(pluginWindowX_port, pluginWindowY_port)) {
+            pluginWindowX = pluginWindowX_port
+            pluginWindowY = pluginWindowY_port
+        }
     }
 
     // 4. 按绘画页布局夹取; 宿主尚未测量时回退到本次传入的屏幕尺寸
@@ -361,6 +373,8 @@ internal fun PaintViewModel.handleOrientationChange(
         referenceWindowY_land = referenceWindowY
         countdownWindowX_land = countdownWindowX
         countdownWindowY_land = countdownWindowY
+        pluginWindowX_land = pluginWindowX
+        pluginWindowY_land = pluginWindowY
     } else {
         quickActionWindowX_port = quickActionWindowX
         quickActionWindowY_port = quickActionWindowY
@@ -376,6 +390,8 @@ internal fun PaintViewModel.handleOrientationChange(
         referenceWindowY_port = referenceWindowY
         countdownWindowX_port = countdownWindowX
         countdownWindowY_port = countdownWindowY
+        pluginWindowX_port = pluginWindowX
+        pluginWindowY_port = pluginWindowY
     }
     persistQuickActionsState()
     persistQuickBrushState()
@@ -383,6 +399,7 @@ internal fun PaintViewModel.handleOrientationChange(
     persistQuickOklchState()
     persistQuickLayerState()
     persistCountdownWindowState()
+    persistPluginWindowState()
 }
 
 /**
@@ -636,6 +653,21 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
             if (persist) persistCountdownWindowState()
         }
     }
+
+    // 8. Plugin Window: 整窗夹取 (同倒计时窗), 未定位哨兵不夹
+    if (isFloatingWindowPositioned(pluginWindowX, pluginWindowY)) {
+        val width = if (pluginWindowWidth > 0f) pluginWindowWidth else 240f * density
+        val height = if (pluginWindowHeight > 0f) pluginWindowHeight else 160f * density
+        val maxX = (parentW - width).coerceAtLeast(0f)
+        val maxY = (parentH - height).coerceAtLeast(0f)
+        val nextX = pluginWindowX.coerceIn(0f, maxX)
+        val nextY = pluginWindowY.coerceIn(0f, maxY)
+        if (nextX != pluginWindowX || nextY != pluginWindowY) {
+            pluginWindowX = nextX
+            pluginWindowY = nextY
+            if (persist) persistPluginWindowState()
+        }
+    }
 }
 
 internal fun PaintViewModel.getOrderedFavoriteBrushes(): List<BrushPresetInfo> {
@@ -646,6 +678,10 @@ internal fun PaintViewModel.getOrderedFavoriteBrushes(): List<BrushPresetInfo> {
 }
 
 internal fun PaintViewModel.executeQuickActionById(actionId: String) {
+    if (actionId.startsWith(com.reverie.paint.model.QuickActionCatalog.PLUGIN_ID_PREFIX)) {
+        executePluginQuickAction(actionId)
+        return
+    }
     val builtIn = com.reverie.paint.model.QuickAction.fromId(actionId)
     if (builtIn != null) {
         executeQuickAction(builtIn)
@@ -654,6 +690,25 @@ internal fun PaintViewModel.executeQuickActionById(actionId: String) {
     if (com.reverie.paint.model.QuickActionCatalog.resolveShortcut(actionId) != null) {
         executeShortcutAction(actionId)
     }
+}
+
+/**
+ * 插件动态快捷动作分派 (≈Krita Extension.createAction 的动作集合)
+ *
+ * `plugin:<id>` → 主入口 (入口委托置 null, 沿用脚本域默认 main);
+ * `plugin:<id>:<actionId>` → 按 manifest 声明把入口名交给脚本域后执行。
+ * 动作 id 已失效 (插件升级/声明删除) 时不执行, 避免误跑成另一个动作
+ */
+private fun PaintViewModel.executePluginQuickAction(actionId: String) {
+    val ref = com.reverie.paint.model.QuickActionCatalog.parsePluginQuickActionId(actionId) ?: return
+    val entry = if (ref.actionId == null) {
+        null
+    } else {
+        val manifest = installedPlugins.find { it.id == ref.pluginId }?.manifest
+        manifest?.actions?.firstOrNull { it.id == ref.actionId }?.entry ?: return
+    }
+    pluginScriptEntry = entry
+    executePluginScript(ref.pluginId)
 }
 
 internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.QuickAction) {
@@ -754,6 +809,9 @@ internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.Q
             } else {
                 applyTool("pan")
             }
+        }
+        com.reverie.paint.model.QuickAction.PLUGIN_WINDOW -> {
+            togglePluginWindow()
         }
     }
 }

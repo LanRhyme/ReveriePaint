@@ -44,6 +44,7 @@ enum class QuickAction(
     TOGGLE_QUICK_LAYER("toggle_quick_layer", R.string.quick_action_toggle_quick_layer, R.drawable.ic_layers),
     SHADING_ASSIST("shading_assist", R.string.shading_assist_title, R.drawable.ic_moon),
     PAN("pan", R.string.quick_action_pan, R.drawable.ic_hand),
+    PLUGIN_WINDOW("plugin_window", R.string.quick_action_plugin_window, R.drawable.ic_plugin),
     ;
 
     companion object {
@@ -94,6 +95,49 @@ data class QuickActionsConfig(
 object QuickActionCatalog {
     const val CUSTOM_ICON_KEY_PREFIX = "qa:"
 
+    /** 插件动态动作 id 前缀: `plugin:<pluginId>` (整插件) / `plugin:<pluginId>:<actionId>` (单动作) */
+    const val PLUGIN_ID_PREFIX = "plugin:"
+
+    /** 动态动作 (插件脚本等): 由 core 层注册, model 只持有数据保持纯 Kotlin */
+    data class DynamicAction(val id: String, val title: String, @param:DrawableRes val iconRes: Int)
+
+    /** 解析后的插件动作引用: [actionId] 为 null 表示整插件主入口 */
+    data class PluginActionRef(val pluginId: String, val actionId: String?)
+
+    /** 组装插件动态动作 id (actionId=null → 整插件) */
+    fun pluginQuickActionId(pluginId: String, actionId: String? = null): String =
+        if (actionId == null) "$PLUGIN_ID_PREFIX$pluginId" else "$PLUGIN_ID_PREFIX$pluginId:$actionId"
+
+    /**
+     * 解析插件动态动作 id; 非插件 id 或畸形 (空段) 返回 null。
+     * 插件 id 字符集不含 ':' (见 PluginPathGuard.isValidPluginId), 故按首个冒号切分无歧义
+     */
+    fun parsePluginQuickActionId(id: String): PluginActionRef? {
+        if (!id.startsWith(PLUGIN_ID_PREFIX)) return null
+        val rest = id.substring(PLUGIN_ID_PREFIX.length)
+        if (rest.isEmpty()) return null
+        val sep = rest.indexOf(':')
+        if (sep < 0) return PluginActionRef(rest, null)
+        val pluginId = rest.substring(0, sep)
+        val actionId = rest.substring(sep + 1)
+        if (pluginId.isEmpty() || actionId.isEmpty()) return null
+        return PluginActionRef(pluginId, actionId)
+    }
+
+    private val dynamicActions = LinkedHashMap<String, DynamicAction>()
+
+    fun registerDynamic(id: String, title: String, @DrawableRes iconRes: Int) {
+        dynamicActions[id] = DynamicAction(id, title, iconRes)
+    }
+
+    fun retainDynamic(ids: Set<String>) {
+        dynamicActions.keys.retainAll(ids)
+    }
+
+    fun dynamicAction(id: String): DynamicAction? = dynamicActions[id]
+
+    fun dynamicActions(): List<DynamicAction> = dynamicActions.values.toList()
+
     private val shortcutMap: Map<String, ShortcutDefinition> by lazy {
         ALL_SHORTCUT_DEFINITIONS.associateBy { it.id }
     }
@@ -101,7 +145,7 @@ object QuickActionCatalog {
     fun customIconKey(actionId: String): String = "$CUSTOM_ICON_KEY_PREFIX$actionId"
 
     fun isSupportedActionId(id: String): Boolean =
-        QuickAction.fromId(id) != null || shortcutMap.containsKey(id)
+        QuickAction.fromId(id) != null || shortcutMap.containsKey(id) || dynamicActions.containsKey(id)
 
     @StringRes
     fun resolveTitleRes(actionId: String): Int? =
@@ -109,7 +153,7 @@ object QuickActionCatalog {
 
     @DrawableRes
     fun resolveDefaultIconRes(actionId: String): Int? =
-        QuickAction.fromId(actionId)?.iconRes
+        QuickAction.fromId(actionId)?.iconRes ?: dynamicActions[actionId]?.iconRes
 
     fun resolveShortcut(actionId: String): ShortcutDefinition? =
         shortcutMap[actionId]

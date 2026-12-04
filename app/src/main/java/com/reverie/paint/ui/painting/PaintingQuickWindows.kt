@@ -162,6 +162,20 @@ internal fun BoxScope.PaintingQuickWindows(
         vm.countdownWindowWasOpen = vm.countdownWindowOpen
     }
 
+    LaunchedEffect(vm.pluginWindowOpen, screenW, screenH) {
+        if (vm.pluginWindowOpen && !vm.pluginWindowWasOpen) {
+            if (screenW <= 0f || screenH <= 0f) return@LaunchedEffect
+            if (isFloatingWindowUnpositioned(vm.pluginWindowX, vm.pluginWindowY)) {
+                val panelW = if (vm.pluginWindowWidth > 0f) vm.pluginWindowWidth else with(density) { 240.dp.toPx() }
+                val panelH = if (vm.pluginWindowHeight > 0f) vm.pluginWindowHeight else with(density) { 200.dp.toPx() }
+                vm.pluginWindowX = ((screenW - panelW) / 2f).coerceAtLeast(0f)
+                vm.pluginWindowY = ((screenH - panelH) / 2f).coerceAtLeast(0f)
+                vm.persistPluginWindowState()
+            }
+        }
+        vm.pluginWindowWasOpen = vm.pluginWindowOpen
+    }
+
     LaunchedEffect(vm.quickBrushWindowOpen) {
         if (vm.quickBrushWindowOpen && !vm.quickBrushWindowWasOpen) {
             if (isFloatingWindowUnpositioned(vm.quickBrushWindowX, vm.quickBrushWindowY)) {
@@ -339,6 +353,33 @@ internal fun BoxScope.PaintingQuickWindows(
             },
             opacity = vm.popupPanelOpacity,
             hazeState = hazeState,
+        )
+    }
+
+    // ---- 插件声明式悬浮面板 (manifest panels[], 最多同时两个) ----
+    com.reverie.paint.ui.painting.plugin.PluginPanelHost(
+        vm = vm,
+        visible = quickWindowsRevealed,
+        hazeState = hazeState,
+        opacity = vm.popupPanelOpacity,
+        modifier = Modifier.zIndex(79.5f),
+    )
+
+    // ---- Persistent Floating Plugin Window (常驻悬浮插件快捷小窗) ----
+    AnimatedVisibility(
+        visible = vm.pluginWindowOpen && quickWindowsRevealed,
+        enter = fadeIn(Motion.enterSpring()) + androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
+        exit = fadeOut(Motion.exitTween(150)) + androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+        modifier = Modifier.zIndex(80f),
+    ) {
+        com.reverie.paint.ui.painting.plugin.PluginWindow(
+            vm = vm,
+            onClose = {
+                vm.pluginWindowOpen = false
+                vm.persistPluginWindowState()
+            },
+            hazeState = hazeState,
+            opacity = vm.popupPanelOpacity,
         )
     }
 }

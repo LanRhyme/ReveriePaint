@@ -1,0 +1,74 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * PluginPermission.kt - 插件细粒度权限枚举与风险分级 (纯 Kotlin, 无 Android 依赖)
+ */
+package com.reverie.paint.model.plugin
+
+/**
+ * 权限风险等级: HIGH 级权限在安装/首次启用时必须经用户显式确认
+ */
+enum class PluginPermissionRisk {
+    LOW,
+    HIGH,
+}
+
+/**
+ * 插件可声明的细粒度权限
+ *
+ * 默认全部拒绝: 沙盒 Host API 只放行 manifest 中显式声明且用户已确认的权限
+ */
+enum class PluginPermission(
+    val wireName: String,
+    val risk: PluginPermissionRisk,
+) {
+    /** 读取文档元数据 (宽高/DPI/名称) */
+    DOCUMENT_META("document_meta", PluginPermissionRisk.LOW),
+
+    /** 读取图层树元数据与图层像素 */
+    LAYER_READ("layer_read", PluginPermissionRisk.LOW),
+
+    /** 新建/重命名/分组/合并/删除图层, 提交滤镜与像素写回 */
+    LAYER_WRITE("layer_write", PluginPermissionRisk.HIGH),
+
+    /** 读取选区状态与掩码 */
+    SELECTION_READ("selection_read", PluginPermissionRisk.LOW),
+
+    /** 修改选区 (全选/反选/羽化/形状选区等) */
+    SELECTION_WRITE("selection_write", PluginPermissionRisk.HIGH),
+
+    /** 读取色板列表与颜色 */
+    PALETTE_READ("palette_read", PluginPermissionRisk.LOW),
+
+    /** 写入色板 (资源包渐变/图案导入亦复用此权限, 见 docs/PLUGIN-SYSTEM.md §2.5) */
+    PALETTE_WRITE("palette_write", PluginPermissionRisk.HIGH),
+
+    /** 修改画布尺寸/裁剪 (协同期间被策略禁止) */
+    CANVAS_WRITE("canvas_write", PluginPermissionRisk.HIGH),
+
+    /** 触发导出 (必须经用户 SAF 确认目标位置) */
+    EXPORT("export", PluginPermissionRisk.HIGH),
+
+    /** 网络访问 (默认无网络; 声明后仍需用户确认) */
+    NETWORK("network", PluginPermissionRisk.HIGH),
+    ;
+
+    val isHighRisk: Boolean get() = risk == PluginPermissionRisk.HIGH
+
+    companion object {
+        private val byWire = entries.associateBy { it.wireName }
+
+        fun fromWire(value: String): PluginPermission? = byWire[value.trim().lowercase()]
+
+        /**
+         * 解析权限声明列表; 出现未知权限名时返回 null (fail-closed, 拒绝整个 manifest)
+         */
+        fun parseSet(values: List<String>): Set<PluginPermission>? {
+            val result = linkedSetOf<PluginPermission>()
+            for (v in values) {
+                val p = fromWire(v) ?: return null
+                result.add(p)
+            }
+            return result
+        }
+    }
+}

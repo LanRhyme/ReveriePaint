@@ -276,6 +276,7 @@ internal fun PaintViewModel.notifyLayerChanged(
     contentChanged: Boolean = true,
 ) {
     if (contentChanged) {
+        com.reverie.paint.core.plugin.PluginEvents.post("layers.changed")
         isModified = true
         hasPendingMajorOp = true
         triggerTimelapseCapture(isChanged = true)

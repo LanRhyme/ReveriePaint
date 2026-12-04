@@ -87,6 +87,7 @@ enum class SettingsSubPage {
     AUTHOR,
     STATISTICS,
     SYNC,
+    PLUGINS,
     ABOUT,
 }
 
@@ -135,6 +136,9 @@ fun SettingsPageContent(
             vm.settingsInitialSubPage = "MAIN"
         } else if (vm.settingsInitialSubPage == "ABOUT") {
             subPage = SettingsSubPage.ABOUT
+            vm.settingsInitialSubPage = "MAIN"
+        } else if (vm.settingsInitialSubPage == "PLUGINS") {
+            subPage = SettingsSubPage.PLUGINS
             vm.settingsInitialSubPage = "MAIN"
         }
     }
@@ -230,6 +234,12 @@ fun SettingsPageContent(
                         onClick = { subPage = SettingsSubPage.SYNC },
                     )
                     SettingMasterNavRow(
+                        iconRes = R.drawable.ic_plugin,
+                        title = stringResource(R.string.plugin_manager_entry),
+                        isSelected = subPage == SettingsSubPage.PLUGINS,
+                        onClick = { subPage = SettingsSubPage.PLUGINS },
+                    )
+                    SettingMasterNavRow(
                         iconRes = R.drawable.ic_info_circle,
                         title = stringResource(R.string.settings_about),
                         isSelected = subPage == SettingsSubPage.ABOUT,
@@ -274,6 +284,7 @@ fun SettingsPageContent(
                         SettingsSubPage.AUTHOR -> AuthorSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
                         SettingsSubPage.STATISTICS -> StatisticsSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
                         SettingsSubPage.SYNC -> SyncSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                        SettingsSubPage.PLUGINS -> PluginSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
                         SettingsSubPage.ABOUT -> AboutSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
                         SettingsSubPage.MAIN -> GeneralSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
                     }
@@ -356,6 +367,13 @@ fun SettingsPageContent(
                     )
                 }
 
+                SettingsSubPage.PLUGINS -> {
+                    PluginSettingsSubPage(
+                        vm = vm,
+                        onBack = { subPage = SettingsSubPage.MAIN },
+                    )
+                }
+
                 SettingsSubPage.ABOUT -> {
                     AboutSettingsSubPage(
                         vm = vm,
@@ -405,22 +423,29 @@ private fun SettingsMainPage(
                     icon = R.drawable.ic_settings,
                     title = stringResource(R.string.settings_general),
                     summary = stringResource(R.string.settings_general_sub),
-                    shape = settingGroupShape(0, 3),
+                    shape = settingGroupShape(0, 4),
                     onClick = { onNavigate(SettingsSubPage.GENERAL) },
                 )
                 SettingNavGroupItem(
                     icon = R.drawable.ic_palette,
                     title = stringResource(R.string.settings_theme),
                     summary = stringResource(R.string.settings_nav_theme_sub),
-                    shape = settingGroupShape(1, 3),
+                    shape = settingGroupShape(1, 4),
                     onClick = { onNavigate(SettingsSubPage.THEME) },
                 )
                 SettingNavGroupItem(
                     icon = R.drawable.ic_pencil,
                     title = stringResource(R.string.settings_stylus),
                     summary = stringResource(R.string.settings_nav_stylus_sub),
-                    shape = settingGroupShape(2, 3),
+                    shape = settingGroupShape(2, 4),
                     onClick = { onNavigate(SettingsSubPage.STYLUS) },
+                )
+                SettingNavGroupItem(
+                    icon = R.drawable.ic_plugin,
+                    title = stringResource(R.string.plugin_manager_entry),
+                    summary = stringResource(R.string.plugin_manager_entry_desc),
+                    shape = settingGroupShape(3, 4),
+                    onClick = { onNavigate(SettingsSubPage.PLUGINS) },
                 )
             }
 

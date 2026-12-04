@@ -258,6 +258,39 @@ add_library(webp_anim STATIC ${LIBWEBP_SOURCES})
 target_include_directories(webp_anim PUBLIC ${LIBWEBP_ROOT}/src ${LIBWEBP_ROOT})
 target_compile_options(webp_anim PRIVATE -O2 -fPIC -Wno-everything)
 
+# vendored quickjs-ng 0.10.1 (MIT, 见 third_party/quickjs-src/LICENSE): 插件脚本沙盒解释器。
+# 只编核心解释器 (不含 quickjs-libc: 沙盒不暴露文件系统/OS 能力)
+set(QUICKJS_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/quickjs-src)
+add_library(reverie_quickjs STATIC
+    ${QUICKJS_ROOT}/cutils.c
+    ${QUICKJS_ROOT}/libregexp.c
+    ${QUICKJS_ROOT}/libunicode.c
+    ${QUICKJS_ROOT}/quickjs.c
+    ${QUICKJS_ROOT}/xsum.c
+)
+target_include_directories(reverie_quickjs PUBLIC ${QUICKJS_ROOT})
+target_compile_definitions(reverie_quickjs PRIVATE _GNU_SOURCE)
+target_compile_options(reverie_quickjs PRIVATE -O2 -fPIC -Wno-everything)
+
+# vendored wasm3 0.5.0 (MIT, 见 third_party/wasm3-src/LICENSE): 插件像素算法纯解释器沙盒。
+# 不编 WASI/libc API (沙盒无文件系统/系统调用能力), 像素经宿主共享缓冲区进出
+set(WASM3_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../../../../third_party/wasm3-src)
+add_library(reverie_wasm3 STATIC
+    ${WASM3_ROOT}/m3_bind.c
+    ${WASM3_ROOT}/m3_code.c
+    ${WASM3_ROOT}/m3_compile.c
+    ${WASM3_ROOT}/m3_core.c
+    ${WASM3_ROOT}/m3_emit.c
+    ${WASM3_ROOT}/m3_env.c
+    ${WASM3_ROOT}/m3_exec.c
+    ${WASM3_ROOT}/m3_function.c
+    ${WASM3_ROOT}/m3_info.c
+    ${WASM3_ROOT}/m3_module.c
+    ${WASM3_ROOT}/m3_parse.c
+)
+target_include_directories(reverie_wasm3 PUBLIC ${WASM3_ROOT})
+target_compile_options(reverie_wasm3 PRIVATE -O2 -fPIC -Wno-everything)
+
 # 核心库: 引擎实现 (不含任何 Java_ 符号)。JNI 层通过 NEEDED 依赖它,
 # 这样「Kotlin <-> 引擎」的边界固定在 C ABI (reverie_core.h) 上。
 add_library(reverie_core SHARED
@@ -295,6 +328,9 @@ add_library(reverie_core SHARED
     ReverieCorePanel.cpp
     ReverieCoreInstance.cpp
     ReverieCoreCollab.cpp
+    ReverieCorePlugin.cpp
+    ReverieCorePluginJs.cpp
+    ReverieCorePluginWasm.cpp
     ReverieCrashHandler.cpp
     ${KRITA_SRC_DIR}/plugins/impex/psd/psd_colormode_block.cpp
     ${KRITA_SRC_DIR}/plugins/impex/psd/psd_image_data.cpp
@@ -318,6 +354,7 @@ add_library(reverie_jni SHARED
     reverie_jni_panel.cpp
     reverie_jni_animation.cpp
     reverie_jni_collab.cpp
+    reverie_jni_plugin.cpp
 )
 
 set(REVERIE_INCLUDE_DIRS
@@ -376,7 +413,9 @@ endforeach()
 target_link_libraries(reverie_jni reverie_core)
 
 # 茶绘 P2P 动态加载 libeasytier_ffi.so (按需 dlopen, 需要 dl 库)
-target_link_libraries(reverie_core dl webp_anim)
+# reverie_quickjs: 插件脚本沙盒 (静态链入, 闭包不新增 .so)
+# reverie_wasm3: 插件像素算法沙盒 (静态链入, 闭包不新增 .so)
+target_link_libraries(reverie_core dl webp_anim reverie_quickjs reverie_wasm3)
 
 add_custom_command(TARGET reverie_jni POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different

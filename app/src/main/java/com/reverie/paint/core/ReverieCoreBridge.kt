@@ -1563,6 +1563,35 @@ object ReverieCoreBridge {
     external fun cancelFilter(index: Int)
     external fun cancelFilterMulti(indices: IntArray)
 
+    // ===== 插件系统 (Phase 2: Shader 滤镜像素桥) =====
+    /** 读取滤镜备份(或当前)图层像素, 预乘 BGRA → 预乘 RGBA 写入 bitmap (须为文档尺寸) */
+    external fun pluginShaderReadSource(index: Int, bitmap: android.graphics.Bitmap): Boolean
+
+    /** 将 GL 渲染结果 (预乘 RGBA) 选区混合后写回目标图层并刷新投影 (预览, 不入撤销) */
+    external fun pluginShaderWritePreview(indices: IntArray, bitmap: android.graphics.Bitmap): Boolean
+
+    // ===== 插件系统 (Phase 3: QuickJS 脚本沙盒) =====
+    /** 创建独立 JS 运行时 (内存/栈上限字节); 返回 handle, 0 = 失败 */
+    external fun pluginJsCreate(pluginId: String, memoryLimit: Long, stackLimit: Long): Long
+
+    /** 执行全局脚本; 返回空串 = 成功, 否则错误描述 */
+    external fun pluginJsEval(handle: Long, code: String, filename: String, timeoutMs: Long): String
+
+    /** 调用全局函数; 返回 JSON 信封 {"ok":bool,"value":...|"error":...} */
+    external fun pluginJsCall(handle: Long, fnName: String, argsJson: String, timeoutMs: Long): String
+
+    external fun pluginJsDestroy(handle: Long)
+
+    // ===== 插件系统 (Phase 4: WASM 像素沙盒) =====
+    /** wasm3 原地处理 bitmap 像素 (预乘 RGBA); 返回空串 = 成功, 否则错误描述 */
+    external fun pluginWasmProcess(
+        wasmBytes: ByteArray,
+        entryFunc: String,
+        bitmap: android.graphics.Bitmap,
+        paramsJson: String,
+        maxPixels: Long,
+    ): String
+
     external fun selectionFromLayer(index: Int, mode: Int = 0): Boolean
 
     external fun hasSelection(): Boolean

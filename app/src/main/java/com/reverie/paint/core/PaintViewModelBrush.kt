@@ -348,15 +348,19 @@ import kotlinx.coroutines.withContext
 
     internal fun PaintViewModel.loadPinnedTools() {
         try {
-            val pinned = prefs().getString("pinned_tools", null) ?: return
-            val ids = pinned.split(",").filter { it.isNotEmpty() }
-            val loaded = ids.mapNotNull { id ->
-                when (id) {
-                    "symmetry", "perspective", "drawing_guide" -> com.reverie.paint.model.Tool.DRAWING_GUIDE
-                    else -> com.reverie.paint.model.Tool.fromIdOrNull(id)
-                }
-            }.distinct()
-            if (loaded.isNotEmpty()) pinnedTools = loaded
+            val pinned = prefs().getString("pinned_tools", null)
+            if (pinned != null) {
+                val ids = pinned.split(",").filter { it.isNotEmpty() }
+                val loaded = ids.mapNotNull { id ->
+                    when (id) {
+                        "symmetry", "perspective", "drawing_guide" -> com.reverie.paint.model.Tool.DRAWING_GUIDE
+                        "plugin" -> null // 废弃的统一 Tool.PLUGIN 入口, 清理旧持久化残留
+                        else -> com.reverie.paint.model.Tool.fromIdOrNull(id)
+                    }
+                }.distinct()
+                if (loaded.isNotEmpty()) pinnedTools = loaded
+            }
+            loadPinnedPluginEntries()
         } catch (_: Exception) {
         }
     }

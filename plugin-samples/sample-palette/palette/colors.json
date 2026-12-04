@@ -1,0 +1,14 @@
+{
+  "format": "reverie-palette",
+  "version": 1,
+  "palettes": [
+    {
+      "name": "Sample Morandi",
+      "colors": [
+        "#A6B1A2", "#B5C4B1", "#C9D6C5", "#D8CFC4", "#C4B7A6",
+        "#A89F91", "#9C8E80", "#B0A8B9", "#C7BFD3", "#D9D2E9",
+        "#A3B1C6", "#8FA3BF", "#B8C9D9", "#D6C6B9", "#C9A9A6"
+      ]
+    }
+  ]
+}

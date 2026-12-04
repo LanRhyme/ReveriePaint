@@ -1,0 +1,691 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * PaintViewModelPlugins.kt - 插件域 ViewModel partial (AGENTS.md §6)
+ *
+ * 连接 PaintViewModel 与插件系统: SAF 导入/扫描/启停/权限确认/卸载/参数表单/日志
+ * 所有阻塞 IO 走 Dispatchers.IO, 状态镜像在主线程更新; 引擎写操作 (Phase 2+) 一律 runCore
+ */
+package com.reverie.paint.core
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewModelScope
+import com.reverie.paint.BuildConfig
+import com.reverie.paint.R
+import com.reverie.paint.core.plugin.InstalledPlugin
+import com.reverie.paint.core.plugin.PluginDiagnostics
+import com.reverie.paint.core.plugin.PluginInstallErrorCode
+import com.reverie.paint.core.plugin.PluginInstallResult
+import com.reverie.paint.core.plugin.PluginLocalization
+import com.reverie.paint.core.plugin.PluginEvents
+import com.reverie.paint.core.plugin.PluginLocalizedText
+import com.reverie.paint.core.plugin.PluginRepository
+import com.reverie.paint.core.plugin.PluginScriptRuntime
+import com.reverie.paint.model.GradientColorStop
+import com.reverie.paint.model.GradientPreset
+import com.reverie.paint.model.QuickActionCatalog
+import com.reverie.paint.model.plugin.PluginGradientPack
+import com.reverie.paint.model.plugin.PluginPackageLimits
+import com.reverie.paint.model.plugin.PluginPalettePack
+import com.reverie.paint.model.plugin.PluginParamSchema
+import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.model.plugin.PluginPatternPack
+import com.reverie.paint.model.plugin.PluginPermission
+import com.reverie.paint.model.plugin.PluginType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
+import java.util.UUID
+
+/** 安装失败镜像 (UI 按 code 映射本地化文案) */
+data class PluginInstallFailure(val code: PluginInstallErrorCode, val detail: String?)
+
+// ---------------------------------------------------------------- 状态镜像
+
+internal var PaintViewModel.pluginManagerOpen: Boolean by mutableStateOf(false)
+internal var PaintViewModel.installedPlugins: List<InstalledPlugin> by mutableStateOf(emptyList())
+internal var PaintViewModel.pluginIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginTexts: Map<String, PluginLocalizedText> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginImportBusy: Boolean by mutableStateOf(false)
+internal var PaintViewModel.pluginInstallError: PluginInstallFailure? by mutableStateOf(null)
+internal var PaintViewModel.pluginPermissionPrompt: InstalledPlugin? by mutableStateOf(null)
+internal var PaintViewModel.pluginUninstallPrompt: InstalledPlugin? by mutableStateOf(null)
+internal var PaintViewModel.pluginDetailId: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginLogOpen: Boolean by mutableStateOf(false)
+internal var PaintViewModel.pluginLogText: String by mutableStateOf("")
+
+/** 资源包笔刷导入进行中 (管理页按钮禁用, 防重复导入) */
+internal var PaintViewModel.pluginBrushImportBusy: Boolean by mutableStateOf(false)
+
+/** 单调递增刷新代际, 防止启动并发扫描覆盖最新安装/启停/卸载状态 */
+private var pluginRefreshSeq = 0L
+
+// ---------------------------------------------------------------- 脚本控制台状态镜像
+
+internal var PaintViewModel.pluginConsoleOpen: Boolean by mutableStateOf(false)
+internal var PaintViewModel.pluginConsoleInput: String by mutableStateOf("")
+internal var PaintViewModel.pluginConsoleOutput: String by mutableStateOf("")
+internal var PaintViewModel.pluginConsoleBusy: Boolean by mutableStateOf(false)
+
+/** 控制台沙盒绑定的脚本插件 id (host API 权限沿用该插件授权集); null = 未绑定, 仅纯 JS */
+internal var PaintViewModel.pluginConsolePluginId: String? by mutableStateOf(null)
+
+/** 当前打开的声明式参数表单 (插件 id + schema + 用户值) */
+internal var PaintViewModel.pluginFormPluginId: String? by mutableStateOf(null)
+
+/** 显式请求弹出的参数对话框 (管理页/悬浮窗「调整参数」); 工具面板内联表单不置此位 */
+internal var PaintViewModel.pluginFormDialogId: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginFormSchema: PluginParamSchema by mutableStateOf(PluginParamSchema.EMPTY)
+internal var PaintViewModel.pluginFormValues: Map<String, PluginParamValue> by mutableStateOf(emptyMap())
+
+// ---------------------------------------------------------------- 扫描与导入
+
+internal fun PaintViewModel.refreshInstalledPlugins() {
+    if (!isAppContextReady()) return
+    val seq = ++pluginRefreshSeq
+    viewModelScope.launch(Dispatchers.IO) {
+        PluginDiagnostics.init(appContext.filesDir)
+        val list = PluginRepository.scan(appContext, prefs)
+        val icons = loadPluginIcons(list)
+        val texts = loadPluginTexts(list)
+        withContext(Dispatchers.Main) {
+            if (seq != pluginRefreshSeq) return@withContext
+            installedPlugins = list
+            pluginIcons = icons
+            pluginTexts = texts
+            syncPluginQuickActions()
+            syncPluginActionQuickActions()
+            syncPluginTools()
+            syncPluginPanels()
+            syncPluginDialogs()
+        }
+    }
+}
+
+private fun PaintViewModel.loadPluginIcons(list: List<InstalledPlugin>): Map<String, Bitmap> {
+    val result = HashMap<String, Bitmap>()
+    for (p in list) {
+        if (p.isBroken) continue
+        PluginRepository.loadIcon(p, 96)?.let { result[p.id] = it }
+    }
+    return result
+}
+
+private fun PaintViewModel.loadPluginTexts(list: List<InstalledPlugin>): Map<String, PluginLocalizedText> {
+    val result = HashMap<String, PluginLocalizedText>()
+    for (p in list) {
+        if (p.isBroken) continue
+        PluginLocalization.load(appContext, p)?.let { result[p.id] = it }
+    }
+    return result
+}
+
+/** SAF 导入入口 (OpenDocument 回调调用); 同 id 覆盖升级 */
+internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
+    if (!isAppContextReady() || pluginImportBusy) return
+    pluginImportBusy = true
+    viewModelScope.launch(Dispatchers.IO) {
+        PluginDiagnostics.init(appContext.filesDir)
+        // 测试分发包 (-test 后缀) 按稳定版本号做兼容比较
+        val appVersion = BuildConfig.VERSION_NAME.substringBefore('-')
+        val result = PluginRepository.install(appContext, prefs, uri, appVersion)
+        val list = PluginRepository.scan(appContext, prefs)
+        val icons = loadPluginIcons(list)
+        val texts = loadPluginTexts(list)
+        withContext(Dispatchers.Main) {
+            pluginRefreshSeq++
+            pluginImportBusy = false
+            installedPlugins = list
+            pluginIcons = icons
+            pluginTexts = texts
+            syncPluginQuickActions()
+            syncPluginActionQuickActions()
+            syncPluginTools()
+            syncPluginPanels()
+            syncPluginDialogs()
+            when (result) {
+                is PluginInstallResult.Success -> {
+                    if (result.needsPermissionConfirm) {
+                        pluginPermissionPrompt = result.plugin
+                    } else {
+                        showActionToast(R.string.plugin_install_success, null, result.plugin.displayName)
+                    }
+                }
+                is PluginInstallResult.Failure -> {
+                    pluginInstallError = PluginInstallFailure(result.code, result.detail)
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 启停/授权/卸载
+
+internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
+    if (!isAppContextReady()) return
+    val plugin = installedPlugins.find { it.id == id } ?: return
+    if (enabled && plugin.needsPermissionConfirm) {
+        pluginPermissionPrompt = plugin
+        return
+    }
+    pluginRefreshSeq++
+    PluginRepository.setEnabled(prefs, id, enabled)
+    installedPlugins = installedPlugins.map { if (it.id == id) it.copy(enabled = enabled) else it }
+    if (!enabled) {
+        if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
+        if (activePluginToolId == id) activePluginToolId = null
+        com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroyByPlugin(id)
+    }
+    syncPluginQuickActions()
+    syncPluginActionQuickActions()
+    syncPluginTools()
+    syncPluginPanels()
+    syncPluginDialogs()
+    onPluginEnabledChanged(id, enabled)
+}
+
+/** 用户在权限确认对话框点「同意并启用」 */
+internal fun PaintViewModel.confirmPluginPermissions(id: String) {
+    if (!isAppContextReady()) return
+    val plugin = installedPlugins.find { it.id == id } ?: return
+    val manifest = plugin.manifest ?: return
+    pluginRefreshSeq++
+    PluginRepository.grantPermissions(prefs, id, manifest.permissions)
+    PluginRepository.setEnabled(prefs, id, true)
+    installedPlugins = installedPlugins.map {
+        if (it.id == id) it.copy(enabled = true, granted = manifest.permissions) else it
+    }
+    pluginPermissionPrompt = null
+    syncPluginQuickActions()
+    syncPluginActionQuickActions()
+    syncPluginTools()
+    syncPluginPanels()
+    syncPluginDialogs()
+    onPluginEnabledChanged(id, true)
+    showActionToast(R.string.plugin_enabled_toast, null, plugin.displayName)
+}
+
+internal fun PaintViewModel.requestUninstallPlugin(id: String) {
+    pluginUninstallPrompt = installedPlugins.find { it.id == id }
+}
+
+internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
+    pluginUninstallPrompt = null
+    if (!isAppContextReady()) return
+    if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
+    if (activePluginToolId == id) activePluginToolId = null
+    com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroyByPlugin(id)
+    onPluginUninstalled(id)
+    viewModelScope.launch(Dispatchers.IO) {
+        PluginRepository.uninstall(appContext, prefs, id)
+        val list = PluginRepository.scan(appContext, prefs)
+        val icons = loadPluginIcons(list)
+        val texts = loadPluginTexts(list)
+        withContext(Dispatchers.Main) {
+            pluginRefreshSeq++
+            installedPlugins = list
+            pluginIcons = icons
+            pluginTexts = texts
+            syncPluginQuickActions()
+            syncPluginActionQuickActions()
+            syncPluginTools()
+            syncPluginPanels()
+            syncPluginDialogs()
+            if (pluginFormPluginId == id) closePluginForm()
+            if (pluginDetailId == id) pluginDetailId = null
+            if (pluginConsolePluginId == id) pluginConsolePluginId = null
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 多动作快捷动作
+
+/**
+ * 多动作脚本插件的动态快捷动作同步 (≈Krita Extension.createAction)
+ *
+ * 无 actions 声明 → 仅 `plugin:<id>` (既有行为); 有声明 → 追加 `plugin:<id>:<actionId>`,
+ * 标题为「插件名 · 动作名」。retainDynamic 集合在此包含两种格式, 因此必须在
+ * [syncPluginQuickActions] 之后调用 (基础同步只 retain 整插件 id, 先跑会清掉动作条目);
+ * 停用/卸载后 enabled 列表不再含该插件, 两种格式一并被回收
+ */
+internal fun PaintViewModel.syncPluginActionQuickActions() {
+    val enabled = installedPlugins.filter {
+        !it.isBroken && it.enabled && it.manifest?.type == PluginType.SCRIPT_JS
+    }
+    val ids = LinkedHashSet<String>()
+    for (p in enabled) {
+        ids.add(QuickActionCatalog.pluginQuickActionId(p.id))
+        p.manifest?.actions?.forEach { ids.add(QuickActionCatalog.pluginQuickActionId(p.id, it.id)) }
+    }
+    QuickActionCatalog.retainDynamic(ids)
+    for (p in enabled) {
+        val title = pluginTexts[p.id]?.name ?: p.displayName
+        QuickActionCatalog.registerDynamic(
+            QuickActionCatalog.pluginQuickActionId(p.id),
+            title,
+            R.drawable.ic_plugin,
+        )
+        p.manifest?.actions?.forEach { action ->
+            QuickActionCatalog.registerDynamic(
+                QuickActionCatalog.pluginQuickActionId(p.id, action.id),
+                "$title · ${action.name}",
+                R.drawable.ic_plugin,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 声明式参数表单
+
+internal fun PaintViewModel.openPluginForm(id: String) {
+    if (!isAppContextReady()) return
+    val plugin = installedPlugins.find { it.id == id } ?: return
+    viewModelScope.launch(Dispatchers.IO) {
+        val schema = PluginRepository.loadParams(plugin)
+        val values = PluginRepository.loadParamValues(prefs, plugin, schema)
+        withContext(Dispatchers.Main) {
+            pluginFormPluginId = id
+            pluginFormSchema = schema
+            pluginFormValues = values
+        }
+    }
+}
+
+/** 打开参数对话框 (与工具面板的内联表单共用同一份表单态, 但只有这里会弹窗) */
+internal fun PaintViewModel.openPluginFormDialog(id: String) {
+    pluginFormDialogId = id
+    openPluginForm(id)
+}
+
+internal fun PaintViewModel.updatePluginFormValue(key: String, value: PluginParamValue) {
+    val id = pluginFormPluginId ?: return
+    val def = pluginFormSchema.byKey[key] ?: return
+    val next = pluginFormValues + (key to def.coerce(value))
+    pluginFormValues = next
+    schedulePluginParamPersist(id, next)
+}
+
+/** 滑块拖动期高频改值, 落盘做 400ms 防抖, 关闭表单时立即冲刷 */
+private var pluginParamPersistRunnable: Runnable? = null
+
+private fun PaintViewModel.schedulePluginParamPersist(id: String, values: Map<String, PluginParamValue>) {
+    if (!isAppContextReady()) return
+    pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
+    val r = Runnable {
+        pluginParamPersistRunnable = null
+        if (isAppContextReady()) PluginRepository.saveParamValues(prefs, id, values)
+    }
+    pluginParamPersistRunnable = r
+    mainHandler.postDelayed(r, 400)
+}
+
+internal fun PaintViewModel.resetPluginFormValues() {
+    val id = pluginFormPluginId ?: return
+    val defaults = pluginFormSchema.defaultValues()
+    pluginFormValues = defaults
+    pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
+    pluginParamPersistRunnable = null
+    if (isAppContextReady()) {
+        PluginRepository.saveParamValues(prefs, id, defaults)
+    }
+}
+
+internal fun PaintViewModel.closePluginForm() {
+    val id = pluginFormPluginId
+    if (id != null) {
+        pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
+        pluginParamPersistRunnable = null
+        if (isAppContextReady()) {
+            PluginRepository.saveParamValues(prefs, id, pluginFormValues)
+        }
+    }
+    pluginFormPluginId = null
+    pluginFormDialogId = null
+    pluginFormSchema = PluginParamSchema.EMPTY
+    pluginFormValues = emptyMap()
+}
+
+// ---------------------------------------------------------------- 资源包导入 (色板/渐变/图案)
+
+/**
+ * RESOURCE_PACK 插件: 解析包内色板文件并写入用户色板 (需 PALETTE_WRITE 已授权)
+ */
+internal fun PaintViewModel.importPluginPalette(id: String) {
+    // 与渐变/图案/笔刷同一道门: 停用的资源包不得写用户色板
+    val plugin = pluginResourceImportGate(id) ?: return
+    val manifest = plugin.manifest ?: return
+    val path = manifest.palettePath ?: return
+    viewModelScope.launch(Dispatchers.IO) {
+        val text = PluginRepository.readEntryText(plugin, path)
+        val palettes = text?.let { PluginPalettePack.parse(it) }
+        withContext(Dispatchers.Main) {
+            if (palettes.isNullOrEmpty()) {
+                showActionToast(R.string.plugin_palette_import_failed)
+                return@withContext
+            }
+            for (p in palettes) {
+                createNewPalette(p.name, p.colors)
+            }
+            PluginDiagnostics.log("palette.import", "id" to id, "count" to palettes.size)
+            showActionToast(R.string.plugin_palette_imported, null, palettes.size)
+        }
+    }
+}
+
+/**
+ * 渐变/图案导入公共门控: RESOURCE_PACK 已启用且授予 PALETTE_WRITE
+ * (复用现有权限枚举, 不新增权限; 语义见 docs/PLUGIN-SYSTEM.md §2.5)
+ * 未授权时弹权限确认对话框, 其余情况静默拒绝
+ */
+private fun PaintViewModel.pluginResourceImportGate(id: String): InstalledPlugin? {
+    if (!isAppContextReady()) return null
+    val plugin = installedPlugins.find { it.id == id } ?: return null
+    val manifest = plugin.manifest ?: return null
+    if (manifest.type != PluginType.RESOURCE_PACK || !plugin.enabled) return null
+    if (PluginPermission.PALETTE_WRITE !in plugin.granted) {
+        pluginPermissionPrompt = plugin
+        return null
+    }
+    return plugin
+}
+
+/**
+ * RESOURCE_PACK 插件: 解析包内渐变文件并写入用户渐变预设
+ * IO 读包 → 主线程经 GradientPresetManager 现有保存 API 落盘 (渐变选择器下次打开可见)
+ */
+internal fun PaintViewModel.importPluginGradients(id: String) {
+    val plugin = pluginResourceImportGate(id) ?: return
+    val path = plugin.manifest?.gradientPath ?: return
+    viewModelScope.launch(Dispatchers.IO) {
+        val text = PluginRepository.readEntryText(plugin, path)
+        val gradients = text?.let { PluginGradientPack.parse(it) }
+        withContext(Dispatchers.Main) {
+            if (gradients.isNullOrEmpty()) {
+                showActionToast(R.string.plugin_gradient_import_failed)
+                return@withContext
+            }
+            val added = gradients.map { g ->
+                GradientPreset(
+                    id = UUID.randomUUID().toString(),
+                    nameStr = g.name,
+                    stops = g.stops.map { GradientColorStop(it.position, it.colorArgb) },
+                    isBuiltIn = false,
+                )
+            }
+            val existing = GradientPresetManager.loadUserPresets(appContext)
+            GradientPresetManager.saveUserPresets(appContext, existing + added)
+            PluginDiagnostics.log("gradient.import", "id" to id, "count" to added.size)
+            showActionToast(R.string.plugin_gradient_imported, null, added.size)
+        }
+    }
+}
+
+/**
+ * RESOURCE_PACK 插件: 解析包内图案清单并经既有 PatternLibrary 落盘管线注册进图案库
+ * PNG 解码/规范化/登记全部在 IO 线程 (PatternLibrary 契约), 结果 toast 回主线程
+ */
+internal fun PaintViewModel.importPluginPatterns(id: String) {
+    val plugin = pluginResourceImportGate(id) ?: return
+    val path = plugin.manifest?.patternPath ?: return
+    viewModelScope.launch(Dispatchers.IO) {
+        val text = PluginRepository.readEntryText(plugin, path)
+        val entries = text?.let { PluginPatternPack.parse(it) }
+        var imported = 0
+        if (!entries.isNullOrEmpty()) {
+            for (entry in entries) {
+                val file = File(plugin.dir, entry.file)
+                if (!file.isFile) continue
+                // 清单名来自插件包 (不可信): 剔除路径分隔符/控制字符后作首选落盘名, 重名冲突由 ResourceStore 处理
+                val base = entry.name
+                    .filter { it.code >= 0x20 && it.code != 0x7f && it != '/' && it != '\\' }
+                    .trim().take(64).trimEnd('.').ifEmpty { "pattern" }
+                val ok = runCatching {
+                    PatternLibrary.import(appContext, Uri.fromFile(file), "$base.png")
+                }.isSuccess
+                if (ok) imported++
+            }
+        }
+        withContext(Dispatchers.Main) {
+            if (imported == 0) {
+                showActionToast(R.string.plugin_pattern_import_failed)
+            } else {
+                PluginDiagnostics.log("pattern.import", "id" to id, "count" to imported)
+                showActionToast(R.string.plugin_pattern_imported, null, imported)
+            }
+        }
+    }
+}
+
+/**
+ * RESOURCE_PACK 插件: 导入包内声明的笔刷资源 (.kpp / .abr)
+ *
+ * IO 读包内字节 → cache 暂存文件 (保留原文件名, 既有导入链路按文件名分派 kpp/abr) →
+ * 复用 [importBrushesFromUris] (内部即 BrushImportPipeline / ABR 转换那套撞名改名与快照规则),
+ * 分组名取插件名; 完成后主线程提示导入数量并清理暂存目录。
+ * 权限复用 PALETTE_WRITE (不新增权限枚举, 见 docs/PLUGIN-SYSTEM.md §2.5)
+ */
+internal fun PaintViewModel.importPluginBrushes(id: String) {
+    if (pluginBrushImportBusy) return
+    val plugin = pluginResourceImportGate(id) ?: return
+    val paths = plugin.manifest?.brushes.orEmpty()
+    if (paths.isEmpty()) return
+    pluginBrushImportBusy = true
+    viewModelScope.launch(Dispatchers.IO) {
+        // 清理上次进程被杀留下的陈旧暂存目录 (1 小时以上), 避免 cache 无界增长
+        val now = System.currentTimeMillis()
+        appContext.cacheDir.listFiles()?.forEach { f ->
+            if (f.isDirectory && f.name.startsWith("plugin-brush-import-") && now - f.lastModified() > 3600_000L) {
+                f.deleteRecursively()
+            }
+        }
+        val staging = File(appContext.cacheDir, "plugin-brush-import-${System.nanoTime()}")
+        val uris = ArrayList<Uri>(paths.size)
+        if (staging.mkdirs()) {
+            paths.forEachIndexed { index, path ->
+                val bytes = PluginRepository.readEntryBytes(plugin, path, PluginPackageLimits.MAX_ENTRY_BYTES)
+                    ?: return@forEachIndexed
+                // 同名不同目录的条目各自隔离子目录, 避免暂存期互相覆盖
+                val slot = File(staging, index.toString())
+                val target = File(slot, path.substringAfterLast('/'))
+                val ok = slot.mkdirs() && runCatching { target.writeBytes(bytes) }.isSuccess
+                if (ok) uris.add(Uri.fromFile(target))
+            }
+        }
+        if (uris.isEmpty()) {
+            staging.deleteRecursively()
+            withContext(Dispatchers.Main) {
+                pluginBrushImportBusy = false
+                showActionToast(R.string.plugin_brush_import_failed)
+            }
+            return@launch
+        }
+        withContext(Dispatchers.Main) {
+            importBrushesFromUris(uris, targetGroup = plugin.displayName) { _, count ->
+                pluginBrushImportBusy = false
+                if (count > 0) {
+                    PluginDiagnostics.log("brush.import", "id" to id, "count" to count)
+                    showActionToast(R.string.plugin_brush_imported, null, count)
+                } else {
+                    showActionToast(R.string.plugin_brush_import_failed)
+                }
+                viewModelScope.launch(Dispatchers.IO) { staging.deleteRecursively() }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 日志
+
+internal fun PaintViewModel.openPluginLog() {
+    pluginLogText = PluginDiagnostics.tail()
+    pluginLogOpen = true
+}
+
+internal fun PaintViewModel.clearPluginLog() {
+    PluginDiagnostics.clear()
+    pluginLogText = ""
+}
+
+// ---------------------------------------------------------------- 脚本控制台 (≈Krita Scripter 子集)
+
+// 与脚本插件同一套沙盒预算 (对应 PaintViewModelPluginScript 的 SCRIPT_* 上限)
+private const val CONSOLE_MEMORY_LIMIT = 32L * 1024 * 1024
+private const val CONSOLE_STACK_LIMIT = 1L * 1024 * 1024
+private const val CONSOLE_EVAL_TIMEOUT_MS = 5_000L
+private const val CONSOLE_CALL_TIMEOUT_MS = 10_000L
+private const val CONSOLE_INPUT_CAP = 64 * 1024
+private const val CONSOLE_OUTPUT_CAP = 64 * 1024
+private const val CONSOLE_ENTRY_FN = "__reverieConsoleEntry"
+
+/** 未绑定任何脚本插件时的沙盒标识: 纯 JS 可跑, host.invoke 一律 fail-closed 拒绝 */
+private const val CONSOLE_SANDBOX_ID = "console"
+
+/** 可绑定控制台沙盒的脚本插件 (启用且未损坏); host API 权限沿用该插件的授权集 */
+internal fun PaintViewModel.pluginConsoleCandidates(): List<InstalledPlugin> =
+    installedPlugins.filter { !it.isBroken && it.enabled && it.manifest?.type == PluginType.SCRIPT_JS }
+
+internal fun PaintViewModel.openPluginConsole() {
+    if (pluginConsolePluginId == null) {
+        pluginConsolePluginId = pluginConsoleCandidates().firstOrNull()?.id
+    }
+    pluginConsoleOpen = true
+}
+
+internal fun PaintViewModel.closePluginConsole() {
+    pluginConsoleOpen = false
+}
+
+internal fun PaintViewModel.selectPluginConsolePlugin(id: String?) {
+    pluginConsolePluginId = id
+}
+
+internal fun PaintViewModel.clearPluginConsoleOutput() {
+    pluginConsoleOutput = ""
+}
+
+/**
+ * 在插件同一白名单沙盒里执行控制台输入 (IO 线程发起, JS 工作线程执行)
+ *
+ * 绑定插件决定 host.invoke 的权限集与文档代际守卫 (不新增任何绕过通道);
+ * 未绑定时仅纯 JS 可用。结果/错误追加进输出镜像, 显示上限 64KB
+ */
+internal fun PaintViewModel.runPluginConsole() {
+    // 与脚本运行互斥: 两者共用同一份代际守卫与引擎线程, 并发会互相覆盖授权
+    if (!isAppContextReady() || pluginConsoleBusy || pluginScriptBusy) return
+    val code = pluginConsoleInput
+    if (code.isBlank()) return
+    if (code.length > CONSOLE_INPUT_CAP) {
+        appendPluginConsoleOutput(getString(R.string.plugin_console_too_large))
+        return
+    }
+    val candidates = pluginConsoleCandidates()
+    // 绑定插件被停用/卸载时回落: 不让沙盒挂在一个已失效的 id 上
+    val bindId = pluginConsolePluginId?.takeIf { id -> candidates.any { it.id == id } }
+        ?: candidates.firstOrNull()?.id
+    // 令牌自增: 让任何仍在跑的旧运行立刻失效, 同时对齐代际守卫与事件下限
+    val token = beginPluginRun()
+    pluginConsoleBusy = true
+    viewModelScope.launch(Dispatchers.IO) {
+        val runtime = PluginScriptRuntime(bindId ?: CONSOLE_SANDBOX_ID)
+        runtime.runToken = token
+        val text = try {
+            if (!runtime.start(CONSOLE_MEMORY_LIMIT, CONSOLE_STACK_LIMIT)) {
+                "cannot create script sandbox"
+            } else {
+                val evalError = runtime.evalBlocking(consoleWrapperSource(code), "console.js", CONSOLE_EVAL_TIMEOUT_MS)
+                evalError ?: formatConsoleEnvelope(runtime.callBlocking(CONSOLE_ENTRY_FN, "{}", CONSOLE_CALL_TIMEOUT_MS))
+            }
+        } catch (t: Throwable) {
+            // 异常不得让控制台忙碌位永久置位 (协程取消由 onCleared 的会话重置兜底, 照常上抛)
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            PluginDiagnostics.log("console.runException", "err" to t.javaClass.simpleName)
+            "console run failed: ${t.javaClass.simpleName}"
+        } finally {
+            runtime.destroy()
+        }
+        PluginDiagnostics.log("console.run", "bind" to (bindId ?: "-"), "result" to text.take(200))
+        withContext(Dispatchers.Main) {
+            // 已被文档重置或新运行取代: 不得清掉新运行的忙碌位
+            if (token != pluginScriptRunSeq) return@withContext
+            pluginConsoleBusy = false
+            appendPluginConsoleOutput(text)
+        }
+    }
+}
+
+/**
+ * 包装用户代码: 全局作用域直接 eval (函数声明落全局) 并捕获完成值,
+ * 再由入口函数决定输出 —— 定义了 main 就 call main({}), 否则 JSON.stringify 完成值
+ */
+private fun consoleWrapperSource(code: String): String =
+    "var __reverieConsoleValue = eval(${JSONObject.quote(code)});\n" +
+        "function $CONSOLE_ENTRY_FN() {\n" +
+        "    var v = (typeof main === \"function\") ? main({}) : __reverieConsoleValue;\n" +
+        "    try { return JSON.stringify(v === undefined ? null : v); }\n" +
+        "    catch (e) { return String(v); }\n" +
+        "}\n"
+
+/** 沙盒返回的 JSON 信封 → 控制台展示文本 (value 已是 stringify 结果) */
+private fun formatConsoleEnvelope(envelope: String): String = try {
+    val obj = JSONObject(envelope)
+    if (obj.optBoolean("ok", false)) {
+        when (val v = obj.opt("value")) {
+            null, JSONObject.NULL -> "null"
+            is String -> v
+            else -> v.toString()
+        }
+    } else {
+        "error: ${obj.optString("error", "unknown")}"
+    }
+} catch (_: Exception) {
+    envelope
+}
+
+private fun PaintViewModel.appendPluginConsoleOutput(text: String) {
+    val next = if (pluginConsoleOutput.isEmpty()) text else pluginConsoleOutput + "\n" + text
+    pluginConsoleOutput = if (next.length > CONSOLE_OUTPUT_CAP) next.takeLast(CONSOLE_OUTPUT_CAP) else next
+}
+
+// ---------------------------------------------------------------- 生命周期
+
+/**
+ * 文档切换/新建/返回主页时重置插件会话态 (安装列表是应用级, 不清空)
+ * 挂接点: loadProject after / performGoHomeNow / startPainting / onCleared
+ */
+internal fun PaintViewModel.resetPluginRuntimeState() {
+    closePluginForm()
+    pluginPermissionPrompt = null
+    pluginUninstallPrompt = null
+    pluginInstallError = null
+    pluginDocGeneration++
+    // 事件缓冲是应用级: 换文档即清空, 避免上一个文档的事件 (含文件名) 被下一个文档里的插件读到
+    PluginEvents.clear()
+    // 面板/对话框属于上一个文档的会话, 不带到下一个文档
+    pluginManagerOpen = false
+    pluginConsoleOpen = false
+    pluginDetailId = null
+    pluginBrushImportBusy = false
+    pluginPanelSurfaces = emptyMap()
+    pluginDialogSession = null
+    com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroyAll()
+    resetPluginScriptState()
+    teardownPluginRuntimes()
+}
+
+/** Phase 2+ 运行时挂接点: 启停变化时由 PluginRuntimeManager 接管 */
+internal fun PaintViewModel.onPluginEnabledChanged(id: String, enabled: Boolean) {
+    PluginDiagnostics.log("vm.enabledChanged", "id" to id, "enabled" to enabled)
+}
+
+internal fun PaintViewModel.onPluginUninstalled(id: String) {
+    PluginDiagnostics.log("vm.uninstalled", "id" to id)
+}
+
+internal fun PaintViewModel.teardownPluginRuntimes() {
+    teardownPluginFilterSession()
+}
