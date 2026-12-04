@@ -3278,6 +3278,19 @@
     <string name="gradient_delete_stop">删除色标</string>
     <string name="gradient_set_stop_color">设置色标颜色</string>
     <string name="gradient_load_classic_presets">载入经典预设</string>
+    <string name="gradient_map_swatches">我的色卡</string>
+    <string name="gradient_map_swatch_save">保存</string>
+    <string name="gradient_map_swatch_import">导入</string>
+    <string name="gradient_map_swatch_export">导出</string>
+    <string name="gradient_map_swatch_name_title">保存色卡</string>
+    <string name="gradient_map_swatch_default_name">色卡 %1$d</string>
+    <string name="gradient_map_swatch_export_default">渐变</string>
+    <string name="gradient_map_swatch_empty">还没有色卡</string>
+    <string name="gradient_map_swatch_delete">删除色卡</string>
+    <string name="gradient_map_swatch_import_ok">已导入 %1$s</string>
+    <string name="gradient_map_swatch_import_failed">无法读取渐变文件</string>
+    <string name="gradient_map_swatch_export_ok">已导出</string>
+    <string name="gradient_map_swatch_export_failed">导出失败</string>
 
     <!-- Filter Categories -->
     <string name="filter_cat_adjust_color">调整图像/颜色</string>
