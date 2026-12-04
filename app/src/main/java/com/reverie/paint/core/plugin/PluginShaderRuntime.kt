@@ -406,9 +406,10 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
     private fun releaseGl() {
         val d = display
         if (d != null && d != EGL14.EGL_NO_DISPLAY) {
-            EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            // GL 对象必须在解绑上下文之前删: 解绑后调 GLES 会被 EGL 记 "no current context" 且删除无效
             if (program != 0) GLES20.glDeleteProgram(program)
             if (texture != 0) GLES20.glDeleteTextures(1, intArrayOf(texture), 0)
+            EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             surface?.let { EGL14.eglDestroySurface(d, it) }
             context?.let { EGL14.eglDestroyContext(d, it) }
         }

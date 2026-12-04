@@ -321,7 +321,9 @@ private fun PaintViewModel.renderPluginFilterLayers(
                     finish(runtime.compileError ?: "render failed", false)
                     return@renderAsync
                 }
-                runCore(render = false, after = {
+                // 写回必须触发重绘 (render = true): 预览期间没有触摸事件, 不排渲染的话画布不会刷新,
+                // 拖参数时看不到预览效果 (旧同步实现在 op 末尾统一排一次渲染)
+                runCore(render = true, after = {
                     layer++
                     next()
                 }) {
