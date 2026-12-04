@@ -2,6 +2,33 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.12.2] - 2026-12-05
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Gradient Map Swatches**: Save the current gradient map as a swatch, import gradient files from Krita and GIMP, and export swatches to a file
+- **UI Corner Radius Setting**: Theme settings gained a global corner radius slider that panels, cards, dialogs, and segmented selectors now follow
+- **Quick Color Memory**: The third tab of the quick color panel now keeps remembered colors with a one-tap clear
+
+### Bug Fixes
+- **Clipping Mask & Transparency Mask**: A layer with a transparency mask keeps its mask working after being set as a clipping mask
+- **Liquify Brush**: The built-in liquify brush now pushes strokes as expected instead of leaving semi-transparent areas opaque
+- **Countdown Input**: Pressing backspace in the countdown timer input no longer deletes the selected layer
+- **Layer Group Editing in Collaboration**: Layer groups can be moved, transformed, and liquified again in collaborative sessions
+- **Text Tool Mis-touch**: A text layer is now created only after a confirmed tap, avoiding accidental layers from pinch-zoom and system gestures
+- **Template & Project Format Detection**: Opening projects and importing templates now detects the real format from the file header, fixing black thumbnails and unrecognized templates without a file extension
+- **Smudge Brush Settings**: Switching brushes in one batch no longer drops smudge parameters
+- **Popup & Shadow Polish**: Fixed dialog width clamping order, layer pop-up exit animation, and shadow clipping
+
+### Improvements
+- **Unified Corner Radius**: Panels, menus, segmented selectors, and notice bars now share the global corner radius tokens
+- **Refreshed Menus, Dialogs & Motion**: Unified divider colors, anchor drop-down menus, dialog surfaces, and animation specs across the home, canvas, layer, brush, and animation screens
+- **Drawing Guide Panel**: Simplified interaction hierarchy with explicit close actions, angle presets, and grouped resets
+- **Faster Guides**: Grid and isometric guides now clip analytically, reducing redraw cost while rotating (by @LanRhyme in #287)
+- **Default Custom Brush Base**: New custom brushes now start from the basic size preset
+- **Localization**: Completed Japanese, Traditional Chinese, and Cat translations for the new strings
+
 ## [v1.12.1] - 2026-12-02
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
