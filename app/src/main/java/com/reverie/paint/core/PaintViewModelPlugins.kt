@@ -22,9 +22,12 @@ import com.reverie.paint.core.plugin.PluginInstallResult
 import com.reverie.paint.core.plugin.PluginLocalization
 import com.reverie.paint.core.plugin.PluginLocalizedText
 import com.reverie.paint.core.plugin.PluginRepository
+import com.reverie.paint.core.plugin.PluginScriptRuntime
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GradientPreset
+import com.reverie.paint.model.QuickActionCatalog
 import com.reverie.paint.model.plugin.PluginGradientPack
+import com.reverie.paint.model.plugin.PluginPackageLimits
 import com.reverie.paint.model.plugin.PluginPalettePack
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
@@ -34,6 +37,7 @@ import com.reverie.paint.model.plugin.PluginType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
@@ -54,6 +58,19 @@ internal var PaintViewModel.pluginDetailId: String? by mutableStateOf(null)
 internal var PaintViewModel.pluginLogOpen: Boolean by mutableStateOf(false)
 internal var PaintViewModel.pluginLogText: String by mutableStateOf("")
 
+/** 资源包笔刷导入进行中 (管理页按钮禁用, 防重复导入) */
+internal var PaintViewModel.pluginBrushImportBusy: Boolean by mutableStateOf(false)
+
+// ---------------------------------------------------------------- 脚本控制台状态镜像
+
+internal var PaintViewModel.pluginConsoleOpen: Boolean by mutableStateOf(false)
+internal var PaintViewModel.pluginConsoleInput: String by mutableStateOf("")
+internal var PaintViewModel.pluginConsoleOutput: String by mutableStateOf("")
+internal var PaintViewModel.pluginConsoleBusy: Boolean by mutableStateOf(false)
+
+/** 控制台沙盒绑定的脚本插件 id (host API 权限沿用该插件授权集); null = 未绑定, 仅纯 JS */
+internal var PaintViewModel.pluginConsolePluginId: String? by mutableStateOf(null)
+
 /** 当前打开的声明式参数表单 (插件 id + schema + 用户值) */
 internal var PaintViewModel.pluginFormPluginId: String? by mutableStateOf(null)
 internal var PaintViewModel.pluginFormSchema: PluginParamSchema by mutableStateOf(PluginParamSchema.EMPTY)
@@ -73,6 +90,7 @@ internal fun PaintViewModel.refreshInstalledPlugins() {
             pluginIcons = icons
             pluginTexts = texts
             syncPluginQuickActions()
+            syncPluginActionQuickActions()
         }
     }
 }
@@ -113,6 +131,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             pluginIcons = icons
             pluginTexts = texts
             syncPluginQuickActions()
+            syncPluginActionQuickActions()
             when (result) {
                 is PluginInstallResult.Success -> {
                     if (result.needsPermissionConfirm) {
@@ -145,6 +164,7 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         if (activePluginToolId == id) activePluginToolId = null
     }
     syncPluginQuickActions()
+    syncPluginActionQuickActions()
     onPluginEnabledChanged(id, enabled)
 }
 
@@ -160,6 +180,7 @@ internal fun PaintViewModel.confirmPluginPermissions(id: String) {
     }
     pluginPermissionPrompt = null
     syncPluginQuickActions()
+    syncPluginActionQuickActions()
     onPluginEnabledChanged(id, true)
     showActionToast(R.string.plugin_enabled_toast, null, plugin.displayName)
 }
@@ -184,8 +205,47 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
             pluginIcons = icons
             pluginTexts = texts
             syncPluginQuickActions()
+            syncPluginActionQuickActions()
             if (pluginFormPluginId == id) closePluginForm()
             if (pluginDetailId == id) pluginDetailId = null
+            if (pluginConsolePluginId == id) pluginConsolePluginId = null
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 多动作快捷动作
+
+/**
+ * 多动作脚本插件的动态快捷动作同步 (≈Krita Extension.createAction)
+ *
+ * 无 actions 声明 → 仅 `plugin:<id>` (既有行为); 有声明 → 追加 `plugin:<id>:<actionId>`,
+ * 标题为「插件名 · 动作名」。retainDynamic 集合在此包含两种格式, 因此必须在
+ * [syncPluginQuickActions] 之后调用 (基础同步只 retain 整插件 id, 先跑会清掉动作条目);
+ * 停用/卸载后 enabled 列表不再含该插件, 两种格式一并被回收
+ */
+internal fun PaintViewModel.syncPluginActionQuickActions() {
+    val enabled = installedPlugins.filter {
+        !it.isBroken && it.enabled && it.manifest?.type == PluginType.SCRIPT_JS
+    }
+    val ids = LinkedHashSet<String>()
+    for (p in enabled) {
+        ids.add(QuickActionCatalog.pluginQuickActionId(p.id))
+        p.manifest?.actions?.forEach { ids.add(QuickActionCatalog.pluginQuickActionId(p.id, it.id)) }
+    }
+    QuickActionCatalog.retainDynamic(ids)
+    for (p in enabled) {
+        val title = pluginTexts[p.id]?.name ?: p.displayName
+        QuickActionCatalog.registerDynamic(
+            QuickActionCatalog.pluginQuickActionId(p.id),
+            title,
+            R.drawable.ic_plugin,
+        )
+        p.manifest?.actions?.forEach { action ->
+            QuickActionCatalog.registerDynamic(
+                QuickActionCatalog.pluginQuickActionId(p.id, action.id),
+                "$title · ${action.name}",
+                R.drawable.ic_plugin,
+            )
         }
     }
 }
@@ -369,6 +429,64 @@ internal fun PaintViewModel.importPluginPatterns(id: String) {
     }
 }
 
+/**
+ * RESOURCE_PACK 插件: 导入包内声明的笔刷资源 (.kpp / .abr)
+ *
+ * IO 读包内字节 → cache 暂存文件 (保留原文件名, 既有导入链路按文件名分派 kpp/abr) →
+ * 复用 [importBrushesFromUris] (内部即 BrushImportPipeline / ABR 转换那套撞名改名与快照规则),
+ * 分组名取插件名; 完成后主线程提示导入数量并清理暂存目录。
+ * 权限复用 PALETTE_WRITE (不新增权限枚举, 见 docs/PLUGIN-SYSTEM.md §2.5)
+ */
+internal fun PaintViewModel.importPluginBrushes(id: String) {
+    if (pluginBrushImportBusy) return
+    val plugin = pluginResourceImportGate(id) ?: return
+    val paths = plugin.manifest?.brushes.orEmpty()
+    if (paths.isEmpty()) return
+    pluginBrushImportBusy = true
+    viewModelScope.launch(Dispatchers.IO) {
+        // 清理上次进程被杀留下的陈旧暂存目录 (1 小时以上), 避免 cache 无界增长
+        val now = System.currentTimeMillis()
+        appContext.cacheDir.listFiles()?.forEach { f ->
+            if (f.isDirectory && f.name.startsWith("plugin-brush-import-") && now - f.lastModified() > 3600_000L) {
+                f.deleteRecursively()
+            }
+        }
+        val staging = File(appContext.cacheDir, "plugin-brush-import-${System.nanoTime()}")
+        val uris = ArrayList<Uri>(paths.size)
+        if (staging.mkdirs()) {
+            paths.forEachIndexed { index, path ->
+                val bytes = PluginRepository.readEntryBytes(plugin, path, PluginPackageLimits.MAX_ENTRY_BYTES)
+                    ?: return@forEachIndexed
+                // 同名不同目录的条目各自隔离子目录, 避免暂存期互相覆盖
+                val slot = File(staging, index.toString())
+                val target = File(slot, path.substringAfterLast('/'))
+                val ok = slot.mkdirs() && runCatching { target.writeBytes(bytes) }.isSuccess
+                if (ok) uris.add(Uri.fromFile(target))
+            }
+        }
+        if (uris.isEmpty()) {
+            staging.deleteRecursively()
+            withContext(Dispatchers.Main) {
+                pluginBrushImportBusy = false
+                showActionToast(R.string.plugin_brush_import_failed)
+            }
+            return@launch
+        }
+        withContext(Dispatchers.Main) {
+            importBrushesFromUris(uris, targetGroup = plugin.displayName) { _, count ->
+                pluginBrushImportBusy = false
+                if (count > 0) {
+                    PluginDiagnostics.log("brush.import", "id" to id, "count" to count)
+                    showActionToast(R.string.plugin_brush_imported, null, count)
+                } else {
+                    showActionToast(R.string.plugin_brush_import_failed)
+                }
+                viewModelScope.launch(Dispatchers.IO) { staging.deleteRecursively() }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- 日志
 
 internal fun PaintViewModel.openPluginLog() {
@@ -379,6 +497,113 @@ internal fun PaintViewModel.openPluginLog() {
 internal fun PaintViewModel.clearPluginLog() {
     PluginDiagnostics.clear()
     pluginLogText = ""
+}
+
+// ---------------------------------------------------------------- 脚本控制台 (≈Krita Scripter 子集)
+
+// 与脚本插件同一套沙盒预算 (对应 PaintViewModelPluginScript 的 SCRIPT_* 上限)
+private const val CONSOLE_MEMORY_LIMIT = 32L * 1024 * 1024
+private const val CONSOLE_STACK_LIMIT = 1L * 1024 * 1024
+private const val CONSOLE_EVAL_TIMEOUT_MS = 5_000L
+private const val CONSOLE_CALL_TIMEOUT_MS = 10_000L
+private const val CONSOLE_INPUT_CAP = 64 * 1024
+private const val CONSOLE_OUTPUT_CAP = 64 * 1024
+private const val CONSOLE_ENTRY_FN = "__reverieConsoleEntry"
+
+/** 未绑定任何脚本插件时的沙盒标识: 纯 JS 可跑, host.invoke 一律 fail-closed 拒绝 */
+private const val CONSOLE_SANDBOX_ID = "console"
+
+/** 可绑定控制台沙盒的脚本插件 (启用且未损坏); host API 权限沿用该插件的授权集 */
+internal fun PaintViewModel.pluginConsoleCandidates(): List<InstalledPlugin> =
+    installedPlugins.filter { !it.isBroken && it.enabled && it.manifest?.type == PluginType.SCRIPT_JS }
+
+internal fun PaintViewModel.openPluginConsole() {
+    if (pluginConsolePluginId == null) {
+        pluginConsolePluginId = pluginConsoleCandidates().firstOrNull()?.id
+    }
+    pluginConsoleOpen = true
+}
+
+internal fun PaintViewModel.closePluginConsole() {
+    pluginConsoleOpen = false
+}
+
+internal fun PaintViewModel.selectPluginConsolePlugin(id: String?) {
+    pluginConsolePluginId = id
+}
+
+internal fun PaintViewModel.clearPluginConsoleOutput() {
+    pluginConsoleOutput = ""
+}
+
+/**
+ * 在插件同一白名单沙盒里执行控制台输入 (IO 线程发起, JS 工作线程执行)
+ *
+ * 绑定插件决定 host.invoke 的权限集与文档代际守卫 (不新增任何绕过通道);
+ * 未绑定时仅纯 JS 可用。结果/错误追加进输出镜像, 显示上限 64KB
+ */
+internal fun PaintViewModel.runPluginConsole() {
+    if (!isAppContextReady() || pluginConsoleBusy) return
+    val code = pluginConsoleInput
+    if (code.isBlank()) return
+    if (code.length > CONSOLE_INPUT_CAP) {
+        appendPluginConsoleOutput(getString(R.string.plugin_console_too_large))
+        return
+    }
+    val candidates = pluginConsoleCandidates()
+    // 绑定插件被停用/卸载时回落: 不让沙盒挂在一个已失效的 id 上
+    val bindId = pluginConsolePluginId?.takeIf { id -> candidates.any { it.id == id } }
+        ?: candidates.firstOrNull()?.id
+    if (bindId != null) armPluginScriptDocGuard()
+    pluginConsoleBusy = true
+    viewModelScope.launch(Dispatchers.IO) {
+        val runtime = PluginScriptRuntime(bindId ?: CONSOLE_SANDBOX_ID)
+        val text = if (!runtime.start(CONSOLE_MEMORY_LIMIT, CONSOLE_STACK_LIMIT)) {
+            "cannot create script sandbox"
+        } else {
+            val evalError = runtime.evalBlocking(consoleWrapperSource(code), "console.js", CONSOLE_EVAL_TIMEOUT_MS)
+            evalError ?: formatConsoleEnvelope(runtime.callBlocking(CONSOLE_ENTRY_FN, "{}", CONSOLE_CALL_TIMEOUT_MS))
+        }
+        runtime.destroy()
+        PluginDiagnostics.log("console.run", "bind" to (bindId ?: "-"), "result" to text.take(200))
+        withContext(Dispatchers.Main) {
+            pluginConsoleBusy = false
+            appendPluginConsoleOutput(text)
+        }
+    }
+}
+
+/**
+ * 包装用户代码: 全局作用域直接 eval (函数声明落全局) 并捕获完成值,
+ * 再由入口函数决定输出 —— 定义了 main 就 call main({}), 否则 JSON.stringify 完成值
+ */
+private fun consoleWrapperSource(code: String): String =
+    "var __reverieConsoleValue = eval(${JSONObject.quote(code)});\n" +
+        "function $CONSOLE_ENTRY_FN() {\n" +
+        "    var v = (typeof main === \"function\") ? main({}) : __reverieConsoleValue;\n" +
+        "    try { return JSON.stringify(v === undefined ? null : v); }\n" +
+        "    catch (e) { return String(v); }\n" +
+        "}\n"
+
+/** 沙盒返回的 JSON 信封 → 控制台展示文本 (value 已是 stringify 结果) */
+private fun formatConsoleEnvelope(envelope: String): String = try {
+    val obj = JSONObject(envelope)
+    if (obj.optBoolean("ok", false)) {
+        when (val v = obj.opt("value")) {
+            null, JSONObject.NULL -> "null"
+            is String -> v
+            else -> v.toString()
+        }
+    } else {
+        "error: ${obj.optString("error", "unknown")}"
+    }
+} catch (_: Exception) {
+    envelope
+}
+
+private fun PaintViewModel.appendPluginConsoleOutput(text: String) {
+    val next = if (pluginConsoleOutput.isEmpty()) text else pluginConsoleOutput + "\n" + text
+    pluginConsoleOutput = if (next.length > CONSOLE_OUTPUT_CAP) next.takeLast(CONSOLE_OUTPUT_CAP) else next
 }
 
 // ---------------------------------------------------------------- 生命周期

@@ -35,4 +35,40 @@ class QuickActionCatalogDynamicTest {
         assertNull(QuickActionCatalog.resolveTitleRes("plugin:x"))
         QuickActionCatalog.retainDynamic(emptySet())
     }
+
+    @Test
+    fun `plugin action ids format and parse both shapes`() {
+        assertEquals("plugin:org.x.macro", QuickActionCatalog.pluginQuickActionId("org.x.macro"))
+        assertEquals("plugin:org.x.macro:alt", QuickActionCatalog.pluginQuickActionId("org.x.macro", "alt"))
+        assertEquals(
+            QuickActionCatalog.PluginActionRef("org.x.macro", null),
+            QuickActionCatalog.parsePluginQuickActionId("plugin:org.x.macro"),
+        )
+        assertEquals(
+            QuickActionCatalog.PluginActionRef("org.x.macro", "alt"),
+            QuickActionCatalog.parsePluginQuickActionId("plugin:org.x.macro:alt"),
+        )
+        assertNull(QuickActionCatalog.parsePluginQuickActionId("undo"))
+        assertNull(QuickActionCatalog.parsePluginQuickActionId("plugin:"))
+        assertNull(QuickActionCatalog.parsePluginQuickActionId("plugin:org.x.macro:"))
+        assertNull(QuickActionCatalog.parsePluginQuickActionId("plugin::alt"))
+    }
+
+    @Test
+    fun `retain keeps per action ids alongside whole plugin ids`() {
+        val whole = QuickActionCatalog.pluginQuickActionId("p")
+        val action = QuickActionCatalog.pluginQuickActionId("p", "a")
+        QuickActionCatalog.registerDynamic(whole, "P", 0)
+        QuickActionCatalog.registerDynamic(action, "P · A", 0)
+        QuickActionCatalog.retainDynamic(setOf(whole, action))
+        assertTrue(QuickActionCatalog.isSupportedActionId(action))
+        assertEquals("P · A", QuickActionCatalog.dynamicAction(action)?.title)
+        assertEquals(2, QuickActionCatalog.dynamicActions().size)
+
+        // 停用/卸载: 两种格式一并回收
+        QuickActionCatalog.retainDynamic(emptySet())
+        assertNull(QuickActionCatalog.dynamicAction(whole))
+        assertNull(QuickActionCatalog.dynamicAction(action))
+        assertFalse(QuickActionCatalog.isSupportedActionId(action))
+    }
 }

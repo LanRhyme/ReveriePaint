@@ -157,7 +157,10 @@ internal fun PaintViewModel.commitFilter(
     }
     pendingFilterPreviewRunnable = null
     filterPreviewJob?.cancel()
-    runCore(after = ::notifyLayerChanged) {
+    runCore(after = {
+        notifyLayerChanged()
+        com.reverie.paint.core.plugin.PluginEvents.post("filter.committed", filterName)
+    }) {
         ReverieCoreBridge.commitFilterMulti(indices.toIntArray(), filterName)
     }
 }

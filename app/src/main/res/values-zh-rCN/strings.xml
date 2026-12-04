@@ -4833,4 +4833,19 @@
     <string name="plugin_tool_title">插件工具</string>
     <string name="plugin_tool_select">选择插件</string>
     <string name="plugin_tool_empty">没有已启用的脚本插件</string>
+    <string name="plugin_brush_import">导入笔刷</string>
+    <string name="plugin_brush_import_busy">导入中…</string>
+    <string name="plugin_brush_imported">已导入 %1$d 支笔刷</string>
+    <string name="plugin_brush_import_failed">无法导入笔刷文件</string>
+    <string name="plugin_actions_title">动作</string>
+    <string name="plugin_console">脚本控制台</string>
+    <string name="plugin_console_hint">在插件沙盒中运行 JavaScript，可定义 main(params)，或以表达式结尾输出其值</string>
+    <string name="plugin_console_placeholder">1 + 1</string>
+    <string name="plugin_console_run">运行</string>
+    <string name="plugin_console_running">运行中…</string>
+    <string name="plugin_console_clear">清空输出</string>
+    <string name="plugin_console_empty">暂无输出</string>
+    <string name="plugin_console_bind">沙盒绑定</string>
+    <string name="plugin_console_bind_none">未绑定，宿主 API 不可用</string>
+    <string name="plugin_console_too_large">输入超出大小上限</string>
 </resources>

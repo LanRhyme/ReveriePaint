@@ -25,3 +25,23 @@ function main(params) {
     host.log("created layer", index, "opacity", opacity);
     return { ok: true, layer: index };
 }
+
+// 第二个动作入口 (manifest.actions 里 entry = "secondary"):
+// 建一个半透明备注层, 演示单插件多动作 (≈Krita Extension.createAction)
+function secondary(params) {
+    const name = (params.layerName || "Sketch") + " Notes";
+    const created = JSON.parse(host.invoke("layers.create", { name: name }));
+    if (!created.ok) {
+        host.log("secondary: layers.create failed:", created.error);
+        return { ok: false, error: created.error };
+    }
+    const index = created.value.index;
+
+    const setOp = JSON.parse(host.invoke("layers.setOpacity", { index: index, opacity: 0.5 }));
+    if (!setOp.ok) {
+        host.log("secondary: layers.setOpacity failed:", setOp.error);
+    }
+
+    host.log("created notes layer", index);
+    return { ok: true, layer: index, action: "secondary" };
+}

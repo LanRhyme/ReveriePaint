@@ -678,8 +678,8 @@ internal fun PaintViewModel.getOrderedFavoriteBrushes(): List<BrushPresetInfo> {
 }
 
 internal fun PaintViewModel.executeQuickActionById(actionId: String) {
-    if (actionId.startsWith("plugin:")) {
-        executePluginScript(actionId.removePrefix("plugin:"))
+    if (actionId.startsWith(com.reverie.paint.model.QuickActionCatalog.PLUGIN_ID_PREFIX)) {
+        executePluginQuickAction(actionId)
         return
     }
     val builtIn = com.reverie.paint.model.QuickAction.fromId(actionId)
@@ -690,6 +690,25 @@ internal fun PaintViewModel.executeQuickActionById(actionId: String) {
     if (com.reverie.paint.model.QuickActionCatalog.resolveShortcut(actionId) != null) {
         executeShortcutAction(actionId)
     }
+}
+
+/**
+ * 插件动态快捷动作分派 (≈Krita Extension.createAction 的动作集合)
+ *
+ * `plugin:<id>` → 主入口 (入口委托置 null, 沿用脚本域默认 main);
+ * `plugin:<id>:<actionId>` → 按 manifest 声明把入口名交给脚本域后执行。
+ * 动作 id 已失效 (插件升级/声明删除) 时不执行, 避免误跑成另一个动作
+ */
+private fun PaintViewModel.executePluginQuickAction(actionId: String) {
+    val ref = com.reverie.paint.model.QuickActionCatalog.parsePluginQuickActionId(actionId) ?: return
+    val entry = if (ref.actionId == null) {
+        null
+    } else {
+        val manifest = installedPlugins.find { it.id == ref.pluginId }?.manifest
+        manifest?.actions?.firstOrNull { it.id == ref.actionId }?.entry ?: return
+    }
+    pluginScriptEntry = entry
+    executePluginScript(ref.pluginId)
 }
 
 internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.QuickAction) {

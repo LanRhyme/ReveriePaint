@@ -28,6 +28,17 @@ enum class PluginType(val wireName: String) {
 }
 
 /**
+ * 脚本插件的单个可触发动作 (≈Krita Extension.createAction)
+ *
+ * [id] 为 ASCII 标识符 (动态快捷动作 id 的一段), [entry] 为脚本内全局函数名 (默认 main)
+ */
+data class PluginAction(
+    val id: String,
+    val name: String,
+    val entry: String = PluginManifest.DEFAULT_SCRIPT_ENTRY,
+)
+
+/**
  * 插件清单 (manifest.json)
  *
  * 所有路径字段均为包内安全相对路径 (经 PluginPathGuard 校验)
@@ -51,6 +62,10 @@ data class PluginManifest(
     val gradientPath: String?,
     val patternPath: String?,
     val i18n: Map<String, String>,
+    /** 可选多动作声明 (仅 script_js 消费; 空 = 只有主入口 main) */
+    val actions: List<PluginAction> = emptyList(),
+    /** 可选笔刷资源相对路径 (.kpp / .abr), 仅 resource_pack 消费 */
+    val brushes: List<String> = emptyList(),
 ) {
     val highRiskPermissions: Set<PluginPermission>
         get() = permissions.filterTo(linkedSetOf()) { it.isHighRisk }
@@ -59,12 +74,12 @@ data class PluginManifest(
     fun isCompatibleWith(appVersion: String): Boolean =
         VersionComparator.parse(appVersion) >= VersionComparator.parse(minAppVersion)
 
-    /** 按类型返回主入口文件路径 (RESOURCE_PACK 优先 palette, 三者至少其一) */
+    /** 按类型返回主入口文件路径 (RESOURCE_PACK 优先 palette, 四者至少其一) */
     fun primaryEntryPath(): String? = when (type) {
         PluginType.FILTER_SHADER -> shaderPath
         PluginType.SCRIPT_JS -> scriptPath
         PluginType.PIXEL_WASM -> wasmPath
-        PluginType.RESOURCE_PACK -> palettePath ?: gradientPath ?: patternPath
+        PluginType.RESOURCE_PACK -> palettePath ?: gradientPath ?: patternPath ?: brushes.firstOrNull()
     }
 
     companion object {
@@ -73,6 +88,18 @@ data class PluginManifest(
         const val MAX_AUTHOR_LENGTH = 100
         const val MAX_DESCRIPTION_LENGTH = 2000
         const val MAX_I18N_ENTRIES = 16
+
+        /** 单插件动作数上限 (≈Krita Extension 动作集合的移动端子集) */
+        const val MAX_ACTIONS = 8
+
+        /** 资源包笔刷条目上限 */
+        const val MAX_BRUSH_ENTRIES = 32
+
+        /** 脚本默认入口函数名 */
+        const val DEFAULT_SCRIPT_ENTRY = "main"
+
+        /** 资源包可导入的笔刷扩展名 (小写比较) */
+        val BRUSH_EXTENSIONS = setOf("kpp", "abr")
 
         private val VERSION_REGEX = Regex("""^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$""")
         private val LOCALE_REGEX = Regex("""^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$""")
@@ -135,6 +162,10 @@ data class PluginManifest(
             }
 
             // 类型主入口必须存在
+            val actions = parseActions(root)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_ACTIONS)
+            val brushes = parseBrushes(root)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_BRUSHES)
             val manifest = PluginManifest(
                 schemaVersion = schemaVersion,
                 id = id,
@@ -154,6 +185,8 @@ data class PluginManifest(
                 gradientPath = paths["gradient"],
                 patternPath = paths["pattern"],
                 i18n = emptyMap(),
+                actions = actions,
+                brushes = brushes,
             )
             if (manifest.primaryEntryPath() == null) {
                 val field = when (type) {
@@ -195,6 +228,49 @@ data class PluginManifest(
             }
             return result
         }
+
+        /**
+         * 可选 `actions: [{id, name, entry?}]` (≤[MAX_ACTIONS] 条):
+         * id / entry 必须为 ASCII 标识符, id 全表唯一, name 非空且 ≤[MAX_NAME_LENGTH];
+         * entry 缺省为 [DEFAULT_SCRIPT_ENTRY]。任何不合法 → null (整份 manifest 拒绝)
+         */
+        private fun parseActions(root: JSONObject): List<PluginAction>? {
+            if (!root.has("actions")) return emptyList()
+            val arr = root.optJSONArray("actions") ?: return null
+            if (arr.length() > MAX_ACTIONS) return null
+            val result = ArrayList<PluginAction>(arr.length())
+            val seen = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: return null
+                val id = obj.optString("id", "").trim()
+                if (!PluginPathGuard.isValidParamKey(id) || !seen.add(id)) return null
+                val name = obj.optString("name", "").trim()
+                if (name.isEmpty() || name.length > MAX_NAME_LENGTH) return null
+                val entry = if (obj.has("entry")) obj.optString("entry", "").trim() else DEFAULT_SCRIPT_ENTRY
+                if (!PluginPathGuard.isValidParamKey(entry)) return null
+                result.add(PluginAction(id, name, entry))
+            }
+            return result
+        }
+
+        /**
+         * 可选 `brushes: ["brushes/x.kpp", …]` (≤[MAX_BRUSH_ENTRIES] 条):
+         * 每条经路径守卫规范化, 扩展名限 [BRUSH_EXTENSIONS] (大小写不敏感), 不允许重复
+         */
+        private fun parseBrushes(root: JSONObject): List<String>? {
+            if (!root.has("brushes")) return emptyList()
+            val arr = root.optJSONArray("brushes") ?: return null
+            if (arr.length() > MAX_BRUSH_ENTRIES) return null
+            val result = ArrayList<String>(arr.length())
+            val seen = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val path = PluginPathGuard.normalize(arr.optString(i, "")) ?: return null
+                val ext = path.substringAfterLast('.', "").lowercase()
+                if (ext !in BRUSH_EXTENSIONS || !seen.add(path)) return null
+                result.add(path)
+            }
+            return result
+        }
     }
 }
 
@@ -210,6 +286,8 @@ enum class PluginManifestErrorCode {
     UNSAFE_PATH,
     FIELD_TOO_LONG,
     INVALID_I18N,
+    INVALID_ACTIONS,
+    INVALID_BRUSHES,
 }
 
 sealed class PluginManifestResult {

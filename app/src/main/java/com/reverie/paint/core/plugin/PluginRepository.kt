@@ -258,7 +258,7 @@ object PluginRepository {
                 manifest.shaderPath, manifest.scriptPath, manifest.wasmPath,
                 manifest.paramsPath, manifest.iconPath, manifest.palettePath,
                 manifest.gradientPath, manifest.patternPath,
-            ) + manifest.i18n.values
+            ) + manifest.i18n.values + manifest.brushes
             for (path in declared) {
                 if (zip.getEntry(path) == null) {
                     throw InstallAbort(PluginInstallErrorCode.MISSING_ENTRY_FILE, path)

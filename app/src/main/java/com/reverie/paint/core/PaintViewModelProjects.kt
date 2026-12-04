@@ -262,6 +262,7 @@ internal fun PaintViewModel.saveProject(
             }
             refreshProjects()
             maybeAutoBackup()
+            com.reverie.paint.core.plugin.PluginEvents.post("document.saved", name)
             onComplete?.invoke()
         },
     ) {
@@ -840,6 +841,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             // 再还原本工程的折叠状态与分格默认值
             resetPanelSessionState()
             resetPluginRuntimeState()
+            com.reverie.paint.core.plugin.PluginEvents.post("document.opened", docName)
             collapsedPanelIds = loadedCollapsedPanels
             panelDefaults = loadedPanelDefaults ?: DEFAULT_PANEL_DEFAULTS
             initialStrokeCount = p.strokeCount
@@ -2141,6 +2143,7 @@ private fun PaintViewModel.performGoHomeNow() {
     // 分格镜像同样是文档级缓存: 回主页即清, 下次进入任何画布都不会残留旧格框
     resetPanelSessionState()
     resetPluginRuntimeState()
+    com.reverie.paint.core.plugin.PluginEvents.post("document.closed")
     // 释放切层闪现位图池, 避免回到主页时常驻内存
     resetLayerFlashState()
     // 释放 native 文档: g_core 是进程级单例, 不释放则旧 KisImage (所有图层
@@ -2315,6 +2318,7 @@ internal fun PaintViewModel.startPainting(
             // 新文档无分格树: 清空旧文档的全部分格会话镜像, 避免旧格框残留在新画布
             resetPanelSessionState()
             resetPluginRuntimeState()
+            com.reverie.paint.core.plugin.PluginEvents.post("document.opened", docName)
             refreshPanels()
             active3DLayers = emptyMap()
             activeTextLayers = emptyMap()

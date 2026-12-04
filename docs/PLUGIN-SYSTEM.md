@@ -105,7 +105,8 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 ### 2.4 脚本入口 (`script_js`)
 
-入口约定 `function main(params)`, `params` 为声明式表单用户值对象。唯一对外通道:
+入口约定 `function main(params)`, `params` 为声明式表单用户值对象。宿主可指定其他入口函数名
+(单插件多动作, 由动作发起方在运行前设置入口, 运行结束复位), 未指定时一律调用 `main`。唯一对外通道:
 
 - `host.invoke(method, argsObject) -> string`: 返回 JSON 信封 `{"ok":bool,"value":…|"error":…}` (需 `JSON.parse`)。
 - `host.log(...)`: 写入插件运行日志。
@@ -116,6 +117,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 |---|---|---|
 | `document.info` | — | `document_meta` |
 | `layers.list` | — | `layer_read` |
+| `layers.info` | `{index}` | `layer_read` |
 | `selection.info` | — | `selection_read` |
 | `palettes.list` | — | `palette_read` |
 | `colors.current` | — | `palette_read` |
@@ -141,6 +143,18 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | `undo` / `redo` | — | `layer_write` |
 | `document.save` | — | `export` |
 | `export.request` | `{format}` | `export` |
+| `brush.setSize` | `{size}` | `layer_write` |
+| `brush.setOpacity` | `{opacity}` | `layer_write` |
+| `brush.setFlow` | `{flow}` | `layer_write` |
+| `brush.setColor` | `{color}` | `layer_write` |
+| `brush.selectPreset` | `{id\|name}` | `layer_write` |
+| `canvas.zoomTo` | `{zoom}` | `document_meta` |
+| `canvas.setRotation` | `{deg}` | `document_meta` |
+| `canvas.setMirror` | `{mirror}` | `document_meta` |
+| `store.get` | `{key}` | 无需权限 (插件私有) |
+| `store.set` | `{key, value}` | 无需权限 (插件私有) |
+| `events.poll` | `{since?}` | `document_meta` |
+| `events.latest` | — | `document_meta` |
 
 语义说明:
 
@@ -154,13 +168,30 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - `layers.setBlendMode` 的 `mode` 为混合模式 opId (与图层面板一致); `setAlphaLocked/setClipped` 单步撤销 + 镜像同步。
 - `undo` / `redo` 单步历史回滚, 无可回滚步时报错; 变换预览期间拒绝; 协同期间走引擎协同撤销语义。
 - `document.save` 复用手动保存路径异步落盘当前工程 (`.revp`), `ok` 仅表示已发起, 失败经 UI 提示; 协同保存策略受限时拒绝。
+- `layers.info` 返回单层只读详情 `name` / `visible` / `locked` / `opacity` / `blendMode` / `alphaLocked` / `clipped`; 索引越界报错。
+- **笔刷态归 `layer_write`**: `brush.*` 改的是后续绘制的落墨参数 (尺寸/不透明度/流量/颜色/预设), 与图层写同风险级, 不放行低风险权限。
+  `setSize` 要求 `size>0` 并按当前画布/笔刷上下限夹取; `setOpacity` / `setFlow` 要求 0..1; `setColor` 只接受 `#RRGGBB` (蒙版编辑态自动去饱和为灰度);
+  `selectPreset` 先按稳定 id 匹配、回落显示名, 走 VM 异步加载包装 (防抖 + 互斥队列), `ok` 仅表示已发起。
+  全部复用既有 VM setter, 状态镜像/工具记忆/持久化与 UI 滑块一致, 不进撤销栈。
+- **视图态归 `document_meta` (低风险)**: `canvas.zoomTo` / `canvas.setRotation` / `canvas.setMirror` 只改显示,
+  不动像素、文档尺寸、撤销栈与录制, 故不归 `layer_write` / `canvas_write`。
+  `zoom` 是相对适配比例的倍率 (与手势/快捷操作同源), 范围 0.05..64; `deg` 范围 -360..360; `mirror` 为水平视图翻转 (等价视图翻转开关, 幂等)。
+  缩放/旋转以视图中心为锚补偿平移, 经既有 `applyViewTransform` 非手势入口写入 (不触碰手势采样与 `pointerInput` key);
+  视图锁定、绘画/多指手势进行中或画布视图尚未建立时拒绝。
+- `store.get` / `store.set` 为**插件私有 KV** (≈Krita `Document.readSetting/writeSetting` 的私有子集), 无需额外权限:
+  pluginId 由沙盒注入不可伪造, 各插件只能读写自己的空间。落 prefs 键 `plugin_store_<pluginId>` (JSONObject);
+  `key` ≤64 字符, `value` 为字符串且 ≤8KB, 单插件序列化后 ≤64KB, 超限报错; 读-改-写统一在主线程串行。
+  `store.get` 返回 `{value}`, 键不存在时为 `null`。
+- `events.poll` 返回 `{seq, events:[{seq,type,detail}]}`, 拉取 `seq > since` 的粗粒度事件 (`since` 缺省 0, 单次最多 64 条; 缓冲 256 条, 溢出丢最旧);
+  返回的 `seq` 已兜住本批最大序号, 可直接作下一轮 `since`, 拉取期间新到的事件不会丢失。`events.latest` 返回 `{seq}` 供脚本建立基线。
 - 写操作在引擎线程串行执行并包裹单步撤销 (VM/JNI 自带撤销命令的操作不重复包宏); `canvas.resize` 协同期间拒绝; `export.request` 仅发起请求, 最终由用户 SAF 确认目标。
 - 所有写方法受文档代际守卫 (脚本运行期间切换/关闭文档后拒绝落写) 与协同逐层门控约束; 失败统一返回 `{"ok":false,"error":…}`。
 
 ### 2.5 资源包 (`resource_pack`)
 
-`palette` / `gradient` / `pattern` 三个资源字段**至少声明其一** (主入口仍优先取 `palette`), 声明的文件必须真实存在于包内。
-三类导入统一复用 `palette_write` 权限 (不新增权限枚举); 其中渐变/图案导入还要求插件处于**已启用**状态。
+`palette` / `gradient` / `pattern` / `brushes` 四个资源字段**至少声明其一**
+(主入口仍优先取 `palette`, 其次 `gradient` / `pattern`, 最后 `brushes` 首条), 声明的文件必须真实存在于包内。
+四类导入统一复用 `palette_write` 权限 (不新增权限枚举); 其中渐变/图案/笔刷导入还要求插件处于**已启用**状态。
 
 - **色板** `palette`: 指向 reverie-palette JSON (`{"palettes":[{"name","colors":["#RRGGBB"]}]}`) 或 GIMP `.gpl` 文本;
   管理页「导入色板」写入用户色板。
@@ -183,6 +214,16 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
   `file` 必须通过 `PluginPathGuard.isSafeRelativePath` 且以 `.png` 结尾 (大小写不敏感), `name` ≤100 字符, 每包 ≤32 条。
   管理页「导入图案」由宿主解码规范化 (边长 ≤2048px / PNG ≤16MB) 后经既有图案库管线登记落盘 (`patterns/`, 内容寻址去重)。
+- **笔刷** `brushes`: 字符串数组, 指向包内 `.kpp` / `.abr` 笔刷文件 (扩展名大小写不敏感), 每包 ≤32 条;
+  每条经 `PluginPathGuard` 路径守卫校验, 重复路径拒绝, 安装时与其他声明路径一样做包内存在性检查。
+
+  ```json
+  { "brushes": ["brushes/ink.kpp", "brushes/sketch.abr"] }
+  ```
+
+  管理页「导入笔刷」在 IO 线程读包内字节 → 暂存 `cacheDir` (保留原文件名, 同名条目各自隔离子目录) →
+  复用既有笔刷导入链路 (`importBrushesFromUris` → `BrushImportPipeline` / ABR 转换: 撞名改名、绝不覆盖内置、建快照),
+  分组名取插件名, 完成后主线程提示导入数量并清理暂存目录。权限同样复用 `palette_write`。
 
 ### 2.6 i18n
 
@@ -232,6 +273,29 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
   工具面板登记 `UiPanelSlot.PLUGIN_TOOL_PANEL`, 滤镜会话面板登记 `PLUGIN_FILTER_PANEL`, 均接入避让三件套。
 - 快捷操作窗: 启用的脚本插件注册为动态动作 `plugin:<id>` (编辑对话框可用池可见); 「插件小窗」快捷动作打开常驻悬浮窗
   (登记 `UiPanelSlot.PLUGIN_WINDOW`, 接入避让三件套 + 横竖屏记忆)。
+- **单插件多动作** (≈Krita `Extension.createAction`): `script_js` 可在 manifest 声明可选 `actions`:
+
+  ```json
+  { "actions": [
+    { "id": "createLayer", "name": "Create layer", "entry": "main" },
+    { "id": "createNotes", "name": "Create notes layer", "entry": "secondary" }
+  ] }
+  ```
+
+  ≤8 条; `id` / `entry` 必须为 ASCII 标识符 (≤64), `id` 全表唯一, `name` 非空且 ≤100 字符, `entry` 缺省 `main`
+  (脚本内对应的全局函数名); 任一条不合法 → 整份 manifest 拒绝 (`INVALID_ACTIONS`)。
+  启用后每个动作注册为动态快捷动作 `plugin:<pluginId>:<actionId>` (标题「插件名 · 动作名」),
+  触发时把该动作的 `entry` 交给脚本域再执行插件; 无 `actions` 声明时仍是 `plugin:<pluginId>` 跑 `main`。
+  管理页脚本详情按声明列出动作按钮; 停用/卸载时整插件与逐动作两种 id 一并从动态目录回收。
+- **脚本控制台** (≈Krita Scripter 子集): 管理页「脚本控制台」→ 多行代码输入 + 运行 + 滚动等宽输出 (显示上限 64KB)。
+  与脚本插件共用 QuickJS 白名单沙盒与同一预算 (内存 32MiB / 栈 1MiB / eval 5s / call 10s);
+  输入先在全局作用域 eval (函数声明落全局并捕获完成值), 若定义了 `main` 则 call `main({})`,
+  否则把 eval 完成值 `JSON.stringify` 后输出; 异常与超时按原文追加进输出区。
+  控制台可绑定一个已启用的脚本插件, `host.invoke` 的权限集与文档代际守卫**沿用该插件** (不新增任何绕过通道);
+  未绑定时仅纯 JS 可用, `host.invoke` 一律 fail-closed 拒绝。
+  **已知限制**: 代际快照 (`pluginScriptDocGen`) 由脚本域私有持有, 控制台运行不推进它 ——
+  当前文档尚未运行过任何脚本插件时, 控制台的 `host.invoke` 会被代际守卫拒绝 (纯 JS 不受影响);
+  需脚本域暴露一个「开始脚本会话」对齐钩子后, 控制台才能在该场景下调用宿主 API。
 - 运行日志: 管理页「运行日志」(`PluginDiagnostics`, 512KB 滚动, 可进诊断报告)。
 - **会话互斥**: 插件滤镜会话与内置滤镜会话共用引擎 `m_filterBackups` 备份表, 二者互斥 ——
   内置会话进行中拒绝开启插件会话; 开启内置会话时先回滚插件预览 (引擎队列 FIFO 保序)。

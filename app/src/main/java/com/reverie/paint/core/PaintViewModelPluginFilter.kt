@@ -247,6 +247,7 @@ internal fun PaintViewModel.commitPluginFilter() {
     val previewWasOn = pluginFilterPreviewOn
     runCore(after = {
         notifyLayerChanged()
+        com.reverie.paint.core.plugin.PluginEvents.post("filter.committed", s.pluginName)
         clearPluginFilterSession()
     }) {
         if (failed) {

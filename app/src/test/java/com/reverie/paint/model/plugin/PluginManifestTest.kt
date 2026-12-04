@@ -159,6 +159,95 @@ class PluginManifestTest {
     }
 
     @Test
+    fun `resource pack accepts brushes as sole entry`() {
+        val m = ok(resourcePackJson(""", "brushes": ["brushes/only.kpp"]"""))
+        assertNull(m.palettePath)
+        assertNull(m.gradientPath)
+        assertNull(m.patternPath)
+        assertEquals(listOf("brushes/only.kpp"), m.brushes)
+        assertEquals("brushes/only.kpp", m.primaryEntryPath())
+        // 四类资源并存时主入口仍优先 palette
+        val all = ok(
+            resourcePackJson(
+                """, "palette": "p.json", "gradient": "g.json", "pattern": "t.json", "brushes": ["b.kpp"]"""
+            )
+        )
+        assertEquals("p.json", all.primaryEntryPath())
+    }
+
+    @Test
+    fun `parses brush paths and rejects unsafe or unsupported ones`() {
+        val m = ok(resourcePackJson(""", "brushes": ["brushes/a.kpp", "brushes/b.ABR"]"""))
+        assertEquals(listOf("brushes/a.kpp", "brushes/b.ABR"), m.brushes)
+        assertEquals(
+            PluginManifestErrorCode.INVALID_BRUSHES,
+            errCode(resourcePackJson(""", "brushes": ["../evil.kpp"]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_BRUSHES,
+            errCode(resourcePackJson(""", "brushes": ["/abs/a.kpp"]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_BRUSHES,
+            errCode(resourcePackJson(""", "brushes": ["brushes/a.png"]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_BRUSHES,
+            errCode(resourcePackJson(""", "brushes": ["brushes/a.kpp", "brushes/a.kpp"]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_BRUSHES,
+            errCode(resourcePackJson(""", "brushes": "brushes/a.kpp"""")),
+        )
+        val tooMany = (1..PluginManifest.MAX_BRUSH_ENTRIES + 1).joinToString(",") { "\"brushes/b$it.kpp\"" }
+        assertEquals(
+            PluginManifestErrorCode.INVALID_BRUSHES,
+            errCode(resourcePackJson(""", "brushes": [$tooMany]""")),
+        )
+        assertTrue(ok(resourcePackJson(""", "palette": "p.json"""")).brushes.isEmpty())
+    }
+
+    @Test
+    fun `parses actions with default entry`() {
+        val m = ok(
+            manifestJson(
+                type = "script_js",
+                extra = """, "actions": [{"id":"run","name":"Run"},{"id":"alt","name":"Alt","entry":"secondary"}]""",
+            )
+        )
+        assertEquals(2, m.actions.size)
+        assertEquals("run", m.actions[0].id)
+        assertEquals(PluginManifest.DEFAULT_SCRIPT_ENTRY, m.actions[0].entry)
+        assertEquals("secondary", m.actions[1].entry)
+        assertEquals("Alt", m.actions[1].name)
+        // 主入口不受动作声明影响
+        assertEquals("scripts/main.js", m.primaryEntryPath())
+    }
+
+    @Test
+    fun `absent or empty actions keeps single entry behavior`() {
+        assertTrue(ok(manifestJson()).actions.isEmpty())
+        assertTrue(ok(manifestJson(extra = """, "actions": []""")).actions.isEmpty())
+    }
+
+    @Test
+    fun `rejects malformed actions fail closed`() {
+        fun code(actions: String) = errCode(manifestJson(extra = """, "actions": $actions"""))
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code("""[{"id":"bad id","name":"X"}]"""))
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code("""[{"id":"../x","name":"X"}]"""))
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code("""[{"id":"ok","name":""}]"""))
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code("""[{"id":"a","name":"A"},{"id":"a","name":"B"}]"""))
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code("""[{"id":"a","name":"A","entry":"not-an-entry"}]"""))
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code("""[{"id":"a","name":"A","entry":""}]"""))
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code("""["notAnObject"]"""))
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code(""""notAnArray""""))
+        val tooMany = (1..PluginManifest.MAX_ACTIONS + 1).joinToString(",") { """{"id":"a$it","name":"A$it"}""" }
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code("[$tooMany]"))
+        val longName = "n".repeat(PluginManifest.MAX_NAME_LENGTH + 1)
+        assertEquals(PluginManifestErrorCode.INVALID_ACTIONS, code("""[{"id":"a","name":"$longName"}]"""))
+    }
+
+    @Test
     fun `parses gradient and pattern paths and rejects unsafe ones`() {
         val m = ok(manifestJson(extra = """, "gradient": "gradients.json", "pattern": "patterns.json""""))
         assertEquals("gradients.json", m.gradientPath)

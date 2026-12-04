@@ -49,16 +49,21 @@ import com.reverie.paint.core.clearPluginLog
 import com.reverie.paint.core.confirmPluginPermissions
 import com.reverie.paint.core.confirmUninstallPlugin
 import com.reverie.paint.core.importPluginFromUri
+import com.reverie.paint.core.importPluginBrushes
 import com.reverie.paint.core.importPluginGradients
 import com.reverie.paint.core.importPluginPalette
 import com.reverie.paint.core.importPluginPatterns
 import com.reverie.paint.core.installedPlugins
+import com.reverie.paint.core.openPluginConsole
 import com.reverie.paint.core.openPluginForm
 import com.reverie.paint.core.openPluginLog
+import com.reverie.paint.core.pluginBrushImportBusy
+import com.reverie.paint.core.pluginConsoleOpen
 import com.reverie.paint.core.pluginDetailId
 import com.reverie.paint.core.pluginFormPluginId
 import com.reverie.paint.core.pluginIcons
 import com.reverie.paint.core.pluginScriptBusy
+import com.reverie.paint.core.pluginScriptEntry
 import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.pluginImportBusy
 import com.reverie.paint.core.pluginInstallError
@@ -203,12 +208,21 @@ internal fun PluginManagerContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReTextButton(
-                text = stringResource(R.string.plugin_log),
-                onClick = { vm.openPluginLog() },
-                fontSize = 13.sp,
-                textColor = colors.subText,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ReTextButton(
+                    text = stringResource(R.string.plugin_log),
+                    onClick = { vm.openPluginLog() },
+                    fontSize = 13.sp,
+                    textColor = colors.subText,
+                )
+                Spacer(Modifier.width(4.dp))
+                ReTextButton(
+                    text = stringResource(R.string.plugin_console),
+                    onClick = { vm.openPluginConsole() },
+                    fontSize = 13.sp,
+                    textColor = colors.subText,
+                )
+            }
             if (showCloseButton) {
                 ReTextButton(
                     text = stringResource(R.string.close),
@@ -242,6 +256,10 @@ internal fun PluginManagerContent(
     }
     if (vm.pluginFormPluginId != null) {
         PluginParamFormDialog(vm)
+    }
+    // 绘画页宿主由 PaintingGlobalDialogs 挂载控制台; 主页设置子页 (embedded) 在此自带
+    if (embedded && vm.pluginConsoleOpen) {
+        PluginConsoleDialog(vm)
     }
 }
 
@@ -368,6 +386,32 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                         }
                     }
                 }
+                if (manifest.type == PluginType.SCRIPT_JS && manifest.actions.isNotEmpty()) {
+                    Text(
+                        text = stringResource(R.string.plugin_actions_title),
+                        color = colors.accent,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        manifest.actions.forEach { action ->
+                            ReTextButton(
+                                text = action.name,
+                                onClick = {
+                                    vm.pluginScriptEntry = action.entry
+                                    vm.executePluginScript(plugin.id)
+                                },
+                                enabled = !vm.pluginScriptBusy,
+                                fontSize = 13.sp,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
                 Spacer(Modifier.height(12.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -380,7 +424,11 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                             } else {
                                 stringResource(R.string.plugin_script_run)
                             },
-                            onClick = { vm.executePluginScript(plugin.id) },
+                            onClick = {
+                                // 主入口运行: 清掉上一次多动作留下的入口名
+                                vm.pluginScriptEntry = null
+                                vm.executePluginScript(plugin.id)
+                            },
                             enabled = !vm.pluginScriptBusy,
                             fontSize = 13.sp,
                         )
@@ -406,6 +454,18 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                                 text = stringResource(R.string.plugin_pattern_import),
                                 onClick = { vm.importPluginPatterns(plugin.id) },
                                 enabled = plugin.enabled,
+                                fontSize = 13.sp,
+                            )
+                        }
+                        if (manifest.brushes.isNotEmpty()) {
+                            ReTextButton(
+                                text = if (vm.pluginBrushImportBusy) {
+                                    stringResource(R.string.plugin_brush_import_busy)
+                                } else {
+                                    stringResource(R.string.plugin_brush_import)
+                                },
+                                onClick = { vm.importPluginBrushes(plugin.id) },
+                                enabled = plugin.enabled && !vm.pluginBrushImportBusy,
                                 fontSize = 13.sp,
                             )
                         }

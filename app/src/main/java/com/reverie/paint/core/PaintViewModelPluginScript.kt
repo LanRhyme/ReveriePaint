@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.core.plugin.PluginDiagnostics
+import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.core.plugin.PluginHostBridge
 import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginScriptRuntime
@@ -32,9 +33,17 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.cos
+import kotlin.math.sin
 
 internal var PaintViewModel.pluginScriptBusy: Boolean by mutableStateOf(false)
 internal var PaintViewModel.pluginScriptLastResult: String? by mutableStateOf(null)
+
+/**
+ * 脚本入口函数名 (单插件多动作): 动作发起方在 [executePluginScript] 前写入,
+ * 执行结束清空; null/空白回落默认入口 "main"。不改变 executePluginScript 既有签名。
+ */
+internal var PaintViewModel.pluginScriptEntry: String? by mutableStateOf(null)
 
 /** 脚本请求导出 (EXPORT 权限): 由 UI 宿主消费并走 SAF 确认 */
 internal var PaintViewModel.pluginExportRequest: String? by mutableStateOf(null)
@@ -42,6 +51,11 @@ internal var PaintViewModel.pluginExportRequest: String? by mutableStateOf(null)
 /** 文档代际: 每次文档切换/新建/回主页递增, 用于拦截跨文档的脚本异步写操作 */
 internal var PaintViewModel.pluginDocGeneration: Int by mutableIntStateOf(0)
 private var PaintViewModel.pluginScriptDocGen: Int by mutableIntStateOf(-1)
+
+/** 控制台等同步发起路径在主线程对齐代际守卫 (不新增绕过通道: 仍要求绑定启用插件) */
+internal fun PaintViewModel.armPluginScriptDocGuard() {
+    pluginScriptDocGen = pluginDocGeneration
+}
 
 /** 当前插件工具 (Tool.PLUGIN) 选中的脚本插件 id */
 internal var PaintViewModel.activePluginToolId: String? by mutableStateOf(null)
@@ -64,6 +78,14 @@ private const val SCRIPT_STACK_LIMIT = 1L * 1024 * 1024
 private const val SCRIPT_EVAL_TIMEOUT_MS = 5_000L
 private const val SCRIPT_CALL_TIMEOUT_MS = 10_000L
 
+/** 插件私有 KV: prefs 键前缀与配额 (键 ≤64 字符 / 单值 ≤8KB / 单插件序列化 ≤64KB) */
+private const val PLUGIN_STORE_KEY_PREFIX = "plugin_store_"
+private const val PLUGIN_STORE_KEY_MAX = 64
+private const val PLUGIN_STORE_VALUE_MAX_BYTES = 8 * 1024
+private const val PLUGIN_STORE_QUOTA_BYTES = 64 * 1024
+private const val PLUGIN_EVENT_POLL_MAX = 64
+private val PLUGIN_HEX_COLOR = Regex("^#[0-9a-fA-F]{6}$")
+
 // ---------------------------------------------------------------- 执行入口
 
 internal fun PaintViewModel.executePluginScript(id: String) {
@@ -76,6 +98,8 @@ internal fun PaintViewModel.executePluginScript(id: String) {
         return
     }
     val scriptPath = manifest.scriptPath ?: return
+    // 入口名在主线程取快照 (动作发起方可能紧接着改属性), 执行结束统一清空
+    val entry = (pluginScriptEntry?.trim() ?: "").ifEmpty { "main" }
     pluginScriptBusy = true
     pluginScriptDocGen = pluginDocGeneration
     viewModelScope.launch(Dispatchers.IO) {
@@ -93,15 +117,16 @@ internal fun PaintViewModel.executePluginScript(id: String) {
                 val result = if (evalError != null) {
                     PluginHostBridge.error(evalError)
                 } else {
-                    runtime.callBlocking("main", PluginParamValueCodec.toJson(values), SCRIPT_CALL_TIMEOUT_MS)
+                    runtime.callBlocking(entry, PluginParamValueCodec.toJson(values), SCRIPT_CALL_TIMEOUT_MS)
                 }
                 runtime.destroy()
                 result
             }
         }
-        PluginDiagnostics.log("script.run", "id" to id, "result" to envelope.take(200))
+        PluginDiagnostics.log("script.run", "id" to id, "entry" to entry, "result" to envelope.take(200))
         withContext(Dispatchers.Main) {
             pluginScriptBusy = false
+            pluginScriptEntry = null
             pluginScriptLastResult = envelope
             val ok = try {
                 JSONObject(envelope).optBoolean("ok", false)
@@ -121,6 +146,7 @@ internal fun PaintViewModel.executePluginScript(id: String) {
 internal fun PaintViewModel.resetPluginScriptState() {
     pluginScriptBusy = false
     pluginScriptLastResult = null
+    pluginScriptEntry = null
     pluginExportRequest = null
     pluginScriptDocGen = -1
 }
@@ -655,6 +681,168 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             } ?: return PluginHostBridge.error("engine timeout")
             PluginHostBridge.ok(ok)
         }
+
+        // ---- 图层只读详情 (≈Krita libkis Layer 只读属性面) ----
+        "layers.info" -> {
+            if (!require(PluginPermission.LAYER_READ)) return denied(PluginPermission.LAYER_READ)
+            val index = args.optInt("index", -1)
+            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            val info = engineSync {
+                JSONObject()
+                    .put("name", ReverieCoreBridge.layerName(index))
+                    .put("visible", ReverieCoreBridge.layerVisible(index))
+                    .put("locked", ReverieCoreBridge.layerLocked(index))
+                    .put("opacity", ReverieCoreBridge.layerOpacity(index))
+                    .put("blendMode", ReverieCoreBridge.layerBlendMode(index))
+                    .put("alphaLocked", ReverieCoreBridge.layerAlphaLocked(index))
+                    .put("clipped", ReverieCoreBridge.layerClipped(index))
+            } ?: return PluginHostBridge.error("engine timeout")
+            PluginHostBridge.ok(info)
+        }
+
+        // ---- 笔刷态 (≈Krita libkis View 笔刷面): 影响后续绘制落墨, 归 layer_write ----
+        // 一律走既有 VM setter (镜像 + 工具记忆 + BrushApply 引擎施加), 主线程调用与 UI 滑块同路径
+        "brush.setSize" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val size = args.optDouble("size", Double.NaN)
+            if (!size.isFinite() || size <= 0.0) return PluginHostBridge.error("size must be > 0")
+            // VM setter 内部按当前画布/笔刷上下限夹取 (与 UI 滑块一致)
+            val done = mainSync { updateBrushSize(size) }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
+        "brush.setOpacity", "brush.setFlow" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val isOpacity = method == "brush.setOpacity"
+            val v = args.optDouble(if (isOpacity) "opacity" else "flow", Double.NaN)
+            if (!v.isFinite() || v < 0.0 || v > 1.0) {
+                return PluginHostBridge.error(if (isOpacity) "opacity must be in 0..1" else "flow must be in 0..1")
+            }
+            val done = mainSync { if (isOpacity) updateBrushOpacity(v) else updateBrushFlow(v) }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
+        "brush.setColor" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val color = args.optString("color", "")
+            if (!PLUGIN_HEX_COLOR.matches(color)) return PluginHostBridge.error("color must be #RRGGBB")
+            // VM setter: 蒙版灰度约束 + 色板/取色器镜像 + prefs 持久化 + 引擎 setBrushColor
+            val done = mainSync { updateBrushColor(color) }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
+        "brush.selectPreset" -> {
+            if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
+            val key = args.optString("id", "").ifBlank { args.optString("name", "") }
+            if (key.isBlank()) return PluginHostBridge.error("id or name required")
+            var found = false
+            // VM 包装为异步加载 (防抖 + 互斥队列 + 引擎线程 loadBrushPreset), ok 仅表示已发起
+            val done = mainSync {
+                val preset = brushPresets.firstOrNull { it.id == key }
+                    ?: brushPresets.firstOrNull { it.name == key }
+                if (preset != null) {
+                    selectBrushPreset(preset.index)
+                    found = true
+                }
+            }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            if (!found) return PluginHostBridge.error("preset not found")
+            PluginHostBridge.ok(true)
+        }
+
+        // ---- 视图态 (≈Krita libkis Canvas 视图面): 只改显示, 不动像素/文档/撤销, 低风险归 document_meta ----
+        "canvas.zoomTo", "canvas.setRotation" -> {
+            if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
+            val isZoom = method == "canvas.zoomTo"
+            val v = if (isZoom) {
+                args.optDouble("zoom", Double.NaN)
+            } else {
+                args.optDouble("deg", args.optDouble("rotation", Double.NaN))
+            }
+            if (!v.isFinite() || (if (isZoom) v < 0.05 || v > 64.0 else v < -360.0 || v > 360.0)) {
+                return PluginHostBridge.error(if (isZoom) "zoom must be in 0.05..64" else "deg must be in -360..360")
+            }
+            val err = applyPluginViewport(
+                zoom = if (isZoom) v.toFloat() else null,
+                rotationDeg = if (isZoom) null else v.toFloat(),
+            )
+            if (err != null) return PluginHostBridge.error(err)
+            PluginHostBridge.ok(true)
+        }
+        "canvas.setMirror" -> {
+            if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
+            val mirror = args.optBoolean("mirror", false)
+            val done = mainSync {
+                if (viewFlipX != mirror) {
+                    // 与 toggleViewFlipHorizontal 同路径: 镜像显示 + 重绘修订 + 平移补偿命令
+                    viewFlipX = mirror
+                    displayRevision++
+                    requestUiCommand(UI_CMD_VIEW_FLIP_X)
+                }
+            }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
+
+        // ---- 插件私有 KV (≈Krita Document.readSetting/writeSetting 的插件私有子集, 无需额外权限) ----
+        "store.get" -> {
+            if (!isAppContextReady()) return PluginHostBridge.error("no active document session")
+            val key = args.optString("key", "")
+            if (key.isBlank() || key.length > PLUGIN_STORE_KEY_MAX) {
+                return PluginHostBridge.error("key required (<= $PLUGIN_STORE_KEY_MAX chars)")
+            }
+            var value: String? = null
+            // 值只存字符串: opt 取原始对象再安全转型, 键不存在/非字符串一律回落 null
+            val done = mainSync { value = readPluginStore(prefs, pluginId).opt(key) as? String }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            PluginHostBridge.ok(JSONObject().put("value", value ?: JSONObject.NULL))
+        }
+        "store.set" -> {
+            if (!isAppContextReady()) return PluginHostBridge.error("no active document session")
+            val key = args.optString("key", "")
+            if (key.isBlank() || key.length > PLUGIN_STORE_KEY_MAX) {
+                return PluginHostBridge.error("key required (<= $PLUGIN_STORE_KEY_MAX chars)")
+            }
+            if (!args.has("value") || args.isNull("value")) return PluginHostBridge.error("value required")
+            val value = args.optString("value", "")
+            if (value.toByteArray(Charsets.UTF_8).size > PLUGIN_STORE_VALUE_MAX_BYTES) {
+                return PluginHostBridge.error("value too large (<= 8KB)")
+            }
+            var quotaError: String? = null
+            // 读-改-写统一在主线程串行, 避免并发脚本互相覆盖; 配额按序列化后 UTF-8 字节计
+            val done = mainSync {
+                val obj = readPluginStore(prefs, pluginId)
+                obj.put(key, value)
+                val serialized = obj.toString()
+                if (serialized.toByteArray(Charsets.UTF_8).size > PLUGIN_STORE_QUOTA_BYTES) {
+                    quotaError = "store quota exceeded (64KB)"
+                } else {
+                    prefs.edit().putString(PLUGIN_STORE_KEY_PREFIX + pluginId, serialized).apply()
+                }
+            }
+            if (!done) return PluginHostBridge.error("main thread timeout")
+            val err = quotaError
+            if (err != null) return PluginHostBridge.error(err)
+            PluginHostBridge.ok(true)
+        }
+
+        // ---- 事件拉取 (≈Krita Notifier 的 pull 子集; 只读粗粒度事件, 归 document_meta) ----
+        "events.poll" -> {
+            if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
+            val since = args.optLong("since", 0L)
+            val events = PluginEvents.poll(since, PLUGIN_EVENT_POLL_MAX)
+            // 先取 latest 再兜住本批最大 seq: 拉取期间新到的事件不会被下一轮 since 跳过
+            val seq = maxOf(PluginEvents.latestSeq(), events.lastOrNull()?.seq ?: 0L)
+            val arr = JSONArray()
+            for (e in events) {
+                arr.put(JSONObject().put("seq", e.seq).put("type", e.type).put("detail", e.detail))
+            }
+            PluginHostBridge.ok(JSONObject().put("seq", seq).put("events", arr))
+        }
+        "events.latest" -> {
+            if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
+            PluginHostBridge.ok(JSONObject().put("seq", PluginEvents.latestSeq()))
+        }
         else -> PluginHostBridge.error("unknown method: $method")
     }
 }
@@ -725,3 +913,51 @@ private fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boo
     }
     return latch.await(timeoutMs, TimeUnit.MILLISECONDS)
 }
+
+// ---------------------------------------------------------------- 插件视图态 / 私有 KV helpers
+
+/**
+ * 插件视图态写入 (zoom/rotation): 视口状态由 PaintingPage/CanvasTouchView 持有 (VM 只发命令 token),
+ * 这里复用既有非手势入口 applyViewTransform, 门控与快捷动作视口步进完全一致
+ * (视图锁定 / 绘画与多指手势进行中拒绝), 不触碰 pointerInput key 与手势采样 (AGENTS §4 铁律 5)。
+ * 平移量按 CanvasViewportStep.apply 同一公式补偿, 保住视图中心内容不漂移。
+ * 返回 null 表示已生效, 否则为错误原因。
+ */
+private fun PaintViewModel.applyPluginViewport(zoom: Float?, rotationDeg: Float?): String? {
+    var reject: String? = null
+    val done = mainSync {
+        val view = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+        when {
+            view == null -> reject = "canvas view unavailable"
+            isViewTransformLocked -> reject = "view transform locked"
+            view.isInteracting || view.isTransformActive -> reject = "view busy"
+            else -> {
+                val curZoom = view.canvasZoom
+                val nextZoom = (zoom ?: curZoom).coerceIn(0.02f, 128f)
+                val nextRotation = rotationDeg ?: view.canvasRotation
+                val ratio = if (curZoom > 0f) nextZoom / curZoom else 1f
+                val radians = Math.toRadians((nextRotation - view.canvasRotation).toDouble())
+                val c = cos(radians).toFloat()
+                val s = sin(radians).toFloat()
+                val panX = ratio * (view.canvasPanX * c - view.canvasPanY * s)
+                val panY = ratio * (view.canvasPanX * s + view.canvasPanY * c)
+                if (!panX.isFinite() || !panY.isFinite()) {
+                    reject = "invalid viewport transform"
+                } else {
+                    // 既有入口内部取消复位/吸附动画并经 onTransform 回写 UI 视口状态
+                    view.applyViewTransform(nextZoom, nextRotation, panX, panY)
+                }
+            }
+        }
+    }
+    if (!done) return "main thread timeout"
+    return reject
+}
+
+/** 读插件私有 KV (缺失/损坏回落空对象); 与写入同在主线程, 读-改-写串行 */
+private fun readPluginStore(prefs: android.content.SharedPreferences, pluginId: String): JSONObject =
+    try {
+        JSONObject(prefs.getString(PLUGIN_STORE_KEY_PREFIX + pluginId, null) ?: "{}")
+    } catch (_: Exception) {
+        JSONObject()
+    }

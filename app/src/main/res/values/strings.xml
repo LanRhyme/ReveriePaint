@@ -4834,4 +4834,19 @@
     <string name="plugin_tool_title">Plugin tool</string>
     <string name="plugin_tool_select">Select plugin</string>
     <string name="plugin_tool_empty">No enabled script plugins</string>
+    <string name="plugin_brush_import">Import brushes</string>
+    <string name="plugin_brush_import_busy">Importing…</string>
+    <string name="plugin_brush_imported">Imported %1$d brush(es)</string>
+    <string name="plugin_brush_import_failed">Cannot import the brush files</string>
+    <string name="plugin_actions_title">Actions</string>
+    <string name="plugin_console">Script console</string>
+    <string name="plugin_console_hint">Run JavaScript in the plugin sandbox: define main(params), or end with an expression to print its value</string>
+    <string name="plugin_console_placeholder">1 + 1</string>
+    <string name="plugin_console_run">Run</string>
+    <string name="plugin_console_running">Running…</string>
+    <string name="plugin_console_clear">Clear output</string>
+    <string name="plugin_console_empty">No output yet</string>
+    <string name="plugin_console_bind">Sandbox binding</string>
+    <string name="plugin_console_bind_none">None (host API unavailable)</string>
+    <string name="plugin_console_too_large">Input exceeds the size limit</string>
 </resources>
