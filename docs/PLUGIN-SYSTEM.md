@@ -119,7 +119,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 (单插件多动作, 由动作发起方在运行前设置入口, 发起时取快照并立即清空, 早退路径不残留上一个动作的入口), 未指定时一律调用 `main`。唯一对外通道:
 
 - `host.invoke(method, argsObject) -> string`: 返回 JSON 信封字符串 `{"ok":bool,"value":…|"error":…}`, 脚本侧须自行 `JSON.parse` 后再取值。
-- `host.log(...)`: 写入插件运行日志。
+- `host.log(...)`: 写入插件运行日志 (底层走内部方法 `__log`, 脚本不应直接 `host.invoke("__log")`)。
 - `host.base64.encode(Uint8Array) -> string` / `host.base64.decode(string) -> Uint8Array`: 由宿主前置脚本在沙盒启动时注入
   (2s eval 超时, 失败只记日志不阻断插件), 只服务 `pixels.read` / `pixels.write` 的二进制通道, 不触碰任何全局符号; 控制台沙盒同样可用。
 
@@ -155,7 +155,8 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | `layers.setLocked` | `{index, value}` | `layer_write` |
 | `layers.setColorLabel` | `{index, label}` | `layer_write` |
 | `palettes.create` | `{name?, colors[]}` | `palette_write` |
-| `palettes.rename` / `palettes.delete` | `{id, name?}` | `palette_write` |
+| `palettes.rename` | `{id, name}` | `palette_write` |
+| `palettes.delete` | `{id}` | `palette_write` |
 | `filter.apply` | `{filterId (0..3), indices?}` | `layer_write` |
 | `canvas.resize` | `{width, height}` | `canvas_write` |
 | `canvas.crop` | `{x, y, width, height}` | `canvas_write` |
@@ -189,10 +190,10 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - `layers.group` 新建图层组并把 `indices` 指定图层移入, 返回 `{index}` 为组索引; 锁定层显式拒绝, 建组+入组合并为单步撤销。
 - `layers.setActive` 仅切换当前层 (影响后续绘制落点), 不改内容、无撤销语义。
 - `selection.fromLayer` 按图层 alpha 建选区, `mode`: 0 替换 / 1 相加 / 2 相减 / 3 相交 (默认 0)。
-- `selection.feather/grow/shrink/smooth` 参数 1..250 px, 走 VM 动作包装刷新蚂蚁线镜像; `selection.save` 存当前选区为命名选区, 返回 `{index, id}` (`index` 为引擎存量索引, `id` 为引擎 UUID), 无活动选区报错;
-  引擎存量选区已达 16 条时拒绝 (`stored selection limit reached`, 存储选区是整幅克隆, 防脚本循环调用撑爆内存)。
-- `filter.apply` 的 `filterId` 只接受 0..3 (灰度/反相/模糊/锐化), 越界直接报错 (引擎 switch 之外会推一个空撤销步)。
-- `layers.setBlendMode` 的 `mode` 为混合模式 opId (与图层面板一致); `setAlphaLocked/setClipped` 单步撤销 + 镜像同步。
+- `selection.feather/grow/shrink/smooth` 参数 1..250 px (≤0 报错, 超上限按 250 钳制), 走 VM 动作包装刷新蚂蚁线镜像; `selection.save` 存当前选区为命名选区, 返回 `{index, id}` (`index` 为引擎存量索引, `id` 为引擎 UUID), 无活动选区报错;
+  引擎存量选区已达 16 条时拒绝 (`stored selection limit reached (16)`, 存储选区是整幅克隆, 防脚本循环调用撑爆内存)。
+- `filter.apply` 的 `filterId` 只接受 0..3 (灰度/反相/模糊/锐化), 越界直接报错 (引擎 switch 之外会推一个空撤销步); `indices` 与 `layers.group` 的 `indices` 单次最多 64 个 (`too many indices (max 64)`)。
+- `layers.setBlendMode` 的 `mode` 为混合模式 opId (与图层面板一致); `setAlphaLocked/setClipped` 单步撤销 + 镜像同步; 三者的布尔参数除 `value` 外还兼容别名 `locked` / `clipped`。
 - `undo` / `redo` 单步历史回滚, 无可回滚步时报错; 变换预览期间拒绝; 协同期间走引擎协同撤销语义。
 - `document.save` 复用手动保存路径异步落盘当前工程 (`.revp`), `ok` 仅表示已发起, 失败经 UI 提示; 协同保存策略受限时拒绝。
 - `layers.info` 返回单层只读详情 `name` / `visible` / `locked` / `opacity` / `blendMode` / `alphaLocked` / `clipped` / `colorLabel`; 索引越界报错。
@@ -209,7 +210,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - **视图态归 `document_meta` (低风险)**: `canvas.zoomTo` / `canvas.setRotation` / `canvas.setMirror` 只改显示,
   不动像素、文档尺寸、撤销栈与录制, 故不归 `layer_write` / `canvas_write`。
   `zoom` 是相对适配比例的倍率 (与手势/快捷操作同源), 分发层校验范围 0.05..64 (越界报 `zoom must be in 0.05..64`),
-  写入侧 `applyPluginViewport` 再按 0.02..128 钳制 (两道边界不一致时以分发层的 0.05..64 为准); `deg` 范围 -360..360; `mirror` 为水平视图翻转 (等价视图翻转开关, 幂等)。
+  写入侧 `applyPluginViewport` 再按 0.02..128 钳制 (两道边界不一致时以分发层的 0.05..64 为准); `deg` 范围 -360..360 (兼容别名 `rotation`); `mirror` 为水平视图翻转 (等价视图翻转开关, 幂等)。
   缩放/旋转以视图中心为锚补偿平移, 经既有 `applyViewTransform` 非手势入口写入 (不触碰手势采样与 `pointerInput` key);
   视图锁定、绘画/多指手势进行中或画布视图尚未建立时拒绝。
 - `store.get` / `store.set` 为**插件私有 KV** (≈Krita `Document.readSetting/writeSetting` 的私有子集), 无需额外权限:
@@ -230,10 +231,10 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
   轴心在 `originX` 与 `originY` 同时 ≥0 时取显式原点, 否则取目标内容并集中心 (有选区时钳制到选区); 引擎自带单步复合撤销, 目标为空或选区内无像素时返回 `{"ok":true,"value":false}` 表示这次变换没写出任何像素;
   `layers.fill` 只接受不透明 `#rrggbb`, 走引擎填充层换色 (仅填充层生效, 非填充层返回 false)。三者均要求目标层协同可编辑。
 - **画布几何** (≈Krita `Document.crop` / flip): `canvas.crop` 的区域必须完整落在文档内 (`x,y ≥0`, `width,height >0`, `x+width ≤ 文档宽`, `y+height ≤ 文档高`), 否则报 `crop region out of document bounds`,
-  与 `canvas.resize` 同样在协同期间拒绝 (`canvas crop disabled in collab`); `canvas.flip` 的 `axis` 同 `layers.flip`, 只受 `canvas_write` 与会话门控约束。
+  与 `canvas.resize` 同样在协同期间拒绝 (`canvas crop disabled in collab`); `canvas.flip` 的 `axis` 同 `layers.flip`, 同样在协同期间拒绝 (`canvas flip disabled in collab`); `canvas.resize` 的宽高上限 16384 (`invalid size`)。
 - **像素/几何会话门**: 插件滤镜会话、内置滤镜会话或变换预览在途时, 上述像素与几何方法一律拒绝
   (`plugin filter session active` / `filter session active` / `transform preview active`), 不与在途引擎状态叠加。
-- 写操作在引擎线程串行执行并包裹单步撤销 (VM/JNI 自带撤销命令的操作不重复包宏); `canvas.resize` / `canvas.crop` 协同期间拒绝; `export.request` 仅发起请求, 最终由用户 SAF 确认目标。
+- 写操作在引擎线程串行执行并包裹单步撤销 (VM/JNI 自带撤销命令的操作不重复包宏); `canvas.resize` / `canvas.crop` / `canvas.flip` 协同期间拒绝; `export.request` 仅发起请求, 最终由用户 SAF 确认目标。
 - 同步桥预算: 常规 Host API 引擎线程等待 2500 ms、主线程等待 1500 ms, 像素/几何操作放宽到 8000 ms;
   等待失败返回 `engine timeout` / `main thread timeout`, 若排队期间文档代际已变则统一返回 `document changed during script run` (闭包内复核代际, 不落到新文档),
   若本次运行已被新运行或会话重置取代则返回 `script run superseded` (闭包内复核运行令牌, 过期运行的排队写操作一律丢弃)。
@@ -243,7 +244,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 `palette` / `gradient` / `pattern` / `brushes` 四个资源字段**至少声明其一**
 (主入口仍优先取 `palette`, 其次 `gradient` / `pattern`, 最后 `brushes` 首条), 声明的文件必须真实存在于包内。
-四类导入统一复用 `palette_write` 权限 (不新增权限枚举); 其中渐变/图案/笔刷导入还要求插件处于**已启用**状态。
+四类导入统一复用 `palette_write` 权限 (不新增权限枚举), 且四类导入都要求插件处于**已启用**状态。
 资源清单文本读取上限 64 KiB (与 `manifest.json` / `params.json` 同一预算)。
 
 - **色板** `palette`: 指向 reverie-palette JSON (`{"palettes":[{"name","colors":["#RRGGBB"]}]}`) 或 GIMP `.gpl` 文本;
@@ -301,15 +302,15 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 | 权限 | 风险 | 覆盖能力 |
 |---|---|---|
-| `document_meta` | 低 | 文档宽高/名称 |
+| `document_meta` | 低 | 文档宽高/名称、视图态 (`canvas.zoomTo` / `setRotation` / `setMirror`)、事件拉取 (`events.poll` / `events.latest`) |
 | `layer_read` | 低 | 图层树元数据与图层像素 (`pixels.read`) |
 | `layer_write` | 高 | 建/改/删/合并图层, 滤镜与像素写回, 图层几何变换 |
 | `selection_read` | 低 | 选区状态与存储选区列表 (`selection.info` / `selection.list`) |
 | `selection_write` | 高 | 选区操作 |
 | `palette_read` | 低 | 色板/当前色 |
 | `palette_write` | 高 | 写入色板/渐变/图案/笔刷资源 (资源包四类导入统一复用此权限) |
-| `canvas_write` | 高 | 画布尺寸/裁剪/翻转 (resize 与 crop 协同禁止) |
-| `export` | 高 | 发起导出 (SAF 确认) |
+| `canvas_write` | 高 | 画布尺寸/裁剪/翻转 (resize / crop / flip 协同禁止) |
+| `export` | 高 | 发起导出 (SAF 确认) 与保存当前工程 (`document.save`) |
 | `network` | 高 | 预留, 当前无能力 |
 
 ## 5. 线程与撤销模型
