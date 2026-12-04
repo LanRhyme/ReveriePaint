@@ -62,6 +62,9 @@ internal var PaintViewModel.pluginLogText: String by mutableStateOf("")
 /** 资源包笔刷导入进行中 (管理页按钮禁用, 防重复导入) */
 internal var PaintViewModel.pluginBrushImportBusy: Boolean by mutableStateOf(false)
 
+/** 单调递增刷新代际, 防止启动并发扫描覆盖最新安装/启停/卸载状态 */
+private var pluginRefreshSeq = 0L
+
 // ---------------------------------------------------------------- 脚本控制台状态镜像
 
 internal var PaintViewModel.pluginConsoleOpen: Boolean by mutableStateOf(false)
@@ -84,12 +87,14 @@ internal var PaintViewModel.pluginFormValues: Map<String, PluginParamValue> by m
 
 internal fun PaintViewModel.refreshInstalledPlugins() {
     if (!isAppContextReady()) return
+    val seq = ++pluginRefreshSeq
     viewModelScope.launch(Dispatchers.IO) {
         PluginDiagnostics.init(appContext.filesDir)
         val list = PluginRepository.scan(appContext, prefs)
         val icons = loadPluginIcons(list)
         val texts = loadPluginTexts(list)
         withContext(Dispatchers.Main) {
+            if (seq != pluginRefreshSeq) return@withContext
             installedPlugins = list
             pluginIcons = icons
             pluginTexts = texts
@@ -133,6 +138,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
         val icons = loadPluginIcons(list)
         val texts = loadPluginTexts(list)
         withContext(Dispatchers.Main) {
+            pluginRefreshSeq++
             pluginImportBusy = false
             installedPlugins = list
             pluginIcons = icons
@@ -167,6 +173,7 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         pluginPermissionPrompt = plugin
         return
     }
+    pluginRefreshSeq++
     PluginRepository.setEnabled(prefs, id, enabled)
     installedPlugins = installedPlugins.map { if (it.id == id) it.copy(enabled = enabled) else it }
     if (!enabled) {
@@ -186,6 +193,7 @@ internal fun PaintViewModel.confirmPluginPermissions(id: String) {
     if (!isAppContextReady()) return
     val plugin = installedPlugins.find { it.id == id } ?: return
     val manifest = plugin.manifest ?: return
+    pluginRefreshSeq++
     PluginRepository.grantPermissions(prefs, id, manifest.permissions)
     PluginRepository.setEnabled(prefs, id, true)
     installedPlugins = installedPlugins.map {
@@ -217,6 +225,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
         val icons = loadPluginIcons(list)
         val texts = loadPluginTexts(list)
         withContext(Dispatchers.Main) {
+            pluginRefreshSeq++
             installedPlugins = list
             pluginIcons = icons
             pluginTexts = texts

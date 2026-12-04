@@ -394,13 +394,17 @@ object PluginRepository {
                 return@forEach
             }
             val entry = registry.optJSONObject(id)
+            val granted = parseGranted(entry)
+            val rawEnabled = entry?.optBoolean("enabled", false) ?: false
+            val effectiveEnabled = rawEnabled && manifest != null &&
+                manifest.highRiskPermissions.all { it in granted }
             result.add(
                 InstalledPlugin(
                     id = id,
                     manifest = manifest,
                     dir = dir,
-                    enabled = entry?.optBoolean("enabled", false) ?: false,
-                    granted = parseGranted(entry),
+                    enabled = effectiveEnabled,
+                    granted = granted,
                     installedAt = entry?.optLong("installedAt") ?: dir.lastModified(),
                     storedVersion = entry?.optString("version") ?: manifest?.version.orEmpty(),
                     loadError = loadError,

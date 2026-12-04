@@ -9,15 +9,19 @@
  */
 package com.reverie.paint.ui.painting.plugin
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,10 +53,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +101,7 @@ import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Motion
@@ -101,7 +109,7 @@ import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
-/** 挂载所有已打开的插件面板 (最多两个) */
+/** 挂载所有已注册插件面板 (按 openPluginPanelKeys 做开关过渡动效, 最多同时打开两个) */
 @Composable
 internal fun PluginPanelHost(
     vm: PaintViewModel,
@@ -110,14 +118,21 @@ internal fun PluginPanelHost(
     hazeState: HazeState? = null,
     opacity: Float = 0.94f,
 ) {
-    val open = vm.openPluginPanelKeys
-    if (open.isEmpty()) return
-    open.forEach { key ->
-        val entry = vm.pluginPanels.firstOrNull { it.key == key } ?: return@forEach
-        val slot = vm.pluginPanelSlot(key) ?: return@forEach
+    val panels = vm.pluginPanels
+    if (panels.isEmpty()) return
+    val openSet = vm.openPluginPanelKeys.toSet()
+    // 记住面板关闭前最后占用的槽位, 以便退出动画期间仍保持正确槽位而不再新占用/覆盖槽位上报
+    val lastSlotByKey = remember { mutableStateMapOf<String, UiPanelSlot>() }
+    panels.forEach { entry ->
+        val isOpen = entry.key in openSet
+        val activeSlot = vm.pluginPanelSlot(entry.key)
+        if (activeSlot != null) {
+            lastSlotByKey[entry.key] = activeSlot
+        }
+        val slot = activeSlot ?: lastSlotByKey[entry.key] ?: UiPanelSlot.PLUGIN_PANEL_A
         key(entry.key) {
             AnimatedVisibility(
-                visible = visible,
+                visible = isOpen && visible,
                 enter = fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.92f),
                 exit = fadeOut(Motion.exitTween(150)) + scaleOut(Motion.exitTween(150), targetScale = 0.92f),
                 modifier = modifier,
@@ -126,6 +141,7 @@ internal fun PluginPanelHost(
                     vm = vm,
                     entry = entry,
                     slot = slot,
+                    reportSlot = isOpen,
                     hazeState = hazeState,
                     opacity = opacity,
                 )
@@ -139,6 +155,7 @@ private fun PluginPanelWindow(
     vm: PaintViewModel,
     entry: PluginPanelEntry,
     slot: UiPanelSlot,
+    reportSlot: Boolean,
     hazeState: HazeState?,
     opacity: Float,
 ) {
@@ -146,6 +163,7 @@ private fun PluginPanelWindow(
     val corners = Theme.corners
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
+    val haptic = LocalHapticFeedback.current
 
     val collapsed = entry.key in vm.pluginPanelCollapsed
     val windowShape = remember(collapsed, corners) {
@@ -208,7 +226,7 @@ private fun PluginPanelWindow(
     ) {
         Box(
             modifier = Modifier
-                .reportUiSlot(vm, slot)
+                .then(if (reportSlot) Modifier.reportUiSlot(vm, slot) else Modifier)
                 .onSizeChanged { windowSize = it }
                 .clip(windowShape)
                 .evadablePanelSurface(
@@ -220,198 +238,218 @@ private fun PluginPanelWindow(
                 )
                 .evadablePanelContent(vm, slot),
         ) {
-            if (collapsed) {
-                // ---- 折叠态: 悬浮小球, 拖拽移动 / 点击展开 (照快捷小窗的做法) ----
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .pointerInput(entry.key) {
-                            detectDragGestures(
-                                onDragEnd = { vm.persistPluginPanelState() },
-                                onDragCancel = { vm.persistPluginPanelState() },
-                                onDrag = onDrag,
-                            )
-                        }
-                        .clickable { vm.setPluginPanelCollapsed(entry.key, false) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (icon != null) {
-                        Image(
-                            bitmap = icon.asImageBitmap(),
-                            contentDescription = entry.name,
-                            modifier = Modifier.size(22.dp),
-                        )
-                    } else {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_plugin),
-                            contentDescription = entry.name,
-                            tint = colors.accent,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .width(212.dp)
-                        .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    // 1. 顶部居中拖动手柄 (与 QuickColorWindow / QuickLayerWindow 同款, 避免与按钮抢手势)
+            AnimatedContent(
+                targetState = collapsed,
+                transitionSpec = {
+                    (fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.86f))
+                        .togetherWith(fadeOut(Motion.exitTween(120)) + scaleOut(Motion.exitTween(120), targetScale = 0.86f))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "pluginPanelCollapse",
+            ) { isCollapsed ->
+                if (isCollapsed) {
+                    // ---- 折叠态: 悬浮小球, 拖拽移动 / 点击展开 (照快捷小窗的做法) ----
+                    val ballSource = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .size(DragGripSpec.PILL_WIDTH_DP.dp, DragGripSpec.PILL_HEIGHT_DP.dp)
+                            .size(46.dp)
+                            .pressScale(ballSource, pressedScale = 0.92f)
                             .pointerInput(entry.key) {
                                 detectDragGestures(
                                     onDragEnd = { vm.persistPluginPanelState() },
                                     onDragCancel = { vm.persistPluginPanelState() },
                                     onDrag = onDrag,
                                 )
+                            }
+                            .clickable(interactionSource = ballSource, indication = null) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                vm.setPluginPanelCollapsed(entry.key, false)
                             },
                         contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp, 3.5.dp)
-                                .clip(CircleShape)
-                                .background(colors.subText.copy(alpha = 0.45f)),
-                        )
-                    }
-
-                    Spacer(Modifier.height(2.dp))
-
-                    // 2. 标题与操作按钮行 (纯点击, 无拖拽冲突)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         if (icon != null) {
                             Image(
                                 bitmap = icon.asImageBitmap(),
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp),
+                                contentDescription = entry.name,
+                                modifier = Modifier.size(22.dp),
                             )
                         } else {
                             Icon(
                                 painter = painterResource(R.drawable.ic_plugin),
-                                contentDescription = null,
+                                contentDescription = entry.name,
                                 tint = colors.accent,
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = entry.name,
-                            color = colors.text,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .width(212.dp)
+                            .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        // 1. 顶部居中拖动手柄 (与 QuickColorWindow / QuickLayerWindow 同款, 避免与按钮抢手势)
                         Box(
                             modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .clickable { vm.setPluginPanelCollapsed(entry.key, true) },
+                                .size(DragGripSpec.PILL_WIDTH_DP.dp, DragGripSpec.PILL_HEIGHT_DP.dp)
+                                .pointerInput(entry.key) {
+                                    detectDragGestures(
+                                        onDragEnd = { vm.persistPluginPanelState() },
+                                        onDragCancel = { vm.persistPluginPanelState() },
+                                        onDrag = onDrag,
+                                    )
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_chevron_down),
-                                contentDescription = null,
-                                tint = colors.subText,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
-                        PanelCloseButton(onClose = { vm.closePluginPanel(entry.key) }, modifier = Modifier.size(22.dp))
-                    }
-
-                    Spacer(Modifier.height(8.dp))
-
-                    val widgetMode = pluginPanelUsesWidgets(entry)
-                    val surface = vm.pluginPanelSurfaces[entry.key]
-                    if (widgetMode) {
-                        LaunchedEffect(entry.key, vm.pluginDocGeneration) {
-                            vm.refreshPluginPanelSurface(entry.key)
-                        }
-                        val tree = surface?.tree
-                        when {
-                            surface?.error != null -> Text(
-                                text = surface.error,
-                                color = colors.error,
-                                fontSize = 11.5.sp,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            tree == null -> Text(
-                                text = stringResource(R.string.plugin_panel_loading),
-                                color = colors.subText,
-                                fontSize = 11.5.sp,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            else -> PluginWidgetTreeView(
-                                tree = tree,
-                                enabled = !vm.pluginScriptBusy,
-                                onAction = { id, value ->
-                                    vm.dispatchPluginPanelSurfaceAction(entry.key, id, value)
-                                },
-                                vm = vm,
-                                hostTitle = entry.name,
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(max = 200.dp)
-                                    .verticalScroll(rememberScrollState()),
+                                    .size(36.dp, 3.5.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.subText.copy(alpha = 0.45f)),
                             )
                         }
-                    } else {
-                        val schema = params?.schema
-                        if (schema == null) {
+
+                        Spacer(Modifier.height(2.dp))
+
+                        // 2. 标题与操作按钮行 (纯点击, 无拖拽冲突)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (icon != null) {
+                                Image(
+                                    bitmap = icon.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_plugin),
+                                    contentDescription = null,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                            Spacer(Modifier.width(6.dp))
                             Text(
-                                text = stringResource(R.string.plugin_panel_loading),
-                                color = colors.subText,
-                                fontSize = 11.5.sp,
-                                modifier = Modifier.fillMaxWidth(),
+                                text = entry.name,
+                                color = colors.text,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
                             )
-                        } else {
-                            if (schema.params.isNotEmpty()) {
-                                CompactPluginParamList(
-                                    schema = schema,
-                                    values = params.values,
-                                    paramLabels = null,
-                                    optionLabels = null,
-                                    onPickColor = { colorPickerKey = it },
-                                    onValueChange = { k, v -> vm.updatePluginPanelValue(entry.key, k, v) },
+                            val collapseSource = remember { MutableInteractionSource() }
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .pressScale(collapseSource, pressedScale = 0.90f)
+                                    .clip(CircleShape)
+                                    .clickable(interactionSource = collapseSource, indication = null) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        vm.setPluginPanelCollapsed(entry.key, true)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_chevron_down),
+                                    contentDescription = null,
+                                    tint = colors.subText,
+                                    modifier = Modifier.size(13.dp),
+                                )
+                            }
+                            PanelCloseButton(onClose = { vm.closePluginPanel(entry.key) }, modifier = Modifier.size(22.dp))
+                        }
+
+                        Spacer(Modifier.height(8.dp))
+
+                        val widgetMode = pluginPanelUsesWidgets(entry)
+                        val surface = vm.pluginPanelSurfaces[entry.key]
+                        if (widgetMode) {
+                            LaunchedEffect(entry.key, vm.pluginDocGeneration) {
+                                vm.refreshPluginPanelSurface(entry.key)
+                            }
+                            val tree = surface?.tree
+                            when {
+                                surface?.error != null -> Text(
+                                    text = surface.error,
+                                    color = colors.error,
+                                    fontSize = 11.5.sp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                tree == null -> Text(
+                                    text = stringResource(R.string.plugin_panel_loading),
+                                    color = colors.subText,
+                                    fontSize = 11.5.sp,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                else -> PluginWidgetTreeView(
+                                    tree = tree,
+                                    enabled = !vm.pluginScriptBusy,
+                                    onAction = { id, value ->
+                                        vm.dispatchPluginPanelSurfaceAction(entry.key, id, value)
+                                    },
+                                    vm = vm,
+                                    hostTitle = entry.name,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 170.dp)
+                                        .heightIn(max = 200.dp)
                                         .verticalScroll(rememberScrollState()),
                                 )
-                                Spacer(Modifier.height(8.dp))
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ReTextButton(
-                                    text = stringResource(R.string.reset),
-                                    onClick = { vm.resetPluginPanelValues(entry.key) },
-                                    fontSize = 12.sp,
+                        } else {
+                            val schema = params?.schema
+                            if (schema == null) {
+                                Text(
+                                    text = stringResource(R.string.plugin_panel_loading),
+                                    color = colors.subText,
+                                    fontSize = 11.5.sp,
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                Spacer(Modifier.width(6.dp))
-                                ReTextButton(
-                                    text = if (vm.pluginScriptBusy) {
-                                        stringResource(R.string.plugin_script_running)
-                                    } else {
-                                        stringResource(R.string.plugin_script_run)
-                                    },
-                                    onClick = {
-                                        if (!vm.pluginScriptBusy) {
-                                            vm.executePluginScript(entry.pluginId, entry.entry, params.values)
-                                        }
-                                    },
-                                    primary = true,
-                                    fontSize = 12.sp,
-                                )
+                            } else {
+                                if (schema.params.isNotEmpty()) {
+                                    CompactPluginParamList(
+                                        schema = schema,
+                                        values = params.values,
+                                        paramLabels = null,
+                                        optionLabels = null,
+                                        onPickColor = { colorPickerKey = it },
+                                        onValueChange = { k, v -> vm.updatePluginPanelValue(entry.key, k, v) },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 170.dp)
+                                            .verticalScroll(rememberScrollState()),
+                                    )
+                                    Spacer(Modifier.height(8.dp))
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ReTextButton(
+                                        text = stringResource(R.string.reset),
+                                        onClick = { vm.resetPluginPanelValues(entry.key) },
+                                        fontSize = 12.sp,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    ReTextButton(
+                                        text = if (vm.pluginScriptBusy) {
+                                            stringResource(R.string.plugin_script_running)
+                                        } else {
+                                            stringResource(R.string.plugin_script_run)
+                                        },
+                                        onClick = {
+                                            if (!vm.pluginScriptBusy) {
+                                                vm.executePluginScript(entry.pluginId, entry.entry, params.values)
+                                            }
+                                        },
+                                        primary = true,
+                                        fontSize = 12.sp,
+                                    )
+                                }
                             }
                         }
                     }
