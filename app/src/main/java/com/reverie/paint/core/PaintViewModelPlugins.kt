@@ -567,13 +567,21 @@ internal fun PaintViewModel.runPluginConsole() {
     viewModelScope.launch(Dispatchers.IO) {
         val runtime = PluginScriptRuntime(bindId ?: CONSOLE_SANDBOX_ID)
         runtime.runToken = token
-        val text = if (!runtime.start(CONSOLE_MEMORY_LIMIT, CONSOLE_STACK_LIMIT)) {
-            "cannot create script sandbox"
-        } else {
-            val evalError = runtime.evalBlocking(consoleWrapperSource(code), "console.js", CONSOLE_EVAL_TIMEOUT_MS)
-            evalError ?: formatConsoleEnvelope(runtime.callBlocking(CONSOLE_ENTRY_FN, "{}", CONSOLE_CALL_TIMEOUT_MS))
+        val text = try {
+            if (!runtime.start(CONSOLE_MEMORY_LIMIT, CONSOLE_STACK_LIMIT)) {
+                "cannot create script sandbox"
+            } else {
+                val evalError = runtime.evalBlocking(consoleWrapperSource(code), "console.js", CONSOLE_EVAL_TIMEOUT_MS)
+                evalError ?: formatConsoleEnvelope(runtime.callBlocking(CONSOLE_ENTRY_FN, "{}", CONSOLE_CALL_TIMEOUT_MS))
+            }
+        } catch (t: Throwable) {
+            // 异常不得让控制台忙碌位永久置位 (协程取消由 onCleared 的会话重置兜底, 照常上抛)
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            PluginDiagnostics.log("console.runException", "err" to t.javaClass.simpleName)
+            "console run failed: ${t.javaClass.simpleName}"
+        } finally {
+            runtime.destroy()
         }
-        runtime.destroy()
         PluginDiagnostics.log("console.run", "bind" to (bindId ?: "-"), "result" to text.take(200))
         withContext(Dispatchers.Main) {
             // 已被文档重置或新运行取代: 不得清掉新运行的忙碌位

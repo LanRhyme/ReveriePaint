@@ -21,6 +21,7 @@ import com.reverie.paint.core.plugin.PluginRunContext
 import com.reverie.paint.core.plugin.PluginScriptRuntime
 import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.model.CollabToolSupportPolicy
+import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.QuickActionCatalog
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.plugin.PluginParamValueCodec
@@ -52,7 +53,8 @@ internal var PaintViewModel.pluginExportRequest: String? by mutableStateOf(null)
  * 插件运行守卫: 文档代际 / 运行序号 / 事件下限
  *
  * 这些值在 JS 工作线程、引擎线程与主线程之间跨线程读, 故用 @Volatile 普通字段而非 Compose 快照状态
- * (扩展属性没有 backing field, 只能收进持有者对象)
+ * (扩展属性没有 backing field, 只能收进持有者对象)。应用内 PaintViewModel 是单实例 (单实例引擎假设),
+ * 故用文件级 object 而非 per-VM 字段。
  */
 private object PluginRunGuards {
     @Volatile var docGeneration: Int = 0
@@ -139,6 +141,9 @@ private const val PLUGIN_TRANSIENT_SELECTION_PREFIX = "__transient_transform_sta
 /** 引擎内置滤镜 id 上限 (ReverieCoreFilters.cpp applyFilterMulti: 0 灰度 / 1 反相 / 2 模糊 / 3 锐化) */
 private const val PLUGIN_FILTER_ID_MAX = 3
 
+/** 图层颜色标签上限 (与图层面板同一组标签: 0 = 无标签) */
+private const val PLUGIN_COLOR_LABEL_MAX = 8
+
 /** 单次调用的图层索引个数上限 (每个索引都要一次引擎往返校验, 不设上限可被脚本放大成引擎线程压力) */
 private const val PLUGIN_INDICES_MAX = 64
 private val PLUGIN_HEX_COLOR = Regex("^#[0-9a-fA-F]{6}$")
@@ -161,26 +166,35 @@ internal fun PaintViewModel.executePluginScript(id: String) {
     pluginScriptBusy = true
     val token = beginPluginRun()
     viewModelScope.launch(Dispatchers.IO) {
-        val source = PluginRepository.readEntryText(plugin, scriptPath, 256L * 1024)
-        val schema = PluginRepository.loadParams(plugin)
-        val values = PluginRepository.loadParamValues(prefs, plugin, schema)
-        val envelope: String = if (source == null) {
-            PluginHostBridge.error("cannot read script source")
-        } else {
-            val runtime = PluginScriptRuntime(id)
-            runtime.runToken = token
-            if (!runtime.start(SCRIPT_MEMORY_LIMIT, SCRIPT_STACK_LIMIT)) {
-                PluginHostBridge.error("cannot create script sandbox")
+        val envelope: String = try {
+            val source = PluginRepository.readEntryText(plugin, scriptPath, 256L * 1024)
+            val schema = PluginRepository.loadParams(plugin)
+            val values = PluginRepository.loadParamValues(prefs, plugin, schema)
+            if (source == null) {
+                PluginHostBridge.error("cannot read script source")
             } else {
-                val evalError = runtime.evalBlocking(source, scriptPath, SCRIPT_EVAL_TIMEOUT_MS)
-                val result = if (evalError != null) {
-                    PluginHostBridge.error(evalError)
-                } else {
-                    runtime.callBlocking(entry, PluginParamValueCodec.toJson(values), SCRIPT_CALL_TIMEOUT_MS)
+                val runtime = PluginScriptRuntime(id)
+                runtime.runToken = token
+                try {
+                    if (!runtime.start(SCRIPT_MEMORY_LIMIT, SCRIPT_STACK_LIMIT)) {
+                        PluginHostBridge.error("cannot create script sandbox")
+                    } else {
+                        val evalError = runtime.evalBlocking(source, scriptPath, SCRIPT_EVAL_TIMEOUT_MS)
+                        if (evalError != null) {
+                            PluginHostBridge.error(evalError)
+                        } else {
+                            runtime.callBlocking(entry, PluginParamValueCodec.toJson(values), SCRIPT_CALL_TIMEOUT_MS)
+                        }
+                    }
+                } finally {
+                    runtime.destroy()
                 }
-                runtime.destroy()
-                result
             }
+        } catch (t: Throwable) {
+            // 读包/解析参数等异常不得让忙碌位永久置位 (协程取消由 onCleared 的会话重置兜底, 照常上抛)
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            PluginDiagnostics.log("script.runException", "id" to id, "err" to t.javaClass.simpleName)
+            PluginHostBridge.error("script run failed: ${t.javaClass.simpleName}")
         }
         PluginDiagnostics.log("script.run", "id" to id, "entry" to entry, "result" to envelope.take(200))
         withContext(Dispatchers.Main) {
@@ -276,10 +290,22 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
 
     fun propsEditable(index: Int): Boolean = ensureCollabLayerPropsEditable(index, showToast = false)
 
+    /** 索引校验时引擎桥是否失败 (超时/令牌过期): 用于区分"索引越界"与"同步桥失败" */
+    var indexBridgeFailed = false
+
     fun indexValid(index: Int): Boolean {
-        val n = engineSync { ReverieCoreBridge.layerCount() } ?: return false
+        val n = engineSync { ReverieCoreBridge.layerCount() }
+        if (n == null) {
+            indexBridgeFailed = true
+            return false
+        }
         return index in 0 until n
     }
+
+    /** 索引校验失败的错误信封: 引擎超时/令牌过期不能伪装成"索引越界" */
+    fun badIndex(): String =
+        if (indexBridgeFailed) pluginSyncFailure("engine timeout")
+        else PluginHostBridge.error("layer index out of range")
 
     return when (method) {
         // ---- 只读查询 ----
@@ -368,7 +394,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val index = args.optInt("index", -1)
             val name = args.optString("name", "")
             if (name.isBlank()) return PluginHostBridge.error("name required")
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerName(index, name.trim())
@@ -380,7 +406,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "layers.remove" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.beginUndoMacro("")
@@ -398,7 +424,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
             val visible = args.optBoolean("visible", true)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerVisible(index, visible)
@@ -411,7 +437,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
             val opacity = args.optDouble("opacity", 1.0).coerceIn(0.0, 1.0)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerOpacity(index, opacity)
@@ -423,7 +449,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "layers.mergeDown" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
-            if (!indexValid(index) || index < 1) {
+            if (!indexValid(index)) return badIndex()
+            if (index < 1) {
                 return PluginHostBridge.error("layer index out of range or no layer below")
             }
             // 合并同时改动本层与下方目标层, 两者都必须可编辑
@@ -448,7 +475,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
             // 背景层 (index 0) 不可复制 (引擎 copyLayer 同样拒绝)
-            if (!indexValid(index) || index < 1) {
+            if (!indexValid(index)) return badIndex()
+            if (index < 1) {
                 return PluginHostBridge.error("layer index out of range or background")
             }
             // VM 包装: 协同类型门控 + 副本名本地化 + 3D/文字状态搬移;
@@ -462,7 +490,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val index = args.optInt("index", -1)
             val toIndex = args.optInt("toIndex", -1)
             // 引擎约束: 背景层 (0) 既不能被移动也不能作为落点
-            if (!indexValid(index) || index < 1 || !indexValid(toIndex) || toIndex < 1) {
+            if (!indexValid(index) || !indexValid(toIndex)) return badIndex()
+            if (index < 1 || toIndex < 1) {
                 return PluginHostBridge.error("layer index out of range")
             }
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
@@ -488,9 +517,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (indices.size > PLUGIN_INDICES_MAX) {
                 return PluginHostBridge.error("too many indices (max $PLUGIN_INDICES_MAX)")
             }
-            if (indices.any { it < 1 || !indexValid(it) }) {
-                return PluginHostBridge.error("layer index out of range")
-            }
+            if (indices.any { it < 1 || !indexValid(it) }) return badIndex()
             if (indices.any { !propsEditable(it) }) return PluginHostBridge.error("layer not editable")
             val name = args.optString("name", "").ifBlank { getString(R.string.plugin_default_group_name) }
             var groupIndex = -1
@@ -525,7 +552,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "layers.setActive" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             // VM setter: currentLayerIndex 镜像 + 切层闪现/3D 清理 + 引擎 setCurrentLayer;
             // 纯选中不改内容, 无撤销语义
             val done = mainSync { setCurrentLayer(index) }
@@ -549,7 +576,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.SELECTION_WRITE)) return denied(PluginPermission.SELECTION_WRITE)
             val index = args.optInt("index", -1)
             val mode = args.optInt("mode", 0)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (mode !in 0..3) return PluginHostBridge.error("invalid mode")
             // VM 包装: 引擎按图层 alpha 建选区 (自带单步撤销) + 蚂蚁线/hasSelection 镜像刷新
             val done = mainSync { selectionFromLayer(index, mode) }
@@ -565,6 +592,23 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val done = mainSync { createNewPalette(name, colors) }
             if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(null)
+        }
+        "palettes.rename", "palettes.delete" -> {
+            if (!require(PluginPermission.PALETTE_WRITE)) return denied(PluginPermission.PALETTE_WRITE)
+            val id = args.optString("id", "")
+            if (id.isBlank()) return PluginHostBridge.error("id required")
+            // 只作用于用户色板: 内置色板 id 不在 userPalettes 里, 删改自然落空
+            if (userPalettes.none { it.id == id }) return PluginHostBridge.error("unknown palette")
+            if (method == "palettes.rename") {
+                val name = args.optString("name", "")
+                if (name.isBlank()) return PluginHostBridge.error("name required")
+                val done = mainSync { renamePalette(id, name) }
+                if (!done) return pluginSyncFailure("main thread timeout")
+            } else {
+                val done = mainSync { deletePalette(id) }
+                if (!done) return pluginSyncFailure("main thread timeout")
+            }
+            PluginHostBridge.ok(true)
         }
         "filter.apply" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
@@ -583,9 +627,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (indices.size > PLUGIN_INDICES_MAX) {
                 return PluginHostBridge.error("too many indices (max $PLUGIN_INDICES_MAX)")
             }
-            if (indices.any { !indexValid(it) }) {
-                return PluginHostBridge.error("layer index out of range")
-            }
+            if (indices.any { !indexValid(it) }) return badIndex()
             if (!ensureCollabEditTargetsEditable(indices, showToast = false)) {
                 return PluginHostBridge.error("layer not editable")
             }
@@ -730,25 +772,36 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             // 引擎存储选区是整幅克隆且无上限, 脚本循环调用会直接撑爆内存: 复用 UI 侧同一份存量做硬上限
             // 存量检查与保存必须同一次引擎往返, 否则与 UI 侧保存之间存在 TOCTOU
             var limitHit = false
-            val id = engineSync {
+            var noSelection = false
+            val payload = engineSync {
                 if (ReverieCoreBridge.storedSelectionCount() >= PLUGIN_STORED_SELECTION_MAX) {
                     limitHit = true
-                    return@engineSync -1
+                    return@engineSync null
                 }
-                ReverieCoreBridge.saveCurrentSelection(name)
-            } ?: return pluginSyncFailure("engine timeout")
+                val index = ReverieCoreBridge.saveCurrentSelection(name)
+                if (index < 0) {
+                    noSelection = true
+                    return@engineSync null
+                }
+                val uuid = if (index < ReverieCoreBridge.storedSelectionCount()) {
+                    ReverieCoreBridge.storedSelectionId(index)
+                } else {
+                    ""
+                }
+                JSONObject().put("index", index).put("id", uuid)
+            }
             if (limitHit) {
                 return PluginHostBridge.error("stored selection limit reached ($PLUGIN_STORED_SELECTION_MAX)")
             }
-            if (id < 0) return PluginHostBridge.error("no active selection")
-            PluginHostBridge.ok(JSONObject().put("id", id))
+            if (noSelection) return PluginHostBridge.error("no active selection")
+            PluginHostBridge.ok(payload ?: return pluginSyncFailure("engine timeout"))
         }
         "selection.list" -> {
             if (!require(PluginPermission.SELECTION_READ)) return denied(PluginPermission.SELECTION_READ)
-            val items = engineSync {
-                val count = ReverieCoreBridge.storedSelectionCount()
+            val payload = engineSync {
+                val total = ReverieCoreBridge.storedSelectionCount()
                 val arr = JSONArray()
-                for (i in 0 until count) {
+                for (i in 0 until total) {
                     val name = ReverieCoreBridge.storedSelectionName(i)
                     // 变换工具的临时暂存选区不是用户可见存量, 与 UI 列表同一过滤口径
                     if (name.startsWith(PLUGIN_TRANSIENT_SELECTION_PREFIX)) continue
@@ -759,9 +812,10 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                             .put("name", name),
                     )
                 }
-                arr
+                // count = 过滤后的条数, total = 引擎存量总数; index 一律是引擎原始索引
+                JSONObject().put("count", arr.length()).put("total", total).put("items", arr)
             } ?: return pluginSyncFailure("engine timeout")
-            PluginHostBridge.ok(JSONObject().put("count", items.length()).put("items", items))
+            PluginHostBridge.ok(payload)
         }
         "selection.load", "selection.delete" -> {
             if (!require(PluginPermission.SELECTION_WRITE)) return denied(PluginPermission.SELECTION_WRITE)
@@ -770,19 +824,38 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (method == "selection.load" && mode !in 0..3) {
                 return PluginHostBridge.error("mode must be 0..3 (replace/add/subtract/intersect)")
             }
-            // 索引校验与暂存过滤在同一次引擎往返内完成
-            val valid = engineSync {
+            // 校验与执行放在同一次引擎往返: 既消除与 UI 侧改动的 TOCTOU, 也让 ok 反映引擎真实结果
+            var invalid = false
+            var overlay: android.graphics.Bitmap? = null
+            val ok = engineSync(notify = true) {
                 val count = ReverieCoreBridge.storedSelectionCount()
-                if (index !in 0 until count) return@engineSync false
-                !ReverieCoreBridge.storedSelectionName(index).startsWith(PLUGIN_TRANSIENT_SELECTION_PREFIX)
+                if (index !in 0 until count ||
+                    ReverieCoreBridge.storedSelectionName(index).startsWith(PLUGIN_TRANSIENT_SELECTION_PREFIX)
+                ) {
+                    invalid = true
+                    return@engineSync false
+                }
+                if (method == "selection.load") {
+                    val loaded = ReverieCoreBridge.loadStoredSelection(index, mode)
+                    if (loaded) {
+                        overlay = buildSelectionOverlayLocked()
+                        refreshDisplay()
+                    }
+                    loaded
+                } else {
+                    ReverieCoreBridge.deleteStoredSelection(index)
+                }
             } ?: return pluginSyncFailure("engine timeout")
-            if (!valid) return PluginHostBridge.error("stored selection index out of range")
-            // 复用 UI 动作: 引擎执行 + 主线程刷新蚂蚁线/存量镜像 + 提示, 与选区浮窗点击同一条路径
+            if (invalid) return PluginHostBridge.error("stored selection index out of range")
+            if (!ok) return PluginHostBridge.error("stored selection operation rejected by engine")
+            // 镜像刷新走主线程 (与 UI 动作同一批字段), 不弹提示 (脚本是无人值守调用)
             val done = mainSync {
                 if (method == "selection.load") {
-                    loadStoredSelectionAction(index, mode)
+                    hasSelection = true
+                    selectionOverlayBitmap = overlay
+                    selectionOutlinePath = pendingSelectionOutlinePath
                 } else {
-                    deleteStoredSelectionAction(index)
+                    refreshSavedSelections()
                 }
             }
             if (!done) return pluginSyncFailure("main thread timeout")
@@ -793,20 +866,42 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val index = args.optInt("index", -1)
             val mode = args.optString("mode", "")
             if (mode.isBlank()) return PluginHostBridge.error("mode required")
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val done = mainSync { setLayerBlendMode(index, mode) }
             if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
-        "layers.setAlphaLocked", "layers.setClipped", "layers.setLocked" -> {
+        "layers.setAlphaLocked", "layers.setClipped", "layers.setLocked", "layers.setColorLabel" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
             val flag = args.optBoolean("value", args.optBoolean("locked", args.optBoolean("clipped", false)))
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (method == "layers.setLocked") {
-                // 复用 VM setter: 协同锁门控 + 图层镜像同步, 与图层面板开关同一条路径
+                // 与图层面板同一批门控: 背景层不可锁, 协同下他人图层不可改锁; 失败要报错而不是静默 ok
+                if (layers.getOrNull(index)?.isBackground == true) {
+                    return PluginHostBridge.error("background layer cannot be locked")
+                }
+                if (!ensureCollabLayerLockToggleAllowed(index, showToast = false)) {
+                    return PluginHostBridge.error("layer lock not editable")
+                }
                 val done = mainSync { setLayerLocked(index, flag) }
+                if (!done) return pluginSyncFailure("main thread timeout")
+                return PluginHostBridge.ok(true)
+            }
+            if (method == "layers.setColorLabel") {
+                val label = args.optInt("label", -1)
+                if (label !in 0..PLUGIN_COLOR_LABEL_MAX) {
+                    return PluginHostBridge.error("label must be 0..$PLUGIN_COLOR_LABEL_MAX")
+                }
+                // 蒙版图层没有颜色标签选择器 (与图层面板一致); 协同下他人图层不可改属性
+                if (LayerNodeType.isMask(layers.getOrNull(index)?.nodeType ?: 0)) {
+                    return PluginHostBridge.error("mask layer has no color label")
+                }
+                if (!ensureCollabLayerPropsEditable(index, showToast = false)) {
+                    return PluginHostBridge.error("layer not editable")
+                }
+                val done = mainSync { setLayerColorLabel(index, label) }
                 if (!done) return pluginSyncFailure("main thread timeout")
                 return PluginHostBridge.ok(true)
             }
@@ -832,7 +927,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "layers.info" -> {
             if (!require(PluginPermission.LAYER_READ)) return denied(PluginPermission.LAYER_READ)
             val index = args.optInt("index", -1)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             val info = engineSync {
                 JSONObject()
                     .put("name", ReverieCoreBridge.layerName(index))
@@ -842,6 +937,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     .put("blendMode", ReverieCoreBridge.layerBlendMode(index))
                     .put("alphaLocked", ReverieCoreBridge.layerAlphaLocked(index))
                     .put("clipped", ReverieCoreBridge.layerClipped(index))
+                    .put("colorLabel", ReverieCoreBridge.layerColorLabel(index))
             } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(info)
         }
@@ -934,13 +1030,13 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "pixels.read" -> {
             if (!require(PluginPermission.LAYER_READ)) return denied(PluginPermission.LAYER_READ)
             val index = args.optInt("index", currentLayerIndex)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             pluginPixelsRead(index, args)
         }
         "pixels.write" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", currentLayerIndex)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
             pluginPixelsWrite(index, plugin.displayName, args)
         }
@@ -949,7 +1045,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "layers.flip" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", currentLayerIndex)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
             val axis = args.optString("axis", "horizontal").lowercase()
             if (axis != "horizontal" && axis != "vertical") {
@@ -960,14 +1056,14 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "layers.transform" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", currentLayerIndex)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
             pluginLayersTransform(index, args)
         }
         "layers.fill" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", currentLayerIndex)
-            if (!indexValid(index)) return PluginHostBridge.error("layer index out of range")
+            if (!indexValid(index)) return badIndex()
             if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
             val color = args.optString("color", "")
             if (!PLUGIN_HEX_COLOR.matches(color)) return PluginHostBridge.error("color must be #rrggbb")

@@ -153,7 +153,9 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | `layers.setBlendMode` | `{index, mode}` | `layer_write` |
 | `layers.setAlphaLocked` / `layers.setClipped` | `{index, value}` | `layer_write` |
 | `layers.setLocked` | `{index, value}` | `layer_write` |
+| `layers.setColorLabel` | `{index, label}` | `layer_write` |
 | `palettes.create` | `{name?, colors[]}` | `palette_write` |
+| `palettes.rename` / `palettes.delete` | `{id, name?}` | `palette_write` |
 | `filter.apply` | `{filterId (0..3), indices?}` | `layer_write` |
 | `canvas.resize` | `{width, height}` | `canvas_write` |
 | `canvas.crop` | `{x, y, width, height}` | `canvas_write` |
@@ -193,11 +195,12 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - `layers.setBlendMode` 的 `mode` 为混合模式 opId (与图层面板一致); `setAlphaLocked/setClipped` 单步撤销 + 镜像同步。
 - `undo` / `redo` 单步历史回滚, 无可回滚步时报错; 变换预览期间拒绝; 协同期间走引擎协同撤销语义。
 - `document.save` 复用手动保存路径异步落盘当前工程 (`.revp`), `ok` 仅表示已发起, 失败经 UI 提示; 协同保存策略受限时拒绝。
-- `layers.info` 返回单层只读详情 `name` / `visible` / `locked` / `opacity` / `blendMode` / `alphaLocked` / `clipped`; 索引越界报错。
-- `layers.setLocked` 复用 VM setter (协同锁门控 + 图层镜像同步), 与图层面板开关同一条路径, 不入撤销栈。
-- **存储选区** (≈Krita 选区存储): `selection.save` 返回 `{id}`, 受引擎存量上限 16 约束 (与 UI 共享同一份存量, 存量检查与保存在同一次引擎往返内完成);
-  `selection.list` 返回 `{count, items:[{index,id,name}]}` (变换工具的临时暂存选区对脚本不可见); `selection.load` 的 `mode` 取 0..3 (替换/相加/相减/相交, 缺省 0), `selection.delete` 按 `index` 删除;
-  三者的索引校验与暂存过滤在同一次引擎往返内完成, 越界或命中暂存项一律报 `stored selection index out of range`; `load` / `delete` 复用 UI 动作 (引擎执行 + 主线程刷新蚂蚁线/存量镜像 + 提示)。
+- `layers.info` 返回单层只读详情 `name` / `visible` / `locked` / `opacity` / `blendMode` / `alphaLocked` / `clipped` / `colorLabel`; 索引越界报错。
+- `layers.setLocked` / `layers.setColorLabel` 复用 VM setter (图层镜像同步), 门控与图层面板一致: 背景层不可锁、蒙版图层无颜色标签、协同下他人图层不可改锁/改属性 (失败一律报错而不是静默 `ok`), 均不入撤销栈; `label` 取 0..8 (0 = 无标签)。
+- `palettes.rename` / `palettes.delete` 只作用于用户色板 (`userPalettes`): 内置色板 id 报 `unknown palette`; 两者都在主线程改镜像并落盘, 不入撤销栈。
+- **存储选区** (≈Krita 选区存储): `selection.save` 返回 `{index, id}` (`index` 为引擎存量索引, `id` 为引擎 UUID), 受引擎存量上限 16 约束 (与 UI 共享同一份存量, 存量检查与保存在同一次引擎往返内完成);  `selection.list` 返回 `{count, total, items:[{index,id,name}]}` (`count` 为过滤后的条数, `total` 为引擎存量总数, `index` 一律是引擎原始索引; 变换工具的临时暂存选区对脚本不可见);
+  `selection.load` 的 `mode` 取 0..3 (替换/相加/相减/相交, 缺省 0), `selection.delete` 按 `index` 删除; 两者的索引校验、暂存过滤与引擎执行都在同一次引擎往返内完成 (无 TOCTOU),
+  `ok` 反映引擎真实结果 (越界或命中暂存项报 `stored selection index out of range`, 引擎拒绝报 `stored selection operation rejected by engine`); 镜像刷新走主线程且不弹提示 (脚本是无人值守调用)。
 - **笔刷态归 `layer_write`**: `brush.*` 改的是后续绘制的落墨参数 (尺寸/不透明度/流量/颜色/预设), 与图层写同风险级, 不放行低风险权限。
   `setSize` 要求 `size>0` 并按当前画布/笔刷上下限夹取; `setOpacity` / `setFlow` 要求 0..1; `setColor` 只接受 `#RRGGBB` (蒙版编辑态自动去饱和为灰度);
   `selectPreset` 先按稳定 id 匹配、回落显示名, 走 VM 异步加载包装 (防抖 + 互斥队列), `ok` 仅表示已发起。
@@ -315,7 +318,8 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - 滤镜会话: `beginFilterPreviewMulti` 备份 → 预览写回 (latest-state-wins 串行管线) → `commitFilterMulti` 单步撤销 / `cancelFilterMulti` 回滚; 协同逐层门控 (`ensureCollabEditTargetsEditable` + C++ `collabCanEditLayerIndex` 兜底)。
 - 脚本写操作: `beginUndoMacro`/`endUndoMacro` 包裹 + `syncLayersFromNative` 镜像同步。
 - 脚本 Host API 同步桥: 引擎线程有界等待默认 2500 ms, 主线程有界等待默认 1500 ms, 像素/几何操作放宽到 8000 ms;
-  超时返回 `engine timeout` / `main thread timeout`, 排队期间文档代际已变则统一返回 `document changed during script run`。
+  超时返回 `engine timeout` / `main thread timeout`, 排队期间文档代际已变则统一返回 `document changed during script run`,
+  本次运行已被新运行或会话重置取代则返回 `script run superseded` (闭包内复核运行令牌, 过期运行的排队写操作直接丢弃)。
   JS 运行时侧: 创建等待 3s, `eval` / `call` 等待 `timeoutMs + 2000` ms, 超时返回 `script host wait timed out`。
 - 文档切换/新建/回主页/`onCleared` 均调用 `resetPluginRuntimeState()` 清理会话与运行时。
 
@@ -348,7 +352,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
   否则把 eval 完成值 `JSON.stringify` 后输出; 异常与超时按原文追加进输出区。
   控制台可绑定一个已启用的脚本插件, `host.invoke` 的权限集与文档代际守卫**沿用该插件** (不新增任何绕过通道);
   未绑定时仅纯 JS 可用, 沙盒标识为 `console` 查不到任何插件, `host.invoke` 一律 fail-closed 拒绝 (`unknown plugin`)。
-  运行前经 `armPluginScriptDocGuard()` 在主线程对齐文档代际快照与事件下限 (与脚本插件同一入口), 因此控制台的代际守卫与事件可见范围与脚本插件完全一致, 绑定后即可直接调用宿主 API。
+  运行前经 `beginPluginRun()` 在主线程自增运行令牌并对齐文档代际快照与事件下限 (与脚本插件同一入口), 因此控制台的令牌/代际守卫与事件可见范围与脚本插件完全一致, 绑定后即可直接调用宿主 API。
   输入上限 64KB (超限只提示不执行), 输出区滚动保留最近 64KB。
 - 运行日志: 管理页「运行日志」(`PluginDiagnostics`, 512KB 滚动, 可进诊断报告)。
 - **会话互斥**: 插件滤镜会话与内置滤镜会话共用引擎 `m_filterBackups` 备份表, 二者互斥 ——

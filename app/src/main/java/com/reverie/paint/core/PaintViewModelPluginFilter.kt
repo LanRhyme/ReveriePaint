@@ -226,8 +226,9 @@ internal fun PaintViewModel.requestPluginFilterPreview() {
     val seed = pfSeed
     // 逐层 read(引擎线程) → render(插件线程) → write(引擎线程): 渲染不占引擎线程, 卡死的插件只拖住自己
     renderPluginFilterLayers(s, runtime, src, schema, values, seed, gen) { res ->
-        // 旧链的迟到回调: 会话已清/已换, 不得动新会话的忙碌位与错误徽标
-        if (pfSessionMirror !== s) return@renderPluginFilterLayers
+        // 旧链的迟到回调: 会话已清/已换或代际已顶掉, 不得动新会话的忙碌位与错误徽标,
+        // 也不得在取消回滚之后重起一条链 (否则预览像素会写进已回滚的图层且无撤销项)
+        if (pfSessionMirror !== s || gen != pfGeneration) return@renderPluginFilterLayers
         if (res.error != null) {
             pluginShaderErrors = pluginShaderErrors + (s.pluginId to res.error)
             showActionToast(R.string.plugin_shader_compile_failed)
