@@ -189,18 +189,19 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - `layers.group` 新建图层组并把 `indices` 指定图层移入, 返回 `{index}` 为组索引; 锁定层显式拒绝, 建组+入组合并为单步撤销。
 - `layers.setActive` 仅切换当前层 (影响后续绘制落点), 不改内容、无撤销语义。
 - `selection.fromLayer` 按图层 alpha 建选区, `mode`: 0 替换 / 1 相加 / 2 相减 / 3 相交 (默认 0)。
-- `selection.feather/grow/shrink/smooth` 参数 1..250 px, 走 VM 动作包装刷新蚂蚁线镜像; `selection.save` 存当前选区为命名选区, 返回 `{id}`, 无活动选区报错;
+- `selection.feather/grow/shrink/smooth` 参数 1..250 px, 走 VM 动作包装刷新蚂蚁线镜像; `selection.save` 存当前选区为命名选区, 返回 `{index, id}` (`index` 为引擎存量索引, `id` 为引擎 UUID), 无活动选区报错;
   引擎存量选区已达 16 条时拒绝 (`stored selection limit reached`, 存储选区是整幅克隆, 防脚本循环调用撑爆内存)。
 - `filter.apply` 的 `filterId` 只接受 0..3 (灰度/反相/模糊/锐化), 越界直接报错 (引擎 switch 之外会推一个空撤销步)。
 - `layers.setBlendMode` 的 `mode` 为混合模式 opId (与图层面板一致); `setAlphaLocked/setClipped` 单步撤销 + 镜像同步。
 - `undo` / `redo` 单步历史回滚, 无可回滚步时报错; 变换预览期间拒绝; 协同期间走引擎协同撤销语义。
 - `document.save` 复用手动保存路径异步落盘当前工程 (`.revp`), `ok` 仅表示已发起, 失败经 UI 提示; 协同保存策略受限时拒绝。
 - `layers.info` 返回单层只读详情 `name` / `visible` / `locked` / `opacity` / `blendMode` / `alphaLocked` / `clipped` / `colorLabel`; 索引越界报错。
-- `layers.setLocked` / `layers.setColorLabel` 复用 VM setter (图层镜像同步), 门控与图层面板一致: 背景层不可锁、蒙版图层无颜色标签、协同下他人图层不可改锁/改属性 (失败一律报错而不是静默 `ok`), 均不入撤销栈; `label` 取 0..8 (0 = 无标签)。
+- `layers.setLocked` / `layers.setColorLabel` 复用 VM setter (图层镜像同步), 门控与图层面板一致: 背景层不可锁 (读引擎真身, 不依赖可能滞后的主线程镜像)、蒙版图层无颜色标签 (无 nodeType JNI, 只能读镜像并要求镜像与引擎层数一致, 不一致报 `layer mirror out of sync, retry`)、协同下他人图层不可改锁/改属性 (失败一律报错而不是静默 `ok`, 且不弹 UI 提示), 均不入撤销栈; `label` 取 0..8 (0 = 无标签)。
 - `palettes.rename` / `palettes.delete` 只作用于用户色板 (`userPalettes`): 内置色板 id 报 `unknown palette`; 两者都在主线程改镜像并落盘, 不入撤销栈。
 - **存储选区** (≈Krita 选区存储): `selection.save` 返回 `{index, id}` (`index` 为引擎存量索引, `id` 为引擎 UUID), 受引擎存量上限 16 约束 (与 UI 共享同一份存量, 存量检查与保存在同一次引擎往返内完成);  `selection.list` 返回 `{count, total, items:[{index,id,name}]}` (`count` 为过滤后的条数, `total` 为引擎存量总数, `index` 一律是引擎原始索引; 变换工具的临时暂存选区对脚本不可见);
   `selection.load` 的 `mode` 取 0..3 (替换/相加/相减/相交, 缺省 0), `selection.delete` 按 `index` 删除; 两者的索引校验、暂存过滤与引擎执行都在同一次引擎往返内完成 (无 TOCTOU),
-  `ok` 反映引擎真实结果 (越界或命中暂存项报 `stored selection index out of range`, 引擎拒绝报 `stored selection operation rejected by engine`); 镜像刷新走主线程且不弹提示 (脚本是无人值守调用)。
+  `ok` 反映引擎真实结果 (越界或命中暂存项报 `stored selection index out of range`, 引擎拒绝报 `stored selection operation rejected by engine`); 镜像刷新走主线程且不弹提示 (脚本是无人值守调用);
+  两者都**不** notify 图层变更 (选区不属于图层内容, 不标脏文档、不拉起自动保存/延时摄影/缩略图重刷), 轮廓与叠加位图在引擎线程一并捕获以保证同源。
 - **笔刷态归 `layer_write`**: `brush.*` 改的是后续绘制的落墨参数 (尺寸/不透明度/流量/颜色/预设), 与图层写同风险级, 不放行低风险权限。
   `setSize` 要求 `size>0` 并按当前画布/笔刷上下限夹取; `setOpacity` / `setFlow` 要求 0..1; `setColor` 只接受 `#RRGGBB` (蒙版编辑态自动去饱和为灰度);
   `selectPreset` 先按稳定 id 匹配、回落显示名, 走 VM 异步加载包装 (防抖 + 互斥队列), `ok` 仅表示已发起。

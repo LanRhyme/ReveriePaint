@@ -58,6 +58,9 @@ class PluginScriptRuntime(private val pluginId: String) {
 
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
+
+    /** 只在工作线程上读写 (isAlive 例外), 销毁前由工作线程清零, 避免调用线程抢先清零导致漏销毁 */
+    @Volatile
     private var handle: Long = 0
 
     /** 本次运行令牌: 在工作线程执行任何 JS 前写入 ThreadLocal, 供 host.invoke 识别运行归属 */
@@ -86,9 +89,10 @@ class PluginScriptRuntime(private val pluginId: String) {
             // 创建失败/等待超时: 立即回收线程, 并销毁可能已建好的运行时, 否则每次运行泄漏一条 HandlerThread
             handler = null
             thread = null
-            // 销毁排在创建之后执行: 在工作线程上读 handle, 覆盖"等待超时但创建已排队成功"的情形
+            // 销毁排在创建之后执行: 在工作线程上读并清零 handle, 覆盖"等待超时但创建已排队成功"的情形
             h.post {
                 val created = handle
+                handle = 0
                 if (created != 0L) ReverieCoreBridge.pluginJsDestroy(created)
             }
             h.post { t.quitSafely() }
@@ -138,11 +142,14 @@ class PluginScriptRuntime(private val pluginId: String) {
         val t = thread
         handler = null
         thread = null
-        val oldHandle = handle
-        handle = 0
-        if (h != null && oldHandle != 0L) {
-            h.post { ReverieCoreBridge.pluginJsDestroy(oldHandle) }
-            h.post { t?.quitSafely() }
+        if (h != null) {
+            // 句柄只在工作线程上读取与清零: 调用线程先清零会让排队中的销毁读不到句柄 (原生运行时泄漏)
+            h.post {
+                val old = handle
+                handle = 0
+                if (old != 0L) ReverieCoreBridge.pluginJsDestroy(old)
+                t?.quitSafely()
+            }
         } else {
             t?.quitSafely()
         }

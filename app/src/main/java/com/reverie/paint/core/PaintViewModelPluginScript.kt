@@ -825,9 +825,11 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 return PluginHostBridge.error("mode must be 0..3 (replace/add/subtract/intersect)")
             }
             // 校验与执行放在同一次引擎往返: 既消除与 UI 侧改动的 TOCTOU, 也让 ok 反映引擎真实结果
+            // 选区不属于图层内容: 不能 notify (那会把文档标脏, 拉起自动保存/延时摄影/缩略图重刷)
             var invalid = false
             var overlay: android.graphics.Bitmap? = null
-            val ok = engineSync(notify = true) {
+            var outline: androidx.compose.ui.graphics.Path? = null
+            val ok = engineSync {
                 val count = ReverieCoreBridge.storedSelectionCount()
                 if (index !in 0 until count ||
                     ReverieCoreBridge.storedSelectionName(index).startsWith(PLUGIN_TRANSIENT_SELECTION_PREFIX)
@@ -839,6 +841,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     val loaded = ReverieCoreBridge.loadStoredSelection(index, mode)
                     if (loaded) {
                         overlay = buildSelectionOverlayLocked()
+                        // 轮廓与位图必须同源: 在引擎线程一并捕获, 不在主线程重读共享的 pending 字段
+                        outline = pendingSelectionOutlinePath
                         refreshDisplay()
                     }
                     loaded
@@ -853,7 +857,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 if (method == "selection.load") {
                     hasSelection = true
                     selectionOverlayBitmap = overlay
-                    selectionOutlinePath = pendingSelectionOutlinePath
+                    selectionOutlinePath = outline
                 } else {
                     refreshSavedSelections()
                 }
@@ -877,24 +881,29 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val index = args.optInt("index", -1)
             val flag = args.optBoolean("value", args.optBoolean("locked", args.optBoolean("clipped", false)))
             if (!indexValid(index)) return badIndex()
-            if (method == "layers.setLocked") {
-                // 与图层面板同一批门控: 背景层不可锁, 协同下他人图层不可改锁; 失败要报错而不是静默 ok
-                if (layers.getOrNull(index)?.isBackground == true) {
-                    return PluginHostBridge.error("background layer cannot be locked")
-                }
-                if (!ensureCollabLayerLockToggleAllowed(index, showToast = false)) {
-                    return PluginHostBridge.error("layer lock not editable")
-                }
-                val done = mainSync { setLayerLocked(index, flag) }
-                if (!done) return pluginSyncFailure("main thread timeout")
-                return PluginHostBridge.ok(true)
-            }
-            if (method == "layers.setColorLabel") {
+            if (method == "layers.setLocked" || method == "layers.setColorLabel") {
                 val label = args.optInt("label", -1)
-                if (label !in 0..PLUGIN_COLOR_LABEL_MAX) {
+                if (method == "layers.setColorLabel" && label !in 0..PLUGIN_COLOR_LABEL_MAX) {
                     return PluginHostBridge.error("label must be 0..$PLUGIN_COLOR_LABEL_MAX")
                 }
-                // 蒙版图层没有颜色标签选择器 (与图层面板一致); 协同下他人图层不可改属性
+                // 背景层门控读引擎真身 (主线程镜像可能滞后于引擎)
+                val engineCount = engineSync {
+                    val n = ReverieCoreBridge.layerCount()
+                    if (method == "layers.setLocked" && ReverieCoreBridge.layerBackground(index)) -1 else n
+                } ?: return pluginSyncFailure("engine timeout")
+                if (engineCount < 0) return PluginHostBridge.error("background layer cannot be locked")
+                if (method == "layers.setLocked") {
+                    if (!ensureCollabLayerLockToggleAllowed(index, showToast = false)) {
+                        return PluginHostBridge.error("layer lock not editable")
+                    }
+                    val done = mainSync { setLayerLocked(index, flag) }
+                    if (!done) return pluginSyncFailure("main thread timeout")
+                    return PluginHostBridge.ok(true)
+                }
+                // 蒙版门控只能读主线程镜像 (无 nodeType JNI): 镜像与引擎层数不一致时拒绝, 不猜
+                if (layers.size != engineCount) {
+                    return PluginHostBridge.error("layer mirror out of sync, retry")
+                }
                 if (LayerNodeType.isMask(layers.getOrNull(index)?.nodeType ?: 0)) {
                     return PluginHostBridge.error("mask layer has no color label")
                 }

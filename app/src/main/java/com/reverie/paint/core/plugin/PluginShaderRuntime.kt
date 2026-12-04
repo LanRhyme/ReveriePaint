@@ -214,14 +214,14 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
     }
 
     private fun ensureEgl(w: Int, h: Int): Boolean {
-        if (display != null && surfaceW == w && surfaceH == h && surface != null) {
-            if (EGL14.eglMakeCurrent(display, surface, surface, context)) return true
-            // 复用失败必须落到 compileError, 否则每次预览都重试并重复弹失败提示, 插件永远不会被隔离
-            compileError = "eglMakeCurrent failed"
-            releaseGlContextOnly()
-            return false
+        // 复用成功直接返回; 复用失败或尺寸变化都落到下面的完整重建, 只有重建也失败才写 compileError
+        // (一次瞬时 makeCurrent 失败不该让整个滤镜会话报废)
+        if (display != null && surfaceW == w && surfaceH == h && surface != null &&
+            EGL14.eglMakeCurrent(display, surface, surface, context)
+        ) {
+            return true
         }
-        // 尺寸变化: 旧上下文里的 program/texture/uniform 缓存全部随上下文失效, 不清会拿到悬垂 GL 名字
+        // 旧上下文里的 program/texture/uniform 缓存全部随上下文失效, 不清会拿到悬垂 GL 名字
         releaseGlContextOnly()
         val existing = display
         val d = existing ?: EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
