@@ -2184,9 +2184,18 @@ void ReverieCore::setPresetIsEraser(bool eraser)
 
 void ReverieCore::setBrushCompositeOp(const QString &op)
 {
-    if (m_brushPreset && m_brushPreset->settings()) {
-        m_brushPreset->settings()->setPaintOpCompositeOp(op);
+    if (!m_brushPreset || !m_brushPreset->settings()) return;
+    // deformbrush / duplicate 的工厂只支持 copy (KisSimplePaintOpFactory 注册时
+    // QStringList(COMPOSITE_COPY)): 它们的 dab 是"从图层采样后写回", 靠 copy 替换目标
+    // 像素。宿主把 UI 的混合模式 (默认 normal) 覆盖进来, dab 就变成以 Over 叠回原位 ——
+    // 半透明像素 alpha 累加变不透明, 位移/克隆几乎看不出来。erase 覆盖同理无意义。
+    const QString opId = m_brushPreset->paintOp().id();
+    if (opId == QLatin1String("deformbrush") || opId == QLatin1String("duplicate")) {
+        RPC_LOG("RPC brushCompositeOp SKIP requested=%s engine=%s (factory only supports copy)",
+                op.toUtf8().constData(), opId.toUtf8().constData());
+        return;
     }
+    m_brushPreset->settings()->setPaintOpCompositeOp(op);
 }
 
 void ReverieCore::setBrushMirror(bool flipX, bool flipY)
