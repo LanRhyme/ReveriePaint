@@ -1,6 +1,6 @@
 // Sample Pixel Macro - ReveriePaint 插件像素脚本示例
 // 宿主 API: host.invoke(method, argsObject) 返回 JSON 信封字符串 {ok, value|error}
-// 像素为直通 RGBA8 (未预乘, 行优先, 原点在画布左上), 二进制通道走 host.base64
+// 像素为**预乘** RGBA8 (行优先, 原点在画布左上), 二进制通道走 host.base64
 // 入口约定: function main(params) — params 为 params.json 声明式表单的用户值
 function main(params) {
     if (!host.base64) {
@@ -34,13 +34,17 @@ function main(params) {
         return { ok: false, error: "unexpected pixel buffer length" };
     }
 
-    // 只反色前三个颜色通道, 第四个字节 (alpha) 原样保留
+    // 反色必须先还原直通色再重新预乘: 直接 255-byte 会让半透明像素算出 rgb > a 的非法预乘值
     const opaque = params.forceOpaque === true;
     for (let i = 0; i < bytes.length; i += 4) {
-        bytes[i] = 255 - bytes[i];
-        bytes[i + 1] = 255 - bytes[i + 1];
-        bytes[i + 2] = 255 - bytes[i + 2];
-        if (opaque) bytes[i + 3] = 255;
+        const a = bytes[i + 3];
+        if (a === 0) continue; // 全透明像素没有颜色信息
+        const outA = opaque ? 255 : a;
+        for (let ch = 0; ch < 3; ch++) {
+            const straight = Math.round(bytes[i + ch] * 255 / a);
+            bytes[i + ch] = Math.round((255 - straight) * outA / 255);
+        }
+        bytes[i + 3] = outA;
     }
 
     const written = JSON.parse(host.invoke("pixels.write", {

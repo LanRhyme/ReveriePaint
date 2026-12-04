@@ -1,5 +1,5 @@
 // Sample Tint - ReveriePaint 插件 Shader 滤镜示例
-// Uniform 约定见 docs/PLUGIN-SYSTEM.md: uInput 直通 RGBA, vTexCoord 顶向下归一化
+// Uniform 约定见 docs/PLUGIN-SYSTEM.md: uInput / gl_FragColor 均为**预乘** RGBA, vTexCoord 顶向下归一化
 // 自定义 uniform 名必须严格等于 "u" + params.json 的 key (GLSL 区分大小写, 宿主按 key 原样拼名;
 // 宿主另兼容首字母大写的旧式命名, 但本示例一律用 key 原样小写开头)
 precision mediump float;
@@ -29,7 +29,10 @@ vec3 blendMode(vec3 base, vec3 tint, float mode) {
 
 void main() {
     vec4 src = texture2D(uInput, vTexCoord);
-    vec3 c = (src.rgb - 0.5) * ucontrast + 0.5 + ubrightness;
+    float a = src.a;
+    // 输入是预乘 RGBA: 先还原直通色再调色, 否则半透明像素会算出 rgb > a 的非法预乘值
+    vec3 c = a > 0.0 ? src.rgb / a : vec3(0.0);
+    c = (c - 0.5) * ucontrast + 0.5 + ubrightness;
     vec3 t = blendMode(c, utint.rgb, ublendMode);
     c = mix(c, t, uamount * utint.a);
 
@@ -39,6 +42,7 @@ void main() {
     c *= mix(1.0, vig, uvignette / 100.0);
 
     c = clamp(c, 0.0, 1.0);
-    float a = mix(1.0, src.a, upreserveAlpha);
-    gl_FragColor = vec4(c, a);
+    float outA = mix(1.0, a, upreserveAlpha);
+    // 输出必须重新预乘: 宿主按预乘写回引擎
+    gl_FragColor = vec4(c * outA, outA);
 }

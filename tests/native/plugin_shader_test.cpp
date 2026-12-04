@@ -101,15 +101,16 @@ int main()
     CHECK(linked, "sample program links");
     glUseProgram(prog);
 
-    // 源像素: 直通 RGBA, R 通道垂直渐变 (用于锁定上下方向不被镜像)
+    // 源像素: 预乘 RGBA (与引擎 8bit 预乘 BGRA 只差通道序), R 通道垂直渐变 (用于锁定上下方向不被镜像)
     const int W = 64, H = 64;
+    const float SRC_A = 128 / 255.f;
     std::vector<uint8_t> src(W * H * 4);
     for (int y = 0; y < H; ++y) {
         for (int x = 0; x < W; ++x) {
             const size_t i = (static_cast<size_t>(y) * W + x) * 4;
-            src[i + 0] = static_cast<uint8_t>(y * 255 / (H - 1)); // 顶行 0 → 底行 255
-            src[i + 1] = 102;
-            src[i + 2] = 153;
+            src[i + 0] = static_cast<uint8_t>(y * 255 / (H - 1) * SRC_A + 0.5f); // 顶行 0 → 底行 255
+            src[i + 1] = static_cast<uint8_t>(102 * SRC_A + 0.5f);
+            src[i + 2] = static_cast<uint8_t>(153 * SRC_A + 0.5f);
             src[i + 3] = 128;
         }
     }
@@ -148,23 +149,27 @@ int main()
 
     std::vector<uint8_t> out(W * H * 4);
     glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, out.data());
-    // 回读行 0 = 画布顶行 (不得镜像): 顶行 R 应接近 mix(0,1,0.35)=0.35, 底行接近 mix(1,1,0.35)=1
+    // 回读行 0 = 画布顶行 (不得镜像): 顶行直通 R 接近 mix(0,1,0.35)=0.37, 底行接近 0.98;
+    // 输出已重新预乘, 因此再乘 SRC_A
     const size_t top = (static_cast<size_t>(2) * W + W / 2) * 4;
     const size_t bot = (static_cast<size_t>(H - 3) * W + W / 2) * 4;
     const float rTop = out[top + 0] / 255.f, rBot = out[bot + 0] / 255.f;
-    std::printf("orientation rTop=%.3f rBot=%.3f (expect ~0.35 / ~1.0)\n", rTop, rBot);
-    CHECK(rTop < 0.45f && rBot > 0.9f, "vertical orientation not mirrored");
-    // 中心像素数学: src (0.5,0.4,0.6) → mix with tint(1,0.541,0.396) @0.35
+    std::printf("orientation rTop=%.3f rBot=%.3f (expect ~0.186 / ~0.492)\n", rTop, rBot);
+    CHECK(rTop < 0.3f && rBot > 0.42f, "vertical orientation not mirrored");
+    // 中心像素数学: 直通 src (0.5,0.4,0.6) → mix with tint(1,0.541,0.396) @0.35, 再按 alpha 预乘
     const size_t c = ((H / 2) * W + W / 2) * 4;
     const float r = out[c + 0] / 255.f, g = out[c + 1] / 255.f, b = out[c + 2] / 255.f, a = out[c + 3] / 255.f;
-    const float er = 0.5f * 0.65f + 1.f * 0.35f;
-    const float eg = 0.4f * 0.65f + (0x8A / 255.f) * 0.35f;
-    const float eb = 0.6f * 0.65f + (0x65 / 255.f) * 0.35f;
+    const float er = (0.5f * 0.65f + 1.f * 0.35f) * SRC_A;
+    const float eg = (0.4f * 0.65f + (0x8A / 255.f) * 0.35f) * SRC_A;
+    const float eb = (0.6f * 0.65f + (0x65 / 255.f) * 0.35f) * SRC_A;
     std::printf("center rgba: %.3f %.3f %.3f %.3f (expect %.3f %.3f %.3f 0.502)\n", r, g, b, a, er, eg, eb);
     CHECK(std::abs(r - er) < 0.02f, "tint R math");
     CHECK(std::abs(g - eg) < 0.01f, "tint G math");
     CHECK(std::abs(b - eb) < 0.01f, "tint B math");
     CHECK(std::abs(a - 128 / 255.f) < 0.01f, "alpha preserved");
+    // 预乘不变式: 输出每个颜色通道都不得超过 alpha (否则引擎合成会出现亮边)
+    CHECK(out[c + 0] <= out[c + 3] && out[c + 1] <= out[c + 3] && out[c + 2] <= out[c + 3],
+          "output stays premultiplied");
 
     // 坏 shader 必须编译失败 (隔离检测前提)
     std::string badLog;

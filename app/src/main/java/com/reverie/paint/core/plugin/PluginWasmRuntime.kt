@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * PluginWasmRuntime.kt - WASM 像素算法沙盒的 Kotlin 侧包装 (专用工作线程 + 有界等待)
  *
- * 像素协议: 宿主把源像素拷入结果 bitmap, JNI 内 wasm3 原地处理模块 memory 后拷回;
+ * 像素协议: 宿主把源像素 (预乘 RGBA) 拷入结果 bitmap, JNI 内 wasm3 原地处理模块 memory 后拷回;
  * 超时 (死循环模块) 仅隔离标记该插件, 宿主 UI/引擎线程不受影响
  */
 package com.reverie.paint.core.plugin

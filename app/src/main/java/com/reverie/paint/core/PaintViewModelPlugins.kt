@@ -561,10 +561,12 @@ internal fun PaintViewModel.runPluginConsole() {
     // 绑定插件被停用/卸载时回落: 不让沙盒挂在一个已失效的 id 上
     val bindId = pluginConsolePluginId?.takeIf { id -> candidates.any { it.id == id } }
         ?: candidates.firstOrNull()?.id
-    if (bindId != null) armPluginScriptDocGuard()
+    // 令牌自增: 让任何仍在跑的旧运行立刻失效, 同时对齐代际守卫与事件下限
+    val token = beginPluginRun()
     pluginConsoleBusy = true
     viewModelScope.launch(Dispatchers.IO) {
         val runtime = PluginScriptRuntime(bindId ?: CONSOLE_SANDBOX_ID)
+        runtime.runToken = token
         val text = if (!runtime.start(CONSOLE_MEMORY_LIMIT, CONSOLE_STACK_LIMIT)) {
             "cannot create script sandbox"
         } else {
@@ -574,6 +576,8 @@ internal fun PaintViewModel.runPluginConsole() {
         runtime.destroy()
         PluginDiagnostics.log("console.run", "bind" to (bindId ?: "-"), "result" to text.take(200))
         withContext(Dispatchers.Main) {
+            // 已被文档重置或新运行取代: 不得清掉新运行的忙碌位
+            if (token != pluginScriptRunSeq) return@withContext
             pluginConsoleBusy = false
             appendPluginConsoleOutput(text)
         }

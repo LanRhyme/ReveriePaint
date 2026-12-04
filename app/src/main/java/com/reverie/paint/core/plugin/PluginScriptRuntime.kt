@@ -60,6 +60,9 @@ class PluginScriptRuntime(private val pluginId: String) {
     private var handler: Handler? = null
     private var handle: Long = 0
 
+    /** 本次运行令牌: 在工作线程执行任何 JS 前写入 ThreadLocal, 供 host.invoke 识别运行归属 */
+    var runToken: Long = 0L
+
     val isAlive: Boolean get() = handle != 0L
 
     /** 创建线程与 JS 运行时; 失败返回 false */
@@ -72,6 +75,7 @@ class PluginScriptRuntime(private val pluginId: String) {
         var ok = false
         val latch = CountDownLatch(1)
         h.post {
+            PluginRunContext.token.set(runToken)
             handle = ReverieCoreBridge.pluginJsCreate(pluginId, memoryLimitBytes, stackLimitBytes)
             ok = handle != 0L
             latch.countDown()
@@ -80,10 +84,13 @@ class PluginScriptRuntime(private val pluginId: String) {
         if (!ok) {
             PluginDiagnostics.log("script.createFail", "id" to pluginId)
             // 创建失败/等待超时: 立即回收线程, 并销毁可能已建好的运行时, 否则每次运行泄漏一条 HandlerThread
-            val stale = handle
             handler = null
             thread = null
-            if (stale != 0L) h.post { ReverieCoreBridge.pluginJsDestroy(stale) }
+            // 销毁排在创建之后执行: 在工作线程上读 handle, 覆盖"等待超时但创建已排队成功"的情形
+            h.post {
+                val created = handle
+                if (created != 0L) ReverieCoreBridge.pluginJsDestroy(created)
+            }
             h.post { t.quitSafely() }
             return false
         }
@@ -101,6 +108,7 @@ class PluginScriptRuntime(private val pluginId: String) {
         var error: String? = "runtime unavailable"
         val latch = CountDownLatch(1)
         h.post {
+            PluginRunContext.token.set(runToken)
             val err = ReverieCoreBridge.pluginJsEval(handle, code, filename, timeoutMs)
             error = err.ifEmpty { null }
             latch.countDown()
@@ -115,6 +123,7 @@ class PluginScriptRuntime(private val pluginId: String) {
         var result = PluginHostBridge.error("runtime unavailable")
         val latch = CountDownLatch(1)
         h.post {
+            PluginRunContext.token.set(runToken)
             result = ReverieCoreBridge.pluginJsCall(handle, fnName, argsJson, timeoutMs)
             latch.countDown()
         }

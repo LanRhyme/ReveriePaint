@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * PluginShaderRuntime.kt - 插件 Shader 离屏 GLES 运行时 (独立 EGL 上下文 + pbuffer)
  *
- * 宿主固定顶点着色器 + 插件 fragment shader; 源纹理为直通 RGBA, 输出 gl_FragColor 亦直通 RGBA,
- * glReadPixels 回读后垂直翻转交还引擎写回。编译/链接失败仅隔离该插件, 不影响内置滤镜。
+ * 宿主固定顶点着色器 + 插件 fragment shader; 源纹理为预乘 RGBA, 输出 gl_FragColor 亦为预乘 RGBA,
+ * glReadPixels 回读已是顶向下 (宿主不做翻转), 交还引擎写回。编译/链接失败仅隔离该插件, 不影响内置滤镜。
  *
  * Uniform 约定 (见 docs/PLUGIN-SYSTEM.md):
  *   sampler2D uInput; vec2 uResolution; float uTime; float uSeed;
@@ -137,8 +137,8 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
 
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texture)
-        // 裸字节上传: JNI 写入 bitmap 内存的是直通 RGBA 字节流, 走 GLUtils.texImage2D(Bitmap)
-        // 会经 Bitmap 语义通道 (ARGB 通道序/预乘) 改写, 与 uInput 直通约定不符
+        // 裸字节上传: JNI 写入 bitmap 内存的是预乘 RGBA 字节流, 走 GLUtils.texImage2D(Bitmap)
+        // 会经 Bitmap 语义通道 (ARGB 通道序/预乘) 改写, 与 uInput 的预乘 RGBA 约定不符
         val upload = uploadBuffer!!
         upload.clear()
         src.copyPixelsToBuffer(upload)
@@ -217,16 +217,20 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         if (display != null && surfaceW == w && surfaceH == h && surface != null) {
             return EGL14.eglMakeCurrent(display, surface, surface, context)
         }
-        releaseGlSurfaceOnly()
-        val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        // 尺寸变化: 旧上下文里的 program/texture/uniform 缓存全部随上下文失效, 不清会拿到悬垂 GL 名字
+        releaseGlContextOnly()
+        val existing = display
+        val d = existing ?: EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         if (d == EGL14.EGL_NO_DISPLAY) {
             compileError = "eglGetDisplay failed"
             return false
         }
-        val version = IntArray(2)
-        if (!EGL14.eglInitialize(d, version, 0, version, 1)) {
-            compileError = "eglInitialize failed"
-            return false
+        if (existing == null) {
+            val version = IntArray(2)
+            if (!EGL14.eglInitialize(d, version, 0, version, 1)) {
+                compileError = "eglInitialize failed"
+                return false
+            }
         }
         val attribs = intArrayOf(
             EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
@@ -376,11 +380,19 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
         if (l >= 0) GLES20.glUniform2f(l, x, y)
     }
 
-    private fun releaseGlSurfaceOnly() {
+    /** 尺寸变化时重建上下文: 销毁旧 surface/context 并作废所有 GL 对象缓存 (不 eglTerminate, 免得影响进程内其他 EGL 使用者) */
+    private fun releaseGlContextOnly() {
         val d = display ?: return
         EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         surface?.let { EGL14.eglDestroySurface(d, it) }
+        context?.let { EGL14.eglDestroyContext(d, it) }
         surface = null
+        context = null
+        program = 0
+        texture = 0
+        maxTextureSize = 0
+        uniformLocations.clear()
+        paramLocations.clear()
     }
 
     private fun releaseGl() {

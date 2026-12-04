@@ -3,8 +3,9 @@
  * PaintViewModelPluginPixels.kt - 脚本插件像素级读写与几何变换 Host API 实现 (ViewModel partial)
  *
  * 像素写回复用滤镜三步协议 (beginFilterPreviewMulti 备份 → pluginShaderWritePreview 选区混合
- * → commitFilterMulti 单步撤销), 不新增 JNI; 暴露给脚本的像素为直通 RGBA8 (未预乘, 行优先,
- * 原点在画布左上), 与 shader 插件 uInput/输出约定一致。几何变换直接走引擎自带事务 (自带撤销步)
+ * → commitFilterMulti 单步撤销), 不新增 JNI; 暴露给脚本的像素为**预乘** RGBA8 (与引擎 8bit
+ * 预乘 BGRA 仅差通道序, 行优先, 原点在画布左上), 与 shader 插件 uInput/输出约定一致。几何变换直接走
+ * 引擎自带事务 (自带撤销步)
  */
 package com.reverie.paint.core
 
@@ -26,7 +27,7 @@ internal fun PaintViewModel.pluginGeometryBlockReason(): String? = when {
 }
 
 /**
- * pixels.read: 读图层区域像素 → {width, height, format:"rgba8", data:<base64>}
+ * pixels.read: 读图层区域像素 → {width, height, format:"rgba8_premul", data:<base64>}
  *
  * 区域缺省为整幅文档; 单次上限见 PluginPixelRegion (1M 像素), 文档上限 4M 像素
  */
@@ -54,7 +55,7 @@ internal fun PaintViewModel.pluginPixelsRead(index: Int, args: JSONObject): Stri
         }
         if (!read) return PluginHostBridge.error("cannot read layer pixels")
         // 裸字节行拷贝: 不用 Bitmap.createBitmap(src,x,y,w,h) 裁剪, 避免经 Skia 语义通道
-        // (预乘/色彩空间) 改写 JNI 写入的直通 RGBA 字节
+        // (预乘/色彩空间) 改写 JNI 写入的预乘 RGBA 字节
         val buf = ByteBuffer.allocate(w * h * 4)
         src.copyPixelsToBuffer(buf)
         val pixels = buf.array()
@@ -68,7 +69,7 @@ internal fun PaintViewModel.pluginPixelsRead(index: Int, args: JSONObject): Stri
             JSONObject()
                 .put("width", rw)
                 .put("height", rh)
-                .put("format", "rgba8")
+                .put("format", "rgba8_premul")
                 .put("data", data),
         )
     } catch (_: OutOfMemoryError) {
@@ -79,9 +80,10 @@ internal fun PaintViewModel.pluginPixelsRead(index: Int, args: JSONObject): Stri
 }
 
 /**
- * pixels.write: 把 base64 RGBA8 区域写回图层 (选区存在时只写选区内), 包成单步撤销
+ * pixels.write: 把 base64 预乘 RGBA8 区域写回图层 (选区存在时只写选区内), 包成单步撤销
  *
- * data 长度必须恰为 width*height*4; 区域外像素保持不变
+ * data 长度必须恰为 width*height*4; 预乘不变式 (颜色通道 ≤ alpha) 由插件自行保证, 宿主不逐像素校验;
+ * 区域外像素保持不变
  */
 internal fun PaintViewModel.pluginPixelsWrite(index: Int, label: String, args: JSONObject): String {
     pluginGeometryBlockReason()?.let { return PluginHostBridge.error(it) }
@@ -93,12 +95,19 @@ internal fun PaintViewModel.pluginPixelsWrite(index: Int, label: String, args: J
     val rh = args.optInt("height", 0)
     validatePluginPixelRegion(w, h, x, y, rw, rh)?.let { return PluginHostBridge.error(it) }
     val encoded = args.optString("data", "")
-    if (encoded.isEmpty()) return PluginHostBridge.error("data required (base64 rgba8)")
+    if (encoded.isEmpty()) return PluginHostBridge.error("data required (base64 rgba8_premul)")
+    // 先按区域应有长度卡住再解码: base64 上限 = ceil(raw/3)*4 + 换行冗余, 避免超大字符串直接进解码器
+    val rawBytes = rw.toLong() * rh * 4
+    if (encoded.length > (rawBytes + 2) / 3 * 4 + 4096) {
+        return PluginHostBridge.error("data too large for region")
+    }
     val patch = try {
         Base64.decode(encoded, Base64.DEFAULT)
     } catch (_: IllegalArgumentException) {
-        null
-    } ?: return PluginHostBridge.error("data is not valid base64")
+        return PluginHostBridge.error("data is not valid base64")
+    } catch (_: OutOfMemoryError) {
+        return PluginHostBridge.error("out of memory")
+    }
     if (patch.size != rw * rh * 4) return PluginHostBridge.error("data length must be width*height*4")
     var full: Bitmap? = null
     var recycle = true
@@ -107,6 +116,7 @@ internal fun PaintViewModel.pluginPixelsWrite(index: Int, label: String, args: J
         full = dst
         val buf = ByteBuffer.allocate(w * h * 4)
         var failure: String? = null
+        var committed = false
         val done = engineSync(notify = true, timeoutMs = PIXEL_OP_TIMEOUT_MS) {
             val targets = intArrayOf(index)
             ReverieCoreBridge.beginFilterPreviewMulti(targets)
@@ -128,10 +138,11 @@ internal fun PaintViewModel.pluginPixelsWrite(index: Int, label: String, args: J
                     return@engineSync false
                 }
                 ReverieCoreBridge.commitFilterMulti(targets, label)
+                committed = true
                 true
             } finally {
-                // 任何失败路径都要回滚备份, 否则引擎残留半提交的滤镜会话
-                if (failure != null) ReverieCoreBridge.cancelFilterMulti(targets)
+                // 只要没走到提交 (任何失败或异常) 就回滚备份, 否则引擎残留半提交的滤镜会话
+                if (!committed) ReverieCoreBridge.cancelFilterMulti(targets)
             }
         }
         if (done == null) {

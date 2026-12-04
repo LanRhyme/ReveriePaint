@@ -9,7 +9,8 @@
  * 引擎只负责像素出入与选区混合/投影刷新, 会话生命周期复用滤镜三步协议
  * (beginFilterPreviewMulti 备份 -> pluginShaderWritePreview 预览 -> commitFilterMulti 单步撤销)
  *
- * 像素格式约定: 设备内存为直通 BGRA; 与 GL 交换一律直通 RGBA (R/B 互换, 无预乘数学)
+ * 像素格式约定: 设备内存为 8bit 预乘 BGRA; 与 GL/脚本交换一律预乘 RGBA (仅 R/B 互换,
+ * 宿主不做预乘数学, 插件须自行保证输出 rgb <= a, 否则引擎合成会出现亮边)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
 

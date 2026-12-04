@@ -1564,10 +1564,10 @@ object ReverieCoreBridge {
     external fun cancelFilterMulti(indices: IntArray)
 
     // ===== 插件系统 (Phase 2: Shader 滤镜像素桥) =====
-    /** 读取滤镜备份(或当前)图层像素, 直通 BGRA → 直通 RGBA 写入 bitmap (须为文档尺寸) */
+    /** 读取滤镜备份(或当前)图层像素, 预乘 BGRA → 预乘 RGBA 写入 bitmap (须为文档尺寸) */
     external fun pluginShaderReadSource(index: Int, bitmap: android.graphics.Bitmap): Boolean
 
-    /** 将 GL 渲染结果 (直通 RGBA) 选区混合后写回目标图层并刷新投影 (预览, 不入撤销) */
+    /** 将 GL 渲染结果 (预乘 RGBA) 选区混合后写回目标图层并刷新投影 (预览, 不入撤销) */
     external fun pluginShaderWritePreview(indices: IntArray, bitmap: android.graphics.Bitmap): Boolean
 
     // ===== 插件系统 (Phase 3: QuickJS 脚本沙盒) =====
@@ -1583,7 +1583,7 @@ object ReverieCoreBridge {
     external fun pluginJsDestroy(handle: Long)
 
     // ===== 插件系统 (Phase 4: WASM 像素沙盒) =====
-    /** wasm3 原地处理 bitmap 像素 (直通 RGBA); 返回空串 = 成功, 否则错误描述 */
+    /** wasm3 原地处理 bitmap 像素 (预乘 RGBA); 返回空串 = 成功, 否则错误描述 */
     external fun pluginWasmProcess(
         wasmBytes: ByteArray,
         entryFunc: String,

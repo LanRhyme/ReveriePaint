@@ -82,7 +82,7 @@
 
 | Uniform | 类型 | 含义 |
 |---|---|---|
-| `uInput` | sampler2D | 源图层像素, **直通 (非预乘) RGBA** |
+| `uInput` | sampler2D | 源图层像素, **预乘 (premultiplied) RGBA** |
 | `uResolution` | vec2 | 文档尺寸 (px) |
 | `uTime` | float | 会话时间 (静态滤镜恒 0) |
 | `uSeed` | float | 会话随机种子 0~1 |
@@ -90,17 +90,19 @@
 | `u<key>` | vec4 | color 参数 (归一化直通 RGBA) |
 | `u<key>` | vec2 | point2d 参数 |
 
-输出 `gl_FragColor` 亦为**直通 RGBA**; 选区混合/预乘转换/投影刷新全部由宿主完成, 插件无需关心。
+输出 `gl_FragColor` 亦为**预乘 RGBA**; 选区混合/投影刷新由宿主完成, 插件无需关心。
+**预乘约定**: 源与输出都是预乘值, 半透明像素的 `rgb ≤ a`。要按直通色调色必须先 `src.rgb / src.a` 还原、算完再乘回输出 alpha,
+否则会算出 `rgb > a` 的非法预乘值 (引擎合成时出现亮边); `plugin-samples/sample-tint-filter/shaders/main.frag` 是可直接抄的范式。
 **方向约定**: 纹理 t=0 = 画布顶行, 回读行 0 = 画布顶行 (宿主不做翻转), `vTexCoord` 与 point2d 参数 (y 轴向下) 均顶向下;
 host 单测以垂直渐变源锁定该方向不被镜像。多选图层时逐层 read/render/write, 不会跨层覆盖。
 参数 uniform 先按 `u<key>` 原样解析, 缺失时回落首字母大写的 `u<Key>` (兼容旧式命名), 两种写法都没有时按 key 记一次诊断日志。
-宿主按**裸字节**上传/回读 (`copyPixelsToBuffer` → `glTexImage2D` → `glReadPixels`), 不经 Bitmap 语义通道, 因此源与输出都是直通 RGBA。
+宿主按**裸字节**上传/回读 (`copyPixelsToBuffer` → `glTexImage2D` → `glReadPixels`), 不经 Bitmap 语义通道, 因此不会发生通道序或预乘状态的二次改写。
 单次渲染像素预算 16M px, fragment shader 源码上限 256 KiB; 编译/链接失败仅隔离该插件 (管理页与滤镜入口显示错误), 不影响内置滤镜。
 
 ### 2.3 WASM 像素协议 (`pixel_wasm`)
 
 模块必须导出 `memory` 与 `process(w:i32, h:i32, paramsOffset:i32, paramsLen:i32) -> i32`:
-宿主把直通 RGBA 像素写入 memory 偏移 0, params JSON 紧随其后; 模块**原地**处理像素, 返回 0 = 成功。
+宿主把预乘 RGBA 像素写入 memory 偏移 0, params JSON 紧随其后; 模块**原地**处理像素, 返回 0 = 成功。
 模块初始内存通常仅 1~2 页 (64KB/页), 宿主按所需字节自动 `ResizeMemory` 扩容 (总页数语义),
 上限 64 MiB; 模块文件上限 16 MiB; 像素预算 16M px, 超预算会话开始即优雅拒绝 (不分配全尺寸位图)。
 **C 作者注意**: 线性地址 0 在 C 语义里是空指针 (UB), 访问像素缓冲必须经 `volatile` 指针,
@@ -206,8 +208,8 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
   `since` 会被抬高到本次运行的事件下限 (运行开始前的会话历史对本次脚本不可见), `document.*` 事件的 `detail` 一律置空 (文件名不外泄);
   返回的 `seq` 已兜住本批最大序号, 可直接作下一轮 `since`, 拉取期间新到的事件不会丢失。`events.latest` 返回 `{seq}` 供脚本建立基线。
 - **像素级读写** (≈Krita `Node.pixelData` / `setPixelData` 的区域子集):
-  `pixels.read` 默认取当前层与整幅文档区域, 返回 `{width, height, format:"rgba8", data:<base64>}`, 像素为直通 (非预乘) RGBA8、行优先、原点在画布左上 (与 shader 插件 `uInput` 约定一致);
-  `pixels.write` 把 base64 RGBA8 区域写回图层 (区域须显式给出, `data` 字节数必须恰为 `width*height*4`, 长度不符直接报错), 走滤镜三步协议落成**单步撤销**,
+  `pixels.read` 默认取当前层与整幅文档区域, 返回 `{width, height, format:"rgba8_premul", data:<base64>}`, 像素为**预乘** RGBA8、行优先、原点在画布左上 (与 shader 插件 `uInput` 约定一致, `rgb ≤ a`);
+  `pixels.write` 把 base64 预乘 RGBA8 区域写回图层 (区域须显式给出, `data` 字节数必须恰为 `width*height*4`, 长度不符直接报错), 走滤镜三步协议落成**单步撤销**,
   存在选区时只写选区内、区域外像素保持不变, 任何失败路径回滚备份;
   两者单次区域 ≤1M px (1024×1024), 且文档总像素须 ≤4M px (2048×2048, 超限直接拒绝, 避免整幅位图 + 缓冲双份分配 OOM); `index` 缺省为当前层, `pixels.write` 另需目标层协同可编辑。
 - **图层几何** (≈Krita `Node.flipNode` / `scaleNode` / `rotateNode` / `shearNode` / `moveNode`): `layers.flip` 的 `axis` 取 `"horizontal"` | `"vertical"` (缺省 horizontal, 大小写不敏感), 走引擎自带撤销事务;
