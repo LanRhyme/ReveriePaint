@@ -827,9 +827,23 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             // 校验与执行放在同一次引擎往返: 既消除与 UI 侧改动的 TOCTOU, 也让 ok 反映引擎真实结果
             // 选区不属于图层内容: 不能 notify (那会把文档标脏, 拉起自动保存/延时摄影/缩略图重刷)
             var invalid = false
+            var loaded = false
             var overlay: android.graphics.Bitmap? = null
             var outline: androidx.compose.ui.graphics.Path? = null
-            val ok = engineSync {
+            val ok = engineSync(
+                // 镜像更新并入 afterMain: 单独再排一次 mainSync 会在超时时出现"报错但镜像稍后仍生效"
+                afterMain = {
+                    if (method == "selection.load") {
+                        if (loaded) {
+                            hasSelection = true
+                            selectionOverlayBitmap = overlay
+                            selectionOutlinePath = outline
+                        }
+                    } else {
+                        refreshSavedSelections()
+                    }
+                },
+            ) {
                 val count = ReverieCoreBridge.storedSelectionCount()
                 if (index !in 0 until count ||
                     ReverieCoreBridge.storedSelectionName(index).startsWith(PLUGIN_TRANSIENT_SELECTION_PREFIX)
@@ -838,7 +852,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     return@engineSync false
                 }
                 if (method == "selection.load") {
-                    val loaded = ReverieCoreBridge.loadStoredSelection(index, mode)
+                    loaded = ReverieCoreBridge.loadStoredSelection(index, mode)
                     if (loaded) {
                         overlay = buildSelectionOverlayLocked()
                         // 轮廓与位图必须同源: 在引擎线程一并捕获, 不在主线程重读共享的 pending 字段
@@ -852,17 +866,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             } ?: return pluginSyncFailure("engine timeout")
             if (invalid) return PluginHostBridge.error("stored selection index out of range")
             if (!ok) return PluginHostBridge.error("stored selection operation rejected by engine")
-            // 镜像刷新走主线程 (与 UI 动作同一批字段), 不弹提示 (脚本是无人值守调用)
-            val done = mainSync {
-                if (method == "selection.load") {
-                    hasSelection = true
-                    selectionOverlayBitmap = overlay
-                    selectionOutlinePath = outline
-                } else {
-                    refreshSavedSelections()
-                }
-            }
-            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "layers.setBlendMode" -> {
@@ -886,12 +889,17 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 if (method == "layers.setColorLabel" && label !in 0..PLUGIN_COLOR_LABEL_MAX) {
                     return PluginHostBridge.error("label must be 0..$PLUGIN_COLOR_LABEL_MAX")
                 }
-                // 背景层门控读引擎真身 (主线程镜像可能滞后于引擎)
-                val engineCount = engineSync {
+                // 索引校验与背景层门控并入同一次引擎往返: 两次往返之间图层可能被协同/脚本删除
+                val gate = engineSync {
                     val n = ReverieCoreBridge.layerCount()
-                    if (method == "layers.setLocked" && ReverieCoreBridge.layerBackground(index)) -1 else n
+                    when {
+                        index !in 0 until n -> -2
+                        method == "layers.setLocked" && ReverieCoreBridge.layerBackground(index) -> -1
+                        else -> n
+                    }
                 } ?: return pluginSyncFailure("engine timeout")
-                if (engineCount < 0) return PluginHostBridge.error("background layer cannot be locked")
+                if (gate == -2) return PluginHostBridge.error("layer index out of range")
+                if (gate == -1) return PluginHostBridge.error("background layer cannot be locked")
                 if (method == "layers.setLocked") {
                     if (!ensureCollabLayerLockToggleAllowed(index, showToast = false)) {
                         return PluginHostBridge.error("layer lock not editable")
@@ -900,8 +908,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     if (!done) return pluginSyncFailure("main thread timeout")
                     return PluginHostBridge.ok(true)
                 }
-                // 蒙版门控只能读主线程镜像 (无 nodeType JNI): 镜像与引擎层数不一致时拒绝, 不猜
-                if (layers.size != engineCount) {
+                // 蒙版门控只能读主线程镜像 (无 nodeType JNI): 镜像覆盖不到该索引时拒绝, 不猜
+                if (index >= layers.size) {
                     return PluginHostBridge.error("layer mirror out of sync, retry")
                 }
                 if (LayerNodeType.isMask(layers.getOrNull(index)?.nodeType ?: 0)) {
@@ -1237,8 +1245,8 @@ internal fun <T> PaintViewModel.engineSync(
         if (gen != pluginDocGeneration || (token != null && token != pluginScriptRunSeq)) return@runCore
         out = op()
     }
-    latch.await(timeoutMs, TimeUnit.MILLISECONDS)
-    return out
+    // 超时后不得读 out: 引擎线程可能仍在写 (latch 未 countDown 即无 happens-before)
+    return if (latch.await(timeoutMs, TimeUnit.MILLISECONDS)) out else null
 }
 
 private fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boolean {

@@ -54,6 +54,12 @@ private const val HOST_PRELUDE = """
 })();
 """
 
+/**
+ * 单次运行的 QuickJS 沙盒包装。
+ *
+ * 实例**不可复用**: destroy 之后旧工作线程上排队中的任务仍会读 `handle`, 复用实例会让旧任务销毁新句柄
+ * (调用方一律每轮 new 一个实例并在 finally 里 destroy)。
+ */
 class PluginScriptRuntime(private val pluginId: String) {
 
     private var thread: HandlerThread? = null
