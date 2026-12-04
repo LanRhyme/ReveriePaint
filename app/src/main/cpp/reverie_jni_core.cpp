@@ -155,9 +155,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_isInfiniteCanvas(JNIEnv *, jobject
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_fillBackground(JNIEnv *env, jobject, jstring color)
 {
-    const char *c = env->GetStringUTFChars(color, nullptr);
-    core()->fillBackground(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(color, c);
+    const std::string utf8 = reverieJstringToStd(env, color);
+    core()->fillBackground(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
 }
 
 JNIEXPORT void JNICALL
@@ -322,9 +321,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_beginUndoMacro(JNIEnv *env, jobjec
 {
     QString qText;
     if (text) {
-        const char *chars = env->GetStringUTFChars(text, nullptr);
-        qText = QString::fromUtf8(chars);
-        env->ReleaseStringUTFChars(text, chars);
+        const std::string utf8 = reverieJstringToStd(env, text);
+        qText = QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
     }
     core()->beginUndoMacro(qText);
 }
@@ -364,7 +362,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_undoText(JNIEnv *env, jobject)
 {
     if (!core()) return nullptr;
     QString t = core()->undoText();
-    return t.isEmpty() ? nullptr : env->NewStringUTF(t.toUtf8().constData());
+    return t.isEmpty() ? nullptr : reverieQStringToJstring(env, t);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -372,7 +370,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_redoText(JNIEnv *env, jobject)
 {
     if (!core()) return nullptr;
     QString t = core()->redoText();
-    return t.isEmpty() ? nullptr : env->NewStringUTF(t.toUtf8().constData());
+    return t.isEmpty() ? nullptr : reverieQStringToJstring(env, t);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -396,36 +394,36 @@ Java_com_reverie_paint_core_ReverieCoreBridge_docHeight(JNIEnv *, jobject)
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_initNativeCrashHandler(JNIEnv *env, jobject, jstring jLogDir, jstring jAppVersion)
 {
-    const char *logDir = jLogDir ? env->GetStringUTFChars(jLogDir, nullptr) : nullptr;
-    const char *appVer = jAppVersion ? env->GetStringUTFChars(jAppVersion, nullptr) : nullptr;
-    reverie_crash_handler_init(logDir, appVer);
-    if (logDir) env->ReleaseStringUTFChars(jLogDir, logDir);
-    if (appVer) env->ReleaseStringUTFChars(jAppVersion, appVer);
+    // crash handler 是 C API 且用 nullptr 表示"不写入": 保留 null jstring → nullptr 的语义
+    const std::string logDirUtf8 = reverieJstringToStd(env, jLogDir);
+    const std::string appVerUtf8 = reverieJstringToStd(env, jAppVersion);
+    reverie_crash_handler_init(jLogDir ? logDirUtf8.c_str() : nullptr,
+                               jAppVersion ? appVerUtf8.c_str() : nullptr);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_addNativeBreadcrumb(JNIEnv *env, jobject, jstring jTag, jstring jMsg)
 {
-    const char *tag = jTag ? env->GetStringUTFChars(jTag, nullptr) : nullptr;
-    const char *msg = jMsg ? env->GetStringUTFChars(jMsg, nullptr) : nullptr;
-    reverie_crash_handler_add_breadcrumb(tag, msg);
-    if (tag) env->ReleaseStringUTFChars(jTag, tag);
-    if (msg) env->ReleaseStringUTFChars(jMsg, msg);
+    // add_breadcrumb 对 message == nullptr 直接 return: 保留 null jstring → nullptr 的语义
+    const std::string tagUtf8 = reverieJstringToStd(env, jTag);
+    const std::string msgUtf8 = reverieJstringToStd(env, jMsg);
+    reverie_crash_handler_add_breadcrumb(jTag ? tagUtf8.c_str() : nullptr,
+                                         jMsg ? msgUtf8.c_str() : nullptr);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_updateNativeCrashState(JNIEnv *env, jobject, jstring jState)
 {
-    const char *st = jState ? env->GetStringUTFChars(jState, nullptr) : nullptr;
-    reverie_crash_handler_update_state(st);
-    if (st) env->ReleaseStringUTFChars(jState, st);
+    const std::string stUtf8 = reverieJstringToStd(env, jState);
+    reverie_crash_handler_update_state(jState ? stUtf8.c_str() : nullptr);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_configureTileEngine(JNIEnv *env, jobject, jstring jSwapDir)
 {
     reverieEnsureQtApp();
-    const char *swapDir = jSwapDir ? env->GetStringUTFChars(jSwapDir, nullptr) : nullptr;
+    const std::string swapUtf8 = reverieJstringToStd(env, jSwapDir);
+    const char *swapDir = jSwapDir ? swapUtf8.c_str() : nullptr;
     try {
         KisImageConfig config(false);
         if (swapDir && swapDir[0] != '\0') {
@@ -434,7 +432,6 @@ Java_com_reverie_paint_core_ReverieCoreBridge_configureTileEngine(JNIEnv *env, j
         }
         reverieTuneTileMemory(config);
     } catch (...) {}
-    if (swapDir) env->ReleaseStringUTFChars(jSwapDir, swapDir);
 }
 
 extern "C" JNIEXPORT void JNICALL

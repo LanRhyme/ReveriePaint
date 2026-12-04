@@ -121,9 +121,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_commitFilter(JNIEnv *env, jobject,
 {
     QString fn = QStringLiteral("Filter");
     if (filterName) {
-        const char *c = env->GetStringUTFChars(filterName, nullptr);
-        fn = QString::fromUtf8(c);
-        env->ReleaseStringUTFChars(filterName, c);
+        const std::string utf8 = reverieJstringToStd(env, filterName);
+        fn = QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
     }
     core()->commitFilter(index, fn);
 }
@@ -133,9 +132,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_commitFilterMulti(JNIEnv *env, job
 {
     QString fn = QStringLiteral("Filter");
     if (filterName) {
-        const char *c = env->GetStringUTFChars(filterName, nullptr);
-        fn = QString::fromUtf8(c);
-        env->ReleaseStringUTFChars(filterName, c);
+        const std::string utf8 = reverieJstringToStd(env, filterName);
+        fn = QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
     }
     core()->commitFilterMulti(toIntVector(env, indices), fn);
 }

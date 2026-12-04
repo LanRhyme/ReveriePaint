@@ -24,9 +24,8 @@ extern "C" {
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_addLayer(JNIEnv *env, jobject, jstring name)
 {
-    const char *c = env->GetStringUTFChars(name, nullptr);
-    core()->addLayer(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(name, c);
+    const std::string utf8 = reverieJstringToStd(env, name);
+    core()->addLayer(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
 }
 
 JNIEXPORT void JNICALL
@@ -50,21 +49,20 @@ Java_com_reverie_paint_core_ReverieCoreBridge_layerCount(JNIEnv *, jobject)
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_layerName(JNIEnv *env, jobject, jint index)
 {
-    return env->NewStringUTF(core()->layerName(index).toUtf8().constData());
+    return reverieQStringToJstring(env, core()->layerName(index));
 }
 
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setLayerBlendMode(JNIEnv *env, jobject, jint index, jstring opId)
 {
-    const char *c = env->GetStringUTFChars(opId, nullptr);
-    core()->setLayerBlendMode(index, QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(opId, c);
+    const std::string utf8 = reverieJstringToStd(env, opId);
+    core()->setLayerBlendMode(index, QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_layerBlendMode(JNIEnv *env, jobject, jint index)
 {
-    return env->NewStringUTF(core()->layerBlendMode(index).toUtf8().constData());
+    return reverieQStringToJstring(env, core()->layerBlendMode(index));
 }
 
 JNIEXPORT void JNICALL
@@ -94,9 +92,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_layerId(JNIEnv *, jobject, jint in
 extern "C" JNIEXPORT jint JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_addGroupLayer(JNIEnv *env, jobject, jstring name)
 {
-    const char *c = env->GetStringUTFChars(name, nullptr);
-    const jint r = core()->addGroupLayer(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(name, c);
+    const std::string utf8 = reverieJstringToStd(env, name);
+    const jint r = core()->addGroupLayer(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return r;
 }
 
@@ -121,9 +118,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_clearLayerToTransparent(JNIEnv *, 
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setLayerName(JNIEnv *env, jobject, jint index, jstring name)
 {
-    const char *c = env->GetStringUTFChars(name, nullptr);
-    core()->setLayerName(index, QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(name, c);
+    const std::string utf8 = reverieJstringToStd(env, name);
+    core()->setLayerName(index, QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -419,9 +415,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_addLayerWithType(JNIEnv *env, jobj
 {
     QString n;
     if (name) {
-        const char *c = env->GetStringUTFChars(name, nullptr);
-        n = QString::fromUtf8(c);
-        env->ReleaseStringUTFChars(name, c);
+        const std::string utf8 = reverieJstringToStd(env, name);
+        n = QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
     }
     return core()->addLayerWithType(n, type, (quint32)fillColor);
 }
@@ -508,7 +503,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_createAdjustmentLayer(
     if (!name) {
         return JNI_FALSE;
     }
-    const char *c = env->GetStringUTFChars(name, nullptr);
+    const std::string nameUtf8 = reverieJstringToStd(env, name);
     QByteArray lutBytes;
     if (lut) {
         const jsize len = env->GetArrayLength(lut);
@@ -517,8 +512,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_createAdjustmentLayer(
         env->ReleaseByteArrayElements(lut, bytes, JNI_ABORT);
     }
     const bool ok = core()->createAdjustmentLayer(
-        QString::fromUtf8(c), filterType, p1, p2, p3, p4, lutBytes);
-    env->ReleaseStringUTFChars(name, c);
+        QString::fromUtf8(nameUtf8.data(), static_cast<int>(nameUtf8.size())),
+        filterType, p1, p2, p3, p4, lutBytes);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -554,9 +549,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setAdjustmentLayerConfig(
     }
     QString origJson;
     if (origConfigJson) {
-        const char *c = env->GetStringUTFChars(origConfigJson, nullptr);
-        origJson = QString::fromUtf8(c);
-        env->ReleaseStringUTFChars(origConfigJson, c);
+        const std::string utf8 = reverieJstringToStd(env, origConfigJson);
+        origJson = QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
     }
     const bool ok = core()->setAdjustmentLayerConfig(
         index, filterType, p1, p2, p3, p4, lutBytes, true, origJson);
@@ -568,7 +562,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_getAdjustmentLayerConfig(
     JNIEnv *env, jobject, jint index)
 {
     const QString json = core()->getAdjustmentLayerConfig(index);
-    return env->NewStringUTF(json.toUtf8().constData());
+    return reverieQStringToJstring(env, json);
 }
 }
 
