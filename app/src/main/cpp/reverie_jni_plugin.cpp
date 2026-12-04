@@ -75,16 +75,24 @@ static jmethodID g_hostInvokeMethod = nullptr;
 static std::string jstringToStd(JNIEnv *env, jstring s)
 {
     if (!s) return std::string();
-    const char *c = env->GetStringUTFChars(s, nullptr);
-    if (!c) return std::string();
-    std::string out(c);
-    env->ReleaseStringUTFChars(s, c);
-    return out;
+    const jsize len = env->GetStringLength(s);
+    if (len <= 0) return std::string();
+    const jchar *chars = env->GetStringChars(s, nullptr);
+    if (!chars) return std::string();
+    // 必须走 UTF-16: GetStringUTFChars 返回 modified UTF-8 (补充平面字符被拆成 CESU-8 代理对),
+    // 直接喂给 QuickJS 或回给 Java 会把 emoji 之类的图层名/脚本文本弄坏
+    const QString q = QString::fromUtf16(reinterpret_cast<const char16_t *>(chars), static_cast<int>(len));
+    env->ReleaseStringChars(s, chars);
+    const QByteArray utf8 = q.toUtf8();
+    return std::string(utf8.constData(), static_cast<size_t>(utf8.size()));
 }
 
 static jstring stdToJstring(JNIEnv *env, const std::string &s)
 {
-    return env->NewStringUTF(s.c_str());
+    // NewStringUTF 期望 modified UTF-8, 标准 UTF-8 的 4 字节序列会被解成乱码; 统一转 UTF-16 后用 NewString
+    const QString q = QString::fromUtf8(s.data(), static_cast<int>(s.size()));
+    if (q.isEmpty()) return env->NewString(reinterpret_cast<const jchar *>(u""), 0);
+    return env->NewString(reinterpret_cast<const jchar *>(q.utf16()), static_cast<jsize>(q.size()));
 }
 
 /** 沙盒 host.invoke 向上调用 Java 白名单 API (在插件 JS 工作线程上执行) */
@@ -101,9 +109,9 @@ static std::string pluginHostUpcall(const std::string &pluginId, const std::stri
         }
         attached = true;
     }
-    jstring jPlugin = env->NewStringUTF(pluginId.c_str());
-    jstring jMethod = env->NewStringUTF(method.c_str());
-    jstring jArgs = env->NewStringUTF(args.c_str());
+    jstring jPlugin = stdToJstring(env, pluginId);
+    jstring jMethod = stdToJstring(env, method);
+    jstring jArgs = stdToJstring(env, args);
     auto jResult = static_cast<jstring>(
         env->CallStaticObjectMethod(g_hostBridgeClass, g_hostInvokeMethod, jPlugin, jMethod, jArgs));
     std::string out;

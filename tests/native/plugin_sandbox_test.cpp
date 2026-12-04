@@ -7,10 +7,13 @@
  */
 #include "ReverieCorePlugin.h"
 
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <thread>
 #include <vector>
 
 static int g_failures = 0;
@@ -118,12 +121,51 @@ static void testJsTimeoutAndMemory()
     reverie_plugin::jsDestroy(h);
 }
 
+/** 沙盒之间不得互相阻塞: 一个沙盒在跑长任务时, 另一个沙盒的创建/求值/销毁必须立即可用 */
+static void testJsSandboxesDoNotBlockEachOther()
+{
+    // 沙盒必须在创建它的线程上求值 (QuickJS 的栈上限按创建时的栈基址记录, 跨线程求值会误报栈溢出);
+    // 宿主侧每个运行时独占一条 HandlerThread, 创建/求值/销毁都排在同一线程上
+    std::string busyErr;
+    std::atomic<bool> started{false};
+    std::thread t([&] {
+        const int64_t busy = reverie_plugin::jsCreate("test.busy", 1024 * 1024, 256 * 1024);
+        started.store(true);
+        // 死循环直到被中断 (900ms deadline)
+        busyErr = reverie_plugin::jsEval(busy, "while (true) {}", "loop.js", 900);
+        reverie_plugin::jsDestroy(busy);
+    });
+    while (!started.load()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+
+    const auto t0 = std::chrono::steady_clock::now();
+    const int64_t other = reverie_plugin::jsCreate("test.other", 1024 * 1024, 256 * 1024);
+    CHECK(other != 0, "other sandbox create");
+    const std::string otherErr = reverie_plugin::jsEval(other, "var x = 1;", "ok.js", 500);
+    const std::string otherCall = reverie_plugin::jsCall(other, "nope", "{}", 500);
+    reverie_plugin::jsDestroy(other);
+    const auto elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                               std::chrono::steady_clock::now() - t0).count();
+
+    CHECK(otherErr.empty(), ("other sandbox eval must succeed: " + otherErr).c_str());
+    CHECK(otherCall.find("\"ok\":false") != std::string::npos, "other sandbox call envelope");
+    std::printf("sandbox isolation: other sandbox ops took %lldms while busy eval runs\n",
+                static_cast<long long>(elapsedMs));
+    // 全局互斥下这些调用要等 busy 的 eval 跑完 (~800ms); 每沙盒锁下应远小于此
+    CHECK(elapsedMs < 400, ("other sandbox must not wait on a running eval, took " +
+                            std::to_string(elapsedMs) + "ms").c_str());
+
+    t.join();
+    CHECK(busyErr.find("timed out") != std::string::npos, ("busy sandbox still times out: " + busyErr).c_str());
+}
+
 int main()
 {
     testWasmRealCanvas();
     testWasmSmallAndBudget();
     testJsCallAndHost();
     testJsTimeoutAndMemory();
+    testJsSandboxesDoNotBlockEachOther();
     if (g_failures == 0) {
         std::printf("plugin sandbox host tests: ALL PASS\n");
         return 0;

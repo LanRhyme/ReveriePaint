@@ -8,6 +8,7 @@
 #include "ReverieCorePlugin.h"
 #include <quickjs.h>
 #include <chrono>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 
@@ -19,10 +20,16 @@ struct JsSandbox {
     std::string pluginId;
     int64_t deadlineMs = 0;
     bool timedOut = false;
+    // 串行化本沙盒的 eval / call / destroy; 不同沙盒互不阻塞
+    std::mutex mu;
 };
 
-std::mutex g_jsMutex;
-std::unordered_map<int64_t, JsSandbox *> g_jsSandboxes;
+// 沙盒必须在创建它的线程上求值: QuickJS 的栈上限按创建时的栈基址记录, 跨线程求值会误报栈溢出。
+// 宿主侧每个运行时独占一条 HandlerThread, 创建/求值/销毁都排在同一线程上。
+
+// 只保护沙盒表、句柄分配与 host invoker; 绝不与单沙盒的 mu 同时持有 (避免死锁)
+std::mutex g_jsRegistryMutex;
+std::unordered_map<int64_t, std::shared_ptr<JsSandbox>> g_jsSandboxes;
 int64_t g_jsNextHandle = 1;
 reverie_plugin::HostInvoker g_hostInvoker;
 
@@ -79,8 +86,14 @@ JSValue jsHostInvoke(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv)
         }
         JS_FreeValue(ctx, json);
     }
-    if (!g_hostInvoker) return JS_ThrowInternalError(ctx, "host bridge unavailable");
-    const std::string result = g_hostInvoker(sb->pluginId, method, args);
+    // invoker 只在注册表锁内拷贝; 本沙盒的 mu 由 eval/call 持有, 两把锁不同时持有
+    reverie_plugin::HostInvoker invoker;
+    {
+        std::lock_guard<std::mutex> lock(g_jsRegistryMutex);
+        invoker = g_hostInvoker;
+    }
+    if (!invoker) return JS_ThrowInternalError(ctx, "host bridge unavailable");
+    const std::string result = invoker(sb->pluginId, method, args);
     return JS_NewString(ctx, result.c_str());
 }
 
@@ -92,8 +105,13 @@ JSValue jsHostLog(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv)
         if (i) msg += " ";
         msg += jsValueToStdString(ctx, argv[i]);
     }
-    if (g_hostInvoker && sb) {
-        g_hostInvoker(sb->pluginId, "__log", msg);
+    reverie_plugin::HostInvoker invoker;
+    {
+        std::lock_guard<std::mutex> lock(g_jsRegistryMutex);
+        invoker = g_hostInvoker;
+    }
+    if (invoker && sb) {
+        invoker(sb->pluginId, "__log", msg);
     }
     return JS_UNDEFINED;
 }
@@ -108,19 +126,27 @@ void jsInstallHostObject(JSContext *ctx)
     JS_FreeValue(ctx, global);
 }
 
+/** 按句柄取沙盒 (只持注册表锁); 调用方再自行锁 sb->mu */
+std::shared_ptr<JsSandbox> findSandbox(int64_t handle)
+{
+    std::lock_guard<std::mutex> lock(g_jsRegistryMutex);
+    auto it = g_jsSandboxes.find(handle);
+    return it == g_jsSandboxes.end() ? nullptr : it->second;
+}
+
 } // namespace
 
 namespace reverie_plugin {
 
 void jsSetHostInvoker(HostInvoker invoker)
 {
-    std::lock_guard<std::mutex> lock(g_jsMutex);
+    std::lock_guard<std::mutex> lock(g_jsRegistryMutex);
     g_hostInvoker = std::move(invoker);
 }
 
 int64_t jsCreate(const std::string &pluginId, uint64_t memoryLimit, uint64_t stackLimit)
 {
-    std::lock_guard<std::mutex> lock(g_jsMutex);
+    // 运行时与上下文在锁外创建 (互不依赖), 只在注册时短暂持锁
     JSRuntime *rt = JS_NewRuntime();
     if (!rt) return 0;
     JS_SetMemoryLimit(rt, static_cast<size_t>(memoryLimit));
@@ -130,24 +156,24 @@ int64_t jsCreate(const std::string &pluginId, uint64_t memoryLimit, uint64_t sta
         JS_FreeRuntime(rt);
         return 0;
     }
-    auto *sb = new JsSandbox();
+    auto sb = std::make_shared<JsSandbox>();
     sb->rt = rt;
     sb->ctx = ctx;
     sb->pluginId = pluginId;
-    JS_SetContextOpaque(ctx, sb);
-    JS_SetInterruptHandler(rt, jsInterruptHandler, sb);
+    JS_SetContextOpaque(ctx, sb.get());
+    JS_SetInterruptHandler(rt, jsInterruptHandler, sb.get());
     jsInstallHostObject(ctx);
+    std::lock_guard<std::mutex> lock(g_jsRegistryMutex);
     const int64_t handle = g_jsNextHandle++;
-    g_jsSandboxes[handle] = sb;
+    g_jsSandboxes[handle] = std::move(sb);
     return handle;
 }
 
 std::string jsEval(int64_t handle, const std::string &code, const std::string &filename, int64_t timeoutMs)
 {
-    std::lock_guard<std::mutex> lock(g_jsMutex);
-    auto it = g_jsSandboxes.find(handle);
-    if (it == g_jsSandboxes.end()) return "invalid sandbox handle";
-    JsSandbox *sb = it->second;
+    std::shared_ptr<JsSandbox> sb = findSandbox(handle);
+    if (!sb) return "invalid sandbox handle";
+    std::lock_guard<std::mutex> sbLock(sb->mu);
     sb->timedOut = false;
     sb->deadlineMs = timeoutMs > 0 ? nowMs() + timeoutMs : 0;
     JSValue ret = JS_Eval(sb->ctx, code.c_str(), code.size(), filename.c_str(), JS_EVAL_TYPE_GLOBAL);
@@ -164,10 +190,9 @@ std::string jsEval(int64_t handle, const std::string &code, const std::string &f
 
 std::string jsCall(int64_t handle, const std::string &fnName, const std::string &argsJson, int64_t timeoutMs)
 {
-    std::lock_guard<std::mutex> lock(g_jsMutex);
-    auto it = g_jsSandboxes.find(handle);
-    if (it == g_jsSandboxes.end()) return R"({"ok":false,"error":"invalid sandbox handle"})";
-    JsSandbox *sb = it->second;
+    std::shared_ptr<JsSandbox> sb = findSandbox(handle);
+    if (!sb) return R"({"ok":false,"error":"invalid sandbox handle"})";
+    std::lock_guard<std::mutex> sbLock(sb->mu);
     sb->timedOut = false;
     sb->deadlineMs = timeoutMs > 0 ? nowMs() + timeoutMs : 0;
 
@@ -214,13 +239,19 @@ std::string jsCall(int64_t handle, const std::string &fnName, const std::string 
 
 void jsDestroy(int64_t handle)
 {
-    std::lock_guard<std::mutex> lock(g_jsMutex);
-    auto it = g_jsSandboxes.find(handle);
-    if (it == g_jsSandboxes.end()) return;
-    JsSandbox *sb = it->second;
-    g_jsSandboxes.erase(it);
+    std::shared_ptr<JsSandbox> sb;
+    {
+        std::lock_guard<std::mutex> lock(g_jsRegistryMutex);
+        auto it = g_jsSandboxes.find(handle);
+        if (it == g_jsSandboxes.end()) return;
+        sb = std::move(it->second);
+        g_jsSandboxes.erase(it);
+    }
+    // 先从表里摘掉 (新调用拿不到), 再等在途 eval/call 结束才真正释放
+    std::lock_guard<std::mutex> sbLock(sb->mu);
     JS_FreeContext(sb->ctx);
     JS_FreeRuntime(sb->rt);
-    delete sb;
+    sb->ctx = nullptr;
+    sb->rt = nullptr;
 }
 } // namespace reverie_plugin

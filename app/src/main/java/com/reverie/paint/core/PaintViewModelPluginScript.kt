@@ -270,7 +270,10 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         PluginDiagnostics.log("script.log", "id" to pluginId, "msg" to argsJson.take(500))
         return PluginHostBridge.ok(null)
     }
-    val plugin = installedPlugins.find { it.id == pluginId }
+    // 镜像读取一律走主线程快照: 分发层在 JS 工作线程, 不得直接读 Compose 快照状态
+    val snap = mainRead { capturePluginDispatchSnapshot() }
+        ?: return pluginSyncFailure("main thread timeout")
+    val plugin = snap.plugins.find { it.id == pluginId }
         ?: return PluginHostBridge.error("unknown plugin")
     if (!plugin.enabled) return PluginHostBridge.error("plugin disabled")
     val granted = plugin.granted
@@ -285,10 +288,15 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
 
     fun require(perm: PluginPermission): Boolean = perm in granted
 
-    // 后台线程严禁弹 toast: 协同门控一律 showToast=false, 失败经脚本错误信封回主线程提示
-    fun layerEditable(index: Int): Boolean = ensureCollabLayerEditable(index, showToast = false)
+    // 后台线程严禁弹 toast: 协同门控一律 showToast=false, 失败经脚本错误信封回主线程提示;
+    // 协同未激活时这些门控直接放行, 不必多跑一次主线程往返
+    fun layerEditable(index: Int): Boolean =
+        if (!snap.collabActive) true
+        else mainRead { ensureCollabLayerEditable(index, showToast = false) } ?: false
 
-    fun propsEditable(index: Int): Boolean = ensureCollabLayerPropsEditable(index, showToast = false)
+    fun propsEditable(index: Int): Boolean =
+        if (!snap.collabActive) true
+        else mainRead { ensureCollabLayerPropsEditable(index, showToast = false) } ?: false
 
     /** 索引校验时引擎桥是否失败 (超时/令牌过期): 用于区分"索引越界"与"同步桥失败" */
     var indexBridgeFailed = false
@@ -319,8 +327,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(
                 JSONObject()
-                    .put("width", docWidth)
-                    .put("height", docHeight)
+                    .put("width", snap.docWidth)
+                    .put("height", snap.docHeight)
                     .put("name", docName)
                     .put("layerCount", extra.optInt("layerCount"))
                     .put("currentLayer", extra.optInt("currentLayer"))
@@ -357,7 +365,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "palettes.list" -> {
             if (!require(PluginPermission.PALETTE_READ)) return denied(PluginPermission.PALETTE_READ)
             val arr = JSONArray()
-            for (p in userPalettes) {
+            for (p in snap.userPalettes) {
                 arr.put(
                     JSONObject()
                         .put("id", p.id)
@@ -383,7 +391,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 } finally {
                     ReverieCoreBridge.endUndoMacro()
                 }
-                syncLayersFromNative()
                 // addLayer 按当前插入位插入并设为当前层, 不能用 layerCount-1 猜测
                 ReverieCoreBridge.currentLayerIndex()
             } ?: return pluginSyncFailure("engine timeout")
@@ -398,7 +405,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerName(index, name.trim())
-                syncLayersFromNative()
                 true
             } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
@@ -415,7 +421,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 } finally {
                     ReverieCoreBridge.endUndoMacro()
                 }
-                syncLayersFromNative()
                 true
             } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
@@ -428,7 +433,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerVisible(index, visible)
-                syncLayersFromNative()
                 true
             } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
@@ -441,7 +445,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerOpacity(index, opacity)
-                syncLayersFromNative()
                 true
             } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
@@ -465,7 +468,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 } finally {
                     ReverieCoreBridge.endUndoMacro()
                 }
-                syncLayersFromNative()
                 merged
             } ?: return pluginSyncFailure("engine timeout")
             if (!ok) return PluginHostBridge.error("merge down rejected by engine")
@@ -499,7 +501,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 // JNI moveLayer 自带单步撤销 (KisImageLayerMoveCommand), 不重复包宏;
                 // 锁定/蒙版/组子树/协同落点组门控由引擎兜底
                 val moved = ReverieCoreBridge.moveLayer(index, toIndex)
-                syncLayersFromNative()
                 moved
             } ?: return pluginSyncFailure("engine timeout")
             if (!ok) return PluginHostBridge.error("move rejected by engine")
@@ -543,7 +544,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 } finally {
                     ReverieCoreBridge.endUndoMacro()
                 }
-                syncLayersFromNative()
                 true
             } ?: return pluginSyncFailure("engine timeout")
             if (!ok) return PluginHostBridge.error("group rejected by engine")
@@ -598,7 +598,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val id = args.optString("id", "")
             if (id.isBlank()) return PluginHostBridge.error("id required")
             // 只作用于用户色板: 内置色板 id 不在 userPalettes 里, 删改自然落空
-            if (userPalettes.none { it.id == id }) return PluginHostBridge.error("unknown palette")
+            if (snap.userPalettes.none { it.id == id }) return PluginHostBridge.error("unknown palette")
             if (method == "palettes.rename") {
                 val name = args.optString("name", "")
                 if (name.isBlank()) return PluginHostBridge.error("name required")
@@ -621,14 +621,14 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val indices = if (indicesArr != null) {
                 (0 until indicesArr.length()).map { indicesArr.optInt(it) }
             } else {
-                listOf(currentLayerIndex)
+                listOf(snap.currentLayerIndex)
             }
             if (indices.isEmpty()) return PluginHostBridge.error("indices required")
             if (indices.size > PLUGIN_INDICES_MAX) {
                 return PluginHostBridge.error("too many indices (max $PLUGIN_INDICES_MAX)")
             }
             if (indices.any { !indexValid(it) }) return badIndex()
-            if (!ensureCollabEditTargetsEditable(indices, showToast = false)) {
+            if (snap.collabActive && mainRead { ensureCollabEditTargetsEditable(indices, showToast = false) } != true) {
                 return PluginHostBridge.error("layer not editable")
             }
             val ok = engineSync(notify = true) {
@@ -644,7 +644,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         }
         "canvas.resize" -> {
             if (!require(PluginPermission.CANVAS_WRITE)) return denied(PluginPermission.CANVAS_WRITE)
-            if (!CollabToolSupportPolicy.canResizeOrCropCanvas(collab.isActive)) {
+            if (!CollabToolSupportPolicy.canResizeOrCropCanvas(snap.collabActive)) {
                 return PluginHostBridge.error("canvas resize disabled in collab")
             }
             val w = args.optInt("width", 0)
@@ -654,6 +654,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val ok = engineSync(
                 notify = false,
                 afterMain = {
+                    // 镜像同步只能在主线程 (引擎线程读快照会与主线程争用 LayerSnapshotProbe 的共享缓冲)
+                    syncLayersFromNative()
                     // 与 PaintViewModelTools.scaleImage 的 after 镜像更新保持一致
                     val sz = newSize
                     if (sz != null && sz.first > 0 && sz.second > 0 &&
@@ -678,7 +680,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     ReverieCoreBridge.endUndoMacro()
                 }
                 newSize = ReverieCoreBridge.docWidth() to ReverieCoreBridge.docHeight()
-                syncLayersFromNative()
                 true
             } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
@@ -686,7 +687,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         "undo", "redo" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             // 变换预览期间引擎拒绝历史回滚 (C++ 兜底 no-op), 这里显式报错而不是假成功
-            if (isHistoryBlockedByTransform) {
+            if (snap.transformPreviewActive) {
                 return PluginHostBridge.error("history blocked during transform")
             }
             val isUndo = method == "undo"
@@ -901,7 +902,9 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 if (gate == -2) return PluginHostBridge.error("layer index out of range")
                 if (gate == -1) return PluginHostBridge.error("background layer cannot be locked")
                 if (method == "layers.setLocked") {
-                    if (!ensureCollabLayerLockToggleAllowed(index, showToast = false)) {
+                    if (snap.collabActive &&
+                        mainRead { ensureCollabLayerLockToggleAllowed(index, showToast = false) } != true
+                    ) {
                         return PluginHostBridge.error("layer lock not editable")
                     }
                     val done = mainSync { setLayerLocked(index, flag) }
@@ -909,13 +912,15 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                     return PluginHostBridge.ok(true)
                 }
                 // 蒙版门控只能读主线程镜像 (无 nodeType JNI): 镜像覆盖不到该索引时拒绝, 不猜
-                if (index >= layers.size) {
+                if (index >= snap.layers.size) {
                     return PluginHostBridge.error("layer mirror out of sync, retry")
                 }
-                if (LayerNodeType.isMask(layers.getOrNull(index)?.nodeType ?: 0)) {
+                if (LayerNodeType.isMask(snap.layers.getOrNull(index)?.nodeType ?: 0)) {
                     return PluginHostBridge.error("mask layer has no color label")
                 }
-                if (!ensureCollabLayerPropsEditable(index, showToast = false)) {
+                if (snap.collabActive &&
+                    mainRead { ensureCollabLayerPropsEditable(index, showToast = false) } != true
+                ) {
                     return PluginHostBridge.error("layer not editable")
                 }
                 val done = mainSync { setLayerColorLabel(index, label) }
@@ -934,7 +939,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 } finally {
                     ReverieCoreBridge.endUndoMacro()
                 }
-                syncLayersFromNative()
                 true
             } ?: return pluginSyncFailure("engine timeout")
             PluginHostBridge.ok(ok)
@@ -1046,51 +1050,51 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         // ---- 像素级读写 (≈Krita Node.pixelData / setPixelData 的区域子集) ----
         "pixels.read" -> {
             if (!require(PluginPermission.LAYER_READ)) return denied(PluginPermission.LAYER_READ)
-            val index = args.optInt("index", currentLayerIndex)
+            val index = args.optInt("index", snap.currentLayerIndex)
             if (!indexValid(index)) return badIndex()
-            pluginPixelsRead(index, args)
+            pluginPixelsRead(snap, index, args)
         }
         "pixels.write" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
-            val index = args.optInt("index", currentLayerIndex)
+            val index = args.optInt("index", snap.currentLayerIndex)
             if (!indexValid(index)) return badIndex()
             if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
-            pluginPixelsWrite(index, plugin.displayName, args)
+            pluginPixelsWrite(snap, index, plugin.displayName, args)
         }
 
         // ---- 图层几何 (≈Krita Node.flipNode / scaleNode / rotateNode / shearNode / moveNode) ----
         "layers.flip" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
-            val index = args.optInt("index", currentLayerIndex)
+            val index = args.optInt("index", snap.currentLayerIndex)
             if (!indexValid(index)) return badIndex()
             if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
             val axis = args.optString("axis", "horizontal").lowercase()
             if (axis != "horizontal" && axis != "vertical") {
                 return PluginHostBridge.error("axis must be horizontal or vertical")
             }
-            pluginLayersFlip(index, axis == "horizontal")
+            pluginLayersFlip(snap, index, axis == "horizontal")
         }
         "layers.transform" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
-            val index = args.optInt("index", currentLayerIndex)
+            val index = args.optInt("index", snap.currentLayerIndex)
             if (!indexValid(index)) return badIndex()
             if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
-            pluginLayersTransform(index, args)
+            pluginLayersTransform(snap, index, args)
         }
         "layers.fill" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
-            val index = args.optInt("index", currentLayerIndex)
+            val index = args.optInt("index", snap.currentLayerIndex)
             if (!indexValid(index)) return badIndex()
             if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
             val color = args.optString("color", "")
             if (!PLUGIN_HEX_COLOR.matches(color)) return PluginHostBridge.error("color must be #rrggbb")
-            pluginLayersFill(index, color)
+            pluginLayersFill(snap, index, color)
         }
 
         // ---- 画布几何 (≈Krita Document.crop / flip) ----
         "canvas.crop" -> {
             if (!require(PluginPermission.CANVAS_WRITE)) return denied(PluginPermission.CANVAS_WRITE)
-            if (!CollabToolSupportPolicy.canResizeOrCropCanvas(collab.isActive)) {
+            if (!CollabToolSupportPolicy.canResizeOrCropCanvas(snap.collabActive)) {
                 return PluginHostBridge.error("canvas crop disabled in collab")
             }
             val x = args.optInt("x", 0)
@@ -1098,23 +1102,23 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val w = args.optInt("width", 0)
             val h = args.optInt("height", 0)
             if (w <= 0 || h <= 0 || x < 0 || y < 0 ||
-                x.toLong() + w > docWidth || y.toLong() + h > docHeight
+                x.toLong() + w > snap.docWidth || y.toLong() + h > snap.docHeight
             ) {
                 return PluginHostBridge.error("crop region out of document bounds")
             }
-            pluginCanvasCrop(x, y, w, h)
+            pluginCanvasCrop(snap, x, y, w, h)
         }
         "canvas.flip" -> {
             if (!require(PluginPermission.CANVAS_WRITE)) return denied(PluginPermission.CANVAS_WRITE)
             // 脚本是无人值守的整幅改写: 与 crop/resize 同门控, 避免协同房间里留下半翻转的画布
-            if (!CollabToolSupportPolicy.canResizeOrCropCanvas(collab.isActive)) {
+            if (!CollabToolSupportPolicy.canResizeOrCropCanvas(snap.collabActive)) {
                 return PluginHostBridge.error("canvas flip disabled in collab")
             }
             val axis = args.optString("axis", "horizontal").lowercase()
             if (axis != "horizontal" && axis != "vertical") {
                 return PluginHostBridge.error("axis must be horizontal or vertical")
             }
-            pluginCanvasFlip(axis == "horizontal")
+            pluginCanvasFlip(snap, axis == "horizontal")
         }
 
         // ---- 插件私有 KV (≈Krita Document.readSetting/writeSetting 的插件私有子集, 无需额外权限) ----
@@ -1264,6 +1268,58 @@ private fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boo
     val inTime = latch.await(timeoutMs, TimeUnit.MILLISECONDS)
     return inTime && ran
 }
+
+/** 在主线程读镜像/协同状态 (Compose 快照状态只能在主线程读); 超时或已过期返回 null */
+internal fun <T> PaintViewModel.mainRead(timeoutMs: Long = 1500, op: () -> T): T? {
+    val gen = pluginDocGeneration
+    val token = PluginRunContext.token.get()
+    var out: T? = null
+    var ran = false
+    val latch = CountDownLatch(1)
+    mainHandler.post {
+        if (gen == pluginDocGeneration && (token == null || token == pluginScriptRunSeq)) {
+            out = op()
+            ran = true
+        }
+        latch.countDown()
+    }
+    // 超时后不得读 out: 主线程可能仍在写 (latch 未 countDown 即无 happens-before)
+    return if (latch.await(timeoutMs, TimeUnit.MILLISECONDS) && ran) out else null
+}
+
+/**
+ * 单次 host.invoke 的主线程快照
+ *
+ * Compose 快照状态只能在主线程读写, 而分发层跑在 JS 工作线程: 所有镜像读取都走这份不可变副本,
+ * 必须读活状态的协同门控再单独走 [mainRead]
+ */
+internal class PluginDispatchSnapshot(
+    val plugins: List<InstalledPlugin>,
+    val docWidth: Int,
+    val docHeight: Int,
+    val currentLayerIndex: Int,
+    val layers: List<PaintViewModel.LayerUiState>,
+    val userPalettes: List<PaintViewModel.ColorPaletteItem>,
+    val collabActive: Boolean,
+    val pluginFilterSessionActive: Boolean,
+    val filterAdjustActive: Boolean,
+    val transformPreviewActive: Boolean,
+)
+
+/** 只能在主线程调用 */
+internal fun PaintViewModel.capturePluginDispatchSnapshot(): PluginDispatchSnapshot =
+    PluginDispatchSnapshot(
+        plugins = installedPlugins.toList(),
+        docWidth = docWidth,
+        docHeight = docHeight,
+        currentLayerIndex = currentLayerIndex,
+        layers = layers.toList(),
+        userPalettes = userPalettes.toList(),
+        collabActive = collab.isActive,
+        pluginFilterSessionActive = pluginFilterSession != null,
+        filterAdjustActive = isFilterAdjustActive,
+        transformPreviewActive = isHistoryBlockedByTransform,
+    )
 
 // ---------------------------------------------------------------- 插件视图态 / 私有 KV helpers
 

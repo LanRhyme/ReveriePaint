@@ -18,11 +18,11 @@ import java.nio.ByteBuffer
 
 private const val PIXEL_OP_TIMEOUT_MS = 8_000L
 
-/** 像素/几何操作前置门: 滤镜会话或变换预览在途时引擎状态不可叠加 */
-internal fun PaintViewModel.pluginGeometryBlockReason(): String? = when {
-    pluginFilterSession != null -> "plugin filter session active"
-    isFilterAdjustActive -> "filter session active"
-    isHistoryBlockedByTransform -> "transform preview active"
+/** 像素/几何操作前置门: 滤镜会话或变换预览在途时引擎状态不可叠加 (读主线程快照, 不在工作线程读 Compose 状态) */
+internal fun pluginGeometryBlockReason(snap: PluginDispatchSnapshot): String? = when {
+    snap.pluginFilterSessionActive -> "plugin filter session active"
+    snap.filterAdjustActive -> "filter session active"
+    snap.transformPreviewActive -> "transform preview active"
     else -> null
 }
 
@@ -31,10 +31,10 @@ internal fun PaintViewModel.pluginGeometryBlockReason(): String? = when {
  *
  * 区域缺省为整幅文档; 单次上限见 PluginPixelRegion (1M 像素), 文档上限 4M 像素
  */
-internal fun PaintViewModel.pluginPixelsRead(index: Int, args: JSONObject): String {
-    pluginGeometryBlockReason()?.let { return PluginHostBridge.error(it) }
-    val w = docWidth
-    val h = docHeight
+internal fun PaintViewModel.pluginPixelsRead(snap: PluginDispatchSnapshot, index: Int, args: JSONObject): String {
+    pluginGeometryBlockReason(snap)?.let { return PluginHostBridge.error(it) }
+    val w = snap.docWidth
+    val h = snap.docHeight
     val x = args.optInt("x", 0)
     val y = args.optInt("y", 0)
     val rw = args.optInt("width", w - x)
@@ -85,10 +85,10 @@ internal fun PaintViewModel.pluginPixelsRead(index: Int, args: JSONObject): Stri
  * data 长度必须恰为 width*height*4; 预乘不变式 (颜色通道 ≤ alpha) 由插件自行保证, 宿主不逐像素校验;
  * 区域外像素保持不变
  */
-internal fun PaintViewModel.pluginPixelsWrite(index: Int, label: String, args: JSONObject): String {
-    pluginGeometryBlockReason()?.let { return PluginHostBridge.error(it) }
-    val w = docWidth
-    val h = docHeight
+internal fun PaintViewModel.pluginPixelsWrite(snap: PluginDispatchSnapshot, index: Int, label: String, args: JSONObject): String {
+    pluginGeometryBlockReason(snap)?.let { return PluginHostBridge.error(it) }
+    val w = snap.docWidth
+    val h = snap.docHeight
     val x = args.optInt("x", 0)
     val y = args.optInt("y", 0)
     val rw = args.optInt("width", 0)
@@ -160,8 +160,8 @@ internal fun PaintViewModel.pluginPixelsWrite(index: Int, label: String, args: J
 }
 
 /** layers.flip: 图层内容水平/垂直翻转 (引擎自带撤销事务) */
-internal fun PaintViewModel.pluginLayersFlip(index: Int, horizontal: Boolean): String {
-    pluginGeometryBlockReason()?.let { return PluginHostBridge.error(it) }
+internal fun PaintViewModel.pluginLayersFlip(snap: PluginDispatchSnapshot, index: Int, horizontal: Boolean): String {
+    pluginGeometryBlockReason(snap)?.let { return PluginHostBridge.error(it) }
     val done = engineSync(notify = true, timeoutMs = PIXEL_OP_TIMEOUT_MS) {
         if (horizontal) ReverieCoreBridge.flipLayerHorizontal(index) else ReverieCoreBridge.flipLayerVertical(index)
         true
@@ -173,8 +173,8 @@ internal fun PaintViewModel.pluginLayersFlip(index: Int, horizontal: Boolean): S
  * layers.transform: 缩放/错切/旋转/平移图层内容 (引擎按目标内容并集中心为轴, 或用显式 origin),
  * 引擎自带单步复合撤销; 返回 false 表示这次变换没写出任何像素
  */
-internal fun PaintViewModel.pluginLayersTransform(index: Int, args: JSONObject): String {
-    pluginGeometryBlockReason()?.let { return PluginHostBridge.error(it) }
+internal fun PaintViewModel.pluginLayersTransform(snap: PluginDispatchSnapshot, index: Int, args: JSONObject): String {
+    pluginGeometryBlockReason(snap)?.let { return PluginHostBridge.error(it) }
     val sx = args.optDouble("scaleX", 1.0)
     val sy = args.optDouble("scaleY", 1.0)
     val shx = args.optDouble("shearX", 0.0)
@@ -207,8 +207,8 @@ internal fun PaintViewModel.pluginLayersTransform(index: Int, args: JSONObject):
  *
  * 引擎只对填充图层生效, 且按整幅文档矩形填充 (不看选区); 非填充层返回 false
  */
-internal fun PaintViewModel.pluginLayersFill(index: Int, hexColor: String): String {
-    pluginGeometryBlockReason()?.let { return PluginHostBridge.error(it) }
+internal fun PaintViewModel.pluginLayersFill(snap: PluginDispatchSnapshot, index: Int, hexColor: String): String {
+    pluginGeometryBlockReason(snap)?.let { return PluginHostBridge.error(it) }
     val argb = (0xFF000000L or java.lang.Long.parseLong(hexColor.substring(1), 16)).toInt()
     val applied = engineSync(notify = true, timeoutMs = PIXEL_OP_TIMEOUT_MS) {
         ReverieCoreBridge.setFillLayerColor(index, argb)
@@ -217,8 +217,8 @@ internal fun PaintViewModel.pluginLayersFill(index: Int, hexColor: String): Stri
 }
 
 /** canvas.flip: 整幅画布水平/垂直翻转 */
-internal fun PaintViewModel.pluginCanvasFlip(horizontal: Boolean): String {
-    pluginGeometryBlockReason()?.let { return PluginHostBridge.error(it) }
+internal fun PaintViewModel.pluginCanvasFlip(snap: PluginDispatchSnapshot, horizontal: Boolean): String {
+    pluginGeometryBlockReason(snap)?.let { return PluginHostBridge.error(it) }
     val done = engineSync(notify = true, timeoutMs = PIXEL_OP_TIMEOUT_MS) {
         if (horizontal) ReverieCoreBridge.flipCanvasHorizontal() else ReverieCoreBridge.flipCanvasVertical()
         true
@@ -227,8 +227,8 @@ internal fun PaintViewModel.pluginCanvasFlip(horizontal: Boolean): String {
 }
 
 /** canvas.crop: 裁剪画布 (尺寸镜像/渲染尺寸/延时摄影与 cropCanvas 保持一致) */
-internal fun PaintViewModel.pluginCanvasCrop(x: Int, y: Int, w: Int, h: Int): String {
-    pluginGeometryBlockReason()?.let { return PluginHostBridge.error(it) }
+internal fun PaintViewModel.pluginCanvasCrop(snap: PluginDispatchSnapshot, x: Int, y: Int, w: Int, h: Int): String {
+    pluginGeometryBlockReason(snap)?.let { return PluginHostBridge.error(it) }
     var newSize: Pair<Int, Int>? = null
     val done = engineSync(
         notify = false,

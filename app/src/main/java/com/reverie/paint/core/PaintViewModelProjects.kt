@@ -2278,6 +2278,8 @@ internal fun PaintViewModel.startPainting(
     blockingLoadingMessage = getString(R.string.project_creating_canvas)
     runCore(
         after = {
+            // 镜像只能在主线程写: 引擎线程读快照会与主线程争用 LayerSnapshotProbe 的共享缓冲
+            syncLayersFromNative()
             initialStrokeCount = 0
             totalStrokes = 0
             isModified = false
@@ -2353,7 +2355,6 @@ internal fun PaintViewModel.startPainting(
                 // 引擎资源表是进程级单例, newDocument 不会清: 不清理会让新工程继承
                 // 上一个工程的 SRT/音频, 保存时还会把它们写进新 .revp
                 clearInheritedRevAssets()
-                syncLayersFromNative()
                 ReverieCoreBridge.setUndoLimit(maxUndoSteps)
                 ReverieCoreBridge.setBrushColor(brushColor)
                 ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)

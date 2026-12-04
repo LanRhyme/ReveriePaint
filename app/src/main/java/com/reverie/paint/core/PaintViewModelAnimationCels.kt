@@ -79,8 +79,13 @@ internal fun PaintViewModel.animationOpenCel(layerIndex: Int, time: Int) {
     val id = layers.getOrNull(layerIndex)?.id ?: return
     val generation = anim.storyboard.generation
     var changed = false
+    var targetLayer = -1
     runCore(after = {
         if (generation == anim.storyboard.generation) {
+            // 镜像只能在主线程写: 引擎线程读快照会与主线程争用 LayerSnapshotProbe 的共享缓冲
+            syncLayersFromNative()
+            syncAnimationFromNative()
+            if (targetLayer >= 0) anim.selectedTrack = targetLayer
             notifyLayerChanged(contentChanged = changed)
         }
     }) {
@@ -91,9 +96,7 @@ internal fun PaintViewModel.animationOpenCel(layerIndex: Int, time: Int) {
         ReverieCoreBridge.setCurrentLayer(layer)
         ReverieCoreBridge.setAnimationCurrentTime(time, false)
         changed = prepareAnimationCel(layer, time, preserveDrawing = true)
-        syncLayersFromNative()
-        syncAnimationFromNative()
-        anim.selectedTrack = layer
+        targetLayer = layer
     }
 }
 
@@ -116,8 +119,13 @@ internal fun PaintViewModel.animationConfirmDeleteTrack(request: TimelineDeleteR
     anim.deleteTrackRequest = null
     if (request.generation != anim.storyboard.generation) return
     var changed = false
+    var removedId: Long? = null
     runCore(after = {
         if (request.generation == anim.storyboard.generation) {
+            // 镜像只能在主线程写 (引擎线程读快照会与主线程争用共享缓冲)
+            removedId?.let { active3DLayers = active3DLayers - it }
+            syncLayersFromNative()
+            syncAnimationFromNative()
             clearLayerSelection()
             notifyLayerChanged(contentChanged = changed)
         }
@@ -131,9 +139,7 @@ internal fun PaintViewModel.animationConfirmDeleteTrack(request: TimelineDeleteR
         val previousCount = ReverieCoreBridge.layerCount()
         ReverieCoreBridge.removeLayer(index)
         changed = ReverieCoreBridge.layerCount() < previousCount
-        if (changed) active3DLayers = active3DLayers - request.layerId
-        syncLayersFromNative()
-        syncAnimationFromNative()
+        if (changed) removedId = request.layerId
     }
 }
 

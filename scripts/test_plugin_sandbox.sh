@@ -15,7 +15,7 @@ for f in m3_bind m3_code m3_compile m3_core m3_emit m3_env m3_exec m3_function m
     gcc -std=c11 -O2 -I"$WASM" -c "$WASM/$f.c" -o "build/plugin-sandbox-obj/wasm_$f.o"
 done
 
-g++ -std=c++17 -O2 -Wall -Wextra \
+g++ -std=c++17 -O2 -Wall -Wextra -pthread \
     -Iapp/src/main/cpp -I"$QJS" -I"$WASM" \
     tests/native/plugin_sandbox_test.cpp \
     app/src/main/cpp/ReverieCorePluginJs.cpp \
