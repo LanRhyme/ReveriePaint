@@ -79,14 +79,26 @@ internal fun PaintViewModel.syncPluginTools() {
     if (active == null || list.none { it.key == active }) {
         activePluginToolKey = list.firstOrNull()?.key
     }
+    // 一个工具都没有却停在 Tool.PLUGIN (例如上次的持久化工具 id): 回到上一个工具, 不留空胶囊
+    if (list.isEmpty() && currentToolId == Tool.PLUGIN.id) {
+        applyTool(lastToolId.takeIf { it != Tool.PLUGIN.id } ?: Tool.BRUSH.id)
+    }
 }
 
 internal fun PaintViewModel.activePluginTool(): PluginToolEntry? =
     pluginTools.firstOrNull { it.key == activePluginToolKey }
 
-/** 选中一个插件工具: 工具身份记在 activePluginToolKey, currentToolId 仍是 Tool.PLUGIN (宏工具不落笔) */
+/**
+ * 选中一个插件工具: 工具身份记在 activePluginToolKey, currentToolId 仍是 Tool.PLUGIN (宏工具不落笔)。
+ *
+ * 再点一次当前已选中的插件工具 = 取消选中, 回到上一个工具 (胶囊随之收起) —— 否则胶囊没有关闭途径。
+ */
 internal fun PaintViewModel.selectPluginToolKey(key: String) {
     val tool = pluginTools.firstOrNull { it.key == key } ?: return
+    if (activePluginToolKey == key && currentToolId == Tool.PLUGIN.id) {
+        applyTool(lastToolId.takeIf { it != Tool.PLUGIN.id } ?: Tool.BRUSH.id)
+        return
+    }
     activePluginToolKey = key
     activePluginToolId = tool.pluginId
     openPluginForm(tool.pluginId)
