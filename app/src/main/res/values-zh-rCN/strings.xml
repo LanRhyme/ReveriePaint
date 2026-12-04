@@ -4855,4 +4855,5 @@
     <string name="plugin_panel_loading">面板加载中…</string>
     <string name="plugin_panel_open">打开面板：%1$s</string>
     <string name="plugin_dialog_open">打开对话框：%1$s</string>
+    <string name="plugin_panels_section">插件面板</string>
 </resources>

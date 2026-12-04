@@ -4856,4 +4856,5 @@
     <string name="plugin_panel_loading">Loading panel…</string>
     <string name="plugin_panel_open">Open panel: %1$s</string>
     <string name="plugin_dialog_open">Open dialog: %1$s</string>
+    <string name="plugin_panels_section">Plugin panels</string>
 </resources>

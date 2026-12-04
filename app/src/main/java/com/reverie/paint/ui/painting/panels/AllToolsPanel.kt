@@ -56,6 +56,7 @@ import com.reverie.paint.ui.painting.ToolbarCustomizeDialog
 private sealed interface AllToolItem {
     data class Regular(val tool: Tool) : AllToolItem
     data class PluginTool(val entry: com.reverie.paint.core.PluginToolEntry) : AllToolItem
+    data class PluginPanel(val entry: com.reverie.paint.core.PluginPanelEntry) : AllToolItem
     object GuideLines : AllToolItem
 }
 
@@ -82,6 +83,7 @@ fun AllToolsPanel(
             .filter { it.second.isNotEmpty() }
     }
     val pluginTools = vm.pluginTools
+    val pluginPanels = vm.pluginPanels
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val panelShape = Theme.cornerShape(14.dp)
@@ -300,6 +302,39 @@ fun AllToolsPanel(
                             }
                         }
                     }
+                    // ---- 插件面板: 工具式开关 (点一下开小窗, 再点关), 与快捷颜色/参考面板同一交互 ----
+                    if (pluginPanels.isNotEmpty()) {
+                        item(key = "plugin_panels_header") {
+                            Text(
+                                stringResource(R.string.plugin_panels_section),
+                                color = Morandi.subText,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 2.dp),
+                            )
+                        }
+                        items(pluginPanels.map { AllToolItem.PluginPanel(it) }.chunked(2)) { rowTools ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                rowTools.forEach { item ->
+                                    AllToolCell(
+                                        item = item,
+                                        tool = tool,
+                                        vm = vm,
+                                        onTool = onTool,
+                                        onOpenBrush = onOpenBrush,
+                                        onClose = onClose,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (rowTools.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
                     // ---- 插件工具: 每个插件声明的工具单独成条 (不再是统一的 Tool.PLUGIN 入口) ----
                     if (pluginTools.isNotEmpty()) {
                         item(key = "plugin_tools_header") {
@@ -450,6 +485,59 @@ private fun AllToolCell(
                     .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
                     .clickable(interactionSource = cellSource, indication = null) {
                         vm.selectPluginToolKey(e.key)
+                        onClose()
+                    }
+                    .padding(horizontal = 7.dp)
+            ) {
+                if (icon != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = icon.asImageBitmap(),
+                        contentDescription = toolLabel,
+                        modifier = Modifier.size(17.dp),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_plugin),
+                        contentDescription = toolLabel,
+                        tint = if (isSelected) Morandi.accentHi else Morandi.icon,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = toolLabel,
+                    color = if (isSelected) Morandi.accentHi else Morandi.text,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        is AllToolItem.PluginPanel -> {
+            val e = item.entry
+            // 选中态 = 小窗是否打开 (与快捷颜色/参考面板一致的工具式开关)
+            val isSelected = e.key in vm.openPluginPanelKeys
+            val cellSource = remember { MutableInteractionSource() }
+            val toolLabel = e.name
+            val icon = vm.pluginPanelIcons[e.key]
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = modifier
+                    .height(34.dp)
+                    .pressScale(cellSource, pressedScale = 0.95f)
+                    .clip(Theme.cornerShape(7.dp))
+                    .background(
+                        if (isSelected) Morandi.accent.copy(alpha = 0.22f)
+                        else Morandi.panelHi.copy(alpha = 0.35f)
+                    )
+                    .then(
+                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), Theme.cornerShape(7.dp))
+                        else Modifier
+                    )
+                    .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
+                    .clickable(interactionSource = cellSource, indication = null) {
+                        vm.togglePluginPanel(e.key)
                         onClose()
                     }
                     .padding(horizontal = 7.dp)

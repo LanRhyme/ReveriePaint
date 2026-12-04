@@ -59,9 +59,7 @@ import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.openPluginConsole
 import com.reverie.paint.core.openPluginFormDialog
 import com.reverie.paint.core.openPluginLog
-import com.reverie.paint.core.openPluginPanel
 import com.reverie.paint.core.pluginDialogKey
-import com.reverie.paint.core.pluginPanelKey
 import com.reverie.paint.core.openPluginDialog
 import com.reverie.paint.core.pluginBrushImportBusy
 import com.reverie.paint.core.pluginConsoleOpen
@@ -498,15 +496,6 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                                 fontSize = 13.sp,
                             )
                         }
-                    }
-                    // 插件声明的悬浮面板: 每个面板一个入口 (最多同时打开两个)
-                    manifest.panels.forEach { panel ->
-                        ReTextButton(
-                            text = stringResource(R.string.plugin_panel_open, panel.name),
-                            onClick = { vm.openPluginPanel(pluginPanelKey(plugin.id, panel.id)) },
-                            enabled = plugin.enabled,
-                            fontSize = 13.sp,
-                        )
                     }
                     // 插件声明的对话框 (设置项之类), 同时只允许一个
                     manifest.dialogs.forEach { dialog ->

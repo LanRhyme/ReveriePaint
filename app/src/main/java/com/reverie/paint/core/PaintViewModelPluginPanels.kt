@@ -140,6 +140,11 @@ internal fun PaintViewModel.openPluginPanel(key: String) {
     ensurePluginPanelParams(key)
 }
 
+/** 工具式开关: 点一下开, 再点一下关 (与快捷颜色/参考面板同一交互) */
+internal fun PaintViewModel.togglePluginPanel(key: String) {
+    if (key in openPluginPanelKeys) closePluginPanel(key) else openPluginPanel(key)
+}
+
 internal fun PaintViewModel.closePluginPanel(key: String) {
     openPluginPanelKeys = openPluginPanelKeys - key
 }
