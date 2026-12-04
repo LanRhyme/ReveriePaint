@@ -289,14 +289,26 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
     fun require(perm: PluginPermission): Boolean = perm in granted
 
     // 后台线程严禁弹 toast: 协同门控一律 showToast=false, 失败经脚本错误信封回主线程提示;
-    // 协同未激活时这些门控直接放行, 不必多跑一次主线程往返
+    // 协同未激活时这些门控直接放行, 不必多跑一次主线程往返;
+    // 读不到主线程状态 (超时/已过期) 时记失败位, 由 notEditable() 报同步桥失败而不是伪装成"不可编辑"
+    var gateBridgeFailed = false
+
+    fun collabGate(op: () -> Boolean): Boolean {
+        if (!snap.collabActive) return true
+        val ok = mainRead(op = op)
+        if (ok == null) gateBridgeFailed = true
+        return ok ?: false
+    }
+
+    fun notEditable(): String =
+        if (gateBridgeFailed) pluginSyncFailure("main thread timeout")
+        else PluginHostBridge.error("layer not editable")
+
     fun layerEditable(index: Int): Boolean =
-        if (!snap.collabActive) true
-        else mainRead { ensureCollabLayerEditable(index, showToast = false) } ?: false
+        collabGate { ensureCollabLayerEditable(index, showToast = false) }
 
     fun propsEditable(index: Int): Boolean =
-        if (!snap.collabActive) true
-        else mainRead { ensureCollabLayerPropsEditable(index, showToast = false) } ?: false
+        collabGate { ensureCollabLayerPropsEditable(index, showToast = false) }
 
     /** 索引校验时引擎桥是否失败 (超时/令牌过期): 用于区分"索引越界"与"同步桥失败" */
     var indexBridgeFailed = false
@@ -329,7 +341,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 JSONObject()
                     .put("width", snap.docWidth)
                     .put("height", snap.docHeight)
-                    .put("name", docName)
+                    .put("name", snap.docName)
                     .put("layerCount", extra.optInt("layerCount"))
                     .put("currentLayer", extra.optInt("currentLayer"))
                     .put("hasSelection", extra.optBoolean("hasSelection"))
@@ -377,7 +389,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         }
         "colors.current" -> {
             if (!require(PluginPermission.PALETTE_READ)) return denied(PluginPermission.PALETTE_READ)
-            PluginHostBridge.ok(JSONObject().put("foreground", brushColor))
+            PluginHostBridge.ok(JSONObject().put("foreground", snap.brushColor))
         }
 
         // ---- 受控写操作 ----
@@ -402,7 +414,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val name = args.optString("name", "")
             if (name.isBlank()) return PluginHostBridge.error("name required")
             if (!indexValid(index)) return badIndex()
-            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!propsEditable(index)) return notEditable()
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerName(index, name.trim())
                 true
@@ -413,7 +425,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", -1)
             if (!indexValid(index)) return badIndex()
-            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!layerEditable(index)) return notEditable()
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.beginUndoMacro("")
                 try {
@@ -430,7 +442,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val index = args.optInt("index", -1)
             val visible = args.optBoolean("visible", true)
             if (!indexValid(index)) return badIndex()
-            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!propsEditable(index)) return notEditable()
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerVisible(index, visible)
                 true
@@ -442,7 +454,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val index = args.optInt("index", -1)
             val opacity = args.optDouble("opacity", 1.0).coerceIn(0.0, 1.0)
             if (!indexValid(index)) return badIndex()
-            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!propsEditable(index)) return notEditable()
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.setLayerOpacity(index, opacity)
                 true
@@ -458,7 +470,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             }
             // 合并同时改动本层与下方目标层, 两者都必须可编辑
             if (!layerEditable(index) || !layerEditable(index - 1)) {
-                return PluginHostBridge.error("layer not editable")
+                return notEditable()
             }
             val ok = engineSync(notify = true) {
                 var merged = false
@@ -496,7 +508,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (index < 1 || toIndex < 1) {
                 return PluginHostBridge.error("layer index out of range")
             }
-            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!propsEditable(index)) return notEditable()
             val ok = engineSync(notify = true) {
                 // JNI moveLayer 自带单步撤销 (KisImageLayerMoveCommand), 不重复包宏;
                 // 锁定/蒙版/组子树/协同落点组门控由引擎兜底
@@ -519,7 +531,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 return PluginHostBridge.error("too many indices (max $PLUGIN_INDICES_MAX)")
             }
             if (indices.any { it < 1 || !indexValid(it) }) return badIndex()
-            if (indices.any { !propsEditable(it) }) return PluginHostBridge.error("layer not editable")
+            if (indices.any { !propsEditable(it) }) return notEditable()
             val name = args.optString("name", "").ifBlank { getString(R.string.plugin_default_group_name) }
             var groupIndex = -1
             val ok = engineSync(notify = true) {
@@ -628,8 +640,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 return PluginHostBridge.error("too many indices (max $PLUGIN_INDICES_MAX)")
             }
             if (indices.any { !indexValid(it) }) return badIndex()
-            if (snap.collabActive && mainRead { ensureCollabEditTargetsEditable(indices, showToast = false) } != true) {
-                return PluginHostBridge.error("layer not editable")
+            if (!collabGate { ensureCollabEditTargetsEditable(indices, showToast = false) }) {
+                return notEditable()
             }
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.beginUndoMacro("")
@@ -737,7 +749,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 return PluginHostBridge.error("save restricted in collab")
             }
             // 复用手动保存路径异步落盘 (.revp, 阻塞进度/失败提示由 UI 呈现), ok 仅表示已发起
-            val done = mainSync { saveProject(docName) {} }
+            val done = mainSync { saveProject(snap.docName) {} }
             if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
@@ -875,7 +887,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             val mode = args.optString("mode", "")
             if (mode.isBlank()) return PluginHostBridge.error("mode required")
             if (!indexValid(index)) return badIndex()
-            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!propsEditable(index)) return notEditable()
             val done = mainSync { setLayerBlendMode(index, mode) }
             if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
@@ -902,10 +914,9 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 if (gate == -2) return PluginHostBridge.error("layer index out of range")
                 if (gate == -1) return PluginHostBridge.error("background layer cannot be locked")
                 if (method == "layers.setLocked") {
-                    if (snap.collabActive &&
-                        mainRead { ensureCollabLayerLockToggleAllowed(index, showToast = false) } != true
-                    ) {
-                        return PluginHostBridge.error("layer lock not editable")
+                    if (!collabGate { ensureCollabLayerLockToggleAllowed(index, showToast = false) }) {
+                        return if (gateBridgeFailed) pluginSyncFailure("main thread timeout")
+                        else PluginHostBridge.error("layer lock not editable")
                     }
                     val done = mainSync { setLayerLocked(index, flag) }
                     if (!done) return pluginSyncFailure("main thread timeout")
@@ -918,16 +929,14 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                 if (LayerNodeType.isMask(snap.layers.getOrNull(index)?.nodeType ?: 0)) {
                     return PluginHostBridge.error("mask layer has no color label")
                 }
-                if (snap.collabActive &&
-                    mainRead { ensureCollabLayerPropsEditable(index, showToast = false) } != true
-                ) {
-                    return PluginHostBridge.error("layer not editable")
+                if (!collabGate { ensureCollabLayerPropsEditable(index, showToast = false) }) {
+                    return notEditable()
                 }
                 val done = mainSync { setLayerColorLabel(index, label) }
                 if (!done) return pluginSyncFailure("main thread timeout")
                 return PluginHostBridge.ok(true)
             }
-            if (!propsEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!propsEditable(index)) return notEditable()
             val ok = engineSync(notify = true) {
                 ReverieCoreBridge.beginUndoMacro("")
                 try {
@@ -1058,7 +1067,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", snap.currentLayerIndex)
             if (!indexValid(index)) return badIndex()
-            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!layerEditable(index)) return notEditable()
             pluginPixelsWrite(snap, index, plugin.displayName, args)
         }
 
@@ -1067,7 +1076,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", snap.currentLayerIndex)
             if (!indexValid(index)) return badIndex()
-            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!layerEditable(index)) return notEditable()
             val axis = args.optString("axis", "horizontal").lowercase()
             if (axis != "horizontal" && axis != "vertical") {
                 return PluginHostBridge.error("axis must be horizontal or vertical")
@@ -1078,14 +1087,14 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", snap.currentLayerIndex)
             if (!indexValid(index)) return badIndex()
-            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!layerEditable(index)) return notEditable()
             pluginLayersTransform(snap, index, args)
         }
         "layers.fill" -> {
             if (!require(PluginPermission.LAYER_WRITE)) return denied(PluginPermission.LAYER_WRITE)
             val index = args.optInt("index", snap.currentLayerIndex)
             if (!indexValid(index)) return badIndex()
-            if (!layerEditable(index)) return PluginHostBridge.error("layer not editable")
+            if (!layerEditable(index)) return notEditable()
             val color = args.optString("color", "")
             if (!PLUGIN_HEX_COLOR.matches(color)) return PluginHostBridge.error("color must be #rrggbb")
             pluginLayersFill(snap, index, color)
@@ -1297,6 +1306,8 @@ internal class PluginDispatchSnapshot(
     val plugins: List<InstalledPlugin>,
     val docWidth: Int,
     val docHeight: Int,
+    val docName: String,
+    val brushColor: String,
     val currentLayerIndex: Int,
     val layers: List<PaintViewModel.LayerUiState>,
     val userPalettes: List<PaintViewModel.ColorPaletteItem>,
@@ -1312,6 +1323,8 @@ internal fun PaintViewModel.capturePluginDispatchSnapshot(): PluginDispatchSnaps
         plugins = installedPlugins.toList(),
         docWidth = docWidth,
         docHeight = docHeight,
+        docName = docName,
+        brushColor = brushColor,
         currentLayerIndex = currentLayerIndex,
         layers = layers.toList(),
         userPalettes = userPalettes.toList(),

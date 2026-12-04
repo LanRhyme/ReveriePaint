@@ -82,11 +82,12 @@ internal fun PaintViewModel.animationOpenCel(layerIndex: Int, time: Int) {
     var targetLayer = -1
     runCore(after = {
         if (generation == anim.storyboard.generation) {
-            // 镜像只能在主线程写: 引擎线程读快照会与主线程争用 LayerSnapshotProbe 的共享缓冲
-            syncLayersFromNative()
-            syncAnimationFromNative()
             if (targetLayer >= 0) anim.selectedTrack = targetLayer
+            // notifyLayerChanged 内部已在主线程同步图层镜像
             notifyLayerChanged(contentChanged = changed)
+        } else {
+            // 代际已变也要同步一次: op 可能已经改了引擎
+            syncLayersFromNative()
         }
     }) {
         if (generation != anim.storyboard.generation) return@runCore
@@ -96,6 +97,8 @@ internal fun PaintViewModel.animationOpenCel(layerIndex: Int, time: Int) {
         ReverieCoreBridge.setCurrentLayer(layer)
         ReverieCoreBridge.setAnimationCurrentTime(time, false)
         changed = prepareAnimationCel(layer, time, preserveDrawing = true)
+        // 动画同步的 JNI 读必须留在引擎线程 (铁律 2); anim.* 的跨线程写是已知遗留
+        syncAnimationFromNative()
         targetLayer = layer
     }
 }
@@ -122,12 +125,13 @@ internal fun PaintViewModel.animationConfirmDeleteTrack(request: TimelineDeleteR
     var removedId: Long? = null
     runCore(after = {
         if (request.generation == anim.storyboard.generation) {
-            // 镜像只能在主线程写 (引擎线程读快照会与主线程争用共享缓冲)
             removedId?.let { active3DLayers = active3DLayers - it }
-            syncLayersFromNative()
-            syncAnimationFromNative()
             clearLayerSelection()
+            // notifyLayerChanged 内部已在主线程同步图层镜像
             notifyLayerChanged(contentChanged = changed)
+        } else {
+            // 代际已变也要同步一次: op 可能已经改了引擎
+            syncLayersFromNative()
         }
     }) {
         if (request.generation != anim.storyboard.generation) return@runCore
@@ -140,6 +144,8 @@ internal fun PaintViewModel.animationConfirmDeleteTrack(request: TimelineDeleteR
         ReverieCoreBridge.removeLayer(index)
         changed = ReverieCoreBridge.layerCount() < previousCount
         if (changed) removedId = request.layerId
+        // 动画同步的 JNI 读必须留在引擎线程 (铁律 2); anim.* 的跨线程写是已知遗留
+        syncAnimationFromNative()
     }
 }
 

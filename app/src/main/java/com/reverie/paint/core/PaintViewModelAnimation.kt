@@ -538,6 +538,10 @@ internal class AnimationState {
 /**
  * 从引擎重新读取动画元信息, 必须在 reverie-render 线程调用
  * (即写在 runCore 的 op 块里)。
+ *
+ * 已知遗留: 主体仍直接在引擎线程写 `anim.*` 快照状态; 彻底修需拆成"引擎线程读 + 主线程写"两段
+ * (四个子同步 + 关键帧缓存都要拆, 且在播放热路径上, 需真机回归)。音频资源那部分已单独拆分
+ * (见 [syncAudioAssetsFromNative]): JNI 读与磁盘写在引擎线程, 镜像更新回主线程。
  */
 internal fun PaintViewModel.syncAnimationFromNative() {
     anim.enabled = ReverieCoreBridge.animationEnabled()
@@ -639,25 +643,54 @@ internal fun PaintViewModel.syncAnimationFromNative() {
      * 而 QMap 按名排序, `reverie.anim.bg` 会排在多数音频文件名之前被 [assets].first()
      * 取走, 把真正的音频顶掉。
      */
-    val assets = AnimationLayerOps.audioAssetsOf(ReverieCoreBridge.revAssetNames().toList())
-        .filterNot { it in anim.hiddenAssets }
-    anim.audioAssets = assets
-    anim.audioClips = AnimationAudioClips.reconcile(loadAudioClipsOnRenderThread(), assets, anim.framerate)
-    if (assets.isNotEmpty()) {
-        val assetSet = assets.toSet()
-        val dir = java.io.File(appContext.cacheDir, "anim_audio").apply { mkdirs() }
-        val updatedFiles = HashMap<String, java.io.File>(anim.cachedAudioFiles)
-        updatedFiles.keys.retainAll(assetSet)
-        for (assetName in assets) {
-            val f = java.io.File(dir, assetName.replace('/', '_'))
-            if (!f.exists() || f.length() == 0L) {
-                val bytes = runCatching { ReverieCoreBridge.revAssetBytes(assetName) }.getOrNull()
-                if (bytes != null && bytes.isNotEmpty()) {
-                    runCatching { f.writeBytes(bytes) }
+    syncAudioAssetsFromNative()
+}
+
+/**
+ * 音频资源同步: JNI 读与磁盘写放引擎线程 (不碰 Compose 状态), 镜像更新回主线程
+ */
+private fun PaintViewModel.syncAudioAssetsFromNative() {
+    val hidden = anim.hiddenAssets.toSet()
+    val cachedSnapshot = anim.cachedAudioFiles.toMap()
+    val framerate = anim.framerate
+    val h = renderHandler ?: return
+    h.post {
+        val assets = AnimationLayerOps.audioAssetsOf(ReverieCoreBridge.revAssetNames().toList())
+            .filterNot { it in hidden }
+        val clips = loadAudioClipsOnRenderThread()
+        val updatedFiles = HashMap<String, java.io.File>(cachedSnapshot)
+        val extracted = ArrayList<Pair<String, java.io.File>>()
+        if (assets.isNotEmpty()) {
+            updatedFiles.keys.retainAll(assets.toSet())
+            val dir = java.io.File(appContext.cacheDir, "anim_audio").apply { mkdirs() }
+            for (assetName in assets) {
+                val f = java.io.File(dir, assetName.replace('/', '_'))
+                if (!f.exists() || f.length() == 0L) {
+                    val bytes = runCatching { ReverieCoreBridge.revAssetBytes(assetName) }.getOrNull()
+                    if (bytes != null && bytes.isNotEmpty()) {
+                        runCatching { f.writeBytes(bytes) }
+                    }
+                }
+                if (f.exists() && f.length() > 0L) {
+                    updatedFiles[assetName] = f
+                    extracted.add(assetName to f)
                 }
             }
-            if (f.exists() && f.length() > 0L) {
-                updatedFiles[assetName] = f
+        }
+        mainHandler.post {
+            anim.audioAssets = assets
+            anim.audioClips = AnimationAudioClips.reconcile(clips, assets, framerate)
+            if (assets.isEmpty()) {
+                if (anim.cachedAudioFiles.isNotEmpty()) anim.cachedAudioFiles = emptyMap()
+                if (anim.audioWaveforms.isNotEmpty()) anim.audioWaveforms = emptyMap()
+                return@post
+            }
+            val assetSet = assets.toSet()
+            anim.cachedAudioFiles = updatedFiles
+            if (anim.audioWaveforms.keys.any { it !in assetSet }) {
+                anim.audioWaveforms = anim.audioWaveforms.filterKeys { it in assetSet }
+            }
+            for ((assetName, f) in extracted) {
                 if (assetName !in anim.audioWaveforms && anim.extractingAudioWaveforms.add(assetName)) {
                     AudioWaveformExtractor.extractWaveform(f, targetSamples = 240) { samples ->
                         anim.extractingAudioWaveforms.remove(assetName)
@@ -668,13 +701,6 @@ internal fun PaintViewModel.syncAnimationFromNative() {
                 }
             }
         }
-        anim.cachedAudioFiles = updatedFiles
-        if (anim.audioWaveforms.keys.any { it !in assetSet }) {
-            anim.audioWaveforms = anim.audioWaveforms.filterKeys { it in assetSet }
-        }
-    } else {
-        if (anim.cachedAudioFiles.isNotEmpty()) anim.cachedAudioFiles = emptyMap()
-        if (anim.audioWaveforms.isNotEmpty()) anim.audioWaveforms = emptyMap()
     }
 }
 

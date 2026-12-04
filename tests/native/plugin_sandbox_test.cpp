@@ -124,19 +124,28 @@ static void testJsTimeoutAndMemory()
 /** 沙盒之间不得互相阻塞: 一个沙盒在跑长任务时, 另一个沙盒的创建/求值/销毁必须立即可用 */
 static void testJsSandboxesDoNotBlockEachOther()
 {
+    // 由 JS 侧打点确认真的进入死循环后再计时, 否则慢机器上会"假通过" (测不出隔离性)
+    std::atomic<bool> started{false};
+    reverie_plugin::jsSetHostInvoker(
+        [&started](const std::string &, const std::string &method, const std::string &args) {
+            if (method == "__log" && args.find("busy-start") != std::string::npos) started.store(true);
+            return std::string("{\"ok\":true,\"value\":null}");
+        });
     // 沙盒必须在创建它的线程上求值 (QuickJS 的栈上限按创建时的栈基址记录, 跨线程求值会误报栈溢出);
     // 宿主侧每个运行时独占一条 HandlerThread, 创建/求值/销毁都排在同一线程上
     std::string busyErr;
-    std::atomic<bool> started{false};
     std::thread t([&] {
         const int64_t busy = reverie_plugin::jsCreate("test.busy", 1024 * 1024, 256 * 1024);
-        started.store(true);
         // 死循环直到被中断 (900ms deadline)
-        busyErr = reverie_plugin::jsEval(busy, "while (true) {}", "loop.js", 900);
+        busyErr = reverie_plugin::jsEval(busy, "host.log('busy-start'); while (true) {}", "loop.js", 900);
         reverie_plugin::jsDestroy(busy);
     });
-    while (!started.load()) std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    const auto waitStart = std::chrono::steady_clock::now();
+    while (!started.load() &&
+           std::chrono::steady_clock::now() - waitStart < std::chrono::seconds(2)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(started.load(), "busy sandbox must reach its loop before timing");
 
     const auto t0 = std::chrono::steady_clock::now();
     const int64_t other = reverie_plugin::jsCreate("test.other", 1024 * 1024, 256 * 1024);

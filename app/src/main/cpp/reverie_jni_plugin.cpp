@@ -80,7 +80,8 @@ static std::string jstringToStd(JNIEnv *env, jstring s)
     const jchar *chars = env->GetStringChars(s, nullptr);
     if (!chars) return std::string();
     // 必须走 UTF-16: GetStringUTFChars 返回 modified UTF-8 (补充平面字符被拆成 CESU-8 代理对),
-    // 直接喂给 QuickJS 或回给 Java 会把 emoji 之类的图层名/脚本文本弄坏
+    // 直接喂给 QuickJS 或回给 Java 会把 emoji 之类的图层名/脚本文本弄坏。
+    // 孤立代理会被 Qt 规范化为 U+FFFD (与 JS 侧行为一致, 不做无损往返保证)。
     const QString q = QString::fromUtf16(reinterpret_cast<const char16_t *>(chars), static_cast<int>(len));
     env->ReleaseStringChars(s, chars);
     const QByteArray utf8 = q.toUtf8();

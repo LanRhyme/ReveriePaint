@@ -770,11 +770,10 @@ private fun PaintViewModel.animationImportStoryboard(readCues: suspend () -> Lis
         var importedFps = state.fps
         runCore(after = {
             isImportingMedia = false
+            // 镜像只能在主线程写: 引擎线程读快照会与主线程争用 LayerSnapshotProbe 的共享缓冲
+            syncLayersFromNative()
             if (generation == state.generation) {
                 state.importing = false
-                // 镜像只能在主线程写: 引擎线程读快照会与主线程争用 LayerSnapshotProbe 的共享缓冲
-                syncLayersFromNative()
-                syncAnimationFromNative()
                 if (success) {
                     anim.selectedTrack = selected
                     anim.selectedFrames = emptySet()
@@ -846,6 +845,8 @@ private fun PaintViewModel.animationImportStoryboard(readCues: suspend () -> Lis
                 if (failedLayer != null) ReverieCoreBridge.removeLayer(failedLayer)
                 ReverieCoreBridge.setCurrentLayer(oldLayer)
                 ReverieCoreBridge.setAnimationCurrentTime(oldTime, false)
+                // 动画同步的 JNI 读必须留在引擎线程 (铁律 2); anim.* 的跨线程写是已知遗留
+                syncAnimationFromNative()
                 return@runCore
             }
             state.allCues = cues
@@ -869,6 +870,7 @@ private fun PaintViewModel.animationImportStoryboard(readCues: suspend () -> Lis
                 SrtStoryboard.ASSET + ".fps", importedFps.toString().toByteArray(),
             )
             ReverieCoreBridge.setAnimationCurrentTime(frames.first().start, false)
+            syncAnimationFromNative()
             success = true
         }
     }

@@ -27,7 +27,8 @@ struct JsSandbox {
 // 沙盒必须在创建它的线程上求值: QuickJS 的栈上限按创建时的栈基址记录, 跨线程求值会误报栈溢出。
 // 宿主侧每个运行时独占一条 HandlerThread, 创建/求值/销毁都排在同一线程上。
 
-// 只保护沙盒表、句柄分配与 host invoker; 绝不与单沙盒的 mu 同时持有 (避免死锁)
+// 只保护沙盒表、句柄分配与 host invoker; 锁顺序恒为 mu → registry (host.invoke 在持 mu 时取注册表锁),
+// 任何路径都不得在持注册表锁时去拿 mu
 std::mutex g_jsRegistryMutex;
 std::unordered_map<int64_t, std::shared_ptr<JsSandbox>> g_jsSandboxes;
 int64_t g_jsNextHandle = 1;
@@ -174,6 +175,9 @@ std::string jsEval(int64_t handle, const std::string &code, const std::string &f
     std::shared_ptr<JsSandbox> sb = findSandbox(handle);
     if (!sb) return "invalid sandbox handle";
     std::lock_guard<std::mutex> sbLock(sb->mu);
+    // 拿到沙盒锁后必须复检: destroy 可能先拿到锁并已释放 ctx/rt (shared_ptr 只保活结构体)
+    if (!sb->ctx || !sb->rt) return "invalid sandbox handle";
+    JS_UpdateStackTop(sb->rt);
     sb->timedOut = false;
     sb->deadlineMs = timeoutMs > 0 ? nowMs() + timeoutMs : 0;
     JSValue ret = JS_Eval(sb->ctx, code.c_str(), code.size(), filename.c_str(), JS_EVAL_TYPE_GLOBAL);
@@ -193,6 +197,8 @@ std::string jsCall(int64_t handle, const std::string &fnName, const std::string 
     std::shared_ptr<JsSandbox> sb = findSandbox(handle);
     if (!sb) return R"({"ok":false,"error":"invalid sandbox handle"})";
     std::lock_guard<std::mutex> sbLock(sb->mu);
+    if (!sb->ctx || !sb->rt) return R"({"ok":false,"error":"invalid sandbox handle"})";
+    JS_UpdateStackTop(sb->rt);
     sb->timedOut = false;
     sb->deadlineMs = timeoutMs > 0 ? nowMs() + timeoutMs : 0;
 
