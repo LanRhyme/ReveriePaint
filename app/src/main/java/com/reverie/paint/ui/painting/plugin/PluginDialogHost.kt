@@ -65,6 +65,8 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                 tree = tree,
                 enabled = !vm.pluginScriptBusy,
                 onAction = { id, value -> vm.dispatchPluginDialogAction(id, value) },
+                vm = vm,
+                hostTitle = session.name,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 320.dp)

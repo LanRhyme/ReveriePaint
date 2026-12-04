@@ -38,6 +38,37 @@ internal var PaintViewModel.pluginToolIcons: Map<String, Bitmap> by mutableState
 /** 当前选中的插件工具 key (plugin:<pluginId>:<toolId>); 与 currentToolId == Tool.PLUGIN 一起构成选中态 */
 internal var PaintViewModel.activePluginToolKey: String? by mutableStateOf(null)
 
+/** 固定到主工具栏的插件工具 / 插件面板 key 列表 (顺序保存) */
+internal var PaintViewModel.pinnedPluginEntries: List<String> by mutableStateOf(emptyList())
+private const val PINNED_PLUGIN_ENTRIES_KEY = "pinned_plugin_entries"
+private var pinnedPluginEntriesLoaded = false
+
+internal fun PaintViewModel.loadPinnedPluginEntries() {
+    if (!isAppContextReady()) return
+    pinnedPluginEntriesLoaded = true
+    val raw = prefs.getString(PINNED_PLUGIN_ENTRIES_KEY, null).orEmpty()
+    pinnedPluginEntries = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+}
+
+internal fun PaintViewModel.savePinnedPluginEntries(keys: List<String>) {
+    val clean = keys.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    pinnedPluginEntries = clean
+    pinnedPluginEntriesLoaded = true
+    if (!isAppContextReady()) return
+    runCatching {
+        prefs.edit().putString(PINNED_PLUGIN_ENTRIES_KEY, clean.joinToString(",")).apply()
+    }
+}
+
+/** 退出插件工具态, 回到上一个非插件工具 */
+internal fun PaintViewModel.exitPluginTool() {
+    activePluginToolKey = null
+    activePluginToolId = null
+    if (currentToolId == Tool.PLUGIN.id) {
+        applyTool(lastToolId.takeIf { it != Tool.PLUGIN.id } ?: Tool.BRUSH.id)
+    }
+}
+
 /** 可注册工具的插件: 启用且已授权 layer_write 的脚本插件 */
 private fun PaintViewModel.pluginToolPlugins(): List<InstalledPlugin> =
     installedPlugins.filter {
@@ -47,6 +78,7 @@ private fun PaintViewModel.pluginToolPlugins(): List<InstalledPlugin> =
 
 /** 按已安装插件重建工具表 (安装/启停/授权/卸载后调用) */
 internal fun PaintViewModel.syncPluginTools() {
+    if (!pinnedPluginEntriesLoaded) loadPinnedPluginEntries()
     val list = ArrayList<PluginToolEntry>()
     for (p in pluginToolPlugins()) {
         val manifest = p.manifest ?: continue
@@ -74,14 +106,14 @@ internal fun PaintViewModel.syncPluginTools() {
             ?.let { icons[e.key] = it }
     }
     pluginToolIcons = icons
-    // 选中的工具失效 (停用/卸载/改声明) 时回落第一个; 一个都没有就清空
+    // 当前选中的工具失效 (停用/卸载/改声明) 或列表为空时清空并退出插件工具态 (不静默切换到其他工具)
     val active = activePluginToolKey
-    if (active == null || list.none { it.key == active }) {
-        activePluginToolKey = list.firstOrNull()?.key
-    }
-    // 一个工具都没有却停在 Tool.PLUGIN (例如上次的持久化工具 id): 回到上一个工具, 不留空胶囊
-    if (list.isEmpty() && currentToolId == Tool.PLUGIN.id) {
-        applyTool(lastToolId.takeIf { it != Tool.PLUGIN.id } ?: Tool.BRUSH.id)
+    if (active != null && list.none { it.key == active }) {
+        exitPluginTool()
+    } else if (list.isEmpty() && currentToolId == Tool.PLUGIN.id) {
+        exitPluginTool()
+    } else if (active == null && currentToolId == Tool.PLUGIN.id) {
+        exitPluginTool()
     }
 }
 
@@ -96,7 +128,7 @@ internal fun PaintViewModel.activePluginTool(): PluginToolEntry? =
 internal fun PaintViewModel.selectPluginToolKey(key: String) {
     val tool = pluginTools.firstOrNull { it.key == key } ?: return
     if (activePluginToolKey == key && currentToolId == Tool.PLUGIN.id) {
-        applyTool(lastToolId.takeIf { it != Tool.PLUGIN.id } ?: Tool.BRUSH.id)
+        exitPluginTool()
         return
     }
     activePluginToolKey = key

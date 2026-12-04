@@ -659,6 +659,8 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     pluginConsoleOpen = false
     pluginDetailId = null
     pluginBrushImportBusy = false
+    pluginPanelSurfaces = emptyMap()
+    pluginDialogSession = null
     resetPluginScriptState()
     teardownPluginRuntimes()
 }

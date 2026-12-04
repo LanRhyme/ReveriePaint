@@ -61,7 +61,11 @@ internal fun PaintViewModel.loadPluginPanelState() {
         val map = HashMap<String, Pair<Float, Float>>()
         obj.keys().forEach { k ->
             val v = obj.optJSONObject(k) ?: return@forEach
-            map[k] = v.optDouble("x", -1.0).toFloat() to v.optDouble("y", -1.0).toFloat()
+            val px = v.optDouble("x", -1.0).toFloat()
+            val py = v.optDouble("y", -1.0).toFloat()
+            if (com.reverie.paint.model.isFloatingWindowPositioned(px, py)) {
+                map[k] = px to py
+            }
         }
         pluginPanelPositions = map
         val arr = org.json.JSONArray(prefs.getString(PLUGIN_PANEL_COLLAPSED_KEY, "[]") ?: "[]")
@@ -142,16 +146,7 @@ internal fun PaintViewModel.openPluginPanel(key: String) {
 
 /** 工具式开关: 点一下开, 再点一下关 (与快捷颜色/参考面板同一交互) */
 internal fun PaintViewModel.togglePluginPanel(key: String) {
-    if (key in openPluginPanelKeys) {
-        closePluginPanel(key)
-    } else {
-        // 面板与插件工具胶囊是两种东西: 开面板时把胶囊收掉, 免得两个一起挂在画布上
-        if (currentToolId == com.reverie.paint.model.Tool.PLUGIN.id) {
-            applyTool(lastToolId.takeIf { it != com.reverie.paint.model.Tool.PLUGIN.id }
-                ?: com.reverie.paint.model.Tool.BRUSH.id)
-        }
-        openPluginPanel(key)
-    }
+    if (key in openPluginPanelKeys) closePluginPanel(key) else openPluginPanel(key)
 }
 
 internal fun PaintViewModel.closePluginPanel(key: String) {

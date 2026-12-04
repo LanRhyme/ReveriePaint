@@ -9,11 +9,14 @@ package com.reverie.paint.ui.painting.plugin
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,6 +49,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -62,6 +68,7 @@ import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.ui.components.ReDialogSurface
+import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.home.SettingCardBox
 import com.reverie.paint.ui.home.SettingDropdownGroupItem
@@ -69,6 +76,7 @@ import com.reverie.paint.ui.home.SettingSliderGroupItem
 import com.reverie.paint.ui.home.SettingSwitchGroupItem
 import com.reverie.paint.ui.home.settingGroupShape
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
+import com.reverie.paint.ui.painting.panels.ToolFloatSlider
 import com.reverie.paint.ui.theme.Theme
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -427,4 +435,259 @@ private fun formatFloat(v: Float, step: Float): String = when {
     step >= 1f -> String.format(Locale.US, "%.0f", v)
     step >= 0.1f -> String.format(Locale.US, "%.1f", v)
     else -> String.format(Locale.US, "%.2f", v)
+}
+
+/**
+ * 紧凑声明式参数列表 (插件工具胶囊与快捷悬浮小窗共用, 对齐内置 ToolFloatPanel / QuickColorWindow 密度)
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CompactPluginParamList(
+    schema: PluginParamSchema,
+    values: Map<String, PluginParamValue>,
+    paramLabels: Map<String, String>?,
+    optionLabels: Map<String, Map<String, String>>?,
+    onPickColor: (String) -> Unit,
+    onValueChange: (String, PluginParamValue) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Theme.current
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        schema.params.forEach { def ->
+            val label = paramLabels?.get(def.key) ?: def.label
+            val value = values[def.key] ?: def.defaultValue()
+            when (def) {
+                is PluginParamDef.FloatSlider -> {
+                    val v = (value as? PluginParamValue.FloatVal)?.value ?: def.default
+                    val safeMax = if (def.max > def.min) def.max else def.min + 1f
+                    ToolFloatSlider(
+                        label = label,
+                        valueText = formatFloat(v, def.step),
+                        range = def.min..safeMax,
+                        value = v.coerceIn(def.min, safeMax),
+                        onValue = { onValueChange(def.key, PluginParamValue.FloatVal(it)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                is PluginParamDef.IntSlider -> {
+                    val v = (value as? PluginParamValue.IntVal)?.value ?: def.default
+                    val safeMax = if (def.max > def.min) def.max.toFloat() else def.min.toFloat() + 1f
+                    ToolFloatSlider(
+                        label = label,
+                        valueText = v.toString(),
+                        range = def.min.toFloat()..safeMax,
+                        value = v.toFloat().coerceIn(def.min.toFloat(), safeMax),
+                        onValue = { onValueChange(def.key, PluginParamValue.IntVal(it.roundToInt())) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                is PluginParamDef.Toggle -> {
+                    val checked = (value as? PluginParamValue.BoolVal)?.value ?: def.default
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onValueChange(def.key, PluginParamValue.BoolVal(!checked)) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = label,
+                            color = colors.subText,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        ReSwitch(
+                            checked = checked,
+                            onChecked = { onValueChange(def.key, PluginParamValue.BoolVal(it)) },
+                            modifier = Modifier.scale(0.8f),
+                        )
+                    }
+                }
+
+                is PluginParamDef.Color -> {
+                    val argb = (value as? PluginParamValue.ColorVal)?.argb ?: def.defaultArgb
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(Theme.cornerShape(7.dp))
+                            .clickable { onPickColor(def.key) }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = label,
+                            color = colors.subText,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "#%06X".format(argb and 0xFFFFFF),
+                                color = colors.subText,
+                                fontSize = 11.sp,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(Theme.cornerShape(6.dp))
+                                    .background(Color(argb))
+                                    .border(0.75.dp, colors.hairline, Theme.cornerShape(6.dp)),
+                            )
+                        }
+                    }
+                }
+
+                is PluginParamDef.Select -> {
+                    val selected = (value as? PluginParamValue.SelectVal)?.value ?: def.default
+                    val perOpt = optionLabels?.get(def.key)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = label,
+                            color = colors.subText,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            def.options.forEach { opt ->
+                                val optText = perOpt?.get(opt.value) ?: opt.label
+                                val isSel = opt.value == selected
+                                Text(
+                                    text = optText,
+                                    color = if (isSel) colors.onAccent else colors.subText,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    modifier = Modifier
+                                        .clip(Theme.cornerShape(7.dp))
+                                        .background(if (isSel) colors.accent else colors.panelHi)
+                                        .clickable { onValueChange(def.key, PluginParamValue.SelectVal(opt.value)) }
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is PluginParamDef.Point2D -> {
+                    val point = value as? PluginParamValue.PointVal
+                    CompactPluginPointPad(
+                        label = label,
+                        x = point?.x ?: def.defaultX,
+                        y = point?.y ?: def.defaultY,
+                        minX = def.minX,
+                        maxX = def.maxX,
+                        minY = def.minY,
+                        maxY = def.maxY,
+                    ) { nx, ny ->
+                        onValueChange(def.key, PluginParamValue.PointVal(nx, ny))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactPluginPointPad(
+    label: String,
+    x: Float,
+    y: Float,
+    minX: Float,
+    maxX: Float,
+    minY: Float,
+    maxY: Float,
+    onChange: (Float, Float) -> Unit,
+) {
+    val colors = Theme.current
+    val density = LocalDensity.current
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val nx = if (maxX > minX) ((x - minX) / (maxX - minX)).coerceIn(0f, 1f) else 0.5f
+    val ny = if (maxY > minY) ((y - minY) / (maxY - minY)).coerceIn(0f, 1f) else 0.5f
+    val knobPx = with(density) { 14.dp.roundToPx() }
+
+    fun emit(px: Float, py: Float) {
+        if (size.width <= 0 || size.height <= 0) return
+        val fx = (px / size.width).coerceIn(0f, 1f)
+        val fy = (py / size.height).coerceIn(0f, 1f)
+        onChange(minX + fx * (maxX - minX), minY + fy * (maxY - minY))
+    }
+
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(text = label, color = colors.subText, fontSize = 12.sp)
+            Text(
+                text = String.format(Locale.US, "%.2f, %.2f", x, y),
+                color = colors.accent,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .clip(Theme.cornerShape(8.dp))
+                .background(colors.panelHi)
+                .onSizeChanged { size = it }
+                .pointerInput(minX, maxX, minY, maxY) {
+                    detectTapGestures { off -> emit(off.x, off.y) }
+                }
+                .pointerInput(minX, maxX, minY, maxY) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        emit(change.position.x, change.position.y)
+                    }
+                },
+        ) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                val grid = colors.gridLine
+                for (f in listOf(0.25f, 0.5f, 0.75f)) {
+                    drawLine(
+                        color = grid,
+                        start = androidx.compose.ui.geometry.Offset(size.width * f, 0f),
+                        end = androidx.compose.ui.geometry.Offset(size.width * f, size.height.toFloat()),
+                        strokeWidth = 1f,
+                    )
+                    drawLine(
+                        color = grid,
+                        start = androidx.compose.ui.geometry.Offset(0f, size.height * f),
+                        end = androidx.compose.ui.geometry.Offset(size.width.toFloat(), size.height * f),
+                        strokeWidth = 1f,
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (nx * size.width).roundToInt() - knobPx / 2,
+                            (ny * size.height).roundToInt() - knobPx / 2,
+                        )
+                    }
+                    .size(14.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent)
+                    .border(1.5.dp, colors.onAccent, CircleShape),
+            )
+        }
+    }
 }

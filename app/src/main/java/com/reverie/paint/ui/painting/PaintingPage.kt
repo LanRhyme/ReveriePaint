@@ -1999,7 +1999,7 @@ fun PaintingPage(
 
         // ---- Plugin tool options panel (Tool.PLUGIN, 宏工具不落笔) ----
         androidx.compose.animation.AnimatedVisibility(
-            visible = tool == Tool.PLUGIN && chromeEntered,
+            visible = tool == Tool.PLUGIN && vm.activePluginTool() != null && chromeEntered,
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)

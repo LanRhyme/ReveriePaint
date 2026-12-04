@@ -5,7 +5,9 @@
 package com.reverie.paint.ui.painting.panels
 
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -113,7 +115,9 @@ fun ToolRail(
     onColorDropCancel: (() -> Unit)? = null,
 ) {
     val mainTools = vm.pinnedTools
-    val moreTools = Tool.entries.filter { it !in mainTools }
+    val moreTools = Tool.entries.filter {
+        it !in mainTools && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
+    }
     val groupedTools = ToolGroup.entries.map { g -> g to moreTools.filter { it.group == g } }
         .filter { it.second.isNotEmpty() }
         
@@ -222,7 +226,14 @@ fun ToolButtonsContent(
     isHorizontal: Boolean = false,
 ) {
     val mainTools = vm.pinnedTools
-    val moreTools = Tool.entries.filter { it !in mainTools }
+    val moreTools = Tool.entries.filter {
+        it !in mainTools && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
+    }
+    val pinnedPluginKeys = vm.pinnedPluginEntries
+    val isPluginActiveInMore = tool == Tool.PLUGIN &&
+        vm.activePluginToolKey != null &&
+        vm.activePluginToolKey !in pinnedPluginKeys
+    val isMoreToolsActive = moreToolsOpen || (tool != Tool.PLUGIN && tool in moreTools) || isPluginActiveInMore
 
     var tooltipTool by remember { mutableStateOf<Tool?>(null) }
     LaunchedEffect(tooltipTool) {
@@ -355,8 +366,15 @@ fun ToolButtonsContent(
                     }
                 }
 
+                PinnedPluginRailButtons(
+                    vm = vm,
+                    tool = tool,
+                    boxModifier = Modifier.fillMaxHeight(),
+                    buttonModifier = Modifier.fillMaxHeight().width(32.dp),
+                    onClearTooltip = { tooltipTool = null },
+                )
+
                 // More tools button
-                val isMoreToolsActive = moreToolsOpen || tool in moreTools
                 val moreToolsTint by androidx.compose.animation.animateColorAsState(if (isMoreToolsActive) Morandi.accent else Morandi.icon, androidx.compose.animation.core.tween(200))
                 val moreSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(
@@ -483,8 +501,15 @@ fun ToolButtonsContent(
                     }
                 }
                 
+                PinnedPluginRailButtons(
+                    vm = vm,
+                    tool = tool,
+                    boxModifier = Modifier.fillMaxWidth(),
+                    buttonModifier = Modifier.fillMaxWidth().height(32.dp),
+                    onClearTooltip = { tooltipTool = null },
+                )
+
                 // More tools button
-                val isMoreToolsActive = moreToolsOpen || tool in moreTools
                 val moreToolsTint by androidx.compose.animation.animateColorAsState(if (isMoreToolsActive) Morandi.accent else Morandi.icon, androidx.compose.animation.core.tween(200))
                 val moreSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
                 Box(
@@ -920,6 +945,56 @@ fun toolIcon(tool: Tool): Int =
         Tool.PAN -> R.drawable.ic_hand
         Tool.ZOOM -> R.drawable.ic_zoom_in
     }
+
+@Composable
+private fun PinnedPluginRailButtons(
+    vm: PaintViewModel,
+    tool: Tool,
+    boxModifier: Modifier,
+    buttonModifier: Modifier,
+    onClearTooltip: () -> Unit,
+) {
+    val toolsByKey = remember(vm.pluginTools) { vm.pluginTools.associateBy { it.key } }
+    val panelsByKey = remember(vm.pluginPanels) { vm.pluginPanels.associateBy { it.key } }
+    vm.pinnedPluginEntries.forEach { key ->
+        val pluginTool = toolsByKey[key]
+        val pluginPanel = if (pluginTool == null) panelsByKey[key] else null
+        val label = pluginTool?.name ?: pluginPanel?.name ?: return@forEach
+        val iconBitmap = if (pluginTool != null) vm.pluginToolIcons[key] else vm.pluginPanelIcons[key]
+        val isSelected = if (pluginTool != null) {
+            tool == Tool.PLUGIN && vm.activePluginToolKey == key
+        } else {
+            key in vm.openPluginPanelKeys
+        }
+        Box(contentAlignment = Alignment.Center, modifier = boxModifier) {
+            ReIconButton(
+                desc = label,
+                modifier = buttonModifier,
+                selected = isSelected,
+                emphasizeColorIconOnSelect = iconBitmap != null,
+                onTap = {
+                    onClearTooltip()
+                    if (pluginTool != null) vm.selectPluginToolKey(key) else vm.togglePluginPanel(key)
+                },
+            ) { tintColor, iconSize ->
+                if (iconBitmap != null) {
+                    Image(
+                        bitmap = iconBitmap.asImageBitmap(),
+                        contentDescription = label,
+                        modifier = Modifier.size(iconSize),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_plugin),
+                        contentDescription = label,
+                        tint = tintColor,
+                        modifier = Modifier.size(iconSize),
+                    )
+                }
+            }
+        }
+    }
+}
 
 /** Vertical brush-size control: value + logarithmic slider, like Krita's
  * top bar. The slider is logarithmic (1..500), so small sizes get fine

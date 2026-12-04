@@ -1,15 +1,21 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
- * PluginPanelHost.kt - 插件悬浮面板宿主 (形态对齐内置快捷小窗: 紧凑窗 + 可折叠成小球)
+ * PluginPanelHost.kt - 插件悬浮面板宿主 (形态对齐内置快捷小窗: 紧凑窗 + 顶部拖动手柄 + 可折叠成小球)
  *
- * 整窗即把手: offset 定位 + reportUiSlot + evadablePanelSurface/Content (照 QuickColorWindow 的做法),
+ * 居中拖动手柄 + offset 定位 + reportUiSlot + evadablePanelSurface/Content (对齐 QuickColorWindow / QuickLayerWindow),
  * 拖拽用 clampPlacedWindowOrigin 夹取在宿主可视区内; 每个打开的面板按打开顺序占用
  * PLUGIN_PANEL_A / PLUGIN_PANEL_B 槽位。
- * 内容两种形态: 声明了 params 的用声明式参数 + 运行/重置; 没声明的由脚本渲染控件树。
+ * 内容两种形态: 声明了 params 的用紧凑声明式参数 + 运行/重置; 没声明的由脚本渲染控件树。
  */
 package com.reverie.paint.ui.painting.plugin
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,6 +50,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,23 +68,26 @@ import com.reverie.paint.core.dispatchPluginPanelSurfaceAction
 import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.openPluginPanelKeys
 import com.reverie.paint.core.persistPluginPanelState
+import com.reverie.paint.core.pluginDocGeneration
 import com.reverie.paint.core.pluginPanelCollapsed
 import com.reverie.paint.core.pluginPanelIcons
 import com.reverie.paint.core.pluginPanelParams
 import com.reverie.paint.core.pluginPanelPositions
-import com.reverie.paint.core.pluginPanels
 import com.reverie.paint.core.pluginPanelSlot
 import com.reverie.paint.core.pluginPanelSurfaces
 import com.reverie.paint.core.pluginPanelUsesWidgets
+import com.reverie.paint.core.pluginPanels
 import com.reverie.paint.core.pluginScriptBusy
 import com.reverie.paint.core.refreshPluginPanelSurface
 import com.reverie.paint.core.resetPluginPanelValues
 import com.reverie.paint.core.setPluginPanelCollapsed
 import com.reverie.paint.core.setPluginPanelPosition
 import com.reverie.paint.core.updatePluginPanelValue
+import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.clampPlacedWindowOrigin
+import com.reverie.paint.model.isFloatingWindowPositioned
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.ui.components.PanelCloseButton
@@ -85,6 +96,7 @@ import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -93,14 +105,32 @@ import kotlin.math.roundToInt
 @Composable
 internal fun PluginPanelHost(
     vm: PaintViewModel,
+    visible: Boolean = true,
+    modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
+    opacity: Float = 0.94f,
 ) {
     val open = vm.openPluginPanelKeys
     if (open.isEmpty()) return
     open.forEach { key ->
         val entry = vm.pluginPanels.firstOrNull { it.key == key } ?: return@forEach
         val slot = vm.pluginPanelSlot(key) ?: return@forEach
-        PluginPanelWindow(vm = vm, entry = entry, slot = slot, hazeState = hazeState)
+        key(entry.key) {
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.92f),
+                exit = fadeOut(Motion.exitTween(150)) + scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+                modifier = modifier,
+            ) {
+                PluginPanelWindow(
+                    vm = vm,
+                    entry = entry,
+                    slot = slot,
+                    hazeState = hazeState,
+                    opacity = opacity,
+                )
+            }
+        }
     }
 }
 
@@ -110,12 +140,17 @@ private fun PluginPanelWindow(
     entry: PluginPanelEntry,
     slot: UiPanelSlot,
     hazeState: HazeState?,
+    opacity: Float,
 ) {
     val colors = Theme.current
-    val shape = Theme.cornerShape(16.dp)
+    val corners = Theme.corners
     val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
 
     val collapsed = entry.key in vm.pluginPanelCollapsed
+    val windowShape = remember(collapsed, corners) {
+        if (collapsed) CircleShape else corners.shape(20.dp)
+    }
     val pos = vm.pluginPanelPositions[entry.key]
     var windowSize by remember(entry.key) { mutableStateOf(IntSize.Zero) }
     val clampOut = remember(entry.key) { WindowOrigin() }
@@ -123,16 +158,28 @@ private fun PluginPanelWindow(
     val params = vm.pluginPanelParams[entry.key]
     var colorPickerKey by remember(entry.key) { mutableStateOf<String?>(null) }
 
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
     val defaultW = with(density) { (if (collapsed) 46 else 212).dp.toPx() }
     val defaultH = with(density) { (if (collapsed) 46 else 240).dp.toPx() }
 
-    // 拖拽: 夹取在宿主可视区内 (无宿主尺寸时退化为不夹取, 只保证不为负)
+    fun computeCenteredOrigin(): Pair<Float, Float> {
+        val hostW = if (vm.floatingHostWidthPx > 0f) vm.floatingHostWidthPx else screenWidthPx
+        val hostH = if (vm.floatingHostHeightPx > 0f) vm.floatingHostHeightPx else screenHeightPx
+        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
+        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
+        return ((hostW - curW) / 2f).coerceAtLeast(0f) to ((hostH - curH) / 2f).coerceAtLeast(0f)
+    }
+
+    // 拖拽: 首次未定位时先从当前居中位置起步 (不再跳回 (0,0)), 并夹取在宿主可视区内
     val onDrag: (androidx.compose.ui.input.pointer.PointerInputChange, androidx.compose.ui.geometry.Offset) -> Unit =
         { change, dragAmount ->
             change.consume()
             val cur = vm.pluginPanelPositions[entry.key]
-            val nx = (cur?.first ?: 0f) + dragAmount.x
-            val ny = (cur?.second ?: 0f) + dragAmount.y
+                ?.takeIf { isFloatingWindowPositioned(it.first, it.second) }
+                ?: computeCenteredOrigin()
+            val nx = cur.first + dragAmount.x
+            val ny = cur.second + dragAmount.y
             val hostW = vm.floatingHostWidthPx
             val hostH = vm.floatingHostHeightPx
             if (hostW > 0f && hostH > 0f && windowSize.width > 0) {
@@ -151,24 +198,24 @@ private fun PluginPanelWindow(
 
     Box(
         modifier = Modifier.offset {
-            // 未定位时按宿主可视区居中 (宿主尺寸由画布容器上报, 不用屏幕尺寸, 避开刘海/工具栏)
-            val hostW = vm.floatingHostWidthPx
-            val hostH = vm.floatingHostHeightPx
-            val x = pos?.first ?: ((hostW - defaultW) / 2f).coerceAtLeast(0f)
-            val y = pos?.second ?: ((hostH - defaultH) / 2f).coerceAtLeast(0f)
-            IntOffset(x.roundToInt(), y.roundToInt())
+            val origin = if (pos != null && isFloatingWindowPositioned(pos.first, pos.second)) {
+                pos
+            } else {
+                computeCenteredOrigin()
+            }
+            IntOffset(origin.first.roundToInt(), origin.second.roundToInt())
         },
     ) {
         Box(
             modifier = Modifier
                 .reportUiSlot(vm, slot)
                 .onSizeChanged { windowSize = it }
-                .clip(if (collapsed) CircleShape else shape)
+                .clip(windowShape)
                 .evadablePanelSurface(
                     vm = vm,
                     slot = slot,
-                    shape = if (collapsed) CircleShape else shape,
-                    baseOpacity = 0.94f,
+                    shape = windowShape,
+                    baseOpacity = opacity,
                     hazeState = hazeState,
                 )
                 .evadablePanelContent(vm, slot),
@@ -204,12 +251,16 @@ private fun PluginPanelWindow(
                     }
                 }
             } else {
-                Column(modifier = Modifier.width(212.dp).padding(10.dp)) {
-                    // 标题行即拖拽把手
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier
+                        .width(212.dp)
+                        .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // 1. 顶部居中拖动手柄 (与 QuickColorWindow / QuickLayerWindow 同款, 避免与按钮抢手势)
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .size(DragGripSpec.PILL_WIDTH_DP.dp, DragGripSpec.PILL_HEIGHT_DP.dp)
                             .pointerInput(entry.key) {
                                 detectDragGestures(
                                     onDragEnd = { vm.persistPluginPanelState() },
@@ -217,6 +268,22 @@ private fun PluginPanelWindow(
                                     onDrag = onDrag,
                                 )
                             },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp, 3.5.dp)
+                                .clip(CircleShape)
+                                .background(colors.subText.copy(alpha = 0.45f)),
+                        )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    // 2. 标题与操作按钮行 (纯点击, 无拖拽冲突)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         if (icon != null) {
                             Image(
@@ -264,18 +331,22 @@ private fun PluginPanelWindow(
                     val widgetMode = pluginPanelUsesWidgets(entry)
                     val surface = vm.pluginPanelSurfaces[entry.key]
                     if (widgetMode) {
-                        LaunchedEffect(entry.key) { vm.refreshPluginPanelSurface(entry.key) }
+                        LaunchedEffect(entry.key, vm.pluginDocGeneration) {
+                            vm.refreshPluginPanelSurface(entry.key)
+                        }
                         val tree = surface?.tree
                         when {
                             surface?.error != null -> Text(
                                 text = surface.error,
                                 color = colors.error,
                                 fontSize = 11.5.sp,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                             tree == null -> Text(
                                 text = stringResource(R.string.plugin_panel_loading),
                                 color = colors.subText,
                                 fontSize = 11.5.sp,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                             else -> PluginWidgetTreeView(
                                 tree = tree,
@@ -283,6 +354,8 @@ private fun PluginPanelWindow(
                                 onAction = { id, value ->
                                     vm.dispatchPluginPanelSurfaceAction(entry.key, id, value)
                                 },
+                                vm = vm,
+                                hostTitle = entry.name,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(max = 200.dp)
@@ -296,11 +369,11 @@ private fun PluginPanelWindow(
                                 text = stringResource(R.string.plugin_panel_loading),
                                 color = colors.subText,
                                 fontSize = 11.5.sp,
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
                             if (schema.params.isNotEmpty()) {
-                                PluginParamControlList(
-                                    vm = vm,
+                                CompactPluginParamList(
                                     schema = schema,
                                     values = params.values,
                                     paramLabels = null,

@@ -82,8 +82,13 @@ fun AllToolsPanel(
         ToolGroup.entries.map { g -> g to moreTools.filter { it.group == g } }
             .filter { it.second.isNotEmpty() }
     }
-    val pluginTools = vm.pluginTools
-    val pluginPanels = vm.pluginPanels
+    val pinnedPlugins = remember(vm.pinnedPluginEntries) { vm.pinnedPluginEntries.toSet() }
+    val pluginTools = remember(vm.pluginTools, pinnedPlugins) {
+        vm.pluginTools.filter { it.key !in pinnedPlugins }
+    }
+    val pluginPanels = remember(vm.pluginPanels, pinnedPlugins) {
+        vm.pluginPanels.filter { it.key !in pinnedPlugins }
+    }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val panelShape = Theme.cornerShape(14.dp)
