@@ -7,11 +7,49 @@
   "type": "script_js",
   "author": "ReveriePaint",
   "description": "示例自动化脚本: 读取文档信息并新建一个草稿图层",
-  "permissions": ["document_meta", "layer_read", "layer_write"],
+  "permissions": [
+    "document_meta",
+    "layer_read",
+    "layer_write"
+  ],
   "script": "scripts/main.js",
   "params": "params.json",
   "actions": [
-    { "id": "createLayer", "name": "Create layer", "entry": "main" },
-    { "id": "createNotes", "name": "Create notes layer", "entry": "secondary" }
+    {
+      "id": "createLayer",
+      "name": "Create layer",
+      "entry": "main"
+    },
+    {
+      "id": "createNotes",
+      "name": "Create notes layer",
+      "entry": "secondary"
+    }
+  ],
+  "tools": [
+    {
+      "id": "createLayer",
+      "name": "新建草稿层",
+      "entry": "main"
+    },
+    {
+      "id": "createNotes",
+      "name": "新建备注层",
+      "entry": "secondary"
+    }
+  ],
+  "panels": [
+    {
+      "id": "quickLayer",
+      "name": "快速建层",
+      "entry": "panelQuickLayer"
+    }
+  ],
+  "dialogs": [
+    {
+      "id": "settings",
+      "name": "宏设置",
+      "entry": "dialogSettings"
+    }
   ]
 }

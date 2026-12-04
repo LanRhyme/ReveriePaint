@@ -45,3 +45,66 @@ function secondary(params) {
     host.log("created notes layer", index);
     return { ok: true, layer: index, action: "secondary" };
 }
+// ---- 控件树面板 (manifest.panels, 未声明 params → 由脚本渲染控件树) ----
+// 无状态重入协议: 宿主每次打开/交互都以 {surface, id, action, value, state} 调用本入口,
+// 脚本返回 {tree, state}; 控件树格式见 docs/PLUGIN-SYSTEM.md
+function panelQuickLayer(p) {
+    const state = p.state || {};
+    if (p.action === "create") {
+        const created = JSON.parse(host.invoke("layers.create", { name: state.name || "Sketch" }));
+        if (created.ok) {
+            host.log("panel created layer", created.value.index);
+            state.created = (state.created || 0) + 1;
+        } else {
+            host.log("panel layers.create failed:", created.error);
+        }
+    } else if (p.action === "name") {
+        state.name = String(p.value || "");
+    } else if (p.action === "clearName") {
+        state.name = "";
+    }
+    return {
+        tree: {
+            title: "快速建层",
+            items: [
+                { type: "text", label: "已创建", value: String(state.created || 0) + " 个图层" },
+                { type: "text", label: "图层名", value: state.name || "(默认 Sketch)" },
+                { type: "button", id: "create", label: "新建图层" },
+                { type: "button", id: "clearName", label: "清空名称" },
+            ],
+        },
+        state: state,
+    };
+}
+
+// ---- 对话框 (manifest.dialogs): 确定时以 action = "__confirm__" 回传 ----
+function dialogSettings(p) {
+    const state = p.state || {};
+    if (p.action === "opacity") {
+        state.opacity = Number(p.value);
+    } else if (p.action === "__confirm__") {
+        host.log("dialog confirmed, opacity =", state.opacity == null ? 100 : state.opacity);
+        return {
+            tree: {
+                title: "宏设置",
+                items: [
+                    { type: "text", label: "已应用", value: "不透明度 " + (state.opacity == null ? 100 : state.opacity) + "%" },
+                    { type: "button", id: "close", label: "关闭" },
+                ],
+            },
+            state: state,
+        };
+    } else if (p.action === "close") {
+        return { tree: { title: "宏设置", items: [{ type: "text", label: "已关闭", value: "" }] }, state: state };
+    }
+    return {
+        tree: {
+            title: "宏设置",
+            items: [
+                { type: "slider", id: "opacity", label: "不透明度", value: state.opacity == null ? 100 : state.opacity, min: 0, max: 100, step: 5 },
+                { type: "text", label: "说明", value: "确定后写回脚本状态 (示例不做实际修改)" },
+            ],
+        },
+        state: state,
+    };
+}

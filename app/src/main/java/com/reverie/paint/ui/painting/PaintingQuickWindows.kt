@@ -356,6 +356,12 @@ internal fun BoxScope.PaintingQuickWindows(
         )
     }
 
+    // ---- 插件声明式悬浮面板 (manifest panels[], 最多同时两个) ----
+    com.reverie.paint.ui.painting.plugin.PluginPanelHost(
+        vm = vm,
+        hazeState = hazeState,
+    )
+
     // ---- Persistent Floating Plugin Window (常驻悬浮插件快捷小窗) ----
     AnimatedVisibility(
         visible = vm.pluginWindowOpen && quickWindowsRevealed,

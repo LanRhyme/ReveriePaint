@@ -329,8 +329,23 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 - 主页设置 → 工具组 → 「插件管理」子页; 绘画页设置面板 → 高级 → 「插件管理」对话框。
 - 滤镜页一级分类末尾「插件滤镜」→ 选择器 → 底部声明式参数会话面板 (预览开关/重置/放弃/应用)。
-- **工具注册**: 启用且已授权 `layer_write` 的脚本插件注册为工具 `Tool.PLUGIN` (工具栏/全部工具/自定义栏自动纳入),
-  选中后底部「插件工具」面板提供插件选择 + 声明式参数 + 运行; 宏工具**不属于绘制工具集合**, 选中不落笔。
+- **工具注册**: 启用且已授权 `layer_write` 的脚本插件, 按 manifest 的 `tools[]` **每一条注册成一个独立工具**
+  (全部工具面板的「插件工具」分区单独列出, 工具栏「更多」即全部工具面板)。选中后底部「插件工具」面板提供工具切换 + 声明式参数 + 运行,
+  运行按该工具声明的 `entry` 调用脚本入口; 宏工具**不属于绘制工具集合**, 选中不落笔 (`currentToolId` 恒为 `Tool.PLUGIN`,
+  具体是哪个插件工具由 `activePluginToolKey` 记录 —— 动态工具 id 绝不能进 `currentToolId`, 因为 `Tool.fromId` 对未知 id 会回落到画笔)。
+  未声明 `tools[]` 的脚本插件不再出现在工具列表里 (旧的统一 `Tool.PLUGIN` 入口已取消)。
+- **悬浮面板**: 启用脚本插件按 manifest 的 `panels[]` 声明面板, 每个面板可在插件管理页点「打开面板」挂到画布上
+  (最多同时打开两个, 各占一个 `UiPanelSlot` 槽位, 参与前缓冲孔径保护与 50% 运笔避让, 整窗即拖拽把手)。
+  面板内容 = 该面板自己的声明式参数 (`params` 缺省用插件主 `params.json`) + 重置 + 运行按钮; 运行按面板声明的 `entry` 调用脚本入口,
+  参数值按面板 key (`panel:<pluginId>:<panelId>`) 独立落 prefs, 与插件主入口的参数互不影响。
+- **控件树面板与对话框** (无状态重入协议): 面板**没有**声明 `params` 时, 内容由脚本渲染受限控件树; `dialogs[]` 声明的对话框同理 (同时只允许一个)。
+  宿主每次打开或控件交互都以 `{surface: "panel"|"dialog", id, action, value, state}` 调用该面板/对话框声明的 `entry`,
+  脚本返回 `{tree, state}`; 宿主只保存 `state` (opaque JSON) 与当前树, **不常驻沙盒** —— 每次交互跑一次沙盒 (几十毫秒)。
+  `action` 为控件 `id` (button 传 `value: null`), 打开时为 `null`; 对话框「确定」下发 `action = "__confirm__"`, 「取消」直接关闭不发回调。
+  控件树协议: `title` (可选) + `items[]`, 节点类型 `section` / `text` / `button` / `slider` / `toggle` / `select` / `color` / `spacer`;
+  上限: 节点 ≤64、深度 ≤4、`id` ASCII ≤64 且全树唯一、`label` ≤100; `slider` 要求 `min < max`、`step > 0`、`value ∈ [min,max]` (越界直接报错, 宿主不做隐式钳制);
+  `select` 的 `options` 1..16 条且 `value` 是下标; `color` 必须 `#RRGGBB`; 解析器为纯 Kotlin 并有单测, 非法树整体拒绝并把错误显示在面板里。
+  脚本侧入口: `host.invoke("panel.open", {id})` / `host.invoke("dialog.open", {id})` 可主动打开自己的面板/对话框 (Compose 状态在主线程挂载, 宿主内部转投)。
   工具面板登记 `UiPanelSlot.PLUGIN_TOOL_PANEL`, 滤镜会话面板登记 `PLUGIN_FILTER_PANEL`, 均接入避让三件套。
 - 快捷操作窗: 启用的脚本插件注册为动态动作 `plugin:<id>` (编辑对话框可用池可见); 「插件小窗」快捷动作打开常驻悬浮窗
   (登记 `UiPanelSlot.PLUGIN_WINDOW`, 接入避让三件套 + 横竖屏记忆)。

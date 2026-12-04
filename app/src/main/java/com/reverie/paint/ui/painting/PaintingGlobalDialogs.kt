@@ -125,5 +125,7 @@ internal fun PaintingGlobalDialogs(
         com.reverie.paint.ui.painting.plugin.PluginParamFormDialog(vm = vm)
     }
 
+    com.reverie.paint.ui.painting.plugin.PluginDialogHost(vm = vm)
+
     com.reverie.paint.ui.painting.plugin.PluginExportHost(vm = vm)
 }
