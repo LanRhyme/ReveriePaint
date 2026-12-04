@@ -3287,7 +3287,7 @@
     <string name="gradient_map_swatch_export_default">Gradient</string>
     <string name="gradient_map_swatch_empty">No swatches yet</string>
     <string name="gradient_map_swatch_delete">Delete swatch</string>
-    <string name="gradient_map_swatch_import_ok">Imported %1$s</string>
+    <string name="gradient_map_swatch_import_ok">Imported</string>
     <string name="gradient_map_swatch_import_failed">Cannot read gradient file</string>
     <string name="gradient_map_swatch_export_ok">Exported</string>
     <string name="gradient_map_swatch_export_failed">Export failed</string>

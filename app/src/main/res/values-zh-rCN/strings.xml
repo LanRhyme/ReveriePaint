@@ -3287,7 +3287,7 @@
     <string name="gradient_map_swatch_export_default">渐变</string>
     <string name="gradient_map_swatch_empty">还没有色卡</string>
     <string name="gradient_map_swatch_delete">删除色卡</string>
-    <string name="gradient_map_swatch_import_ok">已导入 %1$s</string>
+    <string name="gradient_map_swatch_import_ok">已导入</string>
     <string name="gradient_map_swatch_import_failed">无法读取渐变文件</string>
     <string name="gradient_map_swatch_export_ok">已导出</string>
     <string name="gradient_map_swatch_export_failed">导出失败</string>

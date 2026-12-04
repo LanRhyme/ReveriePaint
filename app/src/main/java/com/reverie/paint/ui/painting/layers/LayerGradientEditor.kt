@@ -328,6 +328,15 @@ internal fun CustomGradientEditor(
     var newSwatchName by remember { mutableStateOf("") }
     var lastAppliedSwatchName by remember { mutableStateOf<String?>(null) }
 
+    // Composable 内一律用 stringResource 取文案 (lint: LocalContextGetResourceValueCall),
+    // 启动器/按钮回调不是 Composable 作用域, 直接引用这里解析好的值
+    val importFailedMsg = stringResource(R.string.gradient_map_swatch_import_failed)
+    val importOkMsg = stringResource(R.string.gradient_map_swatch_import_ok)
+    val exportOkMsg = stringResource(R.string.gradient_map_swatch_export_ok)
+    val exportFailedMsg = stringResource(R.string.gradient_map_swatch_export_failed)
+    val exportDefaultName = stringResource(R.string.gradient_map_swatch_export_default)
+    val defaultSwatchName = stringResource(R.string.gradient_map_swatch_default_name, swatches.size + 1)
+
     val currentStops: () -> List<GradientColorStop> = {
         stops.map { GradientColorStop(it.pos, it.color.toArgb()) }.sortedBy { it.position }
     }
@@ -361,13 +370,11 @@ internal fun CustomGradientEditor(
         }.getOrNull()
         val decoded = text?.let { GradientGgrCodec.decode(it) }
         if (decoded == null) {
-            Toast.makeText(context, context.getString(R.string.gradient_map_swatch_import_failed), Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, importFailedMsg, Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
         }
         val fileStem = ImageImportHelper.getFileName(context, uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
-        val name = decoded.name.ifBlank {
-            fileStem ?: context.getString(R.string.gradient_map_swatch_default_name, swatches.size + 1)
-        }
+        val name = decoded.name.ifBlank { fileStem ?: defaultSwatchName }
         persistSwatches(
             swatches + GradientPreset(
                 id = "swatch_${System.currentTimeMillis()}",
@@ -375,23 +382,19 @@ internal fun CustomGradientEditor(
                 stops = decoded.stops,
             ),
         )
-        Toast.makeText(context, context.getString(R.string.gradient_map_swatch_import_ok, name), Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, importOkMsg, Toast.LENGTH_SHORT).show()
     }
 
     val exportSwatchLauncher = rememberLauncherForActivityResult(CreateGradientDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val name = lastAppliedSwatchName ?: context.getString(R.string.gradient_map_swatch_export_default)
+        val name = lastAppliedSwatchName ?: exportDefaultName
         val payload = currentStops()
         val ok = payload.size >= 2 && runCatching {
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(GradientGgrCodec.encode(name, payload).toByteArray())
             } != null
         }.getOrDefault(false)
-        Toast.makeText(
-            context,
-            context.getString(if (ok) R.string.gradient_map_swatch_export_ok else R.string.gradient_map_swatch_export_failed),
-            Toast.LENGTH_SHORT,
-        ).show()
+        Toast.makeText(context, if (ok) exportOkMsg else exportFailedMsg, Toast.LENGTH_SHORT).show()
     }
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -720,8 +723,7 @@ internal fun CustomGradientEditor(
             ReTextButton(
                 text = stringResource(R.string.gradient_map_swatch_export),
                 onClick = {
-                    val name = lastAppliedSwatchName
-                        ?: context.getString(R.string.gradient_map_swatch_export_default)
+                    val name = lastAppliedSwatchName ?: exportDefaultName
                     exportSwatchLauncher.launch(ImageImportHelper.sanitizeFileName(name, "gradient") + ".ggr")
                 },
                 icon = R.drawable.ic_export,
@@ -822,9 +824,7 @@ internal fun CustomGradientEditor(
                         onClick = {
                             val payload = currentStops()
                             if (payload.size >= 2) {
-                                val name = newSwatchName.trim().ifEmpty {
-                                    context.getString(R.string.gradient_map_swatch_default_name, swatches.size + 1)
-                                }
+                                val name = newSwatchName.trim().ifEmpty { defaultSwatchName }
                                 persistSwatches(
                                     swatches + GradientPreset(
                                         id = "swatch_${System.currentTimeMillis()}",
