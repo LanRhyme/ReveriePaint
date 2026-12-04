@@ -3,7 +3,8 @@
  * PluginToolPanel.kt - 插件工具 (Tool.PLUGIN) 的属性面板
  *
  * 插件注册为工具: 插件在 manifest 的 tools[] 里声明的每一条都是独立工具 (全部工具面板单独列出),
- * 选中后面板提供工具切换 + 声明式参数 + 运行; 宏工具不落笔 (非绘制工具集合)
+ * 选中后用内置工具面板同款的玻璃胶囊 (ToolFloatPanel) 承载: 工具切换 chip + 运行 chip + 声明式参数;
+ * 宏工具不落笔 (非绘制工具集合)
  */
 package com.reverie.paint.ui.painting.plugin
 
@@ -60,12 +61,9 @@ import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.evadablePanelContent
-import com.reverie.paint.ui.components.evadablePanelSurface
-import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
+import com.reverie.paint.ui.painting.panels.ToolFloatChip
+import com.reverie.paint.ui.painting.panels.ToolFloatPanel
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 
@@ -97,114 +95,62 @@ internal fun PluginToolPanel(
     val values = vm.pluginFormValues
     val localized = activeTool?.let { vm.pluginTexts[it.pluginId] }
 
-    Column(
-        modifier = modifier
-            .widthIn(max = 420.dp)
-            .fillMaxWidth()
-            .reportUiSlot(vm, UiPanelSlot.PLUGIN_TOOL_PANEL)
-            .clip(shape)
-            .evadablePanelSurface(
-                vm = vm,
-                slot = UiPanelSlot.PLUGIN_TOOL_PANEL,
-                shape = shape,
-                baseOpacity = 0.96f,
-                hazeState = hazeState,
-                panelColor = colors.panel,
-            )
-            .evadablePanelContent(vm, UiPanelSlot.PLUGIN_TOOL_PANEL)
-            .padding(14.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                painter = painterResource(R.drawable.ic_plugin),
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = activeTool?.name ?: stringResource(R.string.plugin_tool_title),
-                color = colors.text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-            )
-            ReTextButton(
-                text = if (vm.pluginScriptBusy) {
-                    stringResource(R.string.plugin_script_running)
-                } else {
-                    stringResource(R.string.plugin_script_run)
-                },
-                // 显式传入口: 工具身份由 activePluginToolKey 决定, 不依赖一次性的 pluginScriptEntry
-                onClick = { activeTool?.let { vm.executePluginScript(it.pluginId, it.entry) } },
-                enabled = !vm.pluginScriptBusy && activeTool != null,
-                primary = true,
-                fontSize = 13.sp,
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        if (activeTool == null) {
-            Text(
-                text = stringResource(R.string.plugin_tool_empty),
-                color = colors.subText,
-                fontSize = 12.sp,
-            )
-        } else {
-            Box {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(Theme.cornerShape(9.dp))
-                        .background(colors.panelHi)
-                        .noRippleClickable { pickerExpanded = true }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = activeTool.name,
-                            color = colors.text,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = (localized?.name ?: activePlugin?.displayName ?: activeTool.pluginId) +
-                                (activePlugin?.manifest?.author?.ifBlank { "" }?.let { " · $it" } ?: ""),
-                            color = colors.subText,
-                            fontSize = 10.5.sp,
-                            maxLines = 1,
-                        )
-                    }
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chevron_down),
-                        contentDescription = stringResource(R.string.plugin_tool_select),
-                        tint = colors.subText,
-                        modifier = Modifier.size(14.dp),
+    ToolFloatPanel(modifier = modifier, vm = vm, hazeState = hazeState, slot = UiPanelSlot.PLUGIN_TOOL_PANEL) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // 工具切换: 胶囊 chip + 下拉
+                Box {
+                    ToolFloatChip(
+                        label = activeTool?.name ?: stringResource(R.string.plugin_tool_title),
+                        icon = painterResource(R.drawable.ic_plugin),
+                        selected = activeTool != null,
+                        onClick = { pickerExpanded = true },
                     )
-                }
-                ReDropdownMenu(
-                    expanded = pickerExpanded,
-                    onDismissRequest = { pickerExpanded = false },
-                ) {
-                    tools.forEach { t ->
-                        ReDropdownMenuItem(
-                            text = t.name,
-                            selected = t.key == activeKey,
-                            onClick = {
-                                pickerExpanded = false
-                                vm.selectPluginToolKey(t.key)
-                            },
-                        )
+                    ReDropdownMenu(
+                        expanded = pickerExpanded,
+                        onDismissRequest = { pickerExpanded = false },
+                    ) {
+                        tools.forEach { t ->
+                            ReDropdownMenuItem(
+                                text = t.name,
+                                selected = t.key == activeKey,
+                                onClick = {
+                                    pickerExpanded = false
+                                    vm.selectPluginToolKey(t.key)
+                                },
+                            )
+                        }
                     }
                 }
+                ToolFloatChip(
+                    label = if (vm.pluginScriptBusy) {
+                        stringResource(R.string.plugin_script_running)
+                    } else {
+                        stringResource(R.string.plugin_script_run)
+                    },
+                    selected = activeTool != null && !vm.pluginScriptBusy,
+                    onClick = {
+                        // 显式传入口: 工具身份由 activePluginToolKey 决定, 不依赖一次性的 pluginScriptEntry
+                        if (!vm.pluginScriptBusy) {
+                            activeTool?.let { vm.executePluginScript(it.pluginId, it.entry) }
+                        }
+                    },
+                )
             }
 
-            if (schema.params.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
+            if (activeTool == null) {
+                Text(
+                    text = stringResource(R.string.plugin_tool_empty),
+                    color = colors.subText,
+                    fontSize = 11.5.sp,
+                )
+            } else if (schema.params.isNotEmpty()) {
                 PluginParamControlList(
                     vm = vm,
                     schema = schema,
@@ -214,8 +160,8 @@ internal fun PluginToolPanel(
                     onPickColor = { colorPickerKey = it },
                     onValueChange = { k, v -> vm.updatePluginFormValue(k, v) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 240.dp)
+                        .widthIn(max = 320.dp)
+                        .heightIn(max = 200.dp)
                         .verticalScroll(rememberScrollState()),
                 )
             }

@@ -47,6 +47,51 @@ internal var PaintViewModel.openPluginPanelKeys: List<String> by mutableStateOf(
 internal var PaintViewModel.pluginPanelParams: Map<String, PluginPanelParams> by mutableStateOf(emptyMap())
 internal var PaintViewModel.pluginPanelPositions: Map<String, Pair<Float, Float>> by mutableStateOf(emptyMap())
 
+/** 折叠成小球的插件面板 key 集合 (与快捷小窗一致的折叠态) */
+internal var PaintViewModel.pluginPanelCollapsed: Set<String> by mutableStateOf(emptySet())
+
+private const val PLUGIN_PANEL_POS_KEY = "plugin_panel_positions"
+private const val PLUGIN_PANEL_COLLAPSED_KEY = "plugin_panel_collapsed"
+
+/** 读回面板位置与折叠态 (首次打开面板时调用; 读失败一律回落空态) */
+internal fun PaintViewModel.loadPluginPanelState() {
+    if (!isAppContextReady()) return
+    runCatching {
+        val obj = org.json.JSONObject(prefs.getString(PLUGIN_PANEL_POS_KEY, "{}") ?: "{}")
+        val map = HashMap<String, Pair<Float, Float>>()
+        obj.keys().forEach { k ->
+            val v = obj.optJSONObject(k) ?: return@forEach
+            map[k] = v.optDouble("x", -1.0).toFloat() to v.optDouble("y", -1.0).toFloat()
+        }
+        pluginPanelPositions = map
+        val arr = org.json.JSONArray(prefs.getString(PLUGIN_PANEL_COLLAPSED_KEY, "[]") ?: "[]")
+        val set = HashSet<String>()
+        for (i in 0 until arr.length()) set.add(arr.optString(i))
+        pluginPanelCollapsed = set
+    }
+}
+
+internal fun PaintViewModel.persistPluginPanelState() {
+    if (!isAppContextReady()) return
+    runCatching {
+        val obj = org.json.JSONObject()
+        pluginPanelPositions.forEach { (k, v) ->
+            obj.put(k, org.json.JSONObject().put("x", v.first.toDouble()).put("y", v.second.toDouble()))
+        }
+        val arr = org.json.JSONArray()
+        pluginPanelCollapsed.forEach { arr.put(it) }
+        prefs.edit()
+            .putString(PLUGIN_PANEL_POS_KEY, obj.toString())
+            .putString(PLUGIN_PANEL_COLLAPSED_KEY, arr.toString())
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.setPluginPanelCollapsed(key: String, collapsed: Boolean) {
+    pluginPanelCollapsed = if (collapsed) pluginPanelCollapsed + key else pluginPanelCollapsed - key
+    persistPluginPanelState()
+}
+
 /** 按已安装插件重建面板表 (安装/启停/卸载后调用) */
 internal fun PaintViewModel.syncPluginPanels() {
     val list = ArrayList<PluginPanelEntry>()
@@ -87,6 +132,7 @@ internal fun PaintViewModel.syncPluginPanels() {
 
 internal fun PaintViewModel.openPluginPanel(key: String) {
     if (pluginPanels.none { it.key == key }) return
+    if (pluginPanelPositions.isEmpty() && pluginPanelCollapsed.isEmpty()) loadPluginPanelState()
     if (key !in openPluginPanelKeys) {
         // 超出上限时挤掉最早打开的那个
         openPluginPanelKeys = (openPluginPanelKeys + key).takeLast(PLUGIN_PANEL_MAX_OPEN)
