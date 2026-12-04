@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -447,11 +448,11 @@ fun FloatingLayoutConfigDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .glassBorder(Theme.cornerShape(12.dp)),
+                                .glassBorder(RoundedCornerShape(Theme.corners.md)),
                             trackColor = colors.panelHi.copy(alpha = 0.5f),
                             pillColor = colors.accent,
-                            trackCornerRadius = 12.dp,
-                            pillCornerRadius = 9.dp,
+                            trackCornerRadius = Theme.corners.md,
+                            pillCornerRadius = Theme.corners.sm,
                             trackPadding = 3.dp,
                         ) { idx, isActive ->
                             if (idx == 0) {

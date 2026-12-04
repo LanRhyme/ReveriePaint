@@ -64,9 +64,9 @@ fun TelemetryNoticeBar(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(Theme.corners.lg))
             .background(colors.panel.copy(alpha = 0.9f))
-            .border(1.dp, colors.hairline, RoundedCornerShape(16.dp))
+            .border(1.dp, colors.hairline, RoundedCornerShape(Theme.corners.lg))
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -113,7 +113,7 @@ fun TelemetryNoticeBar(modifier: Modifier = Modifier) {
                 fontSize = 12.sp,
                 color = colors.subText,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .clickable { dismiss(disableUpload = true) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             )
@@ -123,7 +123,7 @@ fun TelemetryNoticeBar(modifier: Modifier = Modifier) {
                 fontWeight = FontWeight.Medium,
                 color = colors.accent,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .clickable { dismiss(disableUpload = false) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
             )

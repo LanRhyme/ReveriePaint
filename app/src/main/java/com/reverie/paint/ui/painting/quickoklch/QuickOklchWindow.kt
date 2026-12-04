@@ -547,8 +547,8 @@ private fun OklchModeSegmentedTabs(
             .height(26.dp),
         trackColor = Morandi.panelHi.copy(alpha = 0.4f),
         pillColor = Morandi.accent.copy(alpha = 0.22f),
-        trackCornerRadius = 8.dp,
-        pillCornerRadius = 6.dp,
+        trackCornerRadius = Theme.corners.sm,
+        pillCornerRadius = Theme.corners.xs,
         trackPadding = 2.dp,
     ) { idx, isActive ->
         Text(

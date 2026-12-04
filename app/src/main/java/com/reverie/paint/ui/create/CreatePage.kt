@@ -2007,7 +2007,7 @@ private fun SegmentedTabSwitcher(
             .height(38.dp),
         trackColor = colors.panelHi,
         pillColor = colors.accent,
-        trackCornerRadius = Theme.corner(19.dp),
+        trackCornerRadius = Theme.corners.card,
         pillCornerRadius = Theme.corners.lg,
         trackPadding = 3.dp,
     ) { index, isActive ->

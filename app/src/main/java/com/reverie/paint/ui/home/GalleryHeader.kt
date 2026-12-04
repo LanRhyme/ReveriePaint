@@ -785,8 +785,8 @@ private fun GalleryCardSizeSelector(
             .height(34.dp),
         trackColor = colors.panel.copy(alpha = 0.72f),
         pillColor = colors.accent,
-        trackCornerRadius = Theme.corner(10.dp),
-        pillCornerRadius = Theme.corner(7.dp),
+        trackCornerRadius = Theme.corners.md,
+        pillCornerRadius = Theme.corners.sm,
         trackPadding = 3.dp,
     ) { index, isActive ->
         Text(

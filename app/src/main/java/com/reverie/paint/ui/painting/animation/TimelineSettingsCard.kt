@@ -189,8 +189,8 @@ internal fun TimelineSettings(
                 .height(34.dp),
             trackColor = Morandi.panelHi.copy(alpha = 0.55f),
             pillColor = Morandi.panel,
-            trackCornerRadius = 10.dp,
-            pillCornerRadius = 8.dp,
+            trackCornerRadius = Theme.corners.md,
+            pillCornerRadius = Theme.corners.sm,
             trackPadding = 3.dp,
         ) { idx, isActive ->
             Text(
@@ -274,8 +274,8 @@ internal fun TimelineSettings(
                 modifier = Modifier.width(148.dp).height(28.dp),
                 trackColor = Morandi.panelHi.copy(alpha = 0.65f),
                 pillColor = Morandi.panel,
-                trackCornerRadius = 8.dp,
-                pillCornerRadius = 6.dp,
+                trackCornerRadius = Theme.corners.sm,
+                pillCornerRadius = Theme.corners.xs,
                 trackPadding = 2.dp,
             ) { idx, isActive ->
                 Text(
@@ -538,8 +538,8 @@ internal fun TimelineSettings(
                     modifier = Modifier.width(148.dp).height(28.dp),
                     trackColor = Morandi.panelHi.copy(alpha = 0.65f),
                     pillColor = Morandi.panel,
-                    trackCornerRadius = 8.dp,
-                    pillCornerRadius = 6.dp,
+                    trackCornerRadius = Theme.corners.sm,
+                    pillCornerRadius = Theme.corners.xs,
                     trackPadding = 2.dp,
                 ) { idx, isActive ->
                     Text(

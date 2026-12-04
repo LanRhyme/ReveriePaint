@@ -38,6 +38,7 @@ import com.reverie.paint.R
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.Theme
 
 @Composable
 fun DragHoverOverlay(
@@ -67,12 +68,12 @@ fun DragHoverOverlay(
                 .border(
                     width = 2.5.dp,
                     color = Morandi.accent,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(Theme.corners.dialog),
                 ),
             contentAlignment = Alignment.Center,
         ) {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(Theme.corners.card),
                 color = Morandi.panel.copy(alpha = 0.96f),
                 border = BorderStroke(1.dp, Morandi.hairline),
                 shadowElevation = 14.dp,

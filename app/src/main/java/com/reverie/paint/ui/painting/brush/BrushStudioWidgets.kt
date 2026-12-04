@@ -464,8 +464,8 @@ internal fun StudioSegmentedRow(
                     .graphicsLayer { alpha = if (enabled) 1f else 0.45f },
                 trackColor = trackColor,
                 pillColor = Morandi.accent,
-                trackCornerRadius = 10.dp,
-                pillCornerRadius = 8.dp,
+                trackCornerRadius = Theme.corners.md,
+                pillCornerRadius = Theme.corners.sm,
                 trackPadding = 3.dp,
             ) { idx, isActive ->
                 Text(

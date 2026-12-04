@@ -193,8 +193,8 @@ fun SettingsPanel(
                     .height(38.dp),
                 trackColor = Morandi.panelHi.copy(alpha = 0.5f),
                 pillColor = Morandi.panel,
-                trackCornerRadius = 12.dp,
-                pillCornerRadius = 9.dp,
+                trackCornerRadius = Theme.corners.md,
+                pillCornerRadius = Theme.corners.sm,
                 trackPadding = 3.dp,
             ) { idx, isActive ->
                 val (_, iconRes, labelRes) = tabs[idx]

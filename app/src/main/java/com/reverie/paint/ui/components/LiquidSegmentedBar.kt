@@ -290,8 +290,8 @@ fun LiquidSegmentedBar(
     modifier: Modifier = Modifier,
     trackColor: Color = Theme.current.panelHi,
     pillColor: Color = Theme.current.accent,
-    trackCornerRadius: Dp = 10.dp,
-    pillCornerRadius: Dp = 8.dp,
+    trackCornerRadius: Dp = Theme.corners.md,
+    pillCornerRadius: Dp = Theme.corners.sm,
     trackPadding: Dp = 3.dp,
     pressedScale: Float = 1.06f,
     slotContent: @Composable BoxScope.(index: Int, isActive: Boolean) -> Unit,
@@ -522,7 +522,8 @@ fun LiquidSegmentedBar(
                         val centerY = h * 0.5f
                         val halfW = slotW * 0.5f * curScaleX
                         val halfH = h * 0.5f * curScaleY
-                        val cr = pillRadiusPx.coerceAtMost(halfH)
+                        val crX = (pillRadiusPx * curScaleX).coerceAtMost(halfW)
+                        val crY = (pillRadiusPx * curScaleY).coerceAtMost(halfH)
 
                         cutoutPath.reset()
                         cutoutPath.addRoundRect(
@@ -533,7 +534,7 @@ fun LiquidSegmentedBar(
                                     right = centerX + halfW,
                                     bottom = centerY + halfH,
                                 ),
-                                cornerRadius = CornerRadius(cr, cr),
+                                cornerRadius = CornerRadius(crX, crY),
                             ),
                         )
                         clipPath(cutoutPath, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
@@ -606,7 +607,8 @@ fun LiquidSegmentedBar(
                         val centerY = h * 0.5f
                         val halfW = slotW * 0.5f * curScaleX
                         val halfH = h * 0.5f * curScaleY
-                        val cr = pillRadiusPx.coerceAtMost(halfH)
+                        val crX = (pillRadiusPx * curScaleX).coerceAtMost(halfW)
+                        val crY = (pillRadiusPx * curScaleY).coerceAtMost(halfH)
 
                         activeClipPath.reset()
                         activeClipPath.addRoundRect(
@@ -617,7 +619,7 @@ fun LiquidSegmentedBar(
                                     right = centerX + halfW,
                                     bottom = centerY + halfH,
                                 ),
-                                cornerRadius = CornerRadius(cr, cr),
+                                cornerRadius = CornerRadius(crX, crY),
                             ),
                         )
                         clipPath(activeClipPath, clipOp = androidx.compose.ui.graphics.ClipOp.Intersect) {

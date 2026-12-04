@@ -1740,13 +1740,15 @@ fun RePanel(
             },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
+            val panelShape = RoundedCornerShape(topStart = Theme.corners.dialog, topEnd = Theme.corners.dialog)
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .clip(panelShape)
                         .background(
                             color = colors.panel.copy(alpha = opacity),
-                            shape = RoundedCornerShape(topStart = Theme.corners.dialog, topEnd = Theme.corners.dialog),
+                            shape = panelShape,
                         ).padding(bottom = 12.dp)
                         .clickable(enabled = false) {}, // consume clicks inside panel
             ) {

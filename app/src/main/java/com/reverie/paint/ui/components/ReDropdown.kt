@@ -80,7 +80,7 @@ private val DefaultDropdownShapeSentinel: Shape = object : Shape {
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
-    ) = RoundedCornerShape(16.dp).createOutline(size, layoutDirection, density)
+    ) = RoundedCornerShape(Theme.corners.lg).createOutline(size, layoutDirection, density)
 }
 
 /**

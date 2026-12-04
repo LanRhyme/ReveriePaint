@@ -324,8 +324,8 @@ private fun ViewSegment(vm: PaintViewModel) {
         modifier = Modifier.width(94.dp).height(30.dp),
         trackColor = Morandi.panelHi.copy(alpha = BUTTON_ALPHA),
         pillColor = Morandi.accent.copy(alpha = 0.24f),
-        trackCornerRadius = 8.dp,
-        pillCornerRadius = 6.dp,
+        trackCornerRadius = Theme.corners.sm,
+        pillCornerRadius = Theme.corners.xs,
         trackPadding = 2.dp,
     ) { idx, isActive ->
         val (mode, descRes) = modes[idx]
