@@ -330,23 +330,25 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - 主页设置 → 工具组 → 「插件管理」子页; 绘画页设置面板 → 高级 → 「插件管理」对话框。
 - 滤镜页一级分类末尾「插件滤镜」→ 选择器 → 底部声明式参数会话面板 (预览开关/重置/放弃/应用)。
 - **工具注册**: 启用且已授权 `layer_write` 的脚本插件, 按 manifest 的 `tools[]` **每一条注册成一个独立工具**
-  (全部工具面板的「插件工具」分区单独列出, 工具栏「更多」即全部工具面板)。选中后底部「插件工具」面板提供工具切换 + 声明式参数 + 运行,
-  运行按该工具声明的 `entry` 调用脚本入口; 宏工具**不属于绘制工具集合**, 选中不落笔 (`currentToolId` 恒为 `Tool.PLUGIN`,
-  具体是哪个插件工具由 `activePluginToolKey` 记录 —— 动态工具 id 绝不能进 `currentToolId`, 因为 `Tool.fromId` 对未知 id 会回落到画笔)。
-  未声明 `tools[]` 的脚本插件不再出现在工具列表里 (旧的统一 `Tool.PLUGIN` 入口已取消)。
-- **悬浮面板**: 启用脚本插件按 manifest 的 `panels[]` 声明面板, 每个面板可在插件管理页点「打开面板」挂到画布上
-  (最多同时打开两个, 各占一个 `UiPanelSlot` 槽位, 参与前缓冲孔径保护与 50% 运笔避让, 整窗即拖拽把手)。
-  面板内容 = 该面板自己的声明式参数 (`params` 缺省用插件主 `params.json`) + 重置 + 运行按钮; 运行按面板声明的 `entry` 调用脚本入口,
-  参数值按面板 key (`panel:<pluginId>:<panelId>`) 独立落 prefs, 与插件主入口的参数互不影响。
-- **控件树面板与对话框** (无状态重入协议): 面板**没有**声明 `params` 时, 内容由脚本渲染受限控件树; `dialogs[]` 声明的对话框同理 (同时只允许一个)。
-  宿主每次打开或控件交互都以 `{surface: "panel"|"dialog", id, action, value, state}` 调用该面板/对话框声明的 `entry`,
-  脚本返回 `{tree, state}`; 宿主只保存 `state` (opaque JSON) 与当前树, **不常驻沙盒** —— 每次交互跑一次沙盒 (几十毫秒)。
-  `action` 为控件 `id` (button 传 `value: null`), 打开时为 `null`; 对话框「确定」下发 `action = "__confirm__"`, 「取消」直接关闭不发回调。
-  控件树协议: `title` (可选) + `items[]`, 节点类型 `section` / `text` / `button` / `slider` / `toggle` / `select` / `color` / `spacer`;
-  上限: 节点 ≤64、深度 ≤4、`id` ASCII ≤64 且全树唯一、`label` ≤100; `slider` 要求 `min < max`、`step > 0`、`value ∈ [min,max]` (越界直接报错, 宿主不做隐式钳制);
-  `select` 的 `options` 1..16 条且 `value` 是下标; `color` 必须 `#RRGGBB`; 解析器为纯 Kotlin 并有单测, 非法树整体拒绝并把错误显示在面板里。
-  脚本侧入口: `host.invoke("panel.open", {id})` / `host.invoke("dialog.open", {id})` 可主动打开自己的面板/对话框 (Compose 状态在主线程挂载, 宿主内部转投)。
-  工具面板登记 `UiPanelSlot.PLUGIN_TOOL_PANEL`, 滤镜会话面板登记 `PLUGIN_FILTER_PANEL`, 均接入避让三件套。
+  (全部工具面板「插件工具」分区与「自定义工具栏」均单独列出, 可固定到主工具栏)
+  选中后底部「插件工具」使用与内置工具同款的紧凑玻璃胶囊 (`ToolFloatPanel`), 主行包含图标、工具名、参数折叠开关、运行与关闭按钮,
+  宏工具**不属于绘制工具集合**, 选中不落笔 (`currentToolId` 恒为 `Tool.PLUGIN`, 具体由 `activePluginToolKey` 记录)
+  未声明 `tools[]` 的脚本插件不再出现在工具列表里 (旧的统一 `Tool.PLUGIN` 入口已取消)
+- **悬浮面板**: 启用脚本插件按 manifest 的 `panels[]` 声明面板 (全部工具面板「插件面板」分区或自定义固定到主工具栏), 点一下开小窗、再点关
+  (最多同时打开两个, 各占一个 `UiPanelSlot` 槽位, 参与前缓冲孔径保护与 50% 运笔避让, 顶部居中拖动手柄 + 可折叠成 46dp 悬浮小球)
+  面板支持三种内容模式 (均可选声明 `width`: `160..420` / `height`: `120..480`):
+  1. **声明式参数**: 声明了 `params` 时渲染紧凑参数列表 + 重置/运行, 参数按 `panel:<pluginId>:<panelId>` 独立落 prefs
+  2. **扩展控件树 + 常驻 QuickJS 沙盒**: 未声明 `html` 与 `params` 时走 `{surface:"panel"|"dialog", id, action, value, state}` 协议;
+     打开面板/对话框期间保留 16MiB 轻量常驻 QuickJS 沙盒 (`PluginSurfaceSandbox`), 拖拽期做 latest-wins 合流, 关闭/停用/卸载/切文档即刻销毁
+     控件树支持顶层可选 `width` (`160..360`) 及 19 种节点:
+     - 布局容器: `section` / `row` / `column` / `grid` / `card`
+     - 组件: `text` / `button` (`default`/`primary`/`danger`) / `slider` / `toggle` / `select` / `color` / `spacer` / `divider` / `input` / `progress` / `badge` / `tabs` / `swatches`
+     - 自绘交互画布 `canvas`: 支持 7 种矢量指令 (`rect`/`circle`/`line`/`path`/`arc`/`gradientRect`/`text`, 最多 128 条) 与 RGBA8888 像素缓冲 (`pixelWidth`/`pixelHeight`/`pixelsBase64`, ≤256×256), 支持点击 `tap` 与拖拽 `move`/`end` (`liveDrag`) 回调
+     上限: 节点 ≤64、深度 ≤4、`id` ASCII ≤64 且全树唯一、`label` ≤100; 校验失败整树拒绝
+  3. **沙盒 WebView HTML UI**: `panels[]` 或 `dialogs[]` 声明 `html` 时 (可省略 `entry`), 挂载隔离 WebView (`https://plugin.reverie.local/`),
+     拦截一切外部请求与跳转, 自动注入当前莫兰迪主题 CSS 变量 (`--rv-bg` / `--rv-panel` / `--rv-panel-hi` / `--rv-text` / `--rv-sub-text` / `--rv-accent` / `--rv-hairline` 等) 与 `window.reverie.{invoke, invokeAsync, log}` 白名单宿主桥 (复用同一权限门控与单步撤销), 折叠或关闭即刻销毁释放内存
+  脚本侧入口: `host.invoke("panel.open", {id})` / `host.invoke("dialog.open", {id})` 可主动打开自己的面板/对话框 (Compose 状态在主线程挂载, 宿主内部转投)
+  工具面板登记 `UiPanelSlot.PLUGIN_TOOL_PANEL`, 滤镜会话面板登记 `PLUGIN_FILTER_PANEL`, 均接入避让三件套
 - 快捷操作窗: 启用的脚本插件注册为动态动作 `plugin:<id>` (编辑对话框可用池可见); 「插件小窗」快捷动作打开常驻悬浮窗
   (登记 `UiPanelSlot.PLUGIN_WINDOW`, 接入避让三件套 + 横竖屏记忆)。
 - **单插件多动作** (≈Krita `Extension.createAction`): `script_js` 可在 manifest 声明可选 `actions`:

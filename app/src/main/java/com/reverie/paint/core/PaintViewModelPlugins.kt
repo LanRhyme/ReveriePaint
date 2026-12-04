@@ -179,6 +179,7 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
     if (!enabled) {
         if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
         if (activePluginToolId == id) activePluginToolId = null
+        com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroyByPlugin(id)
     }
     syncPluginQuickActions()
     syncPluginActionQuickActions()
@@ -218,6 +219,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     if (!isAppContextReady()) return
     if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
     if (activePluginToolId == id) activePluginToolId = null
+    com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroyByPlugin(id)
     onPluginUninstalled(id)
     viewModelScope.launch(Dispatchers.IO) {
         PluginRepository.uninstall(appContext, prefs, id)
@@ -670,6 +672,7 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     pluginBrushImportBusy = false
     pluginPanelSurfaces = emptyMap()
     pluginDialogSession = null
+    com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroyAll()
     resetPluginScriptState()
     teardownPluginRuntimes()
 }

@@ -54,7 +54,8 @@ data class PluginToolDef(
 /**
  * 脚本插件声明的悬浮面板 (宿主注册为可停靠/浮动的参数面板)
  *
- * [paramsPath] 指向声明式参数表单 (PluginParamSchema), 可选
+ * [paramsPath] 指向声明式参数表单 (PluginParamSchema), 可选;
+ * [htmlPath] 指向沙盒 WebView HTML 入口, 可选 (提供时优先渲染 HTML UI)
  */
 data class PluginPanelDef(
     val id: String,
@@ -62,12 +63,16 @@ data class PluginPanelDef(
     val iconPath: String?,
     val entry: String,
     val paramsPath: String?,
+    val htmlPath: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
 )
 
 /**
  * 脚本插件声明的对话框 (宿主注册为可唤起的插件对话框)
  *
- * [paramsPath] 指向声明式参数表单 (PluginParamSchema), 可选
+ * [paramsPath] 指向声明式参数表单 (PluginParamSchema), 可选;
+ * [htmlPath] 指向沙盒 WebView HTML 入口, 可选
  */
 data class PluginDialogDef(
     val id: String,
@@ -75,6 +80,9 @@ data class PluginDialogDef(
     val iconPath: String?,
     val entry: String,
     val paramsPath: String?,
+    val htmlPath: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
 )
 
 /**
@@ -86,6 +94,9 @@ private data class ParsedDeclaration(
     val iconPath: String?,
     val entry: String,
     val paramsPath: String?,
+    val htmlPath: String?,
+    val width: Int?,
+    val height: Int?,
 )
 
 /**
@@ -235,11 +246,11 @@ data class PluginManifest(
             val tools = parseDeclarations(root, type, "tools", MAX_TOOLS)
                 ?.map { PluginToolDef(it.id, it.name, it.iconPath, it.entry) }
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_TOOLS)
-            val panels = parseDeclarations(root, type, "panels", MAX_PANELS)
-                ?.map { PluginPanelDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath) }
+            val panels = parseDeclarations(root, type, "panels", MAX_PANELS, allowHtml = true)
+                ?.map { PluginPanelDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath, it.htmlPath, it.width, it.height) }
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_PANELS)
-            val dialogs = parseDeclarations(root, type, "dialogs", MAX_DIALOGS)
-                ?.map { PluginDialogDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath) }
+            val dialogs = parseDeclarations(root, type, "dialogs", MAX_DIALOGS, allowHtml = true)
+                ?.map { PluginDialogDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath, it.htmlPath, it.width, it.height) }
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_DIALOGS)
             val manifest = PluginManifest(
                 schemaVersion = schemaVersion,
@@ -347,6 +358,7 @@ data class PluginManifest(
             type: PluginType,
             field: String,
             limit: Int,
+            allowHtml: Boolean = false,
         ): List<ParsedDeclaration>? {
             if (!root.has(field)) return emptyList()
             if (type != PluginType.SCRIPT_JS) return null
@@ -360,17 +372,48 @@ data class PluginManifest(
                 if (!PluginPathGuard.isValidParamKey(id) || !seen.add(id)) return null
                 val name = obj.optString("name", "").trim()
                 if (name.isEmpty() || name.length > MAX_NAME_LENGTH) return null
-                val entry = obj.optString("entry", "").trim()
-                if (!PluginPathGuard.isValidParamKey(entry)) return null
+                val htmlPath = if (allowHtml) {
+                    rawOptionalString(obj, "html")?.let { PluginPathGuard.normalize(it) ?: return null }
+                } else {
+                    if (obj.has("html") && !obj.isNull("html")) return null
+                    null
+                }
+                val rawEntry = rawOptionalString(obj, "entry")?.trim()
+                val entry = if (htmlPath != null && rawEntry.isNullOrEmpty()) {
+                    ""
+                } else {
+                    val e = rawEntry.orEmpty()
+                    if (!PluginPathGuard.isValidParamKey(e)) return null
+                    e
+                }
                 val iconPath = rawOptionalString(obj, "icon")?.let {
                     PluginPathGuard.normalize(it) ?: return null
                 }
                 val paramsPath = rawOptionalString(obj, "params")?.let {
                     PluginPathGuard.normalize(it) ?: return null
                 }
-                result.add(ParsedDeclaration(id, name, iconPath, entry, paramsPath))
+                val width = if (allowHtml) {
+                    if (!isOptionalIntInRange(obj, "width", 160, 420)) return null
+                    if (obj.has("width") && !obj.isNull("width")) obj.getInt("width") else null
+                } else {
+                    null
+                }
+                val height = if (allowHtml) {
+                    if (!isOptionalIntInRange(obj, "height", 120, 480)) return null
+                    if (obj.has("height") && !obj.isNull("height")) obj.getInt("height") else null
+                } else {
+                    null
+                }
+                result.add(ParsedDeclaration(id, name, iconPath, entry, paramsPath, htmlPath, width, height))
             }
             return result
+        }
+
+        private fun isOptionalIntInRange(obj: JSONObject, field: String, min: Int, max: Int): Boolean {
+            if (!obj.has(field) || obj.isNull(field)) return true
+            val v = obj.opt(field) as? Number ?: return false
+            val d = v.toDouble()
+            return d.isFinite() && d == kotlin.math.floor(d) && d >= min.toDouble() && d <= max.toDouble()
         }
 
         /** 读取可选字符串字段的原文; 缺省或显式 JSON null → null (避免被 optString 兜底成字面量 "null") */

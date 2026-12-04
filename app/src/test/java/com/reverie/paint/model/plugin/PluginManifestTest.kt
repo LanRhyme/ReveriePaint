@@ -559,4 +559,43 @@ class PluginManifestTest {
         // 未声明时其它类型不受影响
         assertTrue(ok(manifestJson()).tools.isEmpty())
     }
+
+    @Test
+    fun `parses html panel and dialog with optional entry and bounds`() {
+        val m = ok(
+            scriptJson(
+                """,
+                  "panels": [{"id":"pad","name":"HTML色盘","html":"ui/pad.html","width":240,"height":260}],
+                  "dialogs": [{"id":"dlg","name":"HTML弹窗","html":"ui/dlg.html","width":360,"height":320}]
+                """
+            )
+        )
+        val panel = m.panels.single()
+        assertEquals("ui/pad.html", panel.htmlPath)
+        assertEquals("", panel.entry)
+        assertEquals(240, panel.width)
+        assertEquals(260, panel.height)
+        val dialog = m.dialogs.single()
+        assertEquals("ui/dlg.html", dialog.htmlPath)
+        assertEquals(360, dialog.width)
+        assertEquals(320, dialog.height)
+
+        // 不安全路径 / 越界尺寸 / tool 声明 html 一律拒绝
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(scriptJson(""", "panels": [{"id":"p","name":"P","html":"../evil.html"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(scriptJson(""", "panels": [{"id":"p","name":"P","html":"ui/p.html","width":120}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_DIALOGS,
+            errCode(scriptJson(""", "dialogs": [{"id":"d","name":"D","html":"ui/d.html","height":600}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_TOOLS,
+            errCode(scriptJson(""", "tools": [{"id":"t","name":"T","entry":"main","html":"ui/t.html"}]""")),
+        )
+    }
 }

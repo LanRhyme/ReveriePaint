@@ -527,4 +527,91 @@ class PluginWidgetTreeTest {
             errCode("""{"items":[{"type":"section","label":"l","items":{}}]}"""),
         )
     }
+
+    // ---------- 扩展布局与组件 (Track A) ----------
+
+    @Test
+    fun `parses extended layouts widgets and canvas`() {
+        val rgba1x1 = "AAAA" // 3 bytes -> invalid for 1x1 (needs 4)
+        assertEquals(
+            PluginWidgetTreeError.BAD_CANVAS,
+            errCode("""{"items":[{"type":"canvas","height":60,"pixelWidth":1,"pixelHeight":1,"pixelsBase64":"$rgba1x1"}]}"""),
+        )
+        val valid1x1 = "/wAA/w==" // 4 bytes RGBA in base64 (8 chars with "==" padding -> 4 bytes)
+        val json = """
+            {
+              "title": "扩展面板",
+              "width": 240,
+              "items": [
+                {"type":"tabs","id":"tab","options":["基础","高级"],"value":1},
+                {"type":"divider"},
+                {"type":"card","title":"分组","items":[
+                  {"type":"input","id":"name","label":"名称","value":"草稿","placeholder":"输入名称"},
+                  {"type":"progress","label":"进度","value":0.4,"valueText":"40%"},
+                  {"type":"badge","label":"状态","value":"就绪","tone":"warning"}
+                ]},
+                {"type":"row","gap":8,"equal":true,"items":[
+                  {"type":"button","id":"cancel","label":"重置","style":"danger"},
+                  {"type":"button","id":"apply","label":"应用","style":"primary"}
+                ]},
+                {"type":"grid","columns":2,"gap":4,"items":[
+                  {"type":"text","label":"A","value":"1"},
+                  {"type":"text","label":"B","value":"2"}
+                ]},
+                {"type":"column","gap":4,"items":[
+                  {"type":"swatches","id":"sw","label":"色卡","colors":["#FF0000","#00FF00","#0000FF"],"selected":1,"columns":3}
+                ]},
+                {"type":"canvas","id":"pad","label":"画板","width":200,"height":100,"background":"#1E1E22","liveDrag":true,
+                 "pixelWidth":1,"pixelHeight":1,"pixelsBase64":"/wAA/w==",
+                 "commands":[
+                   {"type":"rect","x":2,"y":2,"w":20,"h":10,"color":"#FF8A65","fill":true,"radius":4},
+                   {"type":"circle","cx":30,"cy":30,"r":8,"color":"#FFFFFFFF","fill":false,"strokeWidth":2},
+                   {"type":"line","x1":0,"y1":0,"x2":50,"y2":50,"color":"#88AABB"},
+                   {"type":"path","points":[[0,0],[10,20],[20,10]],"color":"#AABBCC","closed":true},
+                   {"type":"arc","cx":60,"cy":40,"r":12,"startAngle":0,"sweepAngle":180,"color":"#CCDDEE"},
+                   {"type":"gradientRect","x":10,"y":60,"w":80,"h":20,"colors":["#112233","#445566"],"angle":90,"radius":6},
+                   {"type":"text","x":12,"y":18,"text":"Hi","color":"#FFFFFF","size":12,"align":"center"}
+                 ]}
+              ]
+            }
+        """.trimIndent()
+        val tree = ok(json)
+        assertEquals(240, tree.width)
+        assertEquals(7, tree.items.size)
+        val tabs = tree.items[0] as PluginWidgetTabs
+        assertEquals(1, tabs.value)
+        assertSame(PluginWidgetDivider, tree.items[1])
+        val card = tree.items[2] as PluginWidgetCard
+        assertEquals("分组", card.title)
+        assertEquals(3, card.items.size)
+        val row = tree.items[3] as PluginWidgetRow
+        assertEquals("danger", (row.items[0] as PluginWidgetButton).style)
+        assertEquals("primary", (row.items[1] as PluginWidgetButton).style)
+        val grid = tree.items[4] as PluginWidgetGrid
+        assertEquals(2, grid.columns)
+        val col = tree.items[5] as PluginWidgetColumn
+        val sw = col.items[0] as PluginWidgetSwatches
+        assertEquals(1, sw.selected)
+        val canvas = tree.items[6] as PluginWidgetCanvas
+        assertEquals(7, canvas.commands.size)
+        assertTrue(canvas.liveDrag)
+        assertEquals("/wAA/w==", canvas.pixelsBase64)
+        assertEquals(valid1x1, canvas.pixelsBase64)
+    }
+
+    @Test
+    fun `rejects invalid layout width grid columns and canvas bounds`() {
+        assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"width":100,"items":[]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"width":180.5,"items":[]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"items":[{"type":"grid","columns":1,"items":[{"type":"spacer"}]}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"items":[{"type":"row","items":[]}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"button","id":"b","label":"B","style":"ghost"}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"progress","label":"P","value":1.5}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"badge","label":"B","value":"ok","tone":"fatal"}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_OPTIONS, errCode("""{"items":[{"type":"tabs","id":"t","options":["onlyOne"],"value":0}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"swatches","id":"s","colors":["#FFF"]}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_CANVAS, errCode("""{"items":[{"type":"canvas","height":10}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_CANVAS, errCode("""{"items":[{"type":"canvas","height":60,"pixelWidth":1,"pixelHeight":1,"pixelsBase64":"bad!"}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_CANVAS, errCode("""{"items":[{"type":"canvas","height":60,"commands":[{"type":"path","points":[[0,0]],"color":"#FFFFFF"}]}]}"""))
+    }
 }

@@ -100,6 +100,47 @@ internal fun PaintViewModel.pluginSyncFailure(what: String): String = when {
     else -> PluginHostBridge.error(what)
 }
 
+private val webViewBridgeLock = Any()
+
+/**
+ * 沙盒 WebView 面板/对话框专用宿主 API 桥 (JavaBridge 后台线程调用)
+ *
+ * 复用 dispatchPluginHostApi 全部权限门控/单步撤销/协同守卫/诊断日志;
+ * 通过 webViewBridgeLock 串行化单次令牌对齐, 不允许跨文档调用。
+ */
+internal fun PaintViewModel.invokePluginHostFromWebView(
+    pluginId: String,
+    docGen: Int,
+    method: String,
+    argsJson: String,
+): String {
+    if (!isAppContextReady()) return PluginHostBridge.error("app not ready")
+    if (docGen != pluginDocGeneration) {
+        return PluginHostBridge.error("document changed during plugin session")
+    }
+    if (pluginScriptBusy || pluginConsoleBusy) {
+        return PluginHostBridge.error("host busy")
+    }
+    return synchronized(webViewBridgeLock) {
+        if (docGen != pluginDocGeneration) {
+            return@synchronized PluginHostBridge.error("document changed during plugin session")
+        }
+        if (pluginScriptBusy || pluginConsoleBusy) {
+            return@synchronized PluginHostBridge.error("host busy")
+        }
+        val token = beginPluginRun()
+        PluginRunContext.token.set(token)
+        try {
+            dispatchPluginHostApi(pluginId, method, argsJson)
+        } catch (e: Exception) {
+            PluginDiagnostics.log("webview.hostErr", "plugin" to pluginId, "method" to method, "msg" to e.message)
+            PluginHostBridge.error(e.message ?: e.javaClass.simpleName)
+        } finally {
+            PluginRunContext.token.remove()
+        }
+    }
+}
+
 /** 当前插件工具 (Tool.PLUGIN) 选中的脚本插件 id */
 internal var PaintViewModel.activePluginToolId: String? by mutableStateOf(null)
 

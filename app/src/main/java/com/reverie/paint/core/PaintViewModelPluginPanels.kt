@@ -28,6 +28,9 @@ internal data class PluginPanelEntry(
     val entry: String,
     val iconPath: String?,
     val paramsPath: String?,
+    val htmlPath: String? = null,
+    val width: Int? = null,
+    val height: Int? = null,
 )
 
 internal fun pluginPanelKey(pluginId: String, panelId: String): String = "panel:$pluginId:$panelId"
@@ -113,6 +116,9 @@ internal fun PaintViewModel.syncPluginPanels() {
                     entry = d.entry,
                     iconPath = d.iconPath,
                     paramsPath = d.paramsPath,
+                    htmlPath = d.htmlPath,
+                    width = d.width,
+                    height = d.height,
                 ),
             )
         }
@@ -128,8 +134,9 @@ internal fun PaintViewModel.syncPluginPanels() {
             ?.let { icons[e.key] = it }
     }
     pluginPanelIcons = icons
-    // 失效的面板 (停用/卸载/改声明) 一并关掉并丢弃参数态
+    // 失效的面板 (停用/卸载/改声明) 一并关掉并丢弃参数态与常驻沙盒
     val valid = list.map { it.key }.toSet()
+    openPluginPanelKeys.filter { it !in valid }.forEach { com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroy(it) }
     openPluginPanelKeys = openPluginPanelKeys.filter { it in valid }
     pluginPanelParams = pluginPanelParams.filterKeys { it in valid }
 }
@@ -138,8 +145,12 @@ internal fun PaintViewModel.openPluginPanel(key: String) {
     if (pluginPanels.none { it.key == key }) return
     if (pluginPanelPositions.isEmpty() && pluginPanelCollapsed.isEmpty()) loadPluginPanelState()
     if (key !in openPluginPanelKeys) {
-        // 超出上限时挤掉最早打开的那个
-        openPluginPanelKeys = (openPluginPanelKeys + key).takeLast(PLUGIN_PANEL_MAX_OPEN)
+        val next = (openPluginPanelKeys + key).takeLast(PLUGIN_PANEL_MAX_OPEN)
+        // 超出上限被挤掉的面板同步释放常驻沙盒
+        openPluginPanelKeys.filter { it !in next }.forEach {
+            com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroy(it)
+        }
+        openPluginPanelKeys = next
     }
     ensurePluginPanelParams(key)
 }
@@ -150,6 +161,7 @@ internal fun PaintViewModel.togglePluginPanel(key: String) {
 }
 
 internal fun PaintViewModel.closePluginPanel(key: String) {
+    com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroy(key)
     openPluginPanelKeys = openPluginPanelKeys - key
 }
 

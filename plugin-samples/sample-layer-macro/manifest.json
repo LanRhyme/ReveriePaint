@@ -42,7 +42,15 @@
     {
       "id": "quickLayer",
       "name": "快速建层",
-      "entry": "panelQuickLayer"
+      "entry": "panelQuickLayer",
+      "width": 236
+    },
+    {
+      "id": "htmlPad",
+      "name": "HTML 色盘",
+      "html": "ui/color_pad.html",
+      "width": 228,
+      "height": 252
     }
   ],
   "dialogs": [

@@ -73,6 +73,7 @@ import com.reverie.paint.core.PluginPanelEntry
 import com.reverie.paint.core.closePluginPanel
 import com.reverie.paint.core.dispatchPluginPanelSurfaceAction
 import com.reverie.paint.core.executePluginScript
+import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.openPluginPanelKeys
 import com.reverie.paint.core.persistPluginPanelState
 import com.reverie.paint.core.pluginDocGeneration
@@ -82,6 +83,7 @@ import com.reverie.paint.core.pluginPanelParams
 import com.reverie.paint.core.pluginPanelPositions
 import com.reverie.paint.core.pluginPanelSlot
 import com.reverie.paint.core.pluginPanelSurfaces
+import com.reverie.paint.core.pluginPanelUsesHtml
 import com.reverie.paint.core.pluginPanelUsesWidgets
 import com.reverie.paint.core.pluginPanels
 import com.reverie.paint.core.pluginScriptBusy
@@ -174,11 +176,13 @@ private fun PluginPanelWindow(
     val clampOut = remember(entry.key) { WindowOrigin() }
     val icon = vm.pluginPanelIcons[entry.key]
     val params = vm.pluginPanelParams[entry.key]
+    val surface = vm.pluginPanelSurfaces[entry.key]
+    val panelWidthDp = (entry.width ?: surface?.tree?.width ?: 212).coerceIn(180, 420)
     var colorPickerKey by remember(entry.key) { mutableStateOf<String?>(null) }
 
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
-    val defaultW = with(density) { (if (collapsed) 46 else 212).dp.toPx() }
+    val defaultW = with(density) { (if (collapsed) 46 else panelWidthDp).dp.toPx() }
     val defaultH = with(density) { (if (collapsed) 46 else 240).dp.toPx() }
 
     fun computeCenteredOrigin(): Pair<Float, Float> {
@@ -285,7 +289,7 @@ private fun PluginPanelWindow(
                 } else {
                     Column(
                         modifier = Modifier
-                            .width(212.dp)
+                            .width(panelWidthDp.dp)
                             .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
@@ -365,9 +369,23 @@ private fun PluginPanelWindow(
 
                         Spacer(Modifier.height(8.dp))
 
+                        val htmlMode = pluginPanelUsesHtml(entry)
                         val widgetMode = pluginPanelUsesWidgets(entry)
-                        val surface = vm.pluginPanelSurfaces[entry.key]
-                        if (widgetMode) {
+                        if (htmlMode) {
+                            val plugin = vm.installedPlugins.firstOrNull { it.id == entry.pluginId }
+                            val htmlPath = entry.htmlPath
+                            if (plugin != null && htmlPath != null) {
+                                val h = (entry.height ?: 240).coerceIn(120, 440)
+                                PluginWebViewHost(
+                                    vm = vm,
+                                    plugin = plugin,
+                                    htmlPath = htmlPath,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(h.dp),
+                                )
+                            }
+                        } else if (widgetMode) {
                             LaunchedEffect(entry.key, vm.pluginDocGeneration) {
                                 vm.refreshPluginPanelSurface(entry.key)
                             }
@@ -395,7 +413,7 @@ private fun PluginPanelWindow(
                                     hostTitle = entry.name,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 200.dp)
+                                        .heightIn(max = 260.dp)
                                         .verticalScroll(rememberScrollState()),
                                 )
                             }

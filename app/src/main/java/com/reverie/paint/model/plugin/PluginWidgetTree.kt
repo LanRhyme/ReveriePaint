@@ -3,8 +3,10 @@
  * PluginWidgetTree.kt - 插件自建面板/对话框的受限控件树协议与纯 Kotlin 校验器 (无 Android 依赖, 可 JVM 单测)
  *
  * 脚本返回的 JSON:
- * {"title":"可选标题","items":[ ...8 种节点... ]}
+ * {"title":"可选标题","width":240,"items":[ ...19 种节点... ]}
  *
+ * 支持 8 种基础组件 + 4 种布局容器 (row/column/grid/card) + 6 种扩展组件
+ * (divider/input/progress/badge/tabs/swatches) + 1 种矢量/像素自绘交互组件 (canvas)。
  * 宿主只按本模型渲染; 任何违规一律报错, 不做隐式修正 (slider 值不钳制, 缺失 label 不回落)
  */
 package com.reverie.paint.model.plugin
@@ -15,7 +17,7 @@ import org.json.JSONTokener
 import kotlin.math.floor
 
 /**
- * 协议支持的 8 种节点类型 (wire 名大小写敏感)
+ * 协议支持的节点类型 (wire 名大小写敏感)
  */
 enum class PluginWidgetType(val wireName: String) {
     SECTION("section"),
@@ -26,6 +28,17 @@ enum class PluginWidgetType(val wireName: String) {
     SELECT("select"),
     COLOR("color"),
     SPACER("spacer"),
+    ROW("row"),
+    COLUMN("column"),
+    GRID("grid"),
+    CARD("card"),
+    DIVIDER("divider"),
+    INPUT("input"),
+    PROGRESS("progress"),
+    BADGE("badge"),
+    TABS("tabs"),
+    SWATCHES("swatches"),
+    CANVAS("canvas"),
     ;
 
     companion object {
@@ -49,6 +62,40 @@ data class PluginWidgetSection(
     override val type get() = PluginWidgetType.SECTION
 }
 
+/** 横向排列容器 */
+data class PluginWidgetRow(
+    val items: List<PluginWidgetNode>,
+    val gap: Int = 6,
+    val equal: Boolean = true,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.ROW
+}
+
+/** 纵向排列容器 */
+data class PluginWidgetColumn(
+    val items: List<PluginWidgetNode>,
+    val gap: Int = 6,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.COLUMN
+}
+
+/** 等宽网格容器 */
+data class PluginWidgetGrid(
+    val columns: Int,
+    val items: List<PluginWidgetNode>,
+    val gap: Int = 6,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.GRID
+}
+
+/** 莫兰迪圆角分组卡片 */
+data class PluginWidgetCard(
+    val title: String?,
+    val items: List<PluginWidgetNode>,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.CARD
+}
+
 /** 只读说明文本 */
 data class PluginWidgetText(
     val label: String,
@@ -57,10 +104,11 @@ data class PluginWidgetText(
     override val type get() = PluginWidgetType.TEXT
 }
 
-/** 动作按钮 (无值) */
+/** 动作按钮 (无值); style 可选 default / primary / danger */
 data class PluginWidgetButton(
     val id: String,
     val label: String,
+    val style: String = "default",
 ) : PluginWidgetNode {
     override val type get() = PluginWidgetType.BUTTON
 }
@@ -110,12 +158,152 @@ data object PluginWidgetSpacer : PluginWidgetNode {
     override val type get() = PluginWidgetType.SPACER
 }
 
+/** 分隔线 (不需要 label) */
+data object PluginWidgetDivider : PluginWidgetNode {
+    override val type get() = PluginWidgetType.DIVIDER
+}
+
+/** 文本输入框 (回车或点确认提交新字符串) */
+data class PluginWidgetInput(
+    val id: String,
+    val label: String,
+    val value: String,
+    val placeholder: String = "",
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.INPUT
+}
+
+/** 只读进度条: value ∈ [0.0, 1.0] */
+data class PluginWidgetProgress(
+    val label: String,
+    val value: Double,
+    val valueText: String? = null,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.PROGRESS
+}
+
+/** 状态徽标: tone ∈ neutral / accent / warning / error */
+data class PluginWidgetBadge(
+    val label: String,
+    val value: String,
+    val tone: String = "accent",
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.BADGE
+}
+
+/** 分段页签切换: value 为 options 下标 */
+data class PluginWidgetTabs(
+    val id: String,
+    val options: List<String>,
+    val value: Int,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.TABS
+}
+
+/** 紧凑色卡网格: colors 形如 #RRGGBB */
+data class PluginWidgetSwatches(
+    val id: String,
+    val label: String?,
+    val colors: List<String>,
+    val selected: Int? = null,
+    val columns: Int = 6,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.SWATCHES
+}
+
+/** 自绘矢量指令 (坐标默认相对画布 0..1 归一化或逻辑像素? 约定为逻辑 dp, 与 width/height 同一坐标系) */
+sealed interface PluginDrawCommand {
+    data class Rect(
+        val x: Double,
+        val y: Double,
+        val w: Double,
+        val h: Double,
+        val color: String,
+        val fill: Boolean = true,
+        val strokeWidth: Double = 1.5,
+        val radius: Double = 0.0,
+    ) : PluginDrawCommand
+
+    data class Circle(
+        val cx: Double,
+        val cy: Double,
+        val r: Double,
+        val color: String,
+        val fill: Boolean = true,
+        val strokeWidth: Double = 1.5,
+    ) : PluginDrawCommand
+
+    data class Line(
+        val x1: Double,
+        val y1: Double,
+        val x2: Double,
+        val y2: Double,
+        val color: String,
+        val strokeWidth: Double = 1.5,
+    ) : PluginDrawCommand
+
+    data class Path(
+        val points: List<Pair<Double, Double>>,
+        val color: String,
+        val fill: Boolean = false,
+        val closed: Boolean = false,
+        val strokeWidth: Double = 1.5,
+    ) : PluginDrawCommand
+
+    data class Arc(
+        val cx: Double,
+        val cy: Double,
+        val r: Double,
+        val startAngle: Double,
+        val sweepAngle: Double,
+        val color: String,
+        val fill: Boolean = false,
+        val strokeWidth: Double = 2.0,
+    ) : PluginDrawCommand
+
+    data class GradientRect(
+        val x: Double,
+        val y: Double,
+        val w: Double,
+        val h: Double,
+        val colors: List<String>,
+        val angle: Double = 0.0,
+        val radius: Double = 0.0,
+    ) : PluginDrawCommand
+
+    data class Text(
+        val x: Double,
+        val y: Double,
+        val text: String,
+        val color: String,
+        val size: Double = 11.0,
+        val align: String = "left",
+    ) : PluginDrawCommand
+}
+
+/** 自绘交互画布 (支持矢量指令 + RGBA8888 像素缓冲 + 点击/拖拽回调) */
+data class PluginWidgetCanvas(
+    val id: String?,
+    val label: String?,
+    val width: Int?,
+    val height: Int,
+    val background: String?,
+    val commands: List<PluginDrawCommand>,
+    val pixelWidth: Int? = null,
+    val pixelHeight: Int? = null,
+    val pixelsBase64: String? = null,
+    val liveDrag: Boolean = false,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.CANVAS
+}
+
 /**
- * 控件树 (顶层 title 可选, items 允许为空数组)
+ * 控件树 (顶层 title / width 可选, items 允许为空数组)
  */
 data class PluginWidgetTree(
     val title: String?,
     val items: List<PluginWidgetNode>,
+    val width: Int? = null,
 )
 
 enum class PluginWidgetTreeError {
@@ -134,6 +322,8 @@ enum class PluginWidgetTreeError {
     BAD_RANGE,
     BAD_OPTIONS,
     BAD_SECTION,
+    BAD_LAYOUT,
+    BAD_CANVAS,
 }
 
 sealed interface PluginWidgetTreeResult {
@@ -143,22 +333,11 @@ sealed interface PluginWidgetTreeResult {
 
 /**
  * 受限控件树解析器
- *
- * 校验规则:
- * - 顶层必须是对象; title 可选 (String, ≤60 字符); items 必须是数组 (允许为空)
- * - 节点总数 (含嵌套) ≤64; 嵌套深度 ≤4 (顶层 items 深度为 1)
- * - type 必须是 8 种之一 (大小写敏感)
- * - button/slider/toggle/select/color 必须带 ASCII 标识符 id (≤64 字符), 整棵树内唯一
- * - 除 spacer 外必须带非空白 label (≤100 字符)
- * - slider: min/max/step/value 必须是有限数, min < max, step > 0, value ∈ [min, max] (越界报错, 不钳制)
- * - toggle: value 必须是布尔
- * - select: options 1..16 条, 每条非空白且 ≤60 字符; value 是 0..options.size-1 的整数
- * - color: value 必须匹配 ^#[0-9a-fA-F]{6}$
- * - text: value 是 String 且 ≤500 字符
- * - section: items 必须是非空数组
- * - 任何字段类型不符一律报错; 未知多余字段忽略 (协议向前兼容)
  */
 object PluginWidgetTreeParser {
+
+    /** 控件树 JSON 上限 (含自绘像素 base64 缓冲) */
+    const val MAX_TREE_JSON_BYTES = 512 * 1024
 
     /** 节点总数上限 (含嵌套) */
     const val MAX_NODES = 64
@@ -166,18 +345,38 @@ object PluginWidgetTreeParser {
     /** 嵌套深度上限 (顶层 items 深度为 1) */
     const val MAX_DEPTH = 4
 
+    const val MIN_TREE_WIDTH = 160
+    const val MAX_TREE_WIDTH = 360
+
     const val MAX_TITLE_LENGTH = 60
     const val MAX_ID_LENGTH = 64
     const val MAX_LABEL_LENGTH = 100
     const val MAX_TEXT_LENGTH = 500
+    const val MAX_INPUT_LENGTH = 200
+    const val MAX_BADGE_VALUE_LENGTH = 100
+    const val MAX_VALUE_TEXT_LENGTH = 40
     const val MIN_OPTIONS = 1
     const val MAX_OPTIONS = 16
     const val MAX_OPTION_LENGTH = 60
+    const val MIN_TABS = 2
+    const val MAX_TABS = 6
+    const val MAX_TAB_LENGTH = 30
+    const val MIN_SWATCHES = 1
+    const val MAX_SWATCHES = 24
+    const val MAX_CANVAS_COMMANDS = 128
+    const val MAX_CANVAS_PIXELS = 65_536
+    const val MAX_CANVAS_PIXEL_EDGE = 256
+    const val MAX_PATH_POINTS = 64
+    const val MAX_CANVAS_TEXT_LENGTH = 64
 
-    private val COLOR_PATTERN = Regex("^#[0-9a-fA-F]{6}$")
+    private val COLOR_RGB_PATTERN = Regex("^#[0-9a-fA-F]{6}$")
+    private val COLOR_HEX_PATTERN = Regex("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+    private val BUTTON_STYLES = setOf("default", "primary", "danger")
+    private val BADGE_TONES = setOf("neutral", "accent", "warning", "error")
+    private val TEXT_ALIGNS = setOf("left", "center", "right")
 
     fun parse(json: String): PluginWidgetTreeResult {
-        if (json.length > PluginPackageLimits.MAX_JSON_BYTES) {
+        if (json.length > MAX_TREE_JSON_BYTES) {
             return PluginWidgetTreeResult.Err(PluginWidgetTreeError.INVALID_JSON, "json exceeds size limit")
         }
         val root = try {
@@ -190,7 +389,15 @@ object PluginWidgetTreeParser {
         }
         return try {
             val ctx = Context()
-            val title = readTitle(root)
+            val title = readTitle(root, "title", PluginWidgetTreeError.BAD_TITLE)
+            val width = readOptionalIntRange(
+                obj = root,
+                name = "width",
+                path = "width",
+                min = MIN_TREE_WIDTH,
+                max = MAX_TREE_WIDTH,
+                code = PluginWidgetTreeError.BAD_LAYOUT,
+            )
             val items = readNodeArray(
                 obj = root,
                 name = "items",
@@ -200,7 +407,7 @@ object PluginWidgetTreeParser {
                 code = PluginWidgetTreeError.BAD_ITEMS,
                 allowEmpty = true,
             )
-            PluginWidgetTreeResult.Ok(PluginWidgetTree(title, items))
+            PluginWidgetTreeResult.Ok(PluginWidgetTree(title, items, width))
         } catch (e: Reject) {
             PluginWidgetTreeResult.Err(e.code, e.detail)
         }
@@ -232,6 +439,29 @@ object PluginWidgetTreeParser {
         return v
     }
 
+    private fun optionalString(
+        obj: JSONObject,
+        name: String,
+        path: String,
+        code: PluginWidgetTreeError,
+    ): String? {
+        val v = field(obj, name) ?: return null
+        if (v !is String) throw Reject(code, "$path.$name must be a string")
+        return v
+    }
+
+    private fun optionalBoolean(
+        obj: JSONObject,
+        name: String,
+        path: String,
+        default: Boolean,
+        code: PluginWidgetTreeError,
+    ): Boolean {
+        val v = field(obj, name) ?: return default
+        if (v !is Boolean) throw Reject(code, "$path.$name must be a boolean")
+        return v
+    }
+
     private fun requireNumber(
         obj: JSONObject,
         name: String,
@@ -245,13 +475,67 @@ object PluginWidgetTreeParser {
         return d
     }
 
-    private fun readTitle(obj: JSONObject): String? {
-        val v = field(obj, "title") ?: return null
+    private fun optionalNumber(
+        obj: JSONObject,
+        name: String,
+        path: String,
+        default: Double,
+        code: PluginWidgetTreeError,
+    ): Double {
+        val v = field(obj, name) ?: return default
+        if (v !is Number) throw Reject(code, "$path.$name must be a number")
+        val d = v.toDouble()
+        if (!d.isFinite()) throw Reject(code, "$path.$name must be a finite number")
+        return d
+    }
+
+    private fun readIntRange(
+        obj: JSONObject,
+        name: String,
+        path: String,
+        min: Int,
+        max: Int,
+        code: PluginWidgetTreeError,
+    ): Int {
+        val raw = field(obj, name) ?: throw Reject(code, "$path.$name is missing")
+        return parseIntInRange(raw, "$path.$name", min, max, code)
+    }
+
+    private fun readOptionalIntRange(
+        obj: JSONObject,
+        name: String,
+        path: String,
+        min: Int,
+        max: Int,
+        code: PluginWidgetTreeError,
+    ): Int? {
+        val raw = field(obj, name) ?: return null
+        return parseIntInRange(raw, path, min, max, code)
+    }
+
+    private fun parseIntInRange(
+        raw: Any,
+        label: String,
+        min: Int,
+        max: Int,
+        code: PluginWidgetTreeError,
+    ): Int {
+        if (raw !is Number) throw Reject(code, "$label must be an integer")
+        val d = raw.toDouble()
+        if (!d.isFinite() || d != floor(d)) throw Reject(code, "$label must be an integer")
+        if (d < min.toDouble() || d > max.toDouble()) {
+            throw Reject(code, "$label must be within $min..$max")
+        }
+        return d.toInt()
+    }
+
+    private fun readTitle(obj: JSONObject, key: String, code: PluginWidgetTreeError): String? {
+        val v = field(obj, key) ?: return null
         if (v !is String) {
-            throw Reject(PluginWidgetTreeError.BAD_TITLE, "title must be a string")
+            throw Reject(code, "$key must be a string")
         }
         if (v.length > MAX_TITLE_LENGTH) {
-            throw Reject(PluginWidgetTreeError.BAD_TITLE, "title exceeds $MAX_TITLE_LENGTH chars")
+            throw Reject(code, "$key exceeds $MAX_TITLE_LENGTH chars")
         }
         return v
     }
@@ -297,7 +581,18 @@ object PluginWidgetTreeParser {
             PluginWidgetType.TOGGLE -> readToggle(raw, path, ctx)
             PluginWidgetType.SELECT -> readSelect(raw, path, ctx)
             PluginWidgetType.COLOR -> readColor(raw, path, ctx)
-            PluginWidgetType.SPACER -> readSpacer(raw, path)
+            PluginWidgetType.SPACER -> readNoArgNode(raw, path, PluginWidgetSpacer)
+            PluginWidgetType.ROW -> readRow(raw, path, depth, ctx)
+            PluginWidgetType.COLUMN -> readColumn(raw, path, depth, ctx)
+            PluginWidgetType.GRID -> readGrid(raw, path, depth, ctx)
+            PluginWidgetType.CARD -> readCard(raw, path, depth, ctx)
+            PluginWidgetType.DIVIDER -> readNoArgNode(raw, path, PluginWidgetDivider)
+            PluginWidgetType.INPUT -> readInput(raw, path, ctx)
+            PluginWidgetType.PROGRESS -> readProgress(raw, path)
+            PluginWidgetType.BADGE -> readBadge(raw, path)
+            PluginWidgetType.TABS -> readTabs(raw, path, ctx)
+            PluginWidgetType.SWATCHES -> readSwatches(raw, path, ctx)
+            PluginWidgetType.CANVAS -> readCanvas(raw, path, ctx)
         }
     }
 
@@ -310,6 +605,20 @@ object PluginWidgetTreeParser {
             throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.label exceeds $MAX_LABEL_LENGTH chars")
         }
         return label
+    }
+
+    private fun readOptionalLabel(obj: JSONObject, path: String): String? {
+        val raw = field(obj, "label") ?: return null
+        if (raw !is String) {
+            throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.label must be a string")
+        }
+        if (raw.isBlank()) {
+            throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.label must not be blank")
+        }
+        if (raw.length > MAX_LABEL_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.label exceeds $MAX_LABEL_LENGTH chars")
+        }
+        return raw
     }
 
     private fun readId(obj: JSONObject, path: String, ctx: Context): String {
@@ -340,6 +649,64 @@ object PluginWidgetTreeParser {
         return PluginWidgetSection(label, items)
     }
 
+    private fun readRow(obj: JSONObject, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+        val gap = readOptionalIntRange(obj, "gap", "$path.gap", 0, 24, PluginWidgetTreeError.BAD_LAYOUT) ?: 6
+        val equal = optionalBoolean(obj, "equal", path, true, PluginWidgetTreeError.BAD_LAYOUT)
+        val items = readNodeArray(
+            obj = obj,
+            name = "items",
+            path = "$path.items",
+            depth = depth + 1,
+            ctx = ctx,
+            code = PluginWidgetTreeError.BAD_LAYOUT,
+            allowEmpty = false,
+        )
+        return PluginWidgetRow(items, gap, equal)
+    }
+
+    private fun readColumn(obj: JSONObject, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+        val gap = readOptionalIntRange(obj, "gap", "$path.gap", 0, 24, PluginWidgetTreeError.BAD_LAYOUT) ?: 6
+        val items = readNodeArray(
+            obj = obj,
+            name = "items",
+            path = "$path.items",
+            depth = depth + 1,
+            ctx = ctx,
+            code = PluginWidgetTreeError.BAD_LAYOUT,
+            allowEmpty = false,
+        )
+        return PluginWidgetColumn(items, gap)
+    }
+
+    private fun readGrid(obj: JSONObject, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+        val columns = readIntRange(obj, "columns", path, 2, 6, PluginWidgetTreeError.BAD_LAYOUT)
+        val gap = readOptionalIntRange(obj, "gap", "$path.gap", 0, 24, PluginWidgetTreeError.BAD_LAYOUT) ?: 6
+        val items = readNodeArray(
+            obj = obj,
+            name = "items",
+            path = "$path.items",
+            depth = depth + 1,
+            ctx = ctx,
+            code = PluginWidgetTreeError.BAD_LAYOUT,
+            allowEmpty = false,
+        )
+        return PluginWidgetGrid(columns, items, gap)
+    }
+
+    private fun readCard(obj: JSONObject, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+        val title = readTitle(obj, "title", PluginWidgetTreeError.BAD_TITLE)
+        val items = readNodeArray(
+            obj = obj,
+            name = "items",
+            path = "$path.items",
+            depth = depth + 1,
+            ctx = ctx,
+            code = PluginWidgetTreeError.BAD_LAYOUT,
+            allowEmpty = false,
+        )
+        return PluginWidgetCard(title, items)
+    }
+
     private fun readText(obj: JSONObject, path: String): PluginWidgetNode {
         val label = readLabel(obj, path)
         val value = requireString(obj, "value", path, PluginWidgetTreeError.BAD_VALUE)
@@ -352,7 +719,11 @@ object PluginWidgetTreeParser {
     private fun readButton(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
         val id = readId(obj, path, ctx)
         val label = readLabel(obj, path)
-        return PluginWidgetButton(id, label)
+        val style = optionalString(obj, "style", path, PluginWidgetTreeError.BAD_VALUE) ?: "default"
+        if (style !in BUTTON_STYLES) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.style must be default, primary, or danger")
+        }
+        return PluginWidgetButton(id, label, style)
     }
 
     private fun readSlider(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
@@ -384,18 +755,22 @@ object PluginWidgetTreeParser {
         return PluginWidgetToggle(id, label, raw)
     }
 
-    private fun readSelect(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
-        val id = readId(obj, path, ctx)
-        val label = readLabel(obj, path)
+    private fun readStringOptions(
+        obj: JSONObject,
+        path: String,
+        minCount: Int,
+        maxCount: Int,
+        maxLen: Int,
+    ): List<String> {
         val raw = field(obj, "options")
             ?: throw Reject(PluginWidgetTreeError.BAD_OPTIONS, "$path.options is missing")
         if (raw !is JSONArray) {
             throw Reject(PluginWidgetTreeError.BAD_OPTIONS, "$path.options must be an array")
         }
-        if (raw.length() < MIN_OPTIONS || raw.length() > MAX_OPTIONS) {
+        if (raw.length() < minCount || raw.length() > maxCount) {
             throw Reject(
                 PluginWidgetTreeError.BAD_OPTIONS,
-                "$path.options must contain $MIN_OPTIONS..$MAX_OPTIONS entries",
+                "$path.options must contain $minCount..$maxCount entries",
             )
         }
         val options = ArrayList<String>(raw.length())
@@ -407,53 +782,340 @@ object PluginWidgetTreeParser {
             if (o.isBlank()) {
                 throw Reject(PluginWidgetTreeError.BAD_OPTIONS, "$path.options[$i] must not be blank")
             }
-            if (o.length > MAX_OPTION_LENGTH) {
+            if (o.length > maxLen) {
                 throw Reject(
                     PluginWidgetTreeError.BAD_OPTIONS,
-                    "$path.options[$i] exceeds $MAX_OPTION_LENGTH chars",
+                    "$path.options[$i] exceeds $maxLen chars",
                 )
             }
             options.add(o)
         }
+        return options
+    }
+
+    private fun readSelect(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readLabel(obj, path)
+        val options = readStringOptions(obj, path, MIN_OPTIONS, MAX_OPTIONS, MAX_OPTION_LENGTH)
         val index = readIndex(obj, "value", path, options.size)
         return PluginWidgetSelect(id, label, index, options)
+    }
+
+    private fun readTabs(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val options = readStringOptions(obj, path, MIN_TABS, MAX_TABS, MAX_TAB_LENGTH)
+        val index = readIndex(obj, "value", path, options.size)
+        return PluginWidgetTabs(id, options, index)
     }
 
     /** 读取 0..size-1 的整数下标 (接受 JSON 里写成 1.0 的整数值, 拒绝 1.5 与字符串) */
     private fun readIndex(obj: JSONObject, name: String, path: String, size: Int): Int {
         val raw = field(obj, name) ?: throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.$name is missing")
-        if (raw !is Number) {
-            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.$name must be an integer")
-        }
-        val d = raw.toDouble()
-        if (!d.isFinite() || d != floor(d)) {
-            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.$name must be an integer")
-        }
-        if (d < 0.0 || d > (size - 1).toDouble()) {
-            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.$name must be within 0..${size - 1}")
-        }
-        return d.toInt()
+        return parseIntInRange(raw, "$path.$name", 0, size - 1, PluginWidgetTreeError.BAD_VALUE)
     }
 
     private fun readColor(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
         val id = readId(obj, path, ctx)
         val label = readLabel(obj, path)
         val value = requireString(obj, "value", path, PluginWidgetTreeError.BAD_VALUE)
-        if (!COLOR_PATTERN.matches(value)) {
+        if (!COLOR_RGB_PATTERN.matches(value)) {
             throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.value must match #RRGGBB")
         }
         return PluginWidgetColor(id, label, value)
     }
 
-    /** spacer 不要求 label; 若显式给出则仍须是合法字符串 */
-    private fun readSpacer(obj: JSONObject, path: String): PluginWidgetNode {
-        val raw = field(obj, "label") ?: return PluginWidgetSpacer
+    private fun readInput(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readLabel(obj, path)
+        val value = requireString(obj, "value", path, PluginWidgetTreeError.BAD_VALUE)
+        if (value.length > MAX_INPUT_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.value exceeds $MAX_INPUT_LENGTH chars")
+        }
+        val placeholder = optionalString(obj, "placeholder", path, PluginWidgetTreeError.BAD_VALUE) ?: ""
+        if (placeholder.length > MAX_LABEL_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.placeholder exceeds $MAX_LABEL_LENGTH chars")
+        }
+        return PluginWidgetInput(id, label, value, placeholder)
+    }
+
+    private fun readProgress(obj: JSONObject, path: String): PluginWidgetNode {
+        val label = readLabel(obj, path)
+        val value = requireNumber(obj, "value", path, PluginWidgetTreeError.BAD_VALUE)
+        if (value < 0.0 || value > 1.0) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.value must be within [0, 1]")
+        }
+        val valueText = optionalString(obj, "valueText", path, PluginWidgetTreeError.BAD_VALUE)
+        if (valueText != null && valueText.length > MAX_VALUE_TEXT_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.valueText exceeds $MAX_VALUE_TEXT_LENGTH chars")
+        }
+        return PluginWidgetProgress(label, value, valueText)
+    }
+
+    private fun readBadge(obj: JSONObject, path: String): PluginWidgetNode {
+        val label = readLabel(obj, path)
+        val value = requireString(obj, "value", path, PluginWidgetTreeError.BAD_VALUE)
+        if (value.length > MAX_BADGE_VALUE_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.value exceeds $MAX_BADGE_VALUE_LENGTH chars")
+        }
+        val tone = optionalString(obj, "tone", path, PluginWidgetTreeError.BAD_VALUE) ?: "accent"
+        if (tone !in BADGE_TONES) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.tone must be neutral, accent, warning, or error")
+        }
+        return PluginWidgetBadge(label, value, tone)
+    }
+
+    private fun readSwatches(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readOptionalLabel(obj, path)
+        val raw = field(obj, "colors")
+            ?: throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.colors is missing")
+        if (raw !is JSONArray) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.colors must be an array")
+        }
+        if (raw.length() < MIN_SWATCHES || raw.length() > MAX_SWATCHES) {
+            throw Reject(
+                PluginWidgetTreeError.BAD_VALUE,
+                "$path.colors must contain $MIN_SWATCHES..$MAX_SWATCHES entries",
+            )
+        }
+        val colors = ArrayList<String>(raw.length())
+        for (i in 0 until raw.length()) {
+            val c = raw.opt(i)
+            if (c !is String || !COLOR_RGB_PATTERN.matches(c)) {
+                throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.colors[$i] must match #RRGGBB")
+            }
+            colors.add(c)
+        }
+        val selected = field(obj, "selected")?.let { rawSel ->
+            parseIntInRange(rawSel, "$path.selected", 0, colors.size - 1, PluginWidgetTreeError.BAD_VALUE)
+        }
+        val columns = readOptionalIntRange(obj, "columns", "$path.columns", 2, 8, PluginWidgetTreeError.BAD_LAYOUT) ?: 6
+        return PluginWidgetSwatches(id, label, colors, selected, columns)
+    }
+
+    private fun readCanvas(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = if (field(obj, "id") != null) readId(obj, path, ctx) else null
+        val label = readOptionalLabel(obj, path)
+        val width = readOptionalIntRange(obj, "width", "$path.width", 40, 320, PluginWidgetTreeError.BAD_CANVAS)
+        val height = readIntRange(obj, "height", path, 24, 260, PluginWidgetTreeError.BAD_CANVAS)
+        val bg = optionalString(obj, "background", path, PluginWidgetTreeError.BAD_CANVAS)?.also {
+            if (!COLOR_HEX_PATTERN.matches(it)) {
+                throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.background must be #RRGGBB or #AARRGGBB")
+            }
+        }
+        val liveDrag = optionalBoolean(obj, "liveDrag", path, false, PluginWidgetTreeError.BAD_CANVAS)
+
+        val commands = ArrayList<PluginDrawCommand>()
+        val rawCmds = field(obj, "commands")
+        if (rawCmds != null) {
+            if (rawCmds !is JSONArray) {
+                throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.commands must be an array")
+            }
+            if (rawCmds.length() > MAX_CANVAS_COMMANDS) {
+                throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.commands exceeds $MAX_CANVAS_COMMANDS")
+            }
+            for (i in 0 until rawCmds.length()) {
+                commands.add(readDrawCommand(rawCmds.opt(i), "$path.commands[$i]"))
+            }
+        }
+
+        val pwRaw = field(obj, "pixelWidth")
+        val phRaw = field(obj, "pixelHeight")
+        val pbRaw = field(obj, "pixelsBase64")
+        val presentCount = listOf(pwRaw, phRaw, pbRaw).count { it != null }
+        var pixelWidth: Int? = null
+        var pixelHeight: Int? = null
+        var pixelsBase64: String? = null
+        if (presentCount != 0) {
+            if (presentCount != 3) {
+                throw Reject(
+                    PluginWidgetTreeError.BAD_CANVAS,
+                    "$path requires pixelWidth, pixelHeight, and pixelsBase64 together",
+                )
+            }
+            pixelWidth = parseIntInRange(pwRaw!!, "$path.pixelWidth", 1, MAX_CANVAS_PIXEL_EDGE, PluginWidgetTreeError.BAD_CANVAS)
+            pixelHeight = parseIntInRange(phRaw!!, "$path.pixelHeight", 1, MAX_CANVAS_PIXEL_EDGE, PluginWidgetTreeError.BAD_CANVAS)
+            if (pixelWidth * pixelHeight > MAX_CANVAS_PIXELS) {
+                throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path pixel buffer exceeds $MAX_CANVAS_PIXELS pixels")
+            }
+            if (pbRaw !is String) {
+                throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.pixelsBase64 must be a string")
+            }
+            val decodedBytes = measureBase64ByteLength(pbRaw)
+            val expectedBytes = pixelWidth * pixelHeight * 4
+            if (decodedBytes != expectedBytes) {
+                throw Reject(
+                    PluginWidgetTreeError.BAD_CANVAS,
+                    "$path.pixelsBase64 decoded size ($decodedBytes) != $expectedBytes",
+                )
+            }
+            pixelsBase64 = pbRaw
+        }
+
+        return PluginWidgetCanvas(
+            id = id,
+            label = label,
+            width = width,
+            height = height,
+            background = bg,
+            commands = commands,
+            pixelWidth = pixelWidth,
+            pixelHeight = pixelHeight,
+            pixelsBase64 = pixelsBase64,
+            liveDrag = liveDrag,
+        )
+    }
+
+    private fun readDrawCommand(raw: Any?, path: String): PluginDrawCommand {
+        if (raw !is JSONObject) {
+            throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path must be a JSON object")
+        }
+        val type = requireString(raw, "type", path, PluginWidgetTreeError.BAD_CANVAS)
+        fun hexColor(fieldName: String = "color"): String {
+            val c = requireString(raw, fieldName, path, PluginWidgetTreeError.BAD_CANVAS)
+            if (!COLOR_HEX_PATTERN.matches(c)) {
+                throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.$fieldName must be #RRGGBB or #AARRGGBB")
+            }
+            return c
+        }
+        fun strokeWidth(default: Double): Double {
+            val sw = optionalNumber(raw, "strokeWidth", path, default, PluginWidgetTreeError.BAD_CANVAS)
+            if (sw < 0.25 || sw > 32.0) {
+                throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.strokeWidth must be within 0.25..32")
+            }
+            return sw
+        }
+        return when (type) {
+            "rect" -> {
+                val x = requireNumber(raw, "x", path, PluginWidgetTreeError.BAD_CANVAS)
+                val y = requireNumber(raw, "y", path, PluginWidgetTreeError.BAD_CANVAS)
+                val w = requireNumber(raw, "w", path, PluginWidgetTreeError.BAD_CANVAS)
+                val h = requireNumber(raw, "h", path, PluginWidgetTreeError.BAD_CANVAS)
+                if (w < 0.0 || h < 0.0) throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path w/h must be >= 0")
+                val fill = optionalBoolean(raw, "fill", path, true, PluginWidgetTreeError.BAD_CANVAS)
+                val radius = optionalNumber(raw, "radius", path, 0.0, PluginWidgetTreeError.BAD_CANVAS)
+                if (radius < 0.0) throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.radius must be >= 0")
+                PluginDrawCommand.Rect(x, y, w, h, hexColor(), fill, strokeWidth(1.5), radius)
+            }
+            "circle" -> {
+                val cx = requireNumber(raw, "cx", path, PluginWidgetTreeError.BAD_CANVAS)
+                val cy = requireNumber(raw, "cy", path, PluginWidgetTreeError.BAD_CANVAS)
+                val r = requireNumber(raw, "r", path, PluginWidgetTreeError.BAD_CANVAS)
+                if (r < 0.0) throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.r must be >= 0")
+                val fill = optionalBoolean(raw, "fill", path, true, PluginWidgetTreeError.BAD_CANVAS)
+                PluginDrawCommand.Circle(cx, cy, r, hexColor(), fill, strokeWidth(1.5))
+            }
+            "line" -> {
+                val x1 = requireNumber(raw, "x1", path, PluginWidgetTreeError.BAD_CANVAS)
+                val y1 = requireNumber(raw, "y1", path, PluginWidgetTreeError.BAD_CANVAS)
+                val x2 = requireNumber(raw, "x2", path, PluginWidgetTreeError.BAD_CANVAS)
+                val y2 = requireNumber(raw, "y2", path, PluginWidgetTreeError.BAD_CANVAS)
+                PluginDrawCommand.Line(x1, y1, x2, y2, hexColor(), strokeWidth(1.5))
+            }
+            "path" -> {
+                val ptsRaw = field(raw, "points") ?: throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.points missing")
+                if (ptsRaw !is JSONArray || ptsRaw.length() < 2 || ptsRaw.length() > MAX_PATH_POINTS) {
+                    throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.points must have 2..$MAX_PATH_POINTS points")
+                }
+                val pts = ArrayList<Pair<Double, Double>>(ptsRaw.length())
+                for (i in 0 until ptsRaw.length()) {
+                    val p = ptsRaw.opt(i)
+                    if (p !is JSONArray || p.length() != 2) {
+                        throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.points[$i] must be [x, y]")
+                    }
+                    val px = (p.opt(0) as? Number)?.toDouble()
+                    val py = (p.opt(1) as? Number)?.toDouble()
+                    if (px == null || py == null || !px.isFinite() || !py.isFinite()) {
+                        throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.points[$i] coords must be finite numbers")
+                    }
+                    pts.add(px to py)
+                }
+                val fill = optionalBoolean(raw, "fill", path, false, PluginWidgetTreeError.BAD_CANVAS)
+                val closed = optionalBoolean(raw, "closed", path, false, PluginWidgetTreeError.BAD_CANVAS)
+                PluginDrawCommand.Path(pts, hexColor(), fill, closed, strokeWidth(1.5))
+            }
+            "arc" -> {
+                val cx = requireNumber(raw, "cx", path, PluginWidgetTreeError.BAD_CANVAS)
+                val cy = requireNumber(raw, "cy", path, PluginWidgetTreeError.BAD_CANVAS)
+                val r = requireNumber(raw, "r", path, PluginWidgetTreeError.BAD_CANVAS)
+                if (r < 0.0) throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.r must be >= 0")
+                val startAngle = requireNumber(raw, "startAngle", path, PluginWidgetTreeError.BAD_CANVAS)
+                val sweepAngle = requireNumber(raw, "sweepAngle", path, PluginWidgetTreeError.BAD_CANVAS)
+                val fill = optionalBoolean(raw, "fill", path, false, PluginWidgetTreeError.BAD_CANVAS)
+                PluginDrawCommand.Arc(cx, cy, r, startAngle, sweepAngle, hexColor(), fill, strokeWidth(2.0))
+            }
+            "gradientRect" -> {
+                val x = requireNumber(raw, "x", path, PluginWidgetTreeError.BAD_CANVAS)
+                val y = requireNumber(raw, "y", path, PluginWidgetTreeError.BAD_CANVAS)
+                val w = requireNumber(raw, "w", path, PluginWidgetTreeError.BAD_CANVAS)
+                val h = requireNumber(raw, "h", path, PluginWidgetTreeError.BAD_CANVAS)
+                if (w < 0.0 || h < 0.0) throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path w/h must be >= 0")
+                val colsRaw = field(raw, "colors") ?: throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.colors missing")
+                if (colsRaw !is JSONArray || colsRaw.length() < 2 || colsRaw.length() > 8) {
+                    throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.colors must have 2..8 colors")
+                }
+                val cols = ArrayList<String>(colsRaw.length())
+                for (i in 0 until colsRaw.length()) {
+                    val c = colsRaw.opt(i)
+                    if (c !is String || !COLOR_HEX_PATTERN.matches(c)) {
+                        throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.colors[$i] invalid color")
+                    }
+                    cols.add(c)
+                }
+                val angle = optionalNumber(raw, "angle", path, 0.0, PluginWidgetTreeError.BAD_CANVAS)
+                val radius = optionalNumber(raw, "radius", path, 0.0, PluginWidgetTreeError.BAD_CANVAS)
+                if (radius < 0.0) throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.radius must be >= 0")
+                PluginDrawCommand.GradientRect(x, y, w, h, cols, angle, radius)
+            }
+            "text" -> {
+                val x = requireNumber(raw, "x", path, PluginWidgetTreeError.BAD_CANVAS)
+                val y = requireNumber(raw, "y", path, PluginWidgetTreeError.BAD_CANVAS)
+                val text = requireString(raw, "text", path, PluginWidgetTreeError.BAD_CANVAS)
+                if (text.length > MAX_CANVAS_TEXT_LENGTH) {
+                    throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.text exceeds $MAX_CANVAS_TEXT_LENGTH chars")
+                }
+                val size = optionalNumber(raw, "size", path, 11.0, PluginWidgetTreeError.BAD_CANVAS)
+                if (size < 8.0 || size > 32.0) {
+                    throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.size must be within 8..32")
+                }
+                val align = optionalString(raw, "align", path, PluginWidgetTreeError.BAD_CANVAS) ?: "left"
+                if (align !in TEXT_ALIGNS) {
+                    throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.align must be left, center, or right")
+                }
+                PluginDrawCommand.Text(x, y, text, hexColor(), size, align)
+            }
+            else -> throw Reject(PluginWidgetTreeError.BAD_CANVAS, "$path.type '$type' unknown")
+        }
+    }
+
+    /** 纯 Kotlin 校验 RFC4648 base64 并返回解码后字节数; 非法返回 -1 */
+    private fun measureBase64ByteLength(s: String): Int {
+        val n = s.length
+        if (n == 0 || n % 4 != 0) return -1
+        var padding = 0
+        for (i in 0 until n) {
+            val ch = s[i]
+            if (ch == '=') {
+                if (i < n - 2) return -1
+                padding++
+            } else {
+                if (padding > 0) return -1
+                val valid = (ch in 'A'..'Z') || (ch in 'a'..'z') || (ch in '0'..'9') || ch == '+' || ch == '/'
+                if (!valid) return -1
+            }
+        }
+        return (n / 4) * 3 - padding
+    }
+
+    /** spacer / divider 不要求 label; 若显式给出则仍须是合法字符串 */
+    private fun readNoArgNode(obj: JSONObject, path: String, node: PluginWidgetNode): PluginWidgetNode {
+        val raw = field(obj, "label") ?: return node
         if (raw !is String) {
             throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.label must be a string")
         }
         if (raw.length > MAX_LABEL_LENGTH) {
             throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.label exceeds $MAX_LABEL_LENGTH chars")
         }
-        return PluginWidgetSpacer
+        return node
     }
 }
