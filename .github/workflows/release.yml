@@ -159,12 +159,21 @@ jobs:
           path: ci-artifacts/*
           if-no-files-found: error
 
+      - name: Prepare Release Notes
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          set -euo pipefail
+          chmod +x scripts/build_release_notes.sh
+          ./scripts/build_release_notes.sh "${{ steps.tag.outputs.tag }}" > release-notes.md
+          echo "release notes chars: $(wc -m < release-notes.md)"
+          head -n 3 release-notes.md
+
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: ci-artifacts/*
-          generate_release_notes: true
+          body_path: release-notes.md
 
       - name: Trigger MirrorChyanUploading
         if: startsWith(github.ref, 'refs/tags/') && github.repository_owner == 'LanRhyme'
