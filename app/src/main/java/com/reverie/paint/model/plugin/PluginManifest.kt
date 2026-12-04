@@ -39,6 +39,56 @@ data class PluginAction(
 )
 
 /**
+ * 脚本插件声明的独立工具 (宿主为每个插件注册到工具轨)
+ *
+ * [id] 为 ASCII 标识符 (本类内唯一), [entry] 为脚本内全局函数名 (必填),
+ * [iconPath] 可选, 给出时必须是包内安全相对路径
+ */
+data class PluginToolDef(
+    val id: String,
+    val name: String,
+    val iconPath: String?,
+    val entry: String,
+)
+
+/**
+ * 脚本插件声明的悬浮面板 (宿主注册为可停靠/浮动的参数面板)
+ *
+ * [paramsPath] 指向声明式参数表单 (PluginParamSchema), 可选
+ */
+data class PluginPanelDef(
+    val id: String,
+    val name: String,
+    val iconPath: String?,
+    val entry: String,
+    val paramsPath: String?,
+)
+
+/**
+ * 脚本插件声明的对话框 (宿主注册为可唤起的插件对话框)
+ *
+ * [paramsPath] 指向声明式参数表单 (PluginParamSchema), 可选
+ */
+data class PluginDialogDef(
+    val id: String,
+    val name: String,
+    val iconPath: String?,
+    val entry: String,
+    val paramsPath: String?,
+)
+
+/**
+ * 工具/面板/对话框声明的解析中间态 (三类校验规则一致, 仅存储形态不同)
+ */
+private data class ParsedDeclaration(
+    val id: String,
+    val name: String,
+    val iconPath: String?,
+    val entry: String,
+    val paramsPath: String?,
+)
+
+/**
  * 插件清单 (manifest.json)
  *
  * 所有路径字段均为包内安全相对路径 (经 PluginPathGuard 校验)
@@ -66,6 +116,12 @@ data class PluginManifest(
     val actions: List<PluginAction> = emptyList(),
     /** 可选笔刷资源相对路径 (.kpp / .abr), 仅 resource_pack 消费 */
     val brushes: List<String> = emptyList(),
+    /** 可选独立工具声明 (仅 script_js 可声明; 空 = 不注册工具) */
+    val tools: List<PluginToolDef> = emptyList(),
+    /** 可选悬浮面板声明 (仅 script_js 可声明; 空 = 不注册面板) */
+    val panels: List<PluginPanelDef> = emptyList(),
+    /** 可选对话框声明 (仅 script_js 可声明; 空 = 不注册对话框) */
+    val dialogs: List<PluginDialogDef> = emptyList(),
 ) {
     val highRiskPermissions: Set<PluginPermission>
         get() = permissions.filterTo(linkedSetOf()) { it.isHighRisk }
@@ -91,6 +147,15 @@ data class PluginManifest(
 
         /** 单插件动作数上限 (≈Krita Extension 动作集合的移动端子集) */
         const val MAX_ACTIONS = 8
+
+        /** 单插件独立工具声明数上限 */
+        const val MAX_TOOLS = 8
+
+        /** 单插件悬浮面板声明数上限 */
+        const val MAX_PANELS = 8
+
+        /** 单插件对话框声明数上限 */
+        const val MAX_DIALOGS = 8
 
         /** 资源包笔刷条目上限 */
         const val MAX_BRUSH_ENTRIES = 32
@@ -166,6 +231,16 @@ data class PluginManifest(
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_ACTIONS)
             val brushes = parseBrushes(root)
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_BRUSHES)
+            // 工具/面板/对话框仅 script_js 可声明, 其它类型一旦出现该字段即整份拒绝
+            val tools = parseDeclarations(root, type, "tools", MAX_TOOLS)
+                ?.map { PluginToolDef(it.id, it.name, it.iconPath, it.entry) }
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_TOOLS)
+            val panels = parseDeclarations(root, type, "panels", MAX_PANELS)
+                ?.map { PluginPanelDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath) }
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_PANELS)
+            val dialogs = parseDeclarations(root, type, "dialogs", MAX_DIALOGS)
+                ?.map { PluginDialogDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath) }
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_DIALOGS)
             val manifest = PluginManifest(
                 schemaVersion = schemaVersion,
                 id = id,
@@ -187,6 +262,9 @@ data class PluginManifest(
                 i18n = emptyMap(),
                 actions = actions,
                 brushes = brushes,
+                tools = tools,
+                panels = panels,
+                dialogs = dialogs,
             )
             if (manifest.primaryEntryPath() == null) {
                 val field = when (type) {
@@ -254,6 +332,54 @@ data class PluginManifest(
         }
 
         /**
+         * 可选 `tools` / `panels` / `dialogs` 声明 (每类独立计数, ≤ 对应上限):
+         *
+         * - 仅 [PluginType.SCRIPT_JS] 可声明, 其它类型一旦出现该字段即整份拒绝
+         * - id / entry 必须为 ASCII 标识符 (≤64, 见 [PluginPathGuard.isValidParamKey]), id 在本类内唯一
+         * - entry 必填 (无默认值, 区别于 actions 的 [DEFAULT_SCRIPT_ENTRY] 兜底)
+         * - name 非空且 ≤[MAX_NAME_LENGTH]
+         * - icon / params 可选; 给出时必须经 [PluginPathGuard.normalize] 规范化 (拒绝 `..`/绝对路径等)
+         *
+         * 任何一条不合法 → null (整份 manifest 拒绝)
+         */
+        private fun parseDeclarations(
+            root: JSONObject,
+            type: PluginType,
+            field: String,
+            limit: Int,
+        ): List<ParsedDeclaration>? {
+            if (!root.has(field)) return emptyList()
+            if (type != PluginType.SCRIPT_JS) return null
+            val arr = root.optJSONArray(field) ?: return null
+            if (arr.length() > limit) return null
+            val result = ArrayList<ParsedDeclaration>(arr.length())
+            val seen = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: return null
+                val id = obj.optString("id", "").trim()
+                if (!PluginPathGuard.isValidParamKey(id) || !seen.add(id)) return null
+                val name = obj.optString("name", "").trim()
+                if (name.isEmpty() || name.length > MAX_NAME_LENGTH) return null
+                val entry = obj.optString("entry", "").trim()
+                if (!PluginPathGuard.isValidParamKey(entry)) return null
+                val iconPath = rawOptionalString(obj, "icon")?.let {
+                    PluginPathGuard.normalize(it) ?: return null
+                }
+                val paramsPath = rawOptionalString(obj, "params")?.let {
+                    PluginPathGuard.normalize(it) ?: return null
+                }
+                result.add(ParsedDeclaration(id, name, iconPath, entry, paramsPath))
+            }
+            return result
+        }
+
+        /** 读取可选字符串字段的原文; 缺省或显式 JSON null → null (避免被 optString 兜底成字面量 "null") */
+        private fun rawOptionalString(obj: JSONObject, field: String): String? {
+            if (!obj.has(field) || obj.isNull(field)) return null
+            return obj.optString(field, "")
+        }
+
+        /**
          * 可选 `brushes: ["brushes/x.kpp", …]` (≤[MAX_BRUSH_ENTRIES] 条):
          * 每条经路径守卫规范化, 扩展名限 [BRUSH_EXTENSIONS] (大小写不敏感), 不允许重复
          */
@@ -288,6 +414,9 @@ enum class PluginManifestErrorCode {
     INVALID_I18N,
     INVALID_ACTIONS,
     INVALID_BRUSHES,
+    INVALID_TOOLS,
+    INVALID_PANELS,
+    INVALID_DIALOGS,
 }
 
 sealed class PluginManifestResult {

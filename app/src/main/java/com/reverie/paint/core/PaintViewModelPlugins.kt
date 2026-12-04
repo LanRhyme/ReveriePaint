@@ -95,6 +95,9 @@ internal fun PaintViewModel.refreshInstalledPlugins() {
             pluginTexts = texts
             syncPluginQuickActions()
             syncPluginActionQuickActions()
+            syncPluginTools()
+            syncPluginPanels()
+            syncPluginDialogs()
         }
     }
 }
@@ -136,6 +139,9 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             pluginTexts = texts
             syncPluginQuickActions()
             syncPluginActionQuickActions()
+            syncPluginTools()
+            syncPluginPanels()
+            syncPluginDialogs()
             when (result) {
                 is PluginInstallResult.Success -> {
                     if (result.needsPermissionConfirm) {
@@ -169,6 +175,9 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
     }
     syncPluginQuickActions()
     syncPluginActionQuickActions()
+    syncPluginTools()
+    syncPluginPanels()
+    syncPluginDialogs()
     onPluginEnabledChanged(id, enabled)
 }
 
@@ -185,6 +194,9 @@ internal fun PaintViewModel.confirmPluginPermissions(id: String) {
     pluginPermissionPrompt = null
     syncPluginQuickActions()
     syncPluginActionQuickActions()
+    syncPluginTools()
+    syncPluginPanels()
+    syncPluginDialogs()
     onPluginEnabledChanged(id, true)
     showActionToast(R.string.plugin_enabled_toast, null, plugin.displayName)
 }
@@ -210,6 +222,9 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
             pluginTexts = texts
             syncPluginQuickActions()
             syncPluginActionQuickActions()
+            syncPluginTools()
+            syncPluginPanels()
+            syncPluginDialogs()
             if (pluginFormPluginId == id) closePluginForm()
             if (pluginDetailId == id) pluginDetailId = null
             if (pluginConsolePluginId == id) pluginConsolePluginId = null

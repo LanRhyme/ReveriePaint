@@ -4852,4 +4852,8 @@
     <string name="plugin_default_layer_name">Plugin Layer</string>
     <string name="plugin_default_group_name">Plugin Group</string>
     <string name="plugin_default_palette_name">Plugin Palette</string>
+    <string name="plugin_tools_section">Plugin tools</string>
+    <string name="plugin_panel_loading">Loading panel…</string>
+    <string name="plugin_panel_open">Open panel: %1$s</string>
+    <string name="plugin_dialog_open">Open dialog: %1$s</string>
 </resources>

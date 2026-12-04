@@ -60,6 +60,9 @@ enum class UiPanelSlot(
     PLUGIN_WINDOW(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     PLUGIN_FILTER_PANEL(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     PLUGIN_TOOL_PANEL(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
+    // 插件声明式悬浮面板: 同时最多打开两个, 各占一个槽位 (孔径保护 + 50% 避让)
+    PLUGIN_PANEL_A(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
+    PLUGIN_PANEL_B(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     ;
 
     val bit: Int get() = 1 shl ordinal

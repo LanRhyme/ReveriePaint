@@ -377,4 +377,186 @@ class PluginManifestTest {
         assertEquals(1, m.schemaVersion)
         assertEquals(PluginManifest.CURRENT_SCHEMA_VERSION, m.schemaVersion)
     }
+
+    private fun scriptJson(extra: String = "") = manifestJson(type = "script_js", extra = extra)
+
+    /** 同一份声明分别喂给 tools / panels / dialogs, 断言三者的错误码 */
+    private fun assertRejectedByAllKinds(declarations: String) {
+        assertEquals(
+            listOf(
+                PluginManifestErrorCode.INVALID_TOOLS,
+                PluginManifestErrorCode.INVALID_PANELS,
+                PluginManifestErrorCode.INVALID_DIALOGS,
+            ),
+            listOf("tools", "panels", "dialogs").map { field ->
+                errCode(scriptJson(""", "$field": $declarations"""))
+            },
+        )
+    }
+
+    private fun declarations(count: Int) =
+        (1..count).joinToString(",") { """{"id":"d$it","name":"D$it","entry":"e$it"}""" }
+
+    @Test
+    fun `parses tool panel and dialog declarations`() {
+        val m = ok(
+            scriptJson(
+                """,
+                  "tools": [{"id":"invert","name":"反色","icon":"icons/invert.png","entry":"main"}],
+                  "panels": [{"id":"colors","name":"我的色板","icon":"icons/colors.png","entry":"panel_colors","params":"panel_colors.params.json"}],
+                  "dialogs": [{"id":"settings","name":"设置","entry":"dialog_settings","params":"settings.params.json"}]
+                """
+            )
+        )
+        val tool = m.tools.single()
+        assertEquals("invert", tool.id)
+        assertEquals("反色", tool.name)
+        assertEquals("icons/invert.png", tool.iconPath)
+        assertEquals("main", tool.entry)
+        val panel = m.panels.single()
+        assertEquals("colors", panel.id)
+        assertEquals("我的色板", panel.name)
+        assertEquals("icons/colors.png", panel.iconPath)
+        assertEquals("panel_colors", panel.entry)
+        assertEquals("panel_colors.params.json", panel.paramsPath)
+        val dialog = m.dialogs.single()
+        assertEquals("settings", dialog.id)
+        assertEquals("设置", dialog.name)
+        assertNull(dialog.iconPath)
+        assertEquals("dialog_settings", dialog.entry)
+        assertEquals("settings.params.json", dialog.paramsPath)
+        // 主入口不受声明影响
+        assertEquals("scripts/main.js", m.primaryEntryPath())
+    }
+
+    @Test
+    fun `absent or empty declarations keep empty lists`() {
+        val absent = ok(scriptJson())
+        assertTrue(absent.tools.isEmpty())
+        assertTrue(absent.panels.isEmpty())
+        assertTrue(absent.dialogs.isEmpty())
+        val empty = ok(scriptJson(""", "tools": [], "panels": [], "dialogs": []"""))
+        assertTrue(empty.tools.isEmpty())
+        assertTrue(empty.panels.isEmpty())
+        assertTrue(empty.dialogs.isEmpty())
+        // 显式 null 的可选路径视为未给出
+        val nullPaths = ok(scriptJson(""", "tools": [{"id":"a","name":"A","entry":"e","icon":null}]"""))
+        assertNull(nullPaths.tools.single().iconPath)
+    }
+
+    @Test
+    fun `rejects more than eight declarations per kind`() {
+        val atLimit = ok(scriptJson(""", "tools": [${declarations(PluginManifest.MAX_TOOLS)}]"""))
+        assertEquals(PluginManifest.MAX_TOOLS, atLimit.tools.size)
+        assertRejectedByAllKinds("[${declarations(PluginManifest.MAX_TOOLS + 1)}]")
+        assertEquals(
+            PluginManifestErrorCode.INVALID_TOOLS,
+            errCode(scriptJson(""", "tools": [${declarations(PluginManifest.MAX_TOOLS + 1)}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(scriptJson(""", "panels": [${declarations(PluginManifest.MAX_PANELS + 1)}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_DIALOGS,
+            errCode(scriptJson(""", "dialogs": [${declarations(PluginManifest.MAX_DIALOGS + 1)}]""")),
+        )
+    }
+
+    @Test
+    fun `rejects duplicate ids within a kind but allows the same id across kinds`() {
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e"},{"id":"a","name":"B","entry":"e"}]""")
+        val m = ok(
+            scriptJson(
+                """,
+                  "tools": [{"id":"dup","name":"T","entry":"e"}],
+                  "panels": [{"id":"dup","name":"P","entry":"e"}],
+                  "dialogs": [{"id":"dup","name":"D","entry":"e"}]
+                """
+            )
+        )
+        assertEquals(1, m.tools.size)
+        assertEquals(1, m.panels.size)
+        assertEquals(1, m.dialogs.size)
+    }
+
+    @Test
+    fun `rejects non ascii or overlong declaration id and entry`() {
+        assertRejectedByAllKinds("""[{"id":"反色","name":"X","entry":"main"}]""")
+        assertRejectedByAllKinds("""[{"id":"bad id","name":"X","entry":"main"}]""")
+        assertRejectedByAllKinds("""[{"id":"../x","name":"X","entry":"main"}]""")
+        assertRejectedByAllKinds("""[{"id":"1abc","name":"X","entry":"main"}]""")
+        assertRejectedByAllKinds("""[{"id":"${"i".repeat(65)}","name":"X","entry":"main"}]""")
+        assertRejectedByAllKinds("""[{"id":"ok","name":"X","entry":"入口"}]""")
+        assertRejectedByAllKinds("""[{"id":"ok","name":"X","entry":"not-an-entry"}]""")
+        assertRejectedByAllKinds("""[{"id":"ok","name":"X","entry":""}]""")
+        assertRejectedByAllKinds("""[{"id":"ok","name":"X","entry":"${"e".repeat(65)}"}]""")
+        // entry 必填, 不像 actions 那样兜底为 main
+        assertRejectedByAllKinds("""[{"id":"ok","name":"X"}]""")
+    }
+
+    @Test
+    fun `rejects empty or overlong declaration name`() {
+        assertRejectedByAllKinds("""[{"id":"a","name":"","entry":"e"}]""")
+        assertRejectedByAllKinds("""[{"id":"a","name":"   ","entry":"e"}]""")
+        assertRejectedByAllKinds("""[{"id":"a","entry":"e"}]""")
+        val longName = "n".repeat(PluginManifest.MAX_NAME_LENGTH + 1)
+        assertRejectedByAllKinds("""[{"id":"a","name":"$longName","entry":"e"}]""")
+        // 恰好等于上限仍可通过
+        val atLimit = ok(scriptJson(""", "tools": [{"id":"a","name":"${"n".repeat(PluginManifest.MAX_NAME_LENGTH)}","entry":"e"}]"""))
+        assertEquals(PluginManifest.MAX_NAME_LENGTH, atLimit.tools.single().name.length)
+    }
+
+    @Test
+    fun `rejects unsafe declaration icon and params paths`() {
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e","icon":"../evil.png"}]""")
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e","icon":"/abs/icon.png"}]""")
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e","icon":""}]""")
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e","icon":"icons\\evil.png"}]""")
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e","params":"../evil.params.json"}]""")
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e","params":"/abs/params.json"}]""")
+        // 安全路径照常解析
+        val m = ok(scriptJson(""", "panels": [{"id":"a","name":"A","entry":"e","params":"p/params.json"}]"""))
+        assertEquals("p/params.json", m.panels.single().paramsPath)
+    }
+
+    @Test
+    fun `rejects malformed declaration containers fail closed`() {
+        assertRejectedByAllKinds(""""notAnArray"""")
+        assertRejectedByAllKinds("""["notAnObject"]""")
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e"}, 3]""")
+        assertRejectedByAllKinds("""null""")
+    }
+
+    @Test
+    fun `rejects declarations from non script_js plugins`() {
+        val tool = """[{"id":"a","name":"A","entry":"e"}]"""
+        assertEquals(
+            PluginManifestErrorCode.INVALID_TOOLS,
+            errCode(manifestJson(extra = """, "tools": $tool""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(manifestJson(extra = """, "panels": $tool""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_DIALOGS,
+            errCode(manifestJson(extra = """, "dialogs": $tool""")),
+        )
+        // 空数组同样属于"声明了", 非脚本插件一律拒绝
+        assertEquals(
+            PluginManifestErrorCode.INVALID_TOOLS,
+            errCode(manifestJson(extra = """, "tools": []""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(resourcePackJson(""", "panels": []""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_DIALOGS,
+            errCode(resourcePackJson(""", "dialogs": [{"id":"a","name":"A","entry":"e"}]""")),
+        )
+        // 未声明时其它类型不受影响
+        assertTrue(ok(manifestJson()).tools.isEmpty())
+    }
 }

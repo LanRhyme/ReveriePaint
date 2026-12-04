@@ -450,8 +450,13 @@ object PluginRepository {
 
     // ---------------------------------------------------------------- 参数与资源读取
 
-    fun loadParams(plugin: InstalledPlugin): PluginParamSchema {
-        val path = plugin.manifest?.paramsPath ?: return PluginParamSchema.EMPTY
+    fun loadParams(plugin: InstalledPlugin): PluginParamSchema =
+        loadParamsFromPath(plugin, plugin.manifest?.paramsPath)
+
+    /** 按给定相对路径读参数 schema (插件面板/dialog 可声明自己的 params 文件); 路径为空或不可读回落 EMPTY */
+    fun loadParamsFromPath(plugin: InstalledPlugin, relativePath: String?): PluginParamSchema {
+        val path = relativePath ?: return PluginParamSchema.EMPTY
+        if (!PluginPathGuard.isSafeRelativePath(path)) return PluginParamSchema.EMPTY
         val file = File(plugin.dir, path)
         if (!file.isFile) return PluginParamSchema.EMPTY
         return when (val r = PluginParamSchema.parse(file.readText())) {
@@ -463,8 +468,12 @@ object PluginRepository {
         }
     }
 
-    fun loadParamValues(prefs: SharedPreferences, plugin: InstalledPlugin, schema: PluginParamSchema): Map<String, PluginParamValue> {
-        val json = prefs.getString(PARAMS_KEY_PREFIX + plugin.id, null) ?: return schema.defaultValues()
+    fun loadParamValues(prefs: SharedPreferences, plugin: InstalledPlugin, schema: PluginParamSchema): Map<String, PluginParamValue> =
+        loadParamValues(prefs, plugin.id, schema)
+
+    /** 按任意存储 id 读参数值 (插件面板等非插件主入口的参数态用 "<pluginId>#<panelId>" 之类的 key) */
+    fun loadParamValues(prefs: SharedPreferences, id: String, schema: PluginParamSchema): Map<String, PluginParamValue> {
+        val json = prefs.getString(PARAMS_KEY_PREFIX + id, null) ?: return schema.defaultValues()
         return PluginParamValueCodec.fromJson(json, schema)
     }
 

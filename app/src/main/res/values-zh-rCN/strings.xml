@@ -4851,4 +4851,8 @@
     <string name="plugin_default_layer_name">插件图层</string>
     <string name="plugin_default_group_name">插件图层组</string>
     <string name="plugin_default_palette_name">插件色板</string>
+    <string name="plugin_tools_section">插件工具</string>
+    <string name="plugin_panel_loading">面板加载中…</string>
+    <string name="plugin_panel_open">打开面板：%1$s</string>
+    <string name="plugin_dialog_open">打开对话框：%1$s</string>
 </resources>

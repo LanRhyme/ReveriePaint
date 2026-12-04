@@ -24,6 +24,7 @@ import com.reverie.paint.model.CollabToolSupportPolicy
 import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.QuickActionCatalog
 import com.reverie.paint.model.Tool
+import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginParamValueCodec
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
@@ -114,10 +115,10 @@ internal fun PaintViewModel.pluginToolCandidates(): List<InstalledPlugin> =
             PluginPermission.LAYER_WRITE in it.granted
     }
 
+/** 旧入口 (按插件选工具): 落到该插件声明的第一个工具; 插件没声明 tools[] 就没有工具可选 */
 internal fun PaintViewModel.selectPluginTool(id: String) {
-    activePluginToolId = id
-    openPluginForm(id)
-    applyTool(Tool.PLUGIN.id, force = true)
+    val first = pluginTools.firstOrNull { it.pluginId == id } ?: return
+    selectPluginToolKey(first.key)
 }
 
 private const val SCRIPT_MEMORY_LIMIT = 32L * 1024 * 1024
@@ -150,10 +151,50 @@ private val PLUGIN_HEX_COLOR = Regex("^#[0-9a-fA-F]{6}$")
 
 // ---------------------------------------------------------------- 执行入口
 
-internal fun PaintViewModel.executePluginScript(id: String) {
-    // 入口名在主线程取快照并立即清空: 早退路径 (忙碌/未找到/停用/待授权) 不得把上一个动作的入口留给下一次运行
-    val entry = (pluginScriptEntry?.trim() ?: "").ifEmpty { "main" }
+internal fun PaintViewModel.executePluginScript(
+    id: String,
+    explicitEntry: String? = null,
+    valuesOverride: Map<String, PluginParamValue>? = null,
+) {
+    val entry = explicitEntry?.trim()?.ifEmpty { null }
+        ?: (pluginScriptEntry?.trim() ?: "").ifEmpty { "main" }
     pluginScriptEntry = null
+    runPluginScript(
+        id = id,
+        entry = entry,
+        paramsJsonProvider = { plugin ->
+            // 插件面板/对话框用自己的参数态运行, 不读插件主入口的 prefs
+            val values = valuesOverride ?: PluginRepository.loadParamValues(prefs, plugin, PluginRepository.loadParams(plugin))
+            PluginParamValueCodec.toJson(values)
+        },
+        onEnvelope = { envelope, plugin ->
+            pluginScriptLastResult = envelope
+            val ok = try {
+                JSONObject(envelope).optBoolean("ok", false)
+            } catch (_: Exception) {
+                false
+            }
+            if (ok) {
+                showActionToast(R.string.plugin_script_done, null, plugin.displayName)
+            } else {
+                showActionToast(R.string.plugin_script_failed, null, plugin.displayName)
+            }
+        },
+    )
+}
+
+/**
+ * 脚本运行原始入口: 一次运行一个沙盒, 调用 [entry] 并把 params JSON 交给它, 结果信封交回 [onEnvelope] (主线程)。
+ *
+ * 入口名在主线程取快照并立即清空: 早退路径 (忙碌/未找到/停用/待授权) 不得把上一个动作的入口留给下一次运行。
+ * 插件面板/对话框的"无状态重入"协议复用这条路径, 只是 params 换成 {surface,id,action,value,state}。
+ */
+internal fun PaintViewModel.runPluginScript(
+    id: String,
+    entry: String,
+    paramsJsonProvider: (InstalledPlugin) -> String,
+    onEnvelope: (envelope: String, plugin: InstalledPlugin) -> Unit,
+) {
     if (!isAppContextReady() || pluginScriptBusy || pluginConsoleBusy) return
     val plugin = installedPlugins.find { it.id == id } ?: return
     val manifest = plugin.manifest ?: return
@@ -168,11 +209,10 @@ internal fun PaintViewModel.executePluginScript(id: String) {
     viewModelScope.launch(Dispatchers.IO) {
         val envelope: String = try {
             val source = PluginRepository.readEntryText(plugin, scriptPath, 256L * 1024)
-            val schema = PluginRepository.loadParams(plugin)
-            val values = PluginRepository.loadParamValues(prefs, plugin, schema)
             if (source == null) {
                 PluginHostBridge.error("cannot read script source")
             } else {
+                val paramsJson = paramsJsonProvider(plugin)
                 val runtime = PluginScriptRuntime(id)
                 runtime.runToken = token
                 try {
@@ -183,7 +223,7 @@ internal fun PaintViewModel.executePluginScript(id: String) {
                         if (evalError != null) {
                             PluginHostBridge.error(evalError)
                         } else {
-                            runtime.callBlocking(entry, PluginParamValueCodec.toJson(values), SCRIPT_CALL_TIMEOUT_MS)
+                            runtime.callBlocking(entry, paramsJson, SCRIPT_CALL_TIMEOUT_MS)
                         }
                     }
                 } finally {
@@ -201,17 +241,7 @@ internal fun PaintViewModel.executePluginScript(id: String) {
             // 已被文档重置或新运行取代: 不得清掉新运行的忙碌位, 也不弹过期提示
             if (token != pluginScriptRunSeq) return@withContext
             pluginScriptBusy = false
-            pluginScriptLastResult = envelope
-            val ok = try {
-                JSONObject(envelope).optBoolean("ok", false)
-            } catch (_: Exception) {
-                false
-            }
-            if (ok) {
-                showActionToast(R.string.plugin_script_done, null, plugin.displayName)
-            } else {
-                showActionToast(R.string.plugin_script_failed, null, plugin.displayName)
-            }
+            onEnvelope(envelope, plugin)
         }
     }
 }
@@ -1131,6 +1161,18 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         }
 
         // ---- 插件私有 KV (≈Krita Document.readSetting/writeSetting 的插件私有子集, 无需额外权限) ----
+        // ---- 插件自开面板/对话框 (内容仍是它自己的控件树或声明式参数, 不新增能力) ----
+        "panel.open", "dialog.open" -> {
+            val id = args.optString("id", "")
+            if (id.isBlank()) return PluginHostBridge.error("id required")
+            val key = if (method == "panel.open") pluginPanelKey(pluginId, id) else pluginDialogKey(pluginId, id)
+            // Compose 状态只能在主线程写, 这里只发起请求
+            val done = mainSync {
+                if (method == "panel.open") openPluginPanel(key) else openPluginDialog(key)
+            }
+            if (!done) return pluginSyncFailure("main thread timeout")
+            PluginHostBridge.ok(true)
+        }
         "store.get" -> {
             if (!isAppContextReady()) return PluginHostBridge.error("no active document session")
             val key = args.optString("key", "")

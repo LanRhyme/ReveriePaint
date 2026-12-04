@@ -1,0 +1,140 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * PaintViewModelPluginPanels.kt - 插件声明式悬浮面板 (ViewModel partial, AGENTS.md §6)
+ *
+ * 插件在 manifest 的 panels[] 里声明的每一条都可以打开成一个悬浮窗 (最多同时两个, 各占一个
+ * UiPanelSlot 槽位, 参与孔径保护与 50% 运笔避让)。面板内容 = 该面板自己的声明式参数 + 运行按钮
+ * + 日志尾部; 运行按面板声明的 entry 调用脚本入口, 参数值按面板 key 独立落 prefs。
+ */
+package com.reverie.paint.core
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.reverie.paint.core.plugin.PluginRepository
+import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.plugin.PluginParamSchema
+import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.model.plugin.PluginType
+
+/** 一个已注册的插件面板 (manifest panels[] 的一条) */
+internal data class PluginPanelEntry(
+    val key: String,
+    val pluginId: String,
+    val panelId: String,
+    val name: String,
+    val entry: String,
+    val iconPath: String?,
+    val paramsPath: String?,
+)
+
+internal fun pluginPanelKey(pluginId: String, panelId: String): String = "panel:$pluginId:$panelId"
+
+/** 面板参数态 (schema + 当前值), 每个面板独立一份 */
+internal data class PluginPanelParams(
+    val schema: PluginParamSchema,
+    val values: Map<String, PluginParamValue>,
+)
+
+/** 同时打开的面板上限 (对应 PLUGIN_PANEL_A / PLUGIN_PANEL_B 两个槽位) */
+private const val PLUGIN_PANEL_MAX_OPEN = 2
+
+internal var PaintViewModel.pluginPanels: List<PluginPanelEntry> by mutableStateOf(emptyList())
+internal var PaintViewModel.pluginPanelIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
+internal var PaintViewModel.openPluginPanelKeys: List<String> by mutableStateOf(emptyList())
+internal var PaintViewModel.pluginPanelParams: Map<String, PluginPanelParams> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginPanelPositions: Map<String, Pair<Float, Float>> by mutableStateOf(emptyMap())
+
+/** 按已安装插件重建面板表 (安装/启停/卸载后调用) */
+internal fun PaintViewModel.syncPluginPanels() {
+    val list = ArrayList<PluginPanelEntry>()
+    for (p in installedPlugins) {
+        if (p.isBroken || !p.enabled) continue
+        val manifest = p.manifest ?: continue
+        if (manifest.type != PluginType.SCRIPT_JS) continue
+        for (d in manifest.panels) {
+            list.add(
+                PluginPanelEntry(
+                    key = pluginPanelKey(p.id, d.id),
+                    pluginId = p.id,
+                    panelId = d.id,
+                    name = d.name,
+                    entry = d.entry,
+                    iconPath = d.iconPath,
+                    paramsPath = d.paramsPath,
+                ),
+            )
+        }
+    }
+    pluginPanels = list
+    val icons = HashMap<String, Bitmap>()
+    for (e in list) {
+        val path = e.iconPath ?: continue
+        val plugin = installedPlugins.firstOrNull { it.id == e.pluginId } ?: continue
+        val bytes = PluginRepository.readEntryBytes(plugin, path, 512L * 1024) ?: continue
+        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
+            .getOrNull()
+            ?.let { icons[e.key] = it }
+    }
+    pluginPanelIcons = icons
+    // 失效的面板 (停用/卸载/改声明) 一并关掉并丢弃参数态
+    val valid = list.map { it.key }.toSet()
+    openPluginPanelKeys = openPluginPanelKeys.filter { it in valid }
+    pluginPanelParams = pluginPanelParams.filterKeys { it in valid }
+}
+
+internal fun PaintViewModel.openPluginPanel(key: String) {
+    if (pluginPanels.none { it.key == key }) return
+    if (key !in openPluginPanelKeys) {
+        // 超出上限时挤掉最早打开的那个
+        openPluginPanelKeys = (openPluginPanelKeys + key).takeLast(PLUGIN_PANEL_MAX_OPEN)
+    }
+    ensurePluginPanelParams(key)
+}
+
+internal fun PaintViewModel.closePluginPanel(key: String) {
+    openPluginPanelKeys = openPluginPanelKeys - key
+}
+
+internal fun PaintViewModel.pluginPanelSlot(key: String): UiPanelSlot? =
+    when (openPluginPanelKeys.indexOf(key)) {
+        0 -> UiPanelSlot.PLUGIN_PANEL_A
+        1 -> UiPanelSlot.PLUGIN_PANEL_B
+        else -> null
+    }
+
+/** 首次打开时载入面板自己的参数 schema 与已存取值 */
+internal fun PaintViewModel.ensurePluginPanelParams(key: String) {
+    if (pluginPanelParams.containsKey(key)) return
+    val entry = pluginPanels.firstOrNull { it.key == key } ?: return
+    val plugin = installedPlugins.firstOrNull { it.id == entry.pluginId } ?: return
+    if (!isAppContextReady()) return
+    val schema = PluginRepository.loadParamsFromPath(plugin, entry.paramsPath ?: plugin.manifest?.paramsPath)
+    val values = PluginRepository.loadParamValues(prefs, key, schema)
+    pluginPanelParams = pluginPanelParams + (key to PluginPanelParams(schema, values))
+}
+
+internal fun PaintViewModel.updatePluginPanelValue(key: String, paramKey: String, value: PluginParamValue) {
+    val state = pluginPanelParams[key] ?: return
+    val def = state.schema.byKey[paramKey] ?: return
+    val next = state.values + (paramKey to def.coerce(value))
+    pluginPanelParams = pluginPanelParams + (key to state.copy(values = next))
+    if (isAppContextReady()) {
+        PluginRepository.saveParamValues(prefs, key, next)
+    }
+}
+
+internal fun PaintViewModel.resetPluginPanelValues(key: String) {
+    val state = pluginPanelParams[key] ?: return
+    val defaults = state.schema.defaultValues()
+    pluginPanelParams = pluginPanelParams + (key to state.copy(values = defaults))
+    if (isAppContextReady()) {
+        PluginRepository.saveParamValues(prefs, key, defaults)
+    }
+}
+
+internal fun PaintViewModel.setPluginPanelPosition(key: String, x: Float, y: Float) {
+    pluginPanelPositions = pluginPanelPositions + (key to (x to y))
+}

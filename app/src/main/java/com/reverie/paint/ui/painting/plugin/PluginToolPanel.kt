@@ -2,8 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * PluginToolPanel.kt - 插件工具 (Tool.PLUGIN) 的属性面板
  *
- * 插件注册为工具: 启用的脚本插件出现在工具栏/全部工具 (Tool.PLUGIN 入口),
- * 选中后面板提供插件选择 + 声明式参数 + 运行; 宏工具不落笔 (非绘制工具集合)
+ * 插件注册为工具: 插件在 manifest 的 tools[] 里声明的每一条都是独立工具 (全部工具面板单独列出),
+ * 选中后面板提供工具切换 + 声明式参数 + 运行; 宏工具不落笔 (非绘制工具集合)
  */
 package com.reverie.paint.ui.painting.plugin
 
@@ -43,16 +43,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.activePluginToolId
 import com.reverie.paint.core.executePluginScript
+import com.reverie.paint.core.activePluginToolKey
 import com.reverie.paint.core.openPluginForm
+import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.pluginFormSchema
 import com.reverie.paint.core.pluginFormValues
 import com.reverie.paint.core.pluginFormPluginId
 import com.reverie.paint.core.pluginScriptBusy
 import com.reverie.paint.core.pluginTexts
-import com.reverie.paint.core.pluginToolCandidates
-import com.reverie.paint.core.selectPluginTool
+import com.reverie.paint.core.pluginTools
+import com.reverie.paint.core.selectPluginToolKey
 import com.reverie.paint.core.updatePluginFormValue
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.plugin.PluginParamDef
@@ -75,24 +76,26 @@ internal fun PluginToolPanel(
     hazeState: HazeState? = null,
 ) {
     val colors = Theme.current
-    val candidates = vm.pluginToolCandidates()
-    val activeId = vm.activePluginToolId
+    val tools = vm.pluginTools
+    val activeKey = vm.activePluginToolKey
     var pickerExpanded by remember { mutableStateOf(false) }
     var colorPickerKey by remember { mutableStateOf<String?>(null) }
     val shape = RoundedCornerShape(Theme.corners.panel)
 
-    LaunchedEffect(activeId, candidates.size, vm.pluginFormPluginId) {
-        if (activeId == null || candidates.none { it.id == activeId }) {
-            candidates.firstOrNull()?.let { vm.selectPluginTool(it.id) }
-        } else if (vm.pluginFormPluginId != activeId) {
-            vm.openPluginForm(activeId)
+    LaunchedEffect(activeKey, tools.size, vm.pluginFormPluginId) {
+        val tool = tools.firstOrNull { it.key == activeKey }
+        if (tool == null) {
+            tools.firstOrNull()?.let { vm.selectPluginToolKey(it.key) }
+        } else if (vm.pluginFormPluginId != tool.pluginId) {
+            vm.openPluginForm(tool.pluginId)
         }
     }
 
-    val active = candidates.firstOrNull { it.id == activeId }
+    val activeTool = tools.firstOrNull { it.key == activeKey }
+    val activePlugin = activeTool?.let { t -> vm.installedPlugins.firstOrNull { it.id == t.pluginId } }
     val schema = vm.pluginFormSchema
     val values = vm.pluginFormValues
-    val localized = active?.let { vm.pluginTexts[it.id] }
+    val localized = activeTool?.let { vm.pluginTexts[it.pluginId] }
 
     Column(
         modifier = modifier
@@ -120,11 +123,12 @@ internal fun PluginToolPanel(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                text = stringResource(R.string.plugin_tool_title),
+                text = activeTool?.name ?: stringResource(R.string.plugin_tool_title),
                 color = colors.text,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
+                maxLines = 1,
             )
             ReTextButton(
                 text = if (vm.pluginScriptBusy) {
@@ -132,8 +136,9 @@ internal fun PluginToolPanel(
                 } else {
                     stringResource(R.string.plugin_script_run)
                 },
-                onClick = { activeId?.let { vm.executePluginScript(it) } },
-                enabled = !vm.pluginScriptBusy && active != null,
+                // 显式传入口: 工具身份由 activePluginToolKey 决定, 不依赖一次性的 pluginScriptEntry
+                onClick = { activeTool?.let { vm.executePluginScript(it.pluginId, it.entry) } },
+                enabled = !vm.pluginScriptBusy && activeTool != null,
                 primary = true,
                 fontSize = 13.sp,
             )
@@ -141,7 +146,7 @@ internal fun PluginToolPanel(
 
         Spacer(Modifier.height(10.dp))
 
-        if (active == null) {
+        if (activeTool == null) {
             Text(
                 text = stringResource(R.string.plugin_tool_empty),
                 color = colors.subText,
@@ -160,15 +165,15 @@ internal fun PluginToolPanel(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = localized?.name ?: active.displayName,
+                            text = activeTool.name,
                             color = colors.text,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
                         Text(
-                            text = stringResource(R.string.plugin_version, active.storedVersion) +
-                                (active.manifest?.author?.ifBlank { "" }?.let { " · $it" } ?: ""),
+                            text = (localized?.name ?: activePlugin?.displayName ?: activeTool.pluginId) +
+                                (activePlugin?.manifest?.author?.ifBlank { "" }?.let { " · $it" } ?: ""),
                             color = colors.subText,
                             fontSize = 10.5.sp,
                             maxLines = 1,
@@ -185,13 +190,13 @@ internal fun PluginToolPanel(
                     expanded = pickerExpanded,
                     onDismissRequest = { pickerExpanded = false },
                 ) {
-                    candidates.forEach { p ->
+                    tools.forEach { t ->
                         ReDropdownMenuItem(
-                            text = vm.pluginTexts[p.id]?.name ?: p.displayName,
-                            selected = p.id == activeId,
+                            text = t.name,
+                            selected = t.key == activeKey,
                             onClick = {
                                 pickerExpanded = false
-                                vm.selectPluginTool(p.id)
+                                vm.selectPluginToolKey(t.key)
                             },
                         )
                     }
