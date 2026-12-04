@@ -862,7 +862,9 @@ Java_com_reverie_paint_core_ReverieCoreBridge_floodFillPatternAt(
     QByteArray png(length, Qt::Uninitialized);
     env->GetByteArrayRegion(data, 0, length, reinterpret_cast<jbyte *>(png.data()));
     if (env->ExceptionCheck()) return JNI_FALSE;
-    const std::string opUtf8 = reverieJstringToStd(env, operation);
+    std::string opUtf8;
+    // 取字符失败 (OOM) 时早退, 与原先 `if (!chars) return JNI_FALSE` 一致
+    if (!reverieJstringToStdChecked(env, operation, opUtf8)) return JNI_FALSE;
     const QString op = QString::fromUtf8(opUtf8.data(), static_cast<int>(opUtf8.size()));
     return core()->floodFillPatternAt(x, y, tolerance, sampleMerged, expand, feather, closeGap,
                                      opacity, op, png) ? JNI_TRUE : JNI_FALSE;
@@ -879,7 +881,9 @@ Java_com_reverie_paint_core_ReverieCoreBridge_beginPatternFillPreview(
     QByteArray png(length, Qt::Uninitialized);
     env->GetByteArrayRegion(data, 0, length, reinterpret_cast<jbyte *>(png.data()));
     if (env->ExceptionCheck()) return JNI_FALSE;
-    const std::string opUtf8 = reverieJstringToStd(env, operation);
+    std::string opUtf8;
+    // 取字符失败 (OOM) 时早退, 与原先 `if (!chars) return JNI_FALSE` 一致
+    if (!reverieJstringToStdChecked(env, operation, opUtf8)) return JNI_FALSE;
     const QString op = QString::fromUtf8(opUtf8.data(), static_cast<int>(opUtf8.size()));
     return core()->beginPatternFillPreview(x, y, tolerance, sampleMerged, expand, feather, closeGap,
                                            opacity, op, png) ? JNI_TRUE : JNI_FALSE;

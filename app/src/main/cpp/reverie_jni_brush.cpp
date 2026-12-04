@@ -25,7 +25,9 @@ JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushSecondaryColor(JNIEnv *env, jobject, jstring color)
 {
     if (!color) return;
-    const std::string utf8 = reverieJstringToStd(env, color);
+    std::string utf8;
+    // 取字符失败 (OOM) 时跳过, 与原先 `if (c)` 一致
+    if (!reverieJstringToStdChecked(env, color, utf8)) return;
     core()->setBrushSecondaryColor(QColor(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()))));
 }
 

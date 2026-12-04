@@ -72,29 +72,8 @@ static JavaVM *g_pluginVm = nullptr;
 static jclass g_hostBridgeClass = nullptr;
 static jmethodID g_hostInvokeMethod = nullptr;
 
-static std::string jstringToStd(JNIEnv *env, jstring s)
-{
-    if (!s) return std::string();
-    const jsize len = env->GetStringLength(s);
-    if (len <= 0) return std::string();
-    const jchar *chars = env->GetStringChars(s, nullptr);
-    if (!chars) return std::string();
-    // 必须走 UTF-16: GetStringUTFChars 返回 modified UTF-8 (补充平面字符被拆成 CESU-8 代理对),
-    // 直接喂给 QuickJS 或回给 Java 会把 emoji 之类的图层名/脚本文本弄坏。
-    // 孤立代理会被 Qt 规范化为 U+FFFD (与 JS 侧行为一致, 不做无损往返保证)。
-    const QString q = QString::fromUtf16(reinterpret_cast<const char16_t *>(chars), static_cast<int>(len));
-    env->ReleaseStringChars(s, chars);
-    const QByteArray utf8 = q.toUtf8();
-    return std::string(utf8.constData(), static_cast<size_t>(utf8.size()));
-}
-
-static jstring stdToJstring(JNIEnv *env, const std::string &s)
-{
-    // NewStringUTF 期望 modified UTF-8, 标准 UTF-8 的 4 字节序列会被解成乱码; 统一转 UTF-16 后用 NewString
-    const QString q = QString::fromUtf8(s.data(), static_cast<int>(s.size()));
-    if (q.isEmpty()) return env->NewString(reinterpret_cast<const jchar *>(u""), 0);
-    return env->NewString(reinterpret_cast<const jchar *>(q.utf16()), static_cast<jsize>(q.size()));
-}
+// 字符串转换统一走 reverie_jni_common.h 的 UTF-16 辅助 (禁止 GetStringUTFChars / NewStringUTF:
+// modified UTF-8 会把补充平面字符拆成 CESU-8 代理对而损坏), 本文件不再保留私有实现
 
 /** 沙盒 host.invoke 向上调用 Java 白名单 API (在插件 JS 工作线程上执行) */
 static std::string pluginHostUpcall(const std::string &pluginId, const std::string &method, const std::string &args)
@@ -110,9 +89,9 @@ static std::string pluginHostUpcall(const std::string &pluginId, const std::stri
         }
         attached = true;
     }
-    jstring jPlugin = stdToJstring(env, pluginId);
-    jstring jMethod = stdToJstring(env, method);
-    jstring jArgs = stdToJstring(env, args);
+    jstring jPlugin = reverieStdToJstring(env, pluginId);
+    jstring jMethod = reverieStdToJstring(env, method);
+    jstring jArgs = reverieStdToJstring(env, args);
     auto jResult = static_cast<jstring>(
         env->CallStaticObjectMethod(g_hostBridgeClass, g_hostInvokeMethod, jPlugin, jMethod, jArgs));
     std::string out;
@@ -120,7 +99,7 @@ static std::string pluginHostUpcall(const std::string &pluginId, const std::stri
         env->ExceptionClear();
         out = R"({"ok":false,"error":"host exception"})";
     } else if (jResult) {
-        out = jstringToStd(env, jResult);
+        out = reverieJstringToStd(env, jResult);
     }
     if (jResult) env->DeleteLocalRef(jResult);
     env->DeleteLocalRef(jPlugin);
@@ -164,7 +143,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsCreate(
     JNIEnv *env, jobject, jstring pluginId, jlong memoryLimit, jlong stackLimit)
 {
     ensureHostBridge(env);
-    return reverie_plugin::jsCreate(jstringToStd(env, pluginId),
+    return reverie_plugin::jsCreate(reverieJstringToStd(env, pluginId),
                                     static_cast<uint64_t>(memoryLimit),
                                     static_cast<uint64_t>(stackLimit));
 }
@@ -174,8 +153,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsEval(
     JNIEnv *env, jobject, jlong handle, jstring code, jstring filename, jlong timeoutMs)
 {
     const std::string err = reverie_plugin::jsEval(
-        handle, jstringToStd(env, code), jstringToStd(env, filename), timeoutMs);
-    return stdToJstring(env, err);
+        handle, reverieJstringToStd(env, code), reverieJstringToStd(env, filename), timeoutMs);
+    return reverieStdToJstring(env, err);
 }
 
 JNIEXPORT jstring JNICALL
@@ -183,8 +162,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsCall(
     JNIEnv *env, jobject, jlong handle, jstring fnName, jstring argsJson, jlong timeoutMs)
 {
     const std::string result = reverie_plugin::jsCall(
-        handle, jstringToStd(env, fnName), jstringToStd(env, argsJson), timeoutMs);
-    return stdToJstring(env, result);
+        handle, reverieJstringToStd(env, fnName), reverieJstringToStd(env, argsJson), timeoutMs);
+    return reverieStdToJstring(env, result);
 }
 
 JNIEXPORT void JNICALL
@@ -200,31 +179,31 @@ Java_com_reverie_paint_core_ReverieCoreBridge_pluginWasmProcess(
     JNIEnv *env, jobject, jbyteArray wasmBytes, jstring entryFunc, jobject bitmap,
     jstring paramsJson, jlong maxPixels)
 {
-    if (!wasmBytes || !bitmap) return stdToJstring(env, "invalid wasm input");
+    if (!wasmBytes || !bitmap) return reverieStdToJstring(env, "invalid wasm input");
     const jsize wasmLen = env->GetArrayLength(wasmBytes);
-    if (wasmLen <= 0 || wasmLen > 16 * 1024 * 1024) return stdToJstring(env, "wasm module size invalid");
+    if (wasmLen <= 0 || wasmLen > 16 * 1024 * 1024) return reverieStdToJstring(env, "wasm module size invalid");
     jbyte *wasm = env->GetByteArrayElements(wasmBytes, nullptr);
-    if (!wasm) return stdToJstring(env, "cannot read wasm bytes");
+    if (!wasm) return reverieStdToJstring(env, "cannot read wasm bytes");
 
     AndroidBitmapInfo info;
     if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS ||
         info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 || info.stride != info.width * 4) {
         env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
-        return stdToJstring(env, "invalid pixel bitmap");
+        return reverieStdToJstring(env, "invalid pixel bitmap");
     }
     void *pixels = nullptr;
     if (AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
         env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
-        return stdToJstring(env, "cannot lock pixel bitmap");
+        return reverieStdToJstring(env, "cannot lock pixel bitmap");
     }
     const std::string err = reverie_plugin::wasmProcess(
         reinterpret_cast<const uint8_t *>(wasm), static_cast<size_t>(wasmLen),
-        jstringToStd(env, entryFunc), static_cast<uint8_t *>(pixels),
+        reverieJstringToStd(env, entryFunc), static_cast<uint8_t *>(pixels),
         static_cast<int>(info.width), static_cast<int>(info.height),
-        jstringToStd(env, paramsJson), static_cast<uint64_t>(maxPixels));
+        reverieJstringToStd(env, paramsJson), static_cast<uint64_t>(maxPixels));
     AndroidBitmap_unlockPixels(env, bitmap);
     env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
-    return stdToJstring(env, err);
+    return reverieStdToJstring(env, err);
 }
 
 } // extern "C"

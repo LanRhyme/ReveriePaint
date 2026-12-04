@@ -39,6 +39,26 @@ inline jstring reverieStdToJstring(JNIEnv *env, const std::string &s)
     return env->NewString(reinterpret_cast<const jchar *>(q.utf16()), static_cast<jsize>(q.size()));
 }
 
+/**
+ * 同 reverieJstringToStd，但区分"未提供"与"取字符失败"：
+ * null jstring 返回 true（按未提供处理），GetStringChars 失败（OOM）返回 false。
+ * 原先靠 `if (!chars) return` / `nullptr` 保留旧值的调用点用它保持语义。
+ */
+inline bool reverieJstringToStdChecked(JNIEnv *env, jstring s, std::string &out)
+{
+    out.clear();
+    if (!s) return true;
+    const jsize len = env->GetStringLength(s);
+    if (len <= 0) return true;
+    const jchar *chars = env->GetStringChars(s, nullptr);
+    if (!chars) return false;
+    const QString q = QString::fromUtf16(reinterpret_cast<const char16_t *>(chars), static_cast<int>(len));
+    env->ReleaseStringChars(s, chars);
+    const QByteArray utf8 = q.toUtf8();
+    out.assign(utf8.constData(), static_cast<size_t>(utf8.size()));
+    return true;
+}
+
 /** QString → jstring */
 inline jstring reverieQStringToJstring(JNIEnv *env, const QString &q)
 {
