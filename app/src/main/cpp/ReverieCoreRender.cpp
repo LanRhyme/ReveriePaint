@@ -2091,18 +2091,16 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
             }
         }
 
-        // 检查上方紧邻且同深度的剪切蒙版层链
+        // 检查上方紧邻且同深度的剪切蒙版层链 (逐层跳过整棵子树: 被剪切层挂载的蒙版条目
+        // depth+1 紧跟其后, 只前进一格会把链扫描截断在蒙版上, 其后的剪切层会被主循环
+        // 误判为孤立剪切层而跳过)
         int clipEnd = eEnd;
         while (clipEnd < endIdx && m_layers[clipEnd].depth == e.depth && m_layers[clipEnd].clipped) {
-            if (m_layers[clipEnd].isGroup) {
-                int gEnd = clipEnd + 1;
-                while (gEnd < endIdx && m_layers[gEnd].depth > e.depth) {
-                    ++gEnd;
-                }
-                clipEnd = gEnd;
-            } else {
-                ++clipEnd;
+            int cEnd = clipEnd + 1;
+            while (cEnd < endIdx && m_layers[cEnd].depth > e.depth) {
+                ++cEnd;
             }
+            clipEnd = cEnd;
         }
 
         // 分支 A: 无剪切蒙版层, 走快速既有路径
@@ -2258,28 +2256,23 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
         int cIdx = eEnd;
         while (cIdx < clipEnd) {
             const LayerEntry &c = m_layers[cIdx];
+            // 逐层跳过整棵子树: 蒙版条目不是剪切链成员, 不能当图层画进 clipScratch
+            int cEnd = cIdx + 1;
+            while (cEnd < clipEnd && m_layers[cEnd].depth > c.depth) ++cEnd;
             if (!c.visible || !c.node || cIdx == excludeIdx) {
-                if (c.isGroup) {
-                    int gEnd = cIdx + 1;
-                    while (gEnd < clipEnd && m_layers[gEnd].depth > c.depth) ++gEnd;
-                    cIdx = gEnd;
-                } else {
-                    ++cIdx;
-                }
+                cIdx = cEnd;
                 continue;
             }
 
             if (c.isGroup) {
-                int gEnd = cIdx + 1;
-                while (gEnd < clipEnd && m_layers[gEnd].depth > c.depth) ++gEnd;
                 // 穿透组作为被剪切层: 子层直接合成到 clipScratch, 跳过组的属性包裹,
                 // 否则组会退化成隔离组, 剪切成片丢失
                 if (nodeIsPassThroughGroup(KisNodeWSP(c.node))) {
-                    compositeLayersRange(clipScratch, cIdx + 1, gEnd, chainR, excludeIdx);
+                    compositeLayersRange(clipScratch, cIdx + 1, cEnd, chainR, excludeIdx);
                 } else {
                     ScratchDeviceGuard tmpGuard(this, chainR);
                     KisPaintDeviceSP tmp = tmpGuard.device();
-                    compositeLayersRange(tmp, cIdx + 1, gEnd, chainR, excludeIdx);
+                    compositeLayersRange(tmp, cIdx + 1, cEnd, chainR, excludeIdx);
 
                     KisPainter cPainter(clipScratch);
                     cPainter.setOpacityF(qreal(c.node->opacity()) / 255.0);
@@ -2293,14 +2286,14 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
                     cPainter.bitBlt(chainR.topLeft(), tmp, chainR);
                     cPainter.end();
                 }
-                cIdx = gEnd;
+                cIdx = cEnd;
             } else if (c.nodeType == NodeTypeAdjustment) {
                 remMargin = qMax(0, remMargin - adjustmentMargin(c));
                 const QRect stepR = (remMargin > 0)
                     ? r.adjusted(-remMargin, -remMargin, remMargin, remMargin).intersected(docRect)
                     : r.intersected(docRect);
                 applyAdjustment(clipScratch, clipScratch, c, stepR);
-                ++cIdx;
+                cIdx = cEnd;
             } else if (c.isStrokeLayer || c.nodeType == NodeTypeStroke) {
                 ScratchDeviceGuard sGuard(this, chainR);
                 KisPaintDeviceSP sScratch = sGuard.device();
@@ -2317,10 +2310,21 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
                 cPainter.setChannelFlags(cFlags);
                 cPainter.bitBlt(chainR.topLeft(), sScratch, chainR);
                 cPainter.end();
-                ++cIdx;
+                cIdx = cEnd;
             } else {
-                compositePaintLayer(clipScratch, c, cIdx, true, -1.0, QString(), -1, chainR);
-                ++cIdx;
+                // 被剪切层自身的透明度蒙版同样要参与合成: 否则把它设为剪切蒙版后,
+                // 其透明度蒙版在渲染里被完全跳过 (表现为蒙版"消失")
+                int cMaskIdx = -1;
+                for (int mi = cIdx + 1; mi < cEnd; ++mi) {
+                    if (m_layers[mi].depth == c.depth + 1 &&
+                        m_layers[mi].nodeType == NodeTypeTransparencyMask &&
+                        m_layers[mi].visible && m_layers[mi].node) {
+                        cMaskIdx = mi;
+                        break;
+                    }
+                }
+                compositePaintLayer(clipScratch, c, cIdx, true, -1.0, QString(), cMaskIdx, chainR);
+                cIdx = cEnd;
             }
         }
 
@@ -2586,15 +2590,12 @@ void ReverieCore::compositeTransformFilteredRange(KisPaintDeviceSP out, int star
             continue;
         }
 
+        // 逐层跳过整棵子树, 避免被剪切层挂载的蒙版条目截断链扫描 (同 compositeLayersRange)
         int clipEnd = eEnd;
         while (clipEnd < endIdx && m_layers[clipEnd].depth == e.depth && m_layers[clipEnd].clipped) {
-            if (m_layers[clipEnd].isGroup) {
-                int gEnd = clipEnd + 1;
-                while (gEnd < endIdx && m_layers[gEnd].depth > e.depth) ++gEnd;
-                clipEnd = gEnd;
-            } else {
-                ++clipEnd;
-            }
+            int cEnd = clipEnd + 1;
+            while (cEnd < endIdx && m_layers[cEnd].depth > e.depth) ++cEnd;
+            clipEnd = cEnd;
         }
 
         const bool baseSelected = e.isGroup ? spanHasTarget(i + 1, eEnd) : targetSet.contains(i);
@@ -2666,10 +2667,9 @@ void ReverieCore::compositeTransformFilteredRange(KisPaintDeviceSP out, int star
         int cIdx = eEnd;
         while (cIdx < clipEnd) {
             const LayerEntry &c = m_layers[cIdx];
+            // 蒙版条目不是剪切链成员, 必须整棵子树跳过
             int cEnd = cIdx + 1;
-            if (c.isGroup) {
-                while (cEnd < clipEnd && m_layers[cEnd].depth > c.depth) ++cEnd;
-            }
+            while (cEnd < clipEnd && m_layers[cEnd].depth > c.depth) ++cEnd;
             if (!c.visible || !c.node) {
                 cIdx = cEnd;
                 continue;
@@ -2695,7 +2695,16 @@ void ReverieCore::compositeTransformFilteredRange(KisPaintDeviceSP out, int star
                     }
                 }
             } else if (targetSet.contains(cIdx)) {
-                drawLeafLayer(clipScratch, c, true, -1.0, QString(), -1);
+                int cMaskIdx = -1;
+                for (int mi = cIdx + 1; mi < cEnd; ++mi) {
+                    if (m_layers[mi].depth == c.depth + 1 &&
+                        m_layers[mi].nodeType == NodeTypeTransparencyMask &&
+                        m_layers[mi].visible && m_layers[mi].node) {
+                        cMaskIdx = mi;
+                        break;
+                    }
+                }
+                drawLeafLayer(clipScratch, c, true, -1.0, QString(), cMaskIdx);
             }
             cIdx = cEnd;
         }
