@@ -1,0 +1,173 @@
+name: Discord Announce
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (留空取最新)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: discord-announce
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    runs-on: ubuntu-latest
+    if: github.repository_owner == 'LanRhyme'
+    steps:
+      - name: Resolve tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "${INPUT_TAG:-}" ]; then
+            TAG="$INPUT_TAG"
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          [ -n "$TAG" ] && [ "$TAG" != "null" ] || { echo "无法确定 tag" >&2; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 120); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
+                 --json tagName,body,url,isDraft > release.json 2>/dev/null \
+               && grep -q "## English" release.json \
+               && python3 -c "import json,sys; sys.exit(0 if not json.load(open('release.json')).get('isDraft') else 1)"; then
+              echo "release 就绪 (第 $i 次检查)"
+              exit 0
+            fi
+            echo "waiting for release $TAG ($i/120)"
+            sleep 30
+          done
+          echo "等待超时: 60 分钟内 release $TAG 未就绪" >&2
+          exit 1
+
+      - name: Build payload
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, re
+
+          rel = json.load(open("release.json", encoding="utf-8"))
+          tag = (rel.get("tagName") or "").strip()
+          url = (rel.get("url") or "").strip()
+          body = (rel.get("body") or "").replace("\r\n", "\n")
+
+          body = re.sub(r"^>.*\*\*Community\*\*.*$", "", body, flags=re.M)
+          body = re.sub(r"^.*discord\.gg.*$", "", body, flags=re.M)
+          body = re.sub(r"\s*\((?:by\s+@[\w-]+\s+in\s+)?#\d+\)", "", body)
+          body = re.sub(r"^\*\*Full Changelog\*\*:.*$", "", body, flags=re.M)
+          body = re.sub(r"^-{3,}[ \t]*$", "", body, flags=re.M)
+          body = re.sub(r"\n{3,}", "\n\n", body).strip()
+
+          zh_at = body.find("## 简体中文")
+          en_text = body[:zh_at] if zh_at >= 0 else body
+          zh_text = body[zh_at:] if zh_at >= 0 else ""
+
+          def highlights(text):
+              out, cur = [], None
+              for line in text.splitlines():
+                  m = re.match(r"^#{2,3}[ \t]+(.+?)[ \t]*$", line)
+                  if m:
+                      if m.group(1).strip().lower() == "english":
+                          continue
+                      cur = (m.group(1).strip(), [])
+                      out.append(cur)
+                      continue
+                  m = re.match(r"^[-*][ \t]+\*\*(.+?)\*\*", line)
+                  if m and cur is not None:
+                      name = re.sub(r"\s*[（(][^（()）]*[A-Za-z][^（()）]*[)）]\s*$", "", m.group(1).strip())
+                      cur[1].append(name.strip())
+              return [(t, items) for t, items in out if items]
+
+          en_sections = highlights(en_text)
+          zh_sections = highlights(zh_text)
+          ZH_TITLE = {"features": "新增特性", "bug fixes": "缺陷修复", "improvements": "体验优化与调整"}
+
+          lines = ["# New Version Released!", ""]
+          lines.append(f"**[ReveriePaint {tag}]({url})**" if url else f"**ReveriePaint {tag}**")
+          lines.append("")
+          for i, (title, items) in enumerate(en_sections):
+              zh_items = zh_sections[i][1] if i < len(zh_sections) else []
+              zh_title = ZH_TITLE.get(title.lower())
+              lines.append(f"**{title} / {zh_title}**" if zh_title else f"**{title}**")
+              for j, name in enumerate(items):
+                  paired = zh_items[j] if j < len(zh_items) else ""
+                  lines.append(f"- {name} / {paired}" if paired and paired != name else f"- {name}")
+              lines.append("")
+          if url:
+              lines.append(f"**[Changelog & Download]({url})**")
+
+          text = "\n".join(lines).strip()
+
+          if len(text) > 1900:
+              text = text[: text.rfind("\n", 0, 1900)].rstrip() + "\n…"
+
+          text = "@everyone\n" + text
+
+          payload = {
+              "username": "ReveriePaint",
+              "content": text,
+              "allowed_mentions": {"parse": ["everyone"]},
+          }
+          json.dump(payload, open("payload.json", "w", encoding="utf-8"), ensure_ascii=False)
+          print(f"content chars: {len(text)}, highlights: {sum(len(v) for _, v in en_sections)}")
+          PY
+
+      - name: Send
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${WEBHOOK:-}" ]; then
+            echo "DISCORD_WEBHOOK_URL 未配置, 跳过"
+            exit 0
+          fi
+
+          for attempt in 1 2 3 4; do
+            resp=$(curl -sS -X POST "${WEBHOOK}?wait=true" \
+              -H 'Content-Type: application/json' \
+              -H 'User-Agent: ReveriePaint-ReleaseBot' \
+              -d @payload.json -w $'\n%{http_code}')
+            code=${resp##*$'\n'}
+            body=${resp%$'\n'*}
+
+            case "$code" in
+              2*) echo "发送成功 (HTTP $code)"; exit 0 ;;
+              429)
+                delay=$(printf '%s' "$body" | python3 -c "import json,sys;print(json.load(sys.stdin).get('retry_after',2))" 2>/dev/null || echo 2)
+                echo "限流, ${delay}s 后重试 (attempt $attempt)"
+                sleep "$delay"
+                ;;
+              5*)
+                echo "Discord 服务端错误 HTTP $code (attempt $attempt)"
+                sleep $((attempt * 5))
+                ;;
+              *)
+                echo "发送失败 HTTP $code" >&2
+                echo "$body" >&2
+                exit 1
+                ;;
+            esac
+          done
+
+          echo "重试次数用尽, 发送失败" >&2
+          exit 1
