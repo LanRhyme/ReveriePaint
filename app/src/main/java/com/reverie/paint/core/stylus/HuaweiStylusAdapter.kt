@@ -402,7 +402,7 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
             isCurrentDeviceSupported = isHuawei,
             isConnected = stylusConnected || isHuawei,
             deviceName = if (isHuawei) {
-                "HUAWEI M-Pencil (${activeModel.editionName} · ${Build.MODEL})"
+                "HUAWEI M-Pencil (${context.getString(activeModel.editionNameRes)} · ${Build.MODEL})"
             } else {
                 "HUAWEI M-Pencil"
             },

@@ -109,7 +109,17 @@ internal fun StylusSettingsSubPage(
 
     val stylusDriver = remember { vm.getOrCreateStylusDriver(context) }
     val tabletManager = remember { vm.getOrCreateTabletManager(context) }
-    val detectedDevices = remember(vm.genericStylusEnabled) { stylusDriver.detectDevices() }
+    val detectedDevices = remember(
+        vm.genericStylusEnabled,
+        vm.oppoPencilModelMode,
+        vm.huaweiPencilModelMode,
+        vm.honorPencilModelMode,
+        vm.xiaomiPencilModelMode,
+        vm.vivoPencilModelMode,
+        settingsConfiguration,
+    ) {
+        stylusDriver.detectDevices(context)
+    }
     val tabletSnapshot = remember(
         vm.tabletStatusRevision,
         vm.tabletUsbStreaming,
@@ -364,7 +374,10 @@ internal fun StylusSettingsSubPage(
                 val totalDeviceRows = detectedDevices.size + 1
                 val pinTabletTop = tabletSnapshot.connected
                 val tabletSummary = if (tabletSnapshot.connected) {
-                    stringResource(R.string.tablet_row_connected, tabletSnapshot.displayName ?: "")
+                    stringResource(
+                        R.string.tablet_row_connected,
+                        tabletSnapshot.displayName ?: tabletSnapshot.vendorFamily.displayName,
+                    )
                 } else {
                     stringResource(R.string.tablet_row_summary)
                 }

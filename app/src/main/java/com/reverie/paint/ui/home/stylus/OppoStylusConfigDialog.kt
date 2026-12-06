@@ -65,8 +65,9 @@ internal fun OppoStylusConfigDialog(
         stringResource(R.string.stylus_action_none) to "none",
     )
 
+    val detectedEditionName = stringResource(vm.detectedOppoPencilModel.editionNameRes)
     val modelOptions = listOf(
-        "AUTO" to stringResource(R.string.stylus_oppo_auto_model, vm.detectedOppoPencilModel.editionName),
+        "AUTO" to stringResource(R.string.stylus_oppo_auto_model, detectedEditionName),
         "PRO" to stringResource(R.string.stylus_oppo_pro_model),
         "STANDARD" to stringResource(R.string.stylus_oppo_standard_model),
     )
@@ -108,7 +109,7 @@ internal fun OppoStylusConfigDialog(
                         val currentModelText = when (vm.oppoPencilModelMode) {
                             "PRO" -> stringResource(R.string.stylus_oppo_pro_model)
                             "STANDARD" -> stringResource(R.string.stylus_oppo_standard_model)
-                            else -> stringResource(R.string.stylus_oppo_auto_model, vm.detectedOppoPencilModel.editionName)
+                            else -> stringResource(R.string.stylus_oppo_auto_model, detectedEditionName)
                         }
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_oppo_model),
@@ -126,7 +127,7 @@ internal fun OppoStylusConfigDialog(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = vm.oppoPencilModel.displayName,
+                                    text = stringResource(vm.oppoPencilModel.displayNameRes),
                                     color = colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -152,7 +153,7 @@ internal fun OppoStylusConfigDialog(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = vm.oppoPencilModel.desc,
+                                text = stringResource(vm.oppoPencilModel.descRes),
                                 color = colors.subText,
                                 fontSize = 11.5.sp,
                                 lineHeight = 16.sp,

@@ -942,8 +942,8 @@ class PaintViewModel : ViewModel() {
     var genericSideButtonErase by mutableStateOf(true)
     var genericHapticsEnabled by mutableStateOf(true)
 
-    // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态
-    var tabletAdapterEnabled by mutableStateOf(true)
+    // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态 (默认关闭, 避免部分品牌数位板出现兼容问题, 连上后按需手动开启)
+    var tabletAdapterEnabled by mutableStateOf(false)
     var tabletDriverMode by mutableStateOf("SYSTEM_MOTION") // "AUTO", "USB_DIRECT", "SYSTEM_MOTION"
     var tabletRotationMode by mutableStateOf("DEG_0") // "AUTO", "DEG_0", "DEG_90", "DEG_180", "DEG_270"
     var tabletMappingScope by mutableStateOf("FULL_WINDOW") // "FULL_WINDOW", "CANVAS_ONLY"

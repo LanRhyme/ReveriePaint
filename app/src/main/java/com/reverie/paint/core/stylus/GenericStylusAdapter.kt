@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.executeStylusAction
 import com.reverie.paint.model.GenericButtonKind
@@ -58,15 +59,16 @@ class GenericStylusAdapter : StylusBrandAdapter {
         val hw = StylusHardwareInspector.inspect(context)
         val connectedPenName = hw.deviceName
         val batterySuffix = hw.batteryPercent?.let { " · $it%" } ?: ""
+        val named = connectedPenName?.let { "$it$batterySuffix" }
         val deviceName = when {
-            vm.genericStylusEnabled && connectedPenName != null ->
-                "通用触控手写笔 ($connectedPenName$batterySuffix · 已启用映射)"
+            vm.genericStylusEnabled && named != null ->
+                context.getString(R.string.stylus_generic_device_enabled_named, named)
             vm.genericStylusEnabled ->
-                "通用触控手写笔 (已启用三键/双击映射)"
-            connectedPenName != null ->
-                "通用触控手写笔 ($connectedPenName$batterySuffix · 未启用按键)"
+                context.getString(R.string.stylus_generic_device_enabled)
+            named != null ->
+                context.getString(R.string.stylus_generic_device_disabled_named, named)
             else ->
-                "通用触控手写笔 (标准触控协议·未启用按键)"
+                context.getString(R.string.stylus_generic_device_disabled)
         }
         return StylusDeviceDetected(
             brand = StylusBrand.GENERIC,

@@ -64,8 +64,9 @@ internal fun VivoStylusConfigDialog(
         stringResource(R.string.stylus_action_none) to "none",
     )
 
+    val detectedEditionName = stringResource(vm.detectedVivoPencilModel.editionNameRes)
     val modelOptions = listOf(
-        "AUTO" to stringResource(R.string.stylus_vivo_auto_model, vm.detectedVivoPencilModel.editionName),
+        "AUTO" to stringResource(R.string.stylus_vivo_auto_model, detectedEditionName),
         "VIVO_PENCIL2" to stringResource(R.string.stylus_vivo_model_pencil2),
         "VIVO_PENCIL2_NV" to stringResource(R.string.stylus_vivo_model_pencil2_nv),
         "VIVO_PENCIL2S" to stringResource(R.string.stylus_vivo_model_pencil2s),
@@ -111,7 +112,7 @@ internal fun VivoStylusConfigDialog(
                         "VIVO_PENCIL2S" -> stringResource(R.string.stylus_vivo_model_pencil2s)
                         "VIVO_PENCIL3" -> stringResource(R.string.stylus_vivo_model_pencil3)
                         "VIVO_PENCIL1" -> stringResource(R.string.stylus_vivo_model_pencil1)
-                        else -> stringResource(R.string.stylus_vivo_auto_model, vm.detectedVivoPencilModel.editionName)
+                        else -> stringResource(R.string.stylus_vivo_auto_model, detectedEditionName)
                     }
                     StylusDialogDropdownItem(
                         title = stringResource(R.string.stylus_vivo_model),
@@ -129,7 +130,7 @@ internal fun VivoStylusConfigDialog(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = vm.vivoPencilModel.displayName,
+                                text = stringResource(vm.vivoPencilModel.displayNameRes),
                                 color = colors.text,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -153,7 +154,7 @@ internal fun VivoStylusConfigDialog(
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = vm.vivoPencilModel.desc,
+                            text = stringResource(vm.vivoPencilModel.descRes),
                             color = colors.subText,
                             fontSize = 11.sp,
                             lineHeight = 15.sp,

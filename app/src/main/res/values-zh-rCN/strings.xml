@@ -2668,8 +2668,15 @@
     <string name="stylus_curve_i_know">我知道了</string>
     <string name="stylus_gesture_and_keys">手势与按键映射</string>
     <string name="stylus_oppo_auto_model">自动识别 (%s)</string>
+    <string name="stylus_oppo_brand_name">OPPO Pencil / 一加智能手写笔</string>
     <string name="stylus_oppo_pro_model">Pro 版手写笔 (OPPO Pencil 2 Pro / OnePlus Stylo 2)</string>
     <string name="stylus_oppo_standard_model">标准版手写笔 (无触控条)</string>
+    <string name="stylus_oppo_model_standard_name">OPPO / 一加手写笔 标准版</string>
+    <string name="stylus_oppo_edition_standard">标准版</string>
+    <string name="stylus_oppo_model_standard_desc">4096级压感 · 笔身双击手势 · 平板微震与发声联动</string>
+    <string name="stylus_oppo_model_pro_name">OPPO / 一加手写笔 Pro</string>
+    <string name="stylus_oppo_edition_pro">Pro 版</string>
+    <string name="stylus_oppo_model_pro_desc">16384级超高压感 (原生支持) · 笔身内置超线性微震 · 笔身触控滑动</string>
     <string name="stylus_oppo_title">OPPO / 一加手写笔专属设置</string>
     <string name="stylus_oppo_model">设备型号</string>
     <string name="stylus_oppo_press_16k">16384级超高压感</string>
@@ -2692,6 +2699,7 @@
     <string name="stylus_oppo_latency_title">算法与延迟优化</string>
     <string name="stylus_oppo_latency_desc">ColorOS 毫秒级算法预测落笔轨迹，极速视觉跟随</string>
     <string name="stylus_samsung_title">三星 S Pen 专属设置</string>
+    <string name="stylus_samsung_brand_name">三星 S Pen</string>
     <string name="stylus_samsung_side_key">侧键行为</string>
     <string name="stylus_samsung_hold_eraser">按住侧键切换橡皮</string>
     <string name="stylus_samsung_hold_eraser_desc">Samsung Notes 标准语义：落笔前或运笔中按住侧键，该笔画自动变为橡皮擦，抬笔恢复原工具</string>
@@ -2731,12 +2739,23 @@
 
     <!-- 小米灵感 / 焦点触控笔 -->
     <string name="stylus_xiaomi_title">小米触控笔专属设置</string>
+    <string name="stylus_xiaomi_pen_smart">小米灵感触控笔</string>
+    <string name="stylus_xiaomi_pen_focus">小米焦点触控笔</string>
+    <string name="stylus_xiaomi_pen_focus_pro">小米焦点触控笔 Pro</string>
     <string name="stylus_xiaomi_model">手写笔硬件型号</string>
     <string name="stylus_xiaomi_auto_model">自动匹配 (%s)</string>
     <string name="stylus_xiaomi_focus_pro_model">小米焦点触控笔 Pro (Xiaomi Focus Pen Pro)</string>
+    <string name="stylus_xiaomi_edition_focus_pro">Pro 版</string>
+    <string name="stylus_xiaomi_model_focus_pro_desc">16384级超万级压感 · 无按键一体化触控 · 轻捏与双击快捷交互 · 笔身滑动调参 · 内置触觉线性微震</string>
     <string name="stylus_xiaomi_focus_model">小米焦点触控笔 (Xiaomi Focus Pen)</string>
+    <string name="stylus_xiaomi_edition_focus">焦点触控笔</string>
+    <string name="stylus_xiaomi_model_focus_desc">8192级超高压感 · 独立多功能焦点键 · 物理书写/截图双按键 · 极低时延与触感联动</string>
     <string name="stylus_xiaomi_smart2_model">小米灵感触控笔 (第二代)</string>
+    <string name="stylus_xiaomi_edition_smart2">第二代</string>
+    <string name="stylus_xiaomi_model_smart2_desc">4096级高精度压感 · 书写键双击切工具 · 物理主/副双侧键 · 磁吸无线快充</string>
     <string name="stylus_xiaomi_smart1_model">小米灵感触控笔 (第一代)</string>
+    <string name="stylus_xiaomi_edition_smart1">第一代</string>
+    <string name="stylus_xiaomi_model_smart1_desc">4096级标准压感 · 物理双按键 · 基础手写与触控适配</string>
     <string name="stylus_xiaomi_press_16k">16384级超高压感</string>
     <string name="stylus_xiaomi_press_8k">8192级超高压感</string>
     <string name="stylus_xiaomi_press_4k">4096级压感</string>
@@ -2756,6 +2775,10 @@
 
     <!-- 通用触控手写笔 -->
     <string name="stylus_generic_title">通用触控手写笔设置</string>
+    <string name="stylus_generic_device_enabled_named">通用触控手写笔 (%s · 已启用映射)</string>
+    <string name="stylus_generic_device_enabled">通用触控手写笔 (已启用三键/双击映射)</string>
+    <string name="stylus_generic_device_disabled_named">通用触控手写笔 (%s · 未启用按键)</string>
+    <string name="stylus_generic_device_disabled">通用触控手写笔 (标准触控协议 · 未启用按键)</string>
     <string name="stylus_generic_enable_protocol">启用通用协议按键映射</string>
     <string name="stylus_generic_enable_protocol_desc">为第三方标准 Android / EMR / 蓝牙手写笔启用三侧键、尾键、笔身双击与按住擦除映射，开启后优先接管侧键分发</string>
     <string name="stylus_generic_side_key">侧键行为与反馈</string>
@@ -2842,9 +2865,18 @@
     <string name="stylus_huawei_model">手写笔硬件型号</string>
     <string name="stylus_huawei_auto_model">自动匹配 (%s)</string>
     <string name="stylus_huawei_model_pro">HUAWEI M-Pencil Pro (星闪/轻捏版)</string>
+    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
+    <string name="stylus_huawei_edition_pro">Pro (星闪/轻捏版)</string>
+    <string name="stylus_huawei_model_pro_desc">星闪 NearLink 传输 · 16384级超万级压感 · 笔身轻捏/挤压手势 · 隐形触控双击 · 内置微型线性微震</string>
     <string name="stylus_huawei_model_gen3">HUAWEI M-Pencil 第三代 (星闪版)</string>
+    <string name="stylus_huawei_edition_gen3">第三代 (星闪)</string>
+    <string name="stylus_huawei_model_gen3_desc">星闪 NearLink 无线传输 · 16384级超万级压感 · 笔身双击手势 · 极速采样与微秒级时延</string>
     <string name="stylus_huawei_model_gen2">HUAWEI M-Pencil 第二代</string>
+    <string name="stylus_huawei_edition_gen2">第二代</string>
+    <string name="stylus_huawei_model_gen2_desc">蓝牙无线通信 · 4096级高精度压感 · 360°隐形触控双击 · 磁吸无线快充</string>
     <string name="stylus_huawei_model_gen1">HUAWEI M-Pencil / M-Pen 第一代</string>
+    <string name="stylus_huawei_edition_gen1">第一代</string>
+    <string name="stylus_huawei_model_gen1_desc">4096级标准压感 · 物理侧键 · 基础手写与触控适配</string>
     <string name="stylus_huawei_press_16k">16384级星闪超高压感</string>
     <string name="stylus_huawei_press_4k">4096级标准压感</string>
     <string name="stylus_huawei_double_tap">笔身双击手势</string>
@@ -2864,11 +2896,18 @@
 
     <!-- HONOR Magic-Pencil -->
     <string name="stylus_honor_title">荣耀 Magic-Pencil 专属设置</string>
+    <string name="stylus_honor_brand_name">荣耀 Magic-Pencil</string>
     <string name="stylus_honor_model">手写笔硬件型号</string>
     <string name="stylus_honor_auto_model">自动匹配 (%s)</string>
     <string name="stylus_honor_model_gen3">HONOR Magic-Pencil 第三代</string>
+    <string name="stylus_honor_edition_gen3">第三代</string>
+    <string name="stylus_honor_model_gen3_desc">4096级高精度压感 · 笔身触控双击 · 零时延超清跟手 · 平板线性马达触感联动</string>
     <string name="stylus_honor_model_gen2">HONOR Magic-Pencil 第二代 / 第一代</string>
+    <string name="stylus_honor_edition_gen2">第二代 / 第一代</string>
+    <string name="stylus_honor_model_gen2_desc">4096级压感 · 笔身触控双击 · 磁吸无线快充</string>
     <string name="stylus_honor_model_pen">HONOR Magic-Pen (折叠屏专属)</string>
+    <string name="stylus_honor_edition_pen">折叠屏专属</string>
+    <string name="stylus_honor_model_pen_desc">4096级微压感 · 专属物理侧键 · 侧键长按临时橡皮 · 折叠大屏适配</string>
     <string name="stylus_honor_press_4k">4096级标准压感</string>
     <string name="stylus_honor_double_tap">笔身双击手势</string>
     <string name="stylus_honor_double_tap_action">双击响应动作</string>
@@ -2887,10 +2926,24 @@
     <string name="stylus_vivo_model">手写笔硬件型号</string>
     <string name="stylus_vivo_auto_model">自动识别 (%s)</string>
     <string name="stylus_vivo_model_pencil2">vivo Pencil2 / iQOO Pencil (第二代)</string>
+    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
+    <string name="stylus_vivo_edition_pencil2">第二代</string>
+    <string name="stylus_vivo_model_pencil2_desc">笔迹预测 · 笔身双击切换 · 笔身书写振动 (需系统书写振动开关开启) · 电容膜笔身无实体按键</string>
     <string name="stylus_vivo_model_pencil2_nv">vivo Pencil2 NV (无振动版)</string>
+    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
+    <string name="stylus_vivo_edition_pencil2_nv">第二代 NV 版</string>
+    <string name="stylus_vivo_model_pencil2_nv_desc">笔迹预测 · 笔身双击切换 · 无书写振动 (NV 版无笔身马达)</string>
     <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
+    <string name="stylus_vivo_edition_pencil2s">2s 世代 (Air)</string>
+    <string name="stylus_vivo_model_pencil2s_desc">笔迹预测 · 笔身双击切换 · 实体按键单击切换 · 无书写振动</string>
     <string name="stylus_vivo_model_pencil3">vivo Pencil3 / iQOO Pencil3 (第三代)</string>
+    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
+    <string name="stylus_vivo_edition_pencil3">第三代</string>
+    <string name="stylus_vivo_model_pencil3_desc">笔迹预测 · 笔身双击切换 · 笔身书写振动 (需系统书写振动开关开启)</string>
     <string name="stylus_vivo_model_pencil1">vivo Pencil (第一代)</string>
+    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
+    <string name="stylus_vivo_edition_pencil1">第一代</string>
+    <string name="stylus_vivo_model_pencil1_desc">笔迹预测 · 实体按键单击切换 · 无笔身双击与书写振动</string>
     <string name="stylus_vivo_no_vibrate_badge">无书写振动</string>
     <string name="stylus_vivo_double_tap_action">笔身双击动作</string>
     <string name="stylus_vivo_key_mapping">按键动作映射</string>
