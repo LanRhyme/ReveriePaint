@@ -2,6 +2,27 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.12.3] - 2026-12-07
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Album 3D Flip View**: Browse an album as a physical art book with drag-to-turn pages, free view rotation and zoom, tap-to-open artwork, page reordering, and the first page as the cover
+- **Enclose & Fill Erase Mode**: The enclose-and-fill tool can now erase the enclosed area instead of filling it, switchable from its panel
+
+### Bug Fixes
+- **Shape Tool Handles**: Shape control points are now picked up and dragged accurately without offset
+- **Brush Group Export & Delete**: Exporting or deleting a brush group no longer freezes the app
+- **Legacy Project Dates**: Projects saved by older versions now show the correct creation time
+
+### Improvements
+- **Safer Deletion**: Deleting artworks, albums, or multiple items now asks for a long-press confirmation
+- **Drop-down Menus**: Menus that are longer than the screen fade at the edges to show there is more to scroll
+- **Faster Enclose & Fill**: Filling starts right after the lasso is closed, noticeably quicker on large canvases
+- **Tool Panel Motion**: Expanding and collapsing tool panel properties now morphs smoothly in both directions
+- **Gallery Long-press Menu**: Simplified the artwork long-press menu
+- **Stylus & Tablet**: Localized the stylus brand and model lists and their setup dialogs, and external tablet support is now off by default
+
 ## [v1.12.2] - 2026-12-05
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
