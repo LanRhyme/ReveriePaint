@@ -149,4 +149,24 @@ class ShapeModelsTest {
         assertEquals(200f, br.x, 0.001f)
         assertEquals(150f, br.y, 0.001f)
     }
+
+    @Test
+    fun `boundsForOuterRadius preserves exact radius without sqrt2 drift`() {
+        val center = Point2D(250f, 300f)
+        val radius = 120f
+        val (p1, p2) = ShapeGeometry.boundsForOuterRadius(center, radius)
+        assertEquals(center.x, (p1.x + p2.x) / 2f, 0.001f)
+        assertEquals(center.y, (p1.y + p2.y) / 2f, 0.001f)
+        val computedRadius = hypot(p2.x - p1.x, p2.y - p1.y) / 2f
+        assertEquals(radius, computedRadius, 0.01f)
+    }
+
+    @Test
+    fun `cornerRadiusFromLocalPoint tracks diagonal handle position accurately`() {
+        val tl = Point2D(100f, 100f)
+        val br = Point2D(300f, 220f)
+        assertEquals(30f, ShapeGeometry.cornerRadiusFromLocalPoint(tl, br, Point2D(130f, 130f)), 0.01f)
+        assertEquals(0f, ShapeGeometry.cornerRadiusFromLocalPoint(tl, br, Point2D(80f, 80f)), 0.01f)
+        assertEquals(60f, ShapeGeometry.cornerRadiusFromLocalPoint(tl, br, Point2D(250f, 250f)), 0.01f)
+    }
 }

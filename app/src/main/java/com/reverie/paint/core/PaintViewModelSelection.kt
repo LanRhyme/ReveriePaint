@@ -1058,8 +1058,13 @@ internal fun PaintViewModel.commitActiveShape() {
     }
 
     if (kotlin.math.abs(state.rotationDegrees) > 0.01f && (type == ShapeType.RECT || type == ShapeType.ROUNDED_RECT || type == ShapeType.ELLIPSE)) {
-        val cx = (state.p1.x + state.p2.x) / 2f
-        val cy = (state.p1.y + state.p2.y) / 2f
+        val p2Eff = ShapeGeometry.effectiveBoxEnd(
+            Point2D(state.p1.x, state.p1.y),
+            Point2D(state.p2.x, state.p2.y),
+            state.keepAspect,
+        )
+        val cx = (state.p1.x + p2Eff.x) / 2f
+        val cy = (state.p1.y + p2Eff.y) / 2f
         val matrix = android.graphics.Matrix()
         matrix.postRotate(state.rotationDegrees, cx, cy)
         path.transform(matrix)

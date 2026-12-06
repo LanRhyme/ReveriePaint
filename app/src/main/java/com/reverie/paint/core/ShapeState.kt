@@ -60,8 +60,10 @@ class ShapeState {
     /** 当前选中的节点索引 (用于贝塞尔手柄调节) */
     var selectedNodeIndex by mutableIntStateOf(-1)
 
+    /** 当前激活拖拽的手柄标识 */
+    var activeHandle by mutableIntStateOf(ShapeHandleId.NONE)
+
     // 交互拖拽过程中的瞬态变量 (无需引起重组)
-    var activeHandle: Int = ShapeHandleId.NONE
     var dragStartDocPos: Offset = Offset.Zero
     var dragAnchorDoc: Offset = Offset.Zero
     var dragP1: Offset = Offset.Zero
@@ -69,6 +71,7 @@ class ShapeState {
     var dragRotation: Float = 0f
     var dragCornerRadius: Float = 0f
     var dragStarInnerRatio: Float = 0.5f
+    var dragNodes: List<ShapeNode> = emptyList()
     var isCreatingNewNode: Boolean = false
 
     /**
@@ -117,6 +120,7 @@ class ShapeState {
         active = false
         activeHandle = ShapeHandleId.NONE
         nodes.clear()
+        dragNodes = emptyList()
         selectedNodeIndex = -1
     }
 }
