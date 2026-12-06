@@ -1170,15 +1170,6 @@ fun HomePage(vm: PaintViewModel) {
                                                 )
                                                 if (!p.isFolder) {
                                                     HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.collab_project_menu_host),
-                                                        icon = R.drawable.ic_cloud,
-                                                        onClick = {
-                                                            longPressedProject = null
-                                                            vm.collab.preselectedCreateProject = p
-                                                            vm.collab.showLobbyDialog = true
-                                                        },
-                                                    )
-                                                    HomeDropdownMenuItem(
                                                         text = stringResource(R.string.gallery_action_replay),
                                                         icon = R.drawable.ic_play,
                                                         onClick = {
@@ -1189,14 +1180,6 @@ fun HomePage(vm: PaintViewModel) {
                                                 }
                                                 GalleryMenuDivider(colors)
                                                 if (!p.isFolder) {
-                                                    HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.gallery_action_share_artwork),
-                                                        icon = R.drawable.ic_share,
-                                                        onClick = {
-                                                            longPressedProject = null
-                                                            shareProjectFile(context, p)
-                                                        },
-                                                    )
                                                     HomeDropdownMenuItem(
                                                         text = stringResource(R.string.home_draft_duplicate),
                                                         icon = R.drawable.ic_copy,

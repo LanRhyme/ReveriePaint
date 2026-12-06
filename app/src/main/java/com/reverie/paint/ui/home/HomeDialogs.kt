@@ -664,6 +664,14 @@ internal fun ProjectDetailsDialog(
         else -> stringResource(R.string.gallery_details_type_artwork)
     }
 
+    val createdFormatted = remember(project.createdTime) {
+        if (project.createdTime > 0L) {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(project.createdTime))
+        } else {
+            "—"
+        }
+    }
+
     val dateFormatted = remember(project.lastModified) {
         if (project.lastModified > 0L) {
             SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(project.lastModified))
@@ -888,6 +896,15 @@ internal fun ProjectDetailsDialog(
                         colors = colors,
                     )
                     DetailDivider(rowDividerColor)
+
+                    if (!project.isFolder) {
+                        DetailRow(
+                            label = stringResource(R.string.gallery_details_created),
+                            value = createdFormatted,
+                            colors = colors,
+                        )
+                        DetailDivider(rowDividerColor)
+                    }
 
                     DetailRow(
                         label = stringResource(R.string.gallery_details_modified),

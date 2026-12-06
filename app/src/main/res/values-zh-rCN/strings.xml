@@ -301,6 +301,7 @@
     <string name="gallery_details_layers">图层数量</string>
     <string name="gallery_details_strokes">笔画总数</string>
     <string name="gallery_details_time">绘制耗时</string>
+    <string name="gallery_details_created">创建时间</string>
     <string name="gallery_details_modified">修改时间</string>
     <string name="gallery_details_file_size">文件大小</string>
     <string name="gallery_details_path">存储路径</string>

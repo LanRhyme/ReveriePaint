@@ -301,6 +301,7 @@
     <string name="gallery_details_layers">Layers</string>
     <string name="gallery_details_strokes">Total Strokes</string>
     <string name="gallery_details_time">Tracked Time</string>
+    <string name="gallery_details_created">Created</string>
     <string name="gallery_details_modified">Last Modified</string>
     <string name="gallery_details_file_size">File Size</string>
     <string name="gallery_details_path">Storage Path</string>
