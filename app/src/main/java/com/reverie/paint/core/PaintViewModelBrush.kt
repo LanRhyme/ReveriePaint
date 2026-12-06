@@ -870,8 +870,11 @@ import kotlinx.coroutines.withContext
         if (preset.isBuiltIn) {
             return false // 内置笔刷禁止删除
         }
-        purgeBrushPresets(listOf(preset))
-        reloadBrushPresets()
+        val job = purgeBrushPresets(listOf(preset))
+        viewModelScope.launch {
+            job?.join()
+            reloadBrushPresets()
+        }
         return true
     }
 
@@ -879,29 +882,39 @@ import kotlinx.coroutines.withContext
      * 删除自定义笔刷的唯一实现（单个 / 批量 / 删组共用）：磁盘文件与库里的 identity+快照+覆盖+缩略图经
      * [com.reverie.paint.core.brushstore.BrushImportPipeline.delete]，再清按工具记忆、分组、收藏、最近、排序。调用方负责挡内置并 reload。
      */
-    private fun PaintViewModel.purgeBrushPresets(targets: List<BrushPresetInfo>) {
-        if (targets.isEmpty()) return
+    private fun PaintViewModel.purgeBrushPresets(targets: List<BrushPresetInfo>): Job? {
+        if (targets.isEmpty()) return null
         val dir = ResourceDirs.presets(appContext.filesDir)
-        val deletedIds = targets.mapNotNull {
-            com.reverie.paint.core.brushstore.BrushImportPipeline.delete(it.id, dir)
-        }.toSet()
-        if (deletedIds.isNotEmpty()) {
-            deletedIds.forEach { BrushStrokePreviewCache.invalidate(it) }
-            // W-08：identity+快照+覆盖一起删，否则下次启动会被 materializeAll 复活
-            toolBrushStates = toolBrushStates.mapValues { (_, s) ->
-                val nextS = if (s.presetId in deletedIds) s.copy(presetId = "", presetIndex = -1) else s
-                nextS.copy(paramMemory = nextS.paramMemory - deletedIds)
+        val ids = targets.map { it.id }
+        // 磁盘删除 (含 identity JSON 序列化落盘) 与状态持久化都搬到 IO 线程:
+        // 放在主线程会让"删除笔刷组"点一下就 ANR (遥测 c1712a5b5ca0)。返回的 Job 完成后调用方才能 reload。
+        return viewModelScope.launch {
+            val deletedIds = withContext(Dispatchers.IO) {
+                ids.mapNotNull {
+                    com.reverie.paint.core.brushstore.BrushImportPipeline.delete(it, dir)
+                }.toSet()
             }
-            persistToolBrushStates()
+            val hasDeleted = deletedIds.isNotEmpty()
+            if (hasDeleted) {
+                deletedIds.forEach { BrushStrokePreviewCache.invalidate(it) }
+                // W-08：identity+快照+覆盖一起删，否则下次启动会被 materializeAll 复活
+                toolBrushStates = toolBrushStates.mapValues { (_, s) ->
+                    val nextS = if (s.presetId in deletedIds) s.copy(presetId = "", presetIndex = -1) else s
+                    nextS.copy(paramMemory = nextS.paramMemory - deletedIds)
+                }
+            }
+            userBrushGroups = userBrushGroups - deletedIds
+            favoriteBrushIds = favoriteBrushIds - deletedIds
+            recentBrushIds = recentBrushIds.filter { it !in deletedIds }
+            quickBrushOrder = quickBrushOrder.filter { it !in deletedIds }
+            brushOrder = brushOrder.filter { it !in deletedIds }
+            withContext(Dispatchers.IO) {
+                if (hasDeleted) persistToolBrushStates()
+                persistBrushPanelState()
+                saveBrushOrder()
+                saveBrushGroups()
+            }
         }
-        userBrushGroups = userBrushGroups - deletedIds
-        favoriteBrushIds = favoriteBrushIds - deletedIds
-        recentBrushIds = recentBrushIds.filter { it !in deletedIds }
-        quickBrushOrder = quickBrushOrder.filter { it !in deletedIds }
-        brushOrder = brushOrder.filter { it !in deletedIds }
-        persistBrushPanelState()
-        saveBrushOrder()
-        saveBrushGroups()
     }
 
     /**
@@ -981,15 +994,20 @@ import kotlinx.coroutines.withContext
         if (isBuiltInGroup(name)) return false // 内置组禁止删除
         val presetsInGroup = brushPresets.filter { it.group == name }
 
-        if (deletePresets) purgeBrushPresets(presetsInGroup.filter { !it.isBuiltIn })
+        val job = if (deletePresets) purgeBrushPresets(presetsInGroup.filter { !it.isBuiltIn }) else null
 
         // 解除该分组下残留预设（如内置笔刷，或未勾选删除笔刷时的自定义笔刷）与当前组的映射
         userBrushGroups = userBrushGroups.filterValues { it != name }
         customBrushGroups = customBrushGroups.filter { it != name }
         categoryOrder = categoryOrder.filter { it != name }
-        saveBrushGroups()
-        saveCategoryOrder()
-        reloadBrushPresets()
+        viewModelScope.launch {
+            job?.join()
+            withContext(Dispatchers.IO) {
+                saveBrushGroups()
+                saveCategoryOrder()
+            }
+            reloadBrushPresets()
+        }
         return true
     }
 
@@ -999,9 +1017,11 @@ import kotlinx.coroutines.withContext
         val targets = brushPresets.filter { it.name in presetNames && !it.isBuiltIn }
         if (targets.isEmpty()) return 0
 
-        purgeBrushPresets(targets)
-
-        reloadBrushPresets()
+        val job = purgeBrushPresets(targets)
+        viewModelScope.launch {
+            job?.join()
+            reloadBrushPresets()
+        }
         return targets.size
     }
 

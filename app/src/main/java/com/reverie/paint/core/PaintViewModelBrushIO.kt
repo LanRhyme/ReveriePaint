@@ -92,7 +92,7 @@ import kotlinx.coroutines.withContext
     }
 
     /** Export an entire brush group as a standard Krita .bundle file */
-    internal fun PaintViewModel.exportBrushGroup(context: android.content.Context, groupName: String): Boolean {
+    internal fun PaintViewModel.exportBrushGroup(context: android.content.Context, groupName: String) {
         val targetPresets = if (groupName == "全部") {
             brushPresets
         } else {
@@ -100,53 +100,57 @@ import kotlinx.coroutines.withContext
         }
         if (targetPresets.isEmpty()) {
             android.widget.Toast.makeText(context, context.getString(R.string.brush_group_empty_export), android.widget.Toast.LENGTH_SHORT).show()
-            return false
+            return
         }
 
         val dir = ResourceDirs.presets(appContext.filesDir)
         val brushDir = ResourceDirs.tips(appContext.filesDir)
+        val patternsDir = ResourceDirs.patterns(appContext.filesDir)
+        val presetSnapshot = targetPresets.map { it.id to it.name }
 
-        val presetsToPack = mutableListOf<Pair<String, File>>()
-        val tipAssetsToPack = mutableListOf<File>()
-        val patternAssetsToPack = mutableListOf<File>()
-
-        val assets = BrushExportSource.assetReader(appContext)
-        val staging = File(appContext.cacheDir, "export_staging/group").apply { deleteRecursively(); mkdirs() }
-        for (p in targetPresets) {
-            // W-11: 有效字节写入 cache 再次保护源文件只读
-            val exp = BrushExportSource.effective(p.id, dir, assets) ?: continue
-            presetsToPack.add(p.name to BrushExportSource.stage(p.name, exp, staging))
-            val tip = exp.tipName?.takeIf { it.isNotBlank() }?.let { BrushExportSource.tipFile(it, staging, brushDir, assets) }
-            if (tip != null && tipAssetsToPack.none { it.name == tip.name }) tipAssetsToPack.add(tip)
-            BrushExportSource.patternFiles(exp, staging, ResourceDirs.patterns(appContext.filesDir), assets).forEach { pf ->
-                if (patternAssetsToPack.none { it.name == pf.name }) patternAssetsToPack.add(pf)
+        // 打包要读盘 + 压缩写盘, 整个搬到 IO 线程: 放在主线程会让笔刷面板点一下就 ANR (遥测 9d332a47b58c)
+        viewModelScope.launch {
+            val bundleFile = withContext(Dispatchers.IO) {
+                runCatching {
+                    val presetsToPack = mutableListOf<Pair<String, File>>()
+                    val tipAssetsToPack = mutableListOf<File>()
+                    val patternAssetsToPack = mutableListOf<File>()
+                    val assets = BrushExportSource.assetReader(appContext)
+                    val staging = File(appContext.cacheDir, "export_staging/group").apply { deleteRecursively(); mkdirs() }
+                    for ((id, name) in presetSnapshot) {
+                        // W-11: 有效字节写入 cache 再次保护源文件只读
+                        val exp = BrushExportSource.effective(id, dir, assets) ?: continue
+                        presetsToPack.add(name to BrushExportSource.stage(name, exp, staging))
+                        val tip = exp.tipName?.takeIf { it.isNotBlank() }?.let { BrushExportSource.tipFile(it, staging, brushDir, assets) }
+                        if (tip != null && tipAssetsToPack.none { it.name == tip.name }) tipAssetsToPack.add(tip)
+                        BrushExportSource.patternFiles(exp, staging, patternsDir, assets).forEach { pf ->
+                            if (patternAssetsToPack.none { it.name == pf.name }) patternAssetsToPack.add(pf)
+                        }
+                    }
+                    if (presetsToPack.isEmpty()) return@runCatching null
+                    KritaBundleManager.exportBundle(
+                        context = context,
+                        bundleName = groupName,
+                        groupName = groupName,
+                        presets = presetsToPack,
+                        tipAssets = tipAssetsToPack,
+                        patternAssets = patternAssetsToPack,
+                    )
+                }.getOrElse { e ->
+                    android.util.Log.e("ReveriePaint", "exportBrushGroup failed", e)
+                    null
+                }
             }
-        }
-
-        if (presetsToPack.isEmpty()) {
-            android.widget.Toast.makeText(context, context.getString(R.string.brush_group_empty_export), android.widget.Toast.LENGTH_SHORT).show()
-            return false
-        }
-
-        return try {
-            val bundleFile = KritaBundleManager.exportBundle(
-                context = context,
-                bundleName = groupName,
-                groupName = groupName,
-                presets = presetsToPack,
-                tipAssets = tipAssetsToPack,
-                patternAssets = patternAssetsToPack,
-            )
+            if (bundleFile == null) {
+                android.widget.Toast.makeText(context, context.getString(R.string.brush_export_group_failed), android.widget.Toast.LENGTH_SHORT).show()
+                return@launch
+            }
             KritaBundleManager.shareFile(
                 context = context,
                 file = bundleFile,
                 mimeType = "application/x-krita-resourcebundle",
                 title = context.getString(R.string.brush_share_group_title, groupName),
             )
-        } catch (e: Exception) {
-            android.util.Log.e("ReveriePaint", "exportBrushGroup failed", e)
-            android.widget.Toast.makeText(context, context.getString(R.string.brush_export_group_failed), android.widget.Toast.LENGTH_SHORT).show()
-            false
         }
     }
 
