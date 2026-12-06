@@ -613,7 +613,8 @@ public:
                         int closeGap = 4,
                         int regionSelectionMethod = 0,
                         quint32 regionColorArgb = 0,
-                        bool includeContourRegions = false);
+                        bool includeContourRegions = false,
+                        bool erase = false);
 
     // Draw a shape: 0=line, 1=rect, 2=ellipse between two points
     void drawShape(int kind, int x1, int y1, int x2, int y2, bool filled = false);

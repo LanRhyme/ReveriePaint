@@ -2558,6 +2558,8 @@
     <string name="enclose_fill_settings">圈涂设置</string>
     <string name="enclose_fill_mode">过滤模式</string>
     <string name="enclose_fill_mode_all">全部区域</string>
+    <string name="enclose_fill_action_fill">填充</string>
+    <string name="enclose_fill_action_erase">擦除</string>
     <string name="enclose_fill_mode_transparent">仅透明区域</string>
     <string name="enclose_fill_mode_specific_color">特定颜色</string>
     <string name="enclose_fill_mode_except_specific_color">排除特定颜色</string>

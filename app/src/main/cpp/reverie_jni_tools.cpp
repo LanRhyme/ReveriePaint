@@ -351,7 +351,7 @@ JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_encloseAndFill(
     JNIEnv *env, jobject, jintArray xs, jintArray ys, jint count,
     jint tolerance, jboolean sampleMerged, jint expand, jint feather, jint closeGap,
-    jint regionSelectionMethod, jint regionColorArgb, jboolean includeContourRegions)
+    jint regionSelectionMethod, jint regionColorArgb, jboolean includeContourRegions, jboolean erase)
 {
     if (count < 3) return;
     jint *px = env->GetIntArrayElements(xs, nullptr);
@@ -362,7 +362,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_encloseAndFill(
     env->ReleaseIntArrayElements(xs, px, JNI_ABORT);
     env->ReleaseIntArrayElements(ys, py, JNI_ABORT);
     core()->encloseAndFill(pts, tolerance, sampleMerged, expand, feather, closeGap,
-                          regionSelectionMethod, quint32(regionColorArgb), includeContourRegions);
+                          regionSelectionMethod, quint32(regionColorArgb), includeContourRegions, erase);
 }
 
 JNIEXPORT jstring JNICALL

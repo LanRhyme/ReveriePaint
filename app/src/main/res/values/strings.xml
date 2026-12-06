@@ -2558,6 +2558,8 @@
     <string name="enclose_fill_settings">Enclose &amp; Fill Settings</string>
     <string name="enclose_fill_mode">Filter Mode</string>
     <string name="enclose_fill_mode_all">All Regions</string>
+    <string name="enclose_fill_action_fill">Fill</string>
+    <string name="enclose_fill_action_erase">Erase</string>
     <string name="enclose_fill_mode_transparent">Transparent Only</string>
     <string name="enclose_fill_mode_specific_color">Specific Color</string>
     <string name="enclose_fill_mode_except_specific_color">Exclude Specific Color</string>

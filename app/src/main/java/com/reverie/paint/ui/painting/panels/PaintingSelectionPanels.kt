@@ -242,7 +242,7 @@ internal fun SelectionFloatPanel(
             }
 
             // Expandable Modifiers Drawer for Magic Wand / Similar Color (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
-            androidx.compose.animation.AnimatedVisibility(visible = propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR)) {
+            if (propsOpen && (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR)) {
                 val maxDrawerW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
                     .coerceAtLeast(220).dp
                 Column(

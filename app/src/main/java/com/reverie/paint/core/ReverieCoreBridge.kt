@@ -581,6 +581,7 @@ object ReverieCoreBridge {
         regionSelectionMethod: Int = 0,
         regionColorArgb: Int = 0,
         includeContourRegions: Boolean = false,
+        erase: Boolean = false,
     )
 
     external fun setBrushSize(size: Double)

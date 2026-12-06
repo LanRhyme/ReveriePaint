@@ -1045,6 +1045,7 @@ class PaintViewModel : ViewModel() {
     var encloseFillRegionMode by mutableStateOf(com.reverie.paint.model.EncloseFillRegionMode.ALL) // 过滤模式 (默认全部区域: 仅参考外层轮廓)
     var encloseFillSpecificColor by mutableIntStateOf(0xFF000000.toInt()) // 特定目标颜色
     var encloseFillIncludeContour by mutableStateOf(false) // 是否包含边缘连通区 (默认排除外部背景)
+    var encloseFillErase by mutableStateOf(false) // 圈涂结果按擦除合成 (false = 用当前颜色填充)
     var encloseFillSettingsOpen by mutableStateOf(false) // 圈涂高级设置弹窗开关
 
     // 填充连击防抖追踪，防止卡顿时连点向撤销栈压入重复事务
