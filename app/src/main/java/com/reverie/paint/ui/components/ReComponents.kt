@@ -97,6 +97,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.Dp
 import com.reverie.paint.ui.theme.Morandi
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.window.Popup
@@ -2419,6 +2421,78 @@ fun ReSettingsScrollContainer(
                 .verticalScroll(scrollState),
             horizontalAlignment = horizontalAlignment,
             content = content,
+        )
+    }
+}
+
+/**
+ * 长按确认按钮: 按住期间胶囊被填充色逐渐填满, 填满即触发; 提前松手则回退。
+ *
+ * 用于删除、放弃这类不可撤销的破坏性操作, 避免手指误触。
+ */
+@Composable
+fun ReHoldToConfirmButton(
+    text: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    holdMillis: Int = 600,
+    color: Color = Theme.current.error,
+) {
+    val colors = Theme.current
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val progress = remember { Animatable(0f) }
+    val shape = RoundedCornerShape(Theme.corners.card)
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(colors.panelHi.copy(alpha = 0.55f))
+            .glassBorder(shape)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val job = scope.launch {
+                            progress.snapTo(0f)
+                            progress.animateTo(1f, tween(holdMillis, easing = LinearEasing))
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onConfirm()
+                        }
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            if (job.isActive) {
+                                job.cancel()
+                                scope.launch { progress.animateTo(0f, tween(140)) }
+                            }
+                        }
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (progress.value > 0f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .align(Alignment.CenterStart),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(progress.value.coerceIn(0f, 1f))
+                        .background(color),
+                )
+            }
+        }
+        Text(
+            text = text,
+            color = lerp(color, Color.White, (progress.value * 1.6f).coerceIn(0f, 1f)),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
         )
     }
 }

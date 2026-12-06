@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReHoldToConfirmButton
 import com.reverie.paint.ui.components.ReSlider
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
@@ -151,9 +152,6 @@ internal fun DiscardConfirmDialog(
     onDiscard: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val holdProgress = remember { androidx.compose.animation.core.Animatable(0f) }
     val errorColor = Morandi.error
 
     androidx.compose.ui.window.Dialog(
@@ -233,72 +231,11 @@ internal fun DiscardConfirmDialog(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val btnShape = Theme.cornerShape(18.dp)
                         // 左侧：与 ReTextButton 一致的胶囊样式，长按 0.6s 填充触发
-                        Box(
-                            modifier = Modifier
-                                .clip(btnShape)
-                                .background(Morandi.panelHi.copy(alpha = 0.55f))
-                                .glassBorder(btnShape)
-                                .pointerInput(Unit) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                            val job = scope.launch {
-                                                holdProgress.snapTo(0f)
-                                                holdProgress.animateTo(
-                                                    targetValue = 1f,
-                                                    animationSpec = tween(
-                                                        durationMillis = 600,
-                                                        easing = androidx.compose.animation.core.LinearEasing,
-                                                    ),
-                                                )
-                                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                                onDiscard()
-                                            }
-                                            try {
-                                                tryAwaitRelease()
-                                            } finally {
-                                                if (job.isActive) {
-                                                    job.cancel()
-                                                    scope.launch {
-                                                        holdProgress.animateTo(0f, tween(140))
-                                                    }
-                                                }
-                                            }
-                                        },
-                                    )
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (holdProgress.value > 0f) {
-                                Box(
-                                    modifier = Modifier
-                                        .matchParentSize()
-                                        .align(Alignment.CenterStart),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .fillMaxWidth(holdProgress.value.coerceIn(0f, 1f))
-                                            .background(errorColor),
-                                    )
-                                }
-                            }
-                            val fgColor = androidx.compose.ui.graphics.lerp(
-                                errorColor,
-                                Color.White,
-                                (holdProgress.value * 1.6f).coerceIn(0f, 1f),
-                            )
-                            Text(
-                                text = stringResource(R.string.painting_dialog_hold_to_discard),
-                                color = fgColor,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                            )
-                        }
+                        ReHoldToConfirmButton(
+                            text = stringResource(R.string.painting_dialog_hold_to_discard),
+                            onConfirm = onDiscard,
+                        )
 
                         Spacer(Modifier.width(8.dp))
 

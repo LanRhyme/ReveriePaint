@@ -1149,6 +1149,9 @@
     <string name="home_dialog_batch_delete_title">Batch Delete</string>
     <string name="home_dialog_batch_delete_confirm">Are you sure you want to delete the selected %d items? This cannot be undone</string>
     <string name="home_dialog_confirm_delete">Confirm Delete</string>
+    <string name="home_dialog_delete_final_title">Final Confirmation</string>
+    <string name="home_dialog_delete_final_desc">Deletion cannot be undone. Long-press the button below until it fills up to confirm</string>
+    <string name="home_dialog_hold_to_delete">Hold to delete</string>
 
     <!-- Animation Settings -->
     <string name="anim_settings_play">Playback</string>

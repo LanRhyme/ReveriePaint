@@ -375,16 +375,32 @@ fun HomePage(vm: PaintViewModel) {
         )
     }
 
+    // 删除的二级确认 (长按按钮), 与绘画页"长按放弃"同一套交互
+    var holdDeleteTarget by remember { mutableStateOf<Project?>(null) }
+    var showHoldBatchDelete by remember { mutableStateOf(false) }
+
     if (projectToDelete != null) {
         val deleteTarget = projectToDelete!!
         DeleteProjectDialog(
             colors = colors,
             target = deleteTarget,
-            onDelete = {
+            onDelete = { holdDeleteTarget = deleteTarget },
+            onDismiss = { projectToDelete = null },
+        )
+    }
+
+    if (holdDeleteTarget != null) {
+        val deleteTarget = holdDeleteTarget!!
+        DeleteHoldConfirmDialog(
+            colors = colors,
+            title = stringResource(R.string.home_dialog_delete_final_title),
+            message = stringResource(R.string.home_dialog_delete_final_desc),
+            onConfirm = {
+                holdDeleteTarget = null
                 vm.deleteProject(deleteTarget)
                 Toast.makeText(context, if (deleteTarget.isFolder) toastStackDeleted else toastArtworkDeleted, Toast.LENGTH_SHORT).show()
             },
-            onDismiss = { projectToDelete = null },
+            onDismiss = { holdDeleteTarget = null },
         )
     }
 
@@ -401,13 +417,25 @@ fun HomePage(vm: PaintViewModel) {
         BatchDeleteConfirmDialog(
             colors = colors,
             count = deleteCount,
+            onConfirm = { showHoldBatchDelete = true },
+            onDismiss = { showBatchDeleteConfirm = false },
+        )
+    }
+
+    if (showHoldBatchDelete && selectedProjects.isNotEmpty()) {
+        val deleteCount = selectedProjects.size
+        DeleteHoldConfirmDialog(
+            colors = colors,
+            title = stringResource(R.string.home_dialog_delete_final_title),
+            message = stringResource(R.string.home_dialog_delete_final_desc),
             onConfirm = {
+                showHoldBatchDelete = false
                 vm.deleteProjects(selectedProjects.toList())
                 selectedProjects.clear()
                 isSelectMode = false
                 Toast.makeText(context, String.format(toastBatchDeleted, deleteCount), Toast.LENGTH_SHORT).show()
             },
-            onDismiss = { showBatchDeleteConfirm = false },
+            onDismiss = { showHoldBatchDelete = false },
         )
     }
 

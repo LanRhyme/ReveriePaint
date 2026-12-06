@@ -1149,6 +1149,9 @@
     <string name="home_dialog_batch_delete_title">批量删除</string>
     <string name="home_dialog_batch_delete_confirm">确定要删除选中的 %d 项内容吗？此操作无法撤销</string>
     <string name="home_dialog_confirm_delete">确认删除</string>
+    <string name="home_dialog_delete_final_title">再次确认</string>
+    <string name="home_dialog_delete_final_desc">删除后无法恢复, 长按下方按钮直到填满即可确认</string>
+    <string name="home_dialog_hold_to_delete">长按删除</string>
 
     <!-- Animation Settings -->
     <string name="anim_settings_play">播放</string>
