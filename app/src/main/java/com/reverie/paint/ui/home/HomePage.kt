@@ -112,6 +112,11 @@ fun HomePage(vm: PaintViewModel) {
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAutoSaveHistoryDialog by remember { mutableStateOf(false) }
 
+    // 画集 3D 翻页浏览 (整屏覆盖层)
+    var showBook3d by remember { mutableStateOf(false) }
+    var book3dAlbumName by remember { mutableStateOf("") }
+    var book3dProjects by remember { mutableStateOf<List<Project>>(emptyList()) }
+
     val importLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -1178,6 +1183,18 @@ fun HomePage(vm: PaintViewModel) {
                                                         },
                                                     )
                                                 }
+                                                if (p.isFolder) {
+                                                    HomeDropdownMenuItem(
+                                                        text = stringResource(R.string.book3d_open),
+                                                        icon = R.drawable.ic_book_3d,
+                                                        onClick = {
+                                                            longPressedProject = null
+                                                            book3dAlbumName = p.name
+                                                            book3dProjects = p.items
+                                                            showBook3d = true
+                                                        },
+                                                    )
+                                                }
                                                 GalleryMenuDivider(colors)
                                                 if (!p.isFolder) {
                                                     HomeDropdownMenuItem(
@@ -1354,6 +1371,11 @@ fun HomePage(vm: PaintViewModel) {
                 },
                 onAutoSaveHistoryClick = { showAutoSaveHistoryDialog = true },
                 onRefreshClick = { vm.refreshProjects() },
+                onOpenBook3d = {
+                    book3dAlbumName = currentFolder?.name.orEmpty()
+                    book3dProjects = displayProjects.filter { !it.isFolder }
+                    showBook3d = true
+                },
                 onSelectSortMode = { mode -> vm.updateGallerySortMode(mode) },
                 onSelectCardSize = { size -> vm.updateGalleryCardSize(size) },
                 onToggleShowCardMeta = { show -> vm.updateGalleryShowCardMeta(show) },
@@ -1437,6 +1459,18 @@ fun HomePage(vm: PaintViewModel) {
                     showSponsorsListDialog = true
                 },
                 onDismiss = { vm.showSponsorPromptDialog = false },
+            )
+        }
+
+        if (showBook3d) {
+            com.reverie.paint.ui.home.book3d.AlbumBook3dOverlay(
+                albumName = book3dAlbumName,
+                projects = book3dProjects,
+                onClose = { showBook3d = false },
+                onOpenProject = { target ->
+                    showBook3d = false
+                    vm.openProjectFromGallery(target)
+                },
             )
         }
     }

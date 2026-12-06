@@ -4807,4 +4807,16 @@
     <string name="stats_strokes_wan">%.1f万</string>
     <string name="stats_strokes_k">%.1fk</string>
     <string name="stats_date_pattern">yyyy年MM月dd日</string>
+
+    <!-- 画集 3D 翻页浏览 -->
+    <string name="book3d_open">3D 翻页浏览</string>
+    <string name="book3d_prev">上一对开</string>
+    <string name="book3d_next">下一对开</string>
+    <string name="book3d_jump">跳转到对开</string>
+    <string name="book3d_autoplay">自动播放</string>
+    <string name="book3d_reset_view">重置视角</string>
+    <string name="book3d_gutter">书缝弯曲</string>
+    <string name="book3d_loading">正在生成页面贴图</string>
+    <string name="book3d_retry">重试</string>
+    <string name="book3d_empty">画集中没有可浏览的作品</string>
 </resources>

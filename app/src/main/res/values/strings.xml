@@ -4808,4 +4808,16 @@
     <string name="stats_strokes_wan">%.1fW</string>
     <string name="stats_strokes_k">%.1fk</string>
     <string name="stats_date_pattern">MMM d, yyyy</string>
+
+    <!-- Album 3D flip browsing -->
+    <string name="book3d_open">3D Flip View</string>
+    <string name="book3d_prev">Previous spread</string>
+    <string name="book3d_next">Next spread</string>
+    <string name="book3d_jump">Jump to spread</string>
+    <string name="book3d_autoplay">Auto play</string>
+    <string name="book3d_reset_view">Reset view</string>
+    <string name="book3d_gutter">Gutter curve</string>
+    <string name="book3d_loading">Preparing page textures</string>
+    <string name="book3d_retry">Retry</string>
+    <string name="book3d_empty">No artworks to browse in this album</string>
 </resources>
