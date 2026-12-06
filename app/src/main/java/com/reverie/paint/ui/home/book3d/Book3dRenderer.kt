@@ -75,6 +75,9 @@ internal class Book3dRenderer {
     private var sheetCount = 0
 
     @Volatile var layout: Book3dLayout? = null
+
+    /** 没有纸的页格: 这些格子两侧都不画 (合上的书左右两侧就是这样空着) */
+    @Volatile var noneSlots: Set<Int> = emptySet()
     @Volatile var opening: Int = 0
     @Volatile var turn: Float = 0f
     @Volatile var yaw: Float = 0f
@@ -234,12 +237,16 @@ internal class Book3dRenderer {
 
         fun resting(index: Int, left: Boolean) {
             if (index !in layout.openings.indices) return
+            val front = layout.face(index, left)
+            val back = layout.reverseFace(index, left)
+            // 两面都没有纸的格子 (合上时的左右两侧) 不是一张纸, 不画
+            if (isNone(front) && isNone(back)) return
             val distance = abs(index - passed)
             val depth = min(distance, 8f)
             val side = if (left) -1f else 1f
             addSheet(
-                frontPage = layout.face(index, left),
-                backPage = layout.reverseFace(index, left),
+                frontPage = front,
+                backPage = back,
                 side = side,
                 height = -0.004f * depth,
                 offsetX = side * 0.004f * distance,
@@ -297,7 +304,10 @@ internal class Book3dRenderer {
     }
 
     private fun textureOf(page: Int): Int =
-        if (page == Book3dLayout.BLANK) whiteTexture else pageTextures[page] ?: whiteTexture
+        if (isNone(page)) whiteTexture else pageTextures[page] ?: whiteTexture
+
+    private fun isNone(page: Int): Boolean =
+        page == Book3dLayout.BLANK || page in noneSlots
 
     // ---------------- 两趟绘制 ----------------
 
@@ -433,11 +443,13 @@ internal class Book3dRenderer {
             GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT24, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, 0,
             GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_INT, null,
         )
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_COMPARE_MODE, GLES30.GL_NONE)
+        // 深度图改用硬件比较采样 (sampler2DShadow): 采样时自带双线性过滤, 阴影边缘不再是硬台阶
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_COMPARE_MODE, GLES30.GL_COMPARE_REF_TO_TEXTURE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_COMPARE_FUNC, GLES30.GL_LEQUAL)
 
         val fbo = IntArray(1)
         GLES20.glGenFramebuffers(1, fbo, 0)
@@ -593,7 +605,7 @@ internal class Book3dRenderer {
 
     companion object {
         const val DEFAULT_PITCH = -0.24f
-        private const val SHADOW_MAP_SIZE = 1024
+        private const val SHADOW_MAP_SIZE = 2048
         private const val GRID_COLUMNS = 96
         private const val GRID_ROWS = 12
         private const val SPINE_SEGMENTS = 32

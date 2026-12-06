@@ -110,4 +110,45 @@ class Book3dLayoutTest {
         assertEquals(140_000_000L, Book3dTurnTransition.durationFor(0.05f))
         assertEquals(340_000_000L, Book3dTurnTransition.durationFor(1f))
     }
+
+    // ---------- 封面与封底 ----------
+
+    @Test
+    fun `book without cover is just the artworks`() {
+        val slots = bookSlots(3, withCover = false)
+        assertEquals(3, slots.size)
+        assertTrue(slots.all { it.kind == Book3dSlotKind.ARTWORK })
+    }
+
+    @Test
+    fun `cover book starts closed with the first artwork as the cover`() {
+        val slots = bookSlots(4, withCover = true)
+        assertEquals(8, slots.size)
+        assertEquals(Book3dSlotKind.NONE, slots[0].kind)
+        assertEquals(Book3dSlot(Book3dSlotKind.ARTWORK, 0), slots[1])
+        val layout = Book3dLayout(slots.size)
+        // 合上的书: 左边没有纸, 右边就是排最前面的那幅作品
+        assertEquals(Book3dSlotKind.NONE, slots[layout.face(0, left = true)].kind)
+        assertEquals(Book3dSlot(Book3dSlotKind.ARTWORK, 0), slots[layout.face(0, left = false)])
+    }
+
+    @Test
+    fun `opening the cover reveals the second artwork on its back`() {
+        val slots = bookSlots(4, withCover = true)
+        val layout = Book3dLayout(slots.size)
+        val back = layout.reverseFace(0, left = false)
+        assertEquals(Book3dSlotKind.ARTWORK, slots[back].kind)
+        assertEquals(1, slots[back].artworkIndex)
+    }
+
+    @Test
+    fun `back cover is always a blank page on the left with no paper on the right`() {
+        for (count in 1..6) {
+            val slots = bookSlots(count, withCover = true)
+            val layout = Book3dLayout(slots.size)
+            val last = layout.openings.lastIndex
+            assertEquals(Book3dSlotKind.BLANK, slots[layout.face(last, left = true)].kind)
+            assertEquals(Book3dSlotKind.NONE, slots[layout.face(last, left = false)].kind)
+        }
+    }
 }

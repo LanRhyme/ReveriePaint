@@ -139,7 +139,7 @@ internal object Book3dShaders {
         uniform vec4 uStack;
         uniform sampler2D uFront;
         uniform sampler2D uBack;
-        uniform highp sampler2D uShadow;
+        uniform highp sampler2DShadow uShadow;
         in vec2 vUv;
         in vec3 vNormal;
         in vec3 vLight;
@@ -168,8 +168,8 @@ internal object Book3dShaders {
             for (int j = -1; j <= 1; j++) {
                 for (int i = -1; i <= 1; i++) {
                     vec2 offset = vec2(float(i), float(j)) * texel;
-                    float depth = texture(uShadow, shadowUv + offset).r;
-                    visibility += step(vLight.z + dot(grad, offset) - bias, depth);
+                    // 硬件比较采样自带 2x2 双线性过滤, 叠上 3x3 核后阴影边缘不再是硬台阶
+                    visibility += texture(uShadow, vec3(shadowUv + offset, vLight.z + dot(grad, offset) - bias));
                 }
             }
             visibility /= 9.0;

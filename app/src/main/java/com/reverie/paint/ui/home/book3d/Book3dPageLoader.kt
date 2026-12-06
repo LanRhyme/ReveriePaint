@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 internal object Book3dPageLoader {
 
     /** 当前对开附近用高清贴图, 允许放大看细节 */
-    const val NEAR_MAX_DIM = 1536
+    const val NEAR_MAX_DIM = 1280
 
     /** 远处的纸叠只需要看个轮廓 */
     const val FAR_MAX_DIM = 512
@@ -42,6 +42,17 @@ internal object Book3dPageLoader {
         return composePage(artwork, paperAspect, maxDim)
     }
 
+    /**
+     * 封面: 底色 + 画集封面作品作为图版 + 画集名。作品缺失时只有底色与标题。
+     */
+    private fun pageSize(paperAspect: Float, pageDim: Int): Pair<Int, Int> =
+        if (paperAspect >= 1f) {
+            (pageDim / paperAspect).roundToInt().coerceAtLeast(1) to pageDim
+        } else {
+            pageDim to (pageDim * paperAspect).roundToInt().coerceAtLeast(1)
+        }
+
+    /** 解出作品原图 (已按 [maxDim] 降采样) */
     private fun decodeArtwork(project: Project, maxDim: Int): Bitmap? {
         val source = project.filePath.takeIf { it.isNotBlank() }?.let(::File)
         if (source != null && source.isFile && source.extension.lowercase() in ZIP_EXTENSIONS) {
@@ -97,15 +108,7 @@ internal object Book3dPageLoader {
         val artworkLongest = max(artwork.width, artwork.height)
         val pageDim = min(maxDim, ceil(artworkLongest / (1f - 2f * marginFraction)).toInt())
             .coerceAtLeast(MIN_PAGE_DIM)
-        val pageWidth: Int
-        val pageHeight: Int
-        if (paperAspect >= 1f) {
-            pageWidth = (pageDim / paperAspect).roundToInt().coerceAtLeast(1)
-            pageHeight = pageDim
-        } else {
-            pageWidth = pageDim
-            pageHeight = (pageDim * paperAspect).roundToInt().coerceAtLeast(1)
-        }
+        val (pageWidth, pageHeight) = pageSize(paperAspect, pageDim)
 
         val page = Bitmap.createBitmap(pageWidth, pageHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(page)

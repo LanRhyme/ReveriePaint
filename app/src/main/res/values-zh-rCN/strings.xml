@@ -4819,4 +4819,6 @@
     <string name="book3d_loading">正在生成页面贴图</string>
     <string name="book3d_retry">重试</string>
     <string name="book3d_empty">画集中没有可浏览的作品</string>
+    <string name="book3d_arrange">调整页序</string>
+    <string name="book3d_arrange_hint">长按拖动调整页序, 最前面那一页就是封面</string>
 </resources>

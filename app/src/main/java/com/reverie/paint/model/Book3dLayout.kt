@@ -7,6 +7,40 @@ package com.reverie.paint.model
 /** 一个对开: 左页与右页各放一幅作品, [BLANK] 表示这一侧没有作品 */
 data class Book3dOpening(val left: Int, val right: Int)
 
+/** 书里的一格是什么 */
+enum class Book3dSlotKind {
+    /** 这里根本没有纸 (合上的书左右两侧) */
+    NONE,
+
+    /** 一张空白纸 */
+    BLANK,
+
+    /** 一幅作品 */
+    ARTWORK,
+}
+
+/** 书里的一格: 空白页 / 一幅作品 ([artworkIndex] 指向作品列表) */
+data class Book3dSlot(val kind: Book3dSlotKind, val artworkIndex: Int = -1)
+
+/**
+ * 生成整本书的页格序列。
+ *
+ * 带封面时书从合上的状态开始: `[无纸 | 第一幅作品]` —— 封面就是排在最前面的那幅作品,
+ * 页面内容和内页完全一样; 想换封面把那一幅拖到最前面即可。翻到末尾是 `[空白封底 | 无纸]`。
+ */
+fun bookSlots(artworkCount: Int, withCover: Boolean): List<Book3dSlot> {
+    val count = artworkCount.coerceAtLeast(0)
+    val slots = ArrayList<Book3dSlot>(count + 4)
+    if (withCover) slots += Book3dSlot(Book3dSlotKind.NONE)
+    repeat(count) { slots += Book3dSlot(Book3dSlotKind.ARTWORK, it) }
+    if (!withCover) return slots
+    slots += Book3dSlot(Book3dSlotKind.BLANK)
+    slots += Book3dSlot(Book3dSlotKind.NONE)
+    // 补一张空白页, 让封底正好落在左页
+    if (slots.size % 2 != 0) slots.add(slots.size - 2, Book3dSlot(Book3dSlotKind.BLANK))
+    return slots
+}
+
 /**
  * 画集 3D 翻页的版式: 一幅作品占一页, 每两个页码组成一个对开。
  *

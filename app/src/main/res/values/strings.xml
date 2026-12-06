@@ -4820,4 +4820,6 @@
     <string name="book3d_loading">Preparing page textures</string>
     <string name="book3d_retry">Retry</string>
     <string name="book3d_empty">No artworks to browse in this album</string>
+    <string name="book3d_arrange">Arrange pages</string>
+    <string name="book3d_arrange_hint">Long-press and drag to reorder, the first page becomes the cover</string>
 </resources>

@@ -5,21 +5,36 @@
 package com.reverie.paint.ui.home.book3d
 
 import android.graphics.Bitmap
+import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -32,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,11 +55,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -52,17 +79,23 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.reverie.paint.R
 import com.reverie.paint.model.Book3dLayout
+import com.reverie.paint.model.Book3dSlot
+import com.reverie.paint.model.Book3dSlotKind
 import com.reverie.paint.model.Book3dTurnTransition
 import com.reverie.paint.model.Project
+import com.reverie.paint.model.bookSlots
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.home.homeLiquidGlassSurface
+import com.reverie.paint.ui.home.rememberThumbnail
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +107,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -89,13 +123,17 @@ internal fun AlbumBook3dOverlay(
     val colors = Theme.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val layout = remember(projects) { Book3dLayout(projects.size) }
+    val slots = remember(projects) { bookSlots(projects.size, withCover = true) }
+    val layout = remember(slots) { Book3dLayout(slots.size) }
     val paperAspect = remember(projects) { Book3dLayout.paperAspect(projects.map { it.width to it.height }) }
     val surface = remember { Book3dSurfaceView(context) }
     val renderer = surface.renderer
-    val session = remember(projects, layout, paperAspect, surface) {
-        Book3dSession(projects, layout, paperAspect, surface, scope)
+    val session = remember(projects, slots, layout, paperAspect, surface) {
+        Book3dSession(projects, slots, layout, paperAspect, surface, scope)
     }
+
+    // 整理页序时书先收起来
+    var arranging by remember { mutableStateOf(false) }
 
     // 书的背景跟随主题底色, 与画廊其余页面保持一致
     LaunchedEffect(renderer, colors.bg) {
@@ -124,7 +162,8 @@ internal fun AlbumBook3dOverlay(
                 withFrameNanos { }
                 val now = System.nanoTime()
                 session.applyTurn(transition.valueAt(now))
-                if (transition.isComplete(now)) {
+                // 兜底: 无论如何都不允许一次翻页悬在半空
+                if (transition.isComplete(now) || now - transition.startedAtNanos > TURN_WATCHDOG_NANOS) {
                     completed = true
                     break
                 }
@@ -143,7 +182,7 @@ internal fun AlbumBook3dOverlay(
         }
     }
 
-    BackHandler(enabled = true, onBack = onClose)
+    BackHandler(enabled = true, onBack = { if (arranging) arranging = false else onClose() })
 
     Box(
         modifier = Modifier
@@ -210,8 +249,8 @@ internal fun AlbumBook3dOverlay(
                         if (moved) {
                             session.drag(lastPosition.x - down.position.x, size.width, finished = true)
                         } else {
-                            val page = session.pageAt(lastPosition.x, lastPosition.y, size.width, size.height)
-                            if (page != Book3dLayout.BLANK) onOpenProject(projects[page])
+                            val slot = session.pageAt(lastPosition.x, lastPosition.y, size.width, size.height)
+                            session.projectAt(slot)?.let(onOpenProject)
                         }
                     }
                 },
@@ -233,12 +272,16 @@ internal fun AlbumBook3dOverlay(
             onToggleAutoPlay = { session.autoPlay = !session.autoPlay },
             onResetView = { session.resetView() },
             onGutter = { session.setGutterCurvature(it) },
+            onArrange = {
+                session.autoPlay = false
+                arranging = true
+            },
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
         Book3dCaption(
-            leftName = projects.getOrNull(layout.face(session.opening, true))?.name.orEmpty(),
-            rightName = projects.getOrNull(layout.face(session.opening, false))?.name.orEmpty(),
+            leftName = session.labelAt(layout.face(session.opening, true)),
+            rightName = session.labelAt(layout.face(session.opening, false)),
             modifier = Modifier.align(Alignment.BottomCenter),
         )
 
@@ -248,6 +291,14 @@ internal fun AlbumBook3dOverlay(
             onRetry = { session.reload() },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        if (arranging) {
+            Book3dArrangePanel(
+                artworks = session.artworks(),
+                onMove = { from, to -> session.reorder(from, to) },
+                onDone = { arranging = false },
+            )
+        }
     }
 }
 
@@ -268,6 +319,7 @@ private fun Book3dToolbar(
     onToggleAutoPlay: () -> Unit,
     onResetView: () -> Unit,
     onGutter: (Float) -> Unit,
+    onArrange: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = Theme.current
@@ -281,6 +333,7 @@ private fun Book3dToolbar(
     val autoPlayDesc = stringResource(R.string.book3d_autoplay)
     val resetDesc = stringResource(R.string.book3d_reset_view)
     val gutterLabel = stringResource(R.string.book3d_gutter)
+    val arrangeDesc = stringResource(R.string.book3d_arrange)
 
     Row(
         modifier = modifier
@@ -402,6 +455,13 @@ private fun Book3dToolbar(
                 desc = resetDesc,
                 onTap = onResetView,
             )
+
+            ReIconButton(
+                icon = R.drawable.ic_move,
+                desc = arrangeDesc,
+                onTap = onArrange,
+                enabled = openingCount > 1,
+            )
         }
     }
 }
@@ -493,17 +553,265 @@ private fun Book3dEmptyState(onClose: () -> Unit) {
 }
 
 /**
+ * 整理页序与封面: 交互对齐图层面板 —— 长按把卡片拎起来跟随手指, 其余格子留在原位,
+ * 落点用空位指示; 点按一格设为封面。只改 3D 翻页的排列, 不动画集里的真实文件。
+ */
+@Composable
+private fun Book3dArrangePanel(
+    artworks: List<Project>,
+    onMove: (Int, Int) -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Theme.current
+    val density = LocalDensity.current
+    val shape = RoundedCornerShape(Theme.corners.sm)
+    val cellBounds = remember { mutableStateMapOf<String, Rect>() }
+    var panelOrigin by remember { mutableStateOf(Offset.Zero) }
+    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
+    var draggingPath by remember { mutableStateOf<String?>(null) }
+    var dropSlot by remember { mutableIntStateOf(-1) }
+    var finger by remember { mutableStateOf(Offset.Zero) }
+    var grabOffset by remember { mutableStateOf(Offset.Zero) }
+    var cellSize by remember { mutableStateOf(Size.Zero) }
+    var tilt by remember { mutableFloatStateOf(0f) }
+    var lastFingerX by remember { mutableFloatStateOf(0f) }
+    val tiltAngle by animateFloatAsState(
+        targetValue = tilt,
+        animationSpec = Motion.springSpec(dampingRatio = 1f, stiffness = 900f),
+        label = "book3dDragTilt",
+    )
+
+    // 手指停住后纸片回正 (与图层拖拽卡片一致的手感)
+    LaunchedEffect(finger) {
+        val dx = finger.x - lastFingerX
+        lastFingerX = finger.x
+        tilt = (dx * 0.18f).coerceIn(-4f, 4f)
+        delay(55)
+        tilt = 0f
+    }
+
+    // 被拎走的那格从网格里消失, 剩下的格子留在原位; 落点用空位表示
+    val remaining = remember(artworks, draggingPath) {
+        if (draggingPath == null) artworks else artworks.filter { it.filePath != draggingPath }
+    }
+    val displayList: List<Project?> = remember(remaining, dropSlot) {
+        if (dropSlot < 0) {
+            remaining
+        } else {
+            buildList<Project?> {
+                remaining.forEachIndexed { index, item ->
+                    if (index == dropSlot) add(null)
+                    add(item)
+                }
+                if (dropSlot >= remaining.size) add(null)
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .onGloballyPositioned { panelOrigin = it.boundsInRoot().topLeft },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.book3d_arrange),
+                    color = colors.text,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                ReTextButton(
+                    text = stringResource(R.string.common_done),
+                    onClick = onDone,
+                    primary = true,
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.book3d_arrange_hint),
+                color = colors.subText,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(104.dp),
+                contentPadding = PaddingValues(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                userScrollEnabled = draggingPath == null,
+                modifier = Modifier
+                    .weight(1f)
+                    .onGloballyPositioned { gridOrigin = it.boundsInRoot().topLeft }
+                    .pointerInput(artworks) {
+                        var draggedPath: String? = null
+                        var draggedIndex = -1
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { offset ->
+                                val point = gridOrigin + offset
+                                val hit = cellBounds.entries.firstOrNull { it.value.contains(point) }
+                                val path = hit?.key?.takeIf { it != PLACEHOLDER_KEY }
+                                val index = path?.let { artworks.indexOfFirst { item -> item.filePath == it } } ?: -1
+                                if (path == null || index < 0) return@detectDragGesturesAfterLongPress
+                                draggedPath = path
+                                draggedIndex = index
+                                draggingPath = path
+                                finger = point
+                                grabOffset = point - hit!!.value.topLeft
+                                cellSize = hit.value.size
+                                dropSlot = index
+                            },
+                            onDrag = { change, _ ->
+                                change.consume()
+                                val path = draggedPath ?: return@detectDragGesturesAfterLongPress
+                                finger = gridOrigin + change.position
+                                val hit = cellBounds.entries.firstOrNull {
+                                    it.key != path && it.value.contains(finger)
+                                }
+                                if (hit == null || hit.key == PLACEHOLDER_KEY) return@detectDragGesturesAfterLongPress
+                                val index = artworks.indexOfFirst { it.filePath == hit.key }
+                                if (index < 0) return@detectDragGesturesAfterLongPress
+                                // 落点按"手指在格子里的左右半边"决定插到这一格之前还是之后
+                                val fraction = (finger.x - hit.value.left) / hit.value.width.coerceAtLeast(1f)
+                                val slot = if (fraction < 0.5f) index else index + 1
+                                dropSlot = if (index > draggedIndex) slot - 1 else slot
+                            },
+                            onDragEnd = {
+                                if (draggedIndex >= 0 && dropSlot >= 0) onMove(draggedIndex, dropSlot)
+                                draggedPath = null
+                                draggedIndex = -1
+                                draggingPath = null
+                                dropSlot = -1
+                            },
+                            onDragCancel = {
+                                draggedPath = null
+                                draggedIndex = -1
+                                draggingPath = null
+                                dropSlot = -1
+                            },
+                        )
+                    },
+            ) {
+                itemsIndexed(
+                    displayList,
+                    key = { index, item -> item?.filePath ?: "$PLACEHOLDER_KEY$index" },
+                ) { _, item ->
+                    if (item == null) {
+                        Box(
+                            modifier = Modifier
+                                .aspectRatio(1f)
+                                .onGloballyPositioned { cellBounds[PLACEHOLDER_KEY] = it.boundsInRoot() }
+                                .clip(shape)
+                                .background(colors.accent.copy(alpha = 0.14f))
+                                .border(2.dp, colors.accent, shape),
+                        )
+                    } else {
+                        val thumb = rememberThumbnail(item.previewPath, item.lastModified)
+                        val ordinal = remaining.indexOfFirst { it.filePath == item.filePath } + 1
+                        Box(
+                            modifier = Modifier
+                                .aspectRatio(1f)
+                                .onGloballyPositioned { cellBounds[item.filePath] = it.boundsInRoot() }
+                                .clip(shape)
+                                .background(colors.panelHi),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (thumb != null) {
+                                Image(
+                                    bitmap = thumb.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(5.dp)
+                                    .background(colors.accent, CircleShape)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = "$ordinal",
+                                    color = colors.onAccent,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 跟随手指的悬浮卡片
+        val dragged = artworks.firstOrNull { it.filePath == draggingPath }
+        if (dragged != null && cellSize != Size.Zero) {
+            val thumb = rememberThumbnail(dragged.previewPath, dragged.lastModified)
+            Box(
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (finger.x - grabOffset.x - panelOrigin.x).roundToInt(),
+                            (finger.y - grabOffset.y - panelOrigin.y).roundToInt(),
+                        )
+                    }
+                    .size(
+                        width = with(density) { cellSize.width.toDp() },
+                        height = with(density) { cellSize.height.toDp() },
+                    )
+                    .graphicsLayer {
+                        scaleX = 1.05f
+                        scaleY = 1.05f
+                        rotationZ = tiltAngle
+                    }
+                    .shadow(14.dp, shape)
+                    .clip(shape)
+                    .background(colors.panelHi),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (thumb != null) {
+                    Image(
+                        bitmap = thumb.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * 一次浏览会话: 持有翻页状态、贴图缓存与加载调度。渲染参数直接写给渲染器, 界面只读这里的状态。
  */
 @Stable
 private class Book3dSession(
-    private val projects: List<Project>,
+    projects: List<Project>,
+    private val slots: List<Book3dSlot>,
     val layout: Book3dLayout,
     private val paperAspect: Float,
     private val surface: Book3dSurfaceView,
     private val scope: CoroutineScope,
 ) {
     private val renderer: Book3dRenderer get() = surface.renderer
+
+    /** 当前页序 (只影响 3D 翻页的排列, 不动画集里的真实文件) */
+    private var projects by mutableStateOf(projects)
 
     var opening by mutableIntStateOf(0)
         private set
@@ -530,12 +838,44 @@ private class Book3dSession(
 
     fun start() {
         renderer.layout = layout
+        renderer.noneSlots = slots.mapIndexedNotNull { index, slot ->
+            index.takeIf { slot.kind == Book3dSlotKind.NONE }
+        }.toSet()
         renderer.paperAspect = paperAspect
         renderer.gutterCurvature = gutter
         renderer.opening = opening
         renderer.turn = 0f
         surface.requestRender()
     }
+
+    /** 这一格放的是哪幅作品; 空白页与"没有纸"的位置返回 null */
+    fun projectAt(slot: Int): Project? {
+        val current = slots.getOrNull(slot) ?: return null
+        return if (current.kind == Book3dSlotKind.ARTWORK) projects.getOrNull(current.artworkIndex) else null
+    }
+
+    fun artworks(): List<Project> = projects
+
+    /** 调整页序: 只改 3D 翻页的排列, 画集里的文件顺序不动; 排在最前面的那幅就是封面 */
+    fun reorder(from: Int, to: Int) {
+        if (from == to || from !in projects.indices || to !in projects.indices) return
+        val reordered = projects.toMutableList()
+        reordered.add(to, reordered.removeAt(from))
+        projects = reordered
+        // 页序变了, 每一格对应的贴图都要重新生成
+        slots.forEachIndexed { index, slot ->
+            if (slot.kind != Book3dSlotKind.ARTWORK) return@forEachIndexed
+            if (cache.remove(index) != null) {
+                postDelete(index)
+                uploaded.remove(index)
+                loaded.remove(index)
+            }
+        }
+        reload()
+    }
+
+    fun labelAt(slot: Int): String =
+        projectAt(slot)?.name.orEmpty()
 
     /** EGL 上下文就绪 (或重建): 旧的贴图句柄全部作废, 重新把缓存里的位图传上去 */
     fun onSurfaceReady() {
@@ -611,9 +951,13 @@ private class Book3dSession(
     }
 
     private fun animate(to: Float, destination: Int?) {
-        if (isTurning) return
+        if (isTurning) {
+            Log.w(TAG, "翻页被忽略: 上一次翻页还没结束")
+            return
+        }
         transition = Book3dTurnTransition(renderer.turn, to, System.nanoTime(), destination)
         isTurning = true
+        Log.i(TAG, "翻页开始 from=${renderer.turn} to=$to dest=$destination")
     }
 
     fun applyTurn(value: Float) {
@@ -622,6 +966,7 @@ private class Book3dSession(
     }
 
     fun finishTurn(destination: Int?) {
+        Log.i(TAG, "翻页结束 dest=$destination")
         renderer.turn = 0f
         transition = null
         isTurning = false
@@ -687,6 +1032,7 @@ private class Book3dSession(
             val farPages = (max(0, opening - FAR_RANGE)..min(lastOpening, opening + FAR_RANGE))
                 .flatMap { layout.dependencies(it) }
                 .toSet() - nearPages
+            cache.pinned = nearPages + farPages
             cache.evictOutside(nearPages + farPages) { page ->
                 postDelete(page)
                 uploaded.remove(page)
@@ -705,30 +1051,36 @@ private class Book3dSession(
         }
     }
 
-    private suspend fun loadPage(page: Int, maxDim: Int) {
-        val cached = cache.get(page)
+    private suspend fun loadPage(slot: Int, maxDim: Int) {
+        val kind = slots.getOrNull(slot)?.kind ?: return
+        // 空白页与"这里没有纸"都不需要贴图, 渲染层直接用白纸
+        if (kind != Book3dSlotKind.ARTWORK) {
+            if (!loaded.contains(slot)) loaded.add(slot)
+            return
+        }
+        val cached = cache.get(slot)
         if (cached != null && cached.maxDim >= maxDim) {
             // 同一个 EGL 上下文里已经传过这张贴图就别重传, 否则每次翻页都会把整本书重传一遍
-            if (uploaded.add(page)) postUpload(page, cached.bitmap)
-            if (!loaded.contains(page)) loaded.add(page)
+            if (uploaded.add(slot)) postUpload(slot, cached.bitmap)
+            if (!loaded.contains(slot)) loaded.add(slot)
             return
         }
         val bitmap = withContext(Dispatchers.IO) {
-            Book3dPageLoader.loadPage(projects[page], paperAspect, maxDim)
+            projects.getOrNull(slots[slot].artworkIndex)?.let { Book3dPageLoader.loadPage(it, paperAspect, maxDim) }
         }
         // 解码失败也要算就绪: 渲染层会退回成一张空白纸, 不能让一本坏图集翻不动
         if (bitmap == null) {
-            if (!loaded.contains(page)) loaded.add(page)
+            if (!loaded.contains(slot)) loaded.add(slot)
             return
         }
-        cache.put(page, bitmap, maxDim) { evicted ->
+        cache.put(slot, bitmap, maxDim) { evicted ->
             postDelete(evicted)
             uploaded.remove(evicted)
             loaded.remove(evicted)
         }
-        uploaded.add(page)
-        postUpload(page, bitmap)
-        if (!loaded.contains(page)) loaded.add(page)
+        uploaded.add(slot)
+        postUpload(slot, bitmap)
+        if (!loaded.contains(slot)) loaded.add(slot)
     }
 
     // 贴图命令进队列后必须主动要一帧, 否则渲染线程一直阻塞在等待里, 屏幕会停在旧画面
@@ -743,15 +1095,29 @@ private class Book3dSession(
     }
 }
 
-/** 页面位图的 LRU 缓存: 只负责控制常驻内存, 淘汰时通知外部删掉对应的 GL 贴图 */
-private class Book3dPageCache(private val budgetBytes: Int = 64 * 1024 * 1024) {
+/**
+ * 页面位图的 LRU 缓存: 只负责控制常驻内存, 淘汰时通知外部删掉对应的 GL 贴图。
+ *
+ * [pinned] 里的页码永远不会被预算淘汰 —— 否则刚加载好的当前对开会被后来居上的页面挤掉,
+ * 表现就是"翻到某一页那页突然变空白, 翻页按钮全灰"。
+ */
+private class Book3dPageCache(private val budgetBytes: Int = 128 * 1024 * 1024) {
 
     class Entry(val bitmap: Bitmap, val maxDim: Int, val bytes: Int)
 
     private val entries = LinkedHashMap<Int, Entry>(32, 0.75f, true)
     private var usedBytes = 0
 
+    /** 当前这一轮加载需要的页码 */
+    var pinned: Set<Int> = emptySet()
+
     fun get(page: Int): Entry? = entries[page]
+
+    fun remove(page: Int): Entry? {
+        val entry = entries.remove(page) ?: return null
+        usedBytes -= entry.bytes
+        return entry
+    }
 
     fun put(page: Int, bitmap: Bitmap, maxDim: Int, onEvict: (Int) -> Unit) {
         entries.remove(page)?.let { usedBytes -= it.bytes }
@@ -759,8 +1125,9 @@ private class Book3dPageCache(private val budgetBytes: Int = 64 * 1024 * 1024) {
         entries[page] = Entry(bitmap, maxDim, bytes)
         usedBytes += bytes
         val iterator = entries.entries.iterator()
-        while (usedBytes > budgetBytes && entries.size > 1 && iterator.hasNext()) {
+        while (usedBytes > budgetBytes && iterator.hasNext()) {
             val entry = iterator.next()
+            if (entry.key in pinned) continue
             iterator.remove()
             usedBytes -= entry.value.bytes
             onEvict(entry.key)
@@ -786,7 +1153,7 @@ private class Book3dPageCache(private val budgetBytes: Int = 64 * 1024 * 1024) {
 
 private const val DEFAULT_GUTTER = 0.22f
 private const val MAX_GUTTER = 0.4f
-private const val FAR_RANGE = 10
+private const val FAR_RANGE = 6
 private const val AUTOPLAY_INTERVAL_MS = 2600L
 private const val ORBIT_SENSITIVITY = 0.005f
 private const val MAX_YAW = 1.05f
@@ -797,3 +1164,6 @@ private const val DRAG_WIDTH_FRACTION = 0.55f
 private const val MIN_DRAG_WIDTH = 100f
 private const val MAX_DRAG_TURN = 0.999f
 private const val DRAG_COMMIT_THRESHOLD = 0.3f
+private const val TURN_WATCHDOG_NANOS = 3_000_000_000L
+private const val TAG = "ReverieBook3d"
+private const val PLACEHOLDER_KEY = "\u0000book3d-placeholder"

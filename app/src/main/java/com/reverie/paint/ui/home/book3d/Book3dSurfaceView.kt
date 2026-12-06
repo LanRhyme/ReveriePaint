@@ -12,6 +12,7 @@ import android.opengl.EGLContext
 import android.opengl.EGLDisplay
 import android.opengl.EGLExt
 import android.opengl.EGLSurface
+import android.util.Log
 import android.view.TextureView
 
 /**
@@ -28,6 +29,9 @@ internal class Book3dSurfaceView(context: Context) :
     private val egl = Book3dEgl()
     private val lock = Object()
     private var renderThread: Thread? = null
+    private var surfaceTexture: SurfaceTexture? = null
+    private var failures = 0
+    private var shutdown = false
 
     @Volatile
     private var running = false
@@ -46,18 +50,40 @@ internal class Book3dSurfaceView(context: Context) :
     }
 
     fun requestRender() {
+        wake()
+        if (!shutdown) restartIfDead()
+    }
+
+    private fun wake() {
         synchronized(lock) {
             dirty = true
             lock.notifyAll()
         }
     }
 
+    /** 渲染线程意外退出后没人拉起它, 画面就会永远停在一帧上 —— 下次要帧时顺手把它救回来 */
+    private fun restartIfDead() {
+        if (running || failures >= MAX_RESTARTS) return
+        val surface = surfaceTexture ?: return
+        synchronized(this) {
+            if (running || failures >= MAX_RESTARTS) return
+            if (renderThread?.isAlive == true) return
+            Log.i(TAG, "渲染线程已退出, 重新拉起 (失败次数=$failures)")
+            running = true
+            renderThread = Thread({ renderLoop(surface) }, "ReverieBook3d").apply { start() }
+        }
+    }
+
     /** 离开组合时主动收口: 停掉渲染线程并释放 GL 资源 (SurfaceTexture 销毁时也会走同一条路) */
     fun shutdown() {
+        shutdown = true
         stopRendering()
     }
 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+        surfaceTexture = surface
+        shutdown = false
+        failures = 0
         viewportWidth = width
         viewportHeight = height
         running = true
@@ -71,6 +97,7 @@ internal class Book3dSurfaceView(context: Context) :
     }
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+        surfaceTexture = null
         stopRendering()
         return true
     }
@@ -84,13 +111,15 @@ internal class Book3dSurfaceView(context: Context) :
 
     private fun stopRendering() {
         running = false
-        requestRender()
+        wake()
         renderThread?.join(1500)
         renderThread = null
     }
 
     private fun fail(reason: String) {
+        Log.w(TAG, "渲染线程退出: $reason")
         running = false
+        failures++
         post { onFailure?.invoke(reason) }
     }
 
@@ -137,6 +166,8 @@ internal class Book3dSurfaceView(context: Context) :
 
     private companion object {
         const val RENDER_WAIT_MS = 100L
+        const val MAX_RESTARTS = 3
+        const val TAG = "ReverieBook3d"
     }
 }
 
