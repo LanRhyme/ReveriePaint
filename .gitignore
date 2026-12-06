@@ -44,3 +44,6 @@ copyright/
 
 # Agent 隔离 worktree (Qoder 子代理工作目录, 不入库)
 .qoder/worktrees/
+
+# 插件示例构建产物 (scripts 生成的 .revplugin 测试包, 不入库)
+plugin-samples/
