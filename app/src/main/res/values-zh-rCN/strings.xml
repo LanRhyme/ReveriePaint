@@ -4816,6 +4816,7 @@
     <string name="book3d_autoplay">自动播放</string>
     <string name="book3d_reset_view">重置视角</string>
     <string name="book3d_gutter">书缝弯曲</string>
+    <string name="book3d_grain">纸纹</string>
     <string name="book3d_loading">正在生成页面贴图</string>
     <string name="book3d_retry">重试</string>
     <string name="book3d_empty">画集中没有可浏览的作品</string>

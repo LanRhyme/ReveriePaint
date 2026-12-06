@@ -4817,6 +4817,7 @@
     <string name="book3d_autoplay">Auto play</string>
     <string name="book3d_reset_view">Reset view</string>
     <string name="book3d_gutter">Gutter curve</string>
+    <string name="book3d_grain">Paper grain</string>
     <string name="book3d_loading">Preparing page textures</string>
     <string name="book3d_retry">Retry</string>
     <string name="book3d_empty">No artworks to browse in this album</string>

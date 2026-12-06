@@ -38,6 +38,7 @@ internal class Book3dRenderer {
         val backdrop = GLES20.glGetUniformLocation(id, "uBackdrop")
         val shadowRect = GLES20.glGetUniformLocation(id, "uShadowRect")
         val shadowParams = GLES20.glGetUniformLocation(id, "uShadowParams")
+        val grain = GLES20.glGetUniformLocation(id, "uGrain")
     }
 
     private class Sheet {
@@ -92,6 +93,9 @@ internal class Book3dRenderer {
 
     /** 书下方落影的强度 */
     @Volatile var shadowStrength: Float = 0.42f
+
+    /** 纸纹强度: 0 = 光滑铜版纸, 1 = 明显的纸纤维 */
+    @Volatile var grain: Float = 0.6f
 
     fun postUpload(page: Int, bitmap: Bitmap) {
         pendingUploads.add(PendingPage(page, bitmap))
@@ -375,6 +379,7 @@ internal class Book3dRenderer {
         GLES20.glUniform4fv(program.stack, 1, sheet.uniforms, 8)
         GLES20.glUniform4fv(program.shape, 1, sheet.uniforms, 12)
         if (bindTextures) {
+            GLES20.glUniform1f(program.grain, grain)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, sheet.front)
             GLES20.glUniform1i(program.front, 0)

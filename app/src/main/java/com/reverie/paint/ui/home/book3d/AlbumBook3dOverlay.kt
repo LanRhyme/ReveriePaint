@@ -209,6 +209,9 @@ internal fun AlbumBook3dOverlay(
                         var pitchBase = 0f
                         var zoomBase = 1f
                         var spanBase = 0f
+                        var lastMoveX = down.position.x
+                        var lastMoveAt = System.nanoTime()
+                        var velocity = 0f
                         while (true) {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.filter { it.pressed }
@@ -240,6 +243,11 @@ internal fun AlbumBook3dOverlay(
                                     moved = true
                                 }
                                 if (moved) {
+                                    val now = System.nanoTime()
+                                    velocity = (change.position.x - lastMoveX) /
+                                        max(1L, now - lastMoveAt).toFloat() * NANOS_PER_SECOND
+                                    lastMoveX = change.position.x
+                                    lastMoveAt = now
                                     session.drag(lastPosition.x - down.position.x, size.width, finished = false)
                                 }
                             }
@@ -247,7 +255,14 @@ internal fun AlbumBook3dOverlay(
                         }
                         if (orbiting) return@awaitEachGesture
                         if (moved) {
-                            session.drag(lastPosition.x - down.position.x, size.width, finished = true)
+                            // 松手前停顿过就当静止, 否则会把很久以前的速度算进来
+                            val idle = (System.nanoTime() - lastMoveAt) / NANOS_PER_SECOND
+                            session.drag(
+                                lastPosition.x - down.position.x,
+                                size.width,
+                                finished = true,
+                                velocityPxPerSecond = if (idle > IDLE_SECONDS) 0f else velocity,
+                            )
                         } else {
                             val slot = session.pageAt(lastPosition.x, lastPosition.y, size.width, size.height)
                             session.projectAt(slot)?.let(onOpenProject)
@@ -265,6 +280,7 @@ internal fun AlbumBook3dOverlay(
             loading = session.loading,
             autoPlay = session.autoPlay,
             gutter = session.gutter,
+            grain = session.grain,
             onClose = onClose,
             onPrev = { session.jump(-1) },
             onNext = { session.jump(1) },
@@ -272,6 +288,7 @@ internal fun AlbumBook3dOverlay(
             onToggleAutoPlay = { session.autoPlay = !session.autoPlay },
             onResetView = { session.resetView() },
             onGutter = { session.setGutterCurvature(it) },
+            onGrain = { session.applyGrain(it) },
             onArrange = {
                 session.autoPlay = false
                 arranging = true
@@ -312,6 +329,7 @@ private fun Book3dToolbar(
     loading: Boolean,
     autoPlay: Boolean,
     gutter: Float,
+    grain: Float,
     onClose: () -> Unit,
     onPrev: () -> Unit,
     onNext: () -> Unit,
@@ -319,6 +337,7 @@ private fun Book3dToolbar(
     onToggleAutoPlay: () -> Unit,
     onResetView: () -> Unit,
     onGutter: (Float) -> Unit,
+    onGrain: (Float) -> Unit,
     onArrange: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -333,6 +352,7 @@ private fun Book3dToolbar(
     val autoPlayDesc = stringResource(R.string.book3d_autoplay)
     val resetDesc = stringResource(R.string.book3d_reset_view)
     val gutterLabel = stringResource(R.string.book3d_gutter)
+    val grainLabel = stringResource(R.string.book3d_grain)
     val arrangeDesc = stringResource(R.string.book3d_arrange)
 
     Row(
@@ -438,6 +458,18 @@ private fun Book3dToolbar(
                     value = gutter,
                     onValue = onGutter,
                     valueRange = 0f..MAX_GUTTER,
+                    modifier = Modifier.width(88.dp),
+                )
+                Text(
+                    text = grainLabel,
+                    color = colors.subText,
+                    fontSize = 11.sp,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+                ReSlider(
+                    value = grain,
+                    onValue = onGrain,
+                    valueRange = 0f..1f,
                     modifier = Modifier.width(88.dp),
                 )
             }
@@ -824,6 +856,8 @@ private class Book3dSession(
     var autoPlay by mutableStateOf(false)
     var gutter by mutableFloatStateOf(DEFAULT_GUTTER)
         private set
+    var grain by mutableFloatStateOf(DEFAULT_GRAIN)
+        private set
     var transition by mutableStateOf<Book3dTurnTransition?>(null)
         private set
 
@@ -843,6 +877,7 @@ private class Book3dSession(
         }.toSet()
         renderer.paperAspect = paperAspect
         renderer.gutterCurvature = gutter
+        renderer.grain = grain
         renderer.opening = opening
         renderer.turn = 0f
         surface.requestRender()
@@ -908,7 +943,7 @@ private class Book3dSession(
     fun jump(delta: Int): Boolean {
         val target = opening + delta
         if (isTurning || !canTurn(target)) return false
-        animate(to = if (delta > 0) 1f else -1f, destination = target)
+        animate(to = if (delta > 0) 1f else -1f, destination = target, fromRest = true)
         return true
     }
 
@@ -923,9 +958,10 @@ private class Book3dSession(
     }
 
     /** 向左拖 = 向后翻: 右页被拉向左边, 露出下一对开 */
-    fun drag(distance: Float, viewWidth: Int, finished: Boolean) {
+    fun drag(distance: Float, viewWidth: Int, finished: Boolean, velocityPxPerSecond: Float = 0f) {
         if (isTurning) return
-        val progress = -distance / max(MIN_DRAG_WIDTH, viewWidth * DRAG_WIDTH_FRACTION)
+        val span = max(MIN_DRAG_WIDTH, viewWidth * DRAG_WIDTH_FRACTION)
+        val progress = -distance / span
         val target = opening + if (progress > 0f) 1 else -1
         if (!canTurn(target)) {
             if (finished) cancelDrag() else {
@@ -936,10 +972,14 @@ private class Book3dSession(
         }
         renderer.turn = progress.coerceIn(-MAX_DRAG_TURN, MAX_DRAG_TURN)
         if (finished) {
-            val advance = abs(progress) > DRAG_COMMIT_THRESHOLD
+            // 甩得够快就算没拖过阈值也翻过去, 慢速松手则从静止起步, 避免松手瞬间速度突变
+            val velocity = -velocityPxPerSecond / span
+            val flicked = abs(velocity) > FLICK_TURN_PER_SECOND
+            val advance = abs(progress) > DRAG_COMMIT_THRESHOLD || flicked
             animate(
                 to = if (!advance) 0f else if (progress > 0f) 1f else -1f,
                 destination = if (advance) target else null,
+                fromRest = !flicked,
             )
         }
         surface.requestRender()
@@ -947,17 +987,17 @@ private class Book3dSession(
 
     fun cancelDrag() {
         if (isTurning || renderer.turn == 0f) return
-        animate(to = 0f, destination = null)
+        animate(to = 0f, destination = null, fromRest = true)
     }
 
-    private fun animate(to: Float, destination: Int?) {
+    private fun animate(to: Float, destination: Int?, fromRest: Boolean) {
         if (isTurning) {
             Log.w(TAG, "翻页被忽略: 上一次翻页还没结束")
             return
         }
-        transition = Book3dTurnTransition(renderer.turn, to, System.nanoTime(), destination)
+        transition = Book3dTurnTransition(renderer.turn, to, System.nanoTime(), destination, fromRest)
         isTurning = true
-        Log.i(TAG, "翻页开始 from=${renderer.turn} to=$to dest=$destination")
+        Log.i(TAG, "翻页开始 from=${renderer.turn} to=$to dest=$destination fromRest=$fromRest")
     }
 
     fun applyTurn(value: Float) {
@@ -998,6 +1038,13 @@ private class Book3dSession(
         surface.requestRender()
     }
 
+    /** 纸纹强度: 0 = 光滑铜版纸, 越大纸纤维越明显 */
+    fun applyGrain(value: Float) {
+        grain = value.coerceIn(0f, 1f)
+        renderer.grain = grain
+        surface.requestRender()
+    }
+
     /** 屏幕坐标 → 当前对开里的页码 (点在书外返回 [Book3dLayout.BLANK]) */
     fun pageAt(x: Float, y: Float, width: Int, height: Int): Int {
         if (isTurning || width <= 0 || height <= 0) return Book3dLayout.BLANK
@@ -1005,14 +1052,21 @@ private class Book3dSession(
         val fit = min(0.82f * aspect, 1.65f / paperAspect) * renderer.zoom
         val ndcX = (x / width) * 2f - 1f
         val ndcY = 1f - (y / height) * 2f
-        val bookX = ndcX * aspect / fit
-        val bookY = ndcY / fit
-        // 屏幕点是沿视线方向的正交投影, 按相反的旋转把它还原回纸面坐标
+        // 屏幕点是透视投影, 先按纸面深度迭代几次把透视收缩抵消掉, 再按相反的旋转还原回纸面坐标
         val cosYaw = cos(renderer.yaw)
         val cosPitch = cos(renderer.pitch)
         if (abs(cosYaw) < 1e-4f || abs(cosPitch) < 1e-4f) return Book3dLayout.BLANK
-        val pageX = bookX / cosYaw
-        val pageY = (bookY - bookX * (sin(renderer.yaw) / cosYaw) * sin(renderer.pitch)) / cosPitch
+        var pageX = 0f
+        var pageY = 0f
+        var depth = 0f
+        repeat(3) {
+            val perspective = (PERSPECTIVE_DISTANCE - depth) / PERSPECTIVE_DISTANCE
+            val bookX = ndcX * aspect / fit * perspective
+            val bookY = ndcY / fit * perspective
+            pageX = bookX / cosYaw
+            pageY = (bookY - bookX * (sin(renderer.yaw) / cosYaw) * sin(renderer.pitch)) / cosPitch
+            depth = pageY * sin(renderer.pitch) - pageX * sin(renderer.yaw) * cosPitch
+        }
         if (abs(pageX) > 1f || abs(pageY) > 0.5f * paperAspect) return Book3dLayout.BLANK
         return layout.face(opening, left = pageX < 0f)
     }
@@ -1151,8 +1205,10 @@ private class Book3dPageCache(private val budgetBytes: Int = 128 * 1024 * 1024) 
     }
 }
 
-private const val DEFAULT_GUTTER = 0.22f
+private const val DEFAULT_GUTTER = 0.12f
 private const val MAX_GUTTER = 0.4f
+private const val DEFAULT_GRAIN = 0.1f
+private const val PERSPECTIVE_DISTANCE = 4.2f
 private const val FAR_RANGE = 6
 private const val AUTOPLAY_INTERVAL_MS = 2600L
 private const val ORBIT_SENSITIVITY = 0.005f
@@ -1164,6 +1220,9 @@ private const val DRAG_WIDTH_FRACTION = 0.55f
 private const val MIN_DRAG_WIDTH = 100f
 private const val MAX_DRAG_TURN = 0.999f
 private const val DRAG_COMMIT_THRESHOLD = 0.3f
+private const val FLICK_TURN_PER_SECOND = 1.2f
+private const val NANOS_PER_SECOND = 1_000_000_000f
+private const val IDLE_SECONDS = 0.08f
 private const val TURN_WATCHDOG_NANOS = 3_000_000_000L
 private const val TAG = "ReverieBook3d"
 private const val PLACEHOLDER_KEY = "\u0000book3d-placeholder"

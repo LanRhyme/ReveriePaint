@@ -15,6 +15,7 @@ internal object Book3dShaders {
 
     private const val COMMON = """
         const float PI = 3.14159265358979;
+        const float PERSPECTIVE_DISTANCE = 4.2;
         uniform vec4 uPose;   // yaw, pitch, fit, aspect
         uniform vec4 uPaper;  // side, progress, paperAspect, height
         uniform vec4 uStack;  // offsetX, offsetY, tint, -
@@ -95,7 +96,14 @@ internal object Book3dShaders {
         out vec3 vLight;
         void main() {
             Surface s = bookSurface(aGrid);
-            gl_Position = vec4(s.position.x * uPose.z / uPose.w, s.position.y * uPose.z, 0.5 - s.position.z * 0.12, 1.0);
+            // 透视: 相机在 z = +D 处, 离得远的一侧会明显收窄; 深度仍按原口径, 只影响屏幕位置
+            float perspective = (PERSPECTIVE_DISTANCE - s.position.z) / PERSPECTIVE_DISTANCE;
+            gl_Position = vec4(
+                s.position.x * uPose.z / uPose.w,
+                s.position.y * uPose.z,
+                (0.5 - s.position.z * 0.12) * perspective,
+                perspective
+            );
             vUv = s.uv;
             vNormal = s.normal;
             vLight = lightPosition(s.position);
@@ -110,7 +118,13 @@ internal object Book3dShaders {
         out vec3 vLight;
         void main() {
             Surface s = spineSurface(aPos, aNormal);
-            gl_Position = vec4(s.position.x * uPose.z / uPose.w, s.position.y * uPose.z, 0.5 - s.position.z * 0.12, 1.0);
+            float perspective = (PERSPECTIVE_DISTANCE - s.position.z) / PERSPECTIVE_DISTANCE;
+            gl_Position = vec4(
+                s.position.x * uPose.z / uPose.w,
+                s.position.y * uPose.z,
+                (0.5 - s.position.z * 0.12) * perspective,
+                perspective
+            );
             vUv = s.uv;
             vNormal = s.normal;
             vLight = lightPosition(s.position);
@@ -137,6 +151,7 @@ internal object Book3dShaders {
     val SHEET_FS = HEADER + """
         uniform vec4 uPaper;
         uniform vec4 uStack;
+        uniform float uGrain;
         uniform sampler2D uFront;
         uniform sampler2D uBack;
         uniform highp sampler2DShadow uShadow;
@@ -146,6 +161,23 @@ internal object Book3dShaders {
         out vec4 fragColor;
 
         vec3 lightDirection() { return normalize(vec3(-0.65, 0.5, 1.0)); }
+
+        float hash21(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+        }
+
+        float valueNoise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+                mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+                f.y
+            );
+        }
 
         void main() {
             bool facing = vNormal.z >= 0.0;
@@ -176,9 +208,18 @@ internal object Book3dShaders {
             float light = 0.30 + 0.70 * diffuse * visibility;
             // 订口环境遮蔽: 纸页越靠近书脊越暗, 静置时也能看出这是一本摊开的书
             float occlusion = mix(0.72, 1.0, smoothstep(0.0, 0.34, vUv.x));
-            // 弯曲的纸面在翻动时会扫过一道柔和高光
+            // 纸纹: 细颗粒 + 横向纤维 + 大尺度起伏, 让纸面不是一整块塑料
+            vec2 page = vUv * vec2(1.0, uPaper.z);
+            float grain = valueNoise(page * 340.0) * 0.55 + valueNoise(page * 96.0) * 0.45;
+            float fiber = valueNoise(page * vec2(26.0, 240.0));
+            float mottle = valueNoise(page * 9.0);
+            float paper = (grain - 0.5) * 0.75 + (fiber - 0.5) * 0.35;
+            light *= 1.0 + paper * uGrain * 0.16;
+            light *= 1.0 + (mottle - 0.5) * uGrain * 0.07;
+            // 弯曲的纸面在翻动时会扫过一道柔和高光, 纸纹越重高光越散; 纸纹为 0 时高光必须完全干净
             vec3 halfVector = normalize(lightDirection() + vec3(0.0, 0.0, 1.0));
-            float specular = pow(max(dot(n, halfVector), 0.0), 42.0) * 0.20 * visibility;
+            float specular = pow(max(dot(n, halfVector), 0.0), 36.0) * 0.14 * visibility;
+            specular *= (1.0 - uGrain * 0.55) * mix(1.0, 0.7 + grain * 0.6, uGrain);
             fragColor = vec4(c.rgb * (light * occlusion + specular) * uStack.z, 1.0);
         }
     """

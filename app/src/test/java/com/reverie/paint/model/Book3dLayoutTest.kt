@@ -107,8 +107,24 @@ class Book3dLayoutTest {
 
     @Test
     fun `short turns still take the minimum duration`() {
-        assertEquals(140_000_000L, Book3dTurnTransition.durationFor(0.05f))
-        assertEquals(340_000_000L, Book3dTurnTransition.durationFor(1f))
+        assertEquals(200_000_000L, Book3dTurnTransition.durationFor(0.05f))
+        assertEquals(450_000_000L, Book3dTurnTransition.durationFor(1f))
+    }
+
+    @Test
+    fun `turn from rest eases in as well as out`() {
+        val transition = Book3dTurnTransition(start = 0f, end = 1f, startedAtNanos = 0L, destination = 1, fromRest = true)
+        // 缓入: 前四分之一时间几乎还没动
+        assertTrue(transition.valueAt(transition.durationNanos / 4) < 0.1f)
+        assertEquals(0.5f, transition.valueAt(transition.durationNanos / 2), 0.01f)
+        assertEquals(1f, transition.valueAt(transition.durationNanos), 0.0001f)
+    }
+
+    @Test
+    fun `flicked turn keeps its momentum from the first frame`() {
+        val transition = Book3dTurnTransition(start = 0f, end = 1f, startedAtNanos = 0L, destination = 1)
+        // 缓出: 一开始就走得很快
+        assertTrue(transition.valueAt(transition.durationNanos / 4) > 0.5f)
     }
 
     // ---------- 封面与封底 ----------
