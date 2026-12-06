@@ -61,12 +61,10 @@ jobs:
           exit 1
 
       - name: Build payload
-        env:
-          ROLE_ID: ${{ secrets.DISCORD_MENTION_ROLE_ID }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, re
+          import json, re
 
           rel = json.load(open("release.json", encoding="utf-8"))
           tag = (rel.get("tagName") or "").strip()
@@ -123,14 +121,12 @@ jobs:
           if len(text) > 1900:
               text = text[: text.rfind("\n", 0, 1900)].rstrip() + "\n…"
 
-          role_id = (os.environ.get("ROLE_ID") or "").strip()
-          if role_id:
-              text = f"<@&{role_id}>\n{text}"
+          text = "@everyone\n" + text
 
           payload = {
               "username": "ReveriePaint",
               "content": text,
-              "allowed_mentions": {"parse": [], **({"roles": [role_id]} if role_id else {})},
+              "allowed_mentions": {"parse": ["everyone"]},
           }
           json.dump(payload, open("payload.json", "w", encoding="utf-8"), ensure_ascii=False)
           print(f"content chars: {len(text)}, highlights: {sum(len(v) for _, v in en_sections)}")
