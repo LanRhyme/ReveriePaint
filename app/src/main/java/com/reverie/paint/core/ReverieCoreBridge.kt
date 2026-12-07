@@ -687,6 +687,12 @@ object ReverieCoreBridge {
 
     external fun setBrushMirror(flipX: Boolean, flipY: Boolean)
 
+    /**
+     * 大笔刷最小 dab 步长保护开关 (默认开)。开启后大直径笔刷的 dab 步长有下限,
+     * 快画不再因 dab 数量爆炸而卡顿, 代价是笔触密度略低; 关闭后恢复预设原始密度。
+     */
+    external fun setMinDabStepEnabled(enabled: Boolean)
+
     external fun touchStrokeStart(
         x: Double,
         y: Double,

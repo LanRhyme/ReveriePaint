@@ -343,6 +343,34 @@ internal fun SettingsTabPage(
                                 onChecked = { vm.updateLayerHeaderInheritAlpha(it) },
                             )
                         }
+
+                        SettingsInnerDivider()
+
+                        // 大笔刷性能保护
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_large_brush_guard_title),
+                                    color = Morandi.text,
+                                    fontSize = 13.sp,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_large_brush_guard_desc),
+                                    color = Morandi.subText,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            ReSwitch(
+                                checked = vm.largeBrushGuardEnabled,
+                                onChecked = { vm.updateLargeBrushGuardEnabled(it) },
+                            )
+                        }
                     }
 
                     // 画布视口与辅助设置卡片

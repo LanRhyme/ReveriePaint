@@ -715,6 +715,9 @@ class PaintViewModel : ViewModel() {
     /** 运笔时自动避让悬浮面板（设置 -> 视图显示, 默认开启, 与预测模式无关）。 */
     var autoHidePanelsOnStroke by mutableStateOf(true)
 
+    /** 大笔刷最小 dab 步长保护（设置 -> 效率与辅助, 默认开启; 关闭后恢复预设原始笔触密度）。 */
+    var largeBrushGuardEnabled by mutableStateOf(true)
+
     /**
      * 当前是否存在活跃笔画会话。绘画态优先协议：为 true 时面板只做被动避让，
      * 不消费额外指针事件；为 false 时面板恢复正常点击/拖拽。

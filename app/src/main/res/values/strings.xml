@@ -1347,6 +1347,8 @@
     <string name="settings_layer_height_spacious">Spacious</string>
     <string name="settings_panel_pinning_title">Panel Pin &amp; Drag</string>
     <string name="settings_panel_pinning_desc">Allow pinning and dragging layer and brush panels freely</string>
+    <string name="settings_large_brush_guard_title">Large Brush Performance Guard</string>
+    <string name="settings_large_brush_guard_desc">Limit stroke density of large brushes to keep fast strokes smooth; turn off to restore the original preset density</string>
     <string name="settings_layer_header_inherit_alpha_title">Layer Header Shortcut for Inherit Alpha</string>
     <string name="settings_layer_header_inherit_alpha_desc">Use inherit alpha for the layer panel header button instead of clipping mask</string>
     <string name="settings_brush_size_scales_with_canvas_title">Brush Max Size Follows Canvas</string>

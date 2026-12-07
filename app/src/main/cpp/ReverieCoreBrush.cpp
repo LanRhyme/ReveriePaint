@@ -37,7 +37,8 @@
 #include "BrushTipHealth.h"
 #include "MemoryBrushKind.h"
 
-// 把请求的间距 requested 写进笔刷型预设, 大直径湿笔 (colorsmudge) 加一道像素步长下限。
+// 把请求的间距 requested 写进笔刷型预设, 并按实际像素步长加一道下限 (大直径湿笔与其余
+// 笔刷型引擎各有一套系数, 见下)。
 //
 // 部分湿笔预设间距极小: Krita 自带湿笔多为 autoSpacing 且系数仅 0.05~0.08, 按
 // KisPaintOpUtils::effectiveSpacing 的 coeff * sqrt(D), 400px 时步长只有 ~1px, 一帧划过
@@ -45,20 +46,54 @@
 // 下限按实际像素步长统一封堵线性间距与 autoSpacing 两条通道:
 //   Smearing (SmudgeRateMode 0): step >= max(4px, 0.055 * D)
 //   Dulling  (SmudgeRateMode 1): step >= max(4px, 0.080 * D)
-// 只抬不降, 且每次都从 requested 重新计算 (不回写 m_brushSpacing): 尺寸调回 100px 以下
+//   其余笔刷型引擎 (D >= 64): step >= max(1px, ratio * D), ratio 见 generalMinDabStepRatio
+// 只抬不降, 且每次都从 requested 重新计算 (不回写 m_brushSpacing): 尺寸调回阈值以下
 // 时恢复预设/用户原值, 不会把抬高的间距棘轮式留在小尺寸上。
 static bool isColorSmudgePreset(const KisPaintOpPresetSP &preset)
 {
     return preset && preset->paintOp().id() == QLatin1String("colorsmudge");
 }
 
+// 大笔刷的最小 dab 步长 (像素) 系数。dab 数 ≈ 行程 / 步长, 单 dab 成本 ∝ D², 总工作量
+// 随 D^1.5 增长。autoSpacingCoeff 极小的预设 (实测 0.02 -> 316px 时步长只有 0.36px) 在
+// 大尺寸下每移动 1 像素就要合成约 3 个整幅 dab, 快画单批上千个, krita 段实测 118~179ms
+// (渲染/贴图段只有 4~5ms)。系数取 debug.reverie.min_dab_step_ratio, 设 0 关闭保护。
+static qreal generalMinDabStepRatio()
+{
+    qreal ratio = 0.015;
+#if defined(Q_OS_ANDROID)
+    char value[PROP_VALUE_MAX] = {0};
+    if (__system_property_get("debug.reverie.min_dab_step_ratio", value) > 0 && value[0]) {
+        bool ok = false;
+        const double v = QByteArray(value).trimmed().toDouble(&ok);
+        if (ok && v >= 0.0) ratio = v;
+    }
+#else
+    const QByteArray env = qgetenv("REVERIE_MIN_DAB_STEP_RATIO");
+    if (!env.isEmpty()) {
+        bool ok = false;
+        const double v = env.trimmed().toDouble(&ok);
+        if (ok && v >= 0.0) ratio = v;
+    }
+#endif
+    return ratio;
+}
+
 static void writeBrushSpacing(KisBrushBasedPaintOpSettings *bs, const KisPaintOpPresetSP &preset,
-                              qreal brushSize, qreal requested)
+                              qreal brushSize, qreal requested, bool minStepEnabled)
 {
     qreal minPxStep = 0.0;
-    if (isColorSmudgePreset(preset) && brushSize >= 100.0) {
-        const qreal minRatio = (preset->settings()->getInt("SmudgeRateMode", 0) == 1) ? 0.08 : 0.055;
-        minPxStep = qMax<qreal>(4.0, brushSize * minRatio);
+    if (isColorSmudgePreset(preset)) {
+        if (brushSize >= 100.0) {
+            const qreal minRatio = (preset->settings()->getInt("SmudgeRateMode", 0) == 1) ? 0.08 : 0.055;
+            minPxStep = qMax<qreal>(4.0, brushSize * minRatio);
+        }
+    } else if (minStepEnabled && brushSize >= 64.0) {
+        // 小尺寸 (<64px) 不设下限: 那里单 dab 成本可忽略, 保持预设原值不动
+        const qreal ratio = generalMinDabStepRatio();
+        if (ratio > 0.0) {
+            minPxStep = qMax<qreal>(1.0, brushSize * ratio);
+        }
     }
     if (bs->autoSpacingActive()) {
         // 自动间距开启时间距参数控制 autoSpacingCoeff, 必须保持 autoSpacingActive(true),
@@ -1534,8 +1569,8 @@ bool ReverieCore::loadBrushPresetCommon(const QString &path, const QString &name
             }
         }
         const qreal parsed = bs->autoSpacingActive() ? bs->autoSpacingCoeff() : bs->spacing();
-        if (isColorSmudgePreset(m_brushPreset) && parsed > 0.0 && std::isfinite(parsed)) {
-            writeBrushSpacing(bs, m_brushPreset, m_brushSize, parsed);
+        if (parsed > 0.0 && std::isfinite(parsed)) {
+            writeBrushSpacing(bs, m_brushPreset, m_brushSize, parsed, m_minDabStepEnabled);
         }
         KisBrushSP b = bs->brush();
         if (b) {
@@ -1989,6 +2024,18 @@ QByteArray ReverieCore::brushPresetThumbData(int index) const
     return f.readAll();
 }
 
+void ReverieCore::setMinDabStepEnabled(bool enabled)
+{
+    m_minDabStepEnabled = enabled;
+    // 开关要立刻反映到当前笔刷: 间距只在选预设/改尺寸/改间距时写回, 这里补一次重放
+    if (m_brushPreset && m_brushPreset->settings() && m_brushSpacing > 0.0) {
+        auto *bs = dynamic_cast<KisBrushBasedPaintOpSettings *>(m_brushPreset->settings().data());
+        if (bs) {
+            writeBrushSpacing(bs, m_brushPreset, m_brushSize, m_brushSpacing, m_minDabStepEnabled);
+        }
+    }
+}
+
 void ReverieCore::setBrushSize(qreal v)
 {
     m_brushSize = v;
@@ -2012,10 +2059,10 @@ void ReverieCore::setBrushSize(qreal v)
                 }
             }
         }
-        // 尺寸变化会改变湿笔间距下限 (先选预设再把尺寸拉到 400px 的情况)
+        // 尺寸变化会改变步长下限 (先选预设再把尺寸拉到 400px 的情况)
         // 预设加载过程中严禁调用: 加载收口已由 loadBrushPresetCommon 尾部统一完成, 此处调用会造成旧间距污染或覆盖
-        if (!m_isLoadingPreset && bs && isColorSmudgePreset(m_brushPreset) && m_brushSpacing > 0.0) {
-            writeBrushSpacing(bs, m_brushPreset, m_brushSize, m_brushSpacing);
+        if (!m_isLoadingPreset && bs && m_brushSpacing > 0.0) {
+            writeBrushSpacing(bs, m_brushPreset, m_brushSize, m_brushSpacing, m_minDabStepEnabled);
         }
     }
 }
@@ -2092,7 +2139,7 @@ void ReverieCore::setBrushSpacing(qreal v)
         s->setProperty("spacing", v);
         return;
     }
-    writeBrushSpacing(bs, m_brushPreset, m_brushSize, v);
+    writeBrushSpacing(bs, m_brushPreset, m_brushSize, v, m_minDabStepEnabled);
     // 不再写 SpacingValue: 它是 KisSpacingOption 的 extraScale 乘数, 会与
     // brush spacing 相乘把间距再缩一次 (PressureSpacing=true 的预设尤其明显)。
 }
@@ -2862,7 +2909,7 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
         }
         const qreal parsedSpacing = bs->autoSpacingActive() ? bs->autoSpacingCoeff() : bs->spacing();
         if (isColorSmudgePreset(preset) && parsedSpacing > 0.0 && std::isfinite(parsedSpacing)) {
-            writeBrushSpacing(bs, preset, previewSize, parsedSpacing);
+            writeBrushSpacing(bs, preset, previewSize, parsedSpacing, m_minDabStepEnabled);
         }
     } else {
         s->setPaintOpSize(previewSize);

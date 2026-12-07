@@ -1169,7 +1169,11 @@ bool ReverieCore::flushStrokeBatch()
             if (probeSettings) {
                 KisBrushSP b = probeSettings->brush();
                 const QString brushXml = probeSettings->getString(QStringLiteral("brush_definition"));
-                RPC_LOG("[DIAG-BRUSH] preset='%s' op='%s' file='%s' type=%d spacing=%.3f auto=%d coeff=%.3f angle=%.1f scale=%.3f xmlLen=%d",
+                // 生效步长 (像素): autoSpacing 走 coeff * sqrt(D), 线性间距走 spacing * D
+                const qreal effStepPx = !b ? -1.0
+                        : (b->autoSpacingActive() ? b->autoSpacingCoeff() * std::sqrt(qMax<qreal>(1.0, m_brushSize))
+                                                  : b->spacing() * m_brushSize);
+                RPC_LOG("[DIAG-BRUSH] preset='%s' op='%s' file='%s' type=%d spacing=%.3f auto=%d coeff=%.3f angle=%.1f scale=%.3f effStep=%.2fpx xmlLen=%d",
                         m_brushPreset->name().toUtf8().constData(),
                         paintOpId.toUtf8().constData(),
                         b ? b->filename().toUtf8().constData() : "null",
@@ -1179,6 +1183,7 @@ bool ReverieCore::flushStrokeBatch()
                         b ? (double)b->autoSpacingCoeff() : -1.0,
                         b ? (double)b->angle() : -1.0,
                         b ? (double)b->scale() : -1.0,
+                        (double)effStepPx,
                         brushXml.length());
             }
         }

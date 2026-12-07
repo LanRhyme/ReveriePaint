@@ -1022,6 +1022,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                 displayBufferInvalid = true
                 // 新文档的撤销栈是 C++ 侧新建的, 每次都要重新应用历史上限
                 ReverieCoreBridge.setUndoLimit(maxUndoSteps)
+                ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
                 ReverieCoreBridge.setBrushColor(brushColor)
                 ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)
                 refreshSavedSelections()
@@ -2360,6 +2361,7 @@ internal fun PaintViewModel.startPainting(
                 clearInheritedRevAssets()
                 syncLayersFromNative()
                 ReverieCoreBridge.setUndoLimit(maxUndoSteps)
+                ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
                 ReverieCoreBridge.setBrushColor(brushColor)
                 ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)
                 if (animation) {

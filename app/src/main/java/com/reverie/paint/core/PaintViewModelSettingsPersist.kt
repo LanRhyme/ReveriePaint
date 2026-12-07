@@ -129,6 +129,21 @@ internal fun PaintViewModel.updateMaxUndoSteps(steps: Int) {
     }
 }
 
+internal fun PaintViewModel.updateLargeBrushGuardEnabled(enabled: Boolean) {
+    largeBrushGuardEnabled = enabled
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("largeBrushGuardEnabled", enabled)
+            .apply()
+    }
+    // 引擎侧立即重放当前预设的间距; 渲染线程未启动时 runCore 静默跳过,
+    // 由文档创建点兜底应用 (C++ 默认同为开启)。
+    runCore(render = false) {
+        ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
+    }
+}
+
 internal fun PaintViewModel.updatePromptSaveOnExit(prompt: Boolean) {
     promptSaveOnExit = prompt
     if (isAppContextReady()) {
@@ -193,6 +208,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         compositionHorizon = prefs.getFloat("composition_horizon", 0.5f).coerceIn(0f, 1f)
         leftHandMode = prefs.getBoolean("leftHandMode", false)
         autoHidePanelsOnStroke = prefs.getBoolean("autoHidePanelsOnStroke", true)
+        largeBrushGuardEnabled = prefs.getBoolean("largeBrushGuardEnabled", true)
         brushSlideAdjustEnabled = prefs.getBoolean("brush_slide_adjust_enabled", true)
         val isTabletDevice = DeviceUtils.isTablet(appContext)
         val floatingSavedEnabled = prefs.getBoolean("floatingUi_enabled", isTabletDevice)
@@ -485,6 +501,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         runCore {
             ReverieCoreBridge.setBrushColor(brushColor)
             ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)
+            ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
         }
 
         brushSizePresets = loadSliderPresets("brushSizePresets")

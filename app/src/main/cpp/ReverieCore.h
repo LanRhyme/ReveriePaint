@@ -1071,6 +1071,9 @@ public:
     void setBrushRotation(qreal v);
     void setBrushCompositeOp(const QString &op);
     void setBrushMirror(bool flipX, bool flipY);
+    // 大笔刷最小 dab 步长保护 (性能优先, 代价是笔触密度略低)。默认开, 用户可在设置里关闭。
+    // 切换后立即对当前预设重新应用间距, 不必等下次选笔刷或改尺寸。
+    void setMinDabStepEnabled(bool enabled);
     void setPresetIsEraser(bool eraser);
     bool scratchpadStart(int w, int h);
     bool scratchpadStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX = 0.0, qreal tiltY = 0.0, qreal rotation = 0.0);
@@ -1984,6 +1987,8 @@ private:
     bool m_strokeTxnActive = false;
     // experimentbrush 抬笔补最后不超过约 40ms 的扇形。默认开，不接 UI。
     bool m_fillTailFlushEnabled = true;
+    // 大笔刷最小 dab 步长保护 (Kotlin 设置项, 默认开)。关闭后恢复预设原始笔触密度。
+    bool m_minDabStepEnabled = true;
     // 调整层配置组装 (ReverieCoreAdjustment.cpp)
     static KisFilterConfigurationSP reverieMakeConfig(int filterType, double p1, double p2, double p3, double p4,
                                                       const QByteArray &lut = QByteArray());
