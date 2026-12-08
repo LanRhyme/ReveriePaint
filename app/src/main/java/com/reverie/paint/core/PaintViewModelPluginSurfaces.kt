@@ -134,13 +134,14 @@ internal fun PaintViewModel.syncPluginDialogs() {
         if (p.isBroken || !p.enabled) continue
         val manifest = p.manifest ?: continue
         if (manifest.type != PluginType.SCRIPT_JS) continue
+        val texts = pluginTexts[p.id]
         for (d in manifest.dialogs) {
             list.add(
                 PluginDialogEntry(
                     key = pluginDialogKey(p.id, d.id),
                     pluginId = p.id,
                     dialogId = d.id,
-                    name = d.name,
+                    name = texts?.dialogNames?.get(d.id) ?: d.name,
                     entry = d.entry,
                     iconPath = d.iconPath,
                     paramsPath = d.paramsPath,

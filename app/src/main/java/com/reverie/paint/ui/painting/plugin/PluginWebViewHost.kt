@@ -118,6 +118,11 @@ private class PluginWebNativeBridge(
     @Volatile
     var disposed: Boolean = false
 
+    fun attachTo(target: WebView) {
+        webView = target
+        target.addJavascriptInterface(this, JS_BRIDGE_NAME)
+    }
+
     fun dispose() {
         disposed = true
         webView = null
@@ -212,7 +217,7 @@ internal fun PluginWebViewHost(
 
     key(plugin.id, htmlPath, docGen) {
         val sessionEventFloor = remember { PluginEvents.latestSeq() }
-        val bridge = remember {
+        val bridge: PluginWebNativeBridge = remember {
             PluginWebNativeBridge(
                 vm = vm,
                 pluginId = plugin.id,
@@ -270,8 +275,7 @@ internal fun PluginWebViewHost(
                         loadsImagesAutomatically = true
                     }
 
-                    bridge.webView = this
-                    addJavascriptInterface(bridge, JS_BRIDGE_NAME)
+                    bridge.attachTo(this)
 
                     webChromeClient = object : WebChromeClient() {
                         override fun onJsAlert(

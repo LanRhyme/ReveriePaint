@@ -123,13 +123,14 @@ internal fun PaintViewModel.syncPluginPanels() {
         if (p.isBroken || !p.enabled) continue
         val manifest = p.manifest ?: continue
         if (manifest.type != PluginType.SCRIPT_JS) continue
+        val texts = pluginTexts[p.id]
         for (d in manifest.panels) {
             list.add(
                 PluginPanelEntry(
                     key = pluginPanelKey(p.id, d.id),
                     pluginId = p.id,
                     panelId = d.id,
-                    name = d.name,
+                    name = texts?.panelNames?.get(d.id) ?: d.name,
                     entry = d.entry,
                     iconPath = d.iconPath,
                     paramsPath = d.paramsPath,

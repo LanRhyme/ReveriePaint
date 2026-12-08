@@ -37,23 +37,23 @@ import com.reverie.paint.model.plugin.PluginType
 /** 动态插件快捷键修订号: 每次 [syncPluginShortcuts] 更新后递增, 驱动设置页重组 */
 internal var PaintViewModel.pluginShortcutsRevision: Int by mutableIntStateOf(0)
 
-// 预留给 manifest-i18n 合并后的接线点: 插件声明的可选推荐快捷键与条目本地化名称
-private fun pluginSuggestedShortcut(action: PluginAction): String? = null
-private fun pluginSuggestedShortcut(tool: PluginToolDef): String? = null
-private fun pluginSuggestedShortcut(panel: PluginPanelDef): String? = null
-private fun pluginSuggestedShortcut(dialog: PluginDialogDef): String? = null
+// 接通 manifest 推荐快捷键与 i18n 条目本地化名称
+private fun pluginSuggestedShortcut(action: PluginAction): String? = action.shortcut
+private fun pluginSuggestedShortcut(tool: PluginToolDef): String? = tool.shortcut
+private fun pluginSuggestedShortcut(panel: PluginPanelDef): String? = panel.shortcut
+private fun pluginSuggestedShortcut(dialog: PluginDialogDef): String? = dialog.shortcut
 
 private fun PaintViewModel.localizedPluginActionName(pluginId: String, action: PluginAction): String =
-    action.name
+    pluginTexts[pluginId]?.actionNames?.get(action.id) ?: action.name
 
 private fun PaintViewModel.localizedPluginToolName(pluginId: String, tool: PluginToolDef): String =
-    tool.name
+    pluginTexts[pluginId]?.toolNames?.get(tool.id) ?: tool.name
 
 private fun PaintViewModel.localizedPluginPanelName(pluginId: String, panel: PluginPanelDef): String =
-    panel.name
+    pluginTexts[pluginId]?.panelNames?.get(panel.id) ?: panel.name
 
 private fun PaintViewModel.localizedPluginDialogName(pluginId: String, dialog: PluginDialogDef): String =
-    dialog.name
+    pluginTexts[pluginId]?.dialogNames?.get(dialog.id) ?: dialog.name
 
 /**
  * 按当前已启用且未损坏的插件列表重建动态快捷键表。

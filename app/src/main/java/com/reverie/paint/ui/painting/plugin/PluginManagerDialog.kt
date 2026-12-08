@@ -429,7 +429,7 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                     ) {
                         manifest.actions.forEach { action ->
                             ReTextButton(
-                                text = action.name,
+                                text = localized?.actionNames?.get(action.id) ?: action.name,
                                 onClick = {
                                     vm.pluginScriptEntry = action.entry
                                     vm.executePluginScript(plugin.id)
@@ -502,8 +502,9 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                     }
                     // 插件声明的对话框 (设置项之类), 同时只允许一个
                     manifest.dialogs.forEach { dialog ->
+                        val dialogName = localized?.dialogNames?.get(dialog.id) ?: dialog.name
                         ReTextButton(
-                            text = stringResource(R.string.plugin_dialog_open, dialog.name),
+                            text = stringResource(R.string.plugin_dialog_open, dialogName),
                             onClick = { vm.openPluginDialog(pluginDialogKey(plugin.id, dialog.id)) },
                             enabled = plugin.enabled,
                             fontSize = 13.sp,

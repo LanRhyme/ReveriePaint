@@ -8,7 +8,6 @@
 package com.reverie.paint.core
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +33,6 @@ import com.reverie.paint.model.plugin.PluginPackageLimits
 import com.reverie.paint.model.plugin.PluginPalettePack
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
-import com.reverie.paint.model.plugin.PluginPathGuard
 import com.reverie.paint.model.plugin.PluginPatternPack
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
@@ -78,13 +76,24 @@ internal var PaintViewModel.pluginConsoleBusy: Boolean by mutableStateOf(false)
 /** 控制台沙盒绑定的脚本插件 id (host API 权限沿用该插件授权集); null = 未绑定, 仅纯 JS */
 internal var PaintViewModel.pluginConsolePluginId: String? by mutableStateOf(null)
 
-/** 当前打开的声明式参数表单 (插件 id + schema + 用户值) */
+/** 当前打开的声明式参数表单 (插件 id + 存储键 + schema + 用户值) */
 internal var PaintViewModel.pluginFormPluginId: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginFormStoreId: String? by mutableStateOf(null)
+internal var pluginFormLoadingStoreId: String? = null
 
 /** 显式请求弹出的参数对话框 (管理页/悬浮窗「调整参数」); 工具面板内联表单不置此位 */
 internal var PaintViewModel.pluginFormDialogId: String? by mutableStateOf(null)
 internal var PaintViewModel.pluginFormSchema: PluginParamSchema by mutableStateOf(PluginParamSchema.EMPTY)
 internal var PaintViewModel.pluginFormValues: Map<String, PluginParamValue> by mutableStateOf(emptyMap())
+
+private fun PaintViewModel.syncAllPluginRegistries() {
+    syncPluginQuickActions()
+    syncPluginActionQuickActions()
+    syncPluginTools()
+    syncPluginPanels()
+    syncPluginDialogs()
+    syncPluginShortcuts()
+}
 
 // ---------------------------------------------------------------- 扫描与导入
 
@@ -101,11 +110,7 @@ internal fun PaintViewModel.refreshInstalledPlugins() {
             installedPlugins = list
             pluginIcons = icons
             pluginTexts = texts
-            syncPluginQuickActions()
-            syncPluginActionQuickActions()
-            syncPluginTools()
-            syncPluginPanels()
-            syncPluginDialogs()
+            syncAllPluginRegistries()
         }
     }
 }
@@ -120,25 +125,8 @@ private fun PaintViewModel.loadPluginIcons(list: List<InstalledPlugin>): Map<Str
 }
 
 /** IO 线程解码插件工具/面板/对话框自定义图标 (带大小上限 + inSampleSize 降采样, 禁止在主线程调用) */
-internal fun decodePluginEntryIcon(plugin: InstalledPlugin, relativePath: String?, sizePx: Int = 96): Bitmap? {
-    val path = relativePath ?: return null
-    if (!PluginPathGuard.isSafeRelativePath(path)) return null
-    val file = File(plugin.dir, path)
-    if (!file.isFile || file.length() > PluginPackageLimits.MAX_ICON_BYTES) return null
-    return try {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file.absolutePath, bounds)
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-        var sample = 1
-        while (bounds.outWidth / sample > sizePx * 2 || bounds.outHeight / sample > sizePx * 2) {
-            sample *= 2
-        }
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-        BitmapFactory.decodeFile(file.absolutePath, opts)
-    } catch (_: Exception) {
-        null
-    }
-}
+internal fun decodePluginEntryIcon(plugin: InstalledPlugin, relativePath: String?, sizePx: Int = 96): Bitmap? =
+    PluginRepository.loadIconFromPath(plugin, relativePath, sizePx)
 
 private fun PaintViewModel.loadPluginTexts(list: List<InstalledPlugin>): Map<String, PluginLocalizedText> {
     val result = HashMap<String, PluginLocalizedText>()
@@ -175,11 +163,16 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
                 if (pluginDialogSession?.pluginId == upgradedId) {
                     closePluginDialog()
                 }
-                if (pluginFormPluginId == upgradedId) {
+                if (pluginFormPluginId == upgradedId ||
+                    pluginFormLoadingStoreId == upgradedId ||
+                    pluginFormLoadingStoreId?.startsWith("tool:$upgradedId:") == true
+                ) {
                     pluginFormLoadSeq++
+                    pluginFormLoadingStoreId = null
                     pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
                     pluginParamPersistRunnable = null
                     pluginFormPluginId = null
+                    pluginFormStoreId = null
                     if (pluginFormDialogId == upgradedId) pluginFormDialogId = null
                     pluginFormSchema = PluginParamSchema.EMPTY
                     pluginFormValues = emptyMap()
@@ -188,11 +181,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             installedPlugins = list
             pluginIcons = icons
             pluginTexts = texts
-            syncPluginQuickActions()
-            syncPluginActionQuickActions()
-            syncPluginTools()
-            syncPluginPanels()
-            syncPluginDialogs()
+            syncAllPluginRegistries()
             if (result is PluginInstallResult.Success) {
                 val upgradedId = result.plugin.id
                 val panelPrefix = "panel:$upgradedId:"
@@ -200,7 +189,10 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
                     ensurePluginPanelParams(key)
                     refreshPluginPanelSurface(key)
                 }
-                if (activePluginToolId == upgradedId) {
+                val activeTool = activePluginTool()
+                if (activeTool != null && activeTool.pluginId == upgradedId) {
+                    openPluginFormForTool(activeTool)
+                } else if (activePluginToolId == upgradedId) {
                     openPluginForm(upgradedId)
                 }
             }
@@ -238,11 +230,7 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         PluginSurfaceSandbox.destroyByPlugin(id)
         clearPendingSurfaceActionsByPlugin(id)
     }
-    syncPluginQuickActions()
-    syncPluginActionQuickActions()
-    syncPluginTools()
-    syncPluginPanels()
-    syncPluginDialogs()
+    syncAllPluginRegistries()
     onPluginEnabledChanged(id, enabled)
 }
 
@@ -258,11 +246,7 @@ internal fun PaintViewModel.confirmPluginPermissions(id: String) {
         if (it.id == id) it.copy(enabled = true, granted = manifest.permissions) else it
     }
     pluginPermissionPrompt = null
-    syncPluginQuickActions()
-    syncPluginActionQuickActions()
-    syncPluginTools()
-    syncPluginPanels()
-    syncPluginDialogs()
+    syncAllPluginRegistries()
     onPluginEnabledChanged(id, true)
     showActionToast(R.string.plugin_enabled_toast, null, plugin.displayName)
 }
@@ -309,11 +293,8 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
                 pluginPanelCollapsed = cleanedCollapsed
                 persistPluginPanelState()
             }
-            syncPluginQuickActions()
-            syncPluginActionQuickActions()
-            syncPluginTools()
-            syncPluginPanels()
-            syncPluginDialogs()
+            cleanupUninstalledPluginShortcuts(id)
+            syncAllPluginRegistries()
             if (pluginFormPluginId == id) closePluginForm()
             if (pluginDetailId == id) pluginDetailId = null
             if (pluginConsolePluginId == id) pluginConsolePluginId = null
@@ -342,16 +323,18 @@ internal fun PaintViewModel.syncPluginActionQuickActions() {
     }
     QuickActionCatalog.retainDynamic(ids)
     for (p in enabled) {
-        val title = pluginTexts[p.id]?.name ?: p.displayName
+        val texts = pluginTexts[p.id]
+        val title = texts?.name ?: p.displayName
         QuickActionCatalog.registerDynamic(
             QuickActionCatalog.pluginQuickActionId(p.id),
             title,
             R.drawable.ic_plugin,
         )
         p.manifest?.actions?.forEach { action ->
+            val actionName = texts?.actionNames?.get(action.id) ?: action.name
             QuickActionCatalog.registerDynamic(
                 QuickActionCatalog.pluginQuickActionId(p.id, action.id),
-                "$title · ${action.name}",
+                "$title · $actionName",
                 R.drawable.ic_plugin,
             )
         }
@@ -362,25 +345,42 @@ internal fun PaintViewModel.syncPluginActionQuickActions() {
 
 private var pluginFormLoadSeq = 0L
 
-internal fun PaintViewModel.openPluginForm(id: String) {
+internal fun PaintViewModel.openPluginForm(
+    id: String,
+    paramsPathOverride: String? = null,
+    storeIdOverride: String? = null,
+) {
     if (!isAppContextReady()) return
-    val prevId = pluginFormPluginId
-    if (prevId != null && prevId != id) {
+    val storeId = storeIdOverride?.takeIf { it.isNotBlank() } ?: id
+    val prevStoreId = pluginFormStoreId ?: pluginFormPluginId
+    if (prevStoreId != null && prevStoreId != storeId) {
         pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
         pluginParamPersistRunnable = null
-        PluginRepository.saveParamValues(prefs, prevId, pluginFormValues)
+        PluginRepository.saveParamValues(prefs, prevStoreId, pluginFormValues)
         pluginFormPluginId = null
+        pluginFormStoreId = null
         pluginFormSchema = PluginParamSchema.EMPTY
         pluginFormValues = emptyMap()
+    } else if (prevStoreId == storeId && pluginParamPersistRunnable != null) {
+        pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
+        pluginParamPersistRunnable = null
+        PluginRepository.saveParamValues(prefs, prevStoreId, pluginFormValues)
     }
     val plugin = installedPlugins.find { it.id == id } ?: return
     val seq = ++pluginFormLoadSeq
+    pluginFormLoadingStoreId = storeId
     viewModelScope.launch(Dispatchers.IO) {
-        val schema = PluginRepository.loadParams(plugin)
-        val values = PluginRepository.loadParamValues(prefs, plugin, schema)
+        val schema = if (paramsPathOverride != null) {
+            PluginRepository.loadParamsFromPath(plugin, paramsPathOverride)
+        } else {
+            PluginRepository.loadParams(plugin)
+        }
+        val values = PluginRepository.loadParamValues(prefs, storeId, schema)
         withContext(Dispatchers.Main) {
             if (seq != pluginFormLoadSeq) return@withContext
+            pluginFormLoadingStoreId = null
             pluginFormPluginId = id
+            pluginFormStoreId = storeId
             pluginFormSchema = schema
             pluginFormValues = values
         }
@@ -395,21 +395,22 @@ internal fun PaintViewModel.openPluginFormDialog(id: String) {
 
 internal fun PaintViewModel.updatePluginFormValue(key: String, value: PluginParamValue) {
     val id = pluginFormPluginId ?: return
+    val storeId = pluginFormStoreId ?: id
     val def = pluginFormSchema.byKey[key] ?: return
     val next = pluginFormValues + (key to def.coerce(value))
     pluginFormValues = next
-    schedulePluginParamPersist(id, next)
+    schedulePluginParamPersist(storeId, next)
 }
 
 /** 滑块拖动期高频改值, 落盘做 400ms 防抖, 关闭表单时立即冲刷 */
 private var pluginParamPersistRunnable: Runnable? = null
 
-private fun PaintViewModel.schedulePluginParamPersist(id: String, values: Map<String, PluginParamValue>) {
+private fun PaintViewModel.schedulePluginParamPersist(storeId: String, values: Map<String, PluginParamValue>) {
     if (!isAppContextReady()) return
     pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
     val r = Runnable {
         pluginParamPersistRunnable = null
-        if (isAppContextReady()) PluginRepository.saveParamValues(prefs, id, values)
+        if (isAppContextReady()) PluginRepository.saveParamValues(prefs, storeId, values)
     }
     pluginParamPersistRunnable = r
     mainHandler.postDelayed(r, 400)
@@ -417,26 +418,30 @@ private fun PaintViewModel.schedulePluginParamPersist(id: String, values: Map<St
 
 internal fun PaintViewModel.resetPluginFormValues() {
     val id = pluginFormPluginId ?: return
+    val storeId = pluginFormStoreId ?: id
     val defaults = pluginFormSchema.defaultValues()
     pluginFormValues = defaults
     pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
     pluginParamPersistRunnable = null
     if (isAppContextReady()) {
-        PluginRepository.saveParamValues(prefs, id, defaults)
+        PluginRepository.saveParamValues(prefs, storeId, defaults)
     }
 }
 
 internal fun PaintViewModel.closePluginForm() {
     pluginFormLoadSeq++
+    pluginFormLoadingStoreId = null
     val id = pluginFormPluginId
-    if (id != null) {
+    val storeId = pluginFormStoreId ?: id
+    if (storeId != null) {
         pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
         pluginParamPersistRunnable = null
         if (isAppContextReady()) {
-            PluginRepository.saveParamValues(prefs, id, pluginFormValues)
+            PluginRepository.saveParamValues(prefs, storeId, pluginFormValues)
         }
     }
     pluginFormPluginId = null
+    pluginFormStoreId = null
     pluginFormDialogId = null
     pluginFormSchema = PluginParamSchema.EMPTY
     pluginFormValues = emptyMap()

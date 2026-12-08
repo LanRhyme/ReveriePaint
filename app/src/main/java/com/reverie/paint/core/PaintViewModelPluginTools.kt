@@ -30,9 +30,21 @@ internal data class PluginToolEntry(
     val name: String,
     val entry: String,
     val iconPath: String?,
+    val paramsPath: String? = null,
 )
 
 internal fun pluginToolKey(pluginId: String, toolId: String): String = "plugin:$pluginId:$toolId"
+
+internal fun pluginToolFormStoreId(tool: PluginToolEntry): String =
+    if (tool.paramsPath != null) "tool:${tool.pluginId}:${tool.toolId}" else tool.pluginId
+
+internal fun PaintViewModel.openPluginFormForTool(tool: PluginToolEntry) {
+    if (tool.paramsPath != null) {
+        openPluginForm(tool.pluginId, tool.paramsPath, pluginToolFormStoreId(tool))
+    } else {
+        openPluginForm(tool.pluginId)
+    }
+}
 
 internal var PaintViewModel.pluginTools: List<PluginToolEntry> by mutableStateOf(emptyList())
 internal var PaintViewModel.pluginToolIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
@@ -67,6 +79,7 @@ internal fun PaintViewModel.savePinnedPluginEntries(keys: List<String>) {
 internal fun PaintViewModel.exitPluginTool() {
     activePluginToolKey = null
     activePluginToolId = null
+    if (pluginFormDialogId == null) closePluginForm()
     if (currentToolId == Tool.PLUGIN.id) {
         applyTool(lastToolId.takeIf { it != Tool.PLUGIN.id } ?: Tool.BRUSH.id)
     }
@@ -85,15 +98,17 @@ internal fun PaintViewModel.syncPluginTools() {
     val list = ArrayList<PluginToolEntry>()
     for (p in pluginToolPlugins()) {
         val manifest = p.manifest ?: continue
+        val texts = pluginTexts[p.id]
         for (t in manifest.tools) {
             list.add(
                 PluginToolEntry(
                     key = pluginToolKey(p.id, t.id),
                     pluginId = p.id,
                     toolId = t.id,
-                    name = t.name,
+                    name = texts?.toolNames?.get(t.id) ?: t.name,
                     entry = t.entry,
                     iconPath = t.iconPath,
+                    paramsPath = t.paramsPath,
                 ),
             )
         }
@@ -148,6 +163,6 @@ internal fun PaintViewModel.selectPluginToolKey(key: String) {
     }
     activePluginToolKey = key
     activePluginToolId = tool.pluginId
-    openPluginForm(tool.pluginId)
+    openPluginFormForTool(tool)
     applyTool(Tool.PLUGIN.id, force = true)
 }

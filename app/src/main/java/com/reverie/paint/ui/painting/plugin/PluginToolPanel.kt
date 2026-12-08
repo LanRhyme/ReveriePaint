@@ -45,12 +45,16 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.activePluginTool
 import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.exitPluginTool
-import com.reverie.paint.core.openPluginForm
+import com.reverie.paint.core.openPluginFormForTool
+import com.reverie.paint.core.pluginFormDialogId
+import com.reverie.paint.core.pluginFormLoadingStoreId
 import com.reverie.paint.core.pluginFormPluginId
 import com.reverie.paint.core.pluginFormSchema
+import com.reverie.paint.core.pluginFormStoreId
 import com.reverie.paint.core.pluginFormValues
 import com.reverie.paint.core.pluginScriptBusy
 import com.reverie.paint.core.pluginTexts
+import com.reverie.paint.core.pluginToolFormStoreId
 import com.reverie.paint.core.pluginToolIcons
 import com.reverie.paint.core.resetPluginFormValues
 import com.reverie.paint.core.updatePluginFormValue
@@ -77,13 +81,17 @@ internal fun PluginToolPanel(
     var propsOpen by remember(activeTool.key) { mutableStateOf(false) }
     var colorPickerKey by remember(activeTool.key) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(activeTool.key, activeTool.pluginId) {
-        if (vm.pluginFormPluginId != activeTool.pluginId) {
-            vm.openPluginForm(activeTool.pluginId)
+    val expectedStoreId = pluginToolFormStoreId(activeTool)
+    LaunchedEffect(activeTool.key, activeTool.paramsPath, vm.pluginFormDialogId) {
+        if (vm.pluginFormDialogId == null &&
+            (vm.pluginFormPluginId != activeTool.pluginId || vm.pluginFormStoreId != expectedStoreId) &&
+            pluginFormLoadingStoreId != expectedStoreId
+        ) {
+            vm.openPluginFormForTool(activeTool)
         }
     }
 
-    val formReady = vm.pluginFormPluginId == activeTool.pluginId
+    val formReady = vm.pluginFormPluginId == activeTool.pluginId && vm.pluginFormStoreId == expectedStoreId
     val schema = if (formReady) vm.pluginFormSchema else PluginParamSchema.EMPTY
     val values = if (formReady) vm.pluginFormValues else emptyMap()
     val localized = vm.pluginTexts[activeTool.pluginId]
@@ -151,7 +159,11 @@ internal fun PluginToolPanel(
                     active = vm.pluginScriptBusy,
                     onClick = {
                         if (!vm.pluginScriptBusy) {
-                            vm.executePluginScript(activeTool.pluginId, activeTool.entry)
+                            vm.executePluginScript(
+                                activeTool.pluginId,
+                                activeTool.entry,
+                                valuesOverride = if (formReady) values else null,
+                            )
                         }
                     },
                 )
