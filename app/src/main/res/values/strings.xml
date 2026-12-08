@@ -1516,7 +1516,16 @@
     <string name="settings_eyedropper_speed_fast">Fast</string>
     <string name="settings_eyedropper_speed_highest">Instant</string>
     <string name="settings_eyedropper_offset_title">Eyedropper Offset</string>
-    <string name="settings_eyedropper_offset_desc">Offset pick point above finger to prevent blocking view</string>
+    <string name="settings_eyedropper_offset_desc">Offset pick point to avoid finger occlusion; choose Off for exact stylus tip picking</string>
+    <string name="settings_eyedropper_style_title">Eyedropper Style</string>
+    <string name="settings_eyedropper_style_centered">Centered</string>
+    <string name="settings_eyedropper_style_classic">Classic</string>
+    <string name="settings_eyedropper_style_centered_desc">The crosshair at the center of the ring is the exact pick point</string>
+    <string name="settings_eyedropper_style_classic_desc">Show the color ring floating above the pick point crosshair</string>
+    <string name="settings_eyedropper_offset_none">Off</string>
+    <string name="settings_eyedropper_offset_top">Top</string>
+    <string name="settings_eyedropper_offset_top_left">Top-Left</string>
+    <string name="settings_eyedropper_offset_top_right">Top-Right</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">Allow Stylus Long Press to Pick Color in Pen Mode</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">When disabled, only finger long press picks color in pen mode, stylus long press will not trigger color picking</string>
     <string name="settings_eyedropper_footer_desc">Note: Higher sensitivity triggers faster. Movement tolerance is fixed at 1dp. Seamlessly switches to stylus when stylus mode is active</string>

@@ -1191,6 +1191,8 @@ class PaintViewModel : ViewModel() {
     var longPressEyedropperEnabled by mutableStateOf(true)
     var eyedropperSensitivity by mutableIntStateOf(3) // 1..5, default 3
     var eyedropperOffsetEnabled by mutableStateOf(true) // offset sampling point to avoid finger blocking
+    var eyedropperLoupeStyle by mutableStateOf(com.reverie.paint.model.EyedropperLoupeStyle.CENTERED)
+    var eyedropperOffsetDirection by mutableStateOf(com.reverie.paint.model.EyedropperOffsetDirection.TOP)
     var colorWheelCompareEnabled by mutableStateOf(true)
 
     var penModeStylusEyedropperEnabled by mutableStateOf(false)

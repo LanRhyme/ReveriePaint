@@ -141,11 +141,38 @@ internal fun PaintViewModel.updateEyedropperSensitivity(level: Int) {
 }
 
 internal fun PaintViewModel.updateEyedropperOffsetEnabled(enable: Boolean) {
-    eyedropperOffsetEnabled = enable
+    val direction = if (enable) {
+        if (eyedropperOffsetDirection == com.reverie.paint.model.EyedropperOffsetDirection.NONE) {
+            com.reverie.paint.model.EyedropperOffsetDirection.TOP
+        } else {
+            eyedropperOffsetDirection
+        }
+    } else {
+        com.reverie.paint.model.EyedropperOffsetDirection.NONE
+    }
+    updateEyedropperOffsetDirection(direction)
+}
+
+internal fun PaintViewModel.updateEyedropperLoupeStyle(style: com.reverie.paint.model.EyedropperLoupeStyle) {
+    eyedropperLoupeStyle = style
     if (isAppContextReady()) {
         prefs
             .edit()
-            .putBoolean("eyedropperOffsetEnabled", enable)
+            .putString("eyedropperLoupeStyle", style.id)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateEyedropperOffsetDirection(
+    direction: com.reverie.paint.model.EyedropperOffsetDirection,
+) {
+    eyedropperOffsetDirection = direction
+    eyedropperOffsetEnabled = direction != com.reverie.paint.model.EyedropperOffsetDirection.NONE
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("eyedropperOffsetDirection", direction.id)
+            .putBoolean("eyedropperOffsetEnabled", eyedropperOffsetEnabled)
             .apply()
     }
 }

@@ -1516,7 +1516,16 @@
     <string name="settings_eyedropper_speed_fast">较快</string>
     <string name="settings_eyedropper_speed_highest">极速</string>
     <string name="settings_eyedropper_offset_title">取色点偏移</string>
-    <string name="settings_eyedropper_offset_desc">取色位置偏移到手指上方，避免手指遮挡中心点</string>
+    <string name="settings_eyedropper_offset_desc">偏移取色位置以避开手指遮挡，手写笔精准取色可选无偏移</string>
+    <string name="settings_eyedropper_style_title">取色环样式</string>
+    <string name="settings_eyedropper_style_centered">圆环居中</string>
+    <string name="settings_eyedropper_style_classic">经典分离</string>
+    <string name="settings_eyedropper_style_centered_desc">圆环中心的十字即为实际取色点</string>
+    <string name="settings_eyedropper_style_classic_desc">色环悬浮在取色点十字上方，保留经典分离布局</string>
+    <string name="settings_eyedropper_offset_none">无</string>
+    <string name="settings_eyedropper_offset_top">正上</string>
+    <string name="settings_eyedropper_offset_top_left">左上</string>
+    <string name="settings_eyedropper_offset_top_right">右上</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">笔模式下允许手写笔长按取色</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">关闭后在笔模式下仅允许手指长按取色，手写笔长按不触发取色</string>
     <string name="settings_eyedropper_footer_desc">说明：灵敏度越高，长按触发时间越短；移动容差固定为 1dp（移动超过即不触发），笔模式开启时，长按取色由手指触控无缝转换为手写笔长按</string>

@@ -77,8 +77,10 @@ internal fun CanvasTouchView.invalidateHoleCursor() {
 
 internal fun CanvasTouchView.sampleColorAtScreenPos(screenPos: Offset) {
     val v = vm ?: return
-    val samplePos = if (v.eyedropperOffsetEnabled) {
-        screenPos + Offset(-48f * density, -48f * density)
+    val ox = computeEyedropperOffsetXDp(v.eyedropperOffsetDirection, isReference = false) * density
+    val oy = computeEyedropperOffsetYDp(v.eyedropperOffsetDirection, v.eyedropperLoupeStyle, isReference = false) * density
+    val samplePos = if (ox != 0f || oy != 0f) {
+        Offset(screenPos.x + ox, screenPos.y + oy)
     } else {
         screenPos
     }

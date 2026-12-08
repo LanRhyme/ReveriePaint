@@ -23,7 +23,9 @@ import com.reverie.paint.model.CompositionGuideGeometry
 import com.reverie.paint.model.FisheyeGuideGeometryCache
 import com.reverie.paint.model.GuideMode
 import com.reverie.paint.model.DrawingGuideHandleGeometry
+import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.PERSPECTIVE_RAY_COUNT_MAX
+import com.reverie.paint.model.shouldUseDarkEyedropperCrosshair
 import com.reverie.paint.model.PERSPECTIVE_RAY_COUNT_MIN
 import com.reverie.paint.model.Perspective3DMath
 import com.reverie.paint.model.Point2D
@@ -641,6 +643,7 @@ internal fun DrawScope.drawColorLoupe(
     sampleLayersMode: Int = 1,
     modeLabel: String = "",
     loupeTextPaint: android.graphics.Paint? = null,
+    loupeStyle: EyedropperLoupeStyle = EyedropperLoupeStyle.CENTERED,
 ) {
     if (animProgress <= 0.001f) return
 
@@ -656,16 +659,23 @@ internal fun DrawScope.drawColorLoupe(
     val ringRadius = (outerRadius + innerRadius) / 2f
     val margin = outerRadius + 8.dp.toPx()
 
-    val isLoupeBelow = pickerScreenPos.y - 80.dp.toPx() - outerRadius < 12.dp.toPx()
-    val offsetY = if (isLoupeBelow) {
-        80.dp.toPx()
+    val isCentered = loupeStyle == EyedropperLoupeStyle.CENTERED
+    val isLoupeBelow = if (isCentered) {
+        pickerScreenPos.y - outerRadius - 32.dp.toPx() < 12.dp.toPx()
     } else {
-        -80.dp.toPx()
+        pickerScreenPos.y - 80.dp.toPx() - outerRadius < 12.dp.toPx()
     }
-    val rawLoupeCenter = pickerScreenPos + Offset(0f, offsetY)
-    val clampedX = rawLoupeCenter.x.coerceIn(margin, size.width - margin)
-    val clampedY = rawLoupeCenter.y.coerceIn(margin, size.height - margin)
-    val loupeCenter = Offset(clampedX, clampedY)
+    val loupeCenter = if (isCentered) {
+        // 圆环居中模式: 中心十字即真实采样点, 绝不 clamp 拉偏以免准星与采样像素错位
+        pickerScreenPos
+    } else {
+        val offsetY = if (isLoupeBelow) 80.dp.toPx() else -80.dp.toPx()
+        val rawLoupeCenter = pickerScreenPos + Offset(0f, offsetY)
+        Offset(
+            rawLoupeCenter.x.coerceIn(margin, size.width - margin),
+            rawLoupeCenter.y.coerceIn(margin, size.height - margin),
+        )
+    }
 
     // 1. 模式切换脉冲光圈波纹 (向外扩散淡出)
     if (modePulseProgress > 0.001f) {
@@ -692,8 +702,8 @@ internal fun DrawScope.drawColorLoupe(
         drawCircle(
             brush = Brush.radialGradient(
                 0.0f to Color.Transparent,
-                (innerRadius / auraGlowRadius).coerceIn(0f, 0.7f) to effectiveAuraColor.copy(alpha = 0.32f * alpha),
-                (outerRadius / auraGlowRadius).coerceIn(0f, 0.88f) to effectiveAuraColor.copy(alpha = 0.16f * alpha),
+                (innerRadius / auraGlowRadius).coerceIn(0f, 0.7f) to Color.Transparent,
+                (outerRadius / auraGlowRadius).coerceIn(0f, 0.88f) to effectiveAuraColor.copy(alpha = 0.22f * alpha),
                 1.0f to Color.Transparent,
                 center = loupeCenter,
                 radius = auraGlowRadius,
@@ -702,11 +712,12 @@ internal fun DrawScope.drawColorLoupe(
             center = loupeCenter,
         )
 
-        // Outer drop shadow
+        // Outer edge drop shadow (hollow stroke so inner hole stays 100% clear)
         drawCircle(
-            color = Color.Black.copy(alpha = 0.35f * alpha),
-            radius = outerRadius + 4.dp.toPx(),
-            center = loupeCenter
+            color = Color.Black.copy(alpha = 0.18f * alpha),
+            radius = outerRadius + 1.5.dp.toPx(),
+            center = loupeCenter,
+            style = Stroke(width = 3.dp.toPx()),
         )
 
         // Top half ring: Reference / Previous color
@@ -780,19 +791,47 @@ internal fun DrawScope.drawColorLoupe(
         )
 
         // Center crosshair inside the loupe
-        val crosshairInner = 6.dp.toPx()
-        drawLine(
-            color = Color.Black.copy(alpha = 0.7f * alpha),
-            start = Offset(loupeCenter.x - crosshairInner, loupeCenter.y),
-            end = Offset(loupeCenter.x + crosshairInner, loupeCenter.y),
-            strokeWidth = 1.5.dp.toPx()
-        )
-        drawLine(
-            color = Color.Black.copy(alpha = 0.7f * alpha),
-            start = Offset(loupeCenter.x, loupeCenter.y - crosshairInner),
-            end = Offset(loupeCenter.x, loupeCenter.y + crosshairInner),
-            strokeWidth = 1.5.dp.toPx()
-        )
+        if (isCentered) {
+            val useDark = shouldUseDarkEyedropperCrosshair(
+                pickerCurrentColor.red,
+                pickerCurrentColor.green,
+                pickerCurrentColor.blue,
+                pickerCurrentColor.alpha,
+            )
+            val crosshairColor = if (useDark) {
+                Color.Black.copy(alpha = 0.85f * alpha)
+            } else {
+                Color.White.copy(alpha = 0.92f * alpha)
+            }
+            val crosshairInner = 6.5.dp.toPx()
+            val strokeW = 1.5.dp.toPx()
+            drawLine(
+                color = crosshairColor,
+                start = Offset(loupeCenter.x - crosshairInner, loupeCenter.y),
+                end = Offset(loupeCenter.x + crosshairInner, loupeCenter.y),
+                strokeWidth = strokeW,
+            )
+            drawLine(
+                color = crosshairColor,
+                start = Offset(loupeCenter.x, loupeCenter.y - crosshairInner),
+                end = Offset(loupeCenter.x, loupeCenter.y + crosshairInner),
+                strokeWidth = strokeW,
+            )
+        } else {
+            val crosshairInner = 6.dp.toPx()
+            drawLine(
+                color = Color.Black.copy(alpha = 0.7f * alpha),
+                start = Offset(loupeCenter.x - crosshairInner, loupeCenter.y),
+                end = Offset(loupeCenter.x + crosshairInner, loupeCenter.y),
+                strokeWidth = 1.5.dp.toPx()
+            )
+            drawLine(
+                color = Color.Black.copy(alpha = 0.7f * alpha),
+                start = Offset(loupeCenter.x, loupeCenter.y - crosshairInner),
+                end = Offset(loupeCenter.x, loupeCenter.y + crosshairInner),
+                strokeWidth = 1.5.dp.toPx()
+            )
+        }
     }
 
     // 2. 悬浮吸色模式胶囊标签 (紧随放大镜外侧，带微弹动效)
@@ -880,34 +919,36 @@ internal fun DrawScope.drawColorLoupe(
         }
     }
 
-    // Crosshair at the target touch point on the canvas
-    withTransform({
-        scale(scaleX = crosshairScale, scaleY = crosshairScale, pivot = pickerScreenPos)
-    }) {
-        val crossLen = 14.dp.toPx()
-        drawLine(
-            color = Color.Black.copy(alpha = 0.5f * alpha),
-            start = Offset(pickerScreenPos.x - crossLen, pickerScreenPos.y),
-            end = Offset(pickerScreenPos.x + crossLen, pickerScreenPos.y),
-            strokeWidth = 3.dp.toPx()
-        )
-        drawLine(
-            color = Color.White.copy(alpha = alpha),
-            start = Offset(pickerScreenPos.x - crossLen, pickerScreenPos.y),
-            end = Offset(pickerScreenPos.x + crossLen, pickerScreenPos.y),
-            strokeWidth = 1.5.dp.toPx()
-        )
-        drawLine(
-            color = Color.Black.copy(alpha = 0.5f * alpha),
-            start = Offset(pickerScreenPos.x, pickerScreenPos.y - crossLen),
-            end = Offset(pickerScreenPos.x, pickerScreenPos.y + crossLen),
-            strokeWidth = 3.dp.toPx()
-        )
-        drawLine(
-            color = Color.White.copy(alpha = alpha),
-            start = Offset(pickerScreenPos.x, pickerScreenPos.y - crossLen),
-            end = Offset(pickerScreenPos.x, pickerScreenPos.y + crossLen),
-            strokeWidth = 1.5.dp.toPx()
-        )
+    // Crosshair at the target touch point on the canvas (classic separated style only)
+    if (!isCentered) {
+        withTransform({
+            scale(scaleX = crosshairScale, scaleY = crosshairScale, pivot = pickerScreenPos)
+        }) {
+            val crossLen = 14.dp.toPx()
+            drawLine(
+                color = Color.Black.copy(alpha = 0.5f * alpha),
+                start = Offset(pickerScreenPos.x - crossLen, pickerScreenPos.y),
+                end = Offset(pickerScreenPos.x + crossLen, pickerScreenPos.y),
+                strokeWidth = 3.dp.toPx()
+            )
+            drawLine(
+                color = Color.White.copy(alpha = alpha),
+                start = Offset(pickerScreenPos.x - crossLen, pickerScreenPos.y),
+                end = Offset(pickerScreenPos.x + crossLen, pickerScreenPos.y),
+                strokeWidth = 1.5.dp.toPx()
+            )
+            drawLine(
+                color = Color.Black.copy(alpha = 0.5f * alpha),
+                start = Offset(pickerScreenPos.x, pickerScreenPos.y - crossLen),
+                end = Offset(pickerScreenPos.x, pickerScreenPos.y + crossLen),
+                strokeWidth = 3.dp.toPx()
+            )
+            drawLine(
+                color = Color.White.copy(alpha = alpha),
+                start = Offset(pickerScreenPos.x, pickerScreenPos.y - crossLen),
+                end = Offset(pickerScreenPos.x, pickerScreenPos.y + crossLen),
+                strokeWidth = 1.5.dp.toPx()
+            )
+        }
     }
 }

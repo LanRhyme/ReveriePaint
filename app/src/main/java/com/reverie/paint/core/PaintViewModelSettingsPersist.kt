@@ -397,6 +397,14 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         longPressEyedropperEnabled = prefs.getBoolean("longPressEyedropperEnabled", true)
         eyedropperSensitivity = prefs.getInt("eyedropperSensitivity", 3).coerceIn(1, 5)
         eyedropperOffsetEnabled = prefs.getBoolean("eyedropperOffsetEnabled", true)
+        eyedropperLoupeStyle = com.reverie.paint.model.EyedropperLoupeStyle.fromId(
+            prefs.getString("eyedropperLoupeStyle", null),
+        )
+        eyedropperOffsetDirection = com.reverie.paint.model.EyedropperOffsetDirection.migrateFromLegacy(
+            storedId = prefs.getString("eyedropperOffsetDirection", null),
+            legacyOffsetEnabled = eyedropperOffsetEnabled,
+        )
+        eyedropperOffsetEnabled = eyedropperOffsetDirection != com.reverie.paint.model.EyedropperOffsetDirection.NONE
         colorWheelCompareEnabled = prefs.getBoolean("colorWheelCompareEnabled", true)
         penModeStylusEyedropperEnabled = prefs.getBoolean("penModeStylusEyedropperEnabled", false)
         brushCursorMode = prefs.getInt("brushCursorMode", 3)
