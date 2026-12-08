@@ -10,15 +10,17 @@
 package com.reverie.paint.core
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewModelScope
 import com.reverie.paint.core.plugin.InstalledPlugin
-import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 一个已注册的插件工具 (manifest tools[] 的一条) */
 internal data class PluginToolEntry(
@@ -42,6 +44,7 @@ internal var PaintViewModel.activePluginToolKey: String? by mutableStateOf(null)
 internal var PaintViewModel.pinnedPluginEntries: List<String> by mutableStateOf(emptyList())
 private const val PINNED_PLUGIN_ENTRIES_KEY = "pinned_plugin_entries"
 private var pinnedPluginEntriesLoaded = false
+private var pluginToolIconSeq = 0L
 
 internal fun PaintViewModel.loadPinnedPluginEntries() {
     if (!isAppContextReady()) return
@@ -96,16 +99,28 @@ internal fun PaintViewModel.syncPluginTools() {
         }
     }
     pluginTools = list
-    val icons = HashMap<String, Bitmap>()
-    for (e in list) {
-        val path = e.iconPath ?: continue
-        val plugin = installedPlugins.firstOrNull { it.id == e.pluginId } ?: continue
-        val bytes = PluginRepository.readEntryBytes(plugin, path, 512L * 1024) ?: continue
-        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
-            .getOrNull()
-            ?.let { icons[e.key] = it }
+    val validKeys = list.map { it.key }.toSet()
+    val iconTasks = list.mapNotNull { e ->
+        val path = e.iconPath ?: return@mapNotNull null
+        val plugin = installedPlugins.firstOrNull { it.id == e.pluginId } ?: return@mapNotNull null
+        Triple(e.key, plugin, path)
     }
-    pluginToolIcons = icons
+    val iconSeq = ++pluginToolIconSeq
+    if (iconTasks.isEmpty()) {
+        pluginToolIcons = emptyMap()
+    } else {
+        pluginToolIcons = pluginToolIcons.filterKeys { it in validKeys }
+        viewModelScope.launch(Dispatchers.IO) {
+            val icons = HashMap<String, Bitmap>(iconTasks.size)
+            for ((key, plugin, path) in iconTasks) {
+                decodePluginEntryIcon(plugin, path, 96)?.let { icons[key] = it }
+            }
+            withContext(Dispatchers.Main) {
+                if (iconSeq != pluginToolIconSeq) return@withContext
+                pluginToolIcons = icons
+            }
+        }
+    }
     // 当前选中的工具失效 (停用/卸载/改声明) 或列表为空时清空并退出插件工具态 (不静默切换到其他工具)
     val active = activePluginToolKey
     if (active != null && list.none { it.key == active }) {

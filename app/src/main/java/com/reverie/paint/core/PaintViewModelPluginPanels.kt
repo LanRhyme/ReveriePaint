@@ -9,15 +9,19 @@
 package com.reverie.paint.core
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewModelScope
 import com.reverie.paint.core.plugin.PluginRepository
+import com.reverie.paint.core.plugin.PluginSurfaceSandbox
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 一个已注册的插件面板 (manifest panels[] 的一条) */
 internal data class PluginPanelEntry(
@@ -55,10 +59,15 @@ internal var PaintViewModel.pluginPanelCollapsed: Set<String> by mutableStateOf(
 
 private const val PLUGIN_PANEL_POS_KEY = "plugin_panel_positions"
 private const val PLUGIN_PANEL_COLLAPSED_KEY = "plugin_panel_collapsed"
+private var pluginPanelStateLoaded = false
+private var pluginPanelIconSeq = 0L
+private var pluginPanelParamsGen = 0L
+private val loadingPluginPanelParamKeys = HashSet<String>()
 
 /** 读回面板位置与折叠态 (首次打开面板时调用; 读失败一律回落空态) */
 internal fun PaintViewModel.loadPluginPanelState() {
     if (!isAppContextReady()) return
+    pluginPanelStateLoaded = true
     runCatching {
         val obj = org.json.JSONObject(prefs.getString(PLUGIN_PANEL_POS_KEY, "{}") ?: "{}")
         val map = HashMap<String, Pair<Float, Float>>()
@@ -99,6 +108,14 @@ internal fun PaintViewModel.setPluginPanelCollapsed(key: String, collapsed: Bool
     persistPluginPanelState()
 }
 
+/** 覆盖升级/卸载插件时作废该插件面板参数缓存与在途 IO 载入 */
+internal fun PaintViewModel.invalidatePluginPanelParams(pluginId: String) {
+    pluginPanelParamsGen++
+    val prefix = "panel:$pluginId:"
+    loadingPluginPanelParamKeys.removeAll { it.startsWith(prefix) }
+    pluginPanelParams = pluginPanelParams.filterKeys { !it.startsWith(prefix) }
+}
+
 /** 按已安装插件重建面板表 (安装/启停/卸载后调用) */
 internal fun PaintViewModel.syncPluginPanels() {
     val list = ArrayList<PluginPanelEntry>()
@@ -124,31 +141,48 @@ internal fun PaintViewModel.syncPluginPanels() {
         }
     }
     pluginPanels = list
-    val icons = HashMap<String, Bitmap>()
-    for (e in list) {
-        val path = e.iconPath ?: continue
-        val plugin = installedPlugins.firstOrNull { it.id == e.pluginId } ?: continue
-        val bytes = PluginRepository.readEntryBytes(plugin, path, 512L * 1024) ?: continue
-        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
-            .getOrNull()
-            ?.let { icons[e.key] = it }
-    }
-    pluginPanelIcons = icons
-    // 失效的面板 (停用/卸载/改声明) 一并关掉并丢弃参数态与常驻沙盒
     val valid = list.map { it.key }.toSet()
-    openPluginPanelKeys.filter { it !in valid }.forEach { com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroy(it) }
+    val iconTasks = list.mapNotNull { e ->
+        val path = e.iconPath ?: return@mapNotNull null
+        val plugin = installedPlugins.firstOrNull { it.id == e.pluginId } ?: return@mapNotNull null
+        Triple(e.key, plugin, path)
+    }
+    val iconSeq = ++pluginPanelIconSeq
+    if (iconTasks.isEmpty()) {
+        pluginPanelIcons = emptyMap()
+    } else {
+        pluginPanelIcons = pluginPanelIcons.filterKeys { it in valid }
+        viewModelScope.launch(Dispatchers.IO) {
+            val icons = HashMap<String, Bitmap>(iconTasks.size)
+            for ((key, plugin, path) in iconTasks) {
+                decodePluginEntryIcon(plugin, path, 96)?.let { icons[key] = it }
+            }
+            withContext(Dispatchers.Main) {
+                if (iconSeq != pluginPanelIconSeq) return@withContext
+                pluginPanelIcons = icons
+            }
+        }
+    }
+    // 失效的面板 (停用/卸载/改声明) 一并关掉并丢弃参数态、控件树与常驻沙盒
+    openPluginPanelKeys.filter { it !in valid }.forEach {
+        clearPendingSurfaceAction(it)
+        PluginSurfaceSandbox.destroy(it)
+    }
     openPluginPanelKeys = openPluginPanelKeys.filter { it in valid }
+    loadingPluginPanelParamKeys.retainAll(valid)
     pluginPanelParams = pluginPanelParams.filterKeys { it in valid }
+    pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { it in valid }
 }
 
 internal fun PaintViewModel.openPluginPanel(key: String) {
     if (pluginPanels.none { it.key == key }) return
-    if (pluginPanelPositions.isEmpty() && pluginPanelCollapsed.isEmpty()) loadPluginPanelState()
+    if (!pluginPanelStateLoaded) loadPluginPanelState()
     if (key !in openPluginPanelKeys) {
         val next = (openPluginPanelKeys + key).takeLast(PLUGIN_PANEL_MAX_OPEN)
-        // 超出上限被挤掉的面板同步释放常驻沙盒
+        // 超出上限被挤掉的面板同步释放常驻沙盒与待处理刷新
         openPluginPanelKeys.filter { it !in next }.forEach {
-            com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroy(it)
+            clearPendingSurfaceAction(it)
+            PluginSurfaceSandbox.destroy(it)
         }
         openPluginPanelKeys = next
     }
@@ -161,7 +195,8 @@ internal fun PaintViewModel.togglePluginPanel(key: String) {
 }
 
 internal fun PaintViewModel.closePluginPanel(key: String) {
-    com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroy(key)
+    clearPendingSurfaceAction(key)
+    PluginSurfaceSandbox.destroy(key)
     openPluginPanelKeys = openPluginPanelKeys - key
 }
 
@@ -172,15 +207,26 @@ internal fun PaintViewModel.pluginPanelSlot(key: String): UiPanelSlot? =
         else -> null
     }
 
-/** 首次打开时载入面板自己的参数 schema 与已存取值 */
+/** 首次打开时在 IO 线程载入声明式参数面板自己的 schema 与已存取值 (HTML / 控件树面板不读参数) */
 internal fun PaintViewModel.ensurePluginPanelParams(key: String) {
-    if (pluginPanelParams.containsKey(key)) return
+    if (pluginPanelParams.containsKey(key) || key in loadingPluginPanelParamKeys) return
     val entry = pluginPanels.firstOrNull { it.key == key } ?: return
+    if (entry.htmlPath != null || entry.paramsPath == null) return
     val plugin = installedPlugins.firstOrNull { it.id == entry.pluginId } ?: return
     if (!isAppContextReady()) return
-    val schema = PluginRepository.loadParamsFromPath(plugin, entry.paramsPath ?: plugin.manifest?.paramsPath)
-    val values = PluginRepository.loadParamValues(prefs, key, schema)
-    pluginPanelParams = pluginPanelParams + (key to PluginPanelParams(schema, values))
+    val paramsPath = entry.paramsPath
+    val gen = pluginPanelParamsGen
+    loadingPluginPanelParamKeys.add(key)
+    viewModelScope.launch(Dispatchers.IO) {
+        val schema = PluginRepository.loadParamsFromPath(plugin, paramsPath)
+        val values = PluginRepository.loadParamValues(prefs, key, schema)
+        withContext(Dispatchers.Main) {
+            loadingPluginPanelParamKeys.remove(key)
+            if (gen != pluginPanelParamsGen) return@withContext
+            if (pluginPanels.none { it.key == key }) return@withContext
+            pluginPanelParams = pluginPanelParams + (key to PluginPanelParams(schema, values))
+        }
+    }
 }
 
 internal fun PaintViewModel.updatePluginPanelValue(key: String, paramKey: String, value: PluginParamValue) {

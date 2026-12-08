@@ -11,15 +11,16 @@
  */
 package com.reverie.paint.core
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
-import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.PluginHostBridge
 import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginSurfaceSandbox
+import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginWidgetTree
 import com.reverie.paint.model.plugin.PluginWidgetTreeParser
 import com.reverie.paint.model.plugin.PluginWidgetTreeResult
@@ -32,15 +33,17 @@ import org.json.JSONObject
 private const val SURFACE_PANEL = "panel"
 private const val SURFACE_DIALOG = "dialog"
 private const val SURFACE_CALL_TIMEOUT_MS = 10_000L
+private const val MAX_PENDING_SURFACE_ACTIONS = 8
 
 private class PendingSurfaceAction(
     val isDialog: Boolean,
     val key: String,
-    val actionId: String,
+    val actionId: String?,
     val value: Any?,
 )
 
-private var pendingSurfaceAction: PendingSurfaceAction? = null
+private val pendingSurfaceActions = LinkedHashMap<String, PendingSurfaceAction>()
+private var pluginDialogLoadSeq = 0L
 
 /** 对话框「确定」按钮下发给脚本的 action id */
 internal const val PLUGIN_SURFACE_ACTION_CONFIRM = "__confirm__"
@@ -59,6 +62,7 @@ internal data class PluginDialogEntry(
     val dialogId: String,
     val name: String,
     val entry: String,
+    val iconPath: String? = null,
     val paramsPath: String?,
     val htmlPath: String? = null,
     val width: Int? = null,
@@ -73,6 +77,8 @@ internal data class PluginDialogSession(
     val name: String,
     val entry: String,
     val surface: PluginSurfaceState,
+    val iconPath: String? = null,
+    val paramsPath: String? = null,
     val htmlPath: String? = null,
     val width: Int? = null,
     val height: Int? = null,
@@ -83,6 +89,8 @@ internal fun pluginDialogKey(pluginId: String, dialogId: String): String = "dial
 internal var PaintViewModel.pluginDialogs: List<PluginDialogEntry> by mutableStateOf(emptyList())
 internal var PaintViewModel.pluginPanelSurfaces: Map<String, PluginSurfaceState> by mutableStateOf(emptyMap())
 internal var PaintViewModel.pluginDialogSession: PluginDialogSession? by mutableStateOf(null)
+internal var PaintViewModel.pluginDialogParams: PluginPanelParams? by mutableStateOf(null)
+internal var PaintViewModel.pluginDialogIcon: Bitmap? by mutableStateOf(null)
 
 /** 面板是否走沙盒 WebView HTML UI */
 internal fun pluginPanelUsesHtml(entry: PluginPanelEntry): Boolean = entry.htmlPath != null
@@ -90,6 +98,34 @@ internal fun pluginPanelUsesHtml(entry: PluginPanelEntry): Boolean = entry.htmlP
 /** 面板是否由脚本渲染控件树: 非 HTML 且没声明自己的 params 就走控件树 */
 internal fun pluginPanelUsesWidgets(entry: PluginPanelEntry): Boolean =
     entry.htmlPath == null && entry.paramsPath == null
+
+private fun enqueuePendingSurfaceAction(action: PendingSurfaceAction) {
+    if (action.key !in pendingSurfaceActions && pendingSurfaceActions.size >= MAX_PENDING_SURFACE_ACTIONS) {
+        val oldest = pendingSurfaceActions.keys.firstOrNull()
+        if (oldest != null) pendingSurfaceActions.remove(oldest)
+    }
+    pendingSurfaceActions[action.key] = action
+}
+
+internal fun clearPendingSurfaceAction(key: String) {
+    pendingSurfaceActions.remove(key)
+}
+
+internal fun clearPendingSurfaceActionsByPlugin(pluginId: String) {
+    val panelPrefix = "panel:$pluginId:"
+    val dialogPrefix = "dialog:$pluginId:"
+    val iter = pendingSurfaceActions.keys.iterator()
+    while (iter.hasNext()) {
+        val k = iter.next()
+        if (k.startsWith(panelPrefix) || k.startsWith(dialogPrefix)) {
+            iter.remove()
+        }
+    }
+}
+
+internal fun clearAllPendingSurfaceActions() {
+    pendingSurfaceActions.clear()
+}
 
 /** 按已安装插件重建对话框表 (安装/启停/卸载后调用) */
 internal fun PaintViewModel.syncPluginDialogs() {
@@ -106,6 +142,7 @@ internal fun PaintViewModel.syncPluginDialogs() {
                     dialogId = d.id,
                     name = d.name,
                     entry = d.entry,
+                    iconPath = d.iconPath,
                     paramsPath = d.paramsPath,
                     htmlPath = d.htmlPath,
                     width = d.width,
@@ -115,12 +152,11 @@ internal fun PaintViewModel.syncPluginDialogs() {
         }
     }
     pluginDialogs = list
-    // 已失效的对话框直接关掉并清理常驻沙盒
+    // 已失效的对话框直接关掉并清理常驻沙盒与异步载入状态
     val valid = list.map { it.key }.toSet()
     val cur = pluginDialogSession
     if (cur != null && cur.key !in valid) {
-        PluginSurfaceSandbox.destroy(cur.key)
-        pluginDialogSession = null
+        closePluginDialog()
     }
 }
 
@@ -193,23 +229,43 @@ private fun PaintViewModel.runPluginSurface(
             if (token != pluginScriptRunSeq) return@withContext
             pluginScriptBusy = false
             onDone(parsePluginSurfaceEnvelope(envelope, stateJson))
-            // 拖拽合流: 期间若有最新待处理动作 (如松手 end), 立即补发一次
-            val pending = pendingSurfaceAction
-            pendingSurfaceAction = null
-            if (pending != null) {
-                if (pending.isDialog && pluginDialogSession?.key == pending.key) {
-                    dispatchPluginDialogAction(pending.actionId, pending.value)
-                } else if (!pending.isDialog && pending.key in openPluginPanelKeys) {
-                    dispatchPluginPanelSurfaceAction(pending.key, pending.actionId, pending.value)
-                }
+            // 排空队列里的下一条有效待处理刷新/交互 (双面板并发初始化 + 拖拽合流)
+            drainNextPendingSurfaceAction()
+        }
+    }
+}
+
+private fun PaintViewModel.drainNextPendingSurfaceAction() {
+    while (pendingSurfaceActions.isNotEmpty()) {
+        val iter = pendingSurfaceActions.entries.iterator()
+        val pending = iter.next().value
+        iter.remove()
+        if (pending.isDialog) {
+            if (pluginDialogSession?.key != pending.key) continue
+            if (pending.actionId == null) {
+                refreshPluginDialogSurface(pending.key)
+            } else {
+                dispatchPluginDialogAction(pending.actionId, pending.value)
+            }
+        } else {
+            if (pending.key !in openPluginPanelKeys) continue
+            if (pending.actionId == null) {
+                refreshPluginPanelSurface(pending.key)
+            } else {
+                dispatchPluginPanelSurfaceAction(pending.key, pending.actionId, pending.value)
             }
         }
+        if (pluginScriptBusy || pluginPermissionPrompt != null) return
     }
 }
 
 internal fun PaintViewModel.refreshPluginPanelSurface(key: String) {
     val entry = pluginPanels.firstOrNull { it.key == key } ?: return
     if (!pluginPanelUsesWidgets(entry)) return
+    if (pluginScriptBusy || pluginConsoleBusy) {
+        enqueuePendingSurfaceAction(PendingSurfaceAction(isDialog = false, key = key, actionId = null, value = null))
+        return
+    }
     val prev = pluginPanelSurfaces[key]?.stateJson ?: "{}"
     runPluginSurface(key, entry.pluginId, entry.entry, SURFACE_PANEL, entry.panelId, null, null, prev) { st ->
         pluginPanelSurfaces = pluginPanelSurfaces + (key to st)
@@ -220,7 +276,7 @@ internal fun PaintViewModel.dispatchPluginPanelSurfaceAction(key: String, action
     val entry = pluginPanels.firstOrNull { it.key == key } ?: return
     if (!pluginPanelUsesWidgets(entry)) return
     if (pluginScriptBusy || pluginConsoleBusy) {
-        pendingSurfaceAction = PendingSurfaceAction(isDialog = false, key = key, actionId = actionId, value = value)
+        enqueuePendingSurfaceAction(PendingSurfaceAction(isDialog = false, key = key, actionId = actionId, value = value))
         return
     }
     val prev = pluginPanelSurfaces[key]?.stateJson ?: "{}"
@@ -229,11 +285,31 @@ internal fun PaintViewModel.dispatchPluginPanelSurfaceAction(key: String, action
     }
 }
 
+private fun PaintViewModel.refreshPluginDialogSurface(key: String) {
+    val cur = pluginDialogSession ?: return
+    if (cur.key != key || cur.htmlPath != null || cur.paramsPath != null) return
+    if (pluginScriptBusy || pluginConsoleBusy) {
+        enqueuePendingSurfaceAction(PendingSurfaceAction(isDialog = true, key = key, actionId = null, value = null))
+        return
+    }
+    runPluginSurface(cur.key, cur.pluginId, cur.entry, SURFACE_DIALOG, cur.dialogId, null, null, cur.surface.stateJson) { st ->
+        val now = pluginDialogSession ?: return@runPluginSurface
+        if (now.key != key) return@runPluginSurface
+        pluginDialogSession = now.copy(surface = st)
+    }
+}
+
 internal fun PaintViewModel.openPluginDialog(key: String) {
     val entry = pluginDialogs.firstOrNull { it.key == key } ?: return
     pluginDialogSession?.let { prev ->
-        if (prev.key != key) PluginSurfaceSandbox.destroy(prev.key)
+        if (prev.key != key) {
+            clearPendingSurfaceAction(prev.key)
+            PluginSurfaceSandbox.destroy(prev.key)
+        }
     }
+    val loadSeq = ++pluginDialogLoadSeq
+    pluginDialogParams = null
+    pluginDialogIcon = null
     pluginDialogSession = PluginDialogSession(
         key = entry.key,
         pluginId = entry.pluginId,
@@ -241,33 +317,79 @@ internal fun PaintViewModel.openPluginDialog(key: String) {
         name = entry.name,
         entry = entry.entry,
         surface = PluginSurfaceState(null, "{}", null),
+        iconPath = entry.iconPath,
+        paramsPath = entry.paramsPath,
         htmlPath = entry.htmlPath,
         width = entry.width,
         height = entry.height,
     )
-    if (entry.htmlPath != null) return
-    runPluginSurface(entry.key, entry.pluginId, entry.entry, SURFACE_DIALOG, entry.dialogId, null, null, "{}") { st ->
-        val cur = pluginDialogSession ?: return@runPluginSurface
-        if (cur.key != key) return@runPluginSurface
-        pluginDialogSession = cur.copy(surface = st)
+
+    val plugin = installedPlugins.firstOrNull { it.id == entry.pluginId }
+    val needsParams = entry.htmlPath == null && entry.paramsPath != null
+    val needsIcon = entry.iconPath != null
+    if (plugin != null && (needsParams || needsIcon)) {
+        val iconPath = entry.iconPath
+        val paramsPath = entry.paramsPath
+        viewModelScope.launch(Dispatchers.IO) {
+            val icon = if (needsIcon) decodePluginEntryIcon(plugin, iconPath, 96) else null
+            val loadedParams = if (needsParams && isAppContextReady()) {
+                val schema = PluginRepository.loadParamsFromPath(plugin, paramsPath)
+                val values = PluginRepository.loadParamValues(prefs, entry.key, schema)
+                PluginPanelParams(schema, values)
+            } else {
+                null
+            }
+            withContext(Dispatchers.Main) {
+                if (loadSeq != pluginDialogLoadSeq || pluginDialogSession?.key != entry.key) return@withContext
+                pluginDialogIcon = icon
+                if (needsParams) {
+                    pluginDialogParams = loadedParams
+                }
+            }
+        }
     }
+
+    if (entry.htmlPath != null || entry.paramsPath != null) return
+    refreshPluginDialogSurface(entry.key)
 }
 
 internal fun PaintViewModel.closePluginDialog() {
+    pluginDialogLoadSeq++
     val cur = pluginDialogSession
     if (cur != null) {
-        if (pendingSurfaceAction?.isDialog == true && pendingSurfaceAction?.key == cur.key) {
-            pendingSurfaceAction = null
-        }
+        clearPendingSurfaceAction(cur.key)
         PluginSurfaceSandbox.destroy(cur.key)
     }
     pluginDialogSession = null
+    pluginDialogParams = null
+    pluginDialogIcon = null
+}
+
+internal fun PaintViewModel.updatePluginDialogValue(paramKey: String, value: PluginParamValue) {
+    val session = pluginDialogSession ?: return
+    val state = pluginDialogParams ?: return
+    val def = state.schema.byKey[paramKey] ?: return
+    val next = state.values + (paramKey to def.coerce(value))
+    pluginDialogParams = state.copy(values = next)
+    if (isAppContextReady()) {
+        PluginRepository.saveParamValues(prefs, session.key, next)
+    }
+}
+
+internal fun PaintViewModel.resetPluginDialogValues() {
+    val session = pluginDialogSession ?: return
+    val state = pluginDialogParams ?: return
+    val defaults = state.schema.defaultValues()
+    pluginDialogParams = state.copy(values = defaults)
+    if (isAppContextReady()) {
+        PluginRepository.saveParamValues(prefs, session.key, defaults)
+    }
 }
 
 internal fun PaintViewModel.dispatchPluginDialogAction(actionId: String, value: Any?) {
     val cur = pluginDialogSession ?: return
     if (pluginScriptBusy || pluginConsoleBusy) {
-        pendingSurfaceAction = PendingSurfaceAction(isDialog = true, key = cur.key, actionId = actionId, value = value)
+        enqueuePendingSurfaceAction(PendingSurfaceAction(isDialog = true, key = cur.key, actionId = actionId, value = value))
         return
     }
     runPluginSurface(cur.key, cur.pluginId, cur.entry, SURFACE_DIALOG, cur.dialogId, actionId, value, cur.surface.stateJson) { st ->

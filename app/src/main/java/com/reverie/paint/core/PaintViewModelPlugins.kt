@@ -8,6 +8,7 @@
 package com.reverie.paint.core
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,7 @@ import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.core.plugin.PluginLocalizedText
 import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginScriptRuntime
+import com.reverie.paint.core.plugin.PluginSurfaceSandbox
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GradientPreset
 import com.reverie.paint.model.QuickActionCatalog
@@ -32,6 +34,7 @@ import com.reverie.paint.model.plugin.PluginPackageLimits
 import com.reverie.paint.model.plugin.PluginPalettePack
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.model.plugin.PluginPathGuard
 import com.reverie.paint.model.plugin.PluginPatternPack
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
@@ -116,6 +119,27 @@ private fun PaintViewModel.loadPluginIcons(list: List<InstalledPlugin>): Map<Str
     return result
 }
 
+/** IO 线程解码插件工具/面板/对话框自定义图标 (带大小上限 + inSampleSize 降采样, 禁止在主线程调用) */
+internal fun decodePluginEntryIcon(plugin: InstalledPlugin, relativePath: String?, sizePx: Int = 96): Bitmap? {
+    val path = relativePath ?: return null
+    if (!PluginPathGuard.isSafeRelativePath(path)) return null
+    val file = File(plugin.dir, path)
+    if (!file.isFile || file.length() > PluginPackageLimits.MAX_ICON_BYTES) return null
+    return try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / sample > sizePx * 2 || bounds.outHeight / sample > sizePx * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        BitmapFactory.decodeFile(file.absolutePath, opts)
+    } catch (_: Exception) {
+        null
+    }
+}
+
 private fun PaintViewModel.loadPluginTexts(list: List<InstalledPlugin>): Map<String, PluginLocalizedText> {
     val result = HashMap<String, PluginLocalizedText>()
     for (p in list) {
@@ -140,6 +164,27 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
         withContext(Dispatchers.Main) {
             pluginRefreshSeq++
             pluginImportBusy = false
+            // 覆盖升级时立刻销毁该插件常驻沙盒并清空缓存的面板参数/控件树/打开中的对话框, 使新脚本与新 schema 即刻生效
+            if (result is PluginInstallResult.Success) {
+                val upgradedId = result.plugin.id
+                PluginSurfaceSandbox.destroyByPlugin(upgradedId)
+                clearPendingSurfaceActionsByPlugin(upgradedId)
+                invalidatePluginPanelParams(upgradedId)
+                val panelPrefix = "panel:$upgradedId:"
+                pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
+                if (pluginDialogSession?.pluginId == upgradedId) {
+                    closePluginDialog()
+                }
+                if (pluginFormPluginId == upgradedId) {
+                    pluginFormLoadSeq++
+                    pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
+                    pluginParamPersistRunnable = null
+                    pluginFormPluginId = null
+                    if (pluginFormDialogId == upgradedId) pluginFormDialogId = null
+                    pluginFormSchema = PluginParamSchema.EMPTY
+                    pluginFormValues = emptyMap()
+                }
+            }
             installedPlugins = list
             pluginIcons = icons
             pluginTexts = texts
@@ -148,6 +193,17 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             syncPluginTools()
             syncPluginPanels()
             syncPluginDialogs()
+            if (result is PluginInstallResult.Success) {
+                val upgradedId = result.plugin.id
+                val panelPrefix = "panel:$upgradedId:"
+                openPluginPanelKeys.filter { it.startsWith(panelPrefix) }.forEach { key ->
+                    ensurePluginPanelParams(key)
+                    refreshPluginPanelSurface(key)
+                }
+                if (activePluginToolId == upgradedId) {
+                    openPluginForm(upgradedId)
+                }
+            }
             when (result) {
                 is PluginInstallResult.Success -> {
                     if (result.needsPermissionConfirm) {
@@ -179,7 +235,8 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
     if (!enabled) {
         if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
         if (activePluginToolId == id) activePluginToolId = null
-        com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroyByPlugin(id)
+        PluginSurfaceSandbox.destroyByPlugin(id)
+        clearPendingSurfaceActionsByPlugin(id)
     }
     syncPluginQuickActions()
     syncPluginActionQuickActions()
@@ -219,7 +276,14 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     if (!isAppContextReady()) return
     if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
     if (activePluginToolId == id) activePluginToolId = null
-    com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroyByPlugin(id)
+    PluginSurfaceSandbox.destroyByPlugin(id)
+    clearPendingSurfaceActionsByPlugin(id)
+    invalidatePluginPanelParams(id)
+    val panelPrefix = "panel:$id:"
+    pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
+    if (pluginDialogSession?.pluginId == id) {
+        closePluginDialog()
+    }
     onPluginUninstalled(id)
     viewModelScope.launch(Dispatchers.IO) {
         PluginRepository.uninstall(appContext, prefs, id)
@@ -231,6 +295,20 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
             installedPlugins = list
             pluginIcons = icons
             pluginTexts = texts
+            val toolPrefix = "plugin:$id:"
+            val cleanedPinned = pinnedPluginEntries.filterNot {
+                it.startsWith(toolPrefix) || it.startsWith(panelPrefix)
+            }
+            if (cleanedPinned.size != pinnedPluginEntries.size) {
+                savePinnedPluginEntries(cleanedPinned)
+            }
+            val cleanedPositions = pluginPanelPositions.filterKeys { !it.startsWith(panelPrefix) }
+            val cleanedCollapsed = pluginPanelCollapsed.filterNotTo(HashSet()) { it.startsWith(panelPrefix) }
+            if (cleanedPositions.size != pluginPanelPositions.size || cleanedCollapsed.size != pluginPanelCollapsed.size) {
+                pluginPanelPositions = cleanedPositions
+                pluginPanelCollapsed = cleanedCollapsed
+                persistPluginPanelState()
+            }
             syncPluginQuickActions()
             syncPluginActionQuickActions()
             syncPluginTools()
@@ -282,13 +360,26 @@ internal fun PaintViewModel.syncPluginActionQuickActions() {
 
 // ---------------------------------------------------------------- 声明式参数表单
 
+private var pluginFormLoadSeq = 0L
+
 internal fun PaintViewModel.openPluginForm(id: String) {
     if (!isAppContextReady()) return
+    val prevId = pluginFormPluginId
+    if (prevId != null && prevId != id) {
+        pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
+        pluginParamPersistRunnable = null
+        PluginRepository.saveParamValues(prefs, prevId, pluginFormValues)
+        pluginFormPluginId = null
+        pluginFormSchema = PluginParamSchema.EMPTY
+        pluginFormValues = emptyMap()
+    }
     val plugin = installedPlugins.find { it.id == id } ?: return
+    val seq = ++pluginFormLoadSeq
     viewModelScope.launch(Dispatchers.IO) {
         val schema = PluginRepository.loadParams(plugin)
         val values = PluginRepository.loadParamValues(prefs, plugin, schema)
         withContext(Dispatchers.Main) {
+            if (seq != pluginFormLoadSeq) return@withContext
             pluginFormPluginId = id
             pluginFormSchema = schema
             pluginFormValues = values
@@ -336,6 +427,7 @@ internal fun PaintViewModel.resetPluginFormValues() {
 }
 
 internal fun PaintViewModel.closePluginForm() {
+    pluginFormLoadSeq++
     val id = pluginFormPluginId
     if (id != null) {
         pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
@@ -671,8 +763,9 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     pluginDetailId = null
     pluginBrushImportBusy = false
     pluginPanelSurfaces = emptyMap()
-    pluginDialogSession = null
-    com.reverie.paint.core.plugin.PluginSurfaceSandbox.destroyAll()
+    closePluginDialog()
+    clearAllPendingSurfaceActions()
+    PluginSurfaceSandbox.destroyAll()
     resetPluginScriptState()
     teardownPluginRuntimes()
 }

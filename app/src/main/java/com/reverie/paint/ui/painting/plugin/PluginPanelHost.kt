@@ -177,11 +177,16 @@ private fun PluginPanelWindow(
     val icon = vm.pluginPanelIcons[entry.key]
     val params = vm.pluginPanelParams[entry.key]
     val surface = vm.pluginPanelSurfaces[entry.key]
-    val panelWidthDp = (entry.width ?: surface?.tree?.width ?: 212).coerceIn(180, 420)
+    val panelWidthDp = (entry.width ?: surface?.tree?.width ?: 212).coerceIn(160, 420)
     var colorPickerKey by remember(entry.key) { mutableStateOf<String?>(null) }
 
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    val hostHeightDp = with(density) {
+        val hostH = if (vm.floatingHostHeightPx > 0f) vm.floatingHostHeightPx else screenHeightPx
+        hostH.toDp().value
+    }
+    val maxPanelContentHeightDp = (hostHeightDp - 96f).roundToInt().coerceIn(120, 480)
     val defaultW = with(density) { (if (collapsed) 46 else panelWidthDp).dp.toPx() }
     val defaultH = with(density) { (if (collapsed) 46 else 240).dp.toPx() }
 
@@ -193,18 +198,25 @@ private fun PluginPanelWindow(
         return ((hostW - curW) / 2f).coerceAtLeast(0f) to ((hostH - curH) / 2f).coerceAtLeast(0f)
     }
 
-    // 拖拽: 首次未定位时先从当前居中位置起步 (不再跳回 (0,0)), 并夹取在宿主可视区内
+    // 拖拽: 首次未定位时先从当前居中位置起步 (不再跳回 (0,0)), 旋转后先夹取起点再叠加拖拽位移
     val onDrag: (androidx.compose.ui.input.pointer.PointerInputChange, androidx.compose.ui.geometry.Offset) -> Unit =
         { change, dragAmount ->
             change.consume()
             val cur = vm.pluginPanelPositions[entry.key]
                 ?.takeIf { isFloatingWindowPositioned(it.first, it.second) }
                 ?: computeCenteredOrigin()
-            val nx = cur.first + dragAmount.x
-            val ny = cur.second + dragAmount.y
             val hostW = vm.floatingHostWidthPx
             val hostH = vm.floatingHostHeightPx
             if (hostW > 0f && hostH > 0f && windowSize.width > 0) {
+                clampPlacedWindowOrigin(
+                    cur.first, cur.second, hostW, hostH,
+                    0f, 0f,
+                    windowSize.width.toFloat(), windowSize.height.toFloat(),
+                    48f * density.density,
+                    clampOut,
+                )
+                val nx = clampOut.x + dragAmount.x
+                val ny = clampOut.y + dragAmount.y
                 clampPlacedWindowOrigin(
                     nx, ny, hostW, hostH,
                     0f, 0f,
@@ -214,18 +226,33 @@ private fun PluginPanelWindow(
                 )
                 vm.setPluginPanelPosition(entry.key, clampOut.x, clampOut.y)
             } else {
+                val nx = cur.first + dragAmount.x
+                val ny = cur.second + dragAmount.y
                 vm.setPluginPanelPosition(entry.key, nx.coerceAtLeast(0f), ny.coerceAtLeast(0f))
             }
         }
 
     Box(
         modifier = Modifier.offset {
-            val origin = if (pos != null && isFloatingWindowPositioned(pos.first, pos.second)) {
-                pos
+            if (pos != null && isFloatingWindowPositioned(pos.first, pos.second)) {
+                val hostW = vm.floatingHostWidthPx
+                val hostH = vm.floatingHostHeightPx
+                if (hostW > 0f && hostH > 0f && windowSize.width > 0) {
+                    clampPlacedWindowOrigin(
+                        pos.first, pos.second, hostW, hostH,
+                        0f, 0f,
+                        windowSize.width.toFloat(), windowSize.height.toFloat(),
+                        48f * density.density,
+                        clampOut,
+                    )
+                    IntOffset(clampOut.x.roundToInt(), clampOut.y.roundToInt())
+                } else {
+                    IntOffset(pos.first.roundToInt(), pos.second.roundToInt())
+                }
             } else {
-                computeCenteredOrigin()
+                val origin = computeCenteredOrigin()
+                IntOffset(origin.first.roundToInt(), origin.second.roundToInt())
             }
-            IntOffset(origin.first.roundToInt(), origin.second.roundToInt())
         },
     ) {
         Box(
@@ -375,7 +402,7 @@ private fun PluginPanelWindow(
                             val plugin = vm.installedPlugins.firstOrNull { it.id == entry.pluginId }
                             val htmlPath = entry.htmlPath
                             if (plugin != null && htmlPath != null) {
-                                val h = (entry.height ?: 240).coerceIn(120, 440)
+                                val h = (entry.height ?: 240).coerceIn(120, maxPanelContentHeightDp)
                                 PluginWebViewHost(
                                     vm = vm,
                                     plugin = plugin,
@@ -413,7 +440,7 @@ private fun PluginPanelWindow(
                                     hostTitle = entry.name,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 260.dp)
+                                        .heightIn(max = (entry.height ?: 260).coerceIn(120, maxPanelContentHeightDp).dp)
                                         .verticalScroll(rememberScrollState()),
                                 )
                             }
@@ -437,7 +464,7 @@ private fun PluginPanelWindow(
                                         onValueChange = { k, v -> vm.updatePluginPanelValue(entry.key, k, v) },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(max = 170.dp)
+                                            .heightIn(max = (entry.height ?: 170).coerceIn(120, maxPanelContentHeightDp).dp)
                                             .verticalScroll(rememberScrollState()),
                                     )
                                     Spacer(Modifier.height(8.dp))

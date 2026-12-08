@@ -90,6 +90,7 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 
 /**
@@ -345,6 +346,7 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
             // 展开指示: 行可点开看详情与操作 (运行 / 参数 / 卸载), 没有指示用户找不到入口
             val chevronDeg by androidx.compose.animation.core.animateFloatAsState(
                 targetValue = if (expanded) 0f else -90f,
+                animationSpec = Motion.chevronSpec(),
                 label = "pluginRowChevron",
             )
             Icon(
@@ -432,7 +434,7 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                                     vm.pluginScriptEntry = action.entry
                                     vm.executePluginScript(plugin.id)
                                 },
-                                enabled = !vm.pluginScriptBusy,
+                                enabled = plugin.enabled && !vm.pluginScriptBusy,
                                 fontSize = 13.sp,
                             )
                         }
@@ -456,7 +458,7 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                                 vm.pluginScriptEntry = null
                                 vm.executePluginScript(plugin.id)
                             },
-                            enabled = !vm.pluginScriptBusy,
+                            enabled = plugin.enabled && !vm.pluginScriptBusy,
                             fontSize = 13.sp,
                         )
                     }
@@ -465,6 +467,7 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                             ReTextButton(
                                 text = stringResource(R.string.plugin_palette_import),
                                 onClick = { vm.importPluginPalette(plugin.id) },
+                                enabled = plugin.enabled,
                                 fontSize = 13.sp,
                             )
                         }
@@ -510,6 +513,7 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                         ReTextButton(
                             text = stringResource(R.string.plugin_open_params),
                             onClick = { vm.openPluginFormDialog(plugin.id) },
+                            enabled = plugin.enabled,
                             fontSize = 13.sp,
                         )
                     }

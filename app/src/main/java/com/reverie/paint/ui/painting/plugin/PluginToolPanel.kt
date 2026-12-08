@@ -10,11 +10,6 @@ package com.reverie.paint.ui.painting.plugin
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,11 +56,13 @@ import com.reverie.paint.core.resetPluginFormValues
 import com.reverie.paint.core.updatePluginFormValue
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.plugin.PluginParamDef
+import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.painting.panels.ToolActionButton
 import com.reverie.paint.ui.painting.panels.ToolFloatPanel
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 
@@ -80,21 +77,22 @@ internal fun PluginToolPanel(
     var propsOpen by remember(activeTool.key) { mutableStateOf(false) }
     var colorPickerKey by remember(activeTool.key) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(activeTool.pluginId, vm.pluginFormPluginId) {
+    LaunchedEffect(activeTool.key, activeTool.pluginId) {
         if (vm.pluginFormPluginId != activeTool.pluginId) {
             vm.openPluginForm(activeTool.pluginId)
         }
     }
 
-    val schema = if (vm.pluginFormPluginId == activeTool.pluginId) vm.pluginFormSchema else com.reverie.paint.model.plugin.PluginParamSchema.EMPTY
-    val values = vm.pluginFormValues
+    val formReady = vm.pluginFormPluginId == activeTool.pluginId
+    val schema = if (formReady) vm.pluginFormSchema else PluginParamSchema.EMPTY
+    val values = if (formReady) vm.pluginFormValues else emptyMap()
     val localized = vm.pluginTexts[activeTool.pluginId]
     val toolIcon = vm.pluginToolIcons[activeTool.key]
 
     ToolFloatPanel(modifier = modifier, vm = vm, hazeState = hazeState, slot = UiPanelSlot.PLUGIN_TOOL_PANEL) {
         Column(
             modifier = Modifier.animateContentSize(
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+                animationSpec = Motion.springSpec(dampingRatio = 0.85f, stiffness = 500f),
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -167,9 +165,9 @@ internal fun PluginToolPanel(
 
             // 折叠属性区 (与 ShapeToolPanel / FillPanel 一致, 默认收起)
             AnimatedVisibility(
-                visible = propsOpen && schema.params.isNotEmpty(),
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                visible = propsOpen && formReady && schema.params.isNotEmpty(),
+                enter = Motion.expandEnter(),
+                exit = Motion.collapseExit(),
             ) {
                 Column(
                     modifier = Modifier.widthIn(min = 220.dp, max = 300.dp),
@@ -204,7 +202,7 @@ internal fun PluginToolPanel(
     }
 
     val pickerKey = colorPickerKey
-    if (pickerKey != null) {
+    if (pickerKey != null && formReady) {
         val def = schema.byKey[pickerKey] as? PluginParamDef.Color
         if (def != null) {
             val current = (values[pickerKey] as? PluginParamValue.ColorVal)?.argb ?: def.defaultArgb

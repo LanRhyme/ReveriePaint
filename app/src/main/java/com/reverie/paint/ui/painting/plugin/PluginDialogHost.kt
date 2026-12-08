@@ -1,27 +1,41 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
- * PluginDialogHost.kt - 插件对话框宿主 (脚本控件树 + 确定/取消, 或沙盒 WebView HTML UI)
+ * PluginDialogHost.kt - 插件对话框宿主 (脚本控件树 / 声明式参数表单 / 沙盒 WebView HTML UI)
  *
  * 同时只允许一个插件对话框;
- * - 控件树模式: 打开时 action=null, 控件交互与「确定」(__confirm__) 都经沙盒回传
  * - HTML 模式: 直接挂载 PluginWebViewHost 并在底部提供「关闭」按钮
+ * - 声明式参数模式: 非 HTML 且声明了 paramsPath, 渲染紧凑参数列表 + 重置/取消/运行
+ * - 控件树模式: 打开时 action=null, 控件交互与「确定」(__confirm__) 都经沙盒回传
  */
 package com.reverie.paint.ui.painting.plugin
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -29,33 +43,73 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.closePluginDialog
 import com.reverie.paint.core.confirmPluginDialog
 import com.reverie.paint.core.dispatchPluginDialogAction
+import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.installedPlugins
+import com.reverie.paint.core.pluginDialogIcon
+import com.reverie.paint.core.pluginDialogParams
 import com.reverie.paint.core.pluginDialogSession
 import com.reverie.paint.core.pluginScriptBusy
+import com.reverie.paint.core.pluginTexts
+import com.reverie.paint.core.resetPluginDialogValues
+import com.reverie.paint.core.updatePluginDialogValue
+import com.reverie.paint.model.plugin.PluginParamDef
+import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Theme
+
+private const val DIALOG_MIN_WIDTH = 220
+private const val DIALOG_MAX_WIDTH = 460
+private const val DIALOG_MIN_HEIGHT = 140
+private const val DIALOG_MAX_HEIGHT = 440
 
 @Composable
 internal fun PluginDialogHost(vm: PaintViewModel) {
     val session = vm.pluginDialogSession ?: return
     val colors = Theme.current
     val surface = session.surface
-    val dialogWidth = (session.width ?: surface.tree?.width ?: 420).coerceIn(220, 460).dp
+    val dialogWidth = (session.width ?: surface.tree?.width ?: 420)
+        .coerceIn(DIALOG_MIN_WIDTH, DIALOG_MAX_WIDTH).dp
+    val dialogContentHeight = (session.height ?: 300)
+        .coerceIn(DIALOG_MIN_HEIGHT, DIALOG_MAX_HEIGHT).dp
+    val dialogScrollMaxHeight = (session.height ?: 360)
+        .coerceIn(DIALOG_MIN_HEIGHT, DIALOG_MAX_HEIGHT).dp
+    val dialogIcon = vm.pluginDialogIcon
+    val dialogParams = vm.pluginDialogParams
+    var colorPickerKey by remember(session.key) { mutableStateOf<String?>(null) }
 
     ReDialogSurface(onDismissRequest = { vm.closePluginDialog() }, maxWidth = dialogWidth) {
-        Text(
-            text = session.name,
-            color = colors.text,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (dialogIcon != null) {
+                Image(
+                    bitmap = dialogIcon.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(Theme.corners.xs)),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                text = session.name,
+                color = colors.text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
         Spacer(Modifier.height(12.dp))
 
         val htmlPath = session.htmlPath
+        val paramsPath = session.paramsPath
         if (htmlPath != null) {
             val plugin = vm.installedPlugins.firstOrNull { it.id == session.pluginId }
-            val h = (session.height ?: 300).coerceIn(140, 440)
             if (plugin != null) {
                 PluginWebViewHost(
                     vm = vm,
@@ -63,7 +117,7 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                     htmlPath = htmlPath,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(h.dp),
+                        .height(dialogContentHeight),
                 )
             }
             Spacer(Modifier.height(14.dp))
@@ -74,6 +128,69 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                 ReTextButton(
                     text = stringResource(R.string.close),
                     onClick = { vm.closePluginDialog() },
+                    primary = true,
+                    fontSize = 13.sp,
+                )
+            }
+        } else if (paramsPath != null) {
+            val localized = vm.pluginTexts[session.pluginId]
+            if (dialogParams == null) {
+                Text(
+                    text = stringResource(R.string.plugin_panel_loading),
+                    color = colors.subText,
+                    fontSize = 12.sp,
+                )
+            } else if (dialogParams.schema.params.isNotEmpty()) {
+                CompactPluginParamList(
+                    schema = dialogParams.schema,
+                    values = dialogParams.values,
+                    paramLabels = localized?.paramLabels,
+                    optionLabels = localized?.optionLabels,
+                    onPickColor = { colorPickerKey = it },
+                    onValueChange = { k, v -> vm.updatePluginDialogValue(k, v) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = dialogScrollMaxHeight)
+                        .verticalScroll(rememberScrollState()),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (dialogParams != null && dialogParams.schema.params.isNotEmpty()) {
+                    ReTextButton(
+                        text = stringResource(R.string.reset),
+                        onClick = { vm.resetPluginDialogValues() },
+                        textColor = colors.subText,
+                        fontSize = 13.sp,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                ReTextButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { vm.closePluginDialog() },
+                    textColor = colors.subText,
+                    fontSize = 13.sp,
+                )
+                Spacer(Modifier.width(8.dp))
+                ReTextButton(
+                    text = if (vm.pluginScriptBusy) {
+                        stringResource(R.string.plugin_script_running)
+                    } else {
+                        stringResource(R.string.plugin_script_run)
+                    },
+                    onClick = {
+                        if (!vm.pluginScriptBusy && dialogParams != null) {
+                            vm.executePluginScript(
+                                id = session.pluginId,
+                                explicitEntry = session.entry,
+                                valuesOverride = dialogParams.values,
+                            )
+                        }
+                    },
+                    enabled = !vm.pluginScriptBusy && dialogParams != null,
                     primary = true,
                     fontSize = 13.sp,
                 )
@@ -99,7 +216,7 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                     hostTitle = session.name,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .heightIn(max = dialogScrollMaxHeight)
                         .verticalScroll(rememberScrollState()),
                 )
             }
@@ -123,6 +240,27 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                     fontSize = 13.sp,
                 )
             }
+        }
+    }
+
+    val pickerKey = colorPickerKey
+    if (pickerKey != null && dialogParams != null) {
+        val def = dialogParams.schema.byKey[pickerKey] as? PluginParamDef.Color
+        if (def != null) {
+            val localized = vm.pluginTexts[session.pluginId]
+            val current = (dialogParams.values[pickerKey] as? PluginParamValue.ColorVal)?.argb ?: def.defaultArgb
+            FullColorPickerDialog(
+                vm = vm,
+                title = localized?.paramLabels?.get(def.key) ?: def.label,
+                initialColor = Color(current),
+                onColorSelected = { c ->
+                    vm.updatePluginDialogValue(pickerKey, PluginParamValue.ColorVal(c.toArgb()))
+                },
+                onDismiss = { colorPickerKey = null },
+                allowShadingSphere = false,
+            )
+        } else {
+            colorPickerKey = null
         }
     }
 }
