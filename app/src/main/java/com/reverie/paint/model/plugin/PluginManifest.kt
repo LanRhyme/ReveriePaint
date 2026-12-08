@@ -36,19 +36,24 @@ data class PluginAction(
     val id: String,
     val name: String,
     val entry: String = PluginManifest.DEFAULT_SCRIPT_ENTRY,
+    val description: String = "",
+    val shortcut: String? = null,
 )
 
 /**
  * 脚本插件声明的独立工具 (宿主为每个插件注册到工具轨)
  *
  * [id] 为 ASCII 标识符 (本类内唯一), [entry] 为脚本内全局函数名 (必填),
- * [iconPath] 可选, 给出时必须是包内安全相对路径
+ * [iconPath] / [paramsPath] 可选, 给出时必须是包内安全相对路径
  */
 data class PluginToolDef(
     val id: String,
     val name: String,
     val iconPath: String?,
     val entry: String,
+    val paramsPath: String? = null,
+    val description: String = "",
+    val shortcut: String? = null,
 )
 
 /**
@@ -66,6 +71,8 @@ data class PluginPanelDef(
     val htmlPath: String? = null,
     val width: Int? = null,
     val height: Int? = null,
+    val description: String = "",
+    val shortcut: String? = null,
 )
 
 /**
@@ -83,6 +90,8 @@ data class PluginDialogDef(
     val htmlPath: String? = null,
     val width: Int? = null,
     val height: Int? = null,
+    val description: String = "",
+    val shortcut: String? = null,
 )
 
 /**
@@ -97,6 +106,8 @@ private data class ParsedDeclaration(
     val htmlPath: String?,
     val width: Int?,
     val height: Int?,
+    val description: String,
+    val shortcut: String?,
 )
 
 /**
@@ -133,13 +144,29 @@ data class PluginManifest(
     val panels: List<PluginPanelDef> = emptyList(),
     /** 可选对话框声明 (仅 script_js 可声明; 空 = 不注册对话框) */
     val dialogs: List<PluginDialogDef> = emptyList(),
+    /** 可选开源许可证标识 (≤64 字符, 如 MIT / GPL-3.0) */
+    val license: String = "",
+    /** 可选主页 URL (≤256 字符, 非空时仅允许 http:// 或 https://) */
+    val homepage: String = "",
+    /** 可选分类标签 (≤64 字符) */
+    val category: String = "",
+    /** 可选关键词标签 (≤8 个, 每个非空 ≤32 字符, 去重) */
+    val tags: List<String> = emptyList(),
+    /** 可选最高兼容应用版本 (semver) */
+    val maxAppVersion: String? = null,
+    /** 插件 API 版本 (当前支持 1..CURRENT_API_VERSION) */
+    val apiVersion: Int = CURRENT_API_VERSION,
 ) {
     val highRiskPermissions: Set<PluginPermission>
         get() = permissions.filterTo(linkedSetOf()) { it.isHighRisk }
 
-    /** 当前应用版本是否满足 minAppVersion */
-    fun isCompatibleWith(appVersion: String): Boolean =
-        VersionComparator.parse(appVersion) >= VersionComparator.parse(minAppVersion)
+    /** 当前应用版本是否满足 minAppVersion .. maxAppVersion */
+    fun isCompatibleWith(appVersion: String): Boolean {
+        val current = VersionComparator.parse(appVersion)
+        if (current < VersionComparator.parse(minAppVersion)) return false
+        if (maxAppVersion != null && current > VersionComparator.parse(maxAppVersion)) return false
+        return true
+    }
 
     /** 按类型返回主入口文件路径 (RESOURCE_PACK 优先 palette, 四者至少其一) */
     fun primaryEntryPath(): String? = when (type) {
@@ -151,10 +178,24 @@ data class PluginManifest(
 
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_API_VERSION = 1
         const val MAX_NAME_LENGTH = 100
         const val MAX_AUTHOR_LENGTH = 100
         const val MAX_DESCRIPTION_LENGTH = 2000
+        const val MAX_LICENSE_LENGTH = 64
+        const val MAX_HOMEPAGE_LENGTH = 256
+        const val MAX_CATEGORY_LENGTH = 64
+        const val MAX_TAGS = 8
+        const val MAX_TAG_LENGTH = 32
+        const val MAX_ITEM_DESCRIPTION_LENGTH = 200
+        const val MAX_SHORTCUT_LENGTH = 64
         const val MAX_I18N_ENTRIES = 16
+
+        /** 面板/对话框尺寸范围 (清单校验与宿主 UI 夹取共享同一口径) */
+        val PANEL_WIDTH_RANGE: IntRange = 160..420
+        val PANEL_HEIGHT_RANGE: IntRange = 120..480
+        val DIALOG_WIDTH_RANGE: IntRange = 220..460
+        val DIALOG_HEIGHT_RANGE: IntRange = 140..480
 
         /** 单插件动作数上限 (≈Krita Extension 动作集合的移动端子集) */
         const val MAX_ACTIONS = 8
@@ -195,6 +236,18 @@ data class PluginManifest(
                 return PluginManifestResult.Err(PluginManifestErrorCode.UNSUPPORTED_SCHEMA, schemaVersion.toString())
             }
 
+            val apiVersion = if (root.has("apiVersion") && !root.isNull("apiVersion")) {
+                if (!isOptionalIntInRange(root, "apiVersion", 1, CURRENT_API_VERSION)) {
+                    return PluginManifestResult.Err(
+                        PluginManifestErrorCode.UNSUPPORTED_API_VERSION,
+                        root.opt("apiVersion")?.toString(),
+                    )
+                }
+                root.getInt("apiVersion")
+            } else {
+                CURRENT_API_VERSION
+            }
+
             val id = root.optString("id", "")
             if (!PluginPathGuard.isValidPluginId(id)) {
                 return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_ID, id.ifEmpty { null })
@@ -212,6 +265,16 @@ data class PluginManifest(
             if (!VERSION_REGEX.matches(minAppVersion)) {
                 return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_VERSION, "minAppVersion")
             }
+            val maxAppVersion = if (root.has("maxAppVersion") && !root.isNull("maxAppVersion")) {
+                val rawMax = root.opt("maxAppVersion") as? String
+                    ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_VERSION, "maxAppVersion")
+                if (!VERSION_REGEX.matches(rawMax)) {
+                    return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_VERSION, "maxAppVersion")
+                }
+                rawMax
+            } else {
+                null
+            }
             val type = PluginType.fromWire(root.optString("type", ""))
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.UNKNOWN_TYPE, root.optString("type", ""))
 
@@ -223,6 +286,28 @@ data class PluginManifest(
             if (description.length > MAX_DESCRIPTION_LENGTH) {
                 return PluginManifestResult.Err(PluginManifestErrorCode.FIELD_TOO_LONG, "description")
             }
+            val license = parseOptionalMetadataString(root, "license")
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_METADATA, "license")
+            if (license.length > MAX_LICENSE_LENGTH) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.FIELD_TOO_LONG, "license")
+            }
+            val homepage = parseOptionalMetadataString(root, "homepage")
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_METADATA, "homepage")
+            if (homepage.length > MAX_HOMEPAGE_LENGTH) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.FIELD_TOO_LONG, "homepage")
+            }
+            if (homepage.isNotEmpty() &&
+                !(homepage.startsWith("http://") || homepage.startsWith("https://"))
+            ) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_METADATA, "homepage")
+            }
+            val category = parseOptionalMetadataString(root, "category")
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_METADATA, "category")
+            if (category.length > MAX_CATEGORY_LENGTH) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.FIELD_TOO_LONG, "category")
+            }
+            val tags = parseTags(root)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_METADATA, "tags")
 
             val permissions = parsePermissions(root)
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.UNKNOWN_PERMISSION)
@@ -244,14 +329,56 @@ data class PluginManifest(
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_BRUSHES)
             // 工具/面板/对话框仅 script_js 可声明, 其它类型一旦出现该字段即整份拒绝
             val tools = parseDeclarations(root, type, "tools", MAX_TOOLS)
-                ?.map { PluginToolDef(it.id, it.name, it.iconPath, it.entry) }
+                ?.map {
+                    PluginToolDef(
+                        id = it.id,
+                        name = it.name,
+                        iconPath = it.iconPath,
+                        entry = it.entry,
+                        paramsPath = it.paramsPath,
+                        description = it.description,
+                        shortcut = it.shortcut,
+                    )
+                }
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_TOOLS)
-            val panels = parseDeclarations(root, type, "panels", MAX_PANELS, allowHtml = true)
-                ?.map { PluginPanelDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath, it.htmlPath, it.width, it.height) }
-                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_PANELS)
-            val dialogs = parseDeclarations(root, type, "dialogs", MAX_DIALOGS, allowHtml = true)
-                ?.map { PluginDialogDef(it.id, it.name, it.iconPath, it.entry, it.paramsPath, it.htmlPath, it.width, it.height) }
-                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_DIALOGS)
+            val panels = parseDeclarations(
+                root, type, "panels", MAX_PANELS,
+                allowHtml = true,
+                widthRange = PANEL_WIDTH_RANGE,
+                heightRange = PANEL_HEIGHT_RANGE,
+            )?.map {
+                PluginPanelDef(
+                    id = it.id,
+                    name = it.name,
+                    iconPath = it.iconPath,
+                    entry = it.entry,
+                    paramsPath = it.paramsPath,
+                    htmlPath = it.htmlPath,
+                    width = it.width,
+                    height = it.height,
+                    description = it.description,
+                    shortcut = it.shortcut,
+                )
+            } ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_PANELS)
+            val dialogs = parseDeclarations(
+                root, type, "dialogs", MAX_DIALOGS,
+                allowHtml = true,
+                widthRange = DIALOG_WIDTH_RANGE,
+                heightRange = DIALOG_HEIGHT_RANGE,
+            )?.map {
+                PluginDialogDef(
+                    id = it.id,
+                    name = it.name,
+                    iconPath = it.iconPath,
+                    entry = it.entry,
+                    paramsPath = it.paramsPath,
+                    htmlPath = it.htmlPath,
+                    width = it.width,
+                    height = it.height,
+                    description = it.description,
+                    shortcut = it.shortcut,
+                )
+            } ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_DIALOGS)
             val manifest = PluginManifest(
                 schemaVersion = schemaVersion,
                 id = id,
@@ -276,6 +403,12 @@ data class PluginManifest(
                 tools = tools,
                 panels = panels,
                 dialogs = dialogs,
+                license = license,
+                homepage = homepage,
+                category = category,
+                tags = tags,
+                maxAppVersion = maxAppVersion,
+                apiVersion = apiVersion,
             )
             if (manifest.primaryEntryPath() == null) {
                 val field = when (type) {
@@ -292,6 +425,27 @@ data class PluginManifest(
         }
 
         private val PATH_FIELDS = listOf("shader", "script", "wasm", "params", "icon", "palette", "gradient", "pattern")
+
+        private fun parseOptionalMetadataString(root: JSONObject, field: String): String? {
+            if (!root.has(field) || root.isNull(field)) return ""
+            val raw = root.opt(field) as? String ?: return null
+            return raw.trim()
+        }
+
+        private fun parseTags(root: JSONObject): List<String>? {
+            if (!root.has("tags") || root.isNull("tags")) return emptyList()
+            val arr = root.optJSONArray("tags") ?: return null
+            if (arr.length() > MAX_TAGS) return null
+            val result = ArrayList<String>(arr.length())
+            val seen = HashSet<String>()
+            for (i in 0 until arr.length()) {
+                val raw = arr.opt(i) as? String ?: return null
+                val tag = raw.trim()
+                if (tag.isEmpty() || tag.length > MAX_TAG_LENGTH) return null
+                if (seen.add(tag)) result.add(tag)
+            }
+            return result
+        }
 
         private fun parsePermissions(root: JSONObject): Set<PluginPermission>? {
             if (!root.has("permissions")) return emptySet()
@@ -319,7 +473,7 @@ data class PluginManifest(
         }
 
         /**
-         * 可选 `actions: [{id, name, entry?}]` (≤[MAX_ACTIONS] 条):
+         * 可选 `actions: [{id, name, entry?, description?, shortcut?}]` (≤[MAX_ACTIONS] 条):
          * id / entry 必须为 ASCII 标识符, id 全表唯一, name 非空且 ≤[MAX_NAME_LENGTH];
          * entry 缺省为 [DEFAULT_SCRIPT_ENTRY]。任何不合法 → null (整份 manifest 拒绝)
          */
@@ -337,7 +491,10 @@ data class PluginManifest(
                 if (name.isEmpty() || name.length > MAX_NAME_LENGTH) return null
                 val entry = if (obj.has("entry")) obj.optString("entry", "").trim() else DEFAULT_SCRIPT_ENTRY
                 if (!PluginPathGuard.isValidParamKey(entry)) return null
-                result.add(PluginAction(id, name, entry))
+                val description = parseOptionalItemDescription(obj) ?: return null
+                val (shortcutOk, shortcut) = parseOptionalShortcut(obj)
+                if (!shortcutOk) return null
+                result.add(PluginAction(id, name, entry, description, shortcut))
             }
             return result
         }
@@ -347,9 +504,10 @@ data class PluginManifest(
          *
          * - 仅 [PluginType.SCRIPT_JS] 可声明, 其它类型一旦出现该字段即整份拒绝
          * - id / entry 必须为 ASCII 标识符 (≤64, 见 [PluginPathGuard.isValidParamKey]), id 在本类内唯一
-         * - entry 必填 (无默认值, 区别于 actions 的 [DEFAULT_SCRIPT_ENTRY] 兜底)
+         * - entry 必填 (无默认值, 区别于 actions 的 [DEFAULT_SCRIPT_ENTRY] 兜底; 声明 html 时可省略)
          * - name 非空且 ≤[MAX_NAME_LENGTH]
          * - icon / params 可选; 给出时必须经 [PluginPathGuard.normalize] 规范化 (拒绝 `..`/绝对路径等)
+         * - description 可选 (≤[MAX_ITEM_DESCRIPTION_LENGTH]), shortcut 可选 (非空 ≤[MAX_SHORTCUT_LENGTH] 可打印 ASCII)
          *
          * 任何一条不合法 → null (整份 manifest 拒绝)
          */
@@ -359,6 +517,8 @@ data class PluginManifest(
             field: String,
             limit: Int,
             allowHtml: Boolean = false,
+            widthRange: IntRange? = null,
+            heightRange: IntRange? = null,
         ): List<ParsedDeclaration>? {
             if (!root.has(field)) return emptyList()
             if (type != PluginType.SCRIPT_JS) return null
@@ -392,21 +552,54 @@ data class PluginManifest(
                 val paramsPath = rawOptionalString(obj, "params")?.let {
                     PluginPathGuard.normalize(it) ?: return null
                 }
-                val width = if (allowHtml) {
-                    if (!isOptionalIntInRange(obj, "width", 160, 420)) return null
+                val width = if (widthRange != null) {
+                    if (!isOptionalIntInRange(obj, "width", widthRange.first, widthRange.last)) return null
                     if (obj.has("width") && !obj.isNull("width")) obj.getInt("width") else null
                 } else {
                     null
                 }
-                val height = if (allowHtml) {
-                    if (!isOptionalIntInRange(obj, "height", 120, 480)) return null
+                val height = if (heightRange != null) {
+                    if (!isOptionalIntInRange(obj, "height", heightRange.first, heightRange.last)) return null
                     if (obj.has("height") && !obj.isNull("height")) obj.getInt("height") else null
                 } else {
                     null
                 }
-                result.add(ParsedDeclaration(id, name, iconPath, entry, paramsPath, htmlPath, width, height))
+                val description = parseOptionalItemDescription(obj) ?: return null
+                val (shortcutOk, shortcut) = parseOptionalShortcut(obj)
+                if (!shortcutOk) return null
+                result.add(
+                    ParsedDeclaration(
+                        id = id,
+                        name = name,
+                        iconPath = iconPath,
+                        entry = entry,
+                        paramsPath = paramsPath,
+                        htmlPath = htmlPath,
+                        width = width,
+                        height = height,
+                        description = description,
+                        shortcut = shortcut,
+                    )
+                )
             }
             return result
+        }
+
+        private fun parseOptionalItemDescription(obj: JSONObject): String? {
+            if (!obj.has("description") || obj.isNull("description")) return ""
+            val raw = obj.opt("description") as? String ?: return null
+            val desc = raw.trim()
+            if (desc.length > MAX_ITEM_DESCRIPTION_LENGTH) return null
+            return desc
+        }
+
+        private fun parseOptionalShortcut(obj: JSONObject): Pair<Boolean, String?> {
+            if (!obj.has("shortcut") || obj.isNull("shortcut")) return true to null
+            val raw = obj.opt("shortcut") as? String ?: return false to null
+            if (!raw.all { it.code in 0x20..0x7E }) return false to null
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.length > MAX_SHORTCUT_LENGTH) return false to null
+            return true to trimmed
         }
 
         private fun isOptionalIntInRange(obj: JSONObject, field: String, min: Int, max: Int): Boolean {
@@ -449,6 +642,8 @@ enum class PluginManifestErrorCode {
     INVALID_ID,
     INVALID_VERSION,
     UNSUPPORTED_SCHEMA,
+    UNSUPPORTED_API_VERSION,
+    INVALID_METADATA,
     UNKNOWN_TYPE,
     UNKNOWN_PERMISSION,
     MISSING_ENTRY,

@@ -18,6 +18,10 @@ data class PluginLocalizedText(
     val description: String?,
     val paramLabels: Map<String, String>,
     val optionLabels: Map<String, Map<String, String>>,
+    val actionNames: Map<String, String> = emptyMap(),
+    val toolNames: Map<String, String> = emptyMap(),
+    val panelNames: Map<String, String> = emptyMap(),
+    val dialogNames: Map<String, String> = emptyMap(),
 )
 
 object PluginLocalization {
@@ -48,27 +52,44 @@ object PluginLocalization {
         } catch (_: Exception) {
             return null
         }
-        val name = root.optString("name", "").ifBlank { null }
-        val description = root.optString("description", "").ifBlank { null }
-        val paramLabels = HashMap<String, String>()
-        root.optJSONObject("params")?.let { obj ->
-            for (key in obj.keys()) {
-                val v = obj.optString(key, "")
-                if (v.isNotBlank()) paramLabels[key] = v
-            }
-        }
+        val name = (root.opt("name") as? String)?.takeIf { it.isNotBlank() }
+        val description = (root.opt("description") as? String)?.takeIf { it.isNotBlank() }
+        val paramLabels = parseStringMap(root, "params")
         val optionLabels = HashMap<String, Map<String, String>>()
         root.optJSONObject("options")?.let { outer ->
             for (paramKey in outer.keys()) {
                 val inner = outer.optJSONObject(paramKey) ?: continue
                 val map = HashMap<String, String>()
                 for (optKey in inner.keys()) {
-                    val v = inner.optString(optKey, "")
+                    val v = inner.opt(optKey) as? String ?: continue
                     if (v.isNotBlank()) map[optKey] = v
                 }
                 if (map.isNotEmpty()) optionLabels[paramKey] = map
             }
         }
-        return PluginLocalizedText(name, description, paramLabels, optionLabels)
+        val actionNames = parseStringMap(root, "actions")
+        val toolNames = parseStringMap(root, "tools")
+        val panelNames = parseStringMap(root, "panels")
+        val dialogNames = parseStringMap(root, "dialogs")
+        return PluginLocalizedText(
+            name = name,
+            description = description,
+            paramLabels = paramLabels,
+            optionLabels = optionLabels,
+            actionNames = actionNames,
+            toolNames = toolNames,
+            panelNames = panelNames,
+            dialogNames = dialogNames,
+        )
+    }
+
+    private fun parseStringMap(root: JSONObject, key: String): Map<String, String> {
+        val obj = root.optJSONObject(key) ?: return emptyMap()
+        val result = HashMap<String, String>()
+        for (k in obj.keys()) {
+            val v = obj.opt(k) as? String ?: continue
+            if (v.isNotBlank()) result[k] = v
+        }
+        return result
     }
 }

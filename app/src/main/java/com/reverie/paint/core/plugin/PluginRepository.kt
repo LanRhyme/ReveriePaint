@@ -77,6 +77,10 @@ object PluginRepository {
 
     private const val REGISTRY_KEY = "plugin_registry"
     private const val PARAMS_KEY_PREFIX = "plugin_params_"
+    private const val STORE_KEY_PREFIX = "plugin_store_"
+    private const val PINNED_PLUGIN_ENTRIES_KEY = "pinned_plugin_entries"
+    private const val PLUGIN_PANEL_POS_KEY = "plugin_panel_positions"
+    private const val PLUGIN_PANEL_COLLAPSED_KEY = "plugin_panel_collapsed"
     private const val PLUGINS_DIR = "plugins"
     private const val STAGING_PREFIX = ".staging-"
 
@@ -244,14 +248,17 @@ object PluginRepository {
             if (manifestEntry.size > PluginPackageLimits.MAX_JSON_BYTES) {
                 throw InstallAbort(PluginInstallErrorCode.PACKAGE_TOO_LARGE, "manifest.json")
             }
-            val manifestText = zip.getInputStream(manifestEntry).use { it.readBytes().toString(Charsets.UTF_8) }
+            val manifestBytes = readZipEntryBytesCapped(zip, manifestEntry, PluginPackageLimits.MAX_JSON_BYTES)
+                ?: throw InstallAbort(PluginInstallErrorCode.PACKAGE_TOO_LARGE, "manifest.json")
+            val manifestText = manifestBytes.toString(Charsets.UTF_8)
             val manifest = when (val r = PluginManifest.parse(manifestText)) {
                 is PluginManifestResult.Ok -> r.manifest
                 is PluginManifestResult.Err ->
                     throw InstallAbort(PluginInstallErrorCode.MANIFEST_INVALID, r.code.name + (r.detail?.let { ":$it" } ?: ""))
             }
             if (!manifest.isCompatibleWith(appVersion)) {
-                throw InstallAbort(PluginInstallErrorCode.INCOMPATIBLE_VERSION, manifest.minAppVersion)
+                val range = manifest.maxAppVersion?.let { "${manifest.minAppVersion}..$it" } ?: manifest.minAppVersion
+                throw InstallAbort(PluginInstallErrorCode.INCOMPATIBLE_VERSION, range)
             }
             // manifest 声明的所有路径必须真实存在于包内
             val declared = listOfNotNull(
@@ -259,26 +266,34 @@ object PluginRepository {
                 manifest.paramsPath, manifest.iconPath, manifest.palettePath,
                 manifest.gradientPath, manifest.patternPath,
             ) + manifest.i18n.values + manifest.brushes +
+                manifest.tools.mapNotNull { it.iconPath } +
+                manifest.tools.mapNotNull { it.paramsPath } +
+                manifest.panels.mapNotNull { it.iconPath } +
+                manifest.panels.mapNotNull { it.paramsPath } +
                 manifest.panels.mapNotNull { it.htmlPath } +
+                manifest.dialogs.mapNotNull { it.iconPath } +
+                manifest.dialogs.mapNotNull { it.paramsPath } +
                 manifest.dialogs.mapNotNull { it.htmlPath }
             for (path in declared) {
-                if (zip.getEntry(path) == null) {
+                val entry = zip.getEntry(path)
+                if (entry == null || entry.isDirectory) {
                     throw InstallAbort(PluginInstallErrorCode.MISSING_ENTRY_FILE, path)
                 }
             }
             val schema = if (manifest.paramsPath != null) {
-                val paramsEntry = zip.getEntry(manifest.paramsPath)
-                if (paramsEntry.size > PluginPackageLimits.MAX_JSON_BYTES) {
-                    throw InstallAbort(PluginInstallErrorCode.PACKAGE_TOO_LARGE, manifest.paramsPath)
-                }
-                val text = zip.getInputStream(paramsEntry).use { it.readBytes().toString(Charsets.UTF_8) }
-                when (val r = PluginParamSchema.parse(text)) {
-                    is PluginParamSchemaResult.Ok -> r.schema
-                    is PluginParamSchemaResult.Err ->
-                        throw InstallAbort(PluginInstallErrorCode.PARAMS_INVALID, r.code.name + (r.detail?.let { ":$it" } ?: ""))
-                }
+                validateParamsEntry(zip, manifest.paramsPath)
             } else {
                 PluginParamSchema.EMPTY
+            }
+            val extraParamsPaths = (
+                manifest.tools.mapNotNull { it.paramsPath } +
+                    manifest.panels.mapNotNull { it.paramsPath } +
+                    manifest.dialogs.mapNotNull { it.paramsPath }
+                ).distinct()
+            for (path in extraParamsPaths) {
+                if (path != manifest.paramsPath) {
+                    validateParamsEntry(zip, path)
+                }
             }
 
             // 解压 (canonicalPath 前缀复核 = Zip Slip 第二道防线)
@@ -315,6 +330,32 @@ object PluginRepository {
             }
             return manifest to schema
         }
+    }
+
+    private fun validateParamsEntry(zip: ZipFile, path: String): PluginParamSchema {
+        val paramsEntry = zip.getEntry(path)
+            ?: throw InstallAbort(PluginInstallErrorCode.MISSING_ENTRY_FILE, path)
+        if (paramsEntry.size > PluginPackageLimits.MAX_JSON_BYTES) {
+            throw InstallAbort(PluginInstallErrorCode.PACKAGE_TOO_LARGE, path)
+        }
+        val bytes = readZipEntryBytesCapped(zip, paramsEntry, PluginPackageLimits.MAX_JSON_BYTES)
+            ?: throw InstallAbort(PluginInstallErrorCode.PACKAGE_TOO_LARGE, path)
+        val text = bytes.toString(Charsets.UTF_8)
+        return when (val r = PluginParamSchema.parse(text)) {
+            is PluginParamSchemaResult.Ok -> r.schema
+            is PluginParamSchemaResult.Err ->
+                throw InstallAbort(
+                    PluginInstallErrorCode.PARAMS_INVALID,
+                    "$path:${r.code.name}" + (r.detail?.let { ":$it" } ?: ""),
+                )
+        }
+    }
+
+    /** 按实际流字节上限读取单个 Zip 条目 (防止中央目录伪造 size=0 绕过上限) */
+    private fun readZipEntryBytesCapped(zip: ZipFile, entry: ZipEntry, cap: Long): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val ok = zip.getInputStream(entry).use { input -> copyWithCap(input, out, cap) }
+        return if (ok) out.toByteArray() else null
     }
 
     private fun copyWithCap(input: InputStream, target: File): Boolean {
@@ -445,13 +486,96 @@ object PluginRepository {
         synchronized(lock) {
             val registry = readRegistry(prefs)
             registry.remove(id)
-            prefs.edit()
+            val editor = prefs.edit()
                 .putString(REGISTRY_KEY, registry.toString())
                 .remove(PARAMS_KEY_PREFIX + id)
-                .apply()
+                .remove(STORE_KEY_PREFIX + id)
+            if (id.isNotEmpty()) {
+                val paramPrefixes = listOf(
+                    "${PARAMS_KEY_PREFIX}panel:$id:",
+                    "${PARAMS_KEY_PREFIX}dialog:$id:",
+                    "${PARAMS_KEY_PREFIX}tool:$id:",
+                    "${PARAMS_KEY_PREFIX}plugin:$id:",
+                )
+                for (key in prefs.all.keys) {
+                    if (paramPrefixes.any { key.startsWith(it) }) {
+                        editor.remove(key)
+                    }
+                }
+                stripPluginFromPinnedEntries(prefs, editor, id)
+                stripPluginFromPanelPositions(prefs, editor, id)
+                stripPluginFromPanelCollapsed(prefs, editor, id)
+            }
+            editor.apply()
         }
         PluginDiagnostics.log("uninstall", "id" to id, "deleted" to deleted)
         return deleted
+    }
+
+    private fun keyBelongsToPlugin(key: String, id: String): Boolean =
+        key.startsWith("panel:$id:") ||
+            key.startsWith("plugin:$id:") ||
+            key.startsWith("dialog:$id:") ||
+            key.startsWith("tool:$id:")
+
+    private fun stripPluginFromPinnedEntries(
+        prefs: SharedPreferences,
+        editor: SharedPreferences.Editor,
+        id: String,
+    ) {
+        val raw = prefs.getString(PINNED_PLUGIN_ENTRIES_KEY, null) ?: return
+        val items = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        val filtered = items.filterNot { keyBelongsToPlugin(it, id) }
+        if (filtered.size != items.size) {
+            editor.putString(PINNED_PLUGIN_ENTRIES_KEY, filtered.joinToString(","))
+        }
+    }
+
+    private fun stripPluginFromPanelPositions(
+        prefs: SharedPreferences,
+        editor: SharedPreferences.Editor,
+        id: String,
+    ) {
+        val raw = prefs.getString(PLUGIN_PANEL_POS_KEY, null) ?: return
+        val obj = try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            return
+        }
+        val toRemove = ArrayList<String>()
+        for (k in obj.keys()) {
+            if (keyBelongsToPlugin(k, id)) toRemove.add(k)
+        }
+        if (toRemove.isNotEmpty()) {
+            toRemove.forEach { obj.remove(it) }
+            editor.putString(PLUGIN_PANEL_POS_KEY, obj.toString())
+        }
+    }
+
+    private fun stripPluginFromPanelCollapsed(
+        prefs: SharedPreferences,
+        editor: SharedPreferences.Editor,
+        id: String,
+    ) {
+        val raw = prefs.getString(PLUGIN_PANEL_COLLAPSED_KEY, null) ?: return
+        val arr = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            return
+        }
+        val next = JSONArray()
+        var removed = false
+        for (i in 0 until arr.length()) {
+            val k = arr.optString(i, "")
+            if (keyBelongsToPlugin(k, id)) {
+                removed = true
+            } else if (k.isNotEmpty()) {
+                next.put(k)
+            }
+        }
+        if (removed) {
+            editor.putString(PLUGIN_PANEL_COLLAPSED_KEY, next.toString())
+        }
     }
 
     // ---------------------------------------------------------------- 参数与资源读取
@@ -464,8 +588,13 @@ object PluginRepository {
         val path = relativePath ?: return PluginParamSchema.EMPTY
         if (!PluginPathGuard.isSafeRelativePath(path)) return PluginParamSchema.EMPTY
         val file = File(plugin.dir, path)
-        if (!file.isFile) return PluginParamSchema.EMPTY
-        return when (val r = PluginParamSchema.parse(file.readText())) {
+        if (!file.isFile || file.length() > PluginPackageLimits.MAX_JSON_BYTES) return PluginParamSchema.EMPTY
+        val text = try {
+            file.readText()
+        } catch (_: Exception) {
+            return PluginParamSchema.EMPTY
+        }
+        return when (val r = PluginParamSchema.parse(text)) {
             is PluginParamSchemaResult.Ok -> r.schema
             is PluginParamSchemaResult.Err -> {
                 PluginDiagnostics.log("params.loadError", "id" to plugin.id, "code" to r.code.name)
@@ -487,15 +616,23 @@ object PluginRepository {
         prefs.edit().putString(PARAMS_KEY_PREFIX + id, PluginParamValueCodec.toJson(values)).apply()
     }
 
-    fun loadIcon(plugin: InstalledPlugin, sizePx: Int): Bitmap? {
-        val path = plugin.manifest?.iconPath ?: return null
+    fun loadIcon(plugin: InstalledPlugin, sizePx: Int): Bitmap? =
+        loadIconFromPath(plugin, plugin.manifest?.iconPath, sizePx)
+
+    fun loadIconFromPath(plugin: InstalledPlugin, relativePath: String?, sizePx: Int): Bitmap? {
+        val path = relativePath ?: return null
+        if (!PluginPathGuard.isSafeRelativePath(path)) return null
+        val targetSize = sizePx.coerceAtLeast(1)
         val file = File(plugin.dir, path)
         if (!file.isFile || file.length() > PluginPackageLimits.MAX_ICON_BYTES) return null
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             var sample = 1
-            while (bounds.outWidth / sample > sizePx * 2 || bounds.outHeight / sample > sizePx * 2) sample *= 2
+            while (bounds.outWidth / sample > targetSize * 2 || bounds.outHeight / sample > targetSize * 2) {
+                sample *= 2
+            }
             val opts = BitmapFactory.Options().apply { inSampleSize = sample }
             BitmapFactory.decodeFile(file.absolutePath, opts)
         } catch (_: Exception) {

@@ -598,4 +598,264 @@ class PluginManifestTest {
             errCode(scriptJson(""", "tools": [{"id":"t","name":"T","entry":"main","html":"ui/t.html"}]""")),
         )
     }
+
+    @Test
+    fun `parses optional metadata fields and defaults`() {
+        val defaults = ok(manifestJson())
+        assertEquals("", defaults.license)
+        assertEquals("", defaults.homepage)
+        assertEquals("", defaults.category)
+        assertTrue(defaults.tags.isEmpty())
+        assertNull(defaults.maxAppVersion)
+        assertEquals(PluginManifest.CURRENT_API_VERSION, defaults.apiVersion)
+
+        val full = ok(
+            manifestJson(
+                extra = """,
+                  "license": "GPL-3.0-or-later",
+                  "homepage": "https://example.com/blur",
+                  "category": "filters",
+                  "tags": ["blur", "color", "blur", "  fx  "],
+                  "maxAppVersion": "2.0.0",
+                  "apiVersion": 1
+                """
+            )
+        )
+        assertEquals("GPL-3.0-or-later", full.license)
+        assertEquals("https://example.com/blur", full.homepage)
+        assertEquals("filters", full.category)
+        assertEquals(listOf("blur", "color", "fx"), full.tags)
+        assertEquals("2.0.0", full.maxAppVersion)
+        assertEquals(1, full.apiVersion)
+
+        val httpHome = ok(manifestJson(extra = """, "homepage": "http://example.org" """))
+        assertEquals("http://example.org", httpHome.homepage)
+
+        val explicitNulls = ok(
+            manifestJson(
+                extra = """, "license": null, "homepage": null, "category": null, "tags": null, "maxAppVersion": null, "apiVersion": null"""
+            )
+        )
+        assertEquals("", explicitNulls.license)
+        assertEquals("", explicitNulls.homepage)
+        assertEquals("", explicitNulls.category)
+        assertTrue(explicitNulls.tags.isEmpty())
+        assertNull(explicitNulls.maxAppVersion)
+        assertEquals(PluginManifest.CURRENT_API_VERSION, explicitNulls.apiVersion)
+    }
+
+    @Test
+    fun `rejects invalid metadata fields and unsupported api version`() {
+        val longLicense = "L".repeat(PluginManifest.MAX_LICENSE_LENGTH + 1)
+        assertEquals(
+            PluginManifestErrorCode.FIELD_TOO_LONG,
+            errCode(manifestJson(extra = """, "license": "$longLicense" """)),
+        )
+        val longHomepage = "https://example.com/" + "a".repeat(PluginManifest.MAX_HOMEPAGE_LENGTH)
+        assertEquals(
+            PluginManifestErrorCode.FIELD_TOO_LONG,
+            errCode(manifestJson(extra = """, "homepage": "$longHomepage" """)),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_METADATA,
+            errCode(manifestJson(extra = """, "homepage": "javascript:alert(1)" """)),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_METADATA,
+            errCode(manifestJson(extra = """, "homepage": "ftp://example.com/a" """)),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_METADATA,
+            errCode(manifestJson(extra = """, "homepage": "example.com" """)),
+        )
+        val longCategory = "c".repeat(PluginManifest.MAX_CATEGORY_LENGTH + 1)
+        assertEquals(
+            PluginManifestErrorCode.FIELD_TOO_LONG,
+            errCode(manifestJson(extra = """, "category": "$longCategory" """)),
+        )
+        val tooManyTags = (1..PluginManifest.MAX_TAGS + 1).joinToString(",") { "\"t$it\"" }
+        assertEquals(
+            PluginManifestErrorCode.INVALID_METADATA,
+            errCode(manifestJson(extra = """, "tags": [$tooManyTags]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_METADATA,
+            errCode(manifestJson(extra = """, "tags": ["ok", "   "]""")),
+        )
+        val longTag = "t".repeat(PluginManifest.MAX_TAG_LENGTH + 1)
+        assertEquals(
+            PluginManifestErrorCode.INVALID_METADATA,
+            errCode(manifestJson(extra = """, "tags": ["$longTag"]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_METADATA,
+            errCode(manifestJson(extra = """, "tags": "notArray" """)),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_METADATA,
+            errCode(manifestJson(extra = """, "tags": [123]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_VERSION,
+            errCode(manifestJson(extra = """, "maxAppVersion": "2.0" """)),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_VERSION,
+            errCode(manifestJson(extra = """, "maxAppVersion": "" """)),
+        )
+        assertEquals(
+            PluginManifestErrorCode.UNSUPPORTED_API_VERSION,
+            errCode(manifestJson(extra = """, "apiVersion": 0""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.UNSUPPORTED_API_VERSION,
+            errCode(manifestJson(extra = """, "apiVersion": 2""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.UNSUPPORTED_API_VERSION,
+            errCode(manifestJson(extra = """, "apiVersion": 1.5""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.UNSUPPORTED_API_VERSION,
+            errCode(manifestJson(extra = """, "apiVersion": "1" """)),
+        )
+    }
+
+    @Test
+    fun `version compatibility enforces maxAppVersion when present`() {
+        val m = ok(manifestJson(extra = """, "maxAppVersion": "2.0.0" """))
+        assertTrue(m.isCompatibleWith("1.12.0"))
+        assertTrue(m.isCompatibleWith("1.15.3"))
+        assertTrue(m.isCompatibleWith("2.0.0-beta1"))
+        assertTrue(m.isCompatibleWith("2.0.0"))
+        assertFalse(m.isCompatibleWith("1.11.9"))
+        assertFalse(m.isCompatibleWith("2.0.1"))
+        assertFalse(m.isCompatibleWith("3.0.0"))
+    }
+
+    @Test
+    fun `parses description shortcut and tool paramsPath on actions tools panels dialogs`() {
+        val m = ok(
+            scriptJson(
+                """,
+                  "actions": [{"id":"run","name":"Run","description":"Run macro","shortcut":"Ctrl+Shift+R"}],
+                  "tools": [{"id":"t1","name":"Tool 1","entry":"tool_main","params":"tool.params.json","description":"Custom tool","shortcut":"Alt+T"}],
+                  "panels": [{"id":"p1","name":"Panel 1","entry":"panel_main","description":"Custom panel","shortcut":"Ctrl+Alt+P"}],
+                  "dialogs": [{"id":"d1","name":"Dialog 1","entry":"dialog_main","description":"Custom dialog","shortcut":"Ctrl+Alt+D"}]
+                """
+            )
+        )
+        val action = m.actions.single()
+        assertEquals("Run macro", action.description)
+        assertEquals("Ctrl+Shift+R", action.shortcut)
+
+        val tool = m.tools.single()
+        assertEquals("tool.params.json", tool.paramsPath)
+        assertEquals("Custom tool", tool.description)
+        assertEquals("Alt+T", tool.shortcut)
+
+        val panel = m.panels.single()
+        assertEquals("Custom panel", panel.description)
+        assertEquals("Ctrl+Alt+P", panel.shortcut)
+
+        val dialog = m.dialogs.single()
+        assertEquals("Custom dialog", dialog.description)
+        assertEquals("Ctrl+Alt+D", dialog.shortcut)
+
+        val overlongDesc = "d".repeat(PluginManifest.MAX_ITEM_DESCRIPTION_LENGTH + 1)
+        assertEquals(
+            PluginManifestErrorCode.INVALID_ACTIONS,
+            errCode(scriptJson(""", "actions": [{"id":"a","name":"A","description":"$overlongDesc"}]""")),
+        )
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e","description":"$overlongDesc"}]""")
+        assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e","description":123}]""")
+
+        val overlongShortcut = "K".repeat(PluginManifest.MAX_SHORTCUT_LENGTH + 1)
+        val badShortcuts = listOf(
+            "\"\"",
+            "\"   \"",
+            "\"$overlongShortcut\"",
+            "\"Ctrl+\\nA\"",
+            "\"Ctrl+\\tA\"",
+            "\"Ctrl+\\u007fA\"",
+            "\"Ctrl+画\"",
+            "123",
+        )
+        for (bad in badShortcuts) {
+            assertEquals(
+                PluginManifestErrorCode.INVALID_ACTIONS,
+                errCode(scriptJson(""", "actions": [{"id":"a","name":"A","shortcut":$bad}]""")),
+            )
+            assertRejectedByAllKinds("""[{"id":"a","name":"A","entry":"e","shortcut":$bad}]""")
+        }
+    }
+
+    @Test
+    fun `validates panel and dialog dimensions against range constants`() {
+        assertEquals(160..420, PluginManifest.PANEL_WIDTH_RANGE)
+        assertEquals(120..480, PluginManifest.PANEL_HEIGHT_RANGE)
+        assertEquals(220..460, PluginManifest.DIALOG_WIDTH_RANGE)
+        assertEquals(140..480, PluginManifest.DIALOG_HEIGHT_RANGE)
+
+        // 边界值均通过
+        val minOk = ok(
+            scriptJson(
+                """,
+                  "panels": [{"id":"p","name":"P","html":"ui/p.html","width":160,"height":120}],
+                  "dialogs": [{"id":"d","name":"D","html":"ui/d.html","width":220,"height":140}]
+                """
+            )
+        )
+        assertEquals(160, minOk.panels.single().width)
+        assertEquals(120, minOk.panels.single().height)
+        assertEquals(220, minOk.dialogs.single().width)
+        assertEquals(140, minOk.dialogs.single().height)
+
+        val maxOk = ok(
+            scriptJson(
+                """,
+                  "panels": [{"id":"p","name":"P","html":"ui/p.html","width":420,"height":480}],
+                  "dialogs": [{"id":"d","name":"D","html":"ui/d.html","width":460,"height":480}]
+                """
+            )
+        )
+        assertEquals(420, maxOk.panels.single().width)
+        assertEquals(480, maxOk.panels.single().height)
+        assertEquals(460, maxOk.dialogs.single().width)
+        assertEquals(480, maxOk.dialogs.single().height)
+
+        // panel 与 dialog 各自独有边界
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(scriptJson(""", "panels": [{"id":"p","name":"P","html":"ui/p.html","width":159}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(scriptJson(""", "panels": [{"id":"p","name":"P","html":"ui/p.html","width":421}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(scriptJson(""", "panels": [{"id":"p","name":"P","html":"ui/p.html","height":119}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(scriptJson(""", "panels": [{"id":"p","name":"P","html":"ui/p.html","height":481}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_DIALOGS,
+            errCode(scriptJson(""", "dialogs": [{"id":"d","name":"D","html":"ui/d.html","width":219}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_DIALOGS,
+            errCode(scriptJson(""", "dialogs": [{"id":"d","name":"D","html":"ui/d.html","width":461}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_DIALOGS,
+            errCode(scriptJson(""", "dialogs": [{"id":"d","name":"D","html":"ui/d.html","height":139}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_DIALOGS,
+            errCode(scriptJson(""", "dialogs": [{"id":"d","name":"D","html":"ui/d.html","height":481}]""")),
+        )
+    }
 }

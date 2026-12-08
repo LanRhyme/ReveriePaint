@@ -30,6 +30,10 @@ class PluginLocalizationTest {
         assertNull(t.description)
         assertTrue(t.paramLabels.isEmpty())
         assertTrue(t.optionLabels.isEmpty())
+        assertTrue(t.actionNames.isEmpty())
+        assertTrue(t.toolNames.isEmpty())
+        assertTrue(t.panelNames.isEmpty())
+        assertTrue(t.dialogNames.isEmpty())
     }
 
     @Test
@@ -70,5 +74,38 @@ class PluginLocalizationTest {
         assertNull(PluginLocalization.parse("""{"name":"Blur" """))
         assertNull(PluginLocalization.parse("[]"))
         assertNull(PluginLocalization.parse("null"))
+    }
+
+    @Test
+    fun `parses localized action tool panel and dialog names`() {
+        val t = PluginLocalization.parse(
+            """
+            {
+              "name": "示例插件",
+              "actions": {"run": "运行", "blank": "   ", "bad": 42},
+              "tools": {"invert": "反色工具", "empty": ""},
+              "panels": {"palette": "色板面板", "bad": null},
+              "dialogs": {"settings": "插件设置", "nested": {"x": "y"}}
+            }
+            """.trimIndent(),
+        )!!
+        assertEquals("示例插件", t.name)
+        assertEquals(mapOf("run" to "运行"), t.actionNames)
+        assertEquals(mapOf("invert" to "反色工具"), t.toolNames)
+        assertEquals(mapOf("palette" to "色板面板"), t.panelNames)
+        assertEquals(mapOf("settings" to "插件设置"), t.dialogNames)
+    }
+
+    @Test
+    fun `non object action tool panel dialog sections yield empty maps`() {
+        val t = PluginLocalization.parse(
+            """{"name":null,"description":123,"actions":"nope","tools":[],"panels":5,"dialogs":null}""",
+        )!!
+        assertNull(t.name)
+        assertNull(t.description)
+        assertTrue(t.actionNames.isEmpty())
+        assertTrue(t.toolNames.isEmpty())
+        assertTrue(t.panelNames.isEmpty())
+        assertTrue(t.dialogNames.isEmpty())
     }
 }

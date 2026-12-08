@@ -13,6 +13,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -165,6 +167,7 @@ internal fun PluginWindow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
     val colors = Theme.current
@@ -224,10 +227,10 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when (manifest.type) {
                 PluginType.SCRIPT_JS -> ReTextButton(
@@ -246,11 +249,41 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
                     enabled = vm.pluginFilterSession == null,
                     fontSize = 11.5.sp,
                 )
-                PluginType.RESOURCE_PACK -> ReTextButton(
-                    text = stringResource(R.string.plugin_palette_import),
-                    onClick = { vm.importPluginPalette(plugin.id) },
-                    fontSize = 11.5.sp,
-                )
+                PluginType.RESOURCE_PACK -> {
+                    if (manifest.palettePath != null) {
+                        ReTextButton(
+                            text = stringResource(R.string.plugin_palette_import),
+                            onClick = { vm.importPluginPalette(plugin.id) },
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                    if (manifest.gradientPath != null) {
+                        ReTextButton(
+                            text = stringResource(R.string.plugin_gradient_import),
+                            onClick = { vm.importPluginGradients(plugin.id) },
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                    if (manifest.patternPath != null) {
+                        ReTextButton(
+                            text = stringResource(R.string.plugin_pattern_import),
+                            onClick = { vm.importPluginPatterns(plugin.id) },
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                    if (manifest.brushes.isNotEmpty()) {
+                        ReTextButton(
+                            text = if (vm.pluginBrushImportBusy) {
+                                stringResource(R.string.plugin_brush_import_busy)
+                            } else {
+                                stringResource(R.string.plugin_brush_import)
+                            },
+                            onClick = { vm.importPluginBrushes(plugin.id) },
+                            enabled = !vm.pluginBrushImportBusy,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                }
             }
             if (manifest.paramsPath != null) {
                 ReTextButton(
