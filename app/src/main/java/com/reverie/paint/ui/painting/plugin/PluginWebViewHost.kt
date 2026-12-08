@@ -3,18 +3,26 @@
  * PluginWebViewHost.kt - 沙盒化插件 WebView 宿主 (HTML/CSS/Canvas2D + 莫兰迪主题注入 + 白名单宿主桥)
  *
  * 安全隔离:
- * - 虚拟本地源 https://plugin.reverie.local/<relativePath>, shouldInterceptRequest 仅读取 plugin.dir 内经
- *   PluginPathGuard + canonicalPath 复核的本地文件; 一切外部 URL 与跳转全部拦截拒绝
- * - 禁用 file:// / content:// / geolocation / database; 透明背景透出莫兰迪毛玻璃
- * - 注入 --rv-* 莫兰迪主题 CSS 变量与 window.reverie.{invoke, invokeAsync, log} 桥接
- * - 折叠/关闭时 DisposableEffect 立即销毁 WebView 释放内存
+ * - 按插件 ID 派生独立虚拟本地源 https://<sanitized>-<shortHash>.plugin.reverie.local/<relativePath>,
+ *   shouldInterceptRequest 仅读取 plugin.dir 内经 PluginPathGuard + canonicalPath 复核的本地文件;
+ *   一切外部 URL、其它插件源与跳转全部拦截拒绝
+ * - 禁用 domStorage / file:// / content:// / geolocation / database; HTML 响应附加严格 CSP 与 nosniff;
+ *   WebChromeClient 拒绝全部 JS 弹窗/权限/定位请求并将 console 转发到诊断日志
+ * - 注入 --rv-* 莫兰迪主题 CSS 变量与 window.reverie.{invoke, invokeAsync, log} 桥接 (真正异步派发至 IO)
+ * - 折叠/关闭时 DisposableEffect 立即取消协程并销毁 WebView 释放内存
  */
 package com.reverie.paint.ui.painting.plugin
 
 import android.annotation.SuppressLint
 import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -24,8 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,32 +46,123 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.invokePluginHostFromWebView
 import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.core.plugin.PluginDiagnostics
+import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.core.plugin.PluginHostBridge
 import com.reverie.paint.core.pluginDocGeneration
 import com.reverie.paint.model.plugin.PluginPackageLimits
 import com.reverie.paint.model.plugin.PluginPathGuard
 import com.reverie.paint.ui.theme.Theme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
+import java.security.MessageDigest
 import java.util.Locale
 
-private const val PLUGIN_WEB_HOST = "plugin.reverie.local"
-private const val PLUGIN_WEB_ORIGIN = "https://$PLUGIN_WEB_HOST"
+private const val PLUGIN_WEB_HOST_SUFFIX = "plugin.reverie.local"
+private const val PLUGIN_WEB_LABEL_MAX = 63
+private const val PLUGIN_WEB_HASH_HEX_LEN = 16
 private const val JS_BRIDGE_NAME = "_ReverieNative"
+
+private const val PLUGIN_HTML_CSP =
+    "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self';"
+
+private val HTML_SECURITY_HEADERS = mapOf(
+    "Content-Security-Policy" to PLUGIN_HTML_CSP,
+    "X-Content-Type-Options" to "nosniff",
+)
+
+private val ASSET_SECURITY_HEADERS = mapOf(
+    "X-Content-Type-Options" to "nosniff",
+)
+
+private val NON_DNS_LABEL_CHARS = Regex("[^a-z0-9]+")
+
+/** 为每个插件 ID 派生确定性虚拟主机名 (<sanitized>-<shortHash>.plugin.reverie.local, 首标签 ≤63 合法 DNS) */
+internal fun buildPluginWebHost(pluginId: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(pluginId.toByteArray(Charsets.UTF_8))
+    val hash = buildString(PLUGIN_WEB_HASH_HEX_LEN) {
+        val hex = "0123456789abcdef"
+        for (i in 0 until PLUGIN_WEB_HASH_HEX_LEN / 2) {
+            val b = digest[i].toInt() and 0xFF
+            append(hex[b ushr 4])
+            append(hex[b and 0x0F])
+        }
+    }
+    val maxSanitized = PLUGIN_WEB_LABEL_MAX - 1 - PLUGIN_WEB_HASH_HEX_LEN
+    val sanitized = pluginId
+        .lowercase(Locale.US)
+        .replace(NON_DNS_LABEL_CHARS, "-")
+        .trim('-')
+        .take(maxSanitized)
+        .trimEnd('-')
+        .ifEmpty { "p" }
+    return "$sanitized-$hash.$PLUGIN_WEB_HOST_SUFFIX"
+}
 
 private class PluginWebNativeBridge(
     private val vm: PaintViewModel,
     private val pluginId: String,
     private val docGen: Int,
+    private val sessionEventFloor: Long,
+    private val scope: CoroutineScope,
 ) {
+    @Volatile
+    var webView: WebView? = null
+
+    @Volatile
+    var disposed: Boolean = false
+
+    fun dispose() {
+        disposed = true
+        webView = null
+        scope.cancel()
+    }
+
     @JavascriptInterface
-    fun invoke(method: String, argsJson: String?): String =
-        vm.invokePluginHostFromWebView(pluginId, docGen, method, argsJson ?: "{}")
+    fun invoke(method: String, argsJson: String?): String {
+        if (disposed) return PluginHostBridge.error("webview disposed")
+        return vm.invokePluginHostFromWebView(
+            pluginId = pluginId,
+            docGen = docGen,
+            method = method,
+            argsJson = argsJson ?: "{}",
+            eventFloor = sessionEventFloor,
+        )
+    }
+
+    @JavascriptInterface
+    fun invokeAsync(callId: Int, method: String, argsJson: String?) {
+        if (disposed) return
+        val safeArgs = argsJson ?: "{}"
+        scope.launch(Dispatchers.IO) {
+            if (disposed) return@launch
+            val raw = vm.invokePluginHostFromWebView(
+                pluginId = pluginId,
+                docGen = docGen,
+                method = method,
+                argsJson = safeArgs,
+                eventFloor = sessionEventFloor,
+            )
+            if (disposed) return@launch
+            val wv = webView ?: return@launch
+            val script = "window.__reverieResolveAsync && window.__reverieResolveAsync($callId, ${JSONObject.quote(raw)})"
+            wv.post {
+                if (!disposed) {
+                    wv.evaluateJavascript(script, null)
+                }
+            }
+        }
+    }
 
     @JavascriptInterface
     fun log(message: String?) {
+        if (disposed) return
         val text = message.orEmpty().take(500)
         if (text.isNotEmpty()) {
             PluginDiagnostics.log("webview.log", "id" to pluginId, "msg" to text)
@@ -100,117 +201,204 @@ internal fun PluginWebViewHost(
             radiusCardDp = corners.card.value,
         )
     }
-
-    var webViewRef by remember(plugin.id, htmlPath, docGen) { mutableStateOf<WebView?>(null) }
-
-    LaunchedEffect(webViewRef, themeCssVars) {
-        val wv = webViewRef ?: return@LaunchedEffect
-        wv.evaluateJavascript(buildThemeApplyJs(themeCssVars), null)
-    }
-
-    DisposableEffect(plugin.id, htmlPath, docGen) {
-        onDispose {
-            webViewRef?.let { wv ->
-                wv.stopLoading()
-                wv.removeJavascriptInterface(JS_BRIDGE_NAME)
-                wv.loadUrl("about:blank")
-                wv.destroy()
-            }
-            webViewRef = null
-        }
-    }
+    val latestThemeCssVars by rememberUpdatedState(themeCssVars)
 
     val safeEntry = remember(htmlPath) { PluginPathGuard.normalize(htmlPath) }
     if (safeEntry == null) return
 
-    val entryUrl = "$PLUGIN_WEB_ORIGIN/$safeEntry"
+    val pluginHost = remember(plugin.id) { buildPluginWebHost(plugin.id) }
+    val entryUrl = "https://$pluginHost/$safeEntry"
     val pluginDirCanonical = remember(plugin.dir) { runCatching { plugin.dir.canonicalPath }.getOrNull() }
 
-    AndroidView(
-        modifier = modifier,
-        factory = { context ->
-            WebView(context).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                )
-                setBackgroundColor(AndroidColor.TRANSPARENT)
-                overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
+    key(plugin.id, htmlPath, docGen) {
+        val sessionEventFloor = remember { PluginEvents.latestSeq() }
+        val bridge = remember {
+            PluginWebNativeBridge(
+                vm = vm,
+                pluginId = plugin.id,
+                docGen = docGen,
+                sessionEventFloor = sessionEventFloor,
+                scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            )
+        }
+        var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    databaseEnabled = false
-                    allowFileAccess = false
-                    allowContentAccess = false
-                    @Suppress("DEPRECATION")
-                    allowFileAccessFromFileURLs = false
-                    @Suppress("DEPRECATION")
-                    allowUniversalAccessFromFileURLs = false
-                    setGeolocationEnabled(false)
-                    setSupportZoom(false)
-                    builtInZoomControls = false
-                    displayZoomControls = false
-                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    loadsImagesAutomatically = true
+        LaunchedEffect(webViewRef, themeCssVars) {
+            val wv = webViewRef ?: return@LaunchedEffect
+            wv.evaluateJavascript(buildThemeApplyJs(themeCssVars), null)
+        }
+
+        DisposableEffect(Unit) {
+            onDispose {
+                bridge.dispose()
+                webViewRef?.let { wv ->
+                    wv.stopLoading()
+                    wv.removeJavascriptInterface(JS_BRIDGE_NAME)
+                    wv.loadUrl("about:blank")
+                    wv.destroy()
                 }
+                webViewRef = null
+            }
+        }
 
-                addJavascriptInterface(PluginWebNativeBridge(vm, plugin.id, docGen), JS_BRIDGE_NAME)
+        AndroidView(
+            modifier = modifier,
+            factory = { context ->
+                WebView(context).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    )
+                    setBackgroundColor(AndroidColor.TRANSPARENT)
+                    overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
 
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = false
+                        databaseEnabled = false
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        @Suppress("DEPRECATION")
+                        allowFileAccessFromFileURLs = false
+                        @Suppress("DEPRECATION")
+                        allowUniversalAccessFromFileURLs = false
+                        setGeolocationEnabled(false)
+                        setSupportZoom(false)
+                        builtInZoomControls = false
+                        displayZoomControls = false
+                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        loadsImagesAutomatically = true
+                    }
 
-                    override fun shouldInterceptRequest(
-                        view: WebView?,
-                        request: WebResourceRequest?,
-                    ): WebResourceResponse {
-                        val url = request?.url ?: return emptyResponse(403, "Forbidden")
-                        if (url.scheme != "https" || url.host != PLUGIN_WEB_HOST) {
-                            return emptyResponse(403, "Forbidden")
+                    bridge.webView = this
+                    addJavascriptInterface(bridge, JS_BRIDGE_NAME)
+
+                    webChromeClient = object : WebChromeClient() {
+                        override fun onJsAlert(
+                            view: WebView?,
+                            url: String?,
+                            message: String?,
+                            result: JsResult?,
+                        ): Boolean {
+                            result?.cancel()
+                            return true
                         }
-                        val rawRel = url.path?.trimStart('/').orEmpty()
-                        val rel = PluginPathGuard.normalize(rawRel) ?: return emptyResponse(403, "Forbidden")
-                        val rootCanonical = pluginDirCanonical ?: return emptyResponse(404, "Not Found")
-                        val file = File(plugin.dir, rel)
-                        val fileCanonical = runCatching { file.canonicalPath }.getOrNull()
-                            ?: return emptyResponse(404, "Not Found")
-                        if (!fileCanonical.startsWith("$rootCanonical${File.separator}") || !file.isFile) {
-                            return emptyResponse(404, "Not Found")
+
+                        override fun onJsConfirm(
+                            view: WebView?,
+                            url: String?,
+                            message: String?,
+                            result: JsResult?,
+                        ): Boolean {
+                            result?.cancel()
+                            return true
                         }
-                        if (file.length() > PluginPackageLimits.MAX_ENTRY_BYTES) {
-                            return emptyResponse(413, "Payload Too Large")
+
+                        override fun onJsPrompt(
+                            view: WebView?,
+                            url: String?,
+                            message: String?,
+                            defaultValue: String?,
+                            result: JsPromptResult?,
+                        ): Boolean {
+                            result?.cancel()
+                            return true
                         }
-                        val mime = mimeTypeFor(rel)
-                        if (rel == safeEntry && mime == "text/html") {
-                            val htmlText = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+
+                        override fun onJsBeforeUnload(
+                            view: WebView?,
+                            url: String?,
+                            message: String?,
+                            result: JsResult?,
+                        ): Boolean {
+                            result?.cancel()
+                            return true
+                        }
+
+                        override fun onPermissionRequest(request: PermissionRequest?) {
+                            request?.deny()
+                        }
+
+                        override fun onGeolocationPermissionsShowPrompt(
+                            origin: String?,
+                            callback: GeolocationPermissions.Callback?,
+                        ) {
+                            callback?.invoke(origin, false, false)
+                        }
+
+                        override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                            val msg = consoleMessage?.message()?.take(500).orEmpty()
+                            if (msg.isNotEmpty()) {
+                                PluginDiagnostics.log(
+                                    "webview.console",
+                                    "id" to plugin.id,
+                                    "level" to (consoleMessage?.messageLevel()?.name ?: "LOG"),
+                                    "msg" to msg,
+                                )
+                            }
+                            return true
+                        }
+                    }
+
+                    webViewClient = object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+
+                        override fun shouldInterceptRequest(
+                            view: WebView?,
+                            request: WebResourceRequest?,
+                        ): WebResourceResponse {
+                            val url = request?.url ?: return emptyResponse(403, "Forbidden")
+                            if (url.scheme != "https" || url.host != pluginHost) {
+                                return emptyResponse(403, "Forbidden")
+                            }
+                            val rawRel = url.path?.trimStart('/').orEmpty()
+                            val rel = PluginPathGuard.normalize(rawRel) ?: return emptyResponse(403, "Forbidden")
+                            val rootCanonical = pluginDirCanonical ?: return emptyResponse(404, "Not Found")
+                            val file = File(plugin.dir, rel)
+                            val fileCanonical = runCatching { file.canonicalPath }.getOrNull()
+                                ?: return emptyResponse(404, "Not Found")
+                            if (!fileCanonical.startsWith("$rootCanonical${File.separator}") || !file.isFile) {
+                                return emptyResponse(404, "Not Found")
+                            }
+                            if (file.length() > PluginPackageLimits.MAX_ENTRY_BYTES) {
+                                return emptyResponse(413, "Payload Too Large")
+                            }
+                            val mime = mimeTypeFor(rel)
+                            if (rel == safeEntry && mime == "text/html") {
+                                val htmlText = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+                                    ?: return emptyResponse(500, "Read Error")
+                                val injected = injectPreludeIntoHtml(htmlText, latestThemeCssVars)
+                                return WebResourceResponse(
+                                    "text/html",
+                                    "utf-8",
+                                    200,
+                                    "OK",
+                                    HTML_SECURITY_HEADERS,
+                                    ByteArrayInputStream(injected.toByteArray(Charsets.UTF_8)),
+                                )
+                            }
+                            val stream = runCatching { FileInputStream(file) }.getOrNull()
                                 ?: return emptyResponse(500, "Read Error")
-                            val injected = injectPreludeIntoHtml(htmlText, themeCssVars)
-                            return WebResourceResponse(
-                                "text/html",
-                                "utf-8",
-                                ByteArrayInputStream(injected.toByteArray(Charsets.UTF_8)),
-                            )
+                            val headers = if (mime == "text/html") HTML_SECURITY_HEADERS else ASSET_SECURITY_HEADERS
+                            return WebResourceResponse(mime, "utf-8", 200, "OK", headers, stream)
                         }
-                        val stream = runCatching { FileInputStream(file) }.getOrNull()
-                            ?: return emptyResponse(500, "Read Error")
-                        return WebResourceResponse(mime, "utf-8", stream)
+
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            view?.evaluateJavascript(buildThemeApplyJs(latestThemeCssVars), null)
+                        }
                     }
 
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        view?.evaluateJavascript(buildThemeApplyJs(themeCssVars), null)
-                    }
+                    webViewRef = this
+                    loadUrl(entryUrl)
                 }
-
-                webViewRef = this
-                loadUrl(entryUrl)
-            }
-        },
-        update = { wv ->
-            if (wv.url != entryUrl && wv.url != "about:blank") {
-                wv.loadUrl(entryUrl)
-            }
-        },
-    )
+            },
+            update = { wv ->
+                if (wv.url != entryUrl && wv.url != "about:blank") {
+                    wv.loadUrl(entryUrl)
+                }
+            },
+        )
+    }
 }
 
 private fun emptyResponse(code: Int, reason: String): WebResourceResponse =
@@ -296,6 +484,18 @@ private fun injectPreludeIntoHtml(html: String, initialCssVars: String): String 
         <style id="__reverie_theme_vars">:root{$initialCssVars} html,body{margin:0;padding:0;background:transparent;color:var(--rv-text);font-family:sans-serif;-webkit-tap-highlight-color:transparent;}</style>
         <script>
         (function(){
+          var __pending = Object.create(null);
+          var __nextCallId = 1;
+          window.__reverieResolveAsync = function(callId, raw) {
+            var resolve = __pending[callId];
+            if (!resolve) return;
+            delete __pending[callId];
+            try {
+              resolve(JSON.parse(raw));
+            } catch (e) {
+              resolve({ ok: false, error: "bad bridge response" });
+            }
+          };
           if (!window.reverie) {
             window.reverie = {
               invoke: function(method, args) {
@@ -304,9 +504,15 @@ private fun injectPreludeIntoHtml(html: String, initialCssVars: String): String 
               },
               invokeAsync: function(method, args) {
                 return new Promise(function(resolve) {
-                  setTimeout(function() {
-                    resolve(window.reverie.invoke(method, args));
-                  }, 0);
+                  var id = __nextCallId++;
+                  if (__nextCallId > 2147483640) __nextCallId = 1;
+                  __pending[id] = resolve;
+                  try {
+                    $JS_BRIDGE_NAME.invokeAsync(id, String(method || ""), JSON.stringify(args == null ? {} : args));
+                  } catch (e) {
+                    delete __pending[id];
+                    resolve({ ok: false, error: "bridge unavailable" });
+                  }
                 });
               },
               log: function() {

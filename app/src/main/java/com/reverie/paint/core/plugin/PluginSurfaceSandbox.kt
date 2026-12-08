@@ -7,7 +7,9 @@
  */
 package com.reverie.paint.core.plugin
 
+import org.json.JSONObject
 import java.util.HashMap
+import java.util.Locale
 
 internal object PluginSurfaceSandbox {
 
@@ -73,11 +75,25 @@ internal object PluginSurfaceSandbox {
 
         live.runtime.runToken = runToken
         val envelope = live.runtime.callBlocking(entry, paramsJson, timeoutMs)
-        // 超时或运行时异常不可恢复时清理常驻实例, 下次交互自动重建
-        if (!live.runtime.isAlive || envelope.contains("timed out") || envelope.contains("runtime ")) {
+        // 超时或运行时异常不可恢复时清理常驻实例, 下次交互自动重建 (按 JSON 信封判定, 避免误伤正常文本)
+        if (!live.runtime.isAlive || isFatalSandboxEnvelope(envelope)) {
             destroy(surfaceKey)
         }
         return envelope
+    }
+
+    private fun isFatalSandboxEnvelope(envelope: String): Boolean {
+        val obj = try {
+            JSONObject(envelope)
+        } catch (_: Exception) {
+            return true
+        }
+        if (obj.optBoolean("ok", false)) return false
+        val err = obj.optString("error", "").lowercase(Locale.US)
+        return err.contains("timed out") ||
+            err.contains("invalid sandbox") ||
+            err.contains("runtime ") ||
+            err.contains("out of memory")
     }
 
     fun destroy(surfaceKey: String) {

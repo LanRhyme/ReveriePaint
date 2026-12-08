@@ -572,6 +572,7 @@ import kotlinx.coroutines.withContext
         recordToToolState: Boolean = true,
         immediate: Boolean = false,
     ) {
+        val wasEraser = isEraserMode
         if (isEraserMode) {
             setEraserModeInternal(false, showToast = false)
         }
@@ -579,6 +580,7 @@ import kotlinx.coroutines.withContext
         // preset table (filename-sorted). Resolve by BrushPresetInfo.index,
         // never by list position: the Compose list may be reordered by the
         // user's brushOrder and diverge from native indices.
+        val prevPresetIndex = brushPresetIndex
         val preset = brushPresets.firstOrNull { it.index == index }
         if (preset != null) {
             recordRecentBrush(preset.id)
@@ -595,6 +597,9 @@ import kotlinx.coroutines.withContext
         if (recordToToolState) updateCurrentToolBrushState { it.copy(presetIndex = index) }
 
         if (preset == null) return
+        if (prevPresetIndex != index || wasEraser) {
+            com.reverie.paint.core.plugin.PluginEvents.post("brush.changed", preset.name)
+        }
 
         // 防抖与互斥队列: 用户快速连续切笔时, 防抖拦截中间高频点击;
         // 若底层已在加载预设, 则将最新的预设索引排入互斥队列, 避免并发重叠调用 native loadBrushPreset 导致 Qt/Krita 崩溃
@@ -750,6 +755,7 @@ import kotlinx.coroutines.withContext
     internal fun PaintViewModel.updateBrushColor(c: String, commitBaseline: Boolean = true) {
         // 蒙版编辑态: 笔刷色约束为灰度 (Procreate 行为)。引擎对 alpha8 蒙版按
         // gray*alpha 写色, 这里同步把 UI 色值去饱和, 让色板/画笔预览与实际落笔一致。
+        val prev = brushColor
         val effective = if (currentLayerIsTransparencyMask()) desaturateHexForMask(c) else c
         brushColor = effective
         if (commitBaseline) {
@@ -765,6 +771,9 @@ import kotlinx.coroutines.withContext
         if (isAppContextReady()) {
             prefs
                 .edit().putString("brushColor", effective).apply()
+        }
+        if (effective != prev) {
+            com.reverie.paint.core.plugin.PluginEvents.post("color.changed", effective)
         }
     }
 

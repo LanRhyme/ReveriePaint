@@ -35,6 +35,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -83,7 +84,13 @@ internal var PaintViewModel.pluginScriptRunSeq: Long
     get() = PluginRunGuards.runSeq
     set(value) { PluginRunGuards.runSeq = value }
 
-/** 开启一次脚本/控制台运行: 自增令牌并对齐代际守卫与事件下限 */
+/**
+ * 开启一次脚本/控制台/控件树运行: 自增令牌并对齐代际守卫与事件下限。
+ *
+ * 与 WebView 宿主调用完全解耦: WebView 调用走独立的 [webViewCallContext] (固定挂载代际与事件下限)
+ * 且跳过 runSeq 校验, 故本函数推进 [pluginScriptRunSeq] / [pluginScriptEventFloor] 不会误杀在途的
+ * WebView 宿主调用, 反之 WebView 调用也不会推进 runSeq 误杀并发脚本/控制台/面板运行。
+ */
 internal fun PaintViewModel.beginPluginRun(): Long {
     val token = ++pluginScriptRunSeq
     pluginScriptDocGen = pluginDocGeneration
@@ -91,28 +98,51 @@ internal fun PaintViewModel.beginPluginRun(): Long {
     return token
 }
 
+/** 单次 WebView 宿主调用的线程上下文: 仅绑定当前调用线程, 独立于 QuickJS 脚本的 runSeq/eventFloor */
+private data class WebViewCallContext(
+    val docGen: Int,
+    val eventFloor: Long,
+)
+
+private val webViewCallContext = ThreadLocal<WebViewCallContext>()
+private val webViewCallActive = AtomicBoolean(false)
+
 /** 同步桥失败时的错误信封: 代际已变说明跨文档, 令牌失配说明本次运行已被取代, 都不伪装成超时 */
-internal fun PaintViewModel.pluginSyncFailure(what: String): String = when {
-    pluginScriptDocGen != pluginDocGeneration ->
-        PluginHostBridge.error("document changed during script run")
-    PluginRunContext.token.get()?.let { it != pluginScriptRunSeq } == true ->
-        PluginHostBridge.error("script run superseded")
-    else -> PluginHostBridge.error(what)
+internal fun PaintViewModel.pluginSyncFailure(what: String): String {
+    val wvCtx = webViewCallContext.get()
+    if (wvCtx != null) {
+        return if (wvCtx.docGen != pluginDocGeneration) {
+            PluginHostBridge.error("document changed during plugin session")
+        } else {
+            PluginHostBridge.error(what)
+        }
+    }
+    return when {
+        pluginScriptDocGen != pluginDocGeneration ->
+            PluginHostBridge.error("document changed during script run")
+        PluginRunContext.token.get()?.let { it != pluginScriptRunSeq } == true ->
+            PluginHostBridge.error("script run superseded")
+        else -> PluginHostBridge.error(what)
+    }
 }
 
 private val webViewBridgeLock = Any()
 
 /**
- * 沙盒 WebView 面板/对话框专用宿主 API 桥 (JavaBridge 后台线程调用)
+ * 沙盒 WebView 面板/对话框专用宿主 API 桥 (JavaBridge 或 IO 协程后台线程调用)
  *
- * 复用 dispatchPluginHostApi 全部权限门控/单步撤销/协同守卫/诊断日志;
- * 通过 webViewBridgeLock 串行化单次令牌对齐, 不允许跨文档调用。
+ * 复用 dispatchPluginHostApi 全部权限门控/单步撤销/协同守卫/诊断日志:
+ * - 不调用 [beginPluginRun], 不改写 [pluginScriptRunSeq]/[pluginScriptEventFloor], 避免覆盖 WebView 的事件起点
+ *   或误杀并发 QuickJS 脚本/控制台/控件树运行
+ * - 通过 [webViewBridgeLock] + [webViewCallActive] 串行化, 并在每次 engineSync/mainSync/mainRead 持续核对
+ *   [docGen] == [pluginDocGeneration], 切文档后立刻中止在途写入
  */
 internal fun PaintViewModel.invokePluginHostFromWebView(
     pluginId: String,
     docGen: Int,
     method: String,
     argsJson: String,
+    eventFloor: Long = 0L,
 ): String {
     if (!isAppContextReady()) return PluginHostBridge.error("app not ready")
     if (docGen != pluginDocGeneration) {
@@ -128,15 +158,22 @@ internal fun PaintViewModel.invokePluginHostFromWebView(
         if (pluginScriptBusy || pluginConsoleBusy) {
             return@synchronized PluginHostBridge.error("host busy")
         }
-        val token = beginPluginRun()
-        PluginRunContext.token.set(token)
+        webViewCallActive.set(true)
+        webViewCallContext.set(WebViewCallContext(docGen = docGen, eventFloor = eventFloor))
         try {
-            dispatchPluginHostApi(pluginId, method, argsJson)
+            dispatchPluginHostApi(
+                pluginId = pluginId,
+                method = method,
+                argsJson = argsJson,
+                eventFloorOverride = eventFloor,
+                skipRunSeqCheck = true,
+            )
         } catch (e: Exception) {
             PluginDiagnostics.log("webview.hostErr", "plugin" to pluginId, "method" to method, "msg" to e.message)
             PluginHostBridge.error(e.message ?: e.javaClass.simpleName)
         } finally {
-            PluginRunContext.token.remove()
+            webViewCallContext.remove()
+            webViewCallActive.set(false)
         }
     }
 }
@@ -323,27 +360,43 @@ internal fun PaintViewModel.syncPluginQuickActions() {
  * 白名单 Host API (C++ 沙盒 host.invoke 向上调用, 运行在插件 JS 工作线程)
  * pluginId 由沙盒绑定注入; 权限按该插件已授权集校验, 未授权一律拒绝
  */
-internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: String, argsJson: String): String {
-    // 运行令牌: 过期运行 (文档已切换 / 已被新运行取代) 一律拒绝, 连日志也不收, 免得旧运行往新会话写诊断
-    val token = PluginRunContext.token.get()
-    if (token == null || token != pluginScriptRunSeq) {
-        return if (pluginScriptDocGen != pluginDocGeneration) {
-            PluginHostBridge.error("document changed during script run")
-        } else {
-            PluginHostBridge.error("script run superseded")
+internal fun PaintViewModel.dispatchPluginHostApi(
+    pluginId: String,
+    method: String,
+    argsJson: String,
+    eventFloorOverride: Long? = null,
+    skipRunSeqCheck: Boolean = false,
+): String {
+    val wvCtx = webViewCallContext.get()
+    val expectedDocGen = wvCtx?.docGen ?: pluginScriptDocGen
+    if (!skipRunSeqCheck) {
+        // 运行令牌: 过期运行 (文档已切换 / 已被新运行取代) 一律拒绝, 连日志也不收, 免得旧运行往新会话写诊断
+        val token = PluginRunContext.token.get()
+        if (token == null || token != pluginScriptRunSeq) {
+            return if (expectedDocGen != pluginDocGeneration) {
+                PluginHostBridge.error("document changed during script run")
+            } else {
+                PluginHostBridge.error("script run superseded")
+            }
         }
     }
-    // 代际守卫: 脚本运行期间用户切换/关闭文档后, 拒绝把旧脚本的写操作落到新文档
-    if (pluginScriptDocGen != pluginDocGeneration) {
-        return PluginHostBridge.error("document changed during script run")
+    // 代际守卫: 运行期间用户切换/关闭文档后, 拒绝把旧会话的写操作落到新文档
+    if (expectedDocGen != pluginDocGeneration) {
+        return PluginHostBridge.error(
+            if (wvCtx != null) "document changed during plugin session"
+            else "document changed during script run",
+        )
     }
     if (method == "__log") {
         PluginDiagnostics.log("script.log", "id" to pluginId, "msg" to argsJson.take(500))
         return PluginHostBridge.ok(null)
     }
-    // 镜像读取一律走主线程快照: 分发层在 JS 工作线程, 不得直接读 Compose 快照状态
+    // 镜像读取一律走主线程快照: 分发层在 JS/IO 工作线程, 不得直接读 Compose 快照状态
     val snap = mainRead { capturePluginDispatchSnapshot() }
         ?: return pluginSyncFailure("main thread timeout")
+    if (skipRunSeqCheck && snap.scriptOrConsoleBusy) {
+        return PluginHostBridge.error("host busy")
+    }
     val plugin = snap.plugins.find { it.id == pluginId }
         ?: return PluginHostBridge.error("unknown plugin")
     if (!plugin.enabled) return PluginHostBridge.error("plugin disabled")
@@ -922,6 +975,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
                             hasSelection = true
                             selectionOverlayBitmap = overlay
                             selectionOutlinePath = outline
+                            PluginEvents.post("selection.changed")
                         }
                     } else {
                         refreshSavedSelections()
@@ -1258,8 +1312,9 @@ internal fun PaintViewModel.dispatchPluginHostApi(pluginId: String, method: Stri
         // ---- 事件拉取 (≈Krita Notifier 的 pull 子集; 只读粗粒度事件, 归 document_meta) ----
         "events.poll" -> {
             if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
-            // since 不得低于本次运行的起点: 更早的会话历史 (含其它文档名) 对本次脚本不可见
-            val since = maxOf(args.optLong("since", 0L), pluginScriptEventFloor)
+            // since 不得低于本次运行/WebView 挂载的起点: 更早的会话历史 (含其它文档名) 对本次调用不可见
+            val floor = eventFloorOverride ?: wvCtx?.eventFloor ?: pluginScriptEventFloor
+            val since = maxOf(args.optLong("since", 0L), floor)
             val events = PluginEvents.poll(since, PLUGIN_EVENT_POLL_MAX)
             // 先取 latest 再兜住本批最大 seq: 拉取期间新到的事件不会被下一轮 since 跳过
             val seq = maxOf(PluginEvents.latestSeq(), events.lastOrNull()?.seq ?: 0L)
@@ -1316,6 +1371,9 @@ internal fun PaintViewModel.exportPluginDocumentToUri(uri: android.net.Uri, form
 
 // ---------------------------------------------------------------- 线程桥 helpers
 
+private fun PaintViewModel.isActivePluginCallValid(expectedGen: Int, token: Long?): Boolean =
+    expectedGen == pluginDocGeneration && (token == null || token == pluginScriptRunSeq)
+
 /** 在引擎线程同步执行 (有界等待); notify=true 时 after 刷新脏标记; afterMain 在主线程执行镜像更新 */
 internal fun <T> PaintViewModel.engineSync(
     notify: Boolean = false,
@@ -1324,21 +1382,23 @@ internal fun <T> PaintViewModel.engineSync(
     op: () -> T,
 ): T? {
     // 排队期间文档可能已切换或本次运行已被取代: 闭包内复核代际与运行令牌, 仍在排队的 op 不得落到新文档/新会话
-    val gen = pluginDocGeneration
-    val token = PluginRunContext.token.get()
+    val wvCtx = webViewCallContext.get()
+    val token = if (wvCtx != null) null else PluginRunContext.token.get()
+    val gen = wvCtx?.docGen ?: if (token != null) pluginScriptDocGen else pluginDocGeneration
+    if (!isActivePluginCallValid(gen, token)) return null
     var out: T? = null
     val latch = CountDownLatch(1)
     runCore(
         render = false,
         after = {
-            if (gen == pluginDocGeneration && (token == null || token == pluginScriptRunSeq)) {
+            if (isActivePluginCallValid(gen, token)) {
                 if (notify) notifyLayerChanged()
                 afterMain?.invoke()
             }
             latch.countDown()
         },
     ) {
-        if (gen != pluginDocGeneration || (token != null && token != pluginScriptRunSeq)) return@runCore
+        if (!isActivePluginCallValid(gen, token)) return@runCore
         out = op()
     }
     // 超时后不得读 out: 引擎线程可能仍在写 (latch 未 countDown 即无 happens-before)
@@ -1346,12 +1406,14 @@ internal fun <T> PaintViewModel.engineSync(
 }
 
 private fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boolean {
-    val gen = pluginDocGeneration
-    val token = PluginRunContext.token.get()
+    val wvCtx = webViewCallContext.get()
+    val token = if (wvCtx != null) null else PluginRunContext.token.get()
+    val gen = wvCtx?.docGen ?: if (token != null) pluginScriptDocGen else pluginDocGeneration
+    if (!isActivePluginCallValid(gen, token)) return false
     var ran = false
     val latch = CountDownLatch(1)
     mainHandler.post {
-        if (gen == pluginDocGeneration && (token == null || token == pluginScriptRunSeq)) {
+        if (isActivePluginCallValid(gen, token)) {
             op()
             ran = true
         }
@@ -1363,13 +1425,15 @@ private fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boo
 
 /** 在主线程读镜像/协同状态 (Compose 快照状态只能在主线程读); 超时或已过期返回 null */
 internal fun <T> PaintViewModel.mainRead(timeoutMs: Long = 1500, op: () -> T): T? {
-    val gen = pluginDocGeneration
-    val token = PluginRunContext.token.get()
+    val wvCtx = webViewCallContext.get()
+    val token = if (wvCtx != null) null else PluginRunContext.token.get()
+    val gen = wvCtx?.docGen ?: if (token != null) pluginScriptDocGen else pluginDocGeneration
+    if (!isActivePluginCallValid(gen, token)) return null
     var out: T? = null
     var ran = false
     val latch = CountDownLatch(1)
     mainHandler.post {
-        if (gen == pluginDocGeneration && (token == null || token == pluginScriptRunSeq)) {
+        if (isActivePluginCallValid(gen, token)) {
             out = op()
             ran = true
         }
@@ -1398,6 +1462,7 @@ internal class PluginDispatchSnapshot(
     val pluginFilterSessionActive: Boolean,
     val filterAdjustActive: Boolean,
     val transformPreviewActive: Boolean,
+    val scriptOrConsoleBusy: Boolean = false,
 )
 
 /** 只能在主线程调用 */
@@ -1415,6 +1480,7 @@ internal fun PaintViewModel.capturePluginDispatchSnapshot(): PluginDispatchSnaps
         pluginFilterSessionActive = pluginFilterSession != null,
         filterAdjustActive = isFilterAdjustActive,
         transformPreviewActive = isHistoryBlockedByTransform,
+        scriptOrConsoleBusy = pluginScriptBusy || pluginConsoleBusy,
     )
 
 // ---------------------------------------------------------------- 插件视图态 / 私有 KV helpers
