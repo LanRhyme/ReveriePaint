@@ -678,6 +678,10 @@ internal fun PaintViewModel.getOrderedFavoriteBrushes(): List<BrushPresetInfo> {
 }
 
 internal fun PaintViewModel.executeQuickActionById(actionId: String) {
+    if (actionId.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) {
+        executePluginShortcutAction(actionId)
+        return
+    }
     if (actionId.startsWith(com.reverie.paint.model.QuickActionCatalog.PLUGIN_ID_PREFIX)) {
         executePluginQuickAction(actionId)
         return
@@ -695,20 +699,62 @@ internal fun PaintViewModel.executeQuickActionById(actionId: String) {
 /**
  * 插件动态快捷动作分派 (≈Krita Extension.createAction 的动作集合)
  *
- * `plugin:<id>` → 主入口 (入口委托置 null, 沿用脚本域默认 main);
- * `plugin:<id>:<actionId>` → 按 manifest 声明把入口名交给脚本域后执行。
+ * - `plugin:<id>` → 脚本插件走主入口 (main), 滤镜插件打开当前层滤镜会话
+ * - `plugin:<id>:<actionId>` → 按 manifest.actions 执行指定入口
+ * - `plugin:<id>:tool:<toolId>` / `panel:<panelId>` / `dialog:<dialogId>` → 工具/面板/对话框分派
  * 动作 id 已失效 (插件升级/声明删除) 时不执行, 避免误跑成另一个动作
  */
 private fun PaintViewModel.executePluginQuickAction(actionId: String) {
     val ref = com.reverie.paint.model.QuickActionCatalog.parsePluginQuickActionId(actionId) ?: return
-    val entry = if (ref.actionId == null) {
-        null
-    } else {
-        val manifest = installedPlugins.find { it.id == ref.pluginId }?.manifest
-        manifest?.actions?.firstOrNull { it.id == ref.actionId }?.entry ?: return
+    val plugin = installedPlugins.find { it.id == ref.pluginId } ?: return
+    if (plugin.isBroken || !plugin.enabled) return
+    val manifest = plugin.manifest ?: return
+    val subId = ref.actionId
+    if (subId == null) {
+        when (manifest.type) {
+            com.reverie.paint.model.plugin.PluginType.SCRIPT_JS -> {
+                pluginScriptEntry = null
+                executePluginScript(ref.pluginId)
+            }
+            com.reverie.paint.model.plugin.PluginType.FILTER_SHADER,
+            com.reverie.paint.model.plugin.PluginType.PIXEL_WASM,
+            -> {
+                if (currentLayerIndex >= 0) {
+                    beginPluginFilter(ref.pluginId, intArrayOf(currentLayerIndex))
+                }
+            }
+            else -> Unit
+        }
+        return
     }
-    pluginScriptEntry = entry
-    executePluginScript(ref.pluginId)
+    val actionEntry = manifest.actions.firstOrNull { it.id == subId }?.entry
+    if (actionEntry != null) {
+        pluginScriptEntry = actionEntry
+        executePluginScript(ref.pluginId)
+        return
+    }
+    val sep = subId.indexOf(':')
+    if (sep > 0 && sep < subId.lastIndex) {
+        val kind = subId.substring(0, sep)
+        val itemId = subId.substring(sep + 1)
+        when (kind) {
+            PLUGIN_SHORTCUT_KIND_TOOL -> {
+                if (manifest.tools.any { it.id == itemId }) {
+                    selectPluginToolKey(pluginToolKey(ref.pluginId, itemId))
+                }
+            }
+            PLUGIN_SHORTCUT_KIND_PANEL -> {
+                if (manifest.panels.any { it.id == itemId }) {
+                    togglePluginPanel(pluginPanelKey(ref.pluginId, itemId))
+                }
+            }
+            PLUGIN_SHORTCUT_KIND_DIALOG -> {
+                if (manifest.dialogs.any { it.id == itemId }) {
+                    openPluginDialog(pluginDialogKey(ref.pluginId, itemId))
+                }
+            }
+        }
+    }
 }
 
 internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.QuickAction) {

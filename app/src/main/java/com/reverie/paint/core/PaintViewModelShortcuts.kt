@@ -13,20 +13,18 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.reverie.paint.R
-import com.reverie.paint.model.ALL_SHORTCUT_DEFINITIONS
 import com.reverie.paint.model.NO_BINDING
 import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
 import com.reverie.paint.model.ShortcutRepeat
+import com.reverie.paint.model.applyShortcutPresetPreservingPlugins
 import com.reverie.paint.model.decodeShortcutBindings
 import com.reverie.paint.model.encodeShortcutBindings
 import com.reverie.paint.model.findShortcutConflicts
 import com.reverie.paint.model.findShortcutDefinition
 import com.reverie.paint.model.mergeShortcutScheme
 import com.reverie.paint.model.resolveShortcutKeys
-import com.reverie.paint.model.shortcutBindingMatchesKey
-import com.reverie.paint.model.shortcutPresetOverrides
 import org.json.JSONObject
 
 // ---- View Settings Methods & Persistence ----
@@ -259,9 +257,9 @@ internal fun PaintViewModel.resetShortcuts() {
     }
 }
 
-/** 应用某个快捷键方案：整表替换（未列出的动作回到出厂默认）。 */
+/** 应用某个快捷键方案：替换内置绑定，保留用户的 `plugin_sc:` 插件自定义绑定（仅重置全部会清空）。 */
 internal fun PaintViewModel.applyShortcutPreset(preset: ShortcutPreset) {
-    shortcutBindings = shortcutPresetOverrides(preset)
+    shortcutBindings = applyShortcutPresetPreservingPlugins(shortcutBindings, preset)
     saveShortcuts()
     showActionToast(R.string.shortcut_preset_applied, R.drawable.ic_grid, getString(preset.labelRes))
 }
@@ -566,17 +564,8 @@ internal fun PaintViewModel.clearTemporaryToolHold() {
     isSpacePanning = false
 }
 
-private fun PaintViewModel.findShortcutDefinitionForKey(keyStr: String): ShortcutDefinition? {
-    val customized = ALL_SHORTCUT_DEFINITIONS.firstOrNull { def ->
-        val bound = shortcutBindings[def.id] ?: return@firstOrNull false
-        bound.any { shortcutBindingMatchesKey(it, keyStr) }
-    }
-    if (customized != null) return customized
-    return ALL_SHORTCUT_DEFINITIONS.firstOrNull { def ->
-        if (shortcutBindings.containsKey(def.id)) return@firstOrNull false
-        def.defaultKeys.any { shortcutBindingMatchesKey(it, keyStr) }
-    }
-}
+private fun PaintViewModel.findShortcutDefinitionForKey(keyStr: String): ShortcutDefinition? =
+    com.reverie.paint.model.findShortcutDefinitionForKey(shortcutBindings, keyStr)
 
 /**
  * Global Hardware Keyboard Event Dispatcher

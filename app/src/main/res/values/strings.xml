@@ -868,6 +868,7 @@
     <string name="shortcut_cat_selection">Selection</string>
     <string name="shortcut_cat_panels">Panels</string>
     <string name="shortcut_cat_animation">Animation</string>
+    <string name="shortcut_cat_plugins">Plugins</string>
     <string name="shortcut_section_brush_ctrl">Brush Control</string>
     <string name="shortcut_section_color">Color</string>
     <string name="shortcut_section_tool_switch">Tool Switching</string>
@@ -885,6 +886,11 @@
     <string name="shortcut_section_panel_window">Windows</string>
     <string name="shortcut_section_anim_play">Playback</string>
     <string name="shortcut_section_anim_frame">Frames &amp; Onion Skin</string>
+    <string name="shortcut_section_plugin_actions">Plugin Actions</string>
+    <string name="shortcut_section_plugin_tools">Plugin Tools</string>
+    <string name="shortcut_section_plugin_panels">Plugin Panels</string>
+    <string name="shortcut_section_plugin_dialogs">Plugin Dialogs</string>
+    <string name="shortcut_section_plugin_filters">Plugin Filters</string>
     <string name="shortcut_def_brush_flow_inc">Increase Brush Flow</string>
     <string name="shortcut_def_brush_flow_dec">Decrease Brush Flow</string>
     <string name="shortcut_def_brush_prev_preset">Previous Brush Preset</string>

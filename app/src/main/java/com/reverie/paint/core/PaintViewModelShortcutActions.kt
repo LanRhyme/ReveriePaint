@@ -33,6 +33,7 @@ internal fun PaintViewModel.executeShortcutAction(id: String, ephemeral: Boolean
     if (executeFilterShortcutAction(id)) return
     if (executePanelShortcutAction(id, ephemeral)) return
     if (executeAnimationShortcutAction(id)) return
+    if (executePluginShortcutAction(id)) return
 }
 
 // ---- 绘画：笔刷与颜色 ----

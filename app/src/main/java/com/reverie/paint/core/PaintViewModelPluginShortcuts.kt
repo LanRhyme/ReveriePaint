@@ -1,0 +1,260 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * PaintViewModelPluginShortcuts.kt - 插件动态快捷键同步与分发 (ViewModel partial, AGENTS.md §6)
+ *
+ * 将已启用插件的动作/工具/面板/对话框/滤镜登记进 ShortcutCatalog 动态注册表,
+ * 由键盘/数位板全局快捷键管线统一匹配与触发, 并在卸载时清理持久化的用户绑定。
+ */
+package com.reverie.paint.core
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import com.reverie.paint.R
+import com.reverie.paint.model.ALL_SHORTCUT_DEFINITIONS
+import com.reverie.paint.model.PLUGIN_SHORTCUT_ID_PREFIX
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_ACTION
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_DIALOG
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_FILTER
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_PANEL
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_TOOL
+import com.reverie.paint.model.ShortcutCategory
+import com.reverie.paint.model.ShortcutDefinition
+import com.reverie.paint.model.ShortcutSection
+import com.reverie.paint.model.parsePluginShortcutId
+import com.reverie.paint.model.pluginShortcutBelongsToPlugin
+import com.reverie.paint.model.pluginShortcutId
+import com.reverie.paint.model.resolvePluginDefaultKeys
+import com.reverie.paint.model.resolveShortcutKeys
+import com.reverie.paint.model.setDynamicShortcutDefinitions
+import com.reverie.paint.model.plugin.PluginAction
+import com.reverie.paint.model.plugin.PluginDialogDef
+import com.reverie.paint.model.plugin.PluginPanelDef
+import com.reverie.paint.model.plugin.PluginPermission
+import com.reverie.paint.model.plugin.PluginToolDef
+import com.reverie.paint.model.plugin.PluginType
+
+/** 动态插件快捷键修订号: 每次 [syncPluginShortcuts] 更新后递增, 驱动设置页重组 */
+internal var PaintViewModel.pluginShortcutsRevision: Int by mutableIntStateOf(0)
+
+// 预留给 manifest-i18n 合并后的接线点: 插件声明的可选推荐快捷键与条目本地化名称
+private fun pluginSuggestedShortcut(action: PluginAction): String? = null
+private fun pluginSuggestedShortcut(tool: PluginToolDef): String? = null
+private fun pluginSuggestedShortcut(panel: PluginPanelDef): String? = null
+private fun pluginSuggestedShortcut(dialog: PluginDialogDef): String? = null
+
+private fun PaintViewModel.localizedPluginActionName(pluginId: String, action: PluginAction): String =
+    action.name
+
+private fun PaintViewModel.localizedPluginToolName(pluginId: String, tool: PluginToolDef): String =
+    tool.name
+
+private fun PaintViewModel.localizedPluginPanelName(pluginId: String, panel: PluginPanelDef): String =
+    panel.name
+
+private fun PaintViewModel.localizedPluginDialogName(pluginId: String, dialog: PluginDialogDef): String =
+    dialog.name
+
+/**
+ * 按当前已启用且未损坏的插件列表重建动态快捷键表。
+ *
+ * 按小节聚合输出 (动作/工具/面板/对话框/滤镜), 确保设置页小节标题只渲染一次;
+ * 内置默认键与用户已保存的所有绑定均视为已占用键, 插件推荐默认键不得与之冲突。
+ */
+internal fun PaintViewModel.syncPluginShortcuts() {
+    val occupiedKeys = LinkedHashSet<String>()
+    for (builtIn in ALL_SHORTCUT_DEFINITIONS) {
+        occupiedKeys.addAll(resolveShortcutKeys(shortcutBindings, builtIn))
+    }
+    for (keys in shortcutBindings.values) {
+        occupiedKeys.addAll(keys)
+    }
+
+    fun acceptSuggested(suggested: String?): List<String> {
+        val accepted = resolvePluginDefaultKeys(suggested, occupiedKeys)
+        if (accepted.isNotEmpty()) occupiedKeys.addAll(accepted)
+        return accepted
+    }
+
+    val actionDefs = ArrayList<ShortcutDefinition>()
+    val toolDefs = ArrayList<ShortcutDefinition>()
+    val panelDefs = ArrayList<ShortcutDefinition>()
+    val dialogDefs = ArrayList<ShortcutDefinition>()
+    val filterDefs = ArrayList<ShortcutDefinition>()
+
+    for (plugin in installedPlugins) {
+        if (plugin.isBroken || !plugin.enabled) continue
+        val manifest = plugin.manifest ?: continue
+        val pluginTitle = pluginTexts[plugin.id]?.name ?: plugin.displayName
+
+        when (manifest.type) {
+            PluginType.SCRIPT_JS -> {
+                actionDefs.add(
+                    ShortcutDefinition(
+                        id = pluginShortcutId(PLUGIN_SHORTCUT_KIND_ACTION, plugin.id),
+                        category = ShortcutCategory.PLUGINS,
+                        section = ShortcutSection.PLUGIN_ACTIONS,
+                        nameRes = R.string.shortcut_section_plugin_actions,
+                        dynamicLabel = pluginTitle,
+                    ),
+                )
+                for (action in manifest.actions) {
+                    val actionTitle = localizedPluginActionName(plugin.id, action)
+                    actionDefs.add(
+                        ShortcutDefinition(
+                            id = pluginShortcutId(PLUGIN_SHORTCUT_KIND_ACTION, plugin.id, action.id),
+                            category = ShortcutCategory.PLUGINS,
+                            section = ShortcutSection.PLUGIN_ACTIONS,
+                            nameRes = R.string.shortcut_section_plugin_actions,
+                            defaultKeys = acceptSuggested(pluginSuggestedShortcut(action)),
+                            dynamicLabel = "$pluginTitle · $actionTitle",
+                        ),
+                    )
+                }
+                if (PluginPermission.LAYER_WRITE in plugin.granted) {
+                    for (tool in manifest.tools) {
+                        val toolTitle = localizedPluginToolName(plugin.id, tool)
+                        toolDefs.add(
+                            ShortcutDefinition(
+                                id = pluginShortcutId(PLUGIN_SHORTCUT_KIND_TOOL, plugin.id, tool.id),
+                                category = ShortcutCategory.PLUGINS,
+                                section = ShortcutSection.PLUGIN_TOOLS,
+                                nameRes = R.string.shortcut_section_plugin_tools,
+                                defaultKeys = acceptSuggested(pluginSuggestedShortcut(tool)),
+                                dynamicLabel = "$pluginTitle · $toolTitle",
+                            ),
+                        )
+                    }
+                }
+                for (panel in manifest.panels) {
+                    val panelTitle = localizedPluginPanelName(plugin.id, panel)
+                    panelDefs.add(
+                        ShortcutDefinition(
+                            id = pluginShortcutId(PLUGIN_SHORTCUT_KIND_PANEL, plugin.id, panel.id),
+                            category = ShortcutCategory.PLUGINS,
+                            section = ShortcutSection.PLUGIN_PANELS,
+                            nameRes = R.string.shortcut_section_plugin_panels,
+                            defaultKeys = acceptSuggested(pluginSuggestedShortcut(panel)),
+                            dynamicLabel = "$pluginTitle · $panelTitle",
+                        ),
+                    )
+                }
+                for (dialog in manifest.dialogs) {
+                    val dialogTitle = localizedPluginDialogName(plugin.id, dialog)
+                    dialogDefs.add(
+                        ShortcutDefinition(
+                            id = pluginShortcutId(PLUGIN_SHORTCUT_KIND_DIALOG, plugin.id, dialog.id),
+                            category = ShortcutCategory.PLUGINS,
+                            section = ShortcutSection.PLUGIN_DIALOGS,
+                            nameRes = R.string.shortcut_section_plugin_dialogs,
+                            defaultKeys = acceptSuggested(pluginSuggestedShortcut(dialog)),
+                            dynamicLabel = "$pluginTitle · $dialogTitle",
+                        ),
+                    )
+                }
+            }
+
+            PluginType.FILTER_SHADER, PluginType.PIXEL_WASM -> {
+                if (PluginPermission.LAYER_WRITE in plugin.granted) {
+                    filterDefs.add(
+                        ShortcutDefinition(
+                            id = pluginShortcutId(PLUGIN_SHORTCUT_KIND_FILTER, plugin.id),
+                            category = ShortcutCategory.PLUGINS,
+                            section = ShortcutSection.PLUGIN_FILTERS,
+                            nameRes = R.string.shortcut_section_plugin_filters,
+                            dynamicLabel = pluginTitle,
+                        ),
+                    )
+                }
+            }
+
+            PluginType.RESOURCE_PACK -> Unit
+        }
+    }
+
+    val all = ArrayList<ShortcutDefinition>(
+        actionDefs.size + toolDefs.size + panelDefs.size + dialogDefs.size + filterDefs.size,
+    )
+    all.addAll(actionDefs)
+    all.addAll(toolDefs)
+    all.addAll(panelDefs)
+    all.addAll(dialogDefs)
+    all.addAll(filterDefs)
+    setDynamicShortcutDefinitions(all)
+    pluginShortcutsRevision++
+}
+
+/**
+ * 分发 `plugin_sc:` 动态插件快捷键动作。
+ *
+ * @return 是否消费了该动作 id
+ */
+internal fun PaintViewModel.executePluginShortcutAction(id: String): Boolean {
+    if (!id.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) return false
+    val ref = parsePluginShortcutId(id) ?: return false
+    val plugin = installedPlugins.find { it.id == ref.pluginId } ?: return false
+    if (plugin.isBroken || !plugin.enabled) return false
+    val manifest = plugin.manifest ?: return false
+
+    return when (ref.kind) {
+        PLUGIN_SHORTCUT_KIND_ACTION -> {
+            if (manifest.type != PluginType.SCRIPT_JS) return false
+            if (ref.itemId == null) {
+                executePluginScript(ref.pluginId, null)
+                true
+            } else {
+                val action = manifest.actions.firstOrNull { it.id == ref.itemId } ?: return false
+                executePluginScript(ref.pluginId, action.entry)
+                true
+            }
+        }
+
+        PLUGIN_SHORTCUT_KIND_TOOL -> {
+            val toolId = ref.itemId ?: return false
+            if (manifest.type != PluginType.SCRIPT_JS || PluginPermission.LAYER_WRITE !in plugin.granted) {
+                return false
+            }
+            if (manifest.tools.none { it.id == toolId }) return false
+            selectPluginToolKey(pluginToolKey(ref.pluginId, toolId))
+            true
+        }
+
+        PLUGIN_SHORTCUT_KIND_PANEL -> {
+            val panelId = ref.itemId ?: return false
+            if (manifest.type != PluginType.SCRIPT_JS) return false
+            if (manifest.panels.none { it.id == panelId }) return false
+            togglePluginPanel(pluginPanelKey(ref.pluginId, panelId))
+            true
+        }
+
+        PLUGIN_SHORTCUT_KIND_DIALOG -> {
+            val dialogId = ref.itemId ?: return false
+            if (manifest.type != PluginType.SCRIPT_JS) return false
+            if (manifest.dialogs.none { it.id == dialogId }) return false
+            openPluginDialog(pluginDialogKey(ref.pluginId, dialogId))
+            true
+        }
+
+        PLUGIN_SHORTCUT_KIND_FILTER -> {
+            if (ref.itemId != null) return false
+            val isPixelFilter = manifest.type == PluginType.FILTER_SHADER ||
+                manifest.type == PluginType.PIXEL_WASM
+            if (!isPixelFilter || PluginPermission.LAYER_WRITE !in plugin.granted) return false
+            if (currentLayerIndex < 0) return false
+            beginPluginFilter(ref.pluginId, intArrayOf(currentLayerIndex))
+            true
+        }
+
+        else -> false
+    }
+}
+
+/** 卸载插件时移除该插件所有 `plugin_sc:*:<pluginId>` 持久化快捷键绑定 */
+internal fun PaintViewModel.cleanupUninstalledPluginShortcuts(pluginId: String) {
+    if (pluginId.isBlank()) return
+    val remaining = shortcutBindings.filterKeys { !pluginShortcutBelongsToPlugin(it, pluginId) }
+    if (remaining.size != shortcutBindings.size) {
+        shortcutBindings = remaining
+        saveShortcuts()
+    }
+}

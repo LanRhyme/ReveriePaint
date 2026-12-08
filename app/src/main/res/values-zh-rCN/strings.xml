@@ -868,6 +868,7 @@
     <string name="shortcut_cat_selection">选区</string>
     <string name="shortcut_cat_panels">面板</string>
     <string name="shortcut_cat_animation">动画</string>
+    <string name="shortcut_cat_plugins">插件</string>
     <string name="shortcut_section_brush_ctrl">笔刷控制</string>
     <string name="shortcut_section_color">颜色</string>
     <string name="shortcut_section_tool_switch">工具切换</string>
@@ -885,6 +886,11 @@
     <string name="shortcut_section_panel_window">窗口</string>
     <string name="shortcut_section_anim_play">播放</string>
     <string name="shortcut_section_anim_frame">帧与洋葱皮</string>
+    <string name="shortcut_section_plugin_actions">插件动作</string>
+    <string name="shortcut_section_plugin_tools">插件工具</string>
+    <string name="shortcut_section_plugin_panels">插件面板</string>
+    <string name="shortcut_section_plugin_dialogs">插件对话框</string>
+    <string name="shortcut_section_plugin_filters">插件滤镜</string>
     <string name="shortcut_def_brush_flow_inc">增大笔刷流量</string>
     <string name="shortcut_def_brush_flow_dec">减小笔刷流量</string>
     <string name="shortcut_def_brush_prev_preset">上一笔刷预设</string>
