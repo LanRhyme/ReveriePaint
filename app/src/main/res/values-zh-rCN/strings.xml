@@ -1360,6 +1360,8 @@
     <string name="settings_magnification_interpolation">放大插值</string>
     <string name="settings_pixel_grid">放大显示网格线</string>
     <string name="settings_undo_toast">撤销操作提醒</string>
+    <string name="settings_transform_toast_title">画布缩放与旋转提示</string>
+    <string name="settings_transform_toast_desc">缩放或旋转画布时在顶部显示倍率与角度提示弹窗</string>
     <string name="settings_undo_scrub_bar_title">滑动撤销条</string>
     <string name="settings_undo_scrub_bar_desc">连续撤销或重做时在底部唤出滑块，支持左右滑动快速穿梭历史步数</string>
     <string name="settings_two_finger_undo_title">双指点击屏幕撤销</string>

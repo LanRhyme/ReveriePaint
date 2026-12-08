@@ -227,7 +227,7 @@ fun PaintingPage(
 
     // Popup panels
     val indicatorState = remember { TransformIndicatorState() }
-    val flashIndicator: () -> Unit = { indicatorState.flash() }
+    val flashIndicator: () -> Unit = { if (vm.transformToastEnabled) indicatorState.flash() }
 
     // 绘画页各工具栏/浮窗入场门控: 画廊扭曲波扫屏期间先呈现纯净画布, 待波前扫过且沉浸态系统栏稳定后错峰滑入,
     // 消除沉浸态 insets 突变导致的面板瞬跳; 新建画布同样在首帧就绪后轻柔滑入。
@@ -998,7 +998,7 @@ fun PaintingPage(
                     rotation = r
                     panX = px
                     panY = py
-                    if (chromeEntered) {
+                    if (chromeEntered && vm.transformToastEnabled) {
                         indicatorState.onPinch()
                     }
                 },
@@ -1127,7 +1127,7 @@ fun PaintingPage(
                     onViewTransform = { z, r, px, py ->
                         canvasTouchView?.applyViewTransform(z, r, px, py)
                             ?: com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyViewTransform(z, r, px, py)
-                        if (chromeEntered) {
+                        if (chromeEntered && vm.transformToastEnabled) {
                             indicatorState.onPinch()
                         }
                     },
@@ -2651,14 +2651,14 @@ fun PaintingPage(
             indicatorState = indicatorState,
             isFilterAdjustActive = vm.isFilterAdjustActive,
             hasActionToast = vm.actionToastMessage != null,
-            suppressed = !chromeEntered,
+            suppressed = !chromeEntered || !vm.transformToastEnabled,
             zoomState = zoomState,
             rotationState = rotationState,
             fitScale = fitScale,
             isViewTransformLocked = vm.isViewTransformLocked,
             onToggleLock = {
                 vm.toggleViewTransformLocked()
-                indicatorState.flash()
+                flashIndicator()
             },
             modifier =
                 Modifier

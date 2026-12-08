@@ -491,6 +491,34 @@ internal fun SettingsTabPage(
 
                         SettingsInnerDivider()
 
+                        // 画布缩放与旋转提示弹窗
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_transform_toast_title),
+                                    color = Morandi.text,
+                                    fontSize = 13.sp,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_transform_toast_desc),
+                                    color = Morandi.subText,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            ReSwitch(
+                                checked = vm.transformToastEnabled,
+                                onChecked = { vm.updateTransformToastEnabled(it) },
+                            )
+                        }
+
+                        SettingsInnerDivider()
+
                         // 滑动撤销条
                         Row(
                             modifier = Modifier
