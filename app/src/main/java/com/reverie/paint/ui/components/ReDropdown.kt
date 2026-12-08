@@ -43,6 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -75,12 +80,14 @@ import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 
+private val DROPDOWN_FEATHER = 28.dp
+
 private val DefaultDropdownShapeSentinel: Shape = object : Shape {
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
-    ) = RoundedCornerShape(16.dp).createOutline(size, layoutDirection, density)
+    ) = RoundedCornerShape(Theme.corners.lg).createOutline(size, layoutDirection, density)
 }
 
 /**
@@ -106,6 +113,7 @@ fun ReDropdownMenu(
     var anchorSize by remember { mutableStateOf(IntSize.Zero) }
     var menuSize by remember { mutableStateOf(IntSize.Zero) }
     var openBelow by remember { mutableStateOf(true) }
+    val scrollState = rememberScrollState()
 
     val defaultOriginSentinel = TransformOrigin(0.5f, 0f)
     var resolvedOrigin by remember(transformOrigin) { mutableStateOf(transformOrigin) }
@@ -274,7 +282,36 @@ fun ReDropdownMenu(
                         .widthIn(min = minWidth, max = maxWidth)
                         .then(modifier)
                         .heightIn(max = 420.dp)
-                        .verticalScroll(rememberScrollState())
+                        // 内容超出最大高度时上下边缘羽化, 让人一眼看出"还能继续滑"
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val feather = DROPDOWN_FEATHER.toPx()
+                            if (scrollState.value > 0) {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(Color.Transparent, Color.Black),
+                                        startY = 0f,
+                                        endY = feather,
+                                    ),
+                                    size = Size(size.width, feather),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                            if (scrollState.value < scrollState.maxValue) {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(Color.Black, Color.Transparent),
+                                        startY = size.height - feather,
+                                        endY = size.height,
+                                    ),
+                                    topLeft = Offset(0f, size.height - feather),
+                                    size = Size(size.width, feather),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        }
+                        .verticalScroll(scrollState)
                         .padding(vertical = 4.dp)
                         .graphicsLayer {
                             val p = progress.value

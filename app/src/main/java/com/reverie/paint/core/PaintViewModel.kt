@@ -728,6 +728,9 @@ class PaintViewModel : ViewModel() {
     /** 运笔时自动避让悬浮面板（设置 -> 视图显示, 默认开启, 与预测模式无关）。 */
     var autoHidePanelsOnStroke by mutableStateOf(true)
 
+    /** 大笔刷最小 dab 步长保护（设置 -> 效率与辅助, 默认开启; 关闭后恢复预设原始笔触密度）。 */
+    var largeBrushGuardEnabled by mutableStateOf(true)
+
     /**
      * 当前是否存在活跃笔画会话。绘画态优先协议：为 true 时面板只做被动避让，
      * 不消费额外指针事件；为 false 时面板恢复正常点击/拖拽。
@@ -770,6 +773,7 @@ class PaintViewModel : ViewModel() {
     var magnificationInterpolation by mutableStateOf(false) // 放大插值 (默认关闭)
     var pixelGridEnabled by mutableStateOf(true) // 放大显示网格线
     var undoToastEnabled by mutableStateOf(true) // 撤销操作提醒
+    var transformToastEnabled by mutableStateOf(true) // 画布缩放与旋转提示弹窗 (默认开启, issue #303)
     var undoBarEnabled by mutableStateOf(true) // 连续撤销/重做滑动条 (默认开启)
 
     // Canvas View Lock (固定画布缩放与旋转，保留双指平移)
@@ -955,8 +959,8 @@ class PaintViewModel : ViewModel() {
     var genericSideButtonErase by mutableStateOf(true)
     var genericHapticsEnabled by mutableStateOf(true)
 
-    // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态
-    var tabletAdapterEnabled by mutableStateOf(true)
+    // 通用数位板 (USB / 外接绘图板) 适配参数与实时状态 (默认关闭, 避免部分品牌数位板出现兼容问题, 连上后按需手动开启)
+    var tabletAdapterEnabled by mutableStateOf(false)
     var tabletDriverMode by mutableStateOf("SYSTEM_MOTION") // "AUTO", "USB_DIRECT", "SYSTEM_MOTION"
     var tabletRotationMode by mutableStateOf("DEG_0") // "AUTO", "DEG_0", "DEG_90", "DEG_180", "DEG_270"
     var tabletMappingScope by mutableStateOf("FULL_WINDOW") // "FULL_WINDOW", "CANVAS_ONLY"
@@ -1058,6 +1062,7 @@ class PaintViewModel : ViewModel() {
     var encloseFillRegionMode by mutableStateOf(com.reverie.paint.model.EncloseFillRegionMode.ALL) // 过滤模式 (默认全部区域: 仅参考外层轮廓)
     var encloseFillSpecificColor by mutableIntStateOf(0xFF000000.toInt()) // 特定目标颜色
     var encloseFillIncludeContour by mutableStateOf(false) // 是否包含边缘连通区 (默认排除外部背景)
+    var encloseFillErase by mutableStateOf(false) // 圈涂结果按擦除合成 (false = 用当前颜色填充)
     var encloseFillSettingsOpen by mutableStateOf(false) // 圈涂高级设置弹窗开关
 
     // 填充连击防抖追踪，防止卡顿时连点向撤销栈压入重复事务
@@ -1200,6 +1205,8 @@ class PaintViewModel : ViewModel() {
     var longPressEyedropperEnabled by mutableStateOf(true)
     var eyedropperSensitivity by mutableIntStateOf(3) // 1..5, default 3
     var eyedropperOffsetEnabled by mutableStateOf(true) // offset sampling point to avoid finger blocking
+    var eyedropperLoupeStyle by mutableStateOf(com.reverie.paint.model.EyedropperLoupeStyle.CENTERED)
+    var eyedropperOffsetDirection by mutableStateOf(com.reverie.paint.model.EyedropperOffsetDirection.TOP)
     var colorWheelCompareEnabled by mutableStateOf(true)
 
     var penModeStylusEyedropperEnabled by mutableStateOf(false)

@@ -508,5 +508,58 @@ class StylusModelsTest {
         assertTrue(secondaryCodes.all { com.reverie.paint.model.GenericStylusProtocol.classifyKeyCode(it, false) == com.reverie.paint.model.GenericStylusSlot.SECONDARY })
         assertTrue(tertiaryCodes.all { com.reverie.paint.model.GenericStylusProtocol.classifyKeyCode(it, false) == com.reverie.paint.model.GenericStylusSlot.TERTIARY })
     }
+
+    @Test
+    fun `all pencil models provide valid distinct string resource ids`() {
+        OppoPencilModel.entries.forEach { m ->
+            assertTrue("${m.name} displayNameRes must be non-zero", m.displayNameRes != 0)
+            assertTrue("${m.name} editionNameRes must be non-zero", m.editionNameRes != 0)
+            assertTrue("${m.name} descRes must be non-zero", m.descRes != 0)
+        }
+        assertEquals(
+            OppoPencilModel.entries.size,
+            OppoPencilModel.entries.map { it.descRes }.toSet().size,
+        )
+
+        com.reverie.paint.core.stylus.HuaweiPencilModel.entries.forEach { m ->
+            assertTrue("${m.name} displayNameRes must be non-zero", m.displayNameRes != 0)
+            assertTrue("${m.name} editionNameRes must be non-zero", m.editionNameRes != 0)
+            assertTrue("${m.name} descRes must be non-zero", m.descRes != 0)
+        }
+        assertEquals(
+            com.reverie.paint.core.stylus.HuaweiPencilModel.entries.size,
+            com.reverie.paint.core.stylus.HuaweiPencilModel.entries.map { it.descRes }.toSet().size,
+        )
+
+        com.reverie.paint.core.stylus.HonorPencilModel.entries.forEach { m ->
+            assertTrue("${m.name} displayNameRes must be non-zero", m.displayNameRes != 0)
+            assertTrue("${m.name} editionNameRes must be non-zero", m.editionNameRes != 0)
+            assertTrue("${m.name} descRes must be non-zero", m.descRes != 0)
+        }
+        assertEquals(
+            com.reverie.paint.core.stylus.HonorPencilModel.entries.size,
+            com.reverie.paint.core.stylus.HonorPencilModel.entries.map { it.descRes }.toSet().size,
+        )
+
+        com.reverie.paint.core.stylus.XiaomiPencilModel.entries.forEach { m ->
+            assertTrue("${m.name} displayNameRes must be non-zero", m.displayNameRes != 0)
+            assertTrue("${m.name} editionNameRes must be non-zero", m.editionNameRes != 0)
+            assertTrue("${m.name} descRes must be non-zero", m.descRes != 0)
+        }
+        assertEquals(
+            com.reverie.paint.core.stylus.XiaomiPencilModel.entries.size,
+            com.reverie.paint.core.stylus.XiaomiPencilModel.entries.map { it.descRes }.toSet().size,
+        )
+
+        com.reverie.paint.core.stylus.VivoPencilModel.entries.forEach { m ->
+            assertTrue("${m.name} displayNameRes must be non-zero", m.displayNameRes != 0)
+            assertTrue("${m.name} editionNameRes must be non-zero", m.editionNameRes != 0)
+            assertTrue("${m.name} descRes must be non-zero", m.descRes != 0)
+        }
+        assertEquals(
+            com.reverie.paint.core.stylus.VivoPencilModel.entries.size,
+            com.reverie.paint.core.stylus.VivoPencilModel.entries.map { it.descRes }.toSet().size,
+        )
+    }
 }
 

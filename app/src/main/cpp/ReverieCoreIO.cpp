@@ -2057,6 +2057,10 @@ void LayerPixelLoader::flush()
                         // 原生 alpha8 蒙版:
                         // 1x1 sentinel: 全透明=默认全白(255), 非透明=常值 defaultPixel (如反转全黑蒙版)
                         // 整幅/局部 PNG: 按 gray*alpha 写单通道; 全为 255 (全白) 时不分配瓦片
+                        // dev->clear() 是 KisPixelSelection 的虚函数覆盖, 会把 defaultPixel 置 0 (全遮挡),
+                        // 因此不写瓦片的两种情况必须显式回写 255, 否则重载后蒙版整片变黑。
+                        KoColor defWhite(dev->colorSpace());
+                        *defWhite.data() = 255;
                         if (j.decoded.size() == QSize(1, 1)) {
                             if (!j.bbox.isEmpty()) {
                                 const QRgb px = j.decoded.convertToFormat(QImage::Format_ARGB32).pixel(0, 0);
@@ -2064,6 +2068,8 @@ void LayerPixelLoader::flush()
                                 KoColor defPix(dev->colorSpace());
                                 *defPix.data() = defV;
                                 dev->setDefaultPixel(defPix);
+                            } else {
+                                dev->setDefaultPixel(defWhite);
                             }
                         } else if (!j.bbox.isEmpty()) {
                             QImage img = (j.bbox == j.decoded.rect())
@@ -2087,6 +2093,8 @@ void LayerPixelLoader::flush()
                                 const int ox = (j.bbox == j.decoded.rect()) ? 0 : j.bbox.x();
                                 const int oy = (j.bbox == j.decoded.rect()) ? 0 : j.bbox.y();
                                 dev->writeBytes(reinterpret_cast<const quint8 *>(a8.constData()), ox, oy, iw, ih);
+                            } else {
+                                dev->setDefaultPixel(defWhite);
                             }
                         }
                     } else if (j.bbox.isEmpty()) {

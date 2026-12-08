@@ -160,6 +160,7 @@ internal fun CanvasTouchView.finishLongPressPicker(v: PaintViewModel) {
         val b = (curCol.blue * 255).toInt().coerceIn(0, 255)
         val hex = String.format("#%02X%02X%02X", r, g, b)
         v.updateBrushColor(hex)
+        v.switchToBrushAfterLongPressPick()
         v.showActionToast(context.getString(R.string.canvas_toast_color_picked), R.drawable.ic_picker)
     }
     pickerActive?.value = false

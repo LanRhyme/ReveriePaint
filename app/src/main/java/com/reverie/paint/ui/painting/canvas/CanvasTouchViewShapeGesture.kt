@@ -33,50 +33,70 @@ internal fun CanvasTouchView.defaultShapeType(t: Tool, fallback: ShapeType): Sha
         else -> fallback
     }
 
+/** 文档坐标到屏幕像素的等效缩放倍率 (兼容大画布渲染降采样时的 scX != 1) */
+private fun CanvasTouchView.shapeDocScale(): Float {
+    val v = vm
+    val grid = v?.displayTiles?.drawable()?.grid
+    val bmp = if (grid != null) null else (v?.displayBitmap ?: docBitmap)
+    val bmpW = grid?.width ?: bmp?.width ?: v?.docWidth ?: 1
+    val dw = v?.docWidth?.takeIf { it > 0 } ?: bmpW
+    val scX = (bmpW.toFloat() / dw.toFloat()).coerceAtLeast(0.01f)
+    return maxOf(0.01f, canvasZoom * canvasFitScale * scX)
+}
+
 internal fun CanvasTouchView.hitTestShapeHandle(
     state: ShapeState,
     docPos: Offset,
     density: Float,
-    currentScale: Float,
+    docScale: Float,
 ): Int {
-    val hitDist = (28f * density) / maxOf(0.01f, currentScale)
+    val safeScale = maxOf(0.01f, docScale)
+    val hitDist = (28f * density) / safeScale
     when (state.type) {
         ShapeType.LINE -> {
-            if (hypot(docPos.x - state.p1.x, docPos.y - state.p1.y) < hitDist) return ShapeHandleId.LINE_P1
-            if (hypot(docPos.x - state.p2.x, docPos.y - state.p2.y) < hitDist) return ShapeHandleId.LINE_P2
             val mid = (state.p1 + state.p2) / 2f
-            if (hypot(docPos.x - mid.x, docPos.y - mid.y) < hitDist) return ShapeHandleId.TRANSLATE_BODY
+            val candidates = listOf(
+                ShapeHandleId.LINE_P1 to hypot(docPos.x - state.p1.x, docPos.y - state.p1.y),
+                ShapeHandleId.LINE_P2 to hypot(docPos.x - state.p2.x, docPos.y - state.p2.y),
+                ShapeHandleId.TRANSLATE_BODY to hypot(docPos.x - mid.x, docPos.y - mid.y),
+            )
+            val best = candidates.filter { it.second < hitDist }.minByOrNull { it.second }
+            if (best != null) return best.first
             val d = ShapeGeometry.distanceToSegment(Point2D(docPos.x, docPos.y), Point2D(state.p1.x, state.p1.y), Point2D(state.p2.x, state.p2.y))
             if (d < hitDist) return ShapeHandleId.TRANSLATE_BODY
         }
         ShapeType.RECT, ShapeType.ROUNDED_RECT, ShapeType.ELLIPSE -> {
-            val p2 = if (state.keepAspect) {
-                val pt = ShapeGeometry.constrainAspect(Point2D(state.p1.x, state.p1.y), Point2D(state.p2.x, state.p2.y))
-                Offset(pt.x, pt.y)
-            } else state.p2
-            val (tl, br) = ShapeGeometry.normalizeRect(Point2D(state.p1.x, state.p1.y), Point2D(p2.x, p2.y))
-            val tr = Offset(br.x, tl.y)
-            val bl = Offset(tl.x, br.y)
-            val center = Offset((tl.x + br.x) / 2f, (tl.y + br.y) / 2f)
+            val p2 = ShapeGeometry.effectiveBoxEnd(Point2D(state.p1.x, state.p1.y), Point2D(state.p2.x, state.p2.y), state.keepAspect)
+            val (tl, br) = ShapeGeometry.normalizeRect(Point2D(state.p1.x, state.p1.y), p2)
+            val tr = Point2D(br.x, tl.y)
+            val bl = Point2D(tl.x, br.y)
+            val center = Point2D((tl.x + br.x) / 2f, (tl.y + br.y) / 2f)
 
             val localPos = if (abs(state.rotationDegrees) > 0.01f) {
-                val rotated = ShapeGeometry.rotatePoint(Point2D(docPos.x, docPos.y), Point2D(center.x, center.y), -state.rotationDegrees)
+                val rotated = ShapeGeometry.rotatePoint(Point2D(docPos.x, docPos.y), center, -state.rotationDegrees)
                 Offset(rotated.x, rotated.y)
             } else docPos
 
-            val rotPos = Offset(center.x, tl.y - (28f * density) / maxOf(0.01f, currentScale))
-            if (hypot(localPos.x - rotPos.x, localPos.y - rotPos.y) < hitDist) return ShapeHandleId.ROTATE
+            val rotPos = Offset(center.x, tl.y - (28f * density) / safeScale)
+            val candidates = mutableListOf(
+                ShapeHandleId.ROTATE to hypot(localPos.x - rotPos.x, localPos.y - rotPos.y),
+                ShapeHandleId.CORNER_TL to hypot(localPos.x - tl.x, localPos.y - tl.y),
+                ShapeHandleId.CORNER_TR to hypot(localPos.x - tr.x, localPos.y - tr.y),
+                ShapeHandleId.CORNER_BR to hypot(localPos.x - br.x, localPos.y - br.y),
+                ShapeHandleId.CORNER_BL to hypot(localPos.x - bl.x, localPos.y - bl.y),
+            )
 
             if (state.type == ShapeType.ROUNDED_RECT) {
                 val cr = state.cornerRadius.coerceIn(0f, minOf(br.x - tl.x, br.y - tl.y) / 2f)
-                val crPos = Offset(tl.x + cr, tl.y + cr)
-                if (hypot(localPos.x - crPos.x, localPos.y - crPos.y) < hitDist) return ShapeHandleId.CORNER_RADIUS
+                val minSep = (4f * density) / safeScale
+                if (cr > minSep) {
+                    val crPos = Offset(tl.x + cr, tl.y + cr)
+                    candidates.add(ShapeHandleId.CORNER_RADIUS to hypot(localPos.x - crPos.x, localPos.y - crPos.y))
+                }
             }
 
-            if (hypot(localPos.x - tl.x, localPos.y - tl.y) < hitDist) return ShapeHandleId.CORNER_TL
-            if (hypot(localPos.x - tr.x, localPos.y - tr.y) < hitDist) return ShapeHandleId.CORNER_TR
-            if (hypot(localPos.x - br.x, localPos.y - br.y) < hitDist) return ShapeHandleId.CORNER_BR
-            if (hypot(localPos.x - bl.x, localPos.y - bl.y) < hitDist) return ShapeHandleId.CORNER_BL
+            val best = candidates.filter { it.second < hitDist }.minByOrNull { it.second }
+            if (best != null) return best.first
 
             if (localPos.x in tl.x..br.x && localPos.y in tl.y..br.y) return ShapeHandleId.TRANSLATE_BODY
         }
@@ -85,9 +105,13 @@ internal fun CanvasTouchView.hitTestShapeHandle(
             val radius = hypot(state.p2.x - state.p1.x, state.p2.y - state.p1.y) / 2f
             val baseAngle = (-PI / 2.0).toFloat() + Math.toRadians(state.rotationDegrees.toDouble()).toFloat()
             val topH = Offset(center.x + radius * cos(baseAngle), center.y + radius * sin(baseAngle))
-            if (hypot(docPos.x - topH.x, docPos.y - topH.y) < hitDist) return ShapeHandleId.STAR_OUTER
-            if (hypot(docPos.x - center.x, docPos.y - center.y) < hitDist) return ShapeHandleId.TRANSLATE_BODY
-            if (hypot(docPos.x - center.x, docPos.y - center.y) < radius) return ShapeHandleId.TRANSLATE_BODY
+            val dTop = hypot(docPos.x - topH.x, docPos.y - topH.y)
+            val dCenter = hypot(docPos.x - center.x, docPos.y - center.y)
+            val best = listOf(ShapeHandleId.STAR_OUTER to dTop, ShapeHandleId.TRANSLATE_BODY to dCenter)
+                .filter { it.second < hitDist }
+                .minByOrNull { it.second }
+            if (best != null) return best.first
+            if (dCenter < radius) return ShapeHandleId.TRANSLATE_BODY
         }
         ShapeType.STAR -> {
             val center = (state.p1 + state.p2) / 2f
@@ -95,43 +119,76 @@ internal fun CanvasTouchView.hitTestShapeHandle(
             val innerR = outerR * state.starInnerRatio
             val baseAngle = (-PI / 2.0).toFloat() + Math.toRadians(state.rotationDegrees.toDouble()).toFloat()
             val outerH = Offset(center.x + outerR * cos(baseAngle), center.y + outerR * sin(baseAngle))
-            if (hypot(docPos.x - outerH.x, docPos.y - outerH.y) < hitDist) return ShapeHandleId.STAR_OUTER
             val angleStep = (PI / state.starPoints).toFloat()
             val innerAngle = baseAngle + angleStep
             val innerH = Offset(
                 center.x + innerR * cos(innerAngle),
-                center.y + innerR * sin(innerAngle)
+                center.y + innerR * sin(innerAngle),
             )
-            if (hypot(docPos.x - innerH.x, docPos.y - innerH.y) < hitDist) return ShapeHandleId.STAR_INNER
-            if (hypot(docPos.x - center.x, docPos.y - center.y) < hitDist) return ShapeHandleId.TRANSLATE_BODY
-            if (hypot(docPos.x - center.x, docPos.y - center.y) < outerR) return ShapeHandleId.TRANSLATE_BODY
+            val dOuter = hypot(docPos.x - outerH.x, docPos.y - outerH.y)
+            val dInner = hypot(docPos.x - innerH.x, docPos.y - innerH.y)
+            val dCenter = hypot(docPos.x - center.x, docPos.y - center.y)
+            val best = listOf(
+                ShapeHandleId.STAR_OUTER to dOuter,
+                ShapeHandleId.STAR_INNER to dInner,
+                ShapeHandleId.TRANSLATE_BODY to dCenter,
+            ).filter { it.second < hitDist }.minByOrNull { it.second }
+            if (best != null) return best.first
+            if (dCenter < outerR) return ShapeHandleId.TRANSLATE_BODY
         }
         ShapeType.POLYLINE, ShapeType.POLYGON -> {
+            var bestIdx = -1
+            var bestDist = hitDist
             for (i in state.nodes.indices) {
                 val n = state.nodes[i]
-                if (hypot(docPos.x - n.pos.x, docPos.y - n.pos.y) < hitDist) {
-                    state.selectedNodeIndex = i
-                    return ShapeHandleId.NODE_ANCHOR_BASE + i
+                val d = hypot(docPos.x - n.pos.x, docPos.y - n.pos.y)
+                if (d < bestDist) {
+                    bestDist = d
+                    bestIdx = i
                 }
+            }
+            if (bestIdx >= 0) {
+                state.selectedNodeIndex = bestIdx
+                return ShapeHandleId.NODE_ANCHOR_BASE + bestIdx
             }
         }
         ShapeType.BEZIER -> {
-            val selIdx = state.selectedNodeIndex
-            if (selIdx in 0 until state.nodes.size) {
-                val n = state.nodes[selIdx]
-                if (hypot(docPos.x - n.cpIn.x, docPos.y - n.cpIn.y) < hitDist) {
-                    return ShapeHandleId.NODE_CP_IN_BASE + selIdx
-                }
-                if (hypot(docPos.x - n.cpOut.x, docPos.y - n.cpOut.y) < hitDist) {
-                    return ShapeHandleId.NODE_CP_OUT_BASE + selIdx
-                }
-            }
+            // 仅当贝塞尔控制柄确实脱离锚点足够距离时才参与命中, 防止收起的 cpIn 抢占锚点拖拽
+            val minHandleSep = (2f * density) / safeScale
+            var bestHandle = ShapeHandleId.NONE
+            var bestNodeIdx = -1
+            var bestDist = hitDist
+
             for (i in state.nodes.indices) {
                 val n = state.nodes[i]
-                if (hypot(docPos.x - n.pos.x, docPos.y - n.pos.y) < hitDist) {
-                    state.selectedNodeIndex = i
-                    return ShapeHandleId.NODE_ANCHOR_BASE + i
+                val dAnchor = hypot(docPos.x - n.pos.x, docPos.y - n.pos.y)
+                if (dAnchor < bestDist) {
+                    bestDist = dAnchor
+                    bestHandle = ShapeHandleId.NODE_ANCHOR_BASE + i
+                    bestNodeIdx = i
                 }
+                val cpInSep = hypot(n.cpIn.x - n.pos.x, n.cpIn.y - n.pos.y)
+                if (cpInSep > minHandleSep) {
+                    val dIn = hypot(docPos.x - n.cpIn.x, docPos.y - n.cpIn.y)
+                    if (dIn < bestDist) {
+                        bestDist = dIn
+                        bestHandle = ShapeHandleId.NODE_CP_IN_BASE + i
+                        bestNodeIdx = i
+                    }
+                }
+                val cpOutSep = hypot(n.cpOut.x - n.pos.x, n.cpOut.y - n.pos.y)
+                if (cpOutSep > minHandleSep) {
+                    val dOut = hypot(docPos.x - n.cpOut.x, docPos.y - n.cpOut.y)
+                    if (dOut < bestDist) {
+                        bestDist = dOut
+                        bestHandle = ShapeHandleId.NODE_CP_OUT_BASE + i
+                        bestNodeIdx = i
+                    }
+                }
+            }
+            if (bestHandle != ShapeHandleId.NONE) {
+                state.selectedNodeIndex = bestNodeIdx
+                return bestHandle
             }
         }
     }
@@ -141,12 +198,12 @@ internal fun CanvasTouchView.hitTestShapeHandle(
 internal fun CanvasTouchView.handleShapeDown(docPos: Offset) {
     val v = vm ?: return
     val state = v.shapeState
-    val currentScale = maxOf(0.01f, canvasZoom * canvasFitScale)
-    val hitDist = (28f * density) / currentScale
+    val docScale = shapeDocScale()
+    val hitDist = (28f * density) / docScale
     val now = SystemClock.uptimeMillis()
 
     if (state.active) {
-        val hit = hitTestShapeHandle(state, docPos, density, currentScale)
+        val hit = hitTestShapeHandle(state, docPos, density, docScale)
         if (hit != ShapeHandleId.NONE) {
             state.activeHandle = hit
             state.dragStartDocPos = docPos
@@ -155,6 +212,7 @@ internal fun CanvasTouchView.handleShapeDown(docPos: Offset) {
             state.dragRotation = state.rotationDegrees
             state.dragCornerRadius = state.cornerRadius
             state.dragStarInnerRatio = state.starInnerRatio
+            state.dragNodes = state.nodes.toList()
             state.isCreatingNewNode = false
             shapeCreatedOnCurrentTouch = false
 
@@ -197,6 +255,7 @@ internal fun CanvasTouchView.handleShapeDown(docPos: Offset) {
                 state.selectedNodeIndex = newIdx
                 state.activeHandle = ShapeHandleId.NODE_ANCHOR_BASE + newIdx
                 state.dragStartDocPos = docPos
+                state.dragNodes = state.nodes.toList()
                 state.isCreatingNewNode = true
                 shapeCreatedOnCurrentTouch = false
             } else {
@@ -238,6 +297,7 @@ internal fun CanvasTouchView.handleShapeDown(docPos: Offset) {
             state.activeHandle = ShapeHandleId.NODE_ANCHOR_BASE + 0
             state.selectedNodeIndex = 0
             state.dragStartDocPos = targetDoc
+            state.dragNodes = state.nodes.toList()
             state.isCreatingNewNode = true
             shapeCreatedOnCurrentTouch = false
             lastShapeTapTimeMs = now
@@ -266,14 +326,22 @@ internal fun CanvasTouchView.handleShapeMove(docPos: Offset) {
                 state.p2 = state.dragP2 + delta
             }
             handle == ShapeHandleId.LINE_P1 -> {
-                state.p1 = docPos
+                val delta = docPos - state.dragStartDocPos
+                state.p1 = state.dragP1 + delta
             }
             handle == ShapeHandleId.LINE_P2 -> {
-                state.p2 = docPos
+                val delta = docPos - state.dragStartDocPos
+                state.p2 = state.dragP2 + delta
             }
             handle == ShapeHandleId.ROTATE -> {
-                val center = (state.p1 + state.p2) / 2f
-                val angleRad = atan2(docPos.y - center.y, docPos.x - center.x)
+                val p2Eff = ShapeGeometry.effectiveBoxEnd(
+                    Point2D(state.p1.x, state.p1.y),
+                    Point2D(state.p2.x, state.p2.y),
+                    state.keepAspect,
+                )
+                val centerX = (state.p1.x + p2Eff.x) / 2f
+                val centerY = (state.p1.y + p2Eff.y) / 2f
+                val angleRad = atan2(docPos.y - centerY, docPos.x - centerX)
                 state.rotationDegrees = Math.toDegrees(angleRad.toDouble()).toFloat() + 90f
             }
             handle == ShapeHandleId.CORNER_BR || handle == ShapeHandleId.CORNER_TL ||
@@ -288,20 +356,24 @@ internal fun CanvasTouchView.handleShapeMove(docPos: Offset) {
                 state.p2 = Offset(newP2.x, newP2.y)
             }
             handle == ShapeHandleId.CORNER_RADIUS -> {
-                val center = (state.dragP1 + state.dragP2) / 2f
+                val p2Eff = ShapeGeometry.effectiveBoxEnd(
+                    Point2D(state.p1.x, state.p1.y),
+                    Point2D(state.p2.x, state.p2.y),
+                    state.keepAspect,
+                )
+                val (tl, br) = ShapeGeometry.normalizeRect(Point2D(state.p1.x, state.p1.y), p2Eff)
+                val center = Point2D((tl.x + br.x) / 2f, (tl.y + br.y) / 2f)
                 val localPt = if (abs(state.rotationDegrees) > 0.01f) {
-                    ShapeGeometry.rotatePoint(Point2D(docPos.x, docPos.y), Point2D(center.x, center.y), -state.rotationDegrees)
+                    ShapeGeometry.rotatePoint(Point2D(docPos.x, docPos.y), center, -state.rotationDegrees)
                 } else Point2D(docPos.x, docPos.y)
-                val localDocPos = Offset(localPt.x, localPt.y)
-                val minDim = minOf(abs(state.p2.x - state.p1.x), abs(state.p2.y - state.p1.y))
-                val dist = hypot(localDocPos.x - state.p1.x, localDocPos.y - state.p1.y)
-                state.cornerRadius = dist.coerceIn(0f, minDim / 2f)
+                state.cornerRadius = ShapeGeometry.cornerRadiusFromLocalPoint(tl, br, localPt)
             }
             handle == ShapeHandleId.STAR_OUTER -> {
-                val center = (state.p1 + state.p2) / 2f
+                val center = Point2D((state.p1.x + state.p2.x) / 2f, (state.p1.y + state.p2.y) / 2f)
                 val r = hypot(docPos.x - center.x, docPos.y - center.y)
-                state.p1 = center - Offset(r, r)
-                state.p2 = center + Offset(r, r)
+                val (newP1, newP2) = ShapeGeometry.boundsForOuterRadius(center, r)
+                state.p1 = Offset(newP1.x, newP1.y)
+                state.p2 = Offset(newP2.x, newP2.y)
                 val angleRad = atan2(docPos.y - center.y, docPos.x - center.x)
                 state.rotationDegrees = Math.toDegrees(angleRad.toDouble()).toFloat() + 90f
             }
@@ -314,15 +386,25 @@ internal fun CanvasTouchView.handleShapeMove(docPos: Offset) {
             handle >= ShapeHandleId.NODE_CP_OUT_BASE -> {
                 val idx = handle - ShapeHandleId.NODE_CP_OUT_BASE
                 if (idx in 0 until state.nodes.size) {
-                    val old = state.nodes[idx]
-                    state.nodes[idx] = ShapeNode(old.pos, old.cpIn, Point2D(docPos.x, docPos.y))
+                    val base = state.dragNodes.getOrNull(idx) ?: state.nodes[idx]
+                    val delta = docPos - state.dragStartDocPos
+                    state.nodes[idx] = ShapeNode(
+                        base.pos,
+                        base.cpIn,
+                        Point2D(base.cpOut.x + delta.x, base.cpOut.y + delta.y),
+                    )
                 }
             }
             handle >= ShapeHandleId.NODE_CP_IN_BASE -> {
                 val idx = handle - ShapeHandleId.NODE_CP_IN_BASE
                 if (idx in 0 until state.nodes.size) {
-                    val old = state.nodes[idx]
-                    state.nodes[idx] = ShapeNode(old.pos, Point2D(docPos.x, docPos.y), old.cpOut)
+                    val base = state.dragNodes.getOrNull(idx) ?: state.nodes[idx]
+                    val delta = docPos - state.dragStartDocPos
+                    state.nodes[idx] = ShapeNode(
+                        base.pos,
+                        Point2D(base.cpIn.x + delta.x, base.cpIn.y + delta.y),
+                        base.cpOut,
+                    )
                 }
             }
             handle >= ShapeHandleId.NODE_ANCHOR_BASE -> {
@@ -338,12 +420,12 @@ internal fun CanvasTouchView.handleShapeMove(docPos: Offset) {
                             Point2D(center.x + deltaX, center.y + deltaY),
                         )
                     } else {
-                        val old = state.nodes[idx]
-                        val delta = docPos - Offset(old.pos.x, old.pos.y)
+                        val base = state.dragNodes.getOrNull(idx) ?: state.nodes[idx]
+                        val delta = docPos - state.dragStartDocPos
                         state.nodes[idx] = ShapeNode(
-                            Point2D(docPos.x, docPos.y),
-                            Point2D(old.cpIn.x + delta.x, old.cpIn.y + delta.y),
-                            Point2D(old.cpOut.x + delta.x, old.cpOut.y + delta.y)
+                            Point2D(base.pos.x + delta.x, base.pos.y + delta.y),
+                            Point2D(base.cpIn.x + delta.x, base.cpIn.y + delta.y),
+                            Point2D(base.cpOut.x + delta.x, base.cpOut.y + delta.y),
                         )
                     }
                 }
@@ -354,13 +436,23 @@ internal fun CanvasTouchView.handleShapeMove(docPos: Offset) {
 
 internal fun CanvasTouchView.handleShapeUp(docPos: Offset) {
     val v = vm ?: return
-    if (v.shapeState.active && v.shapeState.type == ShapeType.LINE) {
-        val sp = snapPointToPanelBorders(Point2D(docPos.x, docPos.y))
-        v.shapeState.p2 = Offset(sp.x, sp.y)
+    val state = v.shapeState
+    if (state.active && state.type == ShapeType.LINE) {
+        when (state.activeHandle) {
+            ShapeHandleId.LINE_P1 -> {
+                val sp = snapPointToPanelBorders(Point2D(state.p1.x, state.p1.y))
+                state.p1 = Offset(sp.x, sp.y)
+            }
+            ShapeHandleId.LINE_P2 -> {
+                val sp = snapPointToPanelBorders(Point2D(state.p2.x, state.p2.y))
+                state.p2 = Offset(sp.x, sp.y)
+            }
+        }
     }
-    v.shapeState.activeHandle = ShapeHandleId.NONE
-    v.shapeState.dragStartDocPos = Offset.Zero
-    v.shapeState.isCreatingNewNode = false
+    state.activeHandle = ShapeHandleId.NONE
+    state.dragStartDocPos = Offset.Zero
+    state.dragNodes = emptyList()
+    state.isCreatingNewNode = false
     shapeCreatedOnCurrentTouch = false
 }
 
@@ -378,6 +470,7 @@ internal fun CanvasTouchView.cancelPendingShapeGesture() {
                 state.selectedNodeIndex = state.nodes.size - 1
                 state.activeHandle = ShapeHandleId.NONE
                 state.dragStartDocPos = Offset.Zero
+                state.dragNodes = emptyList()
                 state.isCreatingNewNode = false
             }
         } else if (shapeCreatedOnCurrentTouch) {
@@ -388,6 +481,11 @@ internal fun CanvasTouchView.cancelPendingShapeGesture() {
             state.rotationDegrees = state.dragRotation
             state.cornerRadius = state.dragCornerRadius
             state.starInnerRatio = state.dragStarInnerRatio
+            if (state.dragNodes.isNotEmpty()) {
+                state.nodes.clear()
+                state.nodes.addAll(state.dragNodes)
+                state.dragNodes = emptyList()
+            }
             state.activeHandle = ShapeHandleId.NONE
             state.dragStartDocPos = Offset.Zero
         }

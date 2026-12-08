@@ -119,10 +119,10 @@ class StylusDriver(
     /**
      * Detects brand styluses and sorts them so the connected/supported stylus is pinned on top.
      */
-    fun detectDevices(): List<StylusDeviceDetected> {
+    fun detectDevices(detectContext: Context = context): List<StylusDeviceDetected> {
         val detected = mutableListOf<StylusDeviceDetected>()
         for (adapter in adapters) {
-            val item = adapter.detect(context, vm)
+            val item = adapter.detect(detectContext, vm)
             if (item != null) {
                 detected.add(item)
             }

@@ -40,8 +40,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease -PappIdSuffix=.beta   # 测试分发: 独立包名 com.reverie.paint.beta 的 release 包 (与正式版同装互不影响)
 ./scripts/check_jni_symbols.sh       # JNI 符号门禁: 每个 ABI 的预编译 .so 必须覆盖 Kotlin 全部 external fun
 ./scripts/check_native_symbols.sh    # 闭包 ABI 门禁: .so 之间的未定义符号必须能在闭包或 Android 平台库里解析 (改/刷新预编译库后必跑)
+./scripts/check_architecture.sh      # 架构门禁: ui→core→model 单向依赖 / JNI 边界封装 / C++ SPDX 头 / 禁用进程中止 API (CI 也在跑)
+./scripts/refresh-prebuilt-jni.sh    # 把最新原生构建产物 strip 后刷新到预编译库 (third_party + jniLibs)
+./scripts/check_krita_sync.sh        # Krita 上游同步门禁: 3-way 合并预演, 判断冲突是否落在 patches/krita/hooks.txt 预期文件
+./scripts/build_release_notes.sh vX.Y.Z   # 生成含 ## English / ## 简体中文 的双语 release 正文 (CI 发版时自动调用)
 ./scripts/build_native.sh --abi armeabi-v7a     # 重编 32 位 C++ 并刷新 32 位预编译闭包 + 自动跑符号门禁
 ```
+
+**CI 门禁顺序** (`.github/workflows/development.yml`, PR 与 main 都会跑): 拷贝原生库 → JNI 符号覆盖 → 架构门禁 → `testDebugUnitTest` → `lintDebug` → `assembleDebug`。**新增的 lint error (不在 `lint-baseline.xml`) 会直接让 CI 失败**, 所以改 UI/资源后要本地跑 `lintDebug`。
 
 **改动 Kotlin 代码后至少运行 `compileDebugKotlin`; 改动 `model/` 或纯逻辑代码后运行 `testDebugUnitTest`; 新增/删除 `ReverieCoreBridge.kt` 的 `external fun` 或改 C++ 后必须跑 `check_jni_symbols.sh` 并刷新对应 ABI 的预编译库 (否则装出来的包一调用新方法就 UnsatisfiedLinkError); 刷新/替换任何预编译 `.so` 后还必须跑 `check_native_symbols.sh`——它查的是 .so 之间的 C/C++ 依赖, 确保闭包符号完整无缺失 (见 `docs/INCIDENT-1.6.2-CRASHES.md`)**
 
@@ -62,19 +68,26 @@ app/src/main/java/com/reverie/paint/     # 正式(与 debug 共用)代码
 │   │                        #   同模式按域细分; 实例状态仍在 PaintViewModel.kt
 │   ├── PaintRecorder.kt     #   绘制过程录制 (紧凑二进制事件流)
 │   ├── PlaybackEngine.kt    #   回放会话与渲染线程
-│   └── RecordingEvents.kt   #   事件编解码 (零分配热路径)
+│   ├── RecordingEvents.kt   #   事件编解码 (零分配热路径)
+│   └── 子包: brushstore/ (笔刷持久化与预设快照) / stylus/ + tablet/ (多品牌手写笔与数位板)
+│            / collab/ (协同信令) / sync/ + backup/ (WebDAV 同步与本地备份) / export/ (导出编码)
+│            / gl3d/ / telemetry/ (崩溃与 ANR 上报)
 ├── model/                   # 纯 Kotlin 数据模型 (无 Android 依赖, 可单测)
+│                            #   含纯逻辑编解码 (如 GradientGgrCodec 的 .ggr 读写), 应配单测
 └── ui/
-    ├── theme/               # 莫兰迪主题 (Morandi 色板 + 语义色)
-    ├── home/                # 主页: 最近项目/新建入口/设置子页
-    ├── create/              # 创建画布页 (尺寸预设/背景色)
-    ├── components/          # 跨页面复用的通用组件
-    ├── dialog/              # 全局对话框 (赞助/贡献者)
+    ├── theme/               # 莫兰迪主题 (Morandi 色板 + 语义色 + 圆角令牌 Theme.corners)
+    ├── home/                # 主页: 最近项目/新建入口/设置子页 (含 stylus/ 各品牌校准页)
+    ├── create/              # 创建画布页 (尺寸预设/背景色) + 模板工程
+    ├── components/          # 跨页面复用的通用组件: Re 系列 (ReComponents/ReDialogs/ReDropdown)
+    │                        #   + Liquid 交互 (Liquid.kt) + 液态分段栏 (LiquidSegmentedBar.kt) + transition/
+    ├── dialog/              # 全局对话框 (更新/崩溃恢复/变更日志/诊断/外部笔刷导入等)
+    ├── widget/              # Android 桌面 Glance 小组件 (创作统计/最近画作)
     ├── replay/              # 回放页
     └── painting/            # 绘画页 (按职责分子包)
         ├── PaintingPage.kt  #   页面编排根 (唯一由 MainActivity 直接引用的入口)
-        ├── TopBar.kt / PaintingDialogs.kt / ToolbarCustomizeDialog.kt
-        ├── ExportTabPage.kt / ReferenceWindow.kt
+        ├── TopBar.kt / PaintingDialogs.kt / ToolbarCustomizeDialog.kt / TextInputGuard.kt
+        ├── ExportTabPage.kt / ReferenceWindow.kt / CountdownTimerWindow.kt
+        ├── PaintingQuickWindows.kt   #   悬浮快捷窗口宿主 (QuickAction/QuickBrush/QuickColor 等)
         ├── canvas/          #   CanvasView 手势绘画 / CanvasOverlay / 变换状态
         │                    #   CanvasTouchView.kt 只留类状态与 View 回调;
         │                    #   同域实现在 CanvasTouchView{TouchDispatch,ToolGesture,
@@ -82,7 +95,10 @@ app/src/main/java/com/reverie/paint/     # 正式(与 debug 共用)代码
         │                    #   FrontBuffer,Transform,Cursor}.kt (扩展函数)
         ├── layers/          #   图层树/图层详情/滤镜页/曲线图/渐变编辑器
         ├── brush/           #   笔刷面板 + 笔刷工坊 (BrushStudio)
-        └── panels/          #   工具栏/工具属性面板/取色器/设置面板/选区浮窗
+        ├── panels/          #   工具栏/工具属性面板/取色器/设置面板/选区浮窗
+        ├── animation/       #   时间轴/X-sheet/镜头关键帧/音频轨
+        ├── collab/          #   协同茶绘 HUD/房间面板/远端光标
+        └── quick{action,brush,color,layer,oklch}/   #   各悬浮快捷窗口实现
 
 app/src/debug/              # debug 专属源集: 仅开发/量测用的代码与文案
                             #   java/.../perf/PerfHud.kt (性能标尺 HUD + 设置入口)
@@ -105,7 +121,9 @@ app/src/main/cpp/            # C++ 引擎 (按域拆分, 与 Kotlin 一一对应
 其他目录:
 docs/       # 中文开发文档; PROGRESS.md 为推进日志, 完成里程碑时更新
 patches/    # Krita 补丁集 (patches/krita/*.patch 与维护说明 README.md)
-scripts/    # build_native.sh (完整构建) / copy_jni_libs.sh (预编译库拷贝)
+scripts/    # 构建与门禁 (build_native.sh / copy_jni_libs.sh / refresh-prebuilt-jni.sh /
+            #   check_{jni_symbols,native_symbols,architecture,krita_sync}.sh / build_release_notes.sh)
+            #   + 诊断与回放工具 (symbolize_crash.sh / archive_symbols.sh / replay-*.py / perf-*.py)
 third_party/android-native-libs{,-armeabi-v7a}/  # 预编译动态库闭包 (按 ABI 各一套, 已 strip)
 art/        # 图标素材
 ```
@@ -151,6 +169,19 @@ art/        # 图标素材
 - import 禁止保留通配符以外的无用导入; 允许 `import com.reverie.paint.core.*` 这类同模块通配 (现状惯例)
 - 协程: UI 侧用 `viewModelScope`; 引擎线程通信走 Handler (与现有 `HandlerThread` 模式一致), 不要混用两套线程模型
 
+### UI 统一性规范 (新增/改动 UI 必读)
+
+新 UI 必须与既有内建 UI **形似且交互似**, 并优先复用 `ui/components` 的共享组件, 禁止手绘"同款":
+
+- **复用共享组件, 不要手绘同款**: 按钮/图标按钮/标签/输入框/对话框/下拉一律用 Re 系列 —— `ReTextButton` (带 `icon` 的玻璃胶囊, 替换 material3 Button/TextButton)、`ReIconButton`、`ReChip`、`ReSectionTitle`、`ReTextInput` (替换 ad-hoc 文本弹窗里的 `OutlinedTextField`)、`ReDialogSurface` / `ReConfirmDialog`、`ReMenuItem` / `ReDropdownMenu`、`ReSlider` / `ReSwitch`; 横向分段选择用 `LiquidSegmentedBar`
+- **圆角走语义令牌**: 用 `Theme.corners.{xs,sm,md,lg,card,panel,dialog}`, 形状写 `RoundedCornerShape(Theme.corners.x)`; 不要写 `Theme.cornerShape(6.dp)` 这类字面量, 也不要把已缩放的令牌再套进 `Theme.corner()/cornerShape()` (会二次缩放)。胶囊类控件 (滑块轨/指示点/液态滑块) 保持全圆角, 不跟令牌缩放
+- **颜色只用语义色**: `Theme.current` / `Morandi`, 不散落硬编码
+- **文案取用**: Composable 体内一律 `stringResource(R.string.*)`; 启动器回调 / `onClick` 等非 Composable 作用域需要文案时, 先在体内解析成变量再引用 —— 直接 `context.getString(...)` 会触发 lint `LocalContextGetResourceValueCall`, 而 CI 的 `lintDebug` 会因此失败
+- **面板形态**: 绘画页新增面板是工具式开关 (不是常驻弹窗); 工具属性面板用内置胶囊且必须可关闭
+- **可达性**: 折叠/展开行里的动作要有可见指示; 关键动作 (保存/删除等) 在条目任何状态下都要可达, 不要只藏在长按或下拉里
+- **文本输入必须屏蔽画布快捷键**: 内嵌在画布同一焦点树里的输入框 (浮窗/面板内, 非 Dialog/Popup) 聚焦期间要挂 `TextInputGuard(vm)` —— 否则 `layer_delete` 默认绑定的 Backspace/Delete 会误触发 (曾导致误删图层)。用 `Modifier.onFocusChanged` 跟踪焦点 + `if (focused) TextInputGuard(vm)`; Dialog/Popup 窗口内的输入框不需要 (事件到不了画布根节点与 `MainActivity.dispatchKeyEvent`)
+- **动效**: 走 `Motion` 规格 (`Motion.springSpec()` / `Motion.enterSpring()` 等), 并尊重 `UiAnimationSpeed.OFF` (关闭动效时用 `EnterTransition.None` / `snapTo`)
+
 ## 7. C++ 与 Krita 引擎编码规范
 
 ### ReverieCore C++ 规范
@@ -190,7 +221,7 @@ art/        # 图标素材
 1. **改动前 — 影响评估**: 定位目标域 → 全文搜索调用点 → 按 §5 列出"可能受影响的功能清单"; 同时核对 §4 铁律是否触及 (线程模型/双缓冲/零分配/手势 key)
 2. **改动中 — 最小 diff**: 只改与目标相关的代码, 不顺手重构无关部分; 保持每个中间步骤可编译
 3. **改动后 — 两轮自检**:
-   - **第一轮 (机械验证)**: 按改动范围运行 §2 命令 — 至少 `compileDebugKotlin`; 改 `model/` 或纯逻辑加跑 `testDebugUnitTest`; 大范围改动加跑 `lintDebug` 与 `assembleDebug`; 动过 JNI 边界 (`external fun` / `reverie_jni_*.cpp`) 必须加跑 `check_jni_symbols.sh`, arm64 与 armv7 都要绿; 动过 Krita 源码或更新预编译库必须额外跑 `check_native_symbols.sh`
+   - **第一轮 (机械验证)**: 按改动范围运行 §2 命令 — 至少 `compileDebugKotlin`; 改 `model/` 或纯逻辑加跑 `testDebugUnitTest`; 改 UI/资源加跑 `lintDebug` (新增 lint error 会直接挂 CI); 改依赖方向加跑 `check_architecture.sh`; 大范围改动加跑 `assembleDebug`; 动过 JNI 边界 (`external fun` / `reverie_jni_*.cpp`) 必须加跑 `check_jni_symbols.sh`, arm64 与 armv7 都要绿; 动过 Krita 源码或更新预编译库必须额外跑 `check_native_symbols.sh`
    - **第二轮 (回归审查)**: 对照第 1 步的影响清单, 逐一重新检查每个调用方行为是否被破坏; 重点确认新代码未违反 §4 铁律, 发现问题必须修复后重跑第一轮
    - **引擎/C++ 改动**: 额外真机手动回归受影响路径 (笔画/图层/撤销/滤镜等), 结果写入 commit body
 4. **收尾**: 按需更新 §11 文档; commit 信息按 §10 规范注明验证方式
@@ -256,5 +287,15 @@ Conventional Commits, **中文描述**, 格式:
 
 ### 6. CI 监控与 Release 同步
 - **监控 CI 构建**: 后台监控 GitHub Actions 运行状态 (`release.yml`), 等待编译与打包完成
-- **更新 GitHub Release 正文**: CI 完成创建 release 后, 运行 `./scripts/build_release_notes.sh vX.Y.Z > /tmp/release_notes_vX.Y.Z.md` 生成包含 `## English` 与 `## 简体中文` 的双语正文, 再执行 `gh release edit vX.Y.Z --notes-file /tmp/release_notes_vX.Y.Z.md` 补充完整更新说明 (自动触发 MirrorChyan 镜像与日志同步)
+- **Release 正文由 CI 自动写入, 不要手动编辑**: `release.yml` 在创建 release 前会运行 `./scripts/build_release_notes.sh <tag>` 生成含 `## English` 与 `## 简体中文` 的双语正文, 并以 `body_path` 交给 `softprops/action-gh-release`; 因此 **AI 不需要再执行 `gh release edit` 补正文**, 只需确认 release 正文里两段标题都在。仅当 CI 生成的正文缺失或需要人工补充说明时, 才手动 `gh release edit vX.Y.Z --notes-file <文件>`
+- **Discord 公告自动发送**: `discord-announce.yml` 会在 release 就绪后自动推送中英双语亮点 (未配置 `DISCORD_WEBHOOK_URL` 时跳过), 无需人工干预
+- **MirrorChyan 同步**: 仍由 `release.yml` 的后续步骤触发, 无需手动操作
 - **结果汇总汇报**: 向用户提供新版本号、Release 链接与 APK 产物大小
+
+## 14. GitHub 协作与 CI 约定
+
+- **对外可见动作先确认**: 未经用户明确指示, 不要在 issue / PR 下发表评论, 不要关闭 issue, 不要删除贡献者分支。提交信息里的 `Closes #N` 会在推送后自动关闭 issue, 未经确认时用 `Refs #N`
+- **PR 合并方式**: 统一用 merge commit (`gh pr merge <N> --merge`), 不 squash / rebase, 保留贡献者提交历史
+- **CI 与仓库设置属于共享配置**: 改 `.github/workflows/*`、仓库 Actions 策略、分支保护、secrets 之前先说明再执行
+- **`pull_request_target` 需要事件策略放行**: GitHub 自 2026-12-02 起对公开仓库默认禁止 `pull_request_target` 触发 Actions; 被拦截的运行表现为 `startup_failure` + `gh run view` 提示 "This run likely failed because of a workflow file issue" (措辞误导, 实际是策略拦截, 浏览器里的运行页才有真实原因)。依赖该触发器的工作流要在 Settings → Actions → Policies 放行; 事件策略是**白名单**, 必须把该工作流用到的其它事件 (例如 `issues`) 一并放行, 否则会被一起停掉
+- **CI 门禁**: PR 与 main 都会跑 `development.yml` (拷贝原生库 → JNI 符号覆盖 → 架构门禁 → 单测 → `lintDebug` → `assembleDebug`); 合并前确认这些检查是绿的, 若红在 main 既有问题上则先修 main

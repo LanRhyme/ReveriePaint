@@ -369,6 +369,7 @@ internal fun CanvasOverlay(
                 sampleLayersMode = vm.pickerSampleLayers,
                 modeLabel = pickerModeLabel,
                 loupeTextPaint = loupeTextPaint,
+                loupeStyle = vm.eyedropperLoupeStyle,
             )
         }
     }

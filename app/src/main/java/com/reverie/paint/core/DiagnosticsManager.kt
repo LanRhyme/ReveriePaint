@@ -350,7 +350,7 @@ object DiagnosticsManager {
             null
         }
         if (prefs != null) {
-            val enabled = prefs.getBoolean("tabletAdapterEnabled", true)
+            val enabled = prefs.getBoolean("tabletAdapterEnabled", false)
             val driverMode = prefs.getString("tabletDriverMode", "SYSTEM_MOTION")
             val rotMode = prefs.getString("tabletRotationMode", "DEG_0")
             val scopeMode = prefs.getString("tabletMappingScope", "FULL_WINDOW")

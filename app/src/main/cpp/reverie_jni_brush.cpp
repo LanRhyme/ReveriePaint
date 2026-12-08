@@ -278,6 +278,12 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setBrushMirror(JNIEnv *, jobject, 
 }
 
 JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setMinDabStepEnabled(JNIEnv *, jobject, jboolean enabled)
+{
+    core()->setMinDabStepEnabled(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushColor(JNIEnv *env, jobject, jstring color)
 {
     const std::string utf8 = reverieJstringToStd(env, color);

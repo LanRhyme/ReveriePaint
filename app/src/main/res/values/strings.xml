@@ -301,6 +301,7 @@
     <string name="gallery_details_layers">Layers</string>
     <string name="gallery_details_strokes">Total Strokes</string>
     <string name="gallery_details_time">Tracked Time</string>
+    <string name="gallery_details_created">Created</string>
     <string name="gallery_details_modified">Last Modified</string>
     <string name="gallery_details_file_size">File Size</string>
     <string name="gallery_details_path">Storage Path</string>
@@ -1148,6 +1149,9 @@
     <string name="home_dialog_batch_delete_title">Batch Delete</string>
     <string name="home_dialog_batch_delete_confirm">Are you sure you want to delete the selected %d items? This cannot be undone</string>
     <string name="home_dialog_confirm_delete">Confirm Delete</string>
+    <string name="home_dialog_delete_final_title">Final Confirmation</string>
+    <string name="home_dialog_delete_final_desc">Deletion cannot be undone. Long-press the button below until it fills up to confirm</string>
+    <string name="home_dialog_hold_to_delete">Hold to delete</string>
 
     <!-- Animation Settings -->
     <string name="anim_settings_play">Playback</string>
@@ -1343,6 +1347,8 @@
     <string name="settings_layer_height_spacious">Spacious</string>
     <string name="settings_panel_pinning_title">Panel Pin &amp; Drag</string>
     <string name="settings_panel_pinning_desc">Allow pinning and dragging layer and brush panels freely</string>
+    <string name="settings_large_brush_guard_title">Large Brush Performance Guard</string>
+    <string name="settings_large_brush_guard_desc">Limit stroke density of large brushes to keep fast strokes smooth; turn off to restore the original preset density</string>
     <string name="settings_layer_header_inherit_alpha_title">Layer Header Shortcut for Inherit Alpha</string>
     <string name="settings_layer_header_inherit_alpha_desc">Use inherit alpha for the layer panel header button instead of clipping mask</string>
     <string name="settings_brush_size_scales_with_canvas_title">Brush Max Size Follows Canvas</string>
@@ -1354,6 +1360,8 @@
     <string name="settings_magnification_interpolation">Interpolate Zoom</string>
     <string name="settings_pixel_grid">Pixel Grid When Zoomed</string>
     <string name="settings_undo_toast">Undo Notifications</string>
+    <string name="settings_transform_toast_title">Zoom &amp; Rotation Indicator</string>
+    <string name="settings_transform_toast_desc">Show top popup with zoom percentage and rotation angle when transforming canvas</string>
     <string name="settings_undo_scrub_bar_title">Undo History Scrub Bar</string>
     <string name="settings_undo_scrub_bar_desc">Display a slider at the bottom during consecutive undo/redo to scrub through history</string>
     <string name="settings_two_finger_undo_title">Two-Finger Tap to Undo</string>
@@ -1511,7 +1519,16 @@
     <string name="settings_eyedropper_speed_fast">Fast</string>
     <string name="settings_eyedropper_speed_highest">Instant</string>
     <string name="settings_eyedropper_offset_title">Eyedropper Offset</string>
-    <string name="settings_eyedropper_offset_desc">Offset pick point above finger to prevent blocking view</string>
+    <string name="settings_eyedropper_offset_desc">Offset pick point to avoid finger occlusion; choose Off for exact stylus tip picking</string>
+    <string name="settings_eyedropper_style_title">Eyedropper Style</string>
+    <string name="settings_eyedropper_style_centered">Centered</string>
+    <string name="settings_eyedropper_style_classic">Classic</string>
+    <string name="settings_eyedropper_style_centered_desc">The crosshair at the center of the ring is the exact pick point</string>
+    <string name="settings_eyedropper_style_classic_desc">Show the color ring floating above the pick point crosshair</string>
+    <string name="settings_eyedropper_offset_none">Off</string>
+    <string name="settings_eyedropper_offset_top">Top</string>
+    <string name="settings_eyedropper_offset_top_left">Top-Left</string>
+    <string name="settings_eyedropper_offset_top_right">Top-Right</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">Allow Stylus Long Press to Pick Color in Pen Mode</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">When disabled, only finger long press picks color in pen mode, stylus long press will not trigger color picking</string>
     <string name="settings_eyedropper_footer_desc">Note: Higher sensitivity triggers faster. Movement tolerance is fixed at 1dp. Seamlessly switches to stylus when stylus mode is active</string>
@@ -2555,6 +2572,8 @@
     <string name="enclose_fill_settings">Enclose &amp; Fill Settings</string>
     <string name="enclose_fill_mode">Filter Mode</string>
     <string name="enclose_fill_mode_all">All Regions</string>
+    <string name="enclose_fill_action_fill">Fill</string>
+    <string name="enclose_fill_action_erase">Erase</string>
     <string name="enclose_fill_mode_transparent">Transparent Only</string>
     <string name="enclose_fill_mode_specific_color">Specific Color</string>
     <string name="enclose_fill_mode_except_specific_color">Exclude Specific Color</string>
@@ -2669,8 +2688,15 @@
     <string name="stylus_curve_i_know">Got It</string>
     <string name="stylus_gesture_and_keys">Gestures &amp; Key Mapping</string>
     <string name="stylus_oppo_auto_model">Auto Detect (%s)</string>
+    <string name="stylus_oppo_brand_name">OPPO Pencil / OnePlus Stylus</string>
     <string name="stylus_oppo_pro_model">Pro Edition (OPPO Pencil 2 Pro / OnePlus Stylo 2)</string>
     <string name="stylus_oppo_standard_model">Standard Stylus (No Touch Bar)</string>
+    <string name="stylus_oppo_model_standard_name">OPPO / OnePlus Stylus Standard</string>
+    <string name="stylus_oppo_edition_standard">Standard</string>
+    <string name="stylus_oppo_model_standard_desc">4096 pressure levels · Double-tap gesture · Tablet haptics &amp; writing sound</string>
+    <string name="stylus_oppo_model_pro_name">OPPO / OnePlus Stylus Pro</string>
+    <string name="stylus_oppo_edition_pro">Pro</string>
+    <string name="stylus_oppo_model_pro_desc">16384 pressure levels (native) · Built-in linear haptics · Touch slide gesture</string>
     <string name="stylus_oppo_title">OPPO / OnePlus Stylus Settings</string>
     <string name="stylus_oppo_model">Device Model</string>
     <string name="stylus_oppo_press_16k">16384 Pressure Levels</string>
@@ -2693,6 +2719,7 @@
     <string name="stylus_oppo_latency_title">Algorithm &amp; Latency Optimization</string>
     <string name="stylus_oppo_latency_desc">ColorOS millisecond predictive tracking for instant visual following</string>
     <string name="stylus_samsung_title">Samsung S Pen Settings</string>
+    <string name="stylus_samsung_brand_name">Samsung S Pen</string>
     <string name="stylus_samsung_side_key">Side Button Behavior</string>
     <string name="stylus_samsung_hold_eraser">Hold Button for Eraser</string>
     <string name="stylus_samsung_hold_eraser_desc">Samsung Notes semantics: Holding button before or during drawing turns stroke into eraser</string>
@@ -2732,12 +2759,23 @@
 
     <!-- Xiaomi Stylus -->
     <string name="stylus_xiaomi_title">Xiaomi Stylus Settings</string>
+    <string name="stylus_xiaomi_pen_smart">Xiaomi Smart Pen</string>
+    <string name="stylus_xiaomi_pen_focus">Xiaomi Focus Pen</string>
+    <string name="stylus_xiaomi_pen_focus_pro">Xiaomi Focus Pen Pro</string>
     <string name="stylus_xiaomi_model">Stylus Hardware Model</string>
     <string name="stylus_xiaomi_auto_model">Auto Detect (%s)</string>
     <string name="stylus_xiaomi_focus_pro_model">Xiaomi Focus Pen Pro</string>
+    <string name="stylus_xiaomi_edition_focus_pro">Pro</string>
+    <string name="stylus_xiaomi_model_focus_pro_desc">16384 pressure levels · Buttonless touch barrel · Pinch &amp; double-tap gestures · Slide adjustment · Built-in linear haptics</string>
     <string name="stylus_xiaomi_focus_model">Xiaomi Focus Pen</string>
+    <string name="stylus_xiaomi_edition_focus">Focus Pen</string>
+    <string name="stylus_xiaomi_model_focus_desc">8192 pressure levels · Multi-function Focus key · Physical Writing/Screenshot buttons · Ultra-low latency &amp; haptics</string>
     <string name="stylus_xiaomi_smart2_model">Xiaomi Smart Pen (2nd Gen)</string>
+    <string name="stylus_xiaomi_edition_smart2">2nd Gen</string>
+    <string name="stylus_xiaomi_model_smart2_desc">4096 pressure levels · Writing key double-tap · Physical primary/secondary buttons · Magnetic wireless charging</string>
     <string name="stylus_xiaomi_smart1_model">Xiaomi Smart Pen (1st Gen)</string>
+    <string name="stylus_xiaomi_edition_smart1">1st Gen</string>
+    <string name="stylus_xiaomi_model_smart1_desc">4096 pressure levels · Physical dual buttons · Basic handwriting &amp; touch support</string>
     <string name="stylus_xiaomi_press_16k">16384 Pressure Levels</string>
     <string name="stylus_xiaomi_press_8k">8192 Pressure Levels</string>
     <string name="stylus_xiaomi_press_4k">4096 Pressure Levels</string>
@@ -2757,6 +2795,10 @@
 
     <!-- Generic Stylus -->
     <string name="stylus_generic_title">Generic Stylus Settings</string>
+    <string name="stylus_generic_device_enabled_named">Generic Stylus (%s · Mapping Enabled)</string>
+    <string name="stylus_generic_device_enabled">Generic Stylus (3-Button / Double-Tap Mapping Enabled)</string>
+    <string name="stylus_generic_device_disabled_named">Generic Stylus (%s · Buttons Disabled)</string>
+    <string name="stylus_generic_device_disabled">Generic Stylus (Standard Protocol · Buttons Disabled)</string>
     <string name="stylus_generic_enable_protocol">Enable Generic Button Mapping</string>
     <string name="stylus_generic_enable_protocol_desc">Enable 3-button, tail key, double-tap, and hold-to-erase mapping for third-party Android / EMR / HID styluses; takes over button dispatch when enabled</string>
     <string name="stylus_generic_side_key">Side Button Behavior</string>
@@ -2843,9 +2885,18 @@
     <string name="stylus_huawei_model">Stylus Hardware Model</string>
     <string name="stylus_huawei_auto_model">Auto Detect (%s)</string>
     <string name="stylus_huawei_model_pro">HUAWEI M-Pencil Pro (NearLink/Pinch)</string>
+    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
+    <string name="stylus_huawei_edition_pro">Pro (NearLink / Pinch)</string>
+    <string name="stylus_huawei_model_pro_desc">NearLink wireless · 16384 pressure levels · Barrel pinch/squeeze · Invisible double-tap · Built-in linear haptics</string>
     <string name="stylus_huawei_model_gen3">HUAWEI M-Pencil (3rd Gen NearLink)</string>
+    <string name="stylus_huawei_edition_gen3">3rd Gen (NearLink)</string>
+    <string name="stylus_huawei_model_gen3_desc">NearLink wireless · 16384 pressure levels · Barrel double-tap · Ultra-high polling &amp; microsecond latency</string>
     <string name="stylus_huawei_model_gen2">HUAWEI M-Pencil (2nd Gen)</string>
+    <string name="stylus_huawei_edition_gen2">2nd Gen</string>
+    <string name="stylus_huawei_model_gen2_desc">Bluetooth wireless · 4096 pressure levels · 360° invisible double-tap · Magnetic wireless charging</string>
     <string name="stylus_huawei_model_gen1">HUAWEI M-Pencil / M-Pen (1st Gen)</string>
+    <string name="stylus_huawei_edition_gen1">1st Gen</string>
+    <string name="stylus_huawei_model_gen1_desc">4096 pressure levels · Physical side button · Basic handwriting &amp; touch support</string>
     <string name="stylus_huawei_press_16k">16,384 Levels NearLink Pressure</string>
     <string name="stylus_huawei_press_4k">4,096 Levels Pressure</string>
     <string name="stylus_huawei_double_tap">Barrel Double-Tap Gesture</string>
@@ -2865,11 +2916,18 @@
 
     <!-- HONOR Magic-Pencil -->
     <string name="stylus_honor_title">HONOR Magic-Pencil Settings</string>
+    <string name="stylus_honor_brand_name">HONOR Magic-Pencil</string>
     <string name="stylus_honor_model">Stylus Hardware Model</string>
     <string name="stylus_honor_auto_model">Auto-Match (%s)</string>
     <string name="stylus_honor_model_gen3">HONOR Magic-Pencil 3</string>
+    <string name="stylus_honor_edition_gen3">3rd Gen</string>
+    <string name="stylus_honor_model_gen3_desc">4096 pressure levels · Barrel touch double-tap · Ultra-low latency · Tablet linear motor haptics</string>
     <string name="stylus_honor_model_gen2">HONOR Magic-Pencil 2 / 1</string>
+    <string name="stylus_honor_edition_gen2">2nd / 1st Gen</string>
+    <string name="stylus_honor_model_gen2_desc">4096 pressure levels · Barrel touch double-tap · Magnetic wireless charging</string>
     <string name="stylus_honor_model_pen">HONOR Magic-Pen (Foldable Edition)</string>
+    <string name="stylus_honor_edition_pen">Foldable Edition</string>
+    <string name="stylus_honor_model_pen_desc">4096 pressure levels · Physical side button · Hold button for temp eraser · Foldable screen support</string>
     <string name="stylus_honor_press_4k">4096 Levels Standard Pressure</string>
     <string name="stylus_honor_double_tap">Double-Tap Gesture</string>
     <string name="stylus_honor_double_tap_action">Double-Tap Action</string>
@@ -2888,10 +2946,24 @@
     <string name="stylus_vivo_model">Stylus Hardware Model</string>
     <string name="stylus_vivo_auto_model">Auto Detect (%s)</string>
     <string name="stylus_vivo_model_pencil2">vivo Pencil2 / iQOO Pencil (2nd Gen)</string>
+    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
+    <string name="stylus_vivo_edition_pencil2">2nd Gen</string>
+    <string name="stylus_vivo_model_pencil2_desc">Stroke prediction · Barrel double-tap · Writing vibration (requires system toggle) · Buttonless capacitive barrel</string>
     <string name="stylus_vivo_model_pencil2_nv">vivo Pencil2 NV (No Vibration)</string>
+    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
+    <string name="stylus_vivo_edition_pencil2_nv">2nd Gen NV</string>
+    <string name="stylus_vivo_model_pencil2_nv_desc">Stroke prediction · Barrel double-tap · No writing vibration (NV edition lacks motor)</string>
     <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
+    <string name="stylus_vivo_edition_pencil2s">2s Gen (Air)</string>
+    <string name="stylus_vivo_model_pencil2s_desc">Stroke prediction · Barrel double-tap · Physical button click · No writing vibration</string>
     <string name="stylus_vivo_model_pencil3">vivo Pencil3 / iQOO Pencil3 (3rd Gen)</string>
+    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
+    <string name="stylus_vivo_edition_pencil3">3rd Gen</string>
+    <string name="stylus_vivo_model_pencil3_desc">Stroke prediction · Barrel double-tap · Writing vibration (requires system toggle)</string>
     <string name="stylus_vivo_model_pencil1">vivo Pencil (1st Gen)</string>
+    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
+    <string name="stylus_vivo_edition_pencil1">1st Gen</string>
+    <string name="stylus_vivo_model_pencil1_desc">Stroke prediction · Physical button click · No barrel double-tap or writing vibration</string>
     <string name="stylus_vivo_no_vibrate_badge">No Writing Vibration</string>
     <string name="stylus_vivo_double_tap_action">Body Double-Tap Action</string>
     <string name="stylus_vivo_key_mapping">Button Actions</string>
@@ -3279,6 +3351,19 @@
     <string name="gradient_delete_stop">Delete Stop</string>
     <string name="gradient_set_stop_color">Set Stop Color</string>
     <string name="gradient_load_classic_presets">Load Classic Presets</string>
+    <string name="gradient_map_swatches">My Swatches</string>
+    <string name="gradient_map_swatch_save">Save</string>
+    <string name="gradient_map_swatch_import">Import</string>
+    <string name="gradient_map_swatch_export">Export</string>
+    <string name="gradient_map_swatch_name_title">Save Swatch</string>
+    <string name="gradient_map_swatch_default_name">Swatch %1$d</string>
+    <string name="gradient_map_swatch_export_default">Gradient</string>
+    <string name="gradient_map_swatch_empty">No swatches yet</string>
+    <string name="gradient_map_swatch_delete">Delete swatch</string>
+    <string name="gradient_map_swatch_import_ok">Imported</string>
+    <string name="gradient_map_swatch_import_failed">Cannot read gradient file</string>
+    <string name="gradient_map_swatch_export_ok">Exported</string>
+    <string name="gradient_map_swatch_export_failed">Export failed</string>
 
     <!-- Filter Categories -->
     <string name="filter_cat_adjust_color">Adjust Color</string>
@@ -4857,4 +4942,19 @@
     <string name="plugin_panel_open">Open panel: %1$s</string>
     <string name="plugin_dialog_open">Open dialog: %1$s</string>
     <string name="plugin_panels_section">Plugin panels</string>
+
+    <!-- Album 3D flip browsing -->
+    <string name="book3d_open">3D Flip View</string>
+    <string name="book3d_prev">Previous spread</string>
+    <string name="book3d_next">Next spread</string>
+    <string name="book3d_jump">Jump to spread</string>
+    <string name="book3d_autoplay">Auto play</string>
+    <string name="book3d_reset_view">Reset view</string>
+    <string name="book3d_gutter">Gutter curve</string>
+    <string name="book3d_grain">Paper grain</string>
+    <string name="book3d_loading">Preparing page textures</string>
+    <string name="book3d_retry">Retry</string>
+    <string name="book3d_empty">No artworks to browse in this album</string>
+    <string name="book3d_arrange">Arrange pages</string>
+    <string name="book3d_arrange_hint">Long-press and drag to reorder, the first page becomes the cover</string>
 </resources>

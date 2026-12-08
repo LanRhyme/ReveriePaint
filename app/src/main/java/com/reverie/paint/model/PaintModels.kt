@@ -177,6 +177,7 @@ data class Project(
     val previewPath: String = "",
     val strokeCount: Int = 0,
     val elapsedSeconds: Long = 0L,
+    val createdTime: Long = 0L,
     val lastModified: Long = 0L,
     val layerCount: Int = 1,
     val selectedLayerIndex: Int = -1,

@@ -65,8 +65,11 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.BackKeyAction
+import com.reverie.paint.model.EyedropperLoupeStyle
+import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
+import com.reverie.paint.ui.components.LiquidSegmentedBar
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
@@ -343,6 +346,34 @@ internal fun SettingsTabPage(
                                 onChecked = { vm.updateLayerHeaderInheritAlpha(it) },
                             )
                         }
+
+                        SettingsInnerDivider()
+
+                        // 大笔刷性能保护
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_large_brush_guard_title),
+                                    color = Morandi.text,
+                                    fontSize = 13.sp,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_large_brush_guard_desc),
+                                    color = Morandi.subText,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            ReSwitch(
+                                checked = vm.largeBrushGuardEnabled,
+                                onChecked = { vm.updateLargeBrushGuardEnabled(it) },
+                            )
+                        }
                     }
 
                     // 画布视口与辅助设置卡片
@@ -455,6 +486,34 @@ internal fun SettingsTabPage(
                             ReSwitch(
                                 checked = vm.undoToastEnabled,
                                 onChecked = { vm.updateUndoToastEnabled(it) },
+                            )
+                        }
+
+                        SettingsInnerDivider()
+
+                        // 画布缩放与旋转提示弹窗
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = stringResource(R.string.settings_transform_toast_title),
+                                    color = Morandi.text,
+                                    fontSize = 13.sp,
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_transform_toast_desc),
+                                    color = Morandi.subText,
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            ReSwitch(
+                                checked = vm.transformToastEnabled,
+                                onChecked = { vm.updateTransformToastEnabled(it) },
                             )
                         }
 
@@ -926,29 +985,6 @@ internal fun SettingsTabPage(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(stringResource(R.string.settings_eyedropper_offset_title), color = Morandi.text, fontSize = 13.sp)
-                                    Text(
-                                        stringResource(R.string.settings_eyedropper_offset_desc),
-                                        color = Morandi.subText,
-                                        fontSize = 11.sp,
-                                    )
-                                }
-                                ReSwitch(
-                                    checked = vm.eyedropperOffsetEnabled,
-                                    onChecked = { vm.updateEyedropperOffsetEnabled(it) },
-                                )
-                            }
-
-                            SettingsInnerDivider()
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                     Text(stringResource(R.string.settings_eyedropper_stylus_in_pen_mode_title), color = Morandi.text, fontSize = 13.sp)
                                     Text(
                                         stringResource(R.string.settings_eyedropper_stylus_in_pen_mode_desc),
@@ -959,6 +995,90 @@ internal fun SettingsTabPage(
                                 ReSwitch(
                                     checked = vm.penModeStylusEyedropperEnabled,
                                     onChecked = { vm.updatePenModeStylusEyedropperEnabled(it) },
+                                )
+                            }
+                        }
+                    }
+
+                    SettingsCard {
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Text(stringResource(R.string.settings_eyedropper_style_title), color = Morandi.text, fontSize = 13.sp)
+                            Text(
+                                text = if (vm.eyedropperLoupeStyle == EyedropperLoupeStyle.CENTERED) {
+                                    stringResource(R.string.settings_eyedropper_style_centered_desc)
+                                } else {
+                                    stringResource(R.string.settings_eyedropper_style_classic_desc)
+                                },
+                                color = Morandi.subText,
+                                fontSize = 11.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            val styleOptions = listOf(
+                                EyedropperLoupeStyle.CENTERED to R.string.settings_eyedropper_style_centered,
+                                EyedropperLoupeStyle.CLASSIC to R.string.settings_eyedropper_style_classic,
+                            )
+                            val styleIdx = styleOptions.indexOfFirst { it.first == vm.eyedropperLoupeStyle }.coerceAtLeast(0)
+                            LiquidSegmentedBar(
+                                count = styleOptions.size,
+                                selectedIndex = styleIdx,
+                                onSelect = { idx ->
+                                    styleOptions.getOrNull(idx)?.let { vm.updateEyedropperLoupeStyle(it.first) }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(34.dp),
+                                trackColor = Morandi.panel,
+                                pillColor = Morandi.accent,
+                                trackCornerRadius = Theme.corners.md,
+                                pillCornerRadius = Theme.corners.sm,
+                            ) { idx, isActive ->
+                                Text(
+                                    text = stringResource(styleOptions[idx].second),
+                                    color = if (isActive) Morandi.onAccent else Morandi.subText,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        SettingsInnerDivider()
+
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Text(stringResource(R.string.settings_eyedropper_offset_title), color = Morandi.text, fontSize = 13.sp)
+                            Text(
+                                text = stringResource(R.string.settings_eyedropper_offset_desc),
+                                color = Morandi.subText,
+                                fontSize = 11.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            val offsetOptions = listOf(
+                                EyedropperOffsetDirection.NONE to R.string.settings_eyedropper_offset_none,
+                                EyedropperOffsetDirection.TOP to R.string.settings_eyedropper_offset_top,
+                                EyedropperOffsetDirection.TOP_LEFT to R.string.settings_eyedropper_offset_top_left,
+                                EyedropperOffsetDirection.TOP_RIGHT to R.string.settings_eyedropper_offset_top_right,
+                            )
+                            val offsetIdx = offsetOptions.indexOfFirst { it.first == vm.eyedropperOffsetDirection }.coerceAtLeast(0)
+                            LiquidSegmentedBar(
+                                count = offsetOptions.size,
+                                selectedIndex = offsetIdx,
+                                onSelect = { idx ->
+                                    offsetOptions.getOrNull(idx)?.let { vm.updateEyedropperOffsetDirection(it.first) }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(34.dp),
+                                trackColor = Morandi.panel,
+                                pillColor = Morandi.accent,
+                                trackCornerRadius = Theme.corners.md,
+                                pillCornerRadius = Theme.corners.sm,
+                            ) { idx, isActive ->
+                                Text(
+                                    text = stringResource(offsetOptions[idx].second),
+                                    color = if (isActive) Morandi.onAccent else Morandi.subText,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
                                 )
                             }
                         }

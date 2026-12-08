@@ -102,7 +102,7 @@ private fun MarkdownHeader(block: MarkdownBlock.Header) {
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(Theme.corners.xs))
                         .background(Morandi.accent.copy(alpha = 0.16f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
@@ -127,7 +127,7 @@ private fun MarkdownHeader(block: MarkdownBlock.Header) {
                     modifier = Modifier
                         .width(3.dp)
                         .height(13.dp)
-                        .clip(RoundedCornerShape(1.5.dp))
+                        .clip(RoundedCornerShape(Theme.corners.xs))
                         .background(Morandi.accent),
                 )
                 Text(
@@ -197,7 +197,7 @@ private fun MarkdownBlockQuote(block: MarkdownBlock.BlockQuote) {
             modifier = Modifier
                 .width(3.dp)
                 .height(18.dp)
-                .clip(RoundedCornerShape(1.5.dp))
+                .clip(RoundedCornerShape(Theme.corners.xs))
                 .background(Morandi.subText.copy(alpha = 0.45f)),
         )
         Spacer(Modifier.width(8.dp))
@@ -216,7 +216,7 @@ private fun MarkdownCodeBlock(block: MarkdownBlock.CodeBlock) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(Theme.corners.sm))
             .background(Morandi.panel.copy(alpha = 0.7f))
             .padding(8.dp),
     ) {

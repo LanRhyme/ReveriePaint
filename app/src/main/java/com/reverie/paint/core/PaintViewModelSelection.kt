@@ -516,6 +516,7 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("enc_mode", encloseFillRegionMode.id)
         o.put("enc_color", encloseFillSpecificColor)
         o.put("enc_inc_contour", encloseFillIncludeContour)
+        o.put("enc_erase", encloseFillErase)
         o.put("liquify_strength", liquifyStrength.toDouble())
         o.put("liquify_hardness", liquifyHardness.toDouble())
         o.put("liquify_mode", liquifyMode)
@@ -562,6 +563,7 @@ internal fun PaintViewModel.loadToolOptions() {
         encloseFillRegionMode = com.reverie.paint.model.EncloseFillRegionMode.fromId(o.optInt("enc_mode", 0))
         encloseFillSpecificColor = o.optInt("enc_color", 0xFF000000.toInt())
         encloseFillIncludeContour = o.optBoolean("enc_inc_contour", false)
+        encloseFillErase = o.optBoolean("enc_erase", false)
         liquifyStrength = o.optDouble("liquify_strength", 0.9).toFloat().coerceIn(0.05f, 1f)
         liquifyHardness = o.optDouble("liquify_hardness", 0.5).toFloat().coerceIn(0f, 1f)
         liquifyMode = o.optInt("liquify_mode", 0).coerceIn(0, 6)
@@ -1058,8 +1060,13 @@ internal fun PaintViewModel.commitActiveShape() {
     }
 
     if (kotlin.math.abs(state.rotationDegrees) > 0.01f && (type == ShapeType.RECT || type == ShapeType.ROUNDED_RECT || type == ShapeType.ELLIPSE)) {
-        val cx = (state.p1.x + state.p2.x) / 2f
-        val cy = (state.p1.y + state.p2.y) / 2f
+        val p2Eff = ShapeGeometry.effectiveBoxEnd(
+            Point2D(state.p1.x, state.p1.y),
+            Point2D(state.p2.x, state.p2.y),
+            state.keepAspect,
+        )
+        val cx = (state.p1.x + p2Eff.x) / 2f
+        val cy = (state.p1.y + p2Eff.y) / 2f
         val matrix = android.graphics.Matrix()
         matrix.postRotate(state.rotationDegrees, cx, cy)
         path.transform(matrix)

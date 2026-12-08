@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.executeStylusAction
 import com.reverie.paint.core.executeStylusSlide
@@ -140,11 +141,11 @@ class OppoStylusAdapter : StylusBrandAdapter {
         val activeModel = vm.oppoPencilModel
 
         val oppoDeviceDisplayName = if (btName.isNotBlank()) {
-            "$btName (${activeModel.editionName})"
+            "$btName (${context.getString(activeModel.editionNameRes)})"
         } else if (isOppoDevice) {
-            "${activeModel.displayName} (${Build.MODEL})"
+            "${context.getString(activeModel.displayNameRes)} (${Build.MODEL})"
         } else {
-            "OPPO Pencil / 一加智能手写笔"
+            context.getString(R.string.stylus_oppo_brand_name)
         }
 
         return StylusDeviceDetected(

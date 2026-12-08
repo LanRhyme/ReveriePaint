@@ -50,6 +50,11 @@ internal fun PaintViewModel.updateEncloseFillIncludeContour(include: Boolean) {
     saveToolOptions()
 }
 
+internal fun PaintViewModel.updateEncloseFillErase(erase: Boolean) {
+    encloseFillErase = erase
+    saveToolOptions()
+}
+
 /**
  * 执行圈涂填充：将手势套索点提交到底层 Krita 引擎
  */
@@ -63,6 +68,7 @@ internal fun PaintViewModel.encloseAndFill(
     regionMode: EncloseFillRegionMode = encloseFillRegionMode,
     specificColor: Int = encloseFillSpecificColor,
     includeContour: Boolean = encloseFillIncludeContour,
+    erase: Boolean = encloseFillErase,
 ) {
     if (points.size < 3) return
     if (isLayerEffectivelyHidden(currentLayerIndex)) {
@@ -93,6 +99,7 @@ internal fun PaintViewModel.encloseAndFill(
             methodVal,
             specificColor,
             includeContour,
+            erase,
         )
         ReverieCoreBridge.flushOnionSkinCaches()
     }

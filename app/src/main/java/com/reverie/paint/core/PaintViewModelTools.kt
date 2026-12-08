@@ -928,6 +928,13 @@ internal fun PaintViewModel.setEraserModeInternal(enabled: Boolean, showToast: B
     }
 }
 
+/** 长按取色完成后切回画笔工具 (并退出画笔橡皮模式, issue #304) */
+internal fun PaintViewModel.switchToBrushAfterLongPressPick() {
+    if (currentToolId != com.reverie.paint.model.Tool.BRUSH.id || isEraserMode) {
+        applyTool(com.reverie.paint.model.Tool.BRUSH.id)
+    }
+}
+
 internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
     if (isQuickShapeEditing) return
     if (isEraserMode) {

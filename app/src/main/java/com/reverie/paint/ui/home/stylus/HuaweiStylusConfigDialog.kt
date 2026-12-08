@@ -65,8 +65,9 @@ internal fun HuaweiStylusConfigDialog(
         stringResource(R.string.stylus_action_none) to "none",
     )
 
+    val detectedEditionName = stringResource(vm.detectedHuaweiPencilModel.editionNameRes)
     val modelOptions = listOf(
-        "AUTO" to stringResource(R.string.stylus_huawei_auto_model, vm.detectedHuaweiPencilModel.editionName),
+        "AUTO" to stringResource(R.string.stylus_huawei_auto_model, detectedEditionName),
         "PRO" to stringResource(R.string.stylus_huawei_model_pro),
         "GEN3_NEARLINK" to stringResource(R.string.stylus_huawei_model_gen3),
         "GEN2" to stringResource(R.string.stylus_huawei_model_gen2),
@@ -112,7 +113,7 @@ internal fun HuaweiStylusConfigDialog(
                             "GEN3_NEARLINK" -> stringResource(R.string.stylus_huawei_model_gen3)
                             "GEN2" -> stringResource(R.string.stylus_huawei_model_gen2)
                             "GEN1" -> stringResource(R.string.stylus_huawei_model_gen1)
-                            else -> stringResource(R.string.stylus_huawei_auto_model, vm.detectedHuaweiPencilModel.editionName)
+                            else -> stringResource(R.string.stylus_huawei_auto_model, detectedEditionName)
                         }
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_huawei_model),
@@ -130,7 +131,7 @@ internal fun HuaweiStylusConfigDialog(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = vm.huaweiPencilModel.displayName,
+                                    text = stringResource(vm.huaweiPencilModel.displayNameRes),
                                     color = colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -156,7 +157,7 @@ internal fun HuaweiStylusConfigDialog(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = vm.huaweiPencilModel.desc,
+                                text = stringResource(vm.huaweiPencilModel.descRes),
                                 color = colors.subText,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,

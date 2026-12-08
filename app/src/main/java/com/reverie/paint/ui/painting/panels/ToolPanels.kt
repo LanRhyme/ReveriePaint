@@ -135,9 +135,6 @@ fun GradientPanel(
 
     ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
         Column(
-            modifier = Modifier.animateContentSize(
-                animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
-            ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
@@ -233,11 +230,7 @@ fun GradientPanel(
             }
 
             // 展开高级属性 (渲染混合模式、重复模式、防断层仿色与独立不透明度)
-            androidx.compose.animation.AnimatedVisibility(
-                visible = propsOpen,
-                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
-                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
-            ) {
+            if (propsOpen) {
                 val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
                     .coerceAtLeast(220).dp
                 val drawerModifier = if (mainRowWidthDp != null) {
@@ -363,7 +356,7 @@ fun FillPanel(
                 )
             }
 
-            androidx.compose.animation.AnimatedVisibility(visible = propsOpen) {
+            if (propsOpen) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),

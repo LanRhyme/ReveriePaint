@@ -129,6 +129,21 @@ internal fun PaintViewModel.updateMaxUndoSteps(steps: Int) {
     }
 }
 
+internal fun PaintViewModel.updateLargeBrushGuardEnabled(enabled: Boolean) {
+    largeBrushGuardEnabled = enabled
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("largeBrushGuardEnabled", enabled)
+            .apply()
+    }
+    // 引擎侧立即重放当前预设的间距; 渲染线程未启动时 runCore 静默跳过,
+    // 由文档创建点兜底应用 (C++ 默认同为开启)。
+    runCore(render = false) {
+        ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
+    }
+}
+
 internal fun PaintViewModel.updatePromptSaveOnExit(prompt: Boolean) {
     promptSaveOnExit = prompt
     if (isAppContextReady()) {
@@ -194,6 +209,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         compositionHorizon = prefs.getFloat("composition_horizon", 0.5f).coerceIn(0f, 1f)
         leftHandMode = prefs.getBoolean("leftHandMode", false)
         autoHidePanelsOnStroke = prefs.getBoolean("autoHidePanelsOnStroke", true)
+        largeBrushGuardEnabled = prefs.getBoolean("largeBrushGuardEnabled", true)
         brushSlideAdjustEnabled = prefs.getBoolean("brush_slide_adjust_enabled", true)
         val isTabletDevice = DeviceUtils.isTablet(appContext)
         val floatingSavedEnabled = prefs.getBoolean("floatingUi_enabled", isTabletDevice)
@@ -348,7 +364,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         genericLongPressAction = prefs.getString("genericLongPressAction", "none") ?: "none"
         genericSideButtonErase = prefs.getBoolean("genericSideButtonErase", true)
         genericHapticsEnabled = prefs.getBoolean("genericHapticsEnabled", true)
-        tabletAdapterEnabled = prefs.getBoolean("tabletAdapterEnabled", true)
+        tabletAdapterEnabled = prefs.getBoolean("tabletAdapterEnabled", false)
         tabletDriverMode = prefs.getString("tabletDriverMode", "SYSTEM_MOTION") ?: "SYSTEM_MOTION"
         tabletRotationMode = prefs.getString("tabletRotationMode", "DEG_0") ?: "DEG_0"
         tabletMappingScope = prefs.getString("tabletMappingScope", "FULL_WINDOW") ?: "FULL_WINDOW"
@@ -382,6 +398,14 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         longPressEyedropperEnabled = prefs.getBoolean("longPressEyedropperEnabled", true)
         eyedropperSensitivity = prefs.getInt("eyedropperSensitivity", 3).coerceIn(1, 5)
         eyedropperOffsetEnabled = prefs.getBoolean("eyedropperOffsetEnabled", true)
+        eyedropperLoupeStyle = com.reverie.paint.model.EyedropperLoupeStyle.fromId(
+            prefs.getString("eyedropperLoupeStyle", null),
+        )
+        eyedropperOffsetDirection = com.reverie.paint.model.EyedropperOffsetDirection.migrateFromLegacy(
+            storedId = prefs.getString("eyedropperOffsetDirection", null),
+            legacyOffsetEnabled = eyedropperOffsetEnabled,
+        )
+        eyedropperOffsetEnabled = eyedropperOffsetDirection != com.reverie.paint.model.EyedropperOffsetDirection.NONE
         colorWheelCompareEnabled = prefs.getBoolean("colorWheelCompareEnabled", true)
         penModeStylusEyedropperEnabled = prefs.getBoolean("penModeStylusEyedropperEnabled", false)
         brushCursorMode = prefs.getInt("brushCursorMode", 3)
@@ -486,6 +510,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         runCore {
             ReverieCoreBridge.setBrushColor(brushColor)
             ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)
+            ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
         }
 
         brushSizePresets = loadSliderPresets("brushSizePresets")

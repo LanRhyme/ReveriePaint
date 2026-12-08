@@ -65,6 +65,11 @@ internal fun PaintViewModel.updateUndoToastEnabled(enabled: Boolean) {
     saveViewSettings()
 }
 
+internal fun PaintViewModel.updateTransformToastEnabled(enabled: Boolean) {
+    transformToastEnabled = enabled
+    saveViewSettings()
+}
+
 internal fun PaintViewModel.updateUndoBarEnabled(enabled: Boolean) {
     undoBarEnabled = enabled
     if (!enabled) {
@@ -154,6 +159,7 @@ internal fun PaintViewModel.saveViewSettings() {
         o.put("mag_interpolation", magnificationInterpolation)
         o.put("pixel_grid", pixelGridEnabled)
         o.put("undo_toast", undoToastEnabled)
+        o.put("transform_toast", transformToastEnabled)
         o.put("undo_bar", undoBarEnabled)
         o.put("stroke_stabilizer", strokeStabilizer.toDouble())
         o.put("brush_size_scales_with_canvas", brushSizeScalesWithCanvas)
@@ -187,6 +193,7 @@ internal fun PaintViewModel.loadViewSettings() {
         magnificationInterpolation = o.optBoolean("mag_interpolation", false)
         pixelGridEnabled = o.optBoolean("pixel_grid", true)
         undoToastEnabled = o.optBoolean("undo_toast", true)
+        transformToastEnabled = o.optBoolean("transform_toast", true)
         undoBarEnabled = o.optBoolean("undo_bar", true)
         strokeStabilizer = o.optDouble("stroke_stabilizer", 0.0).toFloat().coerceIn(0f, 1f)
         brushSizeScalesWithCanvas = o.optBoolean("brush_size_scales_with_canvas", true)

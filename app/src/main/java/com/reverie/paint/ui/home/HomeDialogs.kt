@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.ui.components.ReConfirmDialog
+import com.reverie.paint.ui.components.ReDialogSurface
+import com.reverie.paint.ui.components.ReHoldToConfirmButton
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
@@ -443,6 +445,78 @@ internal fun BatchDeleteConfirmDialog(
     )
 }
 
+/**
+ * 删除的二级确认: 必须长按按钮直到填满才真正删除, 与绘画页"长按放弃"是同一套交互。
+ */
+@Composable
+internal fun DeleteHoldConfirmDialog(
+    colors: AppColors,
+    title: String,
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ReDialogSurface(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.width(328.dp),
+        maxWidth = 360.dp,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(colors.error.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_trash),
+                    contentDescription = null,
+                    tint = colors.error,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = message,
+            color = colors.subText,
+            fontSize = 13.5.sp,
+            lineHeight = 19.sp,
+        )
+
+        Spacer(Modifier.height(22.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReHoldToConfirmButton(
+                text = stringResource(R.string.home_dialog_hold_to_delete),
+                onConfirm = onConfirm,
+            )
+            Spacer(Modifier.width(8.dp))
+            ReTextButton(
+                text = stringResource(R.string.common_cancel),
+                onClick = onDismiss,
+                textColor = colors.accent,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+            )
+        }
+    }
+}
+
 @Composable
 internal fun ChooseFolderCoverDialog(
     colors: AppColors,
@@ -662,6 +736,14 @@ internal fun ProjectDetailsDialog(
         project.isFolder -> stringResource(R.string.gallery_details_type_stack)
         project.isAnimation -> stringResource(R.string.gallery_details_type_animation)
         else -> stringResource(R.string.gallery_details_type_artwork)
+    }
+
+    val createdFormatted = remember(project.createdTime) {
+        if (project.createdTime > 0L) {
+            SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(project.createdTime))
+        } else {
+            "—"
+        }
     }
 
     val dateFormatted = remember(project.lastModified) {
@@ -888,6 +970,15 @@ internal fun ProjectDetailsDialog(
                         colors = colors,
                     )
                     DetailDivider(rowDividerColor)
+
+                    if (!project.isFolder) {
+                        DetailRow(
+                            label = stringResource(R.string.gallery_details_created),
+                            value = createdFormatted,
+                            colors = colors,
+                        )
+                        DetailDivider(rowDividerColor)
+                    }
 
                     DetailRow(
                         label = stringResource(R.string.gallery_details_modified),

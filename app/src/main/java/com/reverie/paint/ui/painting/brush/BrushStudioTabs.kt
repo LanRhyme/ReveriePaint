@@ -221,8 +221,8 @@ internal fun TipTabContent(
                         .height(36.dp),
                     trackColor = Morandi.panelHi,
                     pillColor = Morandi.accent,
-                    trackCornerRadius = 10.dp,
-                    pillCornerRadius = 8.dp,
+                    trackCornerRadius = Theme.corners.md,
+                    pillCornerRadius = Theme.corners.sm,
                     trackPadding = 3.dp,
                 ) { idx, isActive ->
                     val labelRes = if (idx == 0) {
@@ -266,8 +266,8 @@ internal fun TipTabContent(
                             .height(34.dp),
                         trackColor = Morandi.panelHi,
                         pillColor = Morandi.accent,
-                        trackCornerRadius = 10.dp,
-                        pillCornerRadius = 8.dp,
+                        trackCornerRadius = Theme.corners.md,
+                        pillCornerRadius = Theme.corners.sm,
                         trackPadding = 3.dp,
                     ) { idx, isActive ->
                         val shapeRes = if (idx == 0) R.string.brush_studio_tip_round else R.string.brush_studio_tip_square

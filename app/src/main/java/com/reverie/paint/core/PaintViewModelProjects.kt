@@ -802,6 +802,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
     var loaded3DStates: List<com.reverie.paint.model.Model3DState> = emptyList()
     var loadedTextStates: List<Triple<Long, String, List<com.reverie.paint.model.TypographyConfig>>> = emptyList()
     var loadedPanelDefaults: com.reverie.paint.model.PanelDefaults? = null
+    var loadedCreatedTime = 0L
     var documentLoaded = false
     var isHealed = false
     val loadT0 = android.os.SystemClock.elapsedRealtime()
@@ -866,7 +867,12 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             elapsedSeconds = p.elapsedSeconds
             // 统计基线对齐存档值: 重开工程时不该把历史时长再记进今天一次
             resetStatsBaseline()
-            canvasCreatedTime = if (p.lastModified > 0) p.lastModified else System.currentTimeMillis()
+            canvasCreatedTime = when {
+                loadedCreatedTime > 0L -> loadedCreatedTime
+                p.createdTime > 0L -> p.createdTime
+                p.lastModified > 0L -> p.lastModified
+                else -> System.currentTimeMillis()
+            }
             colorMode = p.colorMode
             syncLayersFromNative()
             // 折叠状态按"名字/名字@序号"还原成层 id 键 —— 必须晚于 syncLayersFromNative,
@@ -1019,6 +1025,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                 displayBufferInvalid = true
                 // 新文档的撤销栈是 C++ 侧新建的, 每次都要重新应用历史上限
                 ReverieCoreBridge.setUndoLimit(maxUndoSteps)
+                ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
                 ReverieCoreBridge.setBrushColor(brushColor)
                 ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)
                 refreshSavedSelections()
@@ -1033,6 +1040,9 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                             if (metaEntry != null) {
                                 val text = zip.getInputStream(metaEntry).bufferedReader().use { it.readText() }
                                 val json = JSONObject(text)
+                                loadedCreatedTime = com.reverie.paint.model.RevpMetadataTime.parseCreatedTimeMillis(
+                                    json.opt("createdTime"),
+                                )
                                 val idx = json.optInt("selectedLayerIndex", json.optInt("activeLayerIndex", json.optInt("currentLayerIndex", -1)))
                                 if (idx in 0 until nLayers) {
                                     targetLayer = idx
@@ -1583,6 +1593,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
     var h = 1920
     var strokes = 0
     var elapsed = 0L
+    var createdTime = 0L
     var dpi = 300
     var layerCount = 1
     var selectedLayerIndex = -1
@@ -1609,6 +1620,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
                     dpi = json.optInt("dpi", 300)
                     strokes = json.optInt("strokeCount", 0)
                     elapsed = json.optLong("elapsedSeconds", 0L)
+                    createdTime = com.reverie.paint.model.RevpMetadataTime.parseCreatedTimeMillis(json.opt("createdTime"))
                     colorModeStr = json.optString("colorMode", "RGB 8-bit")
                     layerCount = json.optJSONArray("layers")?.length() ?: 1
                     selectedLayerIndex = json.optInt("selectedLayerIndex", json.optInt("activeLayerIndex", json.optInt("currentLayerIndex", -1)))
@@ -1676,6 +1688,7 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
             previewPath = previewPath,
             strokeCount = strokes,
             elapsedSeconds = elapsed,
+            createdTime = createdTime,
             lastModified = f.lastModified(),
             layerCount = layerCount,
             selectedLayerIndex = selectedLayerIndex,
@@ -2356,6 +2369,7 @@ internal fun PaintViewModel.startPainting(
                 // 上一个工程的 SRT/音频, 保存时还会把它们写进新 .revp
                 clearInheritedRevAssets()
                 ReverieCoreBridge.setUndoLimit(maxUndoSteps)
+                ReverieCoreBridge.setMinDabStepEnabled(largeBrushGuardEnabled)
                 ReverieCoreBridge.setBrushColor(brushColor)
                 ReverieCoreBridge.setBrushSecondaryColor(brushSecondaryColor)
                 if (animation) {

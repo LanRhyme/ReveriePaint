@@ -301,6 +301,7 @@
     <string name="gallery_details_layers">图层数量</string>
     <string name="gallery_details_strokes">笔画总数</string>
     <string name="gallery_details_time">绘制耗时</string>
+    <string name="gallery_details_created">创建时间</string>
     <string name="gallery_details_modified">修改时间</string>
     <string name="gallery_details_file_size">文件大小</string>
     <string name="gallery_details_path">存储路径</string>
@@ -1148,6 +1149,9 @@
     <string name="home_dialog_batch_delete_title">批量删除</string>
     <string name="home_dialog_batch_delete_confirm">确定要删除选中的 %d 项内容吗？此操作无法撤销</string>
     <string name="home_dialog_confirm_delete">确认删除</string>
+    <string name="home_dialog_delete_final_title">再次确认</string>
+    <string name="home_dialog_delete_final_desc">删除后无法恢复, 长按下方按钮直到填满即可确认</string>
+    <string name="home_dialog_hold_to_delete">长按删除</string>
 
     <!-- Animation Settings -->
     <string name="anim_settings_play">播放</string>
@@ -1343,6 +1347,8 @@
     <string name="settings_layer_height_spacious">宽松</string>
     <string name="settings_panel_pinning_title">面板固定与自由平移</string>
     <string name="settings_panel_pinning_desc">允许固定图层与画笔面板并在画布上拖动平移</string>
+    <string name="settings_large_brush_guard_title">大笔刷性能保护</string>
+    <string name="settings_large_brush_guard_desc">限制大笔刷的笔触密度以保证快速绘制流畅，关闭后恢复预设原始笔触密度</string>
     <string name="settings_layer_header_inherit_alpha_title">图层顶部快捷为继承透明度</string>
     <string name="settings_layer_header_inherit_alpha_desc">开启后图层面板顶部快捷按钮切换为继承透明度，关闭则为剪切蒙版</string>
     <string name="settings_brush_size_scales_with_canvas_title">笔刷上限跟随画布</string>
@@ -1354,6 +1360,8 @@
     <string name="settings_magnification_interpolation">放大插值</string>
     <string name="settings_pixel_grid">放大显示网格线</string>
     <string name="settings_undo_toast">撤销操作提醒</string>
+    <string name="settings_transform_toast_title">画布缩放与旋转提示</string>
+    <string name="settings_transform_toast_desc">缩放或旋转画布时在顶部显示倍率与角度提示弹窗</string>
     <string name="settings_undo_scrub_bar_title">滑动撤销条</string>
     <string name="settings_undo_scrub_bar_desc">连续撤销或重做时在底部唤出滑块，支持左右滑动快速穿梭历史步数</string>
     <string name="settings_two_finger_undo_title">双指点击屏幕撤销</string>
@@ -1511,7 +1519,16 @@
     <string name="settings_eyedropper_speed_fast">较快</string>
     <string name="settings_eyedropper_speed_highest">极速</string>
     <string name="settings_eyedropper_offset_title">取色点偏移</string>
-    <string name="settings_eyedropper_offset_desc">取色位置偏移到手指上方，避免手指遮挡中心点</string>
+    <string name="settings_eyedropper_offset_desc">偏移取色位置以避开手指遮挡，手写笔精准取色可选无偏移</string>
+    <string name="settings_eyedropper_style_title">取色环样式</string>
+    <string name="settings_eyedropper_style_centered">圆环居中</string>
+    <string name="settings_eyedropper_style_classic">经典分离</string>
+    <string name="settings_eyedropper_style_centered_desc">圆环中心的十字即为实际取色点</string>
+    <string name="settings_eyedropper_style_classic_desc">色环悬浮在取色点十字上方，保留经典分离布局</string>
+    <string name="settings_eyedropper_offset_none">无</string>
+    <string name="settings_eyedropper_offset_top">正上</string>
+    <string name="settings_eyedropper_offset_top_left">左上</string>
+    <string name="settings_eyedropper_offset_top_right">右上</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_title">笔模式下允许手写笔长按取色</string>
     <string name="settings_eyedropper_stylus_in_pen_mode_desc">关闭后在笔模式下仅允许手指长按取色，手写笔长按不触发取色</string>
     <string name="settings_eyedropper_footer_desc">说明：灵敏度越高，长按触发时间越短；移动容差固定为 1dp（移动超过即不触发），笔模式开启时，长按取色由手指触控无缝转换为手写笔长按</string>
@@ -2555,6 +2572,8 @@
     <string name="enclose_fill_settings">圈涂设置</string>
     <string name="enclose_fill_mode">过滤模式</string>
     <string name="enclose_fill_mode_all">全部区域</string>
+    <string name="enclose_fill_action_fill">填充</string>
+    <string name="enclose_fill_action_erase">擦除</string>
     <string name="enclose_fill_mode_transparent">仅透明区域</string>
     <string name="enclose_fill_mode_specific_color">特定颜色</string>
     <string name="enclose_fill_mode_except_specific_color">排除特定颜色</string>
@@ -2669,8 +2688,15 @@
     <string name="stylus_curve_i_know">我知道了</string>
     <string name="stylus_gesture_and_keys">手势与按键映射</string>
     <string name="stylus_oppo_auto_model">自动识别 (%s)</string>
+    <string name="stylus_oppo_brand_name">OPPO Pencil / 一加智能手写笔</string>
     <string name="stylus_oppo_pro_model">Pro 版手写笔 (OPPO Pencil 2 Pro / OnePlus Stylo 2)</string>
     <string name="stylus_oppo_standard_model">标准版手写笔 (无触控条)</string>
+    <string name="stylus_oppo_model_standard_name">OPPO / 一加手写笔 标准版</string>
+    <string name="stylus_oppo_edition_standard">标准版</string>
+    <string name="stylus_oppo_model_standard_desc">4096级压感 · 笔身双击手势 · 平板微震与发声联动</string>
+    <string name="stylus_oppo_model_pro_name">OPPO / 一加手写笔 Pro</string>
+    <string name="stylus_oppo_edition_pro">Pro 版</string>
+    <string name="stylus_oppo_model_pro_desc">16384级超高压感 (原生支持) · 笔身内置超线性微震 · 笔身触控滑动</string>
     <string name="stylus_oppo_title">OPPO / 一加手写笔专属设置</string>
     <string name="stylus_oppo_model">设备型号</string>
     <string name="stylus_oppo_press_16k">16384级超高压感</string>
@@ -2693,6 +2719,7 @@
     <string name="stylus_oppo_latency_title">算法与延迟优化</string>
     <string name="stylus_oppo_latency_desc">ColorOS 毫秒级算法预测落笔轨迹，极速视觉跟随</string>
     <string name="stylus_samsung_title">三星 S Pen 专属设置</string>
+    <string name="stylus_samsung_brand_name">三星 S Pen</string>
     <string name="stylus_samsung_side_key">侧键行为</string>
     <string name="stylus_samsung_hold_eraser">按住侧键切换橡皮</string>
     <string name="stylus_samsung_hold_eraser_desc">Samsung Notes 标准语义：落笔前或运笔中按住侧键，该笔画自动变为橡皮擦，抬笔恢复原工具</string>
@@ -2732,12 +2759,23 @@
 
     <!-- 小米灵感 / 焦点触控笔 -->
     <string name="stylus_xiaomi_title">小米触控笔专属设置</string>
+    <string name="stylus_xiaomi_pen_smart">小米灵感触控笔</string>
+    <string name="stylus_xiaomi_pen_focus">小米焦点触控笔</string>
+    <string name="stylus_xiaomi_pen_focus_pro">小米焦点触控笔 Pro</string>
     <string name="stylus_xiaomi_model">手写笔硬件型号</string>
     <string name="stylus_xiaomi_auto_model">自动匹配 (%s)</string>
     <string name="stylus_xiaomi_focus_pro_model">小米焦点触控笔 Pro (Xiaomi Focus Pen Pro)</string>
+    <string name="stylus_xiaomi_edition_focus_pro">Pro 版</string>
+    <string name="stylus_xiaomi_model_focus_pro_desc">16384级超万级压感 · 无按键一体化触控 · 轻捏与双击快捷交互 · 笔身滑动调参 · 内置触觉线性微震</string>
     <string name="stylus_xiaomi_focus_model">小米焦点触控笔 (Xiaomi Focus Pen)</string>
+    <string name="stylus_xiaomi_edition_focus">焦点触控笔</string>
+    <string name="stylus_xiaomi_model_focus_desc">8192级超高压感 · 独立多功能焦点键 · 物理书写/截图双按键 · 极低时延与触感联动</string>
     <string name="stylus_xiaomi_smart2_model">小米灵感触控笔 (第二代)</string>
+    <string name="stylus_xiaomi_edition_smart2">第二代</string>
+    <string name="stylus_xiaomi_model_smart2_desc">4096级高精度压感 · 书写键双击切工具 · 物理主/副双侧键 · 磁吸无线快充</string>
     <string name="stylus_xiaomi_smart1_model">小米灵感触控笔 (第一代)</string>
+    <string name="stylus_xiaomi_edition_smart1">第一代</string>
+    <string name="stylus_xiaomi_model_smart1_desc">4096级标准压感 · 物理双按键 · 基础手写与触控适配</string>
     <string name="stylus_xiaomi_press_16k">16384级超高压感</string>
     <string name="stylus_xiaomi_press_8k">8192级超高压感</string>
     <string name="stylus_xiaomi_press_4k">4096级压感</string>
@@ -2757,6 +2795,10 @@
 
     <!-- 通用触控手写笔 -->
     <string name="stylus_generic_title">通用触控手写笔设置</string>
+    <string name="stylus_generic_device_enabled_named">通用触控手写笔 (%s · 已启用映射)</string>
+    <string name="stylus_generic_device_enabled">通用触控手写笔 (已启用三键/双击映射)</string>
+    <string name="stylus_generic_device_disabled_named">通用触控手写笔 (%s · 未启用按键)</string>
+    <string name="stylus_generic_device_disabled">通用触控手写笔 (标准触控协议 · 未启用按键)</string>
     <string name="stylus_generic_enable_protocol">启用通用协议按键映射</string>
     <string name="stylus_generic_enable_protocol_desc">为第三方标准 Android / EMR / 蓝牙手写笔启用三侧键、尾键、笔身双击与按住擦除映射，开启后优先接管侧键分发</string>
     <string name="stylus_generic_side_key">侧键行为与反馈</string>
@@ -2843,9 +2885,18 @@
     <string name="stylus_huawei_model">手写笔硬件型号</string>
     <string name="stylus_huawei_auto_model">自动匹配 (%s)</string>
     <string name="stylus_huawei_model_pro">HUAWEI M-Pencil Pro (星闪/轻捏版)</string>
+    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
+    <string name="stylus_huawei_edition_pro">Pro (星闪/轻捏版)</string>
+    <string name="stylus_huawei_model_pro_desc">星闪 NearLink 传输 · 16384级超万级压感 · 笔身轻捏/挤压手势 · 隐形触控双击 · 内置微型线性微震</string>
     <string name="stylus_huawei_model_gen3">HUAWEI M-Pencil 第三代 (星闪版)</string>
+    <string name="stylus_huawei_edition_gen3">第三代 (星闪)</string>
+    <string name="stylus_huawei_model_gen3_desc">星闪 NearLink 无线传输 · 16384级超万级压感 · 笔身双击手势 · 极速采样与微秒级时延</string>
     <string name="stylus_huawei_model_gen2">HUAWEI M-Pencil 第二代</string>
+    <string name="stylus_huawei_edition_gen2">第二代</string>
+    <string name="stylus_huawei_model_gen2_desc">蓝牙无线通信 · 4096级高精度压感 · 360°隐形触控双击 · 磁吸无线快充</string>
     <string name="stylus_huawei_model_gen1">HUAWEI M-Pencil / M-Pen 第一代</string>
+    <string name="stylus_huawei_edition_gen1">第一代</string>
+    <string name="stylus_huawei_model_gen1_desc">4096级标准压感 · 物理侧键 · 基础手写与触控适配</string>
     <string name="stylus_huawei_press_16k">16384级星闪超高压感</string>
     <string name="stylus_huawei_press_4k">4096级标准压感</string>
     <string name="stylus_huawei_double_tap">笔身双击手势</string>
@@ -2865,11 +2916,18 @@
 
     <!-- HONOR Magic-Pencil -->
     <string name="stylus_honor_title">荣耀 Magic-Pencil 专属设置</string>
+    <string name="stylus_honor_brand_name">荣耀 Magic-Pencil</string>
     <string name="stylus_honor_model">手写笔硬件型号</string>
     <string name="stylus_honor_auto_model">自动匹配 (%s)</string>
     <string name="stylus_honor_model_gen3">HONOR Magic-Pencil 第三代</string>
+    <string name="stylus_honor_edition_gen3">第三代</string>
+    <string name="stylus_honor_model_gen3_desc">4096级高精度压感 · 笔身触控双击 · 零时延超清跟手 · 平板线性马达触感联动</string>
     <string name="stylus_honor_model_gen2">HONOR Magic-Pencil 第二代 / 第一代</string>
+    <string name="stylus_honor_edition_gen2">第二代 / 第一代</string>
+    <string name="stylus_honor_model_gen2_desc">4096级压感 · 笔身触控双击 · 磁吸无线快充</string>
     <string name="stylus_honor_model_pen">HONOR Magic-Pen (折叠屏专属)</string>
+    <string name="stylus_honor_edition_pen">折叠屏专属</string>
+    <string name="stylus_honor_model_pen_desc">4096级微压感 · 专属物理侧键 · 侧键长按临时橡皮 · 折叠大屏适配</string>
     <string name="stylus_honor_press_4k">4096级标准压感</string>
     <string name="stylus_honor_double_tap">笔身双击手势</string>
     <string name="stylus_honor_double_tap_action">双击响应动作</string>
@@ -2888,10 +2946,24 @@
     <string name="stylus_vivo_model">手写笔硬件型号</string>
     <string name="stylus_vivo_auto_model">自动识别 (%s)</string>
     <string name="stylus_vivo_model_pencil2">vivo Pencil2 / iQOO Pencil (第二代)</string>
+    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
+    <string name="stylus_vivo_edition_pencil2">第二代</string>
+    <string name="stylus_vivo_model_pencil2_desc">笔迹预测 · 笔身双击切换 · 笔身书写振动 (需系统书写振动开关开启) · 电容膜笔身无实体按键</string>
     <string name="stylus_vivo_model_pencil2_nv">vivo Pencil2 NV (无振动版)</string>
+    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
+    <string name="stylus_vivo_edition_pencil2_nv">第二代 NV 版</string>
+    <string name="stylus_vivo_model_pencil2_nv_desc">笔迹预测 · 笔身双击切换 · 无书写振动 (NV 版无笔身马达)</string>
     <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
+    <string name="stylus_vivo_edition_pencil2s">2s 世代 (Air)</string>
+    <string name="stylus_vivo_model_pencil2s_desc">笔迹预测 · 笔身双击切换 · 实体按键单击切换 · 无书写振动</string>
     <string name="stylus_vivo_model_pencil3">vivo Pencil3 / iQOO Pencil3 (第三代)</string>
+    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
+    <string name="stylus_vivo_edition_pencil3">第三代</string>
+    <string name="stylus_vivo_model_pencil3_desc">笔迹预测 · 笔身双击切换 · 笔身书写振动 (需系统书写振动开关开启)</string>
     <string name="stylus_vivo_model_pencil1">vivo Pencil (第一代)</string>
+    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
+    <string name="stylus_vivo_edition_pencil1">第一代</string>
+    <string name="stylus_vivo_model_pencil1_desc">笔迹预测 · 实体按键单击切换 · 无笔身双击与书写振动</string>
     <string name="stylus_vivo_no_vibrate_badge">无书写振动</string>
     <string name="stylus_vivo_double_tap_action">笔身双击动作</string>
     <string name="stylus_vivo_key_mapping">按键动作映射</string>
@@ -3279,6 +3351,19 @@
     <string name="gradient_delete_stop">删除色标</string>
     <string name="gradient_set_stop_color">设置色标颜色</string>
     <string name="gradient_load_classic_presets">载入经典预设</string>
+    <string name="gradient_map_swatches">我的色卡</string>
+    <string name="gradient_map_swatch_save">保存</string>
+    <string name="gradient_map_swatch_import">导入</string>
+    <string name="gradient_map_swatch_export">导出</string>
+    <string name="gradient_map_swatch_name_title">保存色卡</string>
+    <string name="gradient_map_swatch_default_name">色卡 %1$d</string>
+    <string name="gradient_map_swatch_export_default">渐变</string>
+    <string name="gradient_map_swatch_empty">还没有色卡</string>
+    <string name="gradient_map_swatch_delete">删除色卡</string>
+    <string name="gradient_map_swatch_import_ok">已导入</string>
+    <string name="gradient_map_swatch_import_failed">无法读取渐变文件</string>
+    <string name="gradient_map_swatch_export_ok">已导出</string>
+    <string name="gradient_map_swatch_export_failed">导出失败</string>
 
     <!-- Filter Categories -->
     <string name="filter_cat_adjust_color">调整图像/颜色</string>
@@ -4856,4 +4941,19 @@
     <string name="plugin_panel_open">打开面板：%1$s</string>
     <string name="plugin_dialog_open">打开对话框：%1$s</string>
     <string name="plugin_panels_section">插件面板</string>
+
+    <!-- 画集 3D 翻页浏览 -->
+    <string name="book3d_open">3D 翻页浏览</string>
+    <string name="book3d_prev">上一对开</string>
+    <string name="book3d_next">下一对开</string>
+    <string name="book3d_jump">跳转到对开</string>
+    <string name="book3d_autoplay">自动播放</string>
+    <string name="book3d_reset_view">重置视角</string>
+    <string name="book3d_gutter">书缝弯曲</string>
+    <string name="book3d_grain">纸纹</string>
+    <string name="book3d_loading">正在生成页面贴图</string>
+    <string name="book3d_retry">重试</string>
+    <string name="book3d_empty">画集中没有可浏览的作品</string>
+    <string name="book3d_arrange">调整页序</string>
+    <string name="book3d_arrange_hint">长按拖动调整页序, 最前面那一页就是封面</string>
 </resources>

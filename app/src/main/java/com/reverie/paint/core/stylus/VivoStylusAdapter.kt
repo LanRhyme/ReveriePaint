@@ -233,14 +233,15 @@ class VivoStylusAdapter : StylusBrandAdapter {
         } catch (_: Throwable) {}
 
         val model = detectModel(context)
+        val modelDisplayName = context.getString(model.displayNameRes)
         return StylusDeviceDetected(
             brand = StylusBrand.VIVO_PENCIL,
             isCurrentDeviceSupported = isVivoDevice,
             isConnected = stylusConnected || isVivoDevice,
             deviceName = if (isVivoDevice) {
-                "${model.displayName} (${Build.MODEL})"
+                "$modelDisplayName (${Build.MODEL})"
             } else {
-                model.displayName
+                modelDisplayName
             },
         )
     }

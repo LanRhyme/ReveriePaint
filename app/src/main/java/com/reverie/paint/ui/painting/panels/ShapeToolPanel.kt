@@ -202,11 +202,7 @@ fun ShapeToolPanel(
             }
 
             // 纵向属性面板展开区
-            AnimatedVisibility(
-                visible = propsOpen && hasProps,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
+            if (propsOpen && hasProps) {
                 val maxDrawerW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
                     .coerceAtLeast(220).dp
                 Column(

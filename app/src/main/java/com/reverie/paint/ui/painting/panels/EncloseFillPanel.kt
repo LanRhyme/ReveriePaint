@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.updateEncloseFillCloseGap
+import com.reverie.paint.core.updateEncloseFillErase
 import com.reverie.paint.core.updateEncloseFillExpand
 import com.reverie.paint.core.updateEncloseFillFeather
 import com.reverie.paint.core.updateEncloseFillIncludeContour
@@ -50,6 +51,12 @@ import dev.chrisbanes.haze.HazeState
 private fun getEncloseFillSampleOptions(): List<ToolDropdownItemData<Int>> = listOf(
     ToolDropdownItemData(0, R.drawable.ic_rect, stringResource(R.string.selection_current_layer)),
     ToolDropdownItemData(1, R.drawable.ic_layers, stringResource(R.string.selection_all_layers)),
+)
+
+@Composable
+private fun getEncloseFillActionOptions(): List<ToolDropdownItemData<Int>> = listOf(
+    ToolDropdownItemData(0, R.drawable.ic_enclose_fill, stringResource(R.string.enclose_fill_action_fill)),
+    ToolDropdownItemData(1, R.drawable.ic_eraser, stringResource(R.string.enclose_fill_action_erase)),
 )
 
 @Composable
@@ -74,6 +81,8 @@ fun EncloseFillPanel(
     onTolerance: (Int) -> Unit = { vm.updateEncloseFillTolerance(it) },
     sampleLayers: Int = vm.encloseFillSampleLayers,
     onSampleLayers: (Int) -> Unit = { vm.updateEncloseFillSampleLayers(it) },
+    erase: Boolean = vm.encloseFillErase,
+    onErase: (Boolean) -> Unit = { vm.updateEncloseFillErase(it) },
     expand: Int = vm.encloseFillExpand,
     onExpand: (Int) -> Unit = { vm.updateEncloseFillExpand(it) },
     feather: Int = vm.encloseFillFeather,
@@ -81,22 +90,34 @@ fun EncloseFillPanel(
     hazeState: HazeState? = null,
 ) {
     val sampleOptions = getEncloseFillSampleOptions()
+    val actionOptions = getEncloseFillActionOptions()
     val modeOptions = getEncloseFillRegionModeOptions()
     var propsOpen by remember { mutableStateOf(false) }
 
     ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
-        val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
+        val maxDrawerW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
             .coerceAtLeast(220).dp
+        val modeLabel = when (vm.encloseFillRegionMode) {
+            EncloseFillRegionMode.ALL -> stringResource(R.string.enclose_fill_mode_all_short)
+            EncloseFillRegionMode.TRANSPARENT -> stringResource(R.string.enclose_fill_mode_transparent_short)
+            EncloseFillRegionMode.SPECIFIC_COLOR -> stringResource(R.string.enclose_fill_mode_specific_color_short)
+            EncloseFillRegionMode.EXCEPT_SPECIFIC_COLOR -> stringResource(R.string.enclose_fill_mode_except_specific_color_short)
+        }
         Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.width(minOf(320.dp, maxPanelW)),
         ) {
-            // 常驻第一行: 采样图层 + 闭合空隙主滑块 + 展开/折叠属性按钮
+            // 常驻第一行: 填充/擦除 + 采样图层 + 判定区域 + 展开/折叠属性按钮
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                ToolBubbleDropdown(
+                    items = actionOptions,
+                    selected = if (erase) 1 else 0,
+                    onSelect = { onErase(it == 1) },
+                    active = true,
+                )
                 ToolBubbleDropdown(
                     items = sampleOptions,
                     selected = sampleLayers,
@@ -108,15 +129,13 @@ fun EncloseFillPanel(
                     onSelect = onSampleLayers,
                     active = true,
                 )
-                Box(modifier = Modifier.weight(1f)) {
-                    ToolFloatSlider(
-                        label = stringResource(R.string.fill_close_gap),
-                        valueText = "${closeGap}px",
-                        range = 0f..32f,
-                        value = closeGap.toFloat().coerceIn(0f, 32f),
-                        onValue = { onCloseGap(it.toInt()) },
-                    )
-                }
+                ToolBubbleDropdown(
+                    items = modeOptions,
+                    selected = vm.encloseFillRegionMode,
+                    labelOverride = modeLabel,
+                    onSelect = { vm.updateEncloseFillRegionMode(it) },
+                    active = true,
+                )
                 ToolActionButton(
                     iconRes = R.drawable.ic_sliders,
                     label = if (propsOpen) {
@@ -130,66 +149,56 @@ fun EncloseFillPanel(
             }
 
             // 折叠展开高级选项 (就地原地展开，不弹任何独立对话框)
-            AnimatedVisibility(visible = propsOpen) {
+            // 尺寸过渡由 ToolFloatPanel 统一负责, 这里只淡入淡出, 避免高度被动画两次
+            if (propsOpen) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .width(minOf(340.dp, maxDrawerW))
                         .padding(vertical = 2.dp),
                 ) {
-                    // 过滤模式下拉选择 + 颜色拾取 (如果需要特定色)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                    // 闭合空隙
+                    ToolFloatSlider(
+                        label = stringResource(R.string.fill_close_gap),
+                        valueText = "${closeGap}px",
+                        range = 0f..32f,
+                        value = closeGap.toFloat().coerceIn(0f, 32f),
+                        onValue = { onCloseGap(it.toInt()) },
+                        labelWidth = 48.dp,
+                    )
+
+                    // 特定色拾取 (只在需要指定颜色的判定区域下出现)
+                    if (vm.encloseFillRegionMode == EncloseFillRegionMode.SPECIFIC_COLOR ||
+                        vm.encloseFillRegionMode == EncloseFillRegionMode.EXCEPT_SPECIFIC_COLOR
                     ) {
-                        val modeLabel = when (vm.encloseFillRegionMode) {
-                            EncloseFillRegionMode.ALL -> stringResource(R.string.enclose_fill_mode_all_short)
-                            EncloseFillRegionMode.TRANSPARENT -> stringResource(R.string.enclose_fill_mode_transparent_short)
-                            EncloseFillRegionMode.SPECIFIC_COLOR -> stringResource(R.string.enclose_fill_mode_specific_color_short)
-                            EncloseFillRegionMode.EXCEPT_SPECIFIC_COLOR -> stringResource(R.string.enclose_fill_mode_except_specific_color_short)
-                        }
-
-                        ToolBubbleDropdown(
-                            items = modeOptions,
-                            selected = vm.encloseFillRegionMode,
-                            labelOverride = modeLabel,
-                            onSelect = { vm.updateEncloseFillRegionMode(it) },
-                            active = true,
-                        )
-
-                        if (vm.encloseFillRegionMode == EncloseFillRegionMode.SPECIFIC_COLOR ||
-                            vm.encloseFillRegionMode == EncloseFillRegionMode.EXCEPT_SPECIFIC_COLOR
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(Theme.cornerShape(8.dp))
-                                    .background(Morandi.panelHi)
-                                    .clickable {
-                                        runCatching {
-                                            android.graphics.Color.parseColor(vm.brushColor)
-                                        }.onSuccess {
-                                            vm.updateEncloseFillSpecificColor(it)
-                                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(Theme.cornerShape(8.dp))
+                                .background(Morandi.panelHi)
+                                .clickable {
+                                    runCatching {
+                                        android.graphics.Color.parseColor(vm.brushColor)
+                                    }.onSuccess {
+                                        vm.updateEncloseFillSpecificColor(it)
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.enclose_fill_use_current_color),
-                                    fontSize = 11.sp,
-                                    color = Morandi.text,
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(vm.encloseFillSpecificColor))
-                                        .border(1.dp, Morandi.hairline, CircleShape)
-                                )
-                            }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.enclose_fill_use_current_color),
+                                fontSize = 11.sp,
+                                color = Morandi.text,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(vm.encloseFillSpecificColor))
+                                    .border(1.dp, Morandi.hairline, CircleShape)
+                            )
                         }
                     }
 

@@ -63,8 +63,9 @@ internal fun HonorStylusConfigDialog(
         stringResource(R.string.stylus_action_none) to "none",
     )
 
+    val detectedEditionName = stringResource(vm.detectedHonorPencilModel.editionNameRes)
     val modelOptions = listOf(
-        "AUTO" to stringResource(R.string.stylus_honor_auto_model, vm.detectedHonorPencilModel.editionName),
+        "AUTO" to stringResource(R.string.stylus_honor_auto_model, detectedEditionName),
         "MAGIC_PENCIL_3" to stringResource(R.string.stylus_honor_model_gen3),
         "MAGIC_PENCIL_2" to stringResource(R.string.stylus_honor_model_gen2),
         "MAGIC_PEN" to stringResource(R.string.stylus_honor_model_pen),
@@ -108,7 +109,7 @@ internal fun HonorStylusConfigDialog(
                             "MAGIC_PENCIL_3" -> stringResource(R.string.stylus_honor_model_gen3)
                             "MAGIC_PENCIL_2" -> stringResource(R.string.stylus_honor_model_gen2)
                             "MAGIC_PEN" -> stringResource(R.string.stylus_honor_model_pen)
-                            else -> stringResource(R.string.stylus_honor_auto_model, vm.detectedHonorPencilModel.editionName)
+                            else -> stringResource(R.string.stylus_honor_auto_model, detectedEditionName)
                         }
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_honor_model),
@@ -126,7 +127,7 @@ internal fun HonorStylusConfigDialog(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = vm.honorPencilModel.displayName,
+                                    text = stringResource(vm.honorPencilModel.displayNameRes),
                                     color = colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -148,7 +149,7 @@ internal fun HonorStylusConfigDialog(
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = vm.honorPencilModel.desc,
+                                text = stringResource(vm.honorPencilModel.descRes),
                                 color = colors.subText,
                                 fontSize = 11.sp,
                                 lineHeight = 15.sp,

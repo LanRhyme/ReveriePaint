@@ -4,6 +4,9 @@
 
 package com.reverie.paint.core.stylus
 
+import androidx.annotation.StringRes
+import com.reverie.paint.R
+
 enum class StylusBrand(val displayName: String, val subtitle: String) {
     OPPO_ONEPLUS("OPPO Pencil / 一加智能手写笔", "适配笔身双击、书写震动与拟真发声"),
     HUAWEI_MPENCIL("HUAWEI M-Pencil", "适配笔身双击、星闪低延迟、物理侧键映射与触感联动"),
@@ -74,6 +77,9 @@ enum class OppoPencilModel(
     val hasSlideGesture: Boolean,
     val hasAiPrediction: Boolean,
     val desc: String,
+    @param:StringRes val displayNameRes: Int,
+    @param:StringRes val editionNameRes: Int,
+    @param:StringRes val descRes: Int,
 ) {
     STANDARD(
         displayName = "OPPO / 一加手写笔 标准版",
@@ -82,7 +88,10 @@ enum class OppoPencilModel(
         hasInPenHaptics = false,
         hasSlideGesture = false,
         hasAiPrediction = false,
-        desc = "4096级压感 · 笔身双击手势 · 平板微震与发声联动"
+        desc = "4096级压感 · 笔身双击手势 · 平板微震与发声联动",
+        displayNameRes = R.string.stylus_oppo_model_standard_name,
+        editionNameRes = R.string.stylus_oppo_edition_standard,
+        descRes = R.string.stylus_oppo_model_standard_desc,
     ),
     PRO(
         displayName = "OPPO / 一加手写笔 Pro",
@@ -91,7 +100,10 @@ enum class OppoPencilModel(
         hasInPenHaptics = true,
         hasSlideGesture = true,
         hasAiPrediction = false,
-        desc = "16384级超高压感 (原生支持) · 笔身内置超线性微震 · 笔身触控滑动"
+        desc = "16384级超高压感 (原生支持) · 笔身内置超线性微震 · 笔身触控滑动",
+        displayNameRes = R.string.stylus_oppo_model_pro_name,
+        editionNameRes = R.string.stylus_oppo_edition_pro,
+        descRes = R.string.stylus_oppo_model_pro_desc,
     );
 
     val generationName: String get() = editionName
@@ -124,6 +136,9 @@ enum class HuaweiPencilModel(
     val hasDoubleTap: Boolean,
     val hasSqueeze: Boolean = false,
     val desc: String,
+    @param:StringRes val displayNameRes: Int,
+    @param:StringRes val editionNameRes: Int,
+    @param:StringRes val descRes: Int,
 ) {
     PRO(
         displayName = "HUAWEI M-Pencil Pro",
@@ -133,6 +148,9 @@ enum class HuaweiPencilModel(
         hasDoubleTap = true,
         hasSqueeze = true,
         desc = "星闪 NearLink 传输 · 16384级超万级压感 · 笔身轻捏/挤压手势 · 隐形触控双击 · 内置微型线性微震",
+        displayNameRes = R.string.stylus_huawei_model_pro_name,
+        editionNameRes = R.string.stylus_huawei_edition_pro,
+        descRes = R.string.stylus_huawei_model_pro_desc,
     ),
     GEN3_NEARLINK(
         displayName = "HUAWEI M-Pencil (第三代星闪版)",
@@ -142,6 +160,9 @@ enum class HuaweiPencilModel(
         hasDoubleTap = true,
         hasSqueeze = false,
         desc = "星闪 NearLink 无线传输 · 16384级超万级压感 · 笔身双击手势 · 极速采样与微秒级时延",
+        displayNameRes = R.string.stylus_huawei_model_gen3,
+        editionNameRes = R.string.stylus_huawei_edition_gen3,
+        descRes = R.string.stylus_huawei_model_gen3_desc,
     ),
     GEN2(
         displayName = "HUAWEI M-Pencil (第二代)",
@@ -151,6 +172,9 @@ enum class HuaweiPencilModel(
         hasDoubleTap = true,
         hasSqueeze = false,
         desc = "蓝牙无线通信 · 4096级高精度压感 · 360°隐形触控双击 · 磁吸无线快充",
+        displayNameRes = R.string.stylus_huawei_model_gen2,
+        editionNameRes = R.string.stylus_huawei_edition_gen2,
+        descRes = R.string.stylus_huawei_model_gen2_desc,
     ),
     GEN1(
         displayName = "HUAWEI M-Pencil / M-Pen (第一代)",
@@ -160,6 +184,9 @@ enum class HuaweiPencilModel(
         hasDoubleTap = false,
         hasSqueeze = false,
         desc = "4096级标准压感 · 物理侧键 · 基础手写与触控适配",
+        displayNameRes = R.string.stylus_huawei_model_gen1,
+        editionNameRes = R.string.stylus_huawei_edition_gen1,
+        descRes = R.string.stylus_huawei_model_gen1_desc,
     );
 
     companion object {
@@ -180,6 +207,9 @@ enum class HonorPencilModel(
     val maxPressure: Int,
     val hasPhysicalButton: Boolean,
     val desc: String,
+    @param:StringRes val displayNameRes: Int,
+    @param:StringRes val editionNameRes: Int,
+    @param:StringRes val descRes: Int,
 ) {
     MAGIC_PENCIL_3(
         displayName = "HONOR Magic-Pencil 3",
@@ -187,6 +217,9 @@ enum class HonorPencilModel(
         maxPressure = 4096,
         hasPhysicalButton = false,
         desc = "4096级高精度压感 · 笔身触控双击 · 零时延超清跟手 · 平板线性马达触感联动",
+        displayNameRes = R.string.stylus_honor_model_gen3,
+        editionNameRes = R.string.stylus_honor_edition_gen3,
+        descRes = R.string.stylus_honor_model_gen3_desc,
     ),
     MAGIC_PENCIL_2(
         displayName = "HONOR Magic-Pencil 2 / 1",
@@ -194,6 +227,9 @@ enum class HonorPencilModel(
         maxPressure = 4096,
         hasPhysicalButton = false,
         desc = "4096级压感 · 笔身触控双击 · 磁吸无线快充",
+        displayNameRes = R.string.stylus_honor_model_gen2,
+        editionNameRes = R.string.stylus_honor_edition_gen2,
+        descRes = R.string.stylus_honor_model_gen2_desc,
     ),
     MAGIC_PEN(
         displayName = "HONOR Magic-Pen (折叠屏专属)",
@@ -201,6 +237,9 @@ enum class HonorPencilModel(
         maxPressure = 4096,
         hasPhysicalButton = true,
         desc = "4096级微压感 · 专属物理侧键 · 侧键长按临时橡皮 · 折叠大屏适配",
+        displayNameRes = R.string.stylus_honor_model_pen,
+        editionNameRes = R.string.stylus_honor_edition_pen,
+        descRes = R.string.stylus_honor_model_pen_desc,
     );
 
     companion object {
@@ -225,6 +264,9 @@ enum class XiaomiPencilModel(
     val hasSqueezeGesture: Boolean = false,
     val hasPhysicalButtons: Boolean = true,
     val desc: String,
+    @param:StringRes val displayNameRes: Int,
+    @param:StringRes val editionNameRes: Int,
+    @param:StringRes val descRes: Int,
 ) {
     FOCUS_PEN_PRO(
         displayName = "小米焦点触控笔 Pro (Xiaomi Focus Pen Pro)",
@@ -236,6 +278,9 @@ enum class XiaomiPencilModel(
         hasSqueezeGesture = true,
         hasPhysicalButtons = false,
         desc = "16384级超万级压感 · 无按键一体化触控 · 轻捏与双击快捷交互 · 笔身滑动调参 · 内置触觉线性微震",
+        displayNameRes = R.string.stylus_xiaomi_focus_pro_model,
+        editionNameRes = R.string.stylus_xiaomi_edition_focus_pro,
+        descRes = R.string.stylus_xiaomi_model_focus_pro_desc,
     ),
     FOCUS_PEN(
         displayName = "小米焦点触控笔 (Xiaomi Focus Pen)",
@@ -247,6 +292,9 @@ enum class XiaomiPencilModel(
         hasSqueezeGesture = false,
         hasPhysicalButtons = true,
         desc = "8192级超高压感 · 独立多功能焦点键 · 物理书写/截图双按键 · 极低时延与触感联动",
+        displayNameRes = R.string.stylus_xiaomi_focus_model,
+        editionNameRes = R.string.stylus_xiaomi_edition_focus,
+        descRes = R.string.stylus_xiaomi_model_focus_desc,
     ),
     SMART_PEN_2(
         displayName = "小米灵感触控笔 (第二代)",
@@ -258,6 +306,9 @@ enum class XiaomiPencilModel(
         hasSqueezeGesture = false,
         hasPhysicalButtons = true,
         desc = "4096级高精度压感 · 书写键双击切工具 · 物理主/副双侧键 · 磁吸无线快充",
+        displayNameRes = R.string.stylus_xiaomi_smart2_model,
+        editionNameRes = R.string.stylus_xiaomi_edition_smart2,
+        descRes = R.string.stylus_xiaomi_model_smart2_desc,
     ),
     SMART_PEN_1(
         displayName = "小米灵感触控笔 (第一代)",
@@ -269,6 +320,9 @@ enum class XiaomiPencilModel(
         hasSqueezeGesture = false,
         hasPhysicalButtons = true,
         desc = "4096级标准压感 · 物理双按键 · 基础手写与触控适配",
+        displayNameRes = R.string.stylus_xiaomi_smart1_model,
+        editionNameRes = R.string.stylus_xiaomi_edition_smart1,
+        descRes = R.string.stylus_xiaomi_model_smart1_desc,
     );
 
     companion object {
@@ -294,6 +348,9 @@ enum class VivoPencilModel(
     val hasWritingVibrate: Boolean,
     val hasPhysicalButtons: Boolean,
     val desc: String,
+    @param:StringRes val displayNameRes: Int,
+    @param:StringRes val editionNameRes: Int,
+    @param:StringRes val descRes: Int,
 ) {
     VIVO_PENCIL2(
         displayName = "vivo Pencil2 / iQOO Pencil",
@@ -302,6 +359,9 @@ enum class VivoPencilModel(
         hasWritingVibrate = true,
         hasPhysicalButtons = false,
         desc = "笔迹预测 · 笔身双击切换 · 笔身书写振动 (需系统书写振动开关开启) · 电容膜笔身无实体按键",
+        displayNameRes = R.string.stylus_vivo_model_pencil2_name,
+        editionNameRes = R.string.stylus_vivo_edition_pencil2,
+        descRes = R.string.stylus_vivo_model_pencil2_desc,
     ),
     VIVO_PENCIL2_NV(
         displayName = "vivo Pencil2 NV",
@@ -310,6 +370,9 @@ enum class VivoPencilModel(
         hasWritingVibrate = false,
         hasPhysicalButtons = false,
         desc = "笔迹预测 · 笔身双击切换 · 无书写振动 (NV 版无笔身马达)",
+        displayNameRes = R.string.stylus_vivo_model_pencil2_nv_name,
+        editionNameRes = R.string.stylus_vivo_edition_pencil2_nv,
+        descRes = R.string.stylus_vivo_model_pencil2_nv_desc,
     ),
     VIVO_PENCIL2S(
         displayName = "iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s",
@@ -318,6 +381,9 @@ enum class VivoPencilModel(
         hasWritingVibrate = false,
         hasPhysicalButtons = true,
         desc = "笔迹预测 · 笔身双击切换 · 实体按键单击切换 · 无书写振动",
+        displayNameRes = R.string.stylus_vivo_model_pencil2s,
+        editionNameRes = R.string.stylus_vivo_edition_pencil2s,
+        descRes = R.string.stylus_vivo_model_pencil2s_desc,
     ),
     VIVO_PENCIL3(
         displayName = "vivo Pencil3 / iQOO Pencil3",
@@ -326,6 +392,9 @@ enum class VivoPencilModel(
         hasWritingVibrate = true,
         hasPhysicalButtons = false,
         desc = "笔迹预测 · 笔身双击切换 · 笔身书写振动 (需系统书写振动开关开启)",
+        displayNameRes = R.string.stylus_vivo_model_pencil3_name,
+        editionNameRes = R.string.stylus_vivo_edition_pencil3,
+        descRes = R.string.stylus_vivo_model_pencil3_desc,
     ),
     VIVO_PENCIL1(
         displayName = "vivo Pencil",
@@ -334,6 +403,9 @@ enum class VivoPencilModel(
         hasWritingVibrate = false,
         hasPhysicalButtons = true,
         desc = "笔迹预测 · 实体按键单击切换 · 无笔身双击与书写振动",
+        displayNameRes = R.string.stylus_vivo_model_pencil1_name,
+        editionNameRes = R.string.stylus_vivo_edition_pencil1,
+        descRes = R.string.stylus_vivo_model_pencil1_desc,
     );
 
     companion object {

@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -85,7 +86,10 @@ internal fun CountdownTimerWindow(
     hazeState: HazeState?,
 ) {
     var customMinutes by remember { mutableStateOf("") }
+    var minutesFocused by remember { mutableStateOf(false) }
     var pinnedOpen by remember { mutableStateOf(false) }
+    // 输入框聚焦期间屏蔽画布快捷键: layer_delete 默认绑了 Backspace, 不屏蔽会把退格当删图层
+    if (minutesFocused) TextInputGuard(vm)
     val interactionSource = remember { MutableInteractionSource() }
     val hovered by interactionSource.collectIsHoveredAsState()
     val expanded = hovered || pinnedOpen
@@ -292,7 +296,9 @@ internal fun CountdownTimerWindow(
                             ),
                             cursorBrush = SolidColor(Morandi.accent),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { minutesFocused = it.isFocused },
                         )
                     }
                     ReTextButton(

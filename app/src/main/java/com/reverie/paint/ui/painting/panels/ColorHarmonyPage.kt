@@ -176,8 +176,8 @@ fun ColorHarmonyPage(
                     .height(28.dp),
                 trackColor = Morandi.panelHi,
                 pillColor = Morandi.accent,
-                trackCornerRadius = 8.dp,
-                pillCornerRadius = 6.dp,
+                trackCornerRadius = Theme.corners.sm,
+                pillCornerRadius = Theme.corners.xs,
                 trackPadding = 2.dp,
             ) { idx, isActive ->
                 Text(

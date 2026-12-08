@@ -967,8 +967,8 @@ private fun SegmentedModeSelector(
             .height(34.dp),
         trackColor = Morandi.panelHi.copy(alpha = 0.70f),
         pillColor = Morandi.accent,
-        trackCornerRadius = 10.dp,
-        pillCornerRadius = 8.dp,
+        trackCornerRadius = Theme.corners.md,
+        pillCornerRadius = Theme.corners.sm,
         trackPadding = 3.dp,
     ) { idx, isActive ->
         Text(
@@ -1011,8 +1011,8 @@ private fun PerspectiveSubModeSelector(
             .height(32.dp),
         trackColor = Morandi.panelHi.copy(alpha = 0.65f),
         pillColor = Morandi.accent.copy(alpha = 0.9f),
-        trackCornerRadius = 10.dp,
-        pillCornerRadius = 8.dp,
+        trackCornerRadius = Theme.corners.md,
+        pillCornerRadius = Theme.corners.sm,
         trackPadding = 3.dp,
     ) { idx, isActive ->
         Text(
@@ -1045,8 +1045,8 @@ private fun <T> SegmentedOptionSelector(
             .height(32.dp),
         trackColor = Morandi.panelHi.copy(alpha = 0.65f),
         pillColor = Morandi.accent.copy(alpha = 0.9f),
-        trackCornerRadius = 10.dp,
-        pillCornerRadius = 8.dp,
+        trackCornerRadius = Theme.corners.md,
+        pillCornerRadius = Theme.corners.sm,
         trackPadding = 3.dp,
     ) { idx, isActive ->
         Text(

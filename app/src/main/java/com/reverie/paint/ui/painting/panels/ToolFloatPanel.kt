@@ -5,6 +5,8 @@
 package com.reverie.paint.ui.painting.panels
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -138,7 +140,17 @@ fun ToolFloatPanel(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        content()
+        // 属性展开/收起时内容宽高都会变: 在这里统一做尺寸过渡。
+        // animateContentSize 自带 alignment 参数 (默认左上) 决定内容在动画尺寸里怎么摆,
+        // 必须显式给"顶部居中", 否则收起时第一行会先跳到左边再缩回去。
+        Box(
+            modifier = Modifier.animateContentSize(
+                animationSpec = spring(dampingRatio = 1f, stiffness = 500f),
+                alignment = Alignment.TopCenter,
+            ),
+        ) {
+            content()
+        }
     }
 }
 

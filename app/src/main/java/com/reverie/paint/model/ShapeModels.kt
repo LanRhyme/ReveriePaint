@@ -81,6 +81,29 @@ object ShapeGeometry {
     }
 
     /**
+     * 计算考虑等比约束后的有效终点坐标
+     */
+    fun effectiveBoxEnd(p1: Point2D, p2: Point2D, keepAspect: Boolean): Point2D =
+        if (keepAspect) constrainAspect(p1, p2) else p2
+
+    /**
+     * 根据中心点与外接半径计算外接框 (p1, p2), 保证 hypot(p2 - p1) / 2 == radius
+     */
+    fun boundsForOuterRadius(center: Point2D, radius: Float): Pair<Point2D, Point2D> {
+        val half = radius.coerceAtLeast(0f) * 0.70710677f
+        return Point2D(center.x - half, center.y - half) to Point2D(center.x + half, center.y + half)
+    }
+
+    /**
+     * 由局部未旋转坐标计算圆角矩形圆角半径 (沿左上角 45° 对角线投影)
+     */
+    fun cornerRadiusFromLocalPoint(tl: Point2D, br: Point2D, localPos: Point2D): Float {
+        val maxR = minOf(abs(br.x - tl.x), abs(br.y - tl.y)) / 2f
+        val projected = ((localPos.x - tl.x) + (localPos.y - tl.y)) / 2f
+        return projected.coerceIn(0f, maxR)
+    }
+
+    /**
      * 计算两点确定的正规化外接矩形 (左上, 右下)
      */
     fun normalizeRect(p1: Point2D, p2: Point2D): Pair<Point2D, Point2D> {

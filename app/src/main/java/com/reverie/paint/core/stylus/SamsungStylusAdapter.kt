@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.executeStylusAction
 
@@ -81,7 +82,11 @@ class SamsungStylusAdapter : StylusBrandAdapter {
             brand = StylusBrand.SAMSUNG_SPEN,
             isCurrentDeviceSupported = isSamsungDevice,
             isConnected = samsungStylusConnected || isSamsungDevice,
-            deviceName = if (isSamsungDevice) "Samsung S Pen (${Build.MODEL})" else "三星 S Pen",
+            deviceName = if (isSamsungDevice) {
+                "Samsung S Pen (${Build.MODEL})"
+            } else {
+                context.getString(R.string.stylus_samsung_brand_name)
+            },
         )
     }
 

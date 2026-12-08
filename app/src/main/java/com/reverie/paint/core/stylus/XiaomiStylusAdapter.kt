@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.reverie.paint.R
 import com.reverie.paint.core.Page
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.BarrelRollState
@@ -119,7 +120,7 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
         isSupportedXiaomiDevice = isXiaomiDevice
 
         var xiaomiStylusConnected = false
-        var detectedPenName = "小米灵感触控笔"
+        var detectedPenName = context.getString(R.string.stylus_xiaomi_pen_smart)
         try {
             val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
             if (inputManager != null) {
@@ -134,9 +135,9 @@ class XiaomiStylusAdapter : StylusBrandAdapter {
                         if (name.contains("xiaomi") || name.contains("mi pen") || name.contains("smart pen") || name.contains("focus")) {
                             xiaomiStylusConnected = true
                             if (name.contains("focus pro") || name.contains("focus pen pro") || name.contains("stylus pro")) {
-                                detectedPenName = "小米焦点触控笔 Pro"
+                                detectedPenName = context.getString(R.string.stylus_xiaomi_pen_focus_pro)
                             } else if (name.contains("focus")) {
-                                detectedPenName = "小米焦点触控笔"
+                                detectedPenName = context.getString(R.string.stylus_xiaomi_pen_focus)
                             }
                             break
                         }

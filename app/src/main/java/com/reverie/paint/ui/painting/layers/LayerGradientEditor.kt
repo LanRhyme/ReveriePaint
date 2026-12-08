@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -122,6 +123,24 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.components.ReDialogSurface
+import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.ReSectionTitle
+import com.reverie.paint.ui.components.ReTextInput
+import com.reverie.paint.ui.painting.TextInputGuard
+import com.reverie.paint.model.GradientColorStop
+import com.reverie.paint.model.GradientGgrCodec
+import com.reverie.paint.model.GradientPreset
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -214,6 +233,20 @@ private val GRADIENT_PRESETS = listOf(
     ),
 )
 
+private const val MAX_GGR_BYTES = 256 * 1024
+
+/** 渐变导出: SAF 建档合约 (.ggr 没有注册 MIME, 用 octet-stream + 带扩展名的标题)。 */
+private class CreateGradientDocument : ActivityResultContract<String, Uri?>() {
+    override fun createIntent(context: Context, input: String): Intent =
+        Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_TITLE, input)
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        intent.takeIf { resultCode == Activity.RESULT_OK }?.data
+}
+
 @Deprecated("Use CompactColorPickerPopup instead", ReplaceWith("CompactColorPickerPopup(title, initialColor, onColorSelected, onDismiss)"))
 @Composable
 fun CompactColorPickerDialog(
@@ -287,6 +320,82 @@ internal fun CustomGradientEditor(
     }
 
     val activeStop = stops.find { it.id == selectedStopId } ?: stops.firstOrNull()
+
+    // ---- 渐变映射色卡库 (独立于填充渐变工具的预设): 保存当前 / 导入 / 导出 .ggr ----
+    val context = LocalContext.current
+    var swatches by remember { mutableStateOf(GradientMapSwatchStore.load(context)) }
+    var showSaveSwatchDialog by remember { mutableStateOf(false) }
+    var newSwatchName by remember { mutableStateOf("") }
+    var lastAppliedSwatchName by remember { mutableStateOf<String?>(null) }
+
+    // Composable 内一律用 stringResource 取文案 (lint: LocalContextGetResourceValueCall),
+    // 启动器/按钮回调不是 Composable 作用域, 直接引用这里解析好的值
+    val importFailedMsg = stringResource(R.string.gradient_map_swatch_import_failed)
+    val importOkMsg = stringResource(R.string.gradient_map_swatch_import_ok)
+    val exportOkMsg = stringResource(R.string.gradient_map_swatch_export_ok)
+    val exportFailedMsg = stringResource(R.string.gradient_map_swatch_export_failed)
+    val exportDefaultName = stringResource(R.string.gradient_map_swatch_export_default)
+    val defaultSwatchName = stringResource(R.string.gradient_map_swatch_default_name, swatches.size + 1)
+
+    val currentStops: () -> List<GradientColorStop> = {
+        stops.map { GradientColorStop(it.pos, it.color.toArgb()) }.sortedBy { it.position }
+    }
+    val persistSwatches: (List<GradientPreset>) -> Unit = { next ->
+        swatches = next
+        GradientMapSwatchStore.save(context, next)
+    }
+    val applySwatch: (GradientPreset) -> Unit = { swatch ->
+        stops.clear()
+        swatch.stops.forEachIndexed { i, s ->
+            stops.add(CustomGradStop(System.currentTimeMillis() + i, s.position, Color(s.colorArgb)))
+        }
+        selectedStopId = stops.first().id
+        lastAppliedSwatchName = swatch.nameStr
+        currentOnGradientChanged()
+    }
+
+    val importSwatchLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = runCatching {
+            ImageImportHelper.openInputStreamWithFallback(context, uri)?.use { stream ->
+                val buf = ByteArray(MAX_GGR_BYTES)
+                var total = 0
+                while (total < buf.size) {
+                    val n = stream.read(buf, total, buf.size - total)
+                    if (n <= 0) break
+                    total += n
+                }
+                String(buf, 0, total, Charsets.UTF_8)
+            }
+        }.getOrNull()
+        val decoded = text?.let { GradientGgrCodec.decode(it) }
+        if (decoded == null) {
+            Toast.makeText(context, importFailedMsg, Toast.LENGTH_SHORT).show()
+            return@rememberLauncherForActivityResult
+        }
+        val fileStem = ImageImportHelper.getFileName(context, uri)?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+        val name = decoded.name.ifBlank { fileStem ?: defaultSwatchName }
+        persistSwatches(
+            swatches + GradientPreset(
+                id = "swatch_${System.currentTimeMillis()}",
+                nameStr = name,
+                stops = decoded.stops,
+            ),
+        )
+        Toast.makeText(context, importOkMsg, Toast.LENGTH_SHORT).show()
+    }
+
+    val exportSwatchLauncher = rememberLauncherForActivityResult(CreateGradientDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val name = lastAppliedSwatchName ?: exportDefaultName
+        val payload = currentStops()
+        val ok = payload.size >= 2 && runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { out ->
+                out.write(GradientGgrCodec.encode(name, payload).toByteArray())
+            } != null
+        }.getOrDefault(false)
+        Toast.makeText(context, if (ok) exportOkMsg else exportFailedMsg, Toast.LENGTH_SHORT).show()
+    }
 
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Gradient Track with Drag Handles
@@ -557,7 +666,7 @@ internal fun CustomGradientEditor(
                         Row(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(Theme.cornerShape(6.dp))
+                                .clip(RoundedCornerShape(Theme.corners.sm))
                                 .background(Morandi.panelHi)
                                 .noRippleClickable {
                                     stops.clear()
@@ -586,6 +695,151 @@ internal fun CustomGradientEditor(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // ---- 我的色卡: 保存当前渐变 / 导入 .ggr / 导出 .ggr ----
+        ReSectionTitle(stringResource(R.string.gradient_map_swatches))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            ReTextButton(
+                text = stringResource(R.string.gradient_map_swatch_save),
+                onClick = { showSaveSwatchDialog = true },
+                icon = R.drawable.ic_save,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f),
+            )
+            ReTextButton(
+                text = stringResource(R.string.gradient_map_swatch_import),
+                onClick = { importSwatchLauncher.launch("*/*") },
+                icon = R.drawable.ic_import,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f),
+            )
+            ReTextButton(
+                text = stringResource(R.string.gradient_map_swatch_export),
+                onClick = {
+                    val name = lastAppliedSwatchName ?: exportDefaultName
+                    exportSwatchLauncher.launch(ImageImportHelper.sanitizeFileName(name, "gradient") + ".ggr")
+                },
+                icon = R.drawable.ic_export,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        if (swatches.isEmpty()) {
+            Text(
+                text = stringResource(R.string.gradient_map_swatch_empty),
+                color = Morandi.subText,
+                fontSize = 11.sp,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                swatches.chunked(2).forEach { rowSwatches ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        rowSwatches.forEach { swatch ->
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
+                                    .background(Morandi.panelHi)
+                                    .noRippleClickable { applySwatch(swatch) }
+                                    .padding(start = 6.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp, 12.dp)
+                                        .clip(RoundedCornerShape(Theme.corners.xs))
+                                        .background(
+                                            Brush.horizontalGradient(swatch.stops.map { Color(it.colorArgb) }),
+                                        ),
+                                )
+                                Text(
+                                    text = swatch.nameStr.orEmpty(),
+                                    color = Morandi.text,
+                                    fontSize = 10.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ReIconButton(
+                                    icon = R.drawable.ic_trash,
+                                    desc = stringResource(R.string.gradient_map_swatch_delete),
+                                    onTap = { persistSwatches(swatches.filterNot { it.id == swatch.id }) },
+                                    size = 26.dp,
+                                    iconSize = 13.dp,
+                                    tint = Morandi.subText,
+                                )
+                            }
+                        }
+                        if (rowSwatches.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        if (showSaveSwatchDialog) {
+            vm?.let { TextInputGuard(it) }
+            ReDialogSurface(
+                onDismissRequest = { showSaveSwatchDialog = false },
+                containerColor = Morandi.panel,
+                maxWidth = 360.dp,
+            ) {
+                Text(
+                    text = stringResource(R.string.gradient_map_swatch_name_title),
+                    color = Morandi.text,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(12.dp))
+                ReTextInput(
+                    value = newSwatchName,
+                    onValueChange = { newSwatchName = it },
+                    placeholder = stringResource(R.string.gradient_preset_name_hint),
+                )
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ReTextButton(
+                        stringResource(R.string.common_cancel),
+                        { showSaveSwatchDialog = false },
+                        textColor = Morandi.subText,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    ReTextButton(
+                        text = stringResource(R.string.gradient_map_swatch_save),
+                        onClick = {
+                            val payload = currentStops()
+                            if (payload.size >= 2) {
+                                val name = newSwatchName.trim().ifEmpty { defaultSwatchName }
+                                persistSwatches(
+                                    swatches + GradientPreset(
+                                        id = "swatch_${System.currentTimeMillis()}",
+                                        nameStr = name,
+                                        stops = payload,
+                                    ),
+                                )
+                                lastAppliedSwatchName = name
+                            }
+                            newSwatchName = ""
+                            showSaveSwatchDialog = false
+                        },
+                        primary = true,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }

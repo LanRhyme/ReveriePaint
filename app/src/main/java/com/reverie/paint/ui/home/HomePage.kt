@@ -112,6 +112,11 @@ fun HomePage(vm: PaintViewModel) {
     var showMoreMenu by remember { mutableStateOf(false) }
     var showAutoSaveHistoryDialog by remember { mutableStateOf(false) }
 
+    // 画集 3D 翻页浏览 (整屏覆盖层)
+    var showBook3d by remember { mutableStateOf(false) }
+    var book3dAlbumName by remember { mutableStateOf("") }
+    var book3dProjects by remember { mutableStateOf<List<Project>>(emptyList()) }
+
     val importLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -370,16 +375,32 @@ fun HomePage(vm: PaintViewModel) {
         )
     }
 
+    // 删除的二级确认 (长按按钮), 与绘画页"长按放弃"同一套交互
+    var holdDeleteTarget by remember { mutableStateOf<Project?>(null) }
+    var showHoldBatchDelete by remember { mutableStateOf(false) }
+
     if (projectToDelete != null) {
         val deleteTarget = projectToDelete!!
         DeleteProjectDialog(
             colors = colors,
             target = deleteTarget,
-            onDelete = {
+            onDelete = { holdDeleteTarget = deleteTarget },
+            onDismiss = { projectToDelete = null },
+        )
+    }
+
+    if (holdDeleteTarget != null) {
+        val deleteTarget = holdDeleteTarget!!
+        DeleteHoldConfirmDialog(
+            colors = colors,
+            title = stringResource(R.string.home_dialog_delete_final_title),
+            message = stringResource(R.string.home_dialog_delete_final_desc),
+            onConfirm = {
+                holdDeleteTarget = null
                 vm.deleteProject(deleteTarget)
                 Toast.makeText(context, if (deleteTarget.isFolder) toastStackDeleted else toastArtworkDeleted, Toast.LENGTH_SHORT).show()
             },
-            onDismiss = { projectToDelete = null },
+            onDismiss = { holdDeleteTarget = null },
         )
     }
 
@@ -396,13 +417,25 @@ fun HomePage(vm: PaintViewModel) {
         BatchDeleteConfirmDialog(
             colors = colors,
             count = deleteCount,
+            onConfirm = { showHoldBatchDelete = true },
+            onDismiss = { showBatchDeleteConfirm = false },
+        )
+    }
+
+    if (showHoldBatchDelete && selectedProjects.isNotEmpty()) {
+        val deleteCount = selectedProjects.size
+        DeleteHoldConfirmDialog(
+            colors = colors,
+            title = stringResource(R.string.home_dialog_delete_final_title),
+            message = stringResource(R.string.home_dialog_delete_final_desc),
             onConfirm = {
+                showHoldBatchDelete = false
                 vm.deleteProjects(selectedProjects.toList())
                 selectedProjects.clear()
                 isSelectMode = false
                 Toast.makeText(context, String.format(toastBatchDeleted, deleteCount), Toast.LENGTH_SHORT).show()
             },
-            onDismiss = { showBatchDeleteConfirm = false },
+            onDismiss = { showHoldBatchDelete = false },
         )
     }
 
@@ -1170,15 +1203,6 @@ fun HomePage(vm: PaintViewModel) {
                                                 )
                                                 if (!p.isFolder) {
                                                     HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.collab_project_menu_host),
-                                                        icon = R.drawable.ic_cloud,
-                                                        onClick = {
-                                                            longPressedProject = null
-                                                            vm.collab.preselectedCreateProject = p
-                                                            vm.collab.showLobbyDialog = true
-                                                        },
-                                                    )
-                                                    HomeDropdownMenuItem(
                                                         text = stringResource(R.string.gallery_action_replay),
                                                         icon = R.drawable.ic_play,
                                                         onClick = {
@@ -1187,16 +1211,20 @@ fun HomePage(vm: PaintViewModel) {
                                                         },
                                                     )
                                                 }
-                                                GalleryMenuDivider(colors)
-                                                if (!p.isFolder) {
+                                                if (p.isFolder) {
                                                     HomeDropdownMenuItem(
-                                                        text = stringResource(R.string.gallery_action_share_artwork),
-                                                        icon = R.drawable.ic_share,
+                                                        text = stringResource(R.string.book3d_open),
+                                                        icon = R.drawable.ic_book_3d,
                                                         onClick = {
                                                             longPressedProject = null
-                                                            shareProjectFile(context, p)
+                                                            book3dAlbumName = p.name
+                                                            book3dProjects = p.items
+                                                            showBook3d = true
                                                         },
                                                     )
+                                                }
+                                                GalleryMenuDivider(colors)
+                                                if (!p.isFolder) {
                                                     HomeDropdownMenuItem(
                                                         text = stringResource(R.string.home_draft_duplicate),
                                                         icon = R.drawable.ic_copy,
@@ -1371,6 +1399,11 @@ fun HomePage(vm: PaintViewModel) {
                 },
                 onAutoSaveHistoryClick = { showAutoSaveHistoryDialog = true },
                 onRefreshClick = { vm.refreshProjects() },
+                onOpenBook3d = {
+                    book3dAlbumName = currentFolder?.name.orEmpty()
+                    book3dProjects = displayProjects.filter { !it.isFolder }
+                    showBook3d = true
+                },
                 onSelectSortMode = { mode -> vm.updateGallerySortMode(mode) },
                 onSelectCardSize = { size -> vm.updateGalleryCardSize(size) },
                 onToggleShowCardMeta = { show -> vm.updateGalleryShowCardMeta(show) },
@@ -1454,6 +1487,18 @@ fun HomePage(vm: PaintViewModel) {
                     showSponsorsListDialog = true
                 },
                 onDismiss = { vm.showSponsorPromptDialog = false },
+            )
+        }
+
+        if (showBook3d) {
+            com.reverie.paint.ui.home.book3d.AlbumBook3dOverlay(
+                albumName = book3dAlbumName,
+                projects = book3dProjects,
+                onClose = { showBook3d = false },
+                onOpenProject = { target ->
+                    showBook3d = false
+                    vm.openProjectFromGallery(target)
+                },
             )
         }
     }

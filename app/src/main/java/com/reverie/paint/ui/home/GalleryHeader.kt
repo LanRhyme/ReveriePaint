@@ -294,6 +294,7 @@ internal fun GalleryFloatingHeader(
     onNewStackClick: () -> Unit,
     onAutoSaveHistoryClick: () -> Unit,
     onRefreshClick: () -> Unit,
+    onOpenBook3d: () -> Unit,
     onSelectSortMode: (String) -> Unit,
     onSelectCardSize: (String) -> Unit,
     onToggleShowCardMeta: (Boolean) -> Unit,
@@ -620,6 +621,15 @@ internal fun GalleryFloatingHeader(
                                             onClick = onOpenSearch,
                                         )
 
+                                        if (currentFolder != null) {
+                                            GalleryHeaderIconButton(
+                                                iconRes = R.drawable.ic_book_3d,
+                                                contentDescription = stringResource(R.string.book3d_open),
+                                                colors = colors,
+                                                onClick = onOpenBook3d,
+                                            )
+                                        }
+
                                         Box {
                                             GalleryHeaderIconButton(
                                                 iconRes = R.drawable.ic_dots_vertical,
@@ -785,8 +795,8 @@ private fun GalleryCardSizeSelector(
             .height(34.dp),
         trackColor = colors.panel.copy(alpha = 0.72f),
         pillColor = colors.accent,
-        trackCornerRadius = Theme.corner(10.dp),
-        pillCornerRadius = Theme.corner(7.dp),
+        trackCornerRadius = Theme.corners.md,
+        pillCornerRadius = Theme.corners.sm,
         trackPadding = 3.dp,
     ) { index, isActive ->
         Text(

@@ -304,11 +304,7 @@ fun TypographyPanel(
             }
 
             // 平滑展开的纵向精密属性抽屉 (样式、字号、字间距、行距、磁吸)
-            AnimatedVisibility(
-                visible = propsOpen,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
-            ) {
+            if (propsOpen) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier

@@ -20,6 +20,7 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.core.content.ContextCompat
+import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import java.lang.ref.WeakReference
 import com.reverie.paint.core.executeStylusAction
@@ -348,9 +349,9 @@ class HonorStylusAdapter : StylusBrandAdapter {
             isCurrentDeviceSupported = isHonor,
             isConnected = stylusConnected || isHonor,
             deviceName = if (isHonor) {
-                "HONOR Magic-Pencil (${detectedModel.editionName} · ${Build.MODEL})"
+                "HONOR Magic-Pencil (${context.getString(detectedModel.editionNameRes)} · ${Build.MODEL})"
             } else {
-                "HONOR Magic-Pencil"
+                context.getString(R.string.stylus_honor_brand_name)
             },
         )
     }

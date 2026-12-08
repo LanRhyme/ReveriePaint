@@ -467,8 +467,8 @@ internal fun ColorPanelBottomTabs(
             .height(36.dp),
         trackColor = Morandi.panelHi,
         pillColor = Morandi.accent.copy(alpha = 0.25f),
-        trackCornerRadius = 10.dp,
-        pillCornerRadius = 8.dp,
+        trackCornerRadius = Theme.corners.md,
+        pillCornerRadius = Theme.corners.sm,
         trackPadding = 3.dp,
     ) { index, isActive ->
         val tint = if (isActive) Morandi.accent else Morandi.icon
