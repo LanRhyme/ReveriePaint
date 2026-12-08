@@ -66,6 +66,7 @@ import com.reverie.paint.core.importLegacyProjectReferences
 import com.reverie.paint.core.ensureReferenceImagesLoaded
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.scheduleReleaseUnusedTileSnapshots
+import com.reverie.paint.core.switchToBrushAfterLongPressPick
 import com.reverie.paint.core.updateBrushColor
 import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.UiPanelSlot
@@ -294,6 +295,7 @@ fun ReferenceWindow(
                                     totalSize = currentLayoutSize,
                                     canvasBitmap = vm.displayBitmap
                                 )
+                                var sampledAny = initialSampled != null
                                 if (initialSampled != null) {
                                     eyedropperCurrentColor = initialSampled
                                     vm.brushColor = colorToHex(initialSampled)
@@ -307,6 +309,9 @@ fun ReferenceWindow(
                                     if (pressed.isEmpty()) {
                                         val hex = colorToHex(eyedropperCurrentColor)
                                         vm.updateBrushColor(hex)
+                                        if (sampledAny) {
+                                            vm.switchToBrushAfterLongPressPick()
+                                        }
                                         vm.showActionToast(R.string.canvas_toast_color_picked, R.drawable.ic_picker)
                                         break
                                     }
@@ -331,6 +336,7 @@ fun ReferenceWindow(
                                         canvasBitmap = vm.displayBitmap
                                     )
                                     if (sampled != null) {
+                                        sampledAny = true
                                         eyedropperCurrentColor = sampled
                                         vm.brushColor = colorToHex(sampled)
                                     }
