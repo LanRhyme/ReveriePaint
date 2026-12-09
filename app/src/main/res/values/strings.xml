@@ -4568,7 +4568,7 @@
     <string name="onboarding_step6_title">Canvas Gestures Quick Reference</string>
     <string name="onboarding_step6_desc">2-finger tap to Undo, 3-finger tap to Redo. Pinch with 2 fingers to pan, zoom, and rotate. Quick pinch inward to fit canvas</string>
     <string name="onboarding_step7_title">Workspace Customization</string>
-    <string name="onboarding_step7_desc">1. Free drag &amp; pin: Go to Settings -&gt; View Display -&gt; Panel Pinning &amp; Free Pan; 2. Floating layout: Go to Settings -&gt; More Settings -&gt; Appearance &amp; Layout -&gt; Floating Mode; 3. Customize tools: Tap \"···\" -&gt; Customize in the toolbar</string>
+    <string name="onboarding_step7_desc">1. Free drag &amp; pin: Go to Settings -&gt; View Display -&gt; Panel Pinning &amp; Free Pan; 2. Floating layout: Go to Settings -&gt; More Settings -&gt; Interface &amp; Layout -&gt; Floating Mode; 3. Customize tools: Tap \"···\" -&gt; Customize in the toolbar</string>
     <string name="onboarding_step1_desc_compact">Core drawing tools. Tap brush icon again for Brush Studio, and tap \"···\" for all tools</string>
     <string name="onboarding_step2_desc_compact">Slide to adjust brush size and opacity. Tap color circle for palette or drag to drop-fill</string>
     <string name="onboarding_step3_desc_compact">Tap \"···\" for floating tool windows: Reference, Quick Brush, Color, Layer, and Actions</string>
@@ -4585,9 +4585,9 @@
     <string name="onboarding_gesture_pinch">2-Finger Pinch · Pan, Zoom &amp; Rotate</string>
     <string name="onboarding_gesture_fit">Quick Pinch In · Fit Canvas</string>
     <string name="onboarding_ws_tip_drag">Settings -&gt; View Display: Enable Panel Pinning &amp; Free Pan</string>
-    <string name="onboarding_ws_tip_layout">Settings -&gt; More Settings -&gt; Appearance &amp; Layout: Enable Floating Mode</string>
+    <string name="onboarding_ws_tip_layout">Settings -&gt; More Settings -&gt; Interface &amp; Layout: Enable Floating Mode</string>
     <string name="onboarding_ws_tip_topbar">Tool Rail \"···\" -&gt; Customize: Pin or unpin favorite tools</string>
-    <string name="onboarding_open_theme_settings">Open Theme &amp; Appearance</string>
+    <string name="onboarding_open_theme_settings">Open Interface &amp; Layout</string>
     <string name="settings_replay_onboarding">Beginner’s Guide</string>
     <string name="settings_replay_onboarding_desc">Replay the feature tour and workspace customization guide</string>
     <string name="toast_text_rasterized">Text layer rasterized</string>

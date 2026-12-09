@@ -108,6 +108,8 @@ fun SettingsPageContent(
         mutableStateOf(
             if (vm.settingsInitialSubPage == "STYLUS") SettingsSubPage.STYLUS
             else if (vm.settingsInitialSubPage == "GENERAL") SettingsSubPage.GENERAL
+            else if (vm.settingsInitialSubPage == "LAYOUT") SettingsSubPage.LAYOUT
+            else if (vm.settingsInitialSubPage == "PRIVACY") SettingsSubPage.PRIVACY
             else if (vm.settingsInitialSubPage == "AUTHOR") SettingsSubPage.AUTHOR
             else if (vm.settingsInitialSubPage == "STATISTICS") SettingsSubPage.STATISTICS
             else if (isTabletLandscape) SettingsSubPage.GENERAL
@@ -130,6 +132,12 @@ fun SettingsPageContent(
             vm.settingsInitialSubPage = "MAIN"
         } else if (vm.settingsInitialSubPage == "THEME") {
             subPage = SettingsSubPage.THEME
+            vm.settingsInitialSubPage = "MAIN"
+        } else if (vm.settingsInitialSubPage == "LAYOUT") {
+            subPage = SettingsSubPage.LAYOUT
+            vm.settingsInitialSubPage = "MAIN"
+        } else if (vm.settingsInitialSubPage == "PRIVACY") {
+            subPage = SettingsSubPage.PRIVACY
             vm.settingsInitialSubPage = "MAIN"
         } else if (vm.settingsInitialSubPage == "AUTHOR") {
             subPage = SettingsSubPage.AUTHOR
