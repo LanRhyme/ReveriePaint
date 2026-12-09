@@ -386,8 +386,6 @@
     <string name="settings_checking_update">確認中...</string>
     <string name="settings_website">公式サイト</string>
     <string name="settings_website_sub">ReveriePaint 公式サイトへアクセス</string>
-    <string name="settings_mirrorchyan">MirrorChan 高速ダウンロード</string>
-    <string name="settings_mirrorchyan_sub">高速CDNミラーから最新のインストーラーをダウンロード</string>
     <string name="settings_version_title">バージョン</string>
 
     <!-- Dialogs -->

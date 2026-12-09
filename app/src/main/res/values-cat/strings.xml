@@ -397,8 +397,6 @@
     <string name="settings_checking_update">正在闻喵… ( =ω= )</string>
     <string name="settings_website">项目主页</string>
     <string name="settings_website_sub">去 ReveriePaint 官方主页看看喵</string>
-    <string name="settings_mirrorchyan">Mirror酱高速下载</string>
-    <string name="settings_mirrorchyan_sub">国内免梯高速 CDN 镜像，下载最新安装包喵</string>
     <string name="settings_version_title">版本</string>
 
     <!-- Dialogs -->

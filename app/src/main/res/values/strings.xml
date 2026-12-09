@@ -553,6 +553,8 @@
     <string name="settings_contributors_sub">View developers and contributors of design and code</string>
     <string name="settings_licenses">Open Source Licenses</string>
     <string name="settings_licenses_sub">View third-party open source licenses</string>
+    <string name="settings_disclaimer">Disclaimer</string>
+    <string name="settings_disclaimer_sub">Warranty, data risk and third-party service notices</string>
     <string name="settings_export_log">Export Logs</string>
     <string name="settings_export_log_sub">Export app runtime logs for debugging</string>
     <string name="settings_export_log_toast">Log copied to clipboard</string>
@@ -565,8 +567,6 @@
     <string name="settings_checking_update">Checking</string>
     <string name="settings_website">Official Website</string>
     <string name="settings_website_sub">Visit ReveriePaint official homepage</string>
-    <string name="settings_mirrorchyan">MirrorChyan Fast Download</string>
-    <string name="settings_mirrorchyan_sub">Domestic high-speed CDN mirror for latest releases</string>
     <string name="settings_version_title">Version</string>
     <string name="settings_changelog_title">Changelog</string>
     <string name="settings_changelog_sub">View version history and release notes</string>
@@ -3001,6 +3001,49 @@
     <string name="about_app_description">ReveriePaint is a professional digital painting application designed for mobile and tablet experiences, powered by a robust brush rendering engine, multi-layer compositing, selection tools, and a rich tool ecosystem for smooth, natural digital painting</string>
     <string name="about_oss_title">Third-party Open Source Licenses</string>
     <string name="about_oss_subtitle">ReveriePaint uses the following open source projects and components</string>
+    <string name="about_oss_group_engine">Engine &amp; Native Libraries</string>
+    <string name="about_oss_group_app">App &amp; Kotlin Dependencies</string>
+    <string name="about_oss_group_assets">Bundled Assets</string>
+    <string name="about_oss_hint">Tap an entry to open the project homepage</string>
+    <string name="about_oss_self">ReveriePaint itself is released under GPL-3.0-or-later</string>
+    <string name="about_oss_desc_krita">Professional raster graphics engine providing layers, brush pipeline, filters and color management</string>
+    <string name="about_oss_desc_qt">Cross-platform C++ application and graphics framework, the runtime base of the engine</string>
+    <string name="about_oss_desc_kf6">KDE base libraries used by Krita, including config, archive, i18n and widgets</string>
+    <string name="about_oss_desc_mypaint">MyPaint brush engine providing the physics and texture behaviour of several brush tips</string>
+    <string name="about_oss_desc_webp">WebP image codec used for animated WebP export</string>
+    <string name="about_oss_desc_easytier">Decentralised virtual networking component providing the encrypted P2P channel for collaborative painting</string>
+    <string name="about_oss_desc_zlib">General purpose lossless compression library used by the engine and file I/O</string>
+    <string name="about_oss_desc_libpng">PNG image reading and writing</string>
+    <string name="about_oss_desc_bzip2">High ratio lossless compression library</string>
+    <string name="about_oss_desc_gettext">Internationalisation runtime library (libintl)</string>
+    <string name="about_oss_desc_jsonc">JSON parsing and generation</string>
+    <string name="about_oss_desc_quazip">Qt based ZIP archive reading and writing used for project packaging and import/export</string>
+    <string name="about_oss_desc_expat">XML parser</string>
+    <string name="about_oss_desc_freetype">Font rasterisation engine</string>
+    <string name="about_oss_desc_eigen">Linear algebra library used for geometry and matrix computation</string>
+    <string name="about_oss_desc_libunibreak">Unicode line breaking algorithm implementation</string>
+    <string name="about_oss_desc_libcxx">C++ standard library runtime</string>
+    <string name="about_oss_desc_compose">Android declarative UI toolkit used by the whole interface</string>
+    <string name="about_oss_desc_androidx">Android platform extensions including Core, Lifecycle, Activity and Glance widgets</string>
+    <string name="about_oss_desc_haze">Fast GPU glassmorphism and background blur for Compose</string>
+    <string name="about_oss_desc_okhttp">HTTP client used for update checks, sync and telemetry</string>
+    <string name="about_oss_desc_onnx">On-device neural network inference runtime driving AI assisted features such as smart shading</string>
+    <string name="about_oss_desc_kotlin">Kotlin standard library and coroutines</string>
+    <string name="about_oss_desc_lxgw">Bundled interface font</string>
+    <string name="about_oss_desc_kritares">Bundled brush tips, textures and presets from the official Krita default resource bundle, licensed as declared in its metadata</string>
+    <string name="about_oss_desc_models">Human and planar head base meshes used as drawing and perspective reference</string>
+    <string name="about_oss_desc_catmodel">Animal reference model, rig and skin weights rebuilt by this project</string>
+    <string name="about_oss_desc_sfx">Paper friction sound sample used by the writing sound engine</string>
+
+    <!-- Disclaimer -->
+    <string name="about_disclaimer_title">Disclaimer</string>
+    <string name="about_disclaimer_subtitle">Please read the following notices before using ReveriePaint</string>
+    <string name="about_disclaimer_warranty_title">No warranty and data risk</string>
+    <string name="about_disclaimer_warranty_body">ReveriePaint is provided as is, without any express or implied warranty of stability, compatibility or data integrity. System updates, device differences or abnormal interruptions may damage or lose your projects, so please back up important artwork regularly with the local backup or WebDAV sync features</string>
+    <string name="about_disclaimer_network_title">Networking and collaboration</string>
+    <string name="about_disclaimer_network_body">Collaborative painting, WebDAV sync and crash telemetry transfer data only after you enable them. In collaborative sessions, strokes and layer data travel through self-hosted or community provided relay nodes, and rooms listed in the public lobby are visible to other participants. Do not share sensitive content in collaborative rooms and verify that the relay nodes you connect to are trustworthy</string>
+    <string name="about_disclaimer_download_title">Third-party download channels</string>
+    <string name="about_disclaimer_download_body">In-app updates may point to the GitHub release page or third-party CDN mirrors. Those sites are operated independently, and their availability, downloaded content and security are outside the scope of this project, so please verify the source and signature of any package you install</string>
 
     <!-- Settings Widgets -->
     <string name="common_info">Info</string>

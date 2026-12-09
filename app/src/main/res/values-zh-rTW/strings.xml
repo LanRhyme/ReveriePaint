@@ -386,8 +386,6 @@
     <string name="settings_checking_update">檢查中</string>
     <string name="settings_website">專案官網</string>
     <string name="settings_website_sub">訪問 ReveriePaint 官方主頁</string>
-    <string name="settings_mirrorchyan">Mirror醬高速下載</string>
-    <string name="settings_mirrorchyan_sub">國內免梯高速 CDN 映象下載最新安裝包</string>
     <string name="settings_version_title">版本</string>
 
     <!-- Dialogs -->

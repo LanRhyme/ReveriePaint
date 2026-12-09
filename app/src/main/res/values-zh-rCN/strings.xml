@@ -553,6 +553,8 @@
     <string name="settings_contributors_sub">查看参与项目设计与代码贡献的开发者</string>
     <string name="settings_licenses">第三方开源许可</string>
     <string name="settings_licenses_sub">查看使用的开源库与许可证</string>
+    <string name="settings_disclaimer">免责声明</string>
+    <string name="settings_disclaimer_sub">无担保、数据风险与第三方服务说明</string>
     <string name="settings_export_log">导出日志</string>
     <string name="settings_export_log_sub">导出应用运行日志以供调试</string>
     <string name="settings_export_log_toast">日志已复制到剪贴板</string>
@@ -565,8 +567,6 @@
     <string name="settings_checking_update">检查中</string>
     <string name="settings_website">项目官网</string>
     <string name="settings_website_sub">访问 ReveriePaint 官方主页</string>
-    <string name="settings_mirrorchyan">Mirror酱高速下载</string>
-    <string name="settings_mirrorchyan_sub">国内免梯高速 CDN 镜像下载最新安装包</string>
     <string name="settings_version_title">版本</string>
     <string name="settings_changelog_title">更新日志</string>
     <string name="settings_changelog_sub">查看版本历史与更新内容</string>
@@ -3001,6 +3001,49 @@
     <string name="about_app_description">ReveriePaint 是一款专注于移动端与平板体验的专业级数字绘图软件，搭载强大的笔刷绘制引擎，支持多图层合成、选区操作与丰富的工具生态，带来流畅自然的数字绘画创作体验</string>
     <string name="about_oss_title">第三方开源许可</string>
     <string name="about_oss_subtitle">ReveriePaint 使用了以下优秀的开源项目与组件</string>
+    <string name="about_oss_group_engine">引擎与原生库</string>
+    <string name="about_oss_group_app">应用与 Kotlin 依赖</string>
+    <string name="about_oss_group_assets">随包资源</string>
+    <string name="about_oss_hint">点击条目可打开对应项目主页</string>
+    <string name="about_oss_self">ReveriePaint 自身以 GPL-3.0-or-later 授权发布</string>
+    <string name="about_oss_desc_krita">专业位图绘图引擎内核，提供图层、笔刷管线、滤镜与色彩管理</string>
+    <string name="about_oss_desc_qt">跨平台 C++ 应用与图形框架，是引擎的运行时基础</string>
+    <string name="about_oss_desc_kf6">Krita 依赖的 KDE 基础库，涵盖配置、归档、国际化与控件</string>
+    <string name="about_oss_desc_mypaint">MyPaint 笔刷引擎，提供部分笔尖的物理与纹理行为</string>
+    <string name="about_oss_desc_webp">WebP 图像编解码，用于动画 WebP 导出</string>
+    <string name="about_oss_desc_easytier">去中心化虚拟组网组件，为茶绘协同提供 P2P 加密通道</string>
+    <string name="about_oss_desc_zlib">通用无损压缩库，引擎与文件读写的基础依赖</string>
+    <string name="about_oss_desc_libpng">PNG 图像读写</string>
+    <string name="about_oss_desc_bzip2">高压缩率无损压缩库</string>
+    <string name="about_oss_desc_gettext">国际化运行时库（libintl）</string>
+    <string name="about_oss_desc_jsonc">JSON 解析与生成</string>
+    <string name="about_oss_desc_quazip">基于 Qt 的 ZIP 归档读写，用于工程打包与导入导出</string>
+    <string name="about_oss_desc_expat">XML 解析器</string>
+    <string name="about_oss_desc_freetype">字体栅格化引擎</string>
+    <string name="about_oss_desc_eigen">线性代数库，用于几何与矩阵运算</string>
+    <string name="about_oss_desc_libunibreak">Unicode 换行算法实现</string>
+    <string name="about_oss_desc_libcxx">C++ 标准库运行时</string>
+    <string name="about_oss_desc_compose">Android 声明式 UI 工具包，承载全部界面</string>
+    <string name="about_oss_desc_androidx">Android 平台扩展库，包含 Core、Lifecycle、Activity 与 Glance 小组件</string>
+    <string name="about_oss_desc_haze">为 Compose 提供高性能毛玻璃与背景模糊</string>
+    <string name="about_oss_desc_okhttp">HTTP 客户端，用于更新检查、同步与遥测上报</string>
+    <string name="about_oss_desc_onnx">端侧神经网络推理运行时，驱动智能阴影等 AI 辅助特性</string>
+    <string name="about_oss_desc_kotlin">Kotlin 标准库与协程</string>
+    <string name="about_oss_desc_lxgw">内置界面字体</string>
+    <string name="about_oss_desc_kritares">内置笔尖、纹理与笔刷预设，源自 Krita 官方默认资源包，许可以包内元数据为准</string>
+    <string name="about_oss_desc_models">人体与头部切面素模，用于速写起稿与透视参考</string>
+    <string name="about_oss_desc_catmodel">动物起稿参考模型，骨骼与蒙皮由本项目重建校准</string>
+    <string name="about_oss_desc_sfx">纸张摩擦音效采样，用于手写笔书写音效</string>
+
+    <!-- 免责声明 -->
+    <string name="about_disclaimer_title">免责声明</string>
+    <string name="about_disclaimer_subtitle">使用 ReveriePaint 前请阅读以下说明</string>
+    <string name="about_disclaimer_warranty_title">无担保与数据风险</string>
+    <string name="about_disclaimer_warranty_body">ReveriePaint 按现状提供，不对稳定性、兼容性与数据完整性作任何明示或暗示的担保。系统升级、设备差异或异常中断都可能导致工程损坏或丢失，重要画作请自行使用本地备份或 WebDAV 同步功能定期备份</string>
+    <string name="about_disclaimer_network_title">联网与协同</string>
+    <string name="about_disclaimer_network_body">茶绘协同、WebDAV 同步与崩溃遥测只在你主动开启后才会传输数据。协同绘画中的笔画与图层数据会经由自建或社区提供的中继节点转发，公开大厅中的房间对其他参与者可见。请勿在协同房间中传输敏感内容，并自行确认所连接中继节点的可信度</string>
+    <string name="about_disclaimer_download_title">第三方下载渠道</string>
+    <string name="about_disclaimer_download_body">应用内更新可能指向 GitHub 发布页或第三方 CDN 镜像。这些站点由各自运营方独立维护，其可用性、下载内容与安全性不在本项目担保范围内，安装前请自行核对安装包来源与签名</string>
 
     <!-- Settings Widgets -->
     <string name="common_info">说明</string>
