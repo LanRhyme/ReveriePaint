@@ -18,6 +18,7 @@ object BrushStoreBootstrap {
     const val STORE_DIR = "brush_store"
     const val RECONCILE_PENDING_FILE = "reconcile.pending"
     private const val STAMP_FILE = "factory_stamp"
+    private const val ABR_CHECKED_FILE = "abr_checked.json"
 
     @Volatile
     var readOnly: Boolean = false
@@ -50,6 +51,7 @@ object BrushStoreBootstrap {
         BrushOverrideStore.open(storeRoot)
         BrushIdentity.open(storeRoot)
         BrushThumbStore.open(storeRoot)
+        EffectivePresetBuilder.open(storeRoot)
         val filesDir = storeRoot.parentFile ?: storeRoot
         val bDir = ResourceDirs.tips(filesDir)
         val patDir = ResourceDirs.patterns(filesDir)
@@ -99,7 +101,7 @@ object BrushStoreBootstrap {
         val v = factoryVersion(files)
         val changed = v != cur
         if (changed) {
-            PresetSnapshotStore.installFactory(v, files)
+            PresetSnapshotStore.installFactory(v, files, prevVersion = cur)
             PresetSnapshotStore.setCurrentFactoryVersion(v)
             // W-10：旧→新的变更/删除策略，须在 ensureBuiltinIdentities 删除下线 identity 之前
             if (cur != null && PresetSnapshotStore.factoryDir(cur).isDirectory) {
@@ -132,13 +134,14 @@ object BrushStoreBootstrap {
         }
     }
 
-    /** 启动：同步出厂 → [migrate]（只在需要时）→ reconcileDisk → [refreshDriftedAbrSnapshots] → materializeAll。 */
+    /** 启动：同步出厂 → [migrate]（只在需要时）→ 按需 reconcileDisk → [refreshDriftedAbrSnapshots] → materializeAll。 */
     fun run(
         filesDir: File,
         presetDir: File,
         installStamp: String,
         readAssets: () -> Map<String, ByteArray>,
         migrate: () -> Boolean,
+        forceReconcile: Boolean = false,
     ): Boolean {
         readOnly = false
         return try {
@@ -146,14 +149,18 @@ object BrushStoreBootstrap {
             val root = storeRoot(filesDir)
             openStores(root)
             val first = PresetSnapshotStore.currentFactoryVersion() == null
-            val (version, _) = syncFactory(root, installStamp, readAssets)
+            val (version, factoryChanged) = syncFactory(root, installStamp, readAssets)
             if (first) runCatching { BuiltinSnapshotMigrator.logDrift(presetDir, version) }
             if (!migrate()) {
                 BrushDiagnostics.log("store_inactive", "reason" to "migration_not_done")
                 return false
             }
-            reconcileDisk(filesDir)
-            refreshDriftedAbrSnapshots()
+            val needsReconcile = forceReconcile || first || factoryChanged || hasReconcilePending(filesDir) ||
+                hasDiskPresetMismatch(filesDir, presetDir)
+            if (needsReconcile) {
+                reconcileDisk(filesDir)
+            }
+            refreshDriftedAbrSnapshots(storeRoot = root)
             val results = EffectivePresetBuilder.materializeAll(presetDir)
             this.presetDir = presetDir
             this.storeRootDir = root
@@ -161,6 +168,7 @@ object BrushStoreBootstrap {
                 "store_ready",
                 "presets" to results.size,
                 "written" to results.count { it.written },
+                "reconciled" to needsReconcile,
                 "ms" to (System.nanoTime() - t0) / 1_000_000,
             )
             true
@@ -179,6 +187,36 @@ object BrushStoreBootstrap {
             }
             false
         }
+    }
+
+    /** 快速检查磁盘预设文件名或笔尖/纹理资源文件名是否与当前索引不一致（仅目录 list，无文件读写）。 */
+    private fun hasDiskPresetMismatch(filesDir: File, pDir: File): Boolean {
+        val expectedPresets = BrushIdentity.all().mapTo(HashSet()) { "${it.name}.${it.ext}" }
+        val actualPresets = pDir.listFiles()
+            ?.asSequence()
+            ?.filter { it.isFile && BrushImportPipeline.isPreset(it.name) }
+            ?.mapTo(HashSet()) { it.name }
+            ?: emptySet()
+        if (actualPresets != expectedPresets) return true
+
+        val rStore = resourceStore ?: return true
+        val bDir = ResourceDirs.tips(filesDir)
+        if (bDir.list()?.any { name ->
+                val f = File(bDir, name)
+                f.isFile && rStore.resolveByName(name, ResourceStore.Kind.TIP) == null
+            } == true
+        ) {
+            return true
+        }
+        val patDir = ResourceDirs.patterns(filesDir)
+        if (patDir.list()?.any { name ->
+                val f = File(patDir, name)
+                f.isFile && rStore.resolveByName(name, ResourceStore.Kind.PATTERN) == null
+            } == true
+        ) {
+            return true
+        }
+        return false
     }
 
     /** 兼容测试中带 enabled 参数的旧重载 */
@@ -291,14 +329,43 @@ object BrushStoreBootstrap {
      * 单条 runCatching：损坏（source.json 非法 / 缺 abrParams / 快照读不出 XML）仅记日志跳过；
      * 本函数绝不抛出、绝不置 readOnly。当前版本与非 ABR 快照只做两次 opt 判断，零 IO 重写。
      */
-    fun refreshDriftedAbrSnapshots() {
+    fun refreshDriftedAbrSnapshots(storeRoot: File? = storeRootDir) {
         if (readOnly) return
+        val root = storeRoot ?: storeRootDir
+        val checkedFile = root?.let { File(it, ABR_CHECKED_FILE) }
+        val curVer = AbrPresetConverter.CONVERTER_VERSION
+        val checkedMap = HashMap<String, String>()
+        if (checkedFile != null && checkedFile.exists()) {
+            runCatching {
+                val obj = JSONObject(checkedFile.readText())
+                if (obj.optInt("version", -1) == curVer) {
+                    val entries = obj.optJSONObject("entries")
+                    if (entries != null) {
+                        for (k in entries.keys()) checkedMap[k] = entries.optString(k, "")
+                    }
+                }
+            }
+        }
+        var checkedDirty = false
+
         for (e in BrushIdentity.all()) {
             if (e.kind != BrushIdentity.Kind.IMPORTED || !e.ext.equals("kpp", ignoreCase = true)) continue
+            val srcFile = PresetSnapshotStore.sourceFile(e.id) ?: continue
+            val stamp = "${srcFile.length()}:${srcFile.lastModified()}"
+            if (checkedMap[e.id] == stamp) continue
+
             val src = PresetSnapshotStore.source(e.id) ?: continue
-            if (src.optString("provenance") != BrushImportPipeline.PROVENANCE_ABR) continue
+            if (src.optString("provenance") != BrushImportPipeline.PROVENANCE_ABR) {
+                checkedMap[e.id] = stamp
+                checkedDirty = true
+                continue
+            }
             // 版本相等：一次 optInt 判断即走，零 IO 重写
-            if (src.optInt("abrConverterVersion", 0) >= AbrPresetConverter.CONVERTER_VERSION) continue
+            if (src.optInt("abrConverterVersion", 0) >= curVer) {
+                checkedMap[e.id] = stamp
+                checkedDirty = true
+                continue
+            }
             runCatching {
                 val abrParams = src.optJSONObject("abrParams") ?: run {
                     BrushDiagnostics.log("drift_refresh_skipped", "id" to e.id, "reason" to "no_abrParams")
@@ -320,17 +387,28 @@ object BrushStoreBootstrap {
                     }
                 val newSource = JSONObject(src.toString())
                     .put("md5", BrushDiagnostics.md5(converted.kppBytes))
-                    .put("abrConverterVersion", AbrPresetConverter.CONVERTER_VERSION)
+                    .put("abrConverterVersion", curVer)
                     .put("abrParams", AbrPresetConverter.abrParamsJson(preset))
                     .put("appBaseline", PresetReadback.baselineJson(converted.bp))
                 PresetSnapshotStore.updateImportedSnapshot(e.id, e.ext, converted.kppBytes, newSource)
+                val updatedSrc = PresetSnapshotStore.sourceFile(e.id)
+                if (updatedSrc != null) {
+                    checkedMap[e.id] = "${updatedSrc.length()}:${updatedSrc.lastModified()}"
+                    checkedDirty = true
+                }
                 BrushDiagnostics.log(
                     "drift_refreshed", "id" to e.id, "name" to e.name,
-                    "from" to src.optInt("abrConverterVersion", 0), "to" to AbrPresetConverter.CONVERTER_VERSION,
+                    "from" to src.optInt("abrConverterVersion", 0), "to" to curVer,
                 )
             }.onFailure {
                 BrushDiagnostics.log("drift_refresh_failed", "id" to e.id, "err" to it.javaClass.simpleName, "msg" to it.toString())
             }
+        }
+        if (checkedDirty && checkedFile != null) {
+            val entriesObj = JSONObject()
+            for ((k, v) in checkedMap) entriesObj.put(k, v)
+            val rootObj = JSONObject().put("version", curVer).put("entries", entriesObj)
+            runCatching { AtomicFiles.writeTextAsync(checkedFile, rootObj.toString()) }
         }
     }
 
@@ -342,6 +420,7 @@ object BrushStoreBootstrap {
         resourceStore = null
         PresetPropertyMap.tipBytesResolver = null
         BrushThumbStore.resetForTest()
+        EffectivePresetBuilder.resetForTest()
         PresetReadback.clearForTest()
     }
 

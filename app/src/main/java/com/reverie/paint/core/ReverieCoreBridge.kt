@@ -620,6 +620,10 @@ object ReverieCoreBridge {
 
     external fun brushPresetName(index: Int): String
 
+    external fun brushPresetPath(index: Int): String
+
+    external fun setBrushCacheBudgetMb(budgetMb: Int)
+
     external fun brushPresetPaintOpId(index: Int): String
     external fun brushPresetCompositeOp(index: Int): String
 

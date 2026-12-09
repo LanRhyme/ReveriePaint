@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "ReverieBrushResourcePool.h"
 #include "ReverieCoreLayerExtras.h"
 #include "ReverieCoreColorSpaceHook.h"
 #include "ReverieCoreUndoStore.h"
@@ -407,9 +408,17 @@ void ReverieCore::trimMemory(bool aggressive)
     if (!m_scratchpadStrokeActive && !m_scratchpadDev) {
         QByteArray().swap(m_scratchpadReadBuf);
     }
+    if (m_brushPool) {
+        m_brushPool->trim(aggressive);
+    }
     if (aggressive) {
         m_thumbCache.clear();
         m_keyframeThumbCache.clear();
+        clearReverieMaskingBrushCloneCache();
+        {
+            QMutexLocker lock(&m_presetInfoMutex);
+            m_presetInfoCache.clear();
+        }
         if (!m_drawing && !m_strokeBatchOpen) {
             invalidateStrokeOnionCache();
         }

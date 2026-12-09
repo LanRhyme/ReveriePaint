@@ -624,7 +624,7 @@ private fun QuickBrushFavoritesSection(
                             )
                         }
 
-                        val thumbBmp = rememberPresetThumb(preset.name, preset.thumbBytes)
+                        val thumbBmp = rememberPresetThumb(preset)
                         Box(
                             modifier = Modifier
                                 .size(30.dp)

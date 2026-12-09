@@ -160,13 +160,14 @@ data class BrushParams(
     val paintThicknessMode: Int = 2,
 )
 
-/** A bundled Krita brush preset (.kpp) with its PNG thumbnail. */
+/** A bundled Krita brush preset (.kpp / .myb) metadata entry without pinned PNG bytes. */
 data class BrushPresetInfo(
     val index: Int,
     /** 稳定身份（BrushIdentity id）；唯一的查找键。[name] 只用于显示和磁盘文件名。 */
     val id: String,
     val name: String,
-    val thumbBytes: ByteArray,
+    val filePath: String = "",
+    val thumbVersion: Long = 0L,
     val group: String = "", // effective group (custom override or inferred)
     val isBuiltIn: Boolean = false,
 )

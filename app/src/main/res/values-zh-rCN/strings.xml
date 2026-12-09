@@ -1869,6 +1869,8 @@
     <string name="brush_library_title">笔刷库</string>
     <string name="brush_presets_count">%d 预设</string>
     <string name="brush_presets_loading">正在载入笔刷库...</string>
+    <string name="brush_presets_updating">正在更新笔刷库...</string>
+    <string name="brush_presets_updating_progress">正在更新笔刷库 (%1$d/%2$d)...</string>
     <string name="brush_presets_reload">重新载入</string>
     <string name="brush_switch_to_list">切换为列表视图</string>
     <string name="brush_switch_to_grid">切换为网格视图</string>

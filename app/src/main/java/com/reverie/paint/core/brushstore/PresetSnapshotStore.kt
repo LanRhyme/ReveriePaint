@@ -51,17 +51,28 @@ object PresetSnapshotStore {
 
     fun factoryDir(version: String): File = File(factoryRoot(), version)
 
-    /** 写入一个出厂版本的全部快照（目录先在 .partial 里写好再 rename，保证要么完整要么不存在） */
-    fun installFactory(version: String, files: Map<String, ByteArray>) {
+    /**
+     * 写入一个出厂版本的全部快照（目录先在 .partial 里写好再 rename，保证要么完整要么不存在）。
+     * 若提供 [prevVersion] 且其中同名文件字节完全一致，则保留其原 mtime，使未变更预设继续命中
+     * [EffectivePresetBuilder] 的 mtime+size 快检，避免升级后对全部预设做无意义重物化。
+     */
+    fun installFactory(version: String, files: Map<String, ByteArray>, prevVersion: String? = null) {
         synchronized(lock) {
             val dest = factoryDir(version)
             if (dest.exists()) return
+            val prevDir = prevVersion?.takeIf { it != version }?.let { factoryDir(it) }?.takeIf { it.isDirectory }
             val partial = File(factoryRoot(), "$version.partial")
             partial.deleteRecursively()
             partial.mkdirs()
             for ((fileName, bytes) in files) {
                 val f = File(partial, fileName)
                 f.writeBytes(bytes)
+                val prevFile = prevDir?.let { File(it, fileName) }
+                if (prevFile != null && prevFile.isFile && prevFile.length() == bytes.size.toLong() &&
+                    prevFile.readBytes().contentEquals(bytes)
+                ) {
+                    f.setLastModified(prevFile.lastModified())
+                }
                 f.setReadOnly()
             }
             if (!partial.renameTo(dest)) throw java.io.IOException("factory install rename failed")

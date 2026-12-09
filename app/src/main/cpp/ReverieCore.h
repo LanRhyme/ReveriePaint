@@ -46,6 +46,7 @@ class KisPaintLayer;
 class PuppetWarpEngine;
 class KisPainter;
 class KisDistanceInformation;
+class ReverieBrushResourcePool;
 
 class ReverieUndoStore;
 class KisTransaction;
@@ -1037,6 +1038,7 @@ public:
     int loadBrushResources(const QString &dirPath);
     int loadPatternResources(const QString &dirPath);
     bool loadSingleBrushResource(const QString &baseName);
+    void setBrushCacheBudgetMb(int budgetMb);
     void ensureBrushForPreset(const QString &kppPath);
     bool loadBrushPreset(int index);
     bool loadBrushPresetFile(const QString &path);
@@ -1525,7 +1527,8 @@ private:
     // Krita brush engine state
     KisPaintOpPresetSP m_brushPreset;
     KisResourcesInterfaceSP m_brushResources;
-    QHash<QString, KisBrushSP> m_loadedBrushes;
+    QSharedPointer<ReverieBrushResourcePool> m_brushPool;
+    qint64 m_brushCacheBudgetBytes = 48LL * 1024 * 1024;
     QString m_brushDir;
     QString m_patternDir;
     QVector<QPair<QString, QString>> m_presets;  // name -> path
@@ -1548,7 +1551,8 @@ private:
     };
     QMutex m_presetInfoMutex;
     QHash<int, CachedPresetInfo> m_presetInfoCache;
-    QSet<QString> m_loadedResourceNames;
+    ReverieBrushResourcePool *ensureBrushPool();
+    void pinActivePresetResources();
     // 解析并缓存预设只读元数据; 失败返回 false (out 不保证有效)
     bool ensurePresetInfo(int index, CachedPresetInfo &out);
     KisPaintOpPresetSP loadPresetObjectFromPath(const QString &path, const QString &name);

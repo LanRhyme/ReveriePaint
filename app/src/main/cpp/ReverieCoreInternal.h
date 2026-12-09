@@ -1669,12 +1669,13 @@ class KisBrush;
 template <typename T> class QSharedPointer;
 typedef QSharedPointer<KisBrush> KisBrushSP;
 
+void clearReverieMaskingBrushCloneCache();
+
 /** 将 kpp <Brush> 定义属性（spacing/autoSpacing/色彩调整/brushApplication）
  *  注入到 settings 绑定的运行时 KisBrush 对象。
  *  覆盖主预设与 createMaskingPreset() 创建的遮罩副预设。定义于 ReverieCoreBrush.cpp。 */
 void injectBrushDefinitionProperties(KisBrushBasedPaintOpSettings *bs,
-                                     const KisResourcesInterfaceSP &resources,
-                                     const QHash<QString, KisBrushSP> &loadedBrushes);
+                                     const KisResourcesInterfaceSP &resources);
 
 /** 保护后台并行/笔画任务调用: 捕获 C++ 异常并打日志, 防止跨越 QFuture/JNI 触发 std::terminate */
 template <typename Fn>

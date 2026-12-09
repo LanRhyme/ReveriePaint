@@ -688,7 +688,7 @@ private fun QuickBrushItem(
     modifier: Modifier = Modifier,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val bmp = rememberPresetThumb(preset.name, preset.thumbBytes)
+    val bmp = rememberPresetThumb(preset)
 
     Box(
         modifier = modifier

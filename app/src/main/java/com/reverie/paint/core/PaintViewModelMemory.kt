@@ -93,6 +93,9 @@ internal fun PaintViewModel.releaseReclaimableCaches(aggressive: Boolean) {
     if (aggressive) {
         clearLayerThumbs()
     }
+    BrushThumbCache.trim(aggressive)
+    BrushStrokePreviewCache.trim(aggressive)
+    BrushThumbCache.trimAllUiCaches(aggressive)
     val rh = renderHandler
     if (rh != null) {
         rh.post {

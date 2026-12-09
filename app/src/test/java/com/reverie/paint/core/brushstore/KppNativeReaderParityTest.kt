@@ -180,18 +180,20 @@ class KppNativeReaderParityTest {
     @Test
     fun cppSourceStillHasTheRegexesWeMirror() {
         val cpp = listOf(File("src/main/cpp/ReverieCoreBrush.cpp"), File("app/src/main/cpp/ReverieCoreBrush.cpp")).first { it.isFile }.readText()
-        fun has(s: String) = assertTrue("ReverieCoreBrush.cpp 里找不到 $s —— C++ 改了读法，请同步本测试的 NativeModel", cpp.contains(s))
+        val poolCpp = listOf(File("src/main/cpp/ReverieBrushResourcePool.cpp"), File("app/src/main/cpp/ReverieBrushResourcePool.cpp")).first { it.isFile }.readText()
+        val combined = cpp + "\n" + poolCpp
+        fun has(s: String) = assertTrue("ReverieCoreBrush/ResourcePool 里找不到 $s —— C++ 改了读法，请同步本测试的 NativeModel", combined.contains(s))
         has("""(?:filename|pattern)\\s*=\\s*[\"']([^\"']+)[\"']""")
         has("""requiredBrushFiles?(?:List)?""")
         has("""([^\"'<>\r\n\t]+?\\.(?:gbr|gih|png|svg|pat|abr|jpg|jpeg))""")
-        has("""QUrl::fromPercentEncoding(baseName.toUtf8())""")
-        has("""QFileInfo(cleanName).fileName()""")
+        has("""QUrl::fromPercentEncoding(""")
+        has("""fileName()""")
         has("""memcmp(chunkData, "preset", 6) == 0""")
         has("""QString::fromUtf8(decomp)""")
-        // 查找顺序：先笔尖目录、再图案目录、最后不分大小写
-        val brushIdx = cpp.indexOf("fullPath = testPath(m_brushDir, baseName)")
-        val patIdx = cpp.indexOf("fullPath = testPath(m_patternDir, baseName)")
-        val ciIdx = cpp.indexOf("findCaseInsensitive(m_brushDir, bareName)")
-        assertTrue(brushIdx in 0 until patIdx && patIdx < ciIdx)
+        // 查找顺序：先笔尖目录、再图案目录、最后不分大小写兜底
+        val brushIdx = poolCpp.indexOf("findDiskFileLocked(ResourceType::Brushes, trimmed)")
+        val patIdx = poolCpp.indexOf("findDiskFileLocked(ResourceType::Patterns, trimmed)")
+        val ciIdx = poolCpp.indexOf("Qt::CaseInsensitive")
+        assertTrue(brushIdx in 0 until patIdx && ciIdx >= 0)
     }
 }

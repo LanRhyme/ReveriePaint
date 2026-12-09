@@ -35,7 +35,7 @@ class ToolPresetMemoryTest {
     }
 
     private fun preset(index: Int, name: String, group: String = "基础") =
-        BrushPresetInfo(index = index, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name), name = name, thumbBytes = ByteArray(0), group = group)
+        BrushPresetInfo(index = index, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name), name = name, group = group)
 
     // 删过预设之后的表：每支笔都换了位置
     private val shifted = listOf(

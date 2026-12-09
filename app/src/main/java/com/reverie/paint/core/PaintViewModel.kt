@@ -231,8 +231,11 @@ class PaintViewModel : ViewModel() {
     var brushSecondaryColor by mutableStateOf("#ffffff")
     var brushPresets by mutableStateOf<List<BrushPresetInfo>>(emptyList())
     var isBrushPresetsLoading by mutableStateOf(false)
+    var isUpdatingBuiltInBrushes by mutableStateOf(false)
     var brushPresetsLoaded = false
         internal set
+    internal var activeBrushPrimed = false
+    internal var nativeBrushBudgetConfigured = false
     var brushPresetIndex by mutableIntStateOf(-1)
     internal var presetSelectDebounceJob: kotlinx.coroutines.Job? = null
     internal var isPresetLoading: Boolean = false

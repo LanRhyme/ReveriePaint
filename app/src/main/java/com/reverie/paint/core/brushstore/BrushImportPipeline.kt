@@ -821,6 +821,7 @@ object BrushImportPipeline {
         if (e.kind != BrushIdentity.Kind.IMPORTED) return
         BrushOverrideStore.clear(e.id)
         BrushThumbStore.delete(e.id)
+        com.reverie.paint.core.BrushThumbCache.invalidate(e.id)
         BrushIdentity.remove(e.id)
         PresetSnapshotStore.removeImported(e.id)
         BrushDiagnostics.log("forget", "name" to e.name, "id" to e.id)

@@ -49,6 +49,7 @@
 #include <brushengine/kis_paintop_settings.h>
 #include <kis_brush.h>
 #include <kis_properties_configuration.h>
+#include "ReverieBrushResourcePool.h"
 #include <KisResourcesInterface.h>
 #include <KisLocalStrokeResources.h>
 #include <KisResourceTypes.h>
@@ -114,6 +115,13 @@ Q_GLOBAL_STATIC(GrayMaskCloneCache, g_grayMaskCloneCache)
 
 } // namespace
 
+void clearReverieMaskingBrushCloneCache()
+{
+    if (g_grayMaskCloneCache) {
+        g_grayMaskCloneCache->clones.clear();
+    }
+}
+
 KisPaintOpPresetSP adaptMaskingPresetForAlpha8Mask(KisPaintOpPresetSP maskingPreset,
                                                    bool maskIsAlpha,
                                                    KisResourcesInterface *resources)
@@ -126,9 +134,10 @@ KisPaintOpPresetSP adaptMaskingPresetForAlpha8Mask(KisPaintOpPresetSP maskingPre
 
     // 克隆笔刷必须注册进副笔刷解析所用的同一资源接口, 否则 stroke 时
     // KisBrush::fromXML → bestMatch 找不到新签名, 笔画会退化为默认 auto_brush
-    KisLocalStrokeResources *lr = dynamic_cast<KisLocalStrokeResources *>(resources);
-    if (!lr) {
-        MBR_LOGW("masking brush: resources interface is not KisLocalStrokeResources, skip gray adaptation");
+    ReverieBrushResourcePool *pool = dynamic_cast<ReverieBrushResourcePool *>(resources);
+    KisLocalStrokeResources *lr = pool ? nullptr : dynamic_cast<KisLocalStrokeResources *>(resources);
+    if (!pool && !lr) {
+        MBR_LOGW("masking brush: resources interface is neither ReverieBrushResourcePool nor KisLocalStrokeResources, skip gray adaptation");
         return maskingPreset;
     }
 
@@ -223,13 +232,19 @@ KisPaintOpPresetSP adaptMaskingPresetForAlpha8Mask(KisPaintOpPresetSP maskingPre
         }
     }
 
-    // 同一 lr 会话内只注册一次; lr 重建 (新会话) 后 bestMatch 落空自动补注册
+    // 同一资源池内只注册一次; 缓存被 evict/trim 后 bestMatch 落空自动补注册
     const QString newFilename = clone->filename();
     const QString newMd5 = clone->md5Sum();
-    KoResourceSP existing = lr->source<KisBrush>(ResourceType::Brushes)
-                                .bestMatch(newMd5, newFilename, QString());
-    if (!existing) {
-        lr->addResource(clone.staticCast<KoResource>());
+    if (pool) {
+        if (!pool->hasResource(ResourceType::Brushes, {newFilename}, newMd5)) {
+            pool->addResource(ResourceType::Brushes, clone.staticCast<KoResource>(), {newFilename}, newMd5, false);
+        }
+    } else if (lr) {
+        KoResourceSP existing = lr->source<KisBrush>(ResourceType::Brushes)
+                                    .bestMatch(newMd5, newFilename, QString());
+        if (!existing) {
+            lr->addResource(clone.staticCast<KoResource>());
+        }
     }
 
     // settings 属性改指克隆: 其余属性 (spacing/angle/scale/ColorAsMask 等) 原样保留,

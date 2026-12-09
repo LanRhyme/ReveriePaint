@@ -70,8 +70,31 @@ class ResourceStore(
     }
 
 
+    data class BatchEntry(
+        val kind: Kind,
+        val fileName: String,
+        val expectedMd5: String? = null,
+    )
+
     fun all(): List<Ref> = synchronized(lock) {
         byKindAndMd5.values.toList()
+    }
+
+    /**
+     * 基于构建期清单的 O(1) 校验：索引中已存在同名同 MD5 登记且磁盘文件存在非空时跳过资产流读取。
+     */
+    fun isRegisteredAndIntact(kind: Kind, fileName: String, expectedMd5: String): Boolean = synchronized(lock) {
+        isRegisteredAndIntactLocked(kind, fileName, expectedMd5)
+    }
+
+    private fun isRegisteredAndIntactLocked(kind: Kind, fileName: String, expectedMd5: String): Boolean {
+        val cleanName = File(fileName).name
+        val ref = byKindAndFileName[kind to fileName]
+            ?: byKindAndFileName[kind to cleanName]
+            ?: return false
+        if (!ref.md5.equals(expectedMd5, ignoreCase = true)) return false
+        val f = fileFor(ref)
+        return f.isFile && f.length() > 0L
     }
 
     /**
@@ -83,6 +106,47 @@ class ResourceStore(
      * - 写入实际文件并更新 `brush_store/resources.json`。
      */
     fun register(bytes: ByteArray, kind: Kind, preferredName: String): Ref {
+        synchronized(lock) {
+            val (ref, changed) = registerSingleLocked(bytes, kind, preferredName)
+            if (changed) persistLocked()
+            return ref
+        }
+    }
+
+    /**
+     * 批量注册资源：仅对真正发生新增/变更的条目读取字节与写盘，并在结束时统一写入一次 `resources.json`。
+     * 返回实际发生登记或写盘的条目数。
+     */
+    fun registerBatch(
+        entries: List<BatchEntry>,
+        readBytes: (BatchEntry) -> ByteArray?,
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
+    ): Int {
+        if (entries.isEmpty()) return 0
+        var dirtyCount = 0
+        synchronized(lock) {
+            val total = entries.size
+            for ((index, entry) in entries.withIndex()) {
+                val expected = entry.expectedMd5
+                if (!expected.isNullOrEmpty() && isRegisteredAndIntactLocked(entry.kind, entry.fileName, expected)) {
+                    onProgress?.invoke(index + 1, total)
+                    continue
+                }
+                val bytes = readBytes(entry)
+                if (bytes != null) {
+                    val (_, changed) = registerSingleLocked(bytes, entry.kind, entry.fileName)
+                    if (changed) dirtyCount++
+                }
+                onProgress?.invoke(index + 1, total)
+            }
+            if (dirtyCount > 0) {
+                persistLocked()
+            }
+        }
+        return dirtyCount
+    }
+
+    private fun registerSingleLocked(bytes: ByteArray, kind: Kind, preferredName: String): Pair<Ref, Boolean> {
         val isJp = isJpeg(bytes, preferredName)
         val (finalBytes, effectivePreferredName) = if (isJp) {
             val transcoded = pngTranscoder(bytes)
@@ -95,56 +159,52 @@ class ResourceStore(
         val md5 = BrushDiagnostics.md5(finalBytes).lowercase()
         val targetDir = dirFor(kind)
 
-        synchronized(lock) {
-            val existing = byKindAndMd5[kind to md5]
-            if (existing != null) {
-                val existingFile = fileFor(existing)
-                if (!existingFile.exists()) {
-                    AtomicFiles.write(existingFile, finalBytes)
-                    return existing
-                }
-                if (BrushDiagnostics.md5(existingFile.readBytes()).lowercase() == md5) {
-                    return existing
-                }
-                // 磁盘上的文件已被外部改写、字节不再匹配 md5：不覆盖它，按新文件另起名落盘
+        val existing = byKindAndMd5[kind to md5]
+        if (existing != null) {
+            val existingFile = fileFor(existing)
+            if (!existingFile.exists()) {
+                AtomicFiles.write(existingFile, finalBytes)
+                return existing to false
             }
-
-            val cleanPreferred = File(effectivePreferredName).name.ifBlank { "resource" }
-            val base = if (cleanPreferred.contains('.')) cleanPreferred.substringBeforeLast('.') else cleanPreferred
-            val ext = if (cleanPreferred.contains('.')) "." + cleanPreferred.substringAfterLast('.') else ""
-
-            val existingOnDisk = File(targetDir, cleanPreferred)
-            val matchesDisk = existingOnDisk.exists() &&
-                BrushDiagnostics.md5(existingOnDisk.readBytes()).lowercase() == md5
-
-            val chosenName: String = if (matchesDisk || !isTakenLocked(kind, targetDir, cleanPreferred)) {
-                cleanPreferred
-            } else {
-                val md5Prefix = md5.take(8)
-                val firstChoice = "${base}_${md5Prefix}$ext"
-                if (!isTakenLocked(kind, targetDir, firstChoice)) {
-                    firstChoice
-                } else {
-                    var n = 2
-                    while (isTakenLocked(kind, targetDir, "${base}_${md5Prefix}_$n$ext")) {
-                        n++
-                    }
-                    "${base}_${md5Prefix}_$n$ext"
-                }
+            if (BrushDiagnostics.md5(existingFile.readBytes()).lowercase() == md5) {
+                return existing to false
             }
-
-            val targetFile = File(targetDir, chosenName)
-            if (!targetFile.exists()) {
-                AtomicFiles.write(targetFile, finalBytes)
-            }
-
-            val ref = Ref(md5 = md5, file = chosenName, kind = kind)
-            byKindAndMd5[kind to md5] = ref
-            byKindAndFileName[kind to chosenName] = ref
-
-            persistLocked()
-            return ref
+            // 磁盘上的文件已被外部改写、字节不再匹配 md5：不覆盖它，按新文件另起名落盘
         }
+
+        val cleanPreferred = File(effectivePreferredName).name.ifBlank { "resource" }
+        val base = if (cleanPreferred.contains('.')) cleanPreferred.substringBeforeLast('.') else cleanPreferred
+        val ext = if (cleanPreferred.contains('.')) "." + cleanPreferred.substringAfterLast('.') else ""
+
+        val existingOnDisk = File(targetDir, cleanPreferred)
+        val matchesDisk = existingOnDisk.exists() &&
+            BrushDiagnostics.md5(existingOnDisk.readBytes()).lowercase() == md5
+
+        val chosenName: String = if (matchesDisk || !isTakenLocked(kind, targetDir, cleanPreferred)) {
+            cleanPreferred
+        } else {
+            val md5Prefix = md5.take(8)
+            val firstChoice = "${base}_${md5Prefix}$ext"
+            if (!isTakenLocked(kind, targetDir, firstChoice)) {
+                firstChoice
+            } else {
+                var n = 2
+                while (isTakenLocked(kind, targetDir, "${base}_${md5Prefix}_$n$ext")) {
+                    n++
+                }
+                "${base}_${md5Prefix}_$n$ext"
+            }
+        }
+
+        val targetFile = File(targetDir, chosenName)
+        if (!targetFile.exists()) {
+            AtomicFiles.write(targetFile, finalBytes)
+        }
+
+        val ref = Ref(md5 = md5, file = chosenName, kind = kind)
+        byKindAndMd5[kind to md5] = ref
+        byKindAndFileName[kind to chosenName] = ref
+        return ref to true
     }
 
     private fun isTakenLocked(kind: Kind, targetDir: File, name: String): Boolean {

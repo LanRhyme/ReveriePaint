@@ -22,15 +22,27 @@ import kotlinx.coroutines.withContext
 typealias BrushThumbCache = com.reverie.paint.core.BrushThumbCache
 
 @Composable
-fun rememberPresetThumb(name: String, bytes: ByteArray?): Bitmap? {
-    val cached = BrushThumbCache.getFast(name)
-    if (cached != null) return cached
+fun rememberPresetThumb(preset: BrushPresetInfo?): Bitmap? {
+    if (preset == null) return null
+    val key = preset.id.ifEmpty { preset.name }
+    return rememberPresetThumb(key = key, filePath = preset.filePath, thumbVersion = preset.thumbVersion)
+}
 
-    var bmp by remember(name) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(name, bytes) {
-        if (bmp == null && bytes != null && bytes.isNotEmpty()) {
+@Composable
+fun rememberPresetThumb(key: String, filePath: String, thumbVersion: Long = 0L): Bitmap? {
+    if (key.isBlank()) return null
+    val cached = BrushThumbCache.getFast(key)
+    var bmp by remember(key, filePath, thumbVersion) { mutableStateOf(cached) }
+    if (cached != null && bmp !== cached) {
+        bmp = cached
+    }
+    LaunchedEffect(key, filePath, thumbVersion) {
+        val fast = BrushThumbCache.getFast(key)
+        if (fast != null) {
+            bmp = fast
+        } else if (filePath.isNotBlank() && !BrushThumbCache.isMarkedEmpty(key)) {
             val decoded = withContext(Dispatchers.IO) {
-                BrushThumbCache.get(name, bytes)
+                BrushThumbCache.getFromFile(key, filePath)
             }
             bmp = decoded
         }

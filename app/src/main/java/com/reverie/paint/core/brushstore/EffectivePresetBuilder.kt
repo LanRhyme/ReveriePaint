@@ -5,6 +5,7 @@
 package com.reverie.paint.core.brushstore
 
 import com.reverie.paint.core.KppHelper
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -16,6 +17,72 @@ import java.io.File
  * - [materialize] 写 `paintoppresets/<name>.<ext>`，先写 .tmp 再 rename；字节未变时不写。
  */
 object EffectivePresetBuilder {
+
+    private const val STAMPS_FILE = "effective_stamps.json"
+    private val stampLock = Any()
+    private var stampStoreFile: File? = null
+    private val stamps = HashMap<String, String>()
+    private var stampsDirty = false
+
+    fun open(storeRoot: File) {
+        synchronized(stampLock) {
+            stampStoreFile = File(storeRoot, STAMPS_FILE)
+            stamps.clear()
+            stampsDirty = false
+            val f = stampStoreFile ?: return
+            if (!f.exists()) return
+            runCatching {
+                val obj = JSONObject(f.readText())
+                for (k in obj.keys()) {
+                    stamps[k] = obj.optString(k, "")
+                }
+            }
+        }
+    }
+
+    fun resetForTest() {
+        synchronized(stampLock) {
+            stampStoreFile = null
+            stamps.clear()
+            stampsDirty = false
+        }
+    }
+
+    private fun overridesDigest(o: BrushOverrideStore.Overrides): String {
+        val sb = StringBuilder()
+        o.controls.keys.sorted().forEach { k ->
+            sb.append(k).append('=').append(o.controls[k]).append(';')
+        }
+        sb.append('|')
+        o.rawKeys.keys.sorted().forEach { k ->
+            sb.append(k).append('=').append(o.rawKeys[k]).append(';')
+        }
+        return BrushDiagnostics.md5(sb.toString().toByteArray())
+    }
+
+    private fun computeStamp(
+        snap: File,
+        o: BrushOverrideStore.Overrides,
+        thumb: File?,
+        target: File,
+        resources: ResourceStore?,
+    ): String {
+        val resFile = resources?.indexFile
+        val resLen = if (resFile != null && resFile.exists()) resFile.length() else -1L
+        val resTime = if (resFile != null && resFile.exists()) resFile.lastModified() else -1L
+        val thumbLen = if (thumb != null && thumb.exists()) thumb.length() else -1L
+        val thumbTime = if (thumb != null && thumb.exists()) thumb.lastModified() else -1L
+        return "${snap.length()}:${snap.lastModified()}:${overridesDigest(o)}:$thumbLen:$thumbTime:$resLen:$resTime:${target.length()}:${target.lastModified()}"
+    }
+
+    private fun persistStampsLocked() {
+        val f = stampStoreFile ?: return
+        if (!stampsDirty) return
+        val obj = JSONObject()
+        for ((k, v) in stamps) obj.put(k, v)
+        runCatching { AtomicFiles.writeTextAsync(f, obj.toString()) }
+        stampsDirty = false
+    }
 
     /**
      * [md5] 只在真正构建出字节时计算；快检命中（目标文件与快照 size+mtime 都一致）时为空串，
@@ -86,15 +153,29 @@ object EffectivePresetBuilder {
         val target = targetFile(presetDir, e)
         val snap = PresetSnapshotStore.snapshotFile(id)
         val overrides = BrushOverrideStore.get(id)
-        val hasThumb = BrushThumbStore.thumbFile(id)?.exists() == true
+        val thumbFile = BrushThumbStore.thumbFile(id)
+        val hasThumb = thumbFile?.exists() == true
 
-        // 快检: 无覆盖与自定义缩略图时，若目标文件存在且 mtime+size 与快照完全一致，跳过 build/比较
+        // 快检 1: 无覆盖与自定义缩略图时，若目标文件存在且 mtime+size 与快照完全一致，跳过 build/比较
         if (overrides.isEmpty() && !hasThumb && snap != null && snap.exists() && target.exists()) {
             val sLen = snap.length()
             val tLen = target.length()
             val sTime = snap.lastModified()
             val tTime = target.lastModified()
             if (sLen > 0 && sLen == tLen && sTime == tTime) {
+                val ms = (System.nanoTime() - t0) / 1_000_000
+                if (!isBatchBootstrap) {
+                    BrushDiagnostics.d("materialize", "id" to id, "name" to e.name, "written" to false, "fast" to true, "ms" to ms)
+                }
+                return Result(id, target, false, "", ms)
+            }
+        }
+
+        // 快检 2: 有覆盖或自定义缩略图时，比对输入与目标文件指纹，未篡改且输入未变时跳过 XML 重建与 MD5
+        if ((!overrides.isEmpty() || hasThumb) && snap != null && snap.exists() && target.exists()) {
+            val curStamp = computeStamp(snap, overrides, thumbFile, target, resources)
+            val recorded = synchronized(stampLock) { stamps[id] }
+            if (recorded == curStamp) {
                 val ms = (System.nanoTime() - t0) / 1_000_000
                 if (!isBatchBootstrap) {
                     BrushDiagnostics.d("materialize", "id" to id, "name" to e.name, "written" to false, "fast" to true, "ms" to ms)
@@ -119,6 +200,19 @@ object EffectivePresetBuilder {
                 // 个别文件系统拒绝改 mtime：下次启动会退回全量比较（只是慢，结果仍然正确）
                 BrushDiagnostics.log("mtime_sync_failed", "id" to id, "file" to target.name)
             }
+            synchronized(stampLock) {
+                if (stamps.remove(id) != null) stampsDirty = true
+                if (!isBatchBootstrap) persistStampsLocked()
+            }
+        } else if (snap != null && snap.exists() && target.exists()) {
+            val newStamp = computeStamp(snap, overrides, thumbFile, target, resources)
+            synchronized(stampLock) {
+                if (stamps[id] != newStamp) {
+                    stamps[id] = newStamp
+                    stampsDirty = true
+                }
+                if (!isBatchBootstrap) persistStampsLocked()
+            }
         }
 
         val ms = (System.nanoTime() - t0) / 1_000_000
@@ -134,6 +228,9 @@ object EffectivePresetBuilder {
         return Result(id, target, written, md5, ms)
     }
 
-    fun materializeAll(presetDir: File): List<Result> =
-        BrushIdentity.all().mapNotNull { materialize(it.id, presetDir, isBatchBootstrap = true) }
+    fun materializeAll(presetDir: File): List<Result> {
+        val results = BrushIdentity.all().mapNotNull { materialize(it.id, presetDir, isBatchBootstrap = true) }
+        synchronized(stampLock) { persistStampsLocked() }
+        return results
+    }
 }

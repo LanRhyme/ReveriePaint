@@ -229,7 +229,7 @@ internal fun PresetListDragOverlay(
                 modifier = Modifier.size(iconSize),
                 contentAlignment = Alignment.Center
             ) {
-                val bmp = rememberPresetThumb(preset.name, preset.thumbBytes)
+                val bmp = rememberPresetThumb(preset)
                 if (bmp != null) {
                     Image(
                         bitmap = bmp.asImageBitmap(),
@@ -389,7 +389,7 @@ internal fun PresetGridDragOverlay(
                     modifier = Modifier.size(20.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    val bmp = rememberPresetThumb(preset.name, preset.thumbBytes)
+                    val bmp = rememberPresetThumb(preset)
                     if (bmp != null) {
                         Image(
                             bitmap = bmp.asImageBitmap(),
@@ -473,7 +473,7 @@ internal fun PresetGridDragOverlay(
                 .background(Morandi.panel.copy(alpha = 0.5f)),
             contentAlignment = Alignment.Center
         ) {
-            val bmp = rememberPresetThumb(preset.name, preset.thumbBytes)
+            val bmp = rememberPresetThumb(preset)
             if (bmp != null) {
                 Image(
                     bitmap = bmp.asImageBitmap(),

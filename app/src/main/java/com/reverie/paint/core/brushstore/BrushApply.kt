@@ -267,7 +267,7 @@ object BrushApply {
         if (sel.md5.isNotEmpty()) {
             val byId = if (sel.presetId.isNotEmpty()) presets.firstOrNull { it.id == sel.presetId } else null
             if (byId != null) return ReplayTarget(byId.index, BrushStoreVm.isEraserPreset(byId))
-            val ghost = BrushPresetInfo(index = sel.index, id = sel.presetId, name = sel.name, thumbBytes = ByteArray(0))
+            val ghost = BrushPresetInfo(index = sel.index, id = sel.presetId, name = sel.name)
             return ReplayTarget(sel.index, BrushStoreVm.isEraserPreset(ghost))
         }
         val byName = if (sel.name.isNotEmpty()) presets.firstOrNull { it.name == sel.name } else null

@@ -941,7 +941,7 @@ internal fun PresetTabContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val bmp = rememberPresetThumb(preset?.name ?: "", preset?.thumbBytes)
+            val bmp = rememberPresetThumb(preset)
             val thumbInteraction = remember { MutableInteractionSource() }
             Box(
                 modifier = Modifier

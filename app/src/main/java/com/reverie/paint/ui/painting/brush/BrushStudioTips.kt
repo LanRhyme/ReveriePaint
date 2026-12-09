@@ -86,8 +86,19 @@ import kotlin.math.*
 data class BrushTipItem(val filename: String, val name: String, val isCustom: Boolean, val bitmap: Bitmap?)
 
 internal object BrushTipDecoder {
-    private val cache = object : android.util.LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    private const val MAX_CACHE_BYTES = 12 * 1024 * 1024
+    private val cache = object : android.util.LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    init {
+        com.reverie.paint.core.BrushThumbCache.registerUiTrimmer { aggressive ->
+            trim(aggressive)
+        }
+    }
+
+    fun trim(aggressive: Boolean) {
+        if (aggressive) cache.evictAll() else cache.trimToSize(MAX_CACHE_BYTES / 3)
     }
 
     /**
@@ -270,8 +281,19 @@ internal fun TipThumb(filename: String, contentDescription: String?) {
 data class PatternItem(val filename: String, val name: String, val isCustom: Boolean, val bitmap: Bitmap?)
 
 internal object BrushPatternDecoder {
-    private val cache = object : android.util.LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    private const val MAX_CACHE_BYTES = 12 * 1024 * 1024
+    private val cache = object : android.util.LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    init {
+        com.reverie.paint.core.BrushThumbCache.registerUiTrimmer { aggressive ->
+            trim(aggressive)
+        }
+    }
+
+    fun trim(aggressive: Boolean) {
+        if (aggressive) cache.evictAll() else cache.trimToSize(MAX_CACHE_BYTES / 3)
     }
 
     fun loadPattern(context: Context, filename: String, maxSize: Int = 0): Bitmap? {

@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "ReverieBrushResourcePool.h"
 #include "PixelAlpha.h"
 
 #include <QRegularExpression>
@@ -181,52 +182,19 @@ bool brushElementMatchesSignature(const QDomElement &e, const KisBrush *b)
     return QFileInfo(eFile).fileName() == QFileInfo(bFile).fileName();
 }
 
-// 在会话资源池 (m_loadedBrushes + KisLocalStrokeResources) 里按元素签名解析笔刷,
+// 在会话资源池 (ReverieBrushResourcePool) 里按元素签名解析笔刷,
 // md5 采用大小写不敏感比较 (比上游 bestMatch 多救一类签名大小写不一致的预设)。
 KisBrushSP resolvePooledBrushByElement(const QDomElement &e,
-                                       const KisResourcesInterfaceSP &resources,
-                                       const QHash<QString, KisBrushSP> &loadedBrushes)
+                                       const KisResourcesInterfaceSP &resources)
 {
     if (e.isNull()) return KisBrushSP();
     const QString eMd5 = e.attribute(QStringLiteral("md5sum")).trimmed();
     const QString eFile = e.attribute(QStringLiteral("filename")).trimmed();
     if (eMd5.isEmpty() && eFile.isEmpty()) return KisBrushSP();
 
-    auto scanHash = [&eMd5, &eFile](const QHash<QString, KisBrushSP> &pool) -> KisBrushSP {
-        for (auto it = pool.cbegin(); it != pool.cend(); ++it) {
-            const KisBrushSP b = it.value();
-            if (!b) continue;
-            if (!eMd5.isEmpty() && !b->md5Sum().isEmpty() &&
-                    b->md5Sum().compare(eMd5, Qt::CaseInsensitive) == 0) {
-                return b;
-            }
-            if (!eFile.isEmpty() && !b->filename().isEmpty() &&
-                    (b->filename() == eFile ||
-                     QFileInfo(b->filename()).fileName() == QFileInfo(eFile).fileName())) {
-                return b;
-            }
-        }
-        return KisBrushSP();
-    };
-
-    KisBrushSP hit = scanHash(loadedBrushes);
-    if (hit) return hit;
-
-    KisLocalStrokeResources *lr = dynamic_cast<KisLocalStrokeResources *>(resources.data());
-    if (!lr) return KisBrushSP();
-    const QList<KoResourceSP> all = lr->resources();
-    for (const KoResourceSP &r : all) {
-        const KisBrushSP b = r.dynamicCast<KisBrush>();
-        if (!b) continue;
-        if (!eMd5.isEmpty() && !b->md5Sum().isEmpty() &&
-                b->md5Sum().compare(eMd5, Qt::CaseInsensitive) == 0) {
-            return b;
-        }
-        if (!eFile.isEmpty() && !b->filename().isEmpty() &&
-                (b->filename() == eFile ||
-                 QFileInfo(b->filename()).fileName() == QFileInfo(eFile).fileName())) {
-            return b;
-        }
+    ReverieBrushResourcePool *pool = dynamic_cast<ReverieBrushResourcePool *>(resources.data());
+    if (pool) {
+        return pool->findBrushBySignature(eMd5, eFile);
     }
     return KisBrushSP();
 }
@@ -310,22 +278,16 @@ void applyBrushDefinitionAttributes(KisBrush *brush, const QDomElement &e)
     brush->setBrushApplication(app);
 }
 
-// 判定绑定实例是否指向跨预设共享的池内笔刷 (m_loadedBrushes / lr 资源表)。
+// 判定绑定实例是否指向跨预设共享的池内笔刷 (ReverieBrushResourcePool)。
 // 按上游绑定链路, settings->brush() 恒为工厂 clone (预设私有), 该分支是防御性的;
 // 一旦触发, 用 KisBrush::clone() 出预设私有副本再注入, 严禁就地改池内共享实例。
 bool isPooledBrushInstance(const KisBrushSP &bound,
-                           const KisResourcesInterfaceSP &resources,
-                           const QHash<QString, KisBrushSP> &loadedBrushes)
+                           const KisResourcesInterfaceSP &resources)
 {
     if (!bound) return false;
-    for (auto it = loadedBrushes.cbegin(); it != loadedBrushes.cend(); ++it) {
-        if (it.value() == bound) return true;
-    }
-    KisLocalStrokeResources *lr = dynamic_cast<KisLocalStrokeResources *>(resources.data());
-    if (!lr) return false;
-    const QList<KoResourceSP> all = lr->resources();
-    for (const KoResourceSP &r : all) {
-        if (r == bound.staticCast<KoResource>()) return true;
+    ReverieBrushResourcePool *pool = dynamic_cast<ReverieBrushResourcePool *>(resources.data());
+    if (pool) {
+        return pool->containsPointer(bound.staticCast<KoResource>());
     }
     return false;
 }
@@ -439,39 +401,68 @@ KisBrushSP registerMemoryBrush(const QByteArray &bytes, const QString &fileName,
     return brush;
 }
 
-// 内存注册成功后同步名字缓存: 后续 loadSingleBrushResource 对同名请求直接命中返回,
-// 既防双注册也防重复的磁盘查找。
-void rememberLoadedPatternNames(const QStringList &names, QSet<QString> &loadedNames)
-{
-    for (const QString &n : names) {
-        if (!n.isEmpty()) loadedNames.insert(n);
-    }
-}
-
-void rememberLoadedBrushNames(const QStringList &names, const KisBrushSP &brush,
-                              QHash<QString, KisBrushSP> &loadedBrushes)
-{
-    for (const QString &n : names) {
-        if (!n.isEmpty()) loadedBrushes.insert(n, brush);
-    }
-}
-
-// 内嵌资源注册点的前置缓存查询 (不经 loadSingleBrushResource 的 isBrush 判定):
-// .png/.svg 命名的内嵌图案会被其 isBrush 扩展名分支绕过 m_loadedResourceNames 命中,
-// 导致每次预设加载都重复内存构造并 addResource (上游 addResource 纯 append,
-// m_brushResources 会话级持有解码图像, 无上界增长)。
-bool memoryResourceAlreadyRegistered(const QStringList &names,
-                                     const QHash<QString, KisBrushSP> &loadedBrushes,
-                                     const QSet<QString> &loadedNames)
-{
-    for (const QString &n : names) {
-        if (n.isEmpty()) continue;
-        if (loadedBrushes.contains(n) || loadedNames.contains(n)) return true;
-    }
-    return false;
-}
-
 } // namespace
+
+ReverieBrushResourcePool *ReverieCore::ensureBrushPool()
+{
+    if (!m_brushPool) {
+        m_brushPool = QSharedPointer<ReverieBrushResourcePool>::create(m_brushCacheBudgetBytes);
+        m_brushPool->setSelfWeak(m_brushPool.toWeakRef());
+        m_brushResources = m_brushPool.staticCast<KisResourcesInterface>();
+    }
+    return m_brushPool.data();
+}
+
+void ReverieCore::setBrushCacheBudgetMb(int budgetMb)
+{
+    m_brushCacheBudgetBytes = qBound<qint64>(16LL * 1024 * 1024,
+                                            qint64(budgetMb) * 1024LL * 1024LL,
+                                            128LL * 1024 * 1024);
+    if (m_brushPool) {
+        m_brushPool->setBudgetBytes(m_brushCacheBudgetBytes);
+    }
+}
+
+void ReverieCore::pinActivePresetResources()
+{
+    if (!m_brushPool || !m_brushPreset || !m_brushPreset->settings()) return;
+    KisPaintOpSettingsSP s = m_brushPreset->settings();
+    QSet<const KoResource *> ptrs;
+    QStringList brushMd5s;
+    QStringList brushFiles;
+    QStringList patternMd5s;
+    QStringList patternFiles;
+
+    if (auto *bs = dynamic_cast<KisBrushBasedPaintOpSettings *>(s.data())) {
+        if (KisBrushSP b = bs->brush()) {
+            ptrs.insert(b.data());
+            if (!b->md5Sum().isEmpty()) brushMd5s.append(b->md5Sum());
+            if (!b->filename().isEmpty()) brushFiles.append(b->filename());
+        }
+    }
+
+    auto collectBrushXml = [&](const QString &xmlStr) {
+        const QDomElement el = parseBrushElementXml(xmlStr);
+        if (el.isNull()) return;
+        const QString md5 = el.attribute(QStringLiteral("md5sum")).trimmed();
+        const QString fn = el.attribute(QStringLiteral("filename")).trimmed();
+        if (!md5.isEmpty()) brushMd5s.append(md5);
+        if (!fn.isEmpty()) brushFiles.append(fn);
+    };
+    collectBrushXml(s->getString(QStringLiteral("brush_definition")));
+    collectBrushXml(s->getString(QStringLiteral("MaskingBrush/Preset/brush_definition")));
+
+    const QString patFile = s->getString(QStringLiteral("Texture/Pattern/PatternFileName")).trimmed();
+    const QString patName = s->getString(QStringLiteral("Texture/Pattern/Name")).trimmed();
+    const QString patMd5 = resolveMd5HexFromXml(s->getString(QStringLiteral("Texture/Pattern/PatternMD5Sum")));
+    const QString patMd5Alt = resolveMd5HexFromXml(s->getString(QStringLiteral("Texture/Pattern/PatternMD5")));
+    if (!patFile.isEmpty()) patternFiles.append(patFile);
+    if (!patName.isEmpty()) patternFiles.append(patName);
+    if (!patMd5.isEmpty()) patternMd5s.append(patMd5);
+    if (!patMd5Alt.isEmpty()) patternMd5s.append(patMd5Alt);
+
+    m_brushPool->pinActiveSignatures(ptrs, brushMd5s, brushFiles, patternMd5s, patternFiles);
+}
 
 // 对预设 settings 当前绑定的笔刷实例应用 kpp <Brush> 定义属性。
 // 调用时机: 预设 loadFromDevice 之后、任何 spacing/尺寸写入与 brush() 语义消费之前。
@@ -480,8 +471,7 @@ bool memoryResourceAlreadyRegistered(const QStringList &names,
 // 非 static: 供 ReverieCoreInternal.h 跨文件声明, 使 ReverieCoreStroke.cpp 在
 // createMaskingPreset() 创建遮罩预设时也能统一注入副笔刷属性。
 void injectBrushDefinitionProperties(KisBrushBasedPaintOpSettings *bs,
-                                     const KisResourcesInterfaceSP &resources,
-                                     const QHash<QString, KisBrushSP> &loadedBrushes)
+                                     const KisResourcesInterfaceSP &resources)
 {
     if (!bs) return;
     const QString mainDef = bs->getString(QStringLiteral("brush_definition"));
@@ -500,7 +490,7 @@ void injectBrushDefinitionProperties(KisBrushBasedPaintOpSettings *bs,
     // 优先, 否则文件名全等/部分等) 在池里救援, 命中则把签名属性改指池内实例。
     const bool boundMissing = !bound || bound->filename().isEmpty();
     if (boundMissing) {
-        const KisBrushSP hit = resolvePooledBrushByElement(eMain, resources, loadedBrushes);
+        const KisBrushSP hit = resolvePooledBrushByElement(eMain, resources);
         if (!hit) return; // 池里也没有: 保持现状 (md5 与文件名都对不上的边界)
         QDomDocument d;
         if (!d.setContent(mainDef)) return;
@@ -530,7 +520,7 @@ void injectBrushDefinitionProperties(KisBrushBasedPaintOpSettings *bs,
         return;
     }
 
-    if (isPooledBrushInstance(bound, resources, loadedBrushes)) {
+    if (isPooledBrushInstance(bound, resources)) {
         // 共享实例污染防护: 克隆出预设私有副本注入并回写 brush_definition。
         // 注意 m_savedBrush 已缓存旧实例, 本分支按上游绑定链路不可达 (工厂恒 clone),
         // 属防御路径; 真触发时下一次 BrushWriter 读写会解析出新 brush_definition。
@@ -695,310 +685,7 @@ bool ReverieCore::loadSingleBrushResource(const QString &baseName)
     if (baseName.isEmpty() || (m_brushDir.isEmpty() && m_patternDir.isEmpty())) {
         return false;
     }
-    const QString cleanName = QUrl::fromPercentEncoding(baseName.toUtf8());
-    const QString bareName = QFileInfo(cleanName).fileName();
-
-    const bool inBrushDir = !m_brushDir.isEmpty() &&
-        QFile::exists(QDir(m_brushDir).filePath(bareName));
-    const bool inPatternDir = !m_patternDir.isEmpty() &&
-        QFile::exists(QDir(m_patternDir).filePath(bareName));
-    const bool isBrush = inBrushDir || (!inPatternDir && (
-        bareName.endsWith(QLatin1String(".gbr"), Qt::CaseInsensitive) ||
-        bareName.endsWith(QLatin1String(".gih"), Qt::CaseInsensitive) ||
-        bareName.endsWith(QLatin1String(".png"), Qt::CaseInsensitive) ||
-        bareName.endsWith(QLatin1String(".svg"), Qt::CaseInsensitive) ||
-        bareName.endsWith(QLatin1String(".abr"), Qt::CaseInsensitive)));
-
-    if (m_loadedBrushes.contains(baseName) || m_loadedBrushes.contains(cleanName) || m_loadedBrushes.contains(bareName)) {
-        return true;
-    }
-    if (!isBrush && (m_loadedResourceNames.contains(baseName) || m_loadedResourceNames.contains(cleanName) || m_loadedResourceNames.contains(bareName))) {
-        return true;
-    }
-
-    QString fullPath;
-    auto testPath = [](const QString &dir, const QString &name) -> QString {
-        if (dir.isEmpty() || name.isEmpty()) return QString();
-        const QString p = QDir(dir).filePath(name);
-        return QFile::exists(p) ? p : QString();
-    };
-
-    if (!m_brushDir.isEmpty()) {
-        fullPath = testPath(m_brushDir, baseName);
-        if (fullPath.isEmpty()) fullPath = testPath(m_brushDir, cleanName);
-        if (fullPath.isEmpty()) fullPath = testPath(m_brushDir, bareName);
-    }
-    if (fullPath.isEmpty() && !m_patternDir.isEmpty()) {
-        fullPath = testPath(m_patternDir, baseName);
-        if (fullPath.isEmpty()) fullPath = testPath(m_patternDir, cleanName);
-        if (fullPath.isEmpty()) fullPath = testPath(m_patternDir, bareName);
-    }
-
-    // Case-insensitive fallback lookup in m_brushDir and m_patternDir
-    if (fullPath.isEmpty()) {
-        auto findCaseInsensitive = [](const QString &dirPath, const QString &target) -> QString {
-            if (dirPath.isEmpty() || target.isEmpty()) return QString();
-            QDir d(dirPath);
-            const QStringList list = d.entryList(QDir::Files | QDir::NoDotAndDotDot);
-            for (const QString &entry : list) {
-                if (entry.compare(target, Qt::CaseInsensitive) == 0) {
-                    return d.filePath(entry);
-                }
-            }
-            return QString();
-        };
-        if (!m_brushDir.isEmpty()) fullPath = findCaseInsensitive(m_brushDir, bareName);
-        if (fullPath.isEmpty() && !m_patternDir.isEmpty()) fullPath = findCaseInsensitive(m_patternDir, bareName);
-    }
-
-    if (fullPath.isEmpty() || !QFile::exists(fullPath)) {
-        return false;
-    }
-
-    if (!m_brushResources) {
-        m_brushResources = KisResourcesInterfaceSP(new KisLocalStrokeResources());
-    }
-    KisLocalStrokeResources *lr = dynamic_cast<KisLocalStrokeResources *>(m_brushResources.data());
-
-    // Support Photoshop .abr brush collections
-    if (bareName.endsWith(QLatin1String(".abr"), Qt::CaseInsensitive)) {
-        KisAbrBrushCollection coll(fullPath);
-        if (coll.load()) {
-            const auto abrList = coll.brushes();
-            if (!abrList.isEmpty()) {
-                for (KisAbrBrushSP b : abrList) {
-                    if (lr) {
-                        lr->addResource(b.staticCast<KoResource>());
-                    }
-                    KisBrushSP bSp = b.staticCast<KisBrush>();
-                    if (!b->name().isEmpty()) m_loadedBrushes.insert(b->name(), bSp);
-                    if (!b->filename().isEmpty()) m_loadedBrushes.insert(b->filename(), bSp);
-                }
-                KisBrushSP firstBrush = abrList.first().staticCast<KisBrush>();
-                m_loadedBrushes.insert(bareName, firstBrush);
-                if (baseName != bareName) {
-                    m_loadedBrushes.insert(baseName, firstBrush);
-                }
-                if (!cleanName.isEmpty() && cleanName != bareName && cleanName != baseName) {
-                    m_loadedBrushes.insert(cleanName, firstBrush);
-                }
-                RPC_LOG("RPC loadSingleBrushResource ABR loaded: %s (count=%d)", fullPath.toUtf8().constData(), static_cast<int>(abrList.size()));
-                return true;
-            }
-        }
-        return false;
-    }
-
-    KoResource *res = nullptr;
-    const bool isPattern = (!m_patternDir.isEmpty() && fullPath.startsWith(m_patternDir)) ||
-                           bareName.endsWith(QLatin1String(".pat"), Qt::CaseInsensitive);
-
-    if (isPattern) {
-        res = new KoPattern(fullPath);
-    } else if (bareName.endsWith(QLatin1String(".gbr"), Qt::CaseInsensitive)) {
-        res = new KisGbrBrush(bareName);
-    } else if (bareName.endsWith(QLatin1String(".gih"), Qt::CaseInsensitive)) {
-        res = new KisImagePipeBrush(bareName);
-    } else if (bareName.endsWith(QLatin1String(".png"), Qt::CaseInsensitive)) {
-        res = new KisPngBrush(bareName);
-    } else if (bareName.endsWith(QLatin1String(".svg"), Qt::CaseInsensitive)) {
-        res = new KisSvgBrush(bareName);
-    } else if (bareName.endsWith(QLatin1String(".jpg"), Qt::CaseInsensitive) ||
-               bareName.endsWith(QLatin1String(".jpeg"), Qt::CaseInsensitive)) {
-        QImage img(fullPath);
-        if (!img.isNull()) {
-            QByteArray pngData;
-            QBuffer buf(&pngData);
-            buf.open(QIODevice::WriteOnly);
-            if (img.save(&buf, "PNG")) {
-                buf.close();
-                buf.open(QIODevice::ReadOnly);
-                res = new KisPngBrush(bareName);
-                if (res->loadFromDevice(&buf, m_brushResources)) {
-                    res->setFilename(bareName);
-                    res->setName(bareName);
-                    QFile origFile(fullPath);
-                    if (origFile.open(QIODevice::ReadOnly)) {
-                        const QByteArray origBytes = origFile.readAll();
-                        origFile.close();
-                        if (!origBytes.isEmpty()) {
-                            const QString md5Hex = QString::fromLatin1(QCryptographicHash::hash(origBytes, QCryptographicHash::Md5).toHex());
-                            res->setMD5Sum(md5Hex);
-                        }
-                    }
-                    KisBrush *brushRaw = dynamic_cast<KisBrush *>(res);
-                    if (brushRaw) {
-                        KisBrushSP brushSp(brushRaw);
-                        if (lr) {
-                            lr->addResource(brushSp.staticCast<KoResource>());
-                        }
-                        m_loadedBrushes.insert(bareName, brushSp);
-                        if (baseName != bareName) {
-                            m_loadedBrushes.insert(baseName, brushSp);
-                        }
-                        if (!cleanName.isEmpty() && cleanName != bareName && cleanName != baseName) {
-                            m_loadedBrushes.insert(cleanName, brushSp);
-                        }
-                        m_loadedResourceNames.insert(bareName);
-                        m_loadedResourceNames.insert(baseName);
-                        if (!cleanName.isEmpty()) m_loadedResourceNames.insert(cleanName);
-                        return true;
-                    } else if (lr) {
-                        KoResourceSP resSp(res);
-                        lr->addResource(resSp);
-                        m_loadedResourceNames.insert(bareName);
-                        m_loadedResourceNames.insert(baseName);
-                        if (!cleanName.isEmpty()) m_loadedResourceNames.insert(cleanName);
-                        return true;
-                    }
-                }
-                delete res;
-            }
-        }
-        return false;
-    }
-    if (!res) return false;
-
-    QFile f(fullPath);
-    if (f.open(QIODevice::ReadOnly)) {
-        const QByteArray fileBytes = f.readAll();
-        f.seek(0);
-        if (res->loadFromDevice(&f, m_brushResources)) {
-            res->setFilename(bareName);
-            res->setName(bareName);
-            const QString md5Hex = QString::fromLatin1(QCryptographicHash::hash(fileBytes, QCryptographicHash::Md5).toHex());
-            res->setMD5Sum(md5Hex);
-            KisBrush *brushRaw = dynamic_cast<KisBrush *>(res);
-            if (brushRaw) {
-                KisBrushSP brushSp(brushRaw);
-                if (lr) {
-                    lr->addResource(brushSp.staticCast<KoResource>());
-                    if (baseName != bareName) {
-                        KisBrushSP altSp(brushSp->clone().dynamicCast<KisBrush>());
-                        if (altSp) {
-                            altSp->setFilename(baseName);
-                            altSp->setName(baseName);
-                            altSp->setMD5Sum(md5Hex);
-                            lr->addResource(altSp.staticCast<KoResource>());
-                        }
-                    }
-                    if (bareName.toLower() != bareName) {
-                        KisBrushSP lowerSp(brushSp->clone().dynamicCast<KisBrush>());
-                        if (lowerSp) {
-                            lowerSp->setFilename(bareName.toLower());
-                            lowerSp->setName(bareName.toLower());
-                            lowerSp->setMD5Sum(md5Hex);
-                            lr->addResource(lowerSp.staticCast<KoResource>());
-                        }
-                    }
-                    const QString baseWithoutExt = QFileInfo(bareName).completeBaseName();
-                    if (!baseWithoutExt.isEmpty() && baseWithoutExt != bareName) {
-                        KisBrushSP noExtSp(brushSp->clone().dynamicCast<KisBrush>());
-                        if (noExtSp) {
-                            noExtSp->setFilename(baseWithoutExt);
-                            noExtSp->setName(baseWithoutExt);
-                            noExtSp->setMD5Sum(md5Hex);
-                            lr->addResource(noExtSp.staticCast<KoResource>());
-                        }
-                    }
-                }
-                m_loadedBrushes.insert(bareName, brushSp);
-                if (baseName != bareName) {
-                    m_loadedBrushes.insert(baseName, brushSp);
-                }
-                if (!cleanName.isEmpty() && cleanName != bareName && cleanName != baseName) {
-                    m_loadedBrushes.insert(cleanName, brushSp);
-                }
-                const QString baseWithoutExt = QFileInfo(bareName).completeBaseName();
-                if (!baseWithoutExt.isEmpty() && baseWithoutExt != bareName) {
-                    m_loadedBrushes.insert(baseWithoutExt, brushSp);
-                }
-                m_loadedResourceNames.insert(bareName);
-                m_loadedResourceNames.insert(baseName);
-                if (!cleanName.isEmpty()) m_loadedResourceNames.insert(cleanName);
-                if (!baseWithoutExt.isEmpty()) m_loadedResourceNames.insert(baseWithoutExt);
-                f.close();
-                return true;
-            } else {
-                KoResourceSP resSp(res);
-                if (lr) {
-                    lr->addResource(resSp);
-                    if (baseName != bareName) {
-                        KoResourceSP altSp(resSp->clone());
-                        if (altSp) {
-                            altSp->setFilename(baseName);
-                            altSp->setName(baseName);
-                            altSp->setMD5Sum(md5Hex);
-                            lr->addResource(altSp);
-                        }
-                    }
-                    if (!cleanName.isEmpty() && cleanName != bareName && cleanName != baseName) {
-                        KoResourceSP cleanSp(resSp->clone());
-                        if (cleanSp) {
-                            cleanSp->setFilename(cleanName);
-                            cleanSp->setName(cleanName);
-                            cleanSp->setMD5Sum(md5Hex);
-                            lr->addResource(cleanSp);
-                        }
-                    }
-                    if (bareName.toLower() != bareName) {
-                        KoResourceSP lowerSp(resSp->clone());
-                        if (lowerSp) {
-                            lowerSp->setFilename(bareName.toLower());
-                            lowerSp->setName(bareName.toLower());
-                            lowerSp->setMD5Sum(md5Hex);
-                            lr->addResource(lowerSp);
-                        }
-                    }
-                    const QString baseWithoutExt = QFileInfo(bareName).completeBaseName();
-                    if (!baseWithoutExt.isEmpty() && baseWithoutExt != bareName) {
-                        KoResourceSP noExtSp(resSp->clone());
-                        if (noExtSp) {
-                            noExtSp->setFilename(baseWithoutExt);
-                            noExtSp->setName(baseWithoutExt);
-                            noExtSp->setMD5Sum(md5Hex);
-                            lr->addResource(noExtSp);
-                        }
-                    }
-                    if (bareName.endsWith(QLatin1String(".pat"), Qt::CaseInsensitive)) {
-                        const QString noPat = bareName.left(bareName.length() - 4);
-                        if (!noPat.isEmpty()) {
-                            KoResourceSP noPatSp(resSp->clone());
-                            if (noPatSp) {
-                                noPatSp->setFilename(noPat);
-                                noPatSp->setName(noPat);
-                                noPatSp->setMD5Sum(md5Hex);
-                                lr->addResource(noPatSp);
-                            }
-                        }
-                    } else {
-                        const QString withPat = bareName + QLatin1String(".pat");
-                        KoResourceSP withPatSp(resSp->clone());
-                        if (withPatSp) {
-                            withPatSp->setFilename(withPat);
-                            withPatSp->setName(withPat);
-                            withPatSp->setMD5Sum(md5Hex);
-                            lr->addResource(withPatSp);
-                        }
-                    }
-                }
-                m_loadedResourceNames.insert(bareName);
-                m_loadedResourceNames.insert(baseName);
-                if (!cleanName.isEmpty()) m_loadedResourceNames.insert(cleanName);
-                const QString baseWithoutExt = QFileInfo(bareName).completeBaseName();
-                if (!baseWithoutExt.isEmpty()) m_loadedResourceNames.insert(baseWithoutExt);
-                f.close();
-                RPC_LOG("RPC loadSingleBrushResource Pattern loaded: %s (name=%s, md5=%s)",
-                        fullPath.toUtf8().constData(), res->name().toUtf8().constData(), md5Hex.toUtf8().constData());
-                return true;
-            }
-        }
-        delete res;
-        f.close();
-    } else {
-        delete res;
-    }
-    return false;
+    return ensureBrushPool()->loadResourceByName(baseName);
 }
 
 static QByteArray inflateDataStream(const uchar *src, int srcLen)
@@ -1038,10 +725,7 @@ void ReverieCore::ensureBrushForPreset(const QString &kppPath)
     f.close();
 
     // 内嵌资源注册的注入点: 与 loadSingleBrushResource/sideLoadedResources 共用同一本地资源池
-    if (!m_brushResources) {
-        m_brushResources = KisResourcesInterfaceSP(new KisLocalStrokeResources());
-    }
-    KisLocalStrokeResources *lr = dynamic_cast<KisLocalStrokeResources *>(m_brushResources.data());
+    ReverieBrushResourcePool *pool = ensureBrushPool();
 
     // Check PNG signature
     if (data.size() < 8 || memcmp(data.constData(), "\x89PNG\r\n\x1a\n", 8) != 0) return;
@@ -1135,9 +819,13 @@ void ReverieCore::ensureBrushForPreset(const QString &kppPath)
                         const QString resName = getAttr(QStringLiteral("name"));
                         const QString resMd5 = resolveMd5HexFromXml(getAttr(QStringLiteral("md5sum")));
 
-                        // S1 前置按名查缓存 (绕开 loadSingleBrushResource 的 isBrush 误判), 命中即已注册
-                        if (memoryResourceAlreadyRegistered({fn, resName},
-                                                            m_loadedBrushes, m_loadedResourceNames)) {
+                        // 前置按名/md5查池: 命中即已注册 (覆盖 .png/.svg 图案绕开磁盘判定的情形)
+                        const QString sigFile = QFileInfo(fn).fileName();
+                        const bool isGbr = sigFile.endsWith(QLatin1String(".gbr"), Qt::CaseInsensitive);
+                        const bool isPat = resType == ResourceType::Patterns ||
+                                           sigFile.endsWith(QLatin1String(".pat"), Qt::CaseInsensitive);
+                        const QString targetPoolType = isPat ? ResourceType::Patterns : ResourceType::Brushes;
+                        if (pool && pool->hasResource(targetPoolType, {fn, sigFile, resName}, resMd5)) {
                             continue;
                         }
 
@@ -1148,21 +836,15 @@ void ReverieCore::ensureBrushForPreset(const QString &kppPath)
 
                         // 磁盘缺失 → 内存构造补位 (上游语义: <resource> 文本为资源原始字节的 base64)
                         const QByteArray resBytes = decodeBase64Safe(b64);
-                        if (resBytes.isEmpty() || !lr) continue;
+                        if (resBytes.isEmpty() || !pool) continue;
 
-                        const QString sigFile = QFileInfo(fn).fileName();
-                        const bool isGbr = sigFile.endsWith(QLatin1String(".gbr"), Qt::CaseInsensitive);
-                        const bool isPat = resType == ResourceType::Patterns ||
-                                           sigFile.endsWith(QLatin1String(".pat"), Qt::CaseInsensitive);
                         if (isPat) {
                             KoPatternSP pat = registerMemoryPattern(resBytes, resName,
                                                                     !sigFile.isEmpty() ? sigFile : resName,
                                                                     resMd5, m_brushResources);
                             if (pat) {
-                                lr->addResource(KoResourceSP(pat));
-                                rememberLoadedPatternNames({resName, sigFile,
-                                                            QFileInfo(sigFile).completeBaseName()},
-                                                           m_loadedResourceNames);
+                                pool->addResource(ResourceType::Patterns, KoResourceSP(pat),
+                                                  {fn, sigFile, resName}, resMd5, false);
                             }
                         } else if (resType == ResourceType::Brushes ||
                                    isGbr ||
@@ -1172,21 +854,8 @@ void ReverieCore::ensureBrushForPreset(const QString &kppPath)
                             KisBrushSP b = registerMemoryBrush(resBytes, brushFile, resMd5, isGbr,
                                                                m_brushResources);
                             if (b) {
-                                lr->addResource(b.staticCast<KoResource>());
-                                // 原始 filename 带子目录时 (如 "brush tips for DA/xxx.png")
-                                // 追加别名克隆 (仅换 filename, md5/name 不变), 使 kpp 里
-                                // 带子目录引用在无 md5 精确匹配时也能命中内存注册的笔尖
-                                if (!fn.isEmpty() && fn != brushFile) {
-                                    KisBrushSP aliasSp = b->clone().dynamicCast<KisBrush>();
-                                    if (aliasSp) {
-                                        aliasSp->setFilename(fn);
-                                        lr->addResource(aliasSp.staticCast<KoResource>());
-                                    }
-                                }
-                                rememberLoadedBrushNames({fn, brushFile, QFileInfo(brushFile).completeBaseName(),
-                                                          resName},
-                                                         b, m_loadedBrushes);
-                                if (!fn.isEmpty()) m_loadedResourceNames.insert(fn);
+                                pool->addResource(ResourceType::Brushes, b.staticCast<KoResource>(),
+                                                  {fn, brushFile, resName}, resMd5, false);
                             }
                         }
                     }
@@ -1213,10 +882,8 @@ void ReverieCore::ensureBrushForPreset(const QString &kppPath)
                             auto mrFile = patFileRe.match(xmlStr);
                             const QString patFileName = mrFile.hasMatch() ? QFileInfo(mrFile.captured(1).trimmed()).fileName() : QString();
 
-                            // S1 前置按名查缓存 (绕开 loadSingleBrushResource 的 isBrush 误判):
-                            // 已注册则磁盘与内存两路都跳过, 杜绝同名字内嵌图案重复追加
-                            if (!memoryResourceAlreadyRegistered({patName, patFileName},
-                                                                 m_loadedBrushes, m_loadedResourceNames)) {
+                            // 前置按名查缓存: 已注册则磁盘与内存两路都跳过
+                            if (pool && !pool->hasResource(ResourceType::Patterns, {patName, patFileName})) {
                                 // 磁盘优先 (两个文件名都保持原有的加载尝试, 不短路)
                                 bool diskOk = loadSingleBrushResource(patName);
                                 if (!patFileName.isEmpty() && patFileName != patName) {
@@ -1224,7 +891,7 @@ void ReverieCore::ensureBrushForPreset(const QString &kppPath)
                                 }
 
                                 // 磁盘缺失 → 内存构造补位; MD5 优先取 XML (PatternMD5Sum hex / PatternMD5 md5Base64)
-                                if (!diskOk && lr) {
+                                if (!diskOk) {
                                     static const QRegularExpression patMd5SumRe(
                                         QStringLiteral("<param\\b[^>]*?name=[\"']Texture/Pattern/PatternMD5Sum[\"'][^>]*>(?:<!\\[CDATA\\[)?([A-Za-z0-9+/=\\r\\n]+)(?:\\]\\]>)?</param>"),
                                         QRegularExpression::CaseInsensitiveOption);
@@ -1240,10 +907,8 @@ void ReverieCore::ensureBrushForPreset(const QString &kppPath)
                                     KoPatternSP pat = registerMemoryPattern(patBytes, patName, patFile,
                                                                             md5Hex, m_brushResources);
                                     if (pat) {
-                                        lr->addResource(KoResourceSP(pat));
-                                        rememberLoadedPatternNames({patName, patFile,
-                                                                    QFileInfo(patFile).completeBaseName()},
-                                                                   m_loadedResourceNames);
+                                        pool->addResource(ResourceType::Patterns, KoResourceSP(pat),
+                                                          {patName, patFileName, patFile}, md5Hex, false);
                                     }
                                 }
                             }
@@ -1294,109 +959,19 @@ void ReverieCore::ensureBrushForPreset(const QString &kppPath)
 int ReverieCore::loadPatternResources(const QString &dirPath)
 {
     m_patternDir = dirPath;
-    if (!m_brushResources) {
-        m_brushResources = KisResourcesInterfaceSP(new KisLocalStrokeResources());
-    }
-    KisLocalStrokeResources *lr =
-        dynamic_cast<KisLocalStrokeResources *>(m_brushResources.data());
-    if (!lr) return 0;
-
-    QDir dir(dirPath);
-    const QStringList files = dir.entryList(
-        QStringList() << QStringLiteral("*.pat") << QStringLiteral("*.png")
-                      << QStringLiteral("*.jpg") << QStringLiteral("*.jpeg"),
-        QDir::Files, QDir::Name);
-    int loaded = 0;
-    for (const QString &base : files) {
-        const QString fullPath = dir.filePath(base);
-        QFile f(fullPath);
-        if (!f.open(QIODevice::ReadOnly)) continue;
-        const QByteArray fileBytes = f.readAll();
-        f.seek(0);
-        KoPattern *pat = new KoPattern(fullPath);
-        if (pat->loadFromDevice(&f, m_brushResources)) {
-            pat->setFilename(base);
-            pat->setName(base);
-            const QString md5Hex = QString::fromLatin1(QCryptographicHash::hash(fileBytes, QCryptographicHash::Md5).toHex());
-            pat->setMD5Sum(md5Hex);
-            KoResourceSP patSp(pat);
-            lr->addResource(patSp);
-            if (base.toLower() != base) {
-                KoResourceSP lowerSp(patSp->clone());
-                if (lowerSp) {
-                    lowerSp->setFilename(base.toLower());
-                    lowerSp->setName(base.toLower());
-                    lowerSp->setMD5Sum(md5Hex);
-                    lr->addResource(lowerSp);
-                }
-            }
-            if (base.endsWith(QLatin1String(".pat"), Qt::CaseInsensitive)) {
-                const QString noPat = base.left(base.length() - 4);
-                if (!noPat.isEmpty()) {
-                    KoResourceSP noPatSp(patSp->clone());
-                    if (noPatSp) {
-                        noPatSp->setFilename(noPat);
-                        noPatSp->setName(noPat);
-                        noPatSp->setMD5Sum(md5Hex);
-                        lr->addResource(noPatSp);
-                    }
-                }
-            } else {
-                const QString withPat = base + QLatin1String(".pat");
-                KoResourceSP withPatSp(patSp->clone());
-                if (withPatSp) {
-                    withPatSp->setFilename(withPat);
-                    withPatSp->setName(withPat);
-                    withPatSp->setMD5Sum(md5Hex);
-                    lr->addResource(withPatSp);
-                }
-            }
-            m_loadedResourceNames.insert(base);
-            m_loadedResourceNames.insert(base.toLower());
-            ++loaded;
-        } else {
-            delete pat;
-        }
-        f.close();
-    }
-    RPC_LOG("RPC loadPatternResources dir=%s loaded=%d", dirPath.toUtf8().constData(), loaded);
-    return loaded;
+    return ensureBrushPool()->indexPatternDir(dirPath);
 }
 
 int ReverieCore::loadBrushResources(const QString &dirPath)
 {
     m_brushDir = dirPath;
-    if (!m_brushResources) {
-        m_brushResources = KisResourcesInterfaceSP(new KisLocalStrokeResources());
-    }
-    QDir dir(dirPath);
-    // Upfront only load lightweight brush files (< 1MB) and exclude .gih (which load on demand)
-    const QStringList files = dir.entryList(
-        QStringList() << QStringLiteral("*.gbr") << QStringLiteral("*.png") << QStringLiteral("*.svg"),
-        QDir::Files, QDir::Name);
-    int loaded = 0;
-    for (const QString &base : files) {
-        if (m_loadedBrushes.contains(base)) {
-            ++loaded;
-            continue;
-        }
-        const QString fullPath = dir.filePath(base);
-        QFileInfo fi(fullPath);
-        if (fi.size() > 16 * 1024 * 1024) continue; // Skip excessively large brushes (>16MB); load on demand
-        if (loadSingleBrushResource(base)) {
-            ++loaded;
-        }
-    }
-    RPC_LOG("RPC loadBrushResources dir=%s loaded=%d", dirPath.toUtf8().constData(), loaded);
-    return loaded;
+    return ensureBrushPool()->indexBrushDir(dirPath);
 }
 
 KisPaintOpPresetSP ReverieCore::loadPresetObjectFromPath(const QString &path, const QString &name)
 {
     registerPaintOps();
-    if (!m_brushResources) {
-        m_brushResources = KisResourcesInterfaceSP(new KisLocalStrokeResources());
-    }
+    ReverieBrushResourcePool *pool = ensureBrushPool();
     ensureBrushForPreset(path);
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
@@ -1411,7 +986,6 @@ KisPaintOpPresetSP ReverieCore::loadPresetObjectFromPath(const QString &path, co
     bool ok = preset->loadFromDevice(&f, m_brushResources);
     f.close();
     if (ok) {
-        KisLocalStrokeResources *lr = dynamic_cast<KisLocalStrokeResources *>(m_brushResources.data());
         const auto sideloaded = preset->sideLoadedResources(m_brushResources);
         bool addedSideloaded = false;
         for (const auto &loadRes : sideloaded) {
@@ -1420,26 +994,24 @@ KisPaintOpPresetSP ReverieCore::loadPresetObjectFromPath(const QString &path, co
                 KoEmbeddedResource er = loadRes.embeddedResource();
                 if (er.isValid()) {
                     const KoResourceSignature sig = er.signature();
-                    if (memoryResourceAlreadyRegistered({sig.filename, QFileInfo(sig.filename).fileName(), sig.name},
-                                                        m_loadedBrushes, m_loadedResourceNames)) {
+                    const QString sigFile = QFileInfo(sig.filename).fileName();
+                    const bool isGbr = sigFile.endsWith(QLatin1String(".gbr"), Qt::CaseInsensitive);
+                    const bool isPat = sig.type == ResourceType::Patterns ||
+                                       sigFile.endsWith(QLatin1String(".pat"), Qt::CaseInsensitive);
+                    const QString targetType = isPat ? ResourceType::Patterns : ResourceType::Brushes;
+                    if (pool->hasResource(targetType, {sig.filename, sigFile, sig.name}, sig.md5sum)) {
                         addedSideloaded = true;
                     } else if (loadSingleBrushResource(sig.filename)) {
                         addedSideloaded = true;
                     } else {
                         const QByteArray bytes = er.data();
                         const QString md5Hex = resolveMd5HexFromXml(sig.md5sum);
-                        const QString sigFile = QFileInfo(sig.filename).fileName();
-                        const bool isGbr = sigFile.endsWith(QLatin1String(".gbr"), Qt::CaseInsensitive);
-                        const bool isPat = sig.type == ResourceType::Patterns ||
-                                           sigFile.endsWith(QLatin1String(".pat"), Qt::CaseInsensitive);
                         if (isPat) {
                             KoPatternSP pat = registerMemoryPattern(bytes, sig.name, sigFile,
                                                                     md5Hex, m_brushResources);
-                            if (pat && lr) {
-                                lr->addResource(KoResourceSP(pat));
-                                rememberLoadedPatternNames({sig.name, sigFile,
-                                                            QFileInfo(sigFile).completeBaseName()},
-                                                           m_loadedResourceNames);
+                            if (pat) {
+                                pool->addResource(ResourceType::Patterns, KoResourceSP(pat),
+                                                  {sig.name, sig.filename, sigFile}, md5Hex, false);
                                 addedSideloaded = true;
                             }
                         } else if (sig.type == ResourceType::Brushes ||
@@ -1447,26 +1019,19 @@ KisPaintOpPresetSP ReverieCore::loadPresetObjectFromPath(const QString &path, co
                                    sigFile.endsWith(QLatin1String(".png"), Qt::CaseInsensitive)) {
                             KisBrushSP b = registerMemoryBrush(bytes, sigFile, md5Hex, isGbr,
                                                                m_brushResources);
-                            if (b && lr) {
-                                lr->addResource(b.staticCast<KoResource>());
-                                if (!sig.filename.isEmpty() && sig.filename != sigFile) {
-                                    KisBrushSP aliasSp = b->clone().dynamicCast<KisBrush>();
-                                    if (aliasSp) {
-                                        aliasSp->setFilename(sig.filename);
-                                        lr->addResource(aliasSp.staticCast<KoResource>());
-                                    }
-                                }
-                                rememberLoadedBrushNames({sig.filename, sigFile, QFileInfo(sigFile).completeBaseName(),
-                                                          sig.name},
-                                                         b, m_loadedBrushes);
-                                if (!sig.filename.isEmpty()) m_loadedResourceNames.insert(sig.filename);
+                            if (b) {
+                                pool->addResource(ResourceType::Brushes, b.staticCast<KoResource>(),
+                                                  {sig.filename, sigFile, sig.name}, md5Hex, false);
                                 addedSideloaded = true;
                             }
                         }
                     }
                 }
-            } else if (r && lr) {
-                lr->addResource(r);
+            } else if (r) {
+                const QString rType = dynamic_cast<KoPattern *>(r.data())
+                    ? ResourceType::Patterns
+                    : ResourceType::Brushes;
+                pool->addResource(rType, r, QStringList(), r->md5Sum(), false);
                 addedSideloaded = true;
             }
         }
@@ -1483,7 +1048,7 @@ KisPaintOpPresetSP ReverieCore::loadPresetObjectFromPath(const QString &path, co
     }
     if (preset && preset->settings()) {
         if (auto *bs = dynamic_cast<KisBrushBasedPaintOpSettings *>(preset->settings().data())) {
-            injectBrushDefinitionProperties(bs, m_brushResources, m_loadedBrushes);
+            injectBrushDefinitionProperties(bs, m_brushResources);
         }
     }
     return preset;
@@ -1509,7 +1074,7 @@ bool ReverieCore::loadBrushPresetCommon(const QString &path, const QString &name
     // 先注入再读尺寸: paintOpSize() 读到的是已绑定笔尖而非绑定落空时的 1.0 兜底
     if (m_brushPreset && m_brushPreset->settings()) {
         if (auto *bsEarly = dynamic_cast<KisBrushBasedPaintOpSettings *>(m_brushPreset->settings().data())) {
-            injectBrushDefinitionProperties(bsEarly, m_brushResources, m_loadedBrushes);
+            injectBrushDefinitionProperties(bsEarly, m_brushResources);
             if (bsEarly->autoSpacingActive()) {
                 m_brushSpacing = bsEarly->autoSpacingCoeff();
             } else {
@@ -1559,7 +1124,7 @@ bool ReverieCore::loadBrushPresetCommon(const QString &path, const QString &name
     if (bs) {
         // R6: 注入必须在 setBrushSize/Opacity/Flow 等所有 setProperty 执行完毕后作为最后一道收口门禁执行,
         // 防止被 onPropertyChanged() -> m_savedBrush.clear() 冲刷抹除
-        injectBrushDefinitionProperties(bs, m_brushResources, m_loadedBrushes);
+        injectBrushDefinitionProperties(bs, m_brushResources);
         if (bs->autoSpacingActive()) {
             m_brushSpacing = bs->autoSpacingCoeff();
         } else {
@@ -1593,6 +1158,7 @@ bool ReverieCore::loadBrushPresetCommon(const QString &path, const QString &name
     } else {
         RPC_LOG("RPC brushNOCAST");
     }
+    pinActivePresetResources();
     return true;
 }
 
@@ -1712,6 +1278,7 @@ bool ReverieCore::endPresetOverrideSnapshot()
         QMutexLocker locker(&m_sizeCurveMutex);
         m_sizeCurveOwner = nullptr;
     }
+    pinActivePresetResources();
     RPC_LOG("RPC overrideSnapshot end restore idx=%d", index);
     return true;
 }
@@ -1737,9 +1304,7 @@ bool ReverieCore::ensurePresetInfo(int index, CachedPresetInfo &out)
     }
 
     registerPaintOps();
-    if (!m_brushResources) {
-        m_brushResources = KisResourcesInterfaceSP(new KisLocalStrokeResources());
-    }
+    ReverieBrushResourcePool *pool = ensureBrushPool();
     ensureBrushForPreset(path);
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly)) {
@@ -1754,7 +1319,6 @@ bool ReverieCore::ensurePresetInfo(int index, CachedPresetInfo &out)
     bool ok = preset->loadFromDevice(&f, m_brushResources);
     f.close();
     if (ok) {
-        KisLocalStrokeResources *lr = dynamic_cast<KisLocalStrokeResources *>(m_brushResources.data());
         const auto sideloaded = preset->sideLoadedResources(m_brushResources);
         bool addedSideloaded = false;
         for (const auto &loadRes : sideloaded) {
@@ -1770,8 +1334,11 @@ bool ReverieCore::ensurePresetInfo(int index, CachedPresetInfo &out)
                         addedSideloaded = true;
                     }
                 }
-            } else if (r && lr) {
-                lr->addResource(r);
+            } else if (r) {
+                const QString rType = dynamic_cast<KoPattern *>(r.data())
+                    ? ResourceType::Patterns
+                    : ResourceType::Brushes;
+                pool->addResource(rType, r, QStringList(), r->md5Sum(), false);
                 addedSideloaded = true;
             }
         }
@@ -1806,7 +1373,7 @@ bool ReverieCore::ensurePresetInfo(int index, CachedPresetInfo &out)
     // 笔尖文件内嵌的线性值)
     injectBrushDefinitionProperties(
         dynamic_cast<KisBrushBasedPaintOpSettings *>(s.data()),
-        m_brushResources, m_loadedBrushes);
+        m_brushResources);
 
     // ---- defaults (原 brushPresetDefaults 的提取逻辑) ----
     double size = s->paintOpSize();
@@ -2051,7 +1618,7 @@ void ReverieCore::setBrushSize(qreal v)
                 RPC_LOG("RPC brushDEGENERATE downgraded %s -> auto_brush after setPaintOpSize(%.2f); restoring",
                         reverie::brushDefType(defBefore.toStdString()).c_str(), double(v));
                 bs->setProperty(QStringLiteral("brush_definition"), defBefore);
-                injectBrushDefinitionProperties(bs, m_brushResources, m_loadedBrushes);
+                injectBrushDefinitionProperties(bs, m_brushResources);
                 // 救援成功 (已绑定到池内带文件名的笔尖) 才把尺寸再写一次; 否则保持原定义不动
                 KisBrushSP rescued = bs->brush();
                 if (rescued && !rescued->filename().isEmpty()) {
@@ -2497,7 +2064,7 @@ bool ReverieCore::scratchpadStrokeStart(qreal x, qreal y, qreal pressure, qreal 
                 if (maskingPreset->settings()) {
                     injectBrushDefinitionProperties(
                         dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
-                        m_brushResources, m_loadedBrushes);
+                        m_brushResources);
                 }
                 // alpha8 掩膜下把 IMAGESTAMP 副笔刷的灰度烘进 alpha (同主画布创建点)
                 maskingPreset = adaptMaskingPresetForAlpha8Mask(
@@ -2505,7 +2072,7 @@ bool ReverieCore::scratchpadStrokeStart(qreal x, qreal y, qreal pressure, qreal 
                 if (maskingPreset && maskingPreset->settings()) {
                     injectBrushDefinitionProperties(
                         dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
-                        m_brushResources, m_loadedBrushes);
+                        m_brushResources);
                 }
             }
             if (!maskingPreset) {
@@ -2884,7 +2451,7 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
 
     auto *bs = dynamic_cast<KisBrushBasedPaintOpSettings *>(s.data());
     if (bs) {
-        injectBrushDefinitionProperties(bs, m_brushResources, m_loadedBrushes);
+        injectBrushDefinitionProperties(bs, m_brushResources);
     }
 
     double rawSize = s->paintOpSize();
@@ -2901,7 +2468,7 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
         const QString defAfter = bs->getString(QStringLiteral("brush_definition"));
         if (reverie::brushDefDowngraded(defBefore.toStdString(), defAfter.toStdString())) {
             bs->setProperty(QStringLiteral("brush_definition"), defBefore);
-            injectBrushDefinitionProperties(bs, m_brushResources, m_loadedBrushes);
+            injectBrushDefinitionProperties(bs, m_brushResources);
             KisBrushSP rescued = bs->brush();
             if (rescued && !rescued->filename().isEmpty()) {
                 s->setPaintOpSize(previewSize);
@@ -3037,14 +2604,14 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
                 if (maskingPreset->settings()) {
                     injectBrushDefinitionProperties(
                         dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
-                        m_brushResources, m_loadedBrushes);
+                        m_brushResources);
                 }
                 maskingPreset = adaptMaskingPresetForAlpha8Mask(
                     maskingPreset, reverieMaskingBrushMaskIsAlpha(), m_brushResources.data());
                 if (maskingPreset && maskingPreset->settings()) {
                     injectBrushDefinitionProperties(
                         dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
-                        m_brushResources, m_loadedBrushes);
+                        m_brushResources);
                 }
             }
             if (!maskingPreset) {

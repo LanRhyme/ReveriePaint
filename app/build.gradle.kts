@@ -85,6 +85,90 @@ abstract class SyncChangelogAssetsTask : DefaultTask() {
     }
 }
 
+abstract class GenerateBrushManifestTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val assetsDir: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val root = assetsDir.get().asFile
+        val out = outputDir.get().asFile
+        out.mkdirs()
+        val sections = listOf("brushes", "patterns", "paintoppresets")
+        val overallMd = MessageDigest.getInstance("MD5")
+        val sectionJson = LinkedHashMap<String, List<Pair<String, String>>>()
+
+        for (dirName in sections) {
+            val dir = root.resolve(dirName)
+            val entries = ArrayList<Pair<String, String>>()
+            if (dir.isDirectory) {
+                val buf = ByteArray(16 * 1024)
+                dir.listFiles()
+                    ?.filter { it.isFile }
+                    ?.sortedBy { it.name }
+                    ?.forEach { f ->
+                        val fileMd = MessageDigest.getInstance("MD5")
+                        f.inputStream().use { stream ->
+                            while (true) {
+                                val n = stream.read(buf)
+                                if (n <= 0) break
+                                fileMd.update(buf, 0, n)
+                            }
+                        }
+                        val hex = fileMd.digest().joinToString("") { b -> "%02x".format(b) }
+                        entries.add(f.name to hex)
+                        overallMd.update(dirName.toByteArray())
+                        overallMd.update(0)
+                        overallMd.update(f.name.toByteArray())
+                        overallMd.update(0)
+                        overallMd.update(hex.toByteArray())
+                    }
+            }
+            sectionJson[dirName] = entries
+        }
+        val overallHash = overallMd.digest().joinToString("") { b -> "%02x".format(b) }
+
+        fun escapeJson(s: String): String = buildString(s.length + 4) {
+            append('"')
+            for (c in s) {
+                when (c) {
+                    '\\' -> append("\\\\")
+                    '"' -> append("\\\"")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    '\t' -> append("\\t")
+                    else -> append(c)
+                }
+            }
+            append('"')
+        }
+
+        val json = buildString(16384) {
+            append("{\n")
+            append(" \"version\": 1,\n")
+            append(" \"hash\": ").append(escapeJson(overallHash)).append(",\n")
+            sections.forEachIndexed { sIdx, sec ->
+                append(" ").append(escapeJson(sec)).append(": {\n")
+                val list = sectionJson.getValue(sec)
+                list.forEachIndexed { idx, (name, md5) ->
+                    append("  ").append(escapeJson(name)).append(": ").append(escapeJson(md5))
+                    if (idx + 1 < list.size) append(",")
+                    append("\n")
+                }
+                append(" }")
+                if (sIdx + 1 < sections.size) append(",")
+                append("\n")
+            }
+            append("}\n")
+        }
+        out.resolve("brush_factory_manifest.json").writeText(json)
+    }
+}
+
 android {
     namespace = "com.reverie.paint"
     compileSdk = 36
@@ -288,6 +372,12 @@ androidComponents {
             zhChangelog.set(rootProject.layout.projectDirectory.file("CHANGELOG_ZH.md"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(syncTask, SyncChangelogAssetsTask::outputDir)
+
+        val manifestTaskName = "generate${variant.name.replaceFirstChar { it.uppercase() }}BrushManifest"
+        val manifestTask = tasks.register<GenerateBrushManifestTask>(manifestTaskName) {
+            assetsDir.set(project.layout.projectDirectory.dir("src/main/assets"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(manifestTask, GenerateBrushManifestTask::outputDir)
     }
 }
 

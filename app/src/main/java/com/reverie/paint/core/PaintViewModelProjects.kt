@@ -937,9 +937,15 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             )
             startPaintingTimer()
             if (isBrushPresetsLoading || !brushPresetsLoaded || brushPresets.isEmpty()) {
+                val waitForBrushSync = isUpdatingBuiltInBrushes || needsBuiltInBrushSync()
                 loadBrushPresets()
-                isBlockingLoading = true
-                blockingLoadingMessage = getString(R.string.brush_presets_loading)
+                if (waitForBrushSync) {
+                    isBlockingLoading = true
+                    blockingLoadingMessage = getString(R.string.brush_presets_updating)
+                } else {
+                    isBlockingLoading = false
+                    primeActiveBrushForCanvasEntry()
+                }
             } else {
                 isBlockingLoading = false
                 val targetTool = currentToolId.ifBlank { "brush" }
@@ -2154,6 +2160,8 @@ private fun PaintViewModel.performGoHomeNow() {
     resetPanelSessionState()
     // 释放切层闪现位图池, 避免回到主页时常驻内存
     resetLayerFlashState()
+    // 离开画布时清理笔刷/图元缓存并通知 C++ 资源池释放非活跃条目
+    releaseReclaimableCaches(aggressive = true)
     // 释放 native 文档: g_core 是进程级单例, 不释放则旧 KisImage (所有图层
     // tile) 一直驻留内存, 重新打开时新旧文档共存推高峰值内存 (大文档被 LMK
     // 杀进程)。排队到渲染线程, FIFO 保证已排队的引擎操作先完成; 之后残留的
@@ -2301,9 +2309,15 @@ internal fun PaintViewModel.startPainting(
             )
             startPaintingTimer()
             if (isBrushPresetsLoading || !brushPresetsLoaded || brushPresets.isEmpty()) {
+                val waitForBrushSync = isUpdatingBuiltInBrushes || needsBuiltInBrushSync()
                 loadBrushPresets()
-                isBlockingLoading = true
-                blockingLoadingMessage = getString(R.string.brush_presets_loading)
+                if (waitForBrushSync) {
+                    isBlockingLoading = true
+                    blockingLoadingMessage = getString(R.string.brush_presets_updating)
+                } else {
+                    isBlockingLoading = false
+                    primeActiveBrushForCanvasEntry()
+                }
             } else {
                 isBlockingLoading = false
                 val targetTool = currentToolId.ifBlank { "brush" }
