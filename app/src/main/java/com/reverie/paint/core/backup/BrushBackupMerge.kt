@@ -6,6 +6,7 @@ package com.reverie.paint.core.backup
 
 import com.reverie.paint.core.brushstore.BrushIdPrefs
 import com.reverie.paint.core.brushstore.BrushIdentity
+import com.reverie.paint.core.brushstore.BrushOverrideStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -20,6 +21,12 @@ import java.io.File
 object BrushBackupMerge {
     /** 备份里的 identity.json 只带导入笔（imp:）；内置笔由出厂清单重建。 */
     fun identityFile(filesDir: File): File = File(filesDir, "brush_store/${BrushIdentity.FILE_NAME}")
+
+    /** 笔刷工作台调参稀疏覆盖文件（含内置笔与导入笔的修改）。 */
+    fun overridesFile(filesDir: File): File = File(filesDir, "brush_store/${BrushOverrideStore.FILE_NAME}")
+
+    /** 自定义笔刷缩略图目录。 */
+    fun thumbsDir(filesDir: File): File = File(filesDir, "brush_store/thumbs")
 
     /** `brush_groups` 里随备份走的键（其余键是索引 / 迁移标记 / 旧名字键，跟设备绑定，不带）。 */
     val GROUPS_KEYS = listOf(
@@ -80,6 +87,40 @@ object BrushBackupMerge {
             added++
         }
         return IdentityMerge(JSONObject().put("schema", 2).put("presets", merged).toString(1), added, skipped)
+    }
+
+    // ---------------- overrides.json ----------------
+
+    /**
+     * 合并 brush_store/overrides.json（schema 3）。
+     * - [overwriteExisting] == false：同 id 本机已有覆盖时保留本机，仅补入本机没有的 id；
+     * - [overwriteExisting] == true：备份里的同 id 覆盖替换本机。
+     * @return (合并后的 JSON, 新并入/更新的条目数)
+     */
+    fun mergeOverridesJson(
+        existingJson: String?,
+        incomingJson: String,
+        overwriteExisting: Boolean = false,
+    ): Pair<String, Int> {
+        val mergedPresets = JSONObject()
+        runCatching { JSONObject(existingJson ?: "").optJSONObject("presets") }.getOrNull()?.let { local ->
+            for (id in local.keys()) {
+                local.optJSONObject(id)?.let { mergedPresets.put(id, it) }
+            }
+        }
+        val incPresets = runCatching { JSONObject(incomingJson).optJSONObject("presets") }.getOrNull() ?: JSONObject()
+        var applied = 0
+        for (id in incPresets.keys()) {
+            val incomingEntry = incPresets.optJSONObject(id) ?: continue
+            if (!mergedPresets.has(id) || overwriteExisting) {
+                mergedPresets.put(id, incomingEntry)
+                applied++
+            }
+        }
+        val root = JSONObject()
+            .put("schema", BrushOverrideStore.SCHEMA)
+            .put("presets", mergedPresets)
+        return root.toString(1) to applied
     }
 
     // ---------------- 偏好 ----------------

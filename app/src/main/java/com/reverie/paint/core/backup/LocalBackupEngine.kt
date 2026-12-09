@@ -4,34 +4,48 @@
 
 package com.reverie.paint.core.backup
 
-import com.reverie.paint.core.brushstore.ResourceDirs
 import android.content.Context
 import android.content.SharedPreferences
 import android.system.Os
+import com.reverie.paint.core.brushstore.AtomicFiles
+import com.reverie.paint.core.brushstore.BrushOverrideStore
+import com.reverie.paint.core.brushstore.ResourceDirs
+import com.reverie.paint.model.BackupPreferenceKeys
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.io.InputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
-import org.json.JSONArray
-import org.json.JSONObject
-import com.reverie.paint.model.BackupPreferenceKeys
 
 object LocalBackupEngine {
     const val PREFS_NAME = "paint_prefs"
     const val BRUSH_GROUPS_PREFS = "brush_groups"
+    const val FONT_PREFS_NAME = "font_manager_prefs"
+    const val FONT_PREFS_KEY = "custom_fonts_json"
+    const val CREATE_PREFS_NAME = "reverie_create_prefs"
+    const val CUSTOM_PRESETS_PREFS_NAME = "reverie_custom_presets"
+    const val REFERENCE_INDEX_PREFS = "reference_projects"
+
     const val MANIFEST_ENTRY = "manifest.json"
     const val PREFERENCES_ENTRY = "data/preferences.json"
     const val PALETTES_ENTRY = "data/palettes.json"
     const val SHORTCUTS_ENTRY = "data/shortcuts_stylus.json"
     const val BRUSH_IDENTITY_ENTRY = "data/brushes/identity.json"
     const val BRUSH_GROUPS_ENTRY = "data/brushes/brush_groups.json"
+    const val BRUSH_OVERRIDES_ENTRY = "data/brushes/overrides.json"
+    const val CREATION_STATS_ENTRY = "data/settings/creation_stats.json"
+    const val CREATE_PREFS_ENTRY = "data/settings/create_prefs.json"
+    const val REFERENCE_META_ENTRY = "data/references/reference_metadata.json"
+    const val FONT_META_ENTRY = "data/references/fonts_metadata.json"
+    const val AUTOSAVE_HISTORY_META_FILE = "snapshots_meta.json"
 
     // 排除 Android Keystore 硬件绑定的加密密码及动态缓存
     val EXCLUDED_PREF_KEYS = setOf(
@@ -43,6 +57,20 @@ object LocalBackupEngine {
         val count: Int,
         val totalBytes: Long,
         val description: String,
+    )
+
+    data class ExtraBackupInputs(
+        val fontsMetaJson: String? = null,
+        val createIgnoreLargeCanvasWarning: Boolean? = null,
+        val customCanvasPresetsJson: String? = null,
+        val referenceMetadataJson: String? = null,
+    )
+
+    data class ExtraRestorePayload(
+        val fontsMetaJson: String? = null,
+        val createIgnoreLargeCanvasWarning: Boolean? = null,
+        val customCanvasPresetsJson: String? = null,
+        val referenceMetadataJson: String? = null,
     )
 
     fun estimateCategory(context: Context, category: BackupCategory): CategoryEstimate {
@@ -75,9 +103,11 @@ object LocalBackupEngine {
                 CategoryEstimate(files.size, files.sumOf { it.length() }, "${files.size} 个画作工程")
             }
             BackupCategory.AUTOSAVE -> {
-                val dir = File(filesDir, "autosave")
-                val files = scanFiles(dir) { it.name.endsWith(".revp", ignoreCase = true) }
-                CategoryEstimate(files.size, files.sumOf { it.length() }, "${files.size} 个自动保存草稿")
+                val autoFiles = scanFiles(File(filesDir, "autosave")) { it.name.endsWith(".revp", ignoreCase = true) }
+                val historyFiles = scanFiles(File(filesDir, "autosave_history"))
+                val totalCount = autoFiles.size + historyFiles.count { it.name.endsWith(".revp", ignoreCase = true) }
+                val totalBytes = autoFiles.sumOf { it.length() } + historyFiles.sumOf { it.length() }
+                CategoryEstimate(totalCount, totalBytes, "$totalCount 个自动保存草稿")
             }
             BackupCategory.BRUSHES -> {
                 val builtinPresets = BrushBackupMerge.collectBuiltinPresetNames(filesDir)
@@ -92,17 +122,36 @@ object LocalBackupEngine {
                 val patterns = scanFiles(ResourceDirs.patterns(filesDir)) {
                     it.name.lowercase() !in factoryPatterns
                 }
-                val totalBytes = presets.sumOf { it.length() } + tips.sumOf { it.length() } + patterns.sumOf { it.length() }
-                CategoryEstimate(presets.size + tips.size + patterns.size, totalBytes, "${presets.size} 个预设, ${tips.size + patterns.size} 个笔尖纹理")
+                val thumbs = scanFiles(BrushBackupMerge.thumbsDir(filesDir)) {
+                    it.name.endsWith(".png", ignoreCase = true)
+                }
+                val overridesLen = BrushBackupMerge.overridesFile(filesDir).takeIf { it.isFile }?.length() ?: 0L
+                val totalBytes = presets.sumOf { it.length() } +
+                    tips.sumOf { it.length() } +
+                    patterns.sumOf { it.length() } +
+                    thumbs.sumOf { it.length() } +
+                    overridesLen
+                CategoryEstimate(
+                    presets.size + tips.size + patterns.size + thumbs.size,
+                    totalBytes,
+                    "${presets.size} 个预设, ${tips.size + patterns.size} 个笔尖纹理",
+                )
             }
             BackupCategory.PALETTES -> {
                 val json = (prefsMap["userPalettes"] as? String) ?: "[]"
                 val count = runCatching { JSONArray(json).length() }.getOrDefault(0)
-                CategoryEstimate(count, 0L, "$count 个自定义色板")
+                val bytes = json.toByteArray(Charsets.UTF_8).size.toLong() +
+                    ((prefsMap["recentColors"] as? String)?.toByteArray(Charsets.UTF_8)?.size ?: 0)
+                CategoryEstimate(count, bytes, "$count 个自定义色板")
             }
             BackupCategory.SETTINGS_LAYOUT -> {
-                val size = prefsMap.size
-                CategoryEstimate(size, 0L, "通用偏好、UI布局与主题设置")
+                val bgFiles = scanFiles(File(filesDir, "custom_bg"))
+                val iconFiles = scanFiles(File(filesDir, "custom_tool_icons"))
+                val statsFile = File(filesDir, "creation_stats.json").takeIf { it.isFile }
+                val totalBytes = bgFiles.sumOf { it.length() } +
+                    iconFiles.sumOf { it.length() } +
+                    (statsFile?.length() ?: 0L)
+                CategoryEstimate(prefsMap.size, totalBytes, "通用偏好、UI布局、壁纸与统计")
             }
             BackupCategory.SHORTCUTS_STYLUS -> {
                 // 快捷键表自 v1.7 起是制表符纯文本 (旧备份可能是 JSON), 解析器两种都认
@@ -113,9 +162,18 @@ object LocalBackupEngine {
             }
             BackupCategory.REFERENCES_FONTS -> {
                 val refs = scanFiles(File(filesDir, "project_references")) + scanFiles(File(filesDir, "ref_images"))
-                val fonts = scanFiles(File(filesDir, "fonts"))
-                val totalBytes = refs.sumOf { it.length() } + fonts.sumOf { it.length() }
-                CategoryEstimate(refs.size + fonts.size, totalBytes, "${refs.size} 个参考图, ${fonts.size} 个字体")
+                val fonts = scanFontsFiles(filesDir)
+                val models3d = scanFiles(File(filesDir, "3d_models"))
+                val totalBytes = refs.sumOf { it.length() } + fonts.sumOf { it.length() } + models3d.sumOf { it.length() }
+                CategoryEstimate(
+                    refs.size + fonts.size + models3d.size,
+                    totalBytes,
+                    "${refs.size} 个参考图, ${fonts.size} 个字体, ${models3d.size} 个3D模型",
+                )
+            }
+            BackupCategory.TIMELAPSE -> {
+                val frames = scanFiles(File(filesDir, "timelapse"))
+                CategoryEstimate(frames.size, frames.sumOf { it.length() }, "${frames.size} 帧延时摄影缓存")
             }
         }
     }
@@ -128,15 +186,39 @@ object LocalBackupEngine {
         onProgress: (done: Int, total: Int, label: String) -> Unit = { _, _, _ -> },
     ) {
         ensureFactoryResourcesCached(context)
+        AtomicFiles.flushPending()
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val groupsMap = context.getSharedPreferences(BRUSH_GROUPS_PREFS, Context.MODE_PRIVATE).all
+        val fontMetaJson = context.getSharedPreferences(FONT_PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(FONT_PREFS_KEY, null)
+        val createPrefs = context.getSharedPreferences(CREATE_PREFS_NAME, Context.MODE_PRIVATE)
+        val ignoreLarge = if (createPrefs.contains("ignore_large_canvas_warning")) {
+            createPrefs.getBoolean("ignore_large_canvas_warning", false)
+        } else null
+        val customPresetsJson = context.getSharedPreferences(CUSTOM_PRESETS_PREFS_NAME, Context.MODE_PRIVATE)
+            .getString("presets_json", null)
+        val refIndexMap = context.getSharedPreferences(REFERENCE_INDEX_PREFS, Context.MODE_PRIVATE).all
+        val refMetaJson = BackupDataMerge.encodeReferenceMetadata(
+            indexMap = refIndexMap,
+            refPrefsProvider = { id ->
+                context.getSharedPreferences("reference_$id", Context.MODE_PRIVATE).all
+            },
+            projectsDir = File(context.filesDir, "projects"),
+        )
         createBackup(
             filesDir = context.filesDir,
             prefsMap = prefs.all,
-            groupsMap = context.getSharedPreferences(BRUSH_GROUPS_PREFS, Context.MODE_PRIVATE).all,
+            groupsMap = groupsMap,
             selectedCategories = selectedCategories,
             outputStream = outputStream,
             appVersion = appVersion,
             onProgress = onProgress,
+            extraInputs = ExtraBackupInputs(
+                fontsMetaJson = fontMetaJson,
+                createIgnoreLargeCanvasWarning = ignoreLarge,
+                customCanvasPresetsJson = customPresetsJson,
+                referenceMetadataJson = refMetaJson,
+            ),
         )
     }
 
@@ -148,6 +230,7 @@ object LocalBackupEngine {
         appVersion: String = "",
         onProgress: (done: Int, total: Int, label: String) -> Unit = { _, _, _ -> },
         groupsMap: Map<String, *> = emptyMap<String, Any>(),
+        extraInputs: ExtraBackupInputs = ExtraBackupInputs(),
     ) {
         val projectFiles = if (selectedCategories.contains(BackupCategory.PROJECTS)) {
             scanFiles(File(filesDir, "projects")) { it.name.endsWith(".revp", ignoreCase = true) }
@@ -155,6 +238,10 @@ object LocalBackupEngine {
 
         val autosaveFiles = if (selectedCategories.contains(BackupCategory.AUTOSAVE)) {
             scanFiles(File(filesDir, "autosave")) { it.name.endsWith(".revp", ignoreCase = true) }
+        } else emptyList()
+
+        val autosaveHistoryFiles = if (selectedCategories.contains(BackupCategory.AUTOSAVE)) {
+            scanFiles(File(filesDir, "autosave_history"))
         } else emptyList()
 
         val builtinPresets = if (selectedCategories.contains(BackupCategory.BRUSHES)) {
@@ -184,25 +271,100 @@ object LocalBackupEngine {
             }
         } else emptyList()
 
+        val brushThumbFiles = if (selectedCategories.contains(BackupCategory.BRUSHES)) {
+            scanFiles(BrushBackupMerge.thumbsDir(filesDir)) {
+                it.name.endsWith(".png", ignoreCase = true)
+            }
+        } else emptyList()
+
+        val overridesFile = if (selectedCategories.contains(BackupCategory.BRUSHES)) {
+            BrushBackupMerge.overridesFile(filesDir).takeIf { it.isFile }
+        } else null
+
+        val customBgFiles = if (selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT)) {
+            scanFiles(File(filesDir, "custom_bg"))
+        } else emptyList()
+
+        val customIconFiles = if (selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT)) {
+            scanFiles(File(filesDir, "custom_tool_icons"))
+        } else emptyList()
+
+        val creationStatsFile = if (selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT)) {
+            File(filesDir, "creation_stats.json").takeIf { it.isFile }
+        } else null
+
         val referenceFiles = if (selectedCategories.contains(BackupCategory.REFERENCES_FONTS)) {
             scanFiles(File(filesDir, "project_references")) + scanFiles(File(filesDir, "ref_images"))
         } else emptyList()
 
         val fontFiles = if (selectedCategories.contains(BackupCategory.REFERENCES_FONTS)) {
-            scanFiles(File(filesDir, "fonts"))
+            scanFontsFiles(filesDir)
         } else emptyList()
 
-        val totalItems = projectFiles.size + autosaveFiles.size + brushPresets.size +
-                brushTips.size + brushPatterns.size + referenceFiles.size + fontFiles.size + 4
+        val models3dFiles = if (selectedCategories.contains(BackupCategory.REFERENCES_FONTS)) {
+            scanFiles(File(filesDir, "3d_models"))
+        } else emptyList()
+
+        val timelapseFiles = if (selectedCategories.contains(BackupCategory.TIMELAPSE)) {
+            scanFiles(File(filesDir, "timelapse"))
+        } else emptyList()
+
+        val totalItems = projectFiles.size + autosaveFiles.size + autosaveHistoryFiles.size +
+            brushPresets.size + brushTips.size + brushPatterns.size + brushThumbFiles.size +
+            customBgFiles.size + customIconFiles.size + referenceFiles.size + fontFiles.size +
+            models3dFiles.size + timelapseFiles.size + 4
         var processed = 0
+
+        val projRoot = File(filesDir, "projects")
+        val autoRoot = File(filesDir, "autosave")
+        val autoHistRoot = File(filesDir, "autosave_history")
+        val refRoot1 = File(filesDir, "project_references")
+        val refRoot2 = File(filesDir, "ref_images")
+        val modelsRoot = File(filesDir, "3d_models")
+        val timelapseRoot = File(filesDir, "timelapse")
+        val bgRoot = File(filesDir, "custom_bg")
+        val iconRoot = File(filesDir, "custom_tool_icons")
+
+        val projectEntries = projectFiles.map {
+            BackupFileEntry(it.relativeTo(projRoot).path.replace('\\', '/'), it.length(), sha256(it))
+        }
+        val autosaveEntries = autosaveFiles.map {
+            BackupFileEntry(it.relativeTo(autoRoot).path.replace('\\', '/'), it.length(), sha256(it))
+        }
+
+        val fileChecksums = LinkedHashMap<String, String>()
+        for (f in brushPresets) fileChecksums["data/brushes/presets/${f.name}"] = sha256(f)
+        for (f in brushTips) fileChecksums["data/brushes/tips/${f.name}"] = sha256(f)
+        for (f in brushPatterns) fileChecksums["data/brushes/patterns/${f.name}"] = sha256(f)
+        for (f in brushThumbFiles) fileChecksums["data/brushes/thumbs/${f.name}"] = sha256(f)
+        for (f in models3dFiles) {
+            val rel = f.relativeTo(modelsRoot).path.replace('\\', '/')
+            fileChecksums["data/3d_models/$rel"] = sha256(f)
+        }
+
+        val totalBytes = projectFiles.sumOf { it.length() } +
+            autosaveFiles.sumOf { it.length() } +
+            autosaveHistoryFiles.sumOf { it.length() } +
+            brushPresets.sumOf { it.length() } +
+            brushTips.sumOf { it.length() } +
+            brushPatterns.sumOf { it.length() } +
+            brushThumbFiles.sumOf { it.length() } +
+            (overridesFile?.length() ?: 0L) +
+            customBgFiles.sumOf { it.length() } +
+            customIconFiles.sumOf { it.length() } +
+            (creationStatsFile?.length() ?: 0L) +
+            referenceFiles.sumOf { it.length() } +
+            fontFiles.sumOf { it.length() } +
+            models3dFiles.sumOf { it.length() } +
+            timelapseFiles.sumOf { it.length() }
 
         val manifest = BackupManifest(
             version = 1,
             createdAt = System.currentTimeMillis(),
             appVersion = appVersion,
             categories = selectedCategories.map { it.id },
-            projects = projectFiles.map { BackupFileEntry(it.relativeTo(File(filesDir, "projects")).path, it.length(), sha256(it)) },
-            autosaves = autosaveFiles.map { BackupFileEntry(it.relativeTo(File(filesDir, "autosave")).path, it.length(), sha256(it)) },
+            projects = projectEntries,
+            autosaves = autosaveEntries,
             brushPresets = brushPresets.map { it.name },
             brushTips = brushTips.map { it.name },
             brushPatterns = brushPatterns.map { it.name },
@@ -212,14 +374,22 @@ object LocalBackupEngine {
             } else 0,
             shortcutsCount = if (selectedCategories.contains(BackupCategory.SHORTCUTS_STYLUS)) {
                 com.reverie.paint.model.decodeShortcutBindings(
-                    prefsMap["shortcut_bindings"] as? String
+                    prefsMap["shortcut_bindings"] as? String,
                 ).size +
                     prefsMap.keys.count(BackupPreferenceKeys::isStylus)
             } else 0,
+            brushThumbsCount = brushThumbFiles.size,
+            autosaveHistoryCount = autosaveHistoryFiles.count { it.name.endsWith(".revp", ignoreCase = true) },
+            referencesCount = referenceFiles.size,
+            fontsCount = fontFiles.size,
+            models3dCount = models3dFiles.size,
+            timelapseFramesCount = timelapseFiles.size,
+            totalFilesBytes = totalBytes,
+            fileChecksums = fileChecksums,
         )
 
         ZipOutputStream(outputStream.buffered()).use { zip ->
-            // 1. 写入 manifest.json
+            // 1. 写入 manifest.json (首位写入，恢复时可流式先读清单再校验与上报总进度)
             val manifestJson = encodeManifest(manifest).toByteArray(Charsets.UTF_8)
             zip.putNextEntry(ZipEntry(MANIFEST_ENTRY))
             zip.write(manifestJson)
@@ -227,69 +397,56 @@ object LocalBackupEngine {
             processed++
             onProgress(processed, totalItems, "清单与配置")
 
-            // 2. 写入偏好设置 (SETTINGS_LAYOUT)
+            // 2. 写入偏好设置与个性化资产 (SETTINGS_LAYOUT)
             if (selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT)) {
-                val prefObj = JSONObject()
-                for ((k, v) in prefsMap) {
-                    if (k in EXCLUDED_PREF_KEYS) continue
-                    if (k == "userPalettes" || k == "recentColors") continue
-                    if (BackupPreferenceKeys.isShortcutOrStylus(k)) continue
-                    val item = JSONObject()
-                    when (v) {
-                        is Boolean -> { item.put("t", "bool"); item.put("v", v) }
-                        is Int -> { item.put("t", "int"); item.put("v", v) }
-                        is Long -> { item.put("t", "long"); item.put("v", v) }
-                        is Float -> { item.put("t", "float"); item.put("v", v.toDouble()) }
-                        is Double -> { item.put("t", "float"); item.put("v", v) }
-                        is String -> { item.put("t", "str"); item.put("v", v) }
-                        else -> continue
-                    }
-                    prefObj.put(k, item)
-                }
+                val prefJson = encodePreferencesSnapshot(prefsMap)
                 zip.putNextEntry(ZipEntry(PREFERENCES_ENTRY))
-                zip.write(prefObj.toString().toByteArray(Charsets.UTF_8))
+                zip.write(prefJson.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
+
+                for (f in customBgFiles) {
+                    val rel = f.relativeTo(bgRoot).path.replace('\\', '/')
+                    writeFileToZip(zip, "data/settings/custom_bg/$rel", f)
+                    processed++
+                    onProgress(processed, totalItems, f.name)
+                }
+                for (f in customIconFiles) {
+                    val rel = f.relativeTo(iconRoot).path.replace('\\', '/')
+                    writeFileToZip(zip, "data/settings/custom_tool_icons/$rel", f)
+                    processed++
+                    onProgress(processed, totalItems, f.name)
+                }
+                creationStatsFile?.let {
+                    writeFileToZip(zip, CREATION_STATS_ENTRY, it)
+                }
+                encodeCreatePrefsSnapshot(
+                    extraInputs.createIgnoreLargeCanvasWarning,
+                    extraInputs.customCanvasPresetsJson,
+                )?.let { createJson ->
+                    zip.putNextEntry(ZipEntry(CREATE_PREFS_ENTRY))
+                    zip.write(createJson.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
             }
             processed++
 
             // 3. 写入色板 (PALETTES)
             if (selectedCategories.contains(BackupCategory.PALETTES)) {
-                val palObj = JSONObject()
-                palObj.put("userPalettes", (prefsMap["userPalettes"] as? String) ?: "[]")
-                palObj.put("recentColors", (prefsMap["recentColors"] as? String) ?: "")
                 zip.putNextEntry(ZipEntry(PALETTES_ENTRY))
-                zip.write(palObj.toString().toByteArray(Charsets.UTF_8))
+                zip.write(encodePalettesSnapshot(prefsMap).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
             processed++
 
-            // 4. 写入快捷键与数位笔 (SHORTCUTS_STYLUS)
+            // 4. 写入快捷键与手写笔 (SHORTCUTS_STYLUS)
             if (selectedCategories.contains(BackupCategory.SHORTCUTS_STYLUS)) {
-                val scObj = JSONObject()
-                scObj.put("shortcut_bindings", (prefsMap["shortcut_bindings"] as? String) ?: "{}")
-                for ((k, v) in prefsMap) {
-                    if (BackupPreferenceKeys.isStylus(k)) {
-                        val item = JSONObject()
-                        when (v) {
-                            is Boolean -> { item.put("t", "bool"); item.put("v", v) }
-                            is Int -> { item.put("t", "int"); item.put("v", v) }
-                            is Long -> { item.put("t", "long"); item.put("v", v) }
-                            is Float -> { item.put("t", "float"); item.put("v", v.toDouble()) }
-                            is Double -> { item.put("t", "float"); item.put("v", v) }
-                            is String -> { item.put("t", "str"); item.put("v", v) }
-                            else -> continue
-                        }
-                        scObj.put(k, item)
-                    }
-                }
                 zip.putNextEntry(ZipEntry(SHORTCUTS_ENTRY))
-                zip.write(scObj.toString().toByteArray(Charsets.UTF_8))
+                zip.write(encodeShortcutsSnapshot(prefsMap).toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
             processed++
 
             // 5. 写入工程文件
-            val projRoot = File(filesDir, "projects")
             for (f in projectFiles) {
                 val rel = f.relativeTo(projRoot).path.replace('\\', '/')
                 writeFileToZip(zip, "data/projects/$rel", f)
@@ -297,17 +454,21 @@ object LocalBackupEngine {
                 onProgress(processed, totalItems, f.name)
             }
 
-            // 6. 写入自动保存草稿
-            val autoRoot = File(filesDir, "autosave")
+            // 6. 写入自动保存草稿与历史快照
             for (f in autosaveFiles) {
                 val rel = f.relativeTo(autoRoot).path.replace('\\', '/')
                 writeFileToZip(zip, "data/autosave/$rel", f)
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
+            for (f in autosaveHistoryFiles) {
+                val rel = f.relativeTo(autoHistRoot).path.replace('\\', '/')
+                writeFileToZip(zip, "data/autosave_history/$rel", f)
+                processed++
+                onProgress(processed, totalItems, f.name)
+            }
 
-            // 7. 写入笔刷与材质
-            val presetRoot = ResourceDirs.presets(filesDir)
+            // 7. 写入笔刷、材质、缩略图与工作台覆盖
             for (f in brushPresets) {
                 writeFileToZip(zip, "data/brushes/presets/${f.name}", f)
                 processed++
@@ -323,8 +484,13 @@ object LocalBackupEngine {
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
+            for (f in brushThumbFiles) {
+                writeFileToZip(zip, "data/brushes/thumbs/${f.name}", f)
+                processed++
+                onProgress(processed, totalItems, f.name)
+            }
 
-            // 7b. 导入笔的 id 表与按 id 存的分组/排序/工具槽记忆（跨设备恢复时靠它把 imp:<uuid> 对回笔刷）
+            // 7b. 导入笔的 id 表、分组/排序/工具槽、以及笔刷工坊稀疏覆盖 overrides.json
             if (selectedCategories.contains(BackupCategory.BRUSHES)) {
                 val identityFile = BrushBackupMerge.identityFile(filesDir)
                 val identityJson = runCatching { if (identityFile.isFile) identityFile.readText() else null }.getOrNull()
@@ -338,11 +504,12 @@ object LocalBackupEngine {
                     zip.write(it.toByteArray(Charsets.UTF_8))
                     zip.closeEntry()
                 }
+                overridesFile?.let {
+                    writeFileToZip(zip, BRUSH_OVERRIDES_ENTRY, it)
+                }
             }
 
-            // 8. 写入参考图与字体
-            val refRoot1 = File(filesDir, "project_references")
-            val refRoot2 = File(filesDir, "ref_images")
+            // 8. 写入参考图、字体、3D模型与关联元数据
             for (f in referenceFiles) {
                 val rel = if (f.absolutePath.startsWith(refRoot1.absolutePath)) {
                     "data/references/project_references/" + f.relativeTo(refRoot1).path.replace('\\', '/')
@@ -353,10 +520,34 @@ object LocalBackupEngine {
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
-
-            val fontRoot = File(filesDir, "fonts")
             for (f in fontFiles) {
                 writeFileToZip(zip, "data/fonts/" + f.name, f)
+                processed++
+                onProgress(processed, totalItems, f.name)
+            }
+            for (f in models3dFiles) {
+                val rel = f.relativeTo(modelsRoot).path.replace('\\', '/')
+                writeFileToZip(zip, "data/3d_models/$rel", f)
+                processed++
+                onProgress(processed, totalItems, f.name)
+            }
+            if (selectedCategories.contains(BackupCategory.REFERENCES_FONTS)) {
+                extraInputs.referenceMetadataJson?.takeIf { it.isNotBlank() }?.let {
+                    zip.putNextEntry(ZipEntry(REFERENCE_META_ENTRY))
+                    zip.write(it.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+                extraInputs.fontsMetaJson?.takeIf { it.isNotBlank() }?.let {
+                    zip.putNextEntry(ZipEntry(FONT_META_ENTRY))
+                    zip.write(it.toByteArray(Charsets.UTF_8))
+                    zip.closeEntry()
+                }
+            }
+
+            // 9. 写入延时摄影帧 (TIMELAPSE)
+            for (f in timelapseFiles) {
+                val rel = f.relativeTo(timelapseRoot).path.replace('\\', '/')
+                writeFileToZip(zip, "data/timelapse/$rel", f)
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
@@ -386,13 +577,11 @@ object LocalBackupEngine {
 
         val parsedManifest = manifest ?: throw IllegalArgumentException("非法的 ReveriePaint 备份文件: 缺少 manifest.json")
 
-        // 检查本地同名画作冲突
         val localProjectsDir = File(filesDir, "projects")
         val projectConflicts = parsedManifest.projects
             .map { it.relativePath }
             .filter { File(localProjectsDir, it).exists() }
 
-        // 检查本地同名笔刷预设冲突
         val localPresetsDir = ResourceDirs.presets(filesDir)
         val brushConflicts = parsedManifest.brushPresets
             .filter { File(localPresetsDir, it).exists() }
@@ -412,11 +601,12 @@ object LocalBackupEngine {
     ): RestoreOutcome {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val groups = context.getSharedPreferences(BRUSH_GROUPS_PREFS, Context.MODE_PRIVATE)
+        val overwriteMode = options.brushConflictResolution == ConflictResolution.OVERWRITE
         return restoreBackup(
             filesDir = context.filesDir,
             prefApplier = { prefsJson, palJson, scJson ->
                 prefsJson?.let { restorePreferences(prefs, it) }
-                palJson?.let { restorePalettes(prefs, it) }
+                palJson?.let { restorePalettes(prefs, it, overwriteExisting = false) }
                 scJson?.let { restoreShortcuts(prefs, it) }
             },
             inputStream = inputStream,
@@ -430,6 +620,57 @@ object LocalBackupEngine {
                     ed.commit()
                 }
             },
+            extraApplier = { extra ->
+                extra.fontsMetaJson?.let { incFonts ->
+                    val fontPrefs = context.getSharedPreferences(FONT_PREFS_NAME, Context.MODE_PRIVATE)
+                    val merged = BackupDataMerge.mergeCustomFontsJson(
+                        existingJson = fontPrefs.getString(FONT_PREFS_KEY, null),
+                        incomingJson = incFonts,
+                        customFontsDir = File(context.filesDir, "custom_fonts"),
+                    )
+                    fontPrefs.edit().putString(FONT_PREFS_KEY, merged).commit()
+                }
+                extra.createIgnoreLargeCanvasWarning?.let { flag ->
+                    context.getSharedPreferences(CREATE_PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit().putBoolean("ignore_large_canvas_warning", flag).commit()
+                }
+                extra.customCanvasPresetsJson?.let { incPresets ->
+                    val pPrefs = context.getSharedPreferences(CUSTOM_PRESETS_PREFS_NAME, Context.MODE_PRIVATE)
+                    val merged = BackupDataMerge.mergeCustomCanvasPresetsJson(
+                        existingJson = pPrefs.getString("presets_json", null),
+                        incomingJson = incPresets,
+                    )
+                    pPrefs.edit().putString("presets_json", merged).commit()
+                }
+                extra.referenceMetadataJson?.let { incRefJson ->
+                    val indexPrefs = context.getSharedPreferences(REFERENCE_INDEX_PREFS, Context.MODE_PRIVATE)
+                    val res = BackupDataMerge.mergeReferenceMetadata(
+                        existingIndexMap = indexPrefs.all,
+                        incomingJson = incRefJson,
+                        projectsDir = File(context.filesDir, "projects"),
+                        overwriteExisting = overwriteMode && options.projectConflictResolution == ConflictResolution.OVERWRITE,
+                    )
+                    if (res.projectBindings.isNotEmpty()) {
+                        val ed = indexPrefs.edit()
+                        res.projectBindings.forEach { (path, id) -> ed.putString(path, id) }
+                        ed.commit()
+                    }
+                    for ((id, map) in res.profilePrefs) {
+                        val refP = context.getSharedPreferences("reference_$id", Context.MODE_PRIVATE)
+                        val ed = refP.edit()
+                        for ((k, v) in map) {
+                            when (v) {
+                                is Boolean -> ed.putBoolean(k, v)
+                                is Int -> ed.putInt(k, v)
+                                is Long -> ed.putLong(k, v)
+                                is Float -> ed.putFloat(k, v)
+                                is String -> ed.putString(k, v)
+                            }
+                        }
+                        ed.commit()
+                    }
+                }
+            },
         )
     }
 
@@ -440,17 +681,32 @@ object LocalBackupEngine {
         options: RestoreOptions,
         onProgress: (done: Int, total: Int, label: String) -> Unit = { _, _, _ -> },
         groupsApplier: ((String) -> Unit)? = null,
+        extraApplier: ((ExtraRestorePayload) -> Unit)? = null,
         // Android 使用同目录 POSIX rename 原子替换。注入点让 JVM 测试使用宿主文件系统的原子移动，
         // 并能验证替换失败；应用调用方沿用默认实现，不允许退回「删旧文件再拷贝」。
         replaceFile: (File, File) -> Unit = { source, target -> Os.rename(source.path, target.path) },
     ): RestoreOutcome {
         var restoredProjects = 0
         var restoredAutosaves = 0
+        var restoredAutosaveHistory = 0
         var restoredBrushes = 0
+        var restoredBrushThumbs = 0
+        var restoredBrushOverrides = 0
         var restoredPalettes = false
         var restoredPreferences = false
         var restoredShortcuts = false
         var restoredReferences = 0
+        var restoredFonts = 0
+        var restored3dModels = 0
+        var restoredTimelapseFrames = 0
+        var restoredCustomBg = false
+        var restoredCustomIcons = 0
+        var restoredCreationStats = false
+        var skippedProjects = 0
+        var skippedBrushes = 0
+        var copiedProjects = 0
+        var copiedBrushes = 0
+        var checksumMismatches = 0
         val errors = ArrayList<String>()
 
         var pendingPrefsJson: String? = null
@@ -458,24 +714,86 @@ object LocalBackupEngine {
         var pendingShortcutsJson: String? = null
         var pendingIdentityJson: String? = null
         var pendingGroupsJson: String? = null
+        var pendingOverridesJson: String? = null
+        var pendingCreationStatsJson: String? = null
+        var pendingCreatePrefsJson: String? = null
+        var pendingRefMetaJson: String? = null
+        var pendingFontMetaJson: String? = null
+
+        var expectedTotal = 0
+        val expectedChecksums = HashMap<String, String>()
 
         ZipInputStream(inputStream.buffered()).use { zip ->
             var entry = zip.nextEntry
             var index = 0
             while (entry != null) {
-                index++
                 val name = entry.name
+                if (name == MANIFEST_ENTRY) {
+                    runCatching {
+                        val m = decodeManifest(String(readEntryBytes(zip), Charsets.UTF_8))
+                        expectedTotal = expectedRestoreCount(m, options.selectedCategories)
+                        for (p in m.projects) {
+                            if (p.sha256.isNotEmpty()) expectedChecksums["data/projects/${p.relativePath}"] = p.sha256
+                        }
+                        for (a in m.autosaves) {
+                            if (a.sha256.isNotEmpty()) expectedChecksums["data/autosave/${a.relativePath}"] = a.sha256
+                        }
+                        expectedChecksums.putAll(m.fileChecksums)
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                    continue
+                }
+                index++
+                val expectedSha = if (options.verifyChecksums) expectedChecksums[name] else null
+
                 when {
                     name == PREFERENCES_ENTRY && options.selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT) -> {
-                        onProgress(index, 0, "偏好设置")
+                        onProgress(index, expectedTotal, "偏好设置")
                         runCatching {
                             pendingPrefsJson = String(readEntryBytes(zip), Charsets.UTF_8)
                             restoredPreferences = true
                         }.onFailure { errors.add("恢复偏好设置失败: ${it.message}") }
                     }
 
+                    name == CREATION_STATS_ENTRY && options.selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT) -> {
+                        onProgress(index, expectedTotal, "创作统计")
+                        runCatching {
+                            pendingCreationStatsJson = String(readEntryBytes(zip), Charsets.UTF_8)
+                        }.onFailure { errors.add("读取创作统计失败: ${it.message}") }
+                    }
+
+                    name == CREATE_PREFS_ENTRY && options.selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT) -> {
+                        onProgress(index, expectedTotal, "画布创建预设")
+                        runCatching {
+                            pendingCreatePrefsJson = String(readEntryBytes(zip), Charsets.UTF_8)
+                        }.onFailure { errors.add("读取画布预设失败: ${it.message}") }
+                    }
+
+                    name.startsWith("data/settings/custom_bg/") && options.selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT) -> {
+                        val rel = name.removePrefix("data/settings/custom_bg/")
+                        if (rel.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, rel)
+                            val target = File(File(filesDir, "custom_bg"), rel)
+                            safeValidatePath(filesDir, target)
+                            writeEntryToFile(zip, target, replaceFile, expectedSha)
+                            restoredCustomBg = true
+                        }
+                    }
+
+                    name.startsWith("data/settings/custom_tool_icons/") && options.selectedCategories.contains(BackupCategory.SETTINGS_LAYOUT) -> {
+                        val rel = name.removePrefix("data/settings/custom_tool_icons/")
+                        if (rel.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, rel)
+                            val target = File(File(filesDir, "custom_tool_icons"), rel)
+                            safeValidatePath(filesDir, target)
+                            writeEntryToFile(zip, target, replaceFile, expectedSha)
+                            restoredCustomIcons++
+                        }
+                    }
+
                     name == PALETTES_ENTRY && options.selectedCategories.contains(BackupCategory.PALETTES) -> {
-                        onProgress(index, 0, "自定义色板")
+                        onProgress(index, expectedTotal, "自定义色板")
                         runCatching {
                             pendingPalettesJson = String(readEntryBytes(zip), Charsets.UTF_8)
                             restoredPalettes = true
@@ -483,7 +801,7 @@ object LocalBackupEngine {
                     }
 
                     name == SHORTCUTS_ENTRY && options.selectedCategories.contains(BackupCategory.SHORTCUTS_STYLUS) -> {
-                        onProgress(index, 0, "快捷键与数位笔")
+                        onProgress(index, expectedTotal, "快捷键与手写笔")
                         runCatching {
                             pendingShortcutsJson = String(readEntryBytes(zip), Charsets.UTF_8)
                             restoredShortcuts = true
@@ -500,89 +818,211 @@ object LocalBackupEngine {
                             .onFailure { errors.add("读取笔刷分组失败: ${it.message}") }
                     }
 
+                    name == BRUSH_OVERRIDES_ENTRY && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
+                        runCatching { pendingOverridesJson = String(readEntryBytes(zip), Charsets.UTF_8) }
+                            .onFailure { errors.add("读取笔刷覆盖参数失败: ${it.message}") }
+                    }
+
                     name.startsWith("data/projects/") && options.selectedCategories.contains(BackupCategory.PROJECTS) -> {
                         val rel = name.removePrefix("data/projects/")
-                        if (rel.isNotEmpty()) {
-                            onProgress(index, 0, rel)
+                        if (rel.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, rel)
                             val target = File(File(filesDir, "projects"), rel)
                             safeValidatePath(filesDir, target)
+                            val existed = target.exists()
                             val dest = resolveTarget(target, options.projectConflictResolution)
-                            if (dest != null) {
-                                writeEntryToFile(zip, dest, replaceFile)
-                                restoredProjects++
+                            if (dest == null) {
+                                skippedProjects++
+                            } else {
+                                try {
+                                    writeEntryToFile(zip, dest, replaceFile, expectedSha)
+                                    restoredProjects++
+                                    if (existed && dest != target) copiedProjects++
+                                } catch (c: ChecksumMismatchException) {
+                                    checksumMismatches++
+                                    errors.add(c.message ?: "校验失败: $rel")
+                                }
                             }
                         }
                     }
 
                     name.startsWith("data/autosave/") && options.selectedCategories.contains(BackupCategory.AUTOSAVE) -> {
                         val rel = name.removePrefix("data/autosave/")
-                        if (rel.isNotEmpty()) {
-                            onProgress(index, 0, rel)
+                        if (rel.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, rel)
                             val target = File(File(filesDir, "autosave"), rel)
                             safeValidatePath(filesDir, target)
-                            writeEntryToFile(zip, target, replaceFile)
-                            restoredAutosaves++
+                            try {
+                                writeEntryToFile(zip, target, replaceFile, expectedSha)
+                                restoredAutosaves++
+                            } catch (c: ChecksumMismatchException) {
+                                checksumMismatches++
+                                errors.add(c.message ?: "校验失败: $rel")
+                            }
+                        }
+                    }
+
+                    name.startsWith("data/autosave_history/") && options.selectedCategories.contains(BackupCategory.AUTOSAVE) -> {
+                        val rel = name.removePrefix("data/autosave_history/")
+                        if (rel.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, rel)
+                            val target = File(File(filesDir, "autosave_history"), rel)
+                            safeValidatePath(filesDir, target)
+                            if (rel == AUTOSAVE_HISTORY_META_FILE) {
+                                runCatching {
+                                    val incMeta = String(readEntryBytes(zip), Charsets.UTF_8)
+                                    val curMeta = runCatching { if (target.isFile) target.readText() else null }.getOrNull()
+                                    val merged = mergeAutosaveHistoryMeta(curMeta, incMeta)
+                                    target.parentFile?.mkdirs()
+                                    AtomicFiles.writeText(target, merged)
+                                }.onFailure { errors.add("恢复自动保存历史索引失败: ${it.message}") }
+                            } else {
+                                writeEntryToFile(zip, target, replaceFile, expectedSha)
+                                if (rel.endsWith(".revp", ignoreCase = true)) {
+                                    restoredAutosaveHistory++
+                                }
+                            }
                         }
                     }
 
                     name.startsWith("data/brushes/presets/") && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
                         val fileName = name.removePrefix("data/brushes/presets/")
-                        if (fileName.isNotEmpty()) {
-                            onProgress(index, 0, fileName)
+                        if (fileName.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, fileName)
                             val target = File(ResourceDirs.presets(filesDir), fileName)
                             safeValidatePath(filesDir, target)
+                            val existed = target.exists()
                             val dest = resolveTarget(target, options.brushConflictResolution)
-                            if (dest != null) {
-                                writeEntryToFile(zip, dest, replaceFile)
-                                restoredBrushes++
+                            if (dest == null) {
+                                skippedBrushes++
+                            } else {
+                                try {
+                                    writeEntryToFile(zip, dest, replaceFile, expectedSha)
+                                    restoredBrushes++
+                                    if (existed && dest != target) copiedBrushes++
+                                } catch (c: ChecksumMismatchException) {
+                                    checksumMismatches++
+                                    errors.add(c.message ?: "校验失败: $fileName")
+                                }
                             }
                         }
                     }
 
                     name.startsWith("data/brushes/tips/") && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
                         val fileName = name.removePrefix("data/brushes/tips/")
-                        if (fileName.isNotEmpty()) {
+                        if (fileName.isNotEmpty() && !entry.isDirectory) {
                             val target = File(ResourceDirs.tips(filesDir), fileName)
                             safeValidatePath(filesDir, target)
-                            writeEntryToFile(zip, target, replaceFile)
+                            try {
+                                writeEntryToFile(zip, target, replaceFile, expectedSha)
+                            } catch (c: ChecksumMismatchException) {
+                                checksumMismatches++
+                                errors.add(c.message ?: "校验失败: $fileName")
+                            }
                         }
                     }
 
                     name.startsWith("data/brushes/patterns/") && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
                         val fileName = name.removePrefix("data/brushes/patterns/")
-                        if (fileName.isNotEmpty()) {
+                        if (fileName.isNotEmpty() && !entry.isDirectory) {
                             val target = File(ResourceDirs.patterns(filesDir), fileName)
                             safeValidatePath(filesDir, target)
-                            writeEntryToFile(zip, target, replaceFile)
+                            try {
+                                writeEntryToFile(zip, target, replaceFile, expectedSha)
+                            } catch (c: ChecksumMismatchException) {
+                                checksumMismatches++
+                                errors.add(c.message ?: "校验失败: $fileName")
+                            }
                         }
+                    }
+
+                    name.startsWith("data/brushes/thumbs/") && options.selectedCategories.contains(BackupCategory.BRUSHES) -> {
+                        val fileName = name.removePrefix("data/brushes/thumbs/")
+                        if (fileName.isNotEmpty() && !entry.isDirectory) {
+                            val target = File(BrushBackupMerge.thumbsDir(filesDir), fileName)
+                            safeValidatePath(filesDir, target)
+                            try {
+                                writeEntryToFile(zip, target, replaceFile, expectedSha)
+                                restoredBrushThumbs++
+                            } catch (c: ChecksumMismatchException) {
+                                checksumMismatches++
+                                errors.add(c.message ?: "校验失败: $fileName")
+                            }
+                        }
+                    }
+
+                    name == REFERENCE_META_ENTRY && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
+                        runCatching { pendingRefMetaJson = String(readEntryBytes(zip), Charsets.UTF_8) }
+                            .onFailure { errors.add("读取参考图元数据失败: ${it.message}") }
+                    }
+
+                    name == FONT_META_ENTRY && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
+                        runCatching { pendingFontMetaJson = String(readEntryBytes(zip), Charsets.UTF_8) }
+                            .onFailure { errors.add("读取字体列表失败: ${it.message}") }
                     }
 
                     name.startsWith("data/references/project_references/") && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
                         val rel = name.removePrefix("data/references/project_references/")
-                        if (rel.isNotEmpty()) {
+                        if (rel.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, rel)
                             val target = File(File(filesDir, "project_references"), rel)
                             safeValidatePath(filesDir, target)
-                            writeEntryToFile(zip, target, replaceFile)
+                            writeEntryToFile(zip, target, replaceFile, expectedSha)
                             restoredReferences++
                         }
                     }
 
                     name.startsWith("data/references/ref_images/") && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
                         val rel = name.removePrefix("data/references/ref_images/")
-                        if (rel.isNotEmpty()) {
+                        if (rel.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, rel)
                             val target = File(File(filesDir, "ref_images"), rel)
                             safeValidatePath(filesDir, target)
-                            writeEntryToFile(zip, target, replaceFile)
+                            writeEntryToFile(zip, target, replaceFile, expectedSha)
                             restoredReferences++
                         }
                     }
 
-                    name.startsWith("data/fonts/") && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
-                        val fileName = name.removePrefix("data/fonts/")
-                        if (fileName.isNotEmpty()) {
-                            val target = File(File(filesDir, "fonts"), fileName)
+                    (name.startsWith("data/fonts/") || name.startsWith("data/custom_fonts/")) &&
+                        options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
+                        val fileName = if (name.startsWith("data/fonts/")) {
+                            name.removePrefix("data/fonts/")
+                        } else {
+                            name.removePrefix("data/custom_fonts/")
+                        }
+                        if (fileName.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, fileName)
+                            val target = File(File(filesDir, "custom_fonts"), fileName)
                             safeValidatePath(filesDir, target)
-                            writeEntryToFile(zip, target, replaceFile)
+                            writeEntryToFile(zip, target, replaceFile, expectedSha)
+                            restoredFonts++
+                        }
+                    }
+
+                    name.startsWith("data/3d_models/") && options.selectedCategories.contains(BackupCategory.REFERENCES_FONTS) -> {
+                        val rel = name.removePrefix("data/3d_models/")
+                        if (rel.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, rel)
+                            val target = File(File(filesDir, "3d_models"), rel)
+                            safeValidatePath(filesDir, target)
+                            try {
+                                writeEntryToFile(zip, target, replaceFile, expectedSha)
+                                restored3dModels++
+                            } catch (c: ChecksumMismatchException) {
+                                checksumMismatches++
+                                errors.add(c.message ?: "校验失败: $rel")
+                            }
+                        }
+                    }
+
+                    name.startsWith("data/timelapse/") && options.selectedCategories.contains(BackupCategory.TIMELAPSE) -> {
+                        val rel = name.removePrefix("data/timelapse/")
+                        if (rel.isNotEmpty() && !entry.isDirectory) {
+                            onProgress(index, expectedTotal, rel)
+                            val target = File(File(filesDir, "timelapse"), rel)
+                            safeValidatePath(filesDir, target)
+                            writeEntryToFile(zip, target, replaceFile, expectedSha)
+                            restoredTimelapseFrames++
                         }
                     }
                 }
@@ -593,7 +1033,45 @@ object LocalBackupEngine {
 
         prefApplier?.invoke(pendingPrefsJson, pendingPalettesJson, pendingShortcutsJson)
 
-        // 预设文件都落盘之后再并 identity（只收磁盘上真有对应预设的条目）
+        // 合并创作统计
+        pendingCreationStatsJson?.let { incStats ->
+            runCatching {
+                val statsFile = File(filesDir, "creation_stats.json")
+                val existing = runCatching { if (statsFile.isFile) statsFile.readText(Charsets.UTF_8) else null }.getOrNull()
+                val merged = BackupDataMerge.mergeCreationStatsJson(existing, incStats)
+                AtomicFiles.writeText(statsFile, merged)
+                restoredCreationStats = true
+            }.onFailure { errors.add("恢复创作统计失败: ${it.message}") }
+        }
+
+        // 解析画布创建偏好并转交 extraApplier
+        var parsedIgnoreLarge: Boolean? = null
+        var parsedCustomCanvasPresets: String? = null
+        pendingCreatePrefsJson?.let { raw ->
+            runCatching {
+                val obj = JSONObject(raw)
+                if (obj.has("ignore_large_canvas_warning")) {
+                    parsedIgnoreLarge = obj.getBoolean("ignore_large_canvas_warning")
+                }
+                if (obj.has("presets_json")) {
+                    parsedCustomCanvasPresets = obj.getString("presets_json")
+                }
+            }.onFailure { errors.add("解析画布预设失败: ${it.message}") }
+        }
+        if (pendingFontMetaJson != null || parsedIgnoreLarge != null || parsedCustomCanvasPresets != null || pendingRefMetaJson != null) {
+            runCatching {
+                extraApplier?.invoke(
+                    ExtraRestorePayload(
+                        fontsMetaJson = pendingFontMetaJson,
+                        createIgnoreLargeCanvasWarning = parsedIgnoreLarge,
+                        customCanvasPresetsJson = parsedCustomCanvasPresets,
+                        referenceMetadataJson = pendingRefMetaJson,
+                    ),
+                )
+            }.onFailure { errors.add("恢复附加元数据失败: ${it.message}") }
+        }
+
+        // 预设文件落盘后合并 identity 与 overrides.json
         var restoredIdentities = 0
         var skippedIdentities = 0
         pendingIdentityJson?.let { json ->
@@ -601,12 +1079,23 @@ object LocalBackupEngine {
                 val file = BrushBackupMerge.identityFile(filesDir)
                 val presetDir = ResourceDirs.presets(filesDir)
                 val merge = BrushBackupMerge.mergeIdentity(
-                    runCatching { if (file.isFile) file.readText() else null }.getOrNull(), json,
+                    runCatching { if (file.isFile) file.readText() else null }.getOrNull(),
+                    json,
                 ) { name, ext -> File(presetDir, "$name.$ext").isFile }
-                if (merge.added > 0) com.reverie.paint.core.brushstore.AtomicFiles.writeText(file, merge.json)
+                if (merge.added > 0) AtomicFiles.writeText(file, merge.json)
                 restoredIdentities = merge.added
                 skippedIdentities = merge.skipped
             }.onFailure { errors.add("恢复笔刷 id 表失败: ${it.message}") }
+        }
+        pendingOverridesJson?.let { json ->
+            runCatching {
+                val file = BrushBackupMerge.overridesFile(filesDir)
+                val existing = runCatching { if (file.isFile) file.readText() else null }.getOrNull()
+                val overwriteOverrides = options.brushConflictResolution == ConflictResolution.OVERWRITE
+                val (mergedJson, count) = BrushBackupMerge.mergeOverridesJson(existing, json, overwriteOverrides)
+                if (count > 0) AtomicFiles.writeText(file, mergedJson)
+                restoredBrushOverrides = count
+            }.onFailure { errors.add("恢复笔刷调参覆盖失败: ${it.message}") }
         }
         var restoredGroups = false
         pendingGroupsJson?.let { json ->
@@ -619,16 +1108,65 @@ object LocalBackupEngine {
         return RestoreOutcome(
             restoredProjects = restoredProjects,
             restoredAutosaves = restoredAutosaves,
+            restoredAutosaveHistory = restoredAutosaveHistory,
             restoredBrushes = restoredBrushes,
+            restoredBrushThumbs = restoredBrushThumbs,
+            restoredBrushOverrides = restoredBrushOverrides,
             restoredPalettes = restoredPalettes,
             restoredPreferences = restoredPreferences,
             restoredShortcuts = restoredShortcuts,
             restoredReferences = restoredReferences,
+            restoredFonts = restoredFonts,
+            restored3dModels = restored3dModels,
+            restoredTimelapseFrames = restoredTimelapseFrames,
+            restoredCustomBg = restoredCustomBg,
+            restoredCustomIcons = restoredCustomIcons,
+            restoredCreationStats = restoredCreationStats,
             restoredBrushIdentities = restoredIdentities,
             skippedBrushIdentities = skippedIdentities,
             restoredBrushGroups = restoredGroups,
+            skippedProjects = skippedProjects,
+            skippedBrushes = skippedBrushes,
+            copiedProjects = copiedProjects,
+            copiedBrushes = copiedBrushes,
+            checksumMismatches = checksumMismatches,
             errors = errors,
         )
+    }
+
+    private fun expectedRestoreCount(m: BackupManifest, selected: Set<BackupCategory>): Int {
+        var total = 0
+        if (BackupCategory.PROJECTS in selected) total += m.projects.size
+        if (BackupCategory.AUTOSAVE in selected) total += m.autosaves.size + m.autosaveHistoryCount
+        if (BackupCategory.BRUSHES in selected) {
+            total += m.brushPresets.size + m.brushTips.size + m.brushPatterns.size + m.brushThumbsCount
+        }
+        if (BackupCategory.PALETTES in selected) total += 1
+        if (BackupCategory.SETTINGS_LAYOUT in selected) total += 1
+        if (BackupCategory.SHORTCUTS_STYLUS in selected) total += 1
+        if (BackupCategory.REFERENCES_FONTS in selected) total += m.referencesCount + m.fontsCount + m.models3dCount
+        if (BackupCategory.TIMELAPSE in selected) total += m.timelapseFramesCount
+        return total
+    }
+
+    private fun mergeAutosaveHistoryMeta(existingJson: String?, incomingJson: String): String {
+        val localArr = runCatching { JSONArray(existingJson ?: "[]") }.getOrDefault(JSONArray())
+        val incArr = runCatching { JSONArray(incomingJson) }.getOrDefault(JSONArray())
+        val out = JSONArray()
+        val seenIds = HashSet<String>()
+        for (i in 0 until localArr.length()) {
+            val obj = localArr.optJSONObject(i) ?: continue
+            val id = obj.optString("id")
+            if (id.isNotEmpty()) seenIds.add(id)
+            out.put(obj)
+        }
+        for (i in 0 until incArr.length()) {
+            val obj = incArr.optJSONObject(i) ?: continue
+            val id = obj.optString("id")
+            if (id.isNotEmpty() && !seenIds.add(id)) continue
+            out.put(obj)
+        }
+        return out.toString()
     }
 
     fun resolveTarget(target: File, resolution: ConflictResolution): File? {
@@ -661,6 +1199,15 @@ object LocalBackupEngine {
         }
     }
 
+    /** 兼容扫描真实路径 `custom_fonts/` 及历史误写路径 `fonts/`，避免遗漏用户已导入字体。 */
+    private fun scanFontsFiles(filesDir: File): List<File> {
+        val customFonts = scanFiles(File(filesDir, "custom_fonts"))
+        val legacyFonts = scanFiles(File(filesDir, "fonts"))
+        if (legacyFonts.isEmpty()) return customFonts
+        val seen = customFonts.mapTo(HashSet()) { it.name }
+        return customFonts + legacyFonts.filter { seen.add(it.name) }
+    }
+
     private fun scanFiles(dir: File, filter: (File) -> Boolean = { true }): List<File> {
         if (!dir.isDirectory) return emptyList()
         return dir.walkTopDown().filter { it.isFile && filter(it) }.toList()
@@ -672,18 +1219,38 @@ object LocalBackupEngine {
         zip.closeEntry()
     }
 
-    private fun writeEntryToFile(zip: ZipInputStream, target: File, replaceFile: (File, File) -> Unit) {
+    private class ChecksumMismatchException(message: String) : IOException(message)
+
+    private fun writeEntryToFile(
+        zip: ZipInputStream,
+        target: File,
+        replaceFile: (File, File) -> Unit,
+        expectedSha256: String? = null,
+    ) {
         val parent = target.absoluteFile.parentFile ?: throw IOException("备份目标没有父目录")
         if (!parent.isDirectory && !parent.mkdirs()) throw IOException("无法创建备份恢复目录: $parent")
         if (target.isDirectory) throw IOException("备份目标是目录: $target")
         val staged = File.createTempFile(".restore-", ".tmp", parent)
         try {
+            val digest = if (!expectedSha256.isNullOrBlank()) MessageDigest.getInstance("SHA-256") else null
             FileOutputStream(staged).use { output ->
-                zip.copyTo(output, 32 * 1024)
+                val buf = ByteArray(32 * 1024)
+                while (true) {
+                    val n = zip.read(buf)
+                    if (n == -1) break
+                    output.write(buf, 0, n)
+                    digest?.update(buf, 0, n)
+                }
                 // 必须读完并完成 ZIP CRC 校验后才提交；中途损坏/空间不足不得截断原文件。
                 zip.closeEntry()
                 output.flush()
                 output.fd.sync()
+            }
+            if (digest != null && !expectedSha256.isNullOrBlank()) {
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actual.equals(expectedSha256, ignoreCase = true)) {
+                    throw ChecksumMismatchException("文件完整性校验失败 (${target.name})")
+                }
             }
             replaceFile(staged, target)
         } finally {
@@ -697,13 +1264,81 @@ object LocalBackupEngine {
         return out.toByteArray()
     }
 
+    /** 编码常规偏好快照（供本地备份与 WebDAV 同步共用）。 */
+    fun encodePreferencesSnapshot(
+        prefsMap: Map<String, *>,
+        excludeDeviceCalibration: Boolean = false,
+    ): String {
+        val prefObj = JSONObject()
+        for (k in prefsMap.keys.sorted()) {
+            if (k in EXCLUDED_PREF_KEYS) continue
+            if (k == "userPalettes" || k == "recentColors") continue
+            if (BackupPreferenceKeys.isShortcutOrStylus(k)) continue
+            if (excludeDeviceCalibration && BackupPreferenceKeys.isDeviceLocalCalibration(k)) continue
+            putTypedJsonValue(prefObj, k, prefsMap[k])
+        }
+        return prefObj.toString()
+    }
+
+    /** 编码色板快照。 */
+    fun encodePalettesSnapshot(prefsMap: Map<String, *>): String = JSONObject()
+        .put("userPalettes", (prefsMap["userPalettes"] as? String) ?: "[]")
+        .put("recentColors", (prefsMap["recentColors"] as? String) ?: "")
+        .toString()
+
+    /** 编码快捷键与手写笔配置快照（WebDAV 跨设备同步时可剔除硬件物理校准键）。 */
+    fun encodeShortcutsSnapshot(
+        prefsMap: Map<String, *>,
+        excludeDeviceCalibration: Boolean = false,
+    ): String {
+        val scObj = JSONObject()
+        scObj.put("shortcut_bindings", (prefsMap["shortcut_bindings"] as? String) ?: "{}")
+        for (k in prefsMap.keys.sorted()) {
+            if (!BackupPreferenceKeys.isStylus(k)) continue
+            if (excludeDeviceCalibration && BackupPreferenceKeys.isDeviceLocalCalibration(k)) continue
+            putTypedJsonValue(scObj, k, prefsMap[k])
+        }
+        return scObj.toString()
+    }
+
+    /** 编码画布创建预设快照。 */
+    fun encodeCreatePrefsSnapshot(
+        ignoreLargeCanvasWarning: Boolean?,
+        customCanvasPresetsJson: String?,
+    ): String? {
+        if (ignoreLargeCanvasWarning == null && customCanvasPresetsJson.isNullOrBlank()) return null
+        val createObj = JSONObject()
+        ignoreLargeCanvasWarning?.let { createObj.put("ignore_large_canvas_warning", it) }
+        customCanvasPresetsJson?.takeIf { it.isNotBlank() }?.let { createObj.put("presets_json", it) }
+        return createObj.toString()
+    }
+
+    private fun putTypedJsonValue(target: JSONObject, key: String, v: Any?) {
+        val item = JSONObject()
+        when (v) {
+            is Boolean -> { item.put("t", "bool"); item.put("v", v) }
+            is Int -> { item.put("t", "int"); item.put("v", v) }
+            is Long -> { item.put("t", "long"); item.put("v", v) }
+            is Float -> { item.put("t", "float"); item.put("v", v.toDouble()) }
+            is Double -> { item.put("t", "float"); item.put("v", v) }
+            is String -> { item.put("t", "str"); item.put("v", v) }
+            else -> return
+        }
+        target.put(key, item)
+    }
+
     /** 备份 JSON → 要写入的键值（不碰 Android；单测直接用）。 */
-    fun decodePreferences(jsonStr: String, existingString: (String) -> String?): Map<String, Any> {
+    fun decodePreferences(
+        jsonStr: String,
+        excludeDeviceCalibration: Boolean = false,
+        existingString: (String) -> String?,
+    ): Map<String, Any> {
         val obj = JSONObject(jsonStr)
         val out = LinkedHashMap<String, Any>()
         val keys = obj.keys()
         while (keys.hasNext()) {
             val key = keys.next()
+            if (excludeDeviceCalibration && BackupPreferenceKeys.isDeviceLocalCalibration(key)) continue
             val item = obj.getJSONObject(key)
             when (item.optString("t")) {
                 "bool" -> out[key] = item.getBoolean("v")
@@ -719,9 +1354,18 @@ object LocalBackupEngine {
         return out
     }
 
-    fun restorePreferences(prefs: SharedPreferences, jsonStr: String) {
+    fun restorePreferences(
+        prefs: SharedPreferences,
+        jsonStr: String,
+        excludeDeviceCalibration: Boolean = false,
+    ) {
         val editor = prefs.edit()
-        for ((key, v) in decodePreferences(jsonStr) { k -> runCatching { prefs.getString(k, null) }.getOrNull() }) {
+        val decoded = decodePreferences(
+            jsonStr = jsonStr,
+            existingString = { k -> runCatching { prefs.getString(k, null) }.getOrNull() },
+            excludeDeviceCalibration = excludeDeviceCalibration,
+        )
+        for ((key, v) in decoded) {
             when (v) {
                 is Boolean -> editor.putBoolean(key, v)
                 is Int -> editor.putInt(key, v)
@@ -730,22 +1374,49 @@ object LocalBackupEngine {
                 is String -> editor.putString(key, v)
             }
         }
-        editor.apply()
+        editor.commit()
     }
 
-    fun restorePalettes(prefs: SharedPreferences, jsonStr: String) {
+    fun restorePalettes(
+        prefs: SharedPreferences,
+        jsonStr: String,
+        overwriteExisting: Boolean = false,
+    ) {
         val obj = JSONObject(jsonStr)
         val editor = prefs.edit()
         if (obj.has("userPalettes")) {
-            editor.putString("userPalettes", obj.getString("userPalettes"))
+            val incoming = obj.getString("userPalettes")
+            val existing = runCatching { prefs.getString("userPalettes", null) }.getOrNull()
+            val merged = BackupDataMerge.mergePalettesJson(existing, incoming, overwriteExisting)
+            editor.putString("userPalettes", merged)
         }
         if (obj.has("recentColors")) {
-            editor.putString("recentColors", obj.getString("recentColors"))
+            val incomingRecent = obj.getString("recentColors")
+            if (overwriteExisting) {
+                editor.putString("recentColors", incomingRecent)
+            } else {
+                val existingRecent = runCatching { prefs.getString("recentColors", null) }.getOrNull()
+                if (existingRecent.isNullOrBlank()) {
+                    editor.putString("recentColors", incomingRecent)
+                } else if (incomingRecent.isNotBlank()) {
+                    val combined = (existingRecent.split(',') + incomingRecent.split(','))
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                        .take(32)
+                        .joinToString(",")
+                    editor.putString("recentColors", combined)
+                }
+            }
         }
-        editor.apply()
+        editor.commit()
     }
 
-    fun restoreShortcuts(prefs: SharedPreferences, jsonStr: String) {
+    fun restoreShortcuts(
+        prefs: SharedPreferences,
+        jsonStr: String,
+        excludeDeviceCalibration: Boolean = false,
+    ) {
         val obj = JSONObject(jsonStr)
         val editor = prefs.edit()
         if (obj.has("shortcut_bindings")) {
@@ -755,6 +1426,7 @@ object LocalBackupEngine {
         while (keys.hasNext()) {
             val key = keys.next()
             if (key == "shortcut_bindings") continue
+            if (excludeDeviceCalibration && BackupPreferenceKeys.isDeviceLocalCalibration(key)) continue
             val item = obj.optJSONObject(key) ?: continue
             when (item.optString("t")) {
                 "bool" -> editor.putBoolean(key, item.getBoolean("v"))
@@ -764,7 +1436,7 @@ object LocalBackupEngine {
                 "str" -> editor.putString(key, item.getString("v"))
             }
         }
-        editor.apply()
+        editor.commit()
     }
 
     private fun encodeManifest(m: BackupManifest): String {
@@ -811,6 +1483,18 @@ object LocalBackupEngine {
 
         root.put("palettesCount", m.palettesCount)
         root.put("shortcutsCount", m.shortcutsCount)
+        root.put("brushThumbsCount", m.brushThumbsCount)
+        root.put("autosaveHistoryCount", m.autosaveHistoryCount)
+        root.put("referencesCount", m.referencesCount)
+        root.put("fontsCount", m.fontsCount)
+        root.put("models3dCount", m.models3dCount)
+        root.put("timelapseFramesCount", m.timelapseFramesCount)
+        root.put("totalFilesBytes", m.totalFilesBytes)
+        if (m.fileChecksums.isNotEmpty()) {
+            val csObj = JSONObject()
+            for ((k, v) in m.fileChecksums) csObj.put(k, v)
+            root.put("fileChecksums", csObj)
+        }
         return root.toString(2)
     }
 
@@ -858,6 +1542,13 @@ object LocalBackupEngine {
             for (i in 0 until patArr.length()) pat.add(patArr.getString(i))
         }
 
+        val checksums = LinkedHashMap<String, String>()
+        root.optJSONObject("fileChecksums")?.let { csObj ->
+            for (k in csObj.keys()) {
+                checksums[k] = csObj.optString(k, "")
+            }
+        }
+
         return BackupManifest(
             version = root.optInt("version", 1),
             createdAt = root.optLong("createdAt", System.currentTimeMillis()),
@@ -870,6 +1561,14 @@ object LocalBackupEngine {
             brushPatterns = pat,
             palettesCount = root.optInt("palettesCount", 0),
             shortcutsCount = root.optInt("shortcutsCount", 0),
+            brushThumbsCount = root.optInt("brushThumbsCount", 0),
+            autosaveHistoryCount = root.optInt("autosaveHistoryCount", 0),
+            referencesCount = root.optInt("referencesCount", 0),
+            fontsCount = root.optInt("fontsCount", 0),
+            models3dCount = root.optInt("models3dCount", 0),
+            timelapseFramesCount = root.optInt("timelapseFramesCount", 0),
+            totalFilesBytes = root.optLong("totalFilesBytes", 0L),
+            fileChecksums = checksums,
         )
     }
 

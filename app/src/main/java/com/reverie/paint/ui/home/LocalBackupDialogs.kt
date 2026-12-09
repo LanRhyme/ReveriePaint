@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,8 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,8 +44,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.LocalBackupStatus
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.backup.BackupCategory
+import com.reverie.paint.core.backup.BackupDataMerge
 import com.reverie.paint.core.backup.ConflictResolution
-import com.reverie.paint.core.backup.LocalBackupEngine
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reDialogSurface
@@ -64,10 +62,9 @@ internal fun LocalBackupExportDialog(
 ) {
     val colors = Theme.current
     val state = vm.localBackupState
-    val context = LocalContext.current
-
-    val estimates = remember(context) {
-        BackupCategory.values().associateWith { LocalBackupEngine.estimateCategory(context, it) }
+    val estimates = state.exportEstimates
+    val selectedTotalBytes = remember(state.selectedExportCategories, estimates) {
+        state.selectedExportCategories.sumOf { estimates[it]?.totalBytes ?: 0L }
     }
 
     Dialog(
@@ -131,10 +128,17 @@ internal fun LocalBackupExportDialog(
                 for (cat in BackupCategory.values()) {
                     val isChecked = state.selectedExportCategories.contains(cat)
                     val estimate = estimates[cat]
+                    val estimateLabel = when {
+                        estimate != null && estimate.totalBytes > 0L ->
+                            "${estimate.description} · ${BackupDataMerge.formatByteSize(estimate.totalBytes)}"
+                        estimate != null -> estimate.description
+                        state.isEstimating -> stringResource(R.string.backup_estimate_loading)
+                        else -> ""
+                    }
                     BackupCategoryItemRow(
                         category = cat,
                         isChecked = isChecked,
-                        estimateText = estimate?.description ?: "",
+                        estimateText = estimateLabel,
                         onClick = {
                             state.selectedExportCategories = if (isChecked) {
                                 state.selectedExportCategories - cat
@@ -146,7 +150,21 @@ internal fun LocalBackupExportDialog(
                     Spacer(Modifier.height(8.dp))
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (state.isEstimating && estimates.isEmpty()) {
+                        stringResource(R.string.backup_estimate_loading)
+                    } else {
+                        stringResource(
+                            R.string.backup_estimate_total,
+                            BackupDataMerge.formatByteSize(selectedTotalBytes),
+                        )
+                    },
+                    fontSize = 12.sp,
+                    color = colors.subText,
+                )
+
+                Spacer(Modifier.height(16.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -225,22 +243,38 @@ internal fun LocalBackupRestoreDialog(
                 Spacer(Modifier.height(12.dp))
 
                 // 备份文件信息卡片
-                Row(
+                val metaShape = RoundedCornerShape(Theme.corners.md)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(Theme.cornerShape(14.dp))
+                        .clip(metaShape)
                         .background(colors.panelHi.copy(alpha = 0.5f))
                         .padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.backup_meta_created_at, dateFormatted),
-                        fontSize = 12.sp,
-                        color = colors.subText,
-                    )
-                    if (inspection.manifest.appVersion.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Text(
-                            text = stringResource(R.string.backup_meta_app_version, inspection.manifest.appVersion),
+                            text = stringResource(R.string.backup_meta_created_at, dateFormatted),
+                            fontSize = 12.sp,
+                            color = colors.subText,
+                        )
+                        if (inspection.manifest.appVersion.isNotEmpty()) {
+                            Text(
+                                text = stringResource(R.string.backup_meta_app_version, inspection.manifest.appVersion),
+                                fontSize = 12.sp,
+                                color = colors.subText,
+                            )
+                        }
+                    }
+                    if (inspection.manifest.totalFilesBytes > 0L) {
+                        Text(
+                            text = stringResource(
+                                R.string.backup_meta_size,
+                                BackupDataMerge.formatByteSize(inspection.manifest.totalFilesBytes),
+                            ),
                             fontSize = 12.sp,
                             color = colors.subText,
                         )
@@ -250,20 +284,35 @@ internal fun LocalBackupRestoreDialog(
                 Spacer(Modifier.height(14.dp))
 
                 // 可选恢复的类别清单
+                val m = inspection.manifest
                 for (cat in availableCategories) {
                     val isChecked = state.selectedRestoreCategories.contains(cat)
                     val detail = when (cat) {
-                        BackupCategory.PROJECTS -> stringResource(R.string.backup_detail_projects, inspection.manifest.projects.size)
-                        BackupCategory.AUTOSAVE -> stringResource(R.string.backup_detail_autosaves, inspection.manifest.autosaves.size)
+                        BackupCategory.PROJECTS -> stringResource(R.string.backup_detail_projects, m.projects.size)
+                        BackupCategory.AUTOSAVE -> if (m.autosaveHistoryCount > 0) {
+                            stringResource(R.string.backup_detail_autosaves_history, m.autosaves.size, m.autosaveHistoryCount)
+                        } else {
+                            stringResource(R.string.backup_detail_autosaves, m.autosaves.size)
+                        }
                         BackupCategory.BRUSHES -> stringResource(
                             R.string.backup_detail_brushes,
-                            inspection.manifest.brushPresets.size,
-                            inspection.manifest.brushTips.size + inspection.manifest.brushPatterns.size,
+                            m.brushPresets.size,
+                            m.brushTips.size + m.brushPatterns.size,
                         )
-                        BackupCategory.PALETTES -> stringResource(R.string.backup_detail_palettes, inspection.manifest.palettesCount)
+                        BackupCategory.PALETTES -> stringResource(R.string.backup_detail_palettes, m.palettesCount)
                         BackupCategory.SETTINGS_LAYOUT -> stringResource(R.string.backup_detail_settings)
-                        BackupCategory.SHORTCUTS_STYLUS -> stringResource(R.string.backup_detail_shortcuts, inspection.manifest.shortcutsCount)
-                        BackupCategory.REFERENCES_FONTS -> stringResource(R.string.backup_detail_references)
+                        BackupCategory.SHORTCUTS_STYLUS -> stringResource(R.string.backup_detail_shortcuts, m.shortcutsCount)
+                        BackupCategory.REFERENCES_FONTS -> if (m.referencesCount + m.fontsCount + m.models3dCount > 0) {
+                            stringResource(
+                                R.string.backup_detail_references_detail,
+                                m.referencesCount,
+                                m.fontsCount,
+                                m.models3dCount,
+                            )
+                        } else {
+                            stringResource(R.string.backup_detail_references)
+                        }
+                        BackupCategory.TIMELAPSE -> stringResource(R.string.backup_detail_timelapse, m.timelapseFramesCount)
                     }
                     BackupCategoryItemRow(
                         category = cat,
@@ -280,70 +329,36 @@ internal fun LocalBackupRestoreDialog(
                     Spacer(Modifier.height(8.dp))
                 }
 
-                // 冲突解决: 画作同名处理
+                // 冲突解决: 画作同名处理 (保留两者 / 覆盖 / 跳过)
                 if (inspection.existingProjectConflicts.isNotEmpty() &&
                     state.selectedRestoreCategories.contains(BackupCategory.PROJECTS)
                 ) {
                     Spacer(Modifier.height(10.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(Theme.cornerShape(14.dp))
-                            .background(colors.panelHi.copy(alpha = 0.4f))
-                            .padding(14.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.backup_conflict_projects_title) + " (${inspection.existingProjectConflicts.size})",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.text,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        ConflictRadioRow(
-                            title = stringResource(R.string.backup_conflict_keep_copy),
-                            selected = state.projectConflictResolution == ConflictResolution.KEEP_BOTH_COPY,
-                            onClick = { state.projectConflictResolution = ConflictResolution.KEEP_BOTH_COPY },
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        ConflictRadioRow(
-                            title = stringResource(R.string.backup_conflict_overwrite),
-                            selected = state.projectConflictResolution == ConflictResolution.OVERWRITE,
-                            onClick = { state.projectConflictResolution = ConflictResolution.OVERWRITE },
-                        )
-                    }
+                    ConflictResolutionCard(
+                        title = stringResource(R.string.backup_conflict_projects_title) +
+                            " (${inspection.existingProjectConflicts.size})",
+                        selected = state.projectConflictResolution,
+                        keepBothLabel = stringResource(R.string.backup_conflict_keep_copy),
+                        overwriteLabel = stringResource(R.string.backup_conflict_overwrite),
+                        skipLabel = stringResource(R.string.backup_conflict_skip_projects),
+                        onSelect = { state.projectConflictResolution = it },
+                    )
                 }
 
-                // 冲突解决: 笔刷预设同名处理
+                // 冲突解决: 笔刷预设同名处理 (跳过 / 保留两者 / 覆盖)
                 if (inspection.existingBrushConflicts.isNotEmpty() &&
                     state.selectedRestoreCategories.contains(BackupCategory.BRUSHES)
                 ) {
                     Spacer(Modifier.height(10.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(Theme.cornerShape(14.dp))
-                            .background(colors.panelHi.copy(alpha = 0.4f))
-                            .padding(14.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.backup_conflict_brushes_title) + " (${inspection.existingBrushConflicts.size})",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.text,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        ConflictRadioRow(
-                            title = stringResource(R.string.backup_conflict_skip_brushes),
-                            selected = state.brushConflictResolution == ConflictResolution.SKIP_EXISTING,
-                            onClick = { state.brushConflictResolution = ConflictResolution.SKIP_EXISTING },
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        ConflictRadioRow(
-                            title = stringResource(R.string.backup_conflict_overwrite_brushes),
-                            selected = state.brushConflictResolution == ConflictResolution.OVERWRITE,
-                            onClick = { state.brushConflictResolution = ConflictResolution.OVERWRITE },
-                        )
-                    }
+                    ConflictResolutionCard(
+                        title = stringResource(R.string.backup_conflict_brushes_title) +
+                            " (${inspection.existingBrushConflicts.size})",
+                        selected = state.brushConflictResolution,
+                        keepBothLabel = stringResource(R.string.backup_conflict_keep_copy_brushes),
+                        overwriteLabel = stringResource(R.string.backup_conflict_overwrite_brushes),
+                        skipLabel = stringResource(R.string.backup_conflict_skip_brushes),
+                        onSelect = { state.brushConflictResolution = it },
+                    )
                 }
 
                 Spacer(Modifier.height(20.dp))
@@ -372,13 +387,68 @@ internal fun LocalBackupRestoreDialog(
 }
 
 @Composable
+private fun ConflictResolutionCard(
+    title: String,
+    selected: ConflictResolution,
+    keepBothLabel: String,
+    overwriteLabel: String,
+    skipLabel: String,
+    onSelect: (ConflictResolution) -> Unit,
+) {
+    val colors = Theme.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Theme.corners.md))
+            .background(colors.panelHi.copy(alpha = 0.4f))
+            .padding(14.dp),
+    ) {
+        Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.text,
+        )
+        Spacer(Modifier.height(8.dp))
+        ConflictRadioRow(
+            title = keepBothLabel,
+            selected = selected == ConflictResolution.KEEP_BOTH_COPY,
+            onClick = { onSelect(ConflictResolution.KEEP_BOTH_COPY) },
+        )
+        Spacer(Modifier.height(6.dp))
+        ConflictRadioRow(
+            title = skipLabel,
+            selected = selected == ConflictResolution.SKIP_EXISTING,
+            onClick = { onSelect(ConflictResolution.SKIP_EXISTING) },
+        )
+        Spacer(Modifier.height(6.dp))
+        ConflictRadioRow(
+            title = overwriteLabel,
+            selected = selected == ConflictResolution.OVERWRITE,
+            onClick = { onSelect(ConflictResolution.OVERWRITE) },
+        )
+    }
+}
+
+@Composable
 internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
     val colors = Theme.current
     val state = vm.localBackupState
+    val isInspecting = state.status == LocalBackupStatus.INSPECTING
     val isExporting = state.status == LocalBackupStatus.EXPORTING
     val isRestoring = state.status == LocalBackupStatus.RESTORING
 
-    if (!isExporting && !isRestoring) return
+    if (!isInspecting && !isExporting && !isRestoring) return
+
+    val titleText = when {
+        isInspecting -> stringResource(R.string.backup_progress_inspecting)
+        isExporting -> stringResource(R.string.backup_progress_exporting)
+        else -> stringResource(R.string.backup_progress_restoring)
+    }
+    val hasTotal = !isInspecting && state.totalCount > 0
+    val fraction = if (hasTotal) {
+        (state.doneCount.toFloat() / state.totalCount.toFloat()).coerceIn(0f, 1f)
+    } else 0f
 
     Dialog(
         onDismissRequest = {},
@@ -386,25 +456,52 @@ internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
     ) {
         Box(
             modifier = Modifier
-                .width(320.dp)
-                .reDialogSurface(containerColor = colors.panel)
+                .width(340.dp)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
                 .padding(24.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(44.dp),
-                    color = colors.accent,
-                    strokeWidth = 3.5.dp,
-                )
-                Spacer(Modifier.height(18.dp))
+                if (hasTotal) {
+                    LinearProgressIndicator(
+                        progress = { fraction },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(CircleShape),
+                        color = colors.accent,
+                        trackColor = colors.panelHi,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.backup_progress_count,
+                            state.doneCount.coerceAtMost(state.totalCount),
+                            state.totalCount,
+                            (fraction * 100f).toInt(),
+                        ),
+                        fontSize = 12.sp,
+                        color = colors.accent,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                } else {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(44.dp),
+                        color = colors.accent,
+                        strokeWidth = 3.5.dp,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
                 Text(
-                    text = stringResource(
-                        if (isExporting) R.string.backup_progress_exporting else R.string.backup_progress_restoring,
-                    ),
+                    text = titleText,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.text,
@@ -425,6 +522,169 @@ internal fun LocalBackupProgressDialog(vm: PaintViewModel) {
 }
 
 @Composable
+internal fun LocalBackupOutcomeDialog(
+    vm: PaintViewModel,
+    onDismiss: () -> Unit,
+) {
+    val colors = Theme.current
+    val state = vm.localBackupState
+    val outcome = state.lastRestoreOutcome
+    if (!state.showOutcomeDialog || outcome == null) return
+
+    val lines = ArrayList<String>()
+    if (outcome.restoredProjects > 0 || outcome.copiedProjects > 0 || outcome.skippedProjects > 0) {
+        lines.add(
+            stringResource(
+                R.string.backup_outcome_projects,
+                outcome.restoredProjects,
+                outcome.copiedProjects,
+                outcome.skippedProjects,
+            ),
+        )
+    }
+    if (outcome.restoredAutosaves > 0 || outcome.restoredAutosaveHistory > 0) {
+        lines.add(
+            stringResource(
+                R.string.backup_outcome_autosaves,
+                outcome.restoredAutosaves,
+                outcome.restoredAutosaveHistory,
+            ),
+        )
+    }
+    if (outcome.restoredBrushes > 0 || outcome.restoredBrushThumbs > 0 ||
+        outcome.restoredBrushOverrides > 0 || outcome.skippedBrushes > 0
+    ) {
+        lines.add(
+            stringResource(
+                R.string.backup_outcome_brushes,
+                outcome.restoredBrushes,
+                outcome.restoredBrushThumbs,
+                outcome.restoredBrushOverrides,
+                outcome.skippedBrushes,
+            ),
+        )
+    }
+    if (outcome.restoredPalettes) {
+        lines.add(stringResource(R.string.backup_outcome_palettes))
+    }
+    if (outcome.restoredPreferences || outcome.restoredCustomBg ||
+        outcome.restoredCustomIcons > 0 || outcome.restoredCreationStats
+    ) {
+        lines.add(stringResource(R.string.backup_outcome_settings))
+    }
+    if (outcome.restoredShortcuts) {
+        lines.add(stringResource(R.string.backup_outcome_shortcuts))
+    }
+    if (outcome.restoredReferences > 0 || outcome.restoredFonts > 0 || outcome.restored3dModels > 0) {
+        lines.add(
+            stringResource(
+                R.string.backup_outcome_references,
+                outcome.restoredReferences,
+                outcome.restoredFonts,
+                outcome.restored3dModels,
+            ),
+        )
+    }
+    if (outcome.restoredTimelapseFrames > 0) {
+        lines.add(stringResource(R.string.backup_outcome_timelapse, outcome.restoredTimelapseFrames))
+    }
+    if (outcome.checksumMismatches > 0) {
+        lines.add(stringResource(R.string.backup_outcome_checksum_mismatch, outcome.checksumMismatches))
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 480.dp)
+                .fillMaxWidth(0.9f)
+                .reDialogSurface(
+                    shape = RoundedCornerShape(Theme.corners.dialog),
+                    containerColor = colors.panel,
+                )
+                .padding(24.dp),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.backup_outcome_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.text,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = if (outcome.errors.isEmpty()) {
+                        stringResource(R.string.backup_outcome_subtitle_ok)
+                    } else {
+                        stringResource(R.string.backup_outcome_subtitle_errors, outcome.errors.size)
+                    },
+                    fontSize = 13.sp,
+                    color = if (outcome.errors.isEmpty()) colors.subText else colors.error,
+                )
+                Spacer(Modifier.height(14.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .clip(RoundedCornerShape(Theme.corners.md))
+                        .background(colors.panelHi.copy(alpha = 0.45f))
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (lines.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.backup_outcome_none),
+                            fontSize = 12.5.sp,
+                            color = colors.subText,
+                        )
+                    } else {
+                        for (line in lines) {
+                            Text(
+                                text = "• $line",
+                                fontSize = 12.5.sp,
+                                color = colors.text,
+                            )
+                        }
+                    }
+                    if (outcome.errors.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.backup_outcome_errors_title),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.error,
+                        )
+                        for (err in outcome.errors) {
+                            Text(
+                                text = err,
+                                fontSize = 11.5.sp,
+                                color = colors.error,
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ReTextButton(
+                        text = stringResource(R.string.backup_outcome_done),
+                        onClick = onDismiss,
+                        primary = true,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun BackupCategoryItemRow(
     category: BackupCategory,
     isChecked: Boolean,
@@ -434,27 +694,10 @@ private fun BackupCategoryItemRow(
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
 
-    val titleRes = when (category) {
-        BackupCategory.PROJECTS -> R.string.backup_cat_projects
-        BackupCategory.AUTOSAVE -> R.string.backup_cat_autosave
-        BackupCategory.BRUSHES -> R.string.backup_cat_brushes
-        BackupCategory.PALETTES -> R.string.backup_cat_palettes
-        BackupCategory.SETTINGS_LAYOUT -> R.string.backup_cat_settings
-        BackupCategory.SHORTCUTS_STYLUS -> R.string.backup_cat_shortcuts
-        BackupCategory.REFERENCES_FONTS -> R.string.backup_cat_references
-    }
+    val titleRes = backupCategoryTitleRes(category)
+    val descRes = backupCategoryDescRes(category)
 
-    val descRes = when (category) {
-        BackupCategory.PROJECTS -> R.string.backup_cat_projects_desc
-        BackupCategory.AUTOSAVE -> R.string.backup_cat_autosave_desc
-        BackupCategory.BRUSHES -> R.string.backup_cat_brushes_desc
-        BackupCategory.PALETTES -> R.string.backup_cat_palettes_desc
-        BackupCategory.SETTINGS_LAYOUT -> R.string.backup_cat_settings_desc
-        BackupCategory.SHORTCUTS_STYLUS -> R.string.backup_cat_shortcuts_desc
-        BackupCategory.REFERENCES_FONTS -> R.string.backup_cat_references_desc
-    }
-
-    val rowShape = Theme.cornerShape(14.dp)
+    val rowShape = RoundedCornerShape(Theme.corners.md)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -505,8 +748,12 @@ private fun BackupCategoryItemRow(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = colors.text,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (estimateText.isNotEmpty()) {
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = estimateText,
                         fontSize = 11.sp,
@@ -526,6 +773,28 @@ private fun BackupCategoryItemRow(
     }
 }
 
+internal fun backupCategoryTitleRes(category: BackupCategory): Int = when (category) {
+    BackupCategory.PROJECTS -> R.string.backup_cat_projects
+    BackupCategory.AUTOSAVE -> R.string.backup_cat_autosave
+    BackupCategory.BRUSHES -> R.string.backup_cat_brushes
+    BackupCategory.PALETTES -> R.string.backup_cat_palettes
+    BackupCategory.SETTINGS_LAYOUT -> R.string.backup_cat_settings
+    BackupCategory.SHORTCUTS_STYLUS -> R.string.backup_cat_shortcuts
+    BackupCategory.REFERENCES_FONTS -> R.string.backup_cat_references
+    BackupCategory.TIMELAPSE -> R.string.backup_cat_timelapse
+}
+
+internal fun backupCategoryDescRes(category: BackupCategory): Int = when (category) {
+    BackupCategory.PROJECTS -> R.string.backup_cat_projects_desc
+    BackupCategory.AUTOSAVE -> R.string.backup_cat_autosave_desc
+    BackupCategory.BRUSHES -> R.string.backup_cat_brushes_desc
+    BackupCategory.PALETTES -> R.string.backup_cat_palettes_desc
+    BackupCategory.SETTINGS_LAYOUT -> R.string.backup_cat_settings_desc
+    BackupCategory.SHORTCUTS_STYLUS -> R.string.backup_cat_shortcuts_desc
+    BackupCategory.REFERENCES_FONTS -> R.string.backup_cat_references_desc
+    BackupCategory.TIMELAPSE -> R.string.backup_cat_timelapse_desc
+}
+
 @Composable
 private fun ConflictRadioRow(
     title: String,
@@ -538,7 +807,7 @@ private fun ConflictRadioRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(Theme.cornerShape(10.dp))
+            .clip(RoundedCornerShape(Theme.corners.sm))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 4.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

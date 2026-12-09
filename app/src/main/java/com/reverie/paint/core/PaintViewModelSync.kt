@@ -4,7 +4,6 @@
 
 package com.reverie.paint.core
 
-import com.reverie.paint.core.brushstore.ResourceDirs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -12,8 +11,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.core.backup.BackupCategory
+import com.reverie.paint.core.backup.BackupDataMerge
+import com.reverie.paint.core.backup.BrushBackupMerge
+import com.reverie.paint.core.backup.LocalBackupEngine
+import com.reverie.paint.core.brushstore.AtomicFiles
+import com.reverie.paint.core.brushstore.BrushIdentity
+import com.reverie.paint.core.brushstore.BrushOverrideStore
+import com.reverie.paint.core.brushstore.BrushStoreBootstrap
+import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.core.sync.BackupOutcome
+import com.reverie.paint.core.sync.ManifestEntry
 import com.reverie.paint.core.sync.SyncCategory
+import com.reverie.paint.core.sync.SyncConfigSnapshots
 import com.reverie.paint.core.sync.SyncCredentialStore
 import com.reverie.paint.core.sync.SyncCredentials
 import com.reverie.paint.core.sync.SyncEngine
@@ -21,13 +31,14 @@ import com.reverie.paint.core.sync.SyncException
 import com.reverie.paint.core.sync.SyncHttp
 import com.reverie.paint.core.sync.SyncSource
 import com.reverie.paint.core.sync.WebDavSyncClient
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.File
 
 internal enum class SyncConnectionStatus { IDLE, TESTING, OK, FAILED }
 
@@ -44,6 +55,7 @@ internal class SyncState {
     var syncOnExitEnabled by mutableStateOf(false)
     var periodicBackupEnabled by mutableStateOf(false)
     var trustSelfSigned by mutableStateOf(false)
+    var enabledCategories by mutableStateOf(BackupCategory.defaultExportSelection())
 
     internal var syncTimerJob: Job? = null
     internal var lastPeriodicBackupMs: Long = 0L
@@ -56,6 +68,7 @@ internal class SyncState {
     var backupStatus by mutableStateOf(SyncBackupStatus.IDLE)
     var backupDone by mutableIntStateOf(0)
     var backupTotal by mutableIntStateOf(0)
+    var backupStageLabel by mutableStateOf("")
     var lastBackupUploaded by mutableIntStateOf(0)
     var lastBackupSkipped by mutableIntStateOf(0)
     var lastBackupDeleted by mutableIntStateOf(0)
@@ -78,6 +91,7 @@ private const val PREF_WIFI_ONLY = "sync_wifi_only"
 private const val PREF_SYNC_ON_EXIT = "sync_on_exit"
 private const val PREF_PERIODIC_BACKUP = "sync_periodic_backup"
 private const val PREF_TRUST_SELF_SIGNED = "sync_trust_self_signed"
+private const val PREF_CAT_PREFIX = "sync_cat_"
 private const val SYNC_TICK_MS = 60_000L
 private const val SYNC_INTERVAL_MS = 30 * 60_000L
 private const val PREF_LAST_BACKUP = "sync_last_backup"
@@ -102,22 +116,360 @@ private fun PaintViewModel.bundledNames(assetDir: String): Set<String> =
         emptySet()
     }
 
-private fun PaintViewModel.syncSources(): List<SyncSource> {
+private fun PaintViewModel.syncSources(enabled: Set<BackupCategory>): List<SyncSource> {
     val filesDir = appContext.filesDir
-    val bundledPresets = bundledNames("paintoppresets")
-    val bundledTips = bundledNames("brushes")
-    return listOf(
-        SyncSource(SyncCategory.ARTWORKS, File(filesDir, "projects"), "") { SyncEngine.isSyncable(it) },
-        SyncSource(SyncCategory.ARTWORKS, File(filesDir, "autosave"), "autosave/") {
-            SyncEngine.isPlainFile(it) && it.endsWith(".revp", ignoreCase = true)
-        },
-        SyncSource(SyncCategory.BRUSHES, ResourceDirs.presets(filesDir), "brushes/presets/") {
-            SyncEngine.isPlainFile(it) && it !in bundledPresets
-        },
-        SyncSource(SyncCategory.BRUSHES, ResourceDirs.tips(filesDir), "brushes/tips/") {
-            SyncEngine.isPlainFile(it) && it !in bundledTips
-        },
-    )
+    val out = ArrayList<SyncSource>()
+    if (BackupCategory.PROJECTS in enabled) {
+        out.add(SyncSource(SyncCategory.ARTWORKS, File(filesDir, "projects"), "") { SyncEngine.isSyncable(it) })
+    }
+    if (BackupCategory.AUTOSAVE in enabled) {
+        out.add(
+            SyncSource(SyncCategory.ARTWORKS, File(filesDir, "autosave"), "autosave/") {
+                SyncEngine.isPlainFile(it) && it.endsWith(".revp", ignoreCase = true)
+            },
+        )
+        out.add(
+            SyncSource(SyncCategory.ARTWORKS, File(filesDir, "autosave_history"), "autosave_history/") {
+                SyncEngine.isPlainFile(it)
+            },
+        )
+    }
+    if (BackupCategory.BRUSHES in enabled) {
+        LocalBackupEngine.ensureFactoryResourcesCached(appContext)
+        val builtinPresets = BrushBackupMerge.collectBuiltinPresetNames(filesDir)
+        val (factoryTips, factoryPatterns) = BrushBackupMerge.collectFactoryResourceNames(filesDir)
+        val bundledPresets = bundledNames("paintoppresets")
+        val bundledTips = bundledNames("brushes")
+        val bundledPatterns = bundledNames("patterns")
+        out.add(
+            SyncSource(SyncCategory.BRUSHES, ResourceDirs.presets(filesDir), "brushes/presets/") { rel ->
+                SyncEngine.isPlainFile(rel) &&
+                    rel !in bundledPresets &&
+                    !BrushBackupMerge.isBuiltinPreset(File(rel).name, builtinPresets)
+            },
+        )
+        out.add(
+            SyncSource(SyncCategory.BRUSHES, ResourceDirs.tips(filesDir), "brushes/tips/") { rel ->
+                SyncEngine.isPlainFile(rel) &&
+                    rel !in bundledTips &&
+                    File(rel).name.lowercase() !in factoryTips
+            },
+        )
+        out.add(
+            SyncSource(SyncCategory.BRUSHES, ResourceDirs.patterns(filesDir), "brushes/patterns/") { rel ->
+                SyncEngine.isPlainFile(rel) &&
+                    rel !in bundledPatterns &&
+                    File(rel).name.lowercase() !in factoryPatterns
+            },
+        )
+        out.add(
+            SyncSource(SyncCategory.BRUSHES, BrushBackupMerge.thumbsDir(filesDir), "brushes/thumbs/") { rel ->
+                SyncEngine.isPlainFile(rel) && rel.endsWith(".png", ignoreCase = true)
+            },
+        )
+    }
+    if (BackupCategory.REFERENCES_FONTS in enabled) {
+        out.add(
+            SyncSource(SyncCategory.REFERENCES, File(filesDir, "project_references"), "references/project_references/") {
+                SyncEngine.isPlainFile(it)
+            },
+        )
+        out.add(
+            SyncSource(SyncCategory.REFERENCES, File(filesDir, "ref_images"), "references/ref_images/") {
+                SyncEngine.isPlainFile(it)
+            },
+        )
+        out.add(
+            SyncSource(SyncCategory.REFERENCES, File(filesDir, "custom_fonts"), "references/custom_fonts/") {
+                SyncEngine.isPlainFile(it)
+            },
+        )
+        out.add(
+            SyncSource(SyncCategory.REFERENCES, File(filesDir, "3d_models"), "references/3d_models/") {
+                SyncEngine.isPlainFile(it)
+            },
+        )
+    }
+    if (BackupCategory.SETTINGS_LAYOUT in enabled) {
+        out.add(
+            SyncSource(SyncCategory.PERSONALIZATION, File(filesDir, "custom_bg"), "config/custom_bg/") {
+                SyncEngine.isPlainFile(it)
+            },
+        )
+        out.add(
+            SyncSource(SyncCategory.PERSONALIZATION, File(filesDir, "custom_tool_icons"), "config/custom_tool_icons/") {
+                SyncEngine.isPlainFile(it)
+            },
+        )
+    }
+    if (BackupCategory.TIMELAPSE in enabled) {
+        out.add(
+            SyncSource(SyncCategory.TIMELAPSE, File(filesDir, "timelapse"), "timelapse/") {
+                SyncEngine.isPlainFile(it)
+            },
+        )
+    }
+    return out
+}
+
+private fun PaintViewModel.syncConfigSnapshotItems(
+    enabled: Set<BackupCategory>,
+): List<SyncConfigSnapshots.SnapshotItem> {
+    val filesDir = appContext.filesDir
+    val prefs = syncPrefs()
+    val groups = appContext.getSharedPreferences(LocalBackupEngine.BRUSH_GROUPS_PREFS, android.content.Context.MODE_PRIVATE)
+    val items = ArrayList<SyncConfigSnapshots.SnapshotItem>()
+
+    if (BackupCategory.BRUSHES in enabled) {
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.BRUSHES,
+                remotePath = "config/brush_identity.json",
+                readLocalBytes = {
+                    AtomicFiles.flushPending()
+                    val f = BrushBackupMerge.identityFile(filesDir)
+                    val raw = runCatching { if (f.isFile) f.readText() else null }.getOrNull()
+                    BrushBackupMerge.identityForBackup(raw)?.toByteArray(Charsets.UTF_8)
+                },
+                applyRemoteBytes = { bytes ->
+                    val inc = String(bytes, Charsets.UTF_8)
+                    val file = BrushBackupMerge.identityFile(filesDir)
+                    val presetDir = ResourceDirs.presets(filesDir)
+                    val existing = runCatching { if (file.isFile) file.readText() else null }.getOrNull()
+                    val merge = BrushBackupMerge.mergeIdentity(existing, inc) { name, ext ->
+                        File(presetDir, "$name.$ext").isFile
+                    }
+                    if (merge.added > 0) {
+                        AtomicFiles.writeText(file, merge.json)
+                        true
+                    } else false
+                },
+            ),
+        )
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.BRUSHES,
+                remotePath = "config/brush_overrides.json",
+                readLocalBytes = {
+                    AtomicFiles.flushPending()
+                    val f = BrushBackupMerge.overridesFile(filesDir)
+                    runCatching { if (f.isFile) f.readBytes() else null }.getOrNull()
+                },
+                applyRemoteBytes = { bytes ->
+                    val inc = String(bytes, Charsets.UTF_8)
+                    val file = BrushBackupMerge.overridesFile(filesDir)
+                    val existing = runCatching { if (file.isFile) file.readText() else null }.getOrNull()
+                    val (mergedJson, count) = BrushBackupMerge.mergeOverridesJson(existing, inc, overwriteExisting = false)
+                    if (count > 0) {
+                        AtomicFiles.writeText(file, mergedJson)
+                        true
+                    } else false
+                },
+            ),
+        )
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.BRUSHES,
+                remotePath = "config/brush_groups.json",
+                readLocalBytes = {
+                    BrushBackupMerge.groupsForBackup(groups.all)?.toByteArray(Charsets.UTF_8)
+                },
+                applyRemoteBytes = { bytes ->
+                    val inc = String(bytes, Charsets.UTF_8)
+                    val puts = BrushBackupMerge.mergeGroupsPrefs(
+                        { k -> runCatching { groups.getString(k, null) }.getOrNull() },
+                        inc,
+                    )
+                    if (puts.isNotEmpty()) {
+                        val ed = groups.edit()
+                        puts.forEach { (k, v) -> ed.putString(k, v) }
+                        ed.commit()
+                        true
+                    } else false
+                },
+            ),
+        )
+    }
+
+    if (BackupCategory.PALETTES in enabled) {
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.PALETTES,
+                remotePath = "config/palettes.json",
+                readLocalBytes = {
+                    LocalBackupEngine.encodePalettesSnapshot(prefs.all).toByteArray(Charsets.UTF_8)
+                },
+                applyRemoteBytes = { bytes ->
+                    LocalBackupEngine.restorePalettes(prefs, String(bytes, Charsets.UTF_8), overwriteExisting = false)
+                    true
+                },
+            ),
+        )
+    }
+
+    if (BackupCategory.SETTINGS_LAYOUT in enabled) {
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.SETTINGS_LAYOUT,
+                remotePath = "config/preferences.json",
+                readLocalBytes = {
+                    LocalBackupEngine.encodePreferencesSnapshot(prefs.all, excludeDeviceCalibration = true)
+                        .toByteArray(Charsets.UTF_8)
+                },
+                applyRemoteBytes = { bytes ->
+                    LocalBackupEngine.restorePreferences(
+                        prefs,
+                        String(bytes, Charsets.UTF_8),
+                        excludeDeviceCalibration = true,
+                    )
+                    true
+                },
+            ),
+        )
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.SETTINGS_LAYOUT,
+                remotePath = "config/creation_stats.json",
+                readLocalBytes = {
+                    val f = File(filesDir, "creation_stats.json")
+                    runCatching { if (f.isFile) f.readBytes() else null }.getOrNull()
+                },
+                applyRemoteBytes = { bytes ->
+                    val f = File(filesDir, "creation_stats.json")
+                    val existing = runCatching { if (f.isFile) f.readText(Charsets.UTF_8) else null }.getOrNull()
+                    val merged = BackupDataMerge.mergeCreationStatsJson(existing, String(bytes, Charsets.UTF_8))
+                    if (merged != existing) {
+                        AtomicFiles.writeText(f, merged)
+                        true
+                    } else false
+                },
+            ),
+        )
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.SETTINGS_LAYOUT,
+                remotePath = "config/create_prefs.json",
+                readLocalBytes = {
+                    val createP = appContext.getSharedPreferences(LocalBackupEngine.CREATE_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                    val presetP = appContext.getSharedPreferences(LocalBackupEngine.CUSTOM_PRESETS_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                    val ignore = if (createP.contains("ignore_large_canvas_warning")) {
+                        createP.getBoolean("ignore_large_canvas_warning", false)
+                    } else null
+                    val presets = presetP.getString("presets_json", null)
+                    LocalBackupEngine.encodeCreatePrefsSnapshot(ignore, presets)?.toByteArray(Charsets.UTF_8)
+                },
+                applyRemoteBytes = { bytes ->
+                    val obj = JSONObject(String(bytes, Charsets.UTF_8))
+                    var changed = false
+                    if (obj.has("ignore_large_canvas_warning")) {
+                        appContext.getSharedPreferences(LocalBackupEngine.CREATE_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                            .edit().putBoolean("ignore_large_canvas_warning", obj.getBoolean("ignore_large_canvas_warning")).commit()
+                        changed = true
+                    }
+                    if (obj.has("presets_json")) {
+                        val pPrefs = appContext.getSharedPreferences(LocalBackupEngine.CUSTOM_PRESETS_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                        val merged = BackupDataMerge.mergeCustomCanvasPresetsJson(
+                            pPrefs.getString("presets_json", null),
+                            obj.getString("presets_json"),
+                        )
+                        pPrefs.edit().putString("presets_json", merged).commit()
+                        changed = true
+                    }
+                    changed
+                },
+            ),
+        )
+    }
+
+    if (BackupCategory.SHORTCUTS_STYLUS in enabled) {
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.SHORTCUTS_STYLUS,
+                remotePath = "config/shortcuts_stylus.json",
+                readLocalBytes = {
+                    LocalBackupEngine.encodeShortcutsSnapshot(prefs.all, excludeDeviceCalibration = true)
+                        .toByteArray(Charsets.UTF_8)
+                },
+                applyRemoteBytes = { bytes ->
+                    LocalBackupEngine.restoreShortcuts(
+                        prefs,
+                        String(bytes, Charsets.UTF_8),
+                        excludeDeviceCalibration = true,
+                    )
+                    true
+                },
+            ),
+        )
+    }
+
+    if (BackupCategory.REFERENCES_FONTS in enabled) {
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.REFERENCES_FONTS,
+                remotePath = "config/references_meta.json",
+                readLocalBytes = {
+                    val indexP = appContext.getSharedPreferences(LocalBackupEngine.REFERENCE_INDEX_PREFS, android.content.Context.MODE_PRIVATE)
+                    BackupDataMerge.encodeReferenceMetadata(
+                        indexMap = indexP.all,
+                        refPrefsProvider = { id ->
+                            appContext.getSharedPreferences("reference_$id", android.content.Context.MODE_PRIVATE).all
+                        },
+                        projectsDir = File(filesDir, "projects"),
+                    )?.toByteArray(Charsets.UTF_8)
+                },
+                applyRemoteBytes = { bytes ->
+                    val indexP = appContext.getSharedPreferences(LocalBackupEngine.REFERENCE_INDEX_PREFS, android.content.Context.MODE_PRIVATE)
+                    val res = BackupDataMerge.mergeReferenceMetadata(
+                        existingIndexMap = indexP.all,
+                        incomingJson = String(bytes, Charsets.UTF_8),
+                        projectsDir = File(filesDir, "projects"),
+                    )
+                    if (res.projectBindings.isNotEmpty()) {
+                        val ed = indexP.edit()
+                        res.projectBindings.forEach { (p, id) -> ed.putString(p, id) }
+                        ed.commit()
+                    }
+                    for ((id, map) in res.profilePrefs) {
+                        val refP = appContext.getSharedPreferences("reference_$id", android.content.Context.MODE_PRIVATE)
+                        val ed = refP.edit()
+                        for ((k, v) in map) {
+                            when (v) {
+                                is Boolean -> ed.putBoolean(k, v)
+                                is Int -> ed.putInt(k, v)
+                                is Long -> ed.putLong(k, v)
+                                is Float -> ed.putFloat(k, v)
+                                is String -> ed.putString(k, v)
+                            }
+                        }
+                        ed.commit()
+                    }
+                    res.projectBindings.isNotEmpty()
+                },
+            ),
+        )
+        items.add(
+            SyncConfigSnapshots.SnapshotItem(
+                category = BackupCategory.REFERENCES_FONTS,
+                remotePath = "config/fonts_meta.json",
+                readLocalBytes = {
+                    val fPrefs = appContext.getSharedPreferences(LocalBackupEngine.FONT_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                    fPrefs.getString(LocalBackupEngine.FONT_PREFS_KEY, null)?.takeIf { it.isNotBlank() }?.toByteArray(Charsets.UTF_8)
+                },
+                applyRemoteBytes = { bytes ->
+                    val fPrefs = appContext.getSharedPreferences(LocalBackupEngine.FONT_PREFS_NAME, android.content.Context.MODE_PRIVATE)
+                    val merged = BackupDataMerge.mergeCustomFontsJson(
+                        existingJson = fPrefs.getString(LocalBackupEngine.FONT_PREFS_KEY, null),
+                        incomingJson = String(bytes, Charsets.UTF_8),
+                        customFontsDir = File(filesDir, "custom_fonts"),
+                    )
+                    fPrefs.edit().putString(LocalBackupEngine.FONT_PREFS_KEY, merged).commit()
+                    true
+                },
+            ),
+        )
+    }
+
+    return items
 }
 
 internal fun PaintViewModel.loadSyncSettings() {
@@ -130,6 +482,11 @@ internal fun PaintViewModel.loadSyncSettings() {
     syncState.syncOnExitEnabled = prefs.getBoolean(PREF_SYNC_ON_EXIT, false)
     syncState.periodicBackupEnabled = prefs.getBoolean(PREF_PERIODIC_BACKUP, false)
     syncState.trustSelfSigned = prefs.getBoolean(PREF_TRUST_SELF_SIGNED, false)
+    syncState.enabledCategories = BackupCategory.values()
+        .filterTo(LinkedHashSet()) { cat ->
+            val def = cat != BackupCategory.TIMELAPSE
+            prefs.getBoolean("$PREF_CAT_PREFIX${cat.id}", def)
+        }
     startSyncTimerIfNeeded()
     syncState.lastBackupAtMs = prefs.getLong(PREF_LAST_BACKUP, 0L)
     syncState.hasSavedPassword = savedPassword().isNotEmpty()
@@ -177,6 +534,17 @@ internal fun PaintViewModel.setSyncPeriodicBackup(value: Boolean) {
     syncState.lastPeriodicBackupMs = System.currentTimeMillis()
     persistSyncSettings()
     startSyncTimerIfNeeded()
+}
+
+internal fun PaintViewModel.setSyncCategoryEnabled(category: BackupCategory, enabled: Boolean) {
+    syncState.enabledCategories = if (enabled) {
+        syncState.enabledCategories + category
+    } else {
+        syncState.enabledCategories - category
+    }
+    if (isAppContextReady()) {
+        syncPrefs().edit().putBoolean("$PREF_CAT_PREFIX${category.id}", enabled).apply()
+    }
 }
 
 internal fun PaintViewModel.startSyncTimerIfNeeded() {
@@ -319,8 +687,7 @@ internal fun PaintViewModel.testSyncConnection() {
 internal fun PaintViewModel.disconnectSync() {
     if (isAppContextReady()) {
         SyncCredentialStore.clearPassword(appContext)
-        syncPrefs()
-            .edit()
+        val ed = syncPrefs().edit()
             .remove(PREF_SERVER_URL)
             .remove(PREF_USERNAME)
             .remove(PREF_AUTO_BACKUP)
@@ -329,7 +696,8 @@ internal fun PaintViewModel.disconnectSync() {
             .remove(PREF_PERIODIC_BACKUP)
             .remove(PREF_TRUST_SELF_SIGNED)
             .remove(PREF_LAST_BACKUP)
-            .apply()
+        BackupCategory.values().forEach { ed.remove("$PREF_CAT_PREFIX${it.id}") }
+        ed.apply()
         syncManifestFile().delete()
     }
     stopSyncTimer()
@@ -342,6 +710,7 @@ internal fun PaintViewModel.disconnectSync() {
     syncState.wifiOnly = true
     syncState.syncOnExitEnabled = false
     syncState.periodicBackupEnabled = false
+    syncState.enabledCategories = BackupCategory.defaultExportSelection()
     syncState.lastBackupAtMs = 0L
     syncState.status = SyncConnectionStatus.IDLE
     syncState.statusDetail = ""
@@ -349,107 +718,31 @@ internal fun PaintViewModel.disconnectSync() {
     syncState.lastBackupError = ""
 }
 
-internal fun PaintViewModel.backupToCloud() {
-    if (!isSyncConfigValid()) {
-        syncState.status = SyncConnectionStatus.FAILED
-        syncState.statusDetail = SYNC_DETAIL_NOT_CONFIGURED
-        return
-    }
-    if (!isAppContextReady()) return
-    val url = SyncCredentials.normalizeServerUrl(syncState.serverUrl)
-    val user = syncState.username
-    val pass = savedPassword()
-    val manifestFile = syncManifestFile()
-    val conflictSuffix = getString(R.string.sync_conflict_suffix)
-    val openProject = if (currentPage == Page.PAINTING) currentProjectFile else null
-
-    resetSyncResults()
-    syncState.backupStatus = SyncBackupStatus.RUNNING
-    syncState.backupDone = 0
-    syncState.backupTotal = 0
-
-    viewModelScope.launch {
-        val outcome =
-            withContext(Dispatchers.IO) {
-                try {
-                    val client = syncClient(url, user, pass)
-                    val manifest =
-                        if (manifestFile.exists()) {
-                            SyncEngine.decodeManifest(manifestFile.readText())
-                        } else {
-                            emptyMap()
-                        }
-                    val sources = syncSources()
-                    val local = SyncEngine.scan(sources)
-                    val remoteEntries = SyncEngine.listRemoteAll(client, sources)
-                    val protectedPaths = protectedSyncPaths(sources, openProject)
-                    val result =
-                        SyncEngine.backup(
-                            client,
-                            sources,
-                            local,
-                            manifest,
-                            remoteEntries,
-                            conflictSuffix,
-                            protectedPaths,
-                            onProgress = { done, total ->
-                                syncState.backupDone = done
-                                syncState.backupTotal = total
-                            },
-                            onManifestUpdated = { updated ->
-                                try {
-                                    SyncEngine.writeTextAtomically(manifestFile, SyncEngine.encodeManifest(updated))
-                                } catch (e: Exception) {
-                                    android.util.Log.e("ReverieSync", "写入增量同步清单失败", e)
-                                }
-                            },
-                        )
-                    try {
-                        SyncEngine.writeTextAtomically(manifestFile, SyncEngine.encodeManifest(result.manifest))
-                    } catch (e: Exception) {
-                        android.util.Log.e("ReverieSync", "写入同步清单失败", e)
-                    }
-                    result to null
-                } catch (e: SyncException) {
-                    null to e.kind.name
-                } catch (e: Exception) {
-                    null to e.javaClass.simpleName
-                }
-            }
-        val result = outcome.first
-        if (result == null) {
-            syncState.backupStatus = SyncBackupStatus.FAILED
-            syncState.lastBackupError = outcome.second ?: ""
-        } else {
-            syncState.backupStatus = SyncBackupStatus.DONE
-            syncState.lastBackupUploaded = result.uploaded
-            syncState.lastBackupSkipped = result.skipped
-            syncState.lastBackupDeleted = result.deleted
-            syncState.lastBackupRemovedLocal = result.removedLocal
-            syncState.lastBackupRemoteNewer = result.remoteNewer
-            syncState.lastBackupConflicts = result.conflicts
-            syncState.lastBackupNotice = result.notices.firstOrNull() ?: ""
-            syncState.lastBackupFailed = result.failed
-            syncState.lastBackupBytes = result.bytes
-            syncState.lastBackupError = result.errors.firstOrNull() ?: ""
-            syncState.lastBackupAtMs = System.currentTimeMillis()
-            persistSyncSettings()
-            if (result.removedLocal > 0) refreshProjects()
-        }
-    }
-}
-
-private data class SyncRunOutcome(
-    val backup: BackupOutcome,
+private data class UnifiedSyncResult(
+    val uploaded: Int,
     val downloaded: Int,
     val updated: Int,
     val skipped: Int,
+    val deleted: Int,
+    val removedLocal: Int,
+    val remoteNewer: Int,
     val conflicts: Int,
     val failed: Int,
+    val bytes: Long,
+    val notices: List<String>,
     val errors: List<String>,
+    val appliedCategories: Set<BackupCategory>,
+    val touchedBrushes: Boolean,
+    val touchedProjects: Boolean,
 )
 
-internal fun PaintViewModel.syncAll() {
+internal fun PaintViewModel.backupToCloud() = runSyncPipeline(SyncConfigSnapshots.Mode.UPLOAD)
+
+internal fun PaintViewModel.restoreFromCloud() = runSyncPipeline(SyncConfigSnapshots.Mode.RESTORE)
+
+internal fun PaintViewModel.syncAll() = runSyncPipeline(SyncConfigSnapshots.Mode.TWO_WAY)
+
+private fun PaintViewModel.runSyncPipeline(mode: SyncConfigSnapshots.Mode) {
     if (!isSyncConfigValid()) {
         syncState.status = SyncConnectionStatus.FAILED
         syncState.statusDetail = SYNC_DETAIL_NOT_CONFIGURED
@@ -457,6 +750,9 @@ internal fun PaintViewModel.syncAll() {
     }
     if (!isAppContextReady()) return
     if (syncState.backupStatus == SyncBackupStatus.RUNNING) return
+    val enabled = syncState.enabledCategories
+    if (enabled.isEmpty()) return
+
     val url = SyncCredentials.normalizeServerUrl(syncState.serverUrl)
     val user = syncState.username
     val pass = savedPassword()
@@ -468,99 +764,209 @@ internal fun PaintViewModel.syncAll() {
     syncState.backupStatus = SyncBackupStatus.RUNNING
     syncState.backupDone = 0
     syncState.backupTotal = 0
+    syncState.backupStageLabel = ""
 
     viewModelScope.launch {
-        val outcome =
-            withContext(Dispatchers.IO) {
-                try {
-                    val client = syncClient(url, user, pass)
-                    val manifest =
-                        if (manifestFile.exists()) {
-                            SyncEngine.decodeManifest(manifestFile.readText())
-                        } else {
-                            emptyMap()
-                        }
-                    val sources = syncSources()
-                    val protectedPaths = protectedSyncPaths(sources, openProject)
-                    val backup =
-                        SyncEngine.backup(
+        val outcome = withContext(Dispatchers.IO) {
+            try {
+                val client = syncClient(url, user, pass)
+                var manifestNow: Map<String, ManifestEntry> = if (manifestFile.exists()) {
+                    SyncEngine.decodeManifest(manifestFile.readText())
+                } else {
+                    emptyMap()
+                }
+                val sources = syncSources(enabled)
+                val protectedPaths = protectedSyncPaths(sources, openProject)
+
+                var uploaded = 0
+                var downloaded = 0
+                var updated = 0
+                var skipped = 0
+                var deleted = 0
+                var removedLocal = 0
+                var remoteNewer = 0
+                var conflicts = 0
+                var failed = 0
+                var bytes = 0L
+                val notices = ArrayList<String>()
+                val errors = ArrayList<String>()
+                val appliedCategories = LinkedHashSet<BackupCategory>()
+                var touchedBrushes = false
+                var touchedProjects = false
+
+                // 1. 文件上传阶段 (UPLOAD / TWO_WAY)
+                if (mode == SyncConfigSnapshots.Mode.UPLOAD || mode == SyncConfigSnapshots.Mode.TWO_WAY) {
+                    val backup = SyncEngine.backup(
+                        client = client,
+                        sources = sources,
+                        local = SyncEngine.scan(sources),
+                        manifest = manifestNow,
+                        remoteEntries = SyncEngine.listRemoteAll(client, sources),
+                        conflictSuffix = conflictSuffix,
+                        protectedPaths = protectedPaths,
+                        onManifestUpdated = { m ->
+                            runCatching { SyncEngine.writeTextAtomically(manifestFile, SyncEngine.encodeManifest(m)) }
+                        },
+                        onProgress = { done, total ->
+                            syncState.backupDone = done
+                            syncState.backupTotal = total
+                        },
+                    )
+                    manifestNow = backup.manifest
+                    uploaded += backup.uploaded
+                    skipped += backup.skipped
+                    deleted += backup.deleted
+                    removedLocal += backup.removedLocal
+                    remoteNewer += backup.remoteNewer
+                    conflicts += backup.conflicts
+                    failed += backup.failed
+                    bytes += backup.bytes
+                    notices.addAll(backup.notices)
+                    errors.addAll(backup.errors)
+                    if (backup.removedLocal > 0) touchedProjects = true
+                    SyncEngine.writeTextAtomically(manifestFile, SyncEngine.encodeManifest(manifestNow))
+                }
+
+                // 2. 文件下载阶段 (RESTORE / TWO_WAY)
+                if (mode == SyncConfigSnapshots.Mode.RESTORE || mode == SyncConfigSnapshots.Mode.TWO_WAY) {
+                    if (BackupCategory.BRUSHES in enabled) {
+                        BrushStoreBootstrap.beginReconcilePending(appContext.filesDir)
+                    }
+                    for (category in SyncCategory.values()) {
+                        val catSources = sources.filter { it.category == category }
+                        if (catSources.isEmpty()) continue
+                        val localCategory = SyncEngine.scan(catSources)
+                        val result = SyncEngine.restore(
                             client,
                             sources,
-                            SyncEngine.scan(sources),
-                            manifest,
-                            SyncEngine.listRemoteAll(client, sources),
+                            category,
+                            localCategory,
+                            manifestNow,
                             conflictSuffix,
-                            protectedPaths,
-                            onManifestUpdated = { updated ->
-                                try {
-                                    SyncEngine.writeTextAtomically(manifestFile, SyncEngine.encodeManifest(updated))
-                                } catch (e: Exception) {
-                                    android.util.Log.e("ReverieSync", "写入增量同步清单失败", e)
-                                }
-                            },
-                            onProgress = { done, total ->
-                                syncState.backupDone = done
-                                syncState.backupTotal = total
-                            },
-                        )
-                    SyncEngine.writeTextAtomically(manifestFile, SyncEngine.encodeManifest(backup.manifest))
-
-                    var manifestNow = backup.manifest
-                    var downloaded = 0
-                    var updated = 0
-                    var skipped = 0
-                    var conflicts = 0
-                    var failed = 0
-                    val errors = ArrayList<String>()
-                    com.reverie.paint.core.brushstore.BrushStoreBootstrap.beginReconcilePending(appContext.filesDir)
-                    for (category in SyncCategory.values()) {
-                        val localCategory = SyncEngine.scan(sources.filter { it.category == category })
-                        val result =
-                            SyncEngine.restore(client, sources, category, localCategory, manifestNow, conflictSuffix) { done, total ->
-                                syncState.backupDone = done
-                                syncState.backupTotal = total
-                            }
+                        ) { done, total ->
+                            syncState.backupDone = done
+                            syncState.backupTotal = total
+                        }
                         manifestNow = result.manifest
                         downloaded += result.downloaded
                         updated += result.updated
                         skipped += result.skipped
                         conflicts += result.conflicts
                         failed += result.failed
+                        bytes += result.bytes
                         errors.addAll(result.errors)
-                    }
-                    if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.hasReconcilePending(appContext.filesDir)) {
-                        com.reverie.paint.core.brushstore.BrushStoreBootstrap.reconcileDisk(appContext.filesDir)
+                        if (result.downloaded > 0 || result.updated > 0) {
+                            when (category) {
+                                SyncCategory.ARTWORKS -> touchedProjects = true
+                                SyncCategory.BRUSHES -> touchedBrushes = true
+                                SyncCategory.PERSONALIZATION -> appliedCategories.add(BackupCategory.SETTINGS_LAYOUT)
+                                SyncCategory.REFERENCES -> appliedCategories.add(BackupCategory.REFERENCES_FONTS)
+                                SyncCategory.TIMELAPSE -> appliedCategories.add(BackupCategory.TIMELAPSE)
+                            }
+                        }
                     }
                     SyncEngine.writeTextAtomically(manifestFile, SyncEngine.encodeManifest(manifestNow))
-                    SyncRunOutcome(backup, downloaded, updated, skipped, conflicts, failed, errors) to null
-                } catch (e: SyncException) {
-                    null to e.kind.name
-                } catch (e: Exception) {
-                    null to e.javaClass.simpleName
                 }
+
+                // 3. 结构化配置与笔刷元数据快照合并同步 (在文件落盘之后进行，保证 identity 校验通过)
+                val snapshotItems = syncConfigSnapshotItems(enabled)
+                val cfgOutcome = SyncConfigSnapshots.sync(
+                    client = client,
+                    items = snapshotItems,
+                    manifest = manifestNow,
+                    mode = mode,
+                )
+                manifestNow = cfgOutcome.manifest
+                uploaded += cfgOutcome.uploaded
+                downloaded += cfgOutcome.downloaded
+                updated += cfgOutcome.updated
+                skipped += cfgOutcome.skipped
+                failed += cfgOutcome.failed
+                bytes += cfgOutcome.bytes
+                errors.addAll(cfgOutcome.errors)
+                appliedCategories.addAll(cfgOutcome.appliedCategories)
+                if (BackupCategory.BRUSHES in cfgOutcome.appliedCategories) {
+                    touchedBrushes = true
+                }
+
+                // 4. 若同步了笔刷资源或元数据，重新打开 id/overrides 存储并对账磁盘预设
+                if (BackupCategory.BRUSHES in enabled && (touchedBrushes || BrushStoreBootstrap.hasReconcilePending(appContext.filesDir))) {
+                    val storeRoot = BrushStoreBootstrap.storeRoot(appContext.filesDir)
+                    BrushIdentity.open(storeRoot)
+                    BrushOverrideStore.open(storeRoot)
+                    BrushStoreBootstrap.reconcileDisk(appContext.filesDir)
+                    touchedBrushes = true
+                }
+
+                SyncEngine.writeTextAtomically(manifestFile, SyncEngine.encodeManifest(manifestNow))
+                UnifiedSyncResult(
+                    uploaded = uploaded,
+                    downloaded = downloaded,
+                    updated = updated,
+                    skipped = skipped,
+                    deleted = deleted,
+                    removedLocal = removedLocal,
+                    remoteNewer = remoteNewer,
+                    conflicts = conflicts,
+                    failed = failed,
+                    bytes = bytes,
+                    notices = notices,
+                    errors = errors,
+                    appliedCategories = appliedCategories,
+                    touchedBrushes = touchedBrushes,
+                    touchedProjects = touchedProjects,
+                ) to null
+            } catch (e: SyncException) {
+                null to e.kind.name
+            } catch (e: Exception) {
+                null to (e.message ?: e.javaClass.simpleName)
             }
+        }
+
         val run = outcome.first
         if (run == null) {
             syncState.backupStatus = SyncBackupStatus.FAILED
             syncState.lastBackupError = outcome.second ?: ""
         } else {
-            syncState.backupStatus = SyncBackupStatus.DONE
-            syncState.lastBackupUploaded = run.backup.uploaded
-            syncState.lastBackupSkipped = run.backup.skipped + run.skipped
-            syncState.lastBackupDeleted = run.backup.deleted
-            syncState.lastBackupRemovedLocal = run.backup.removedLocal
-            syncState.lastBackupRemoteNewer = run.backup.remoteNewer
-            syncState.lastBackupConflicts = run.backup.conflicts + run.conflicts
-            syncState.lastBackupNotice = run.backup.notices.firstOrNull() ?: ""
-            syncState.lastBackupFailed = run.backup.failed + run.failed
-            syncState.lastBackupBytes = run.backup.bytes
-            syncState.lastBackupError = (run.backup.errors + run.errors).firstOrNull() ?: ""
+            syncState.backupStatus = if (run.failed > 0 && run.uploaded == 0 && run.downloaded == 0 && run.updated == 0) {
+                SyncBackupStatus.FAILED
+            } else {
+                SyncBackupStatus.DONE
+            }
+            syncState.lastBackupUploaded = run.uploaded
+            syncState.lastBackupSkipped = run.skipped
+            syncState.lastBackupDeleted = run.deleted
+            syncState.lastBackupRemovedLocal = run.removedLocal
+            syncState.lastBackupRemoteNewer = run.remoteNewer
+            syncState.lastBackupConflicts = run.conflicts
+            syncState.lastBackupNotice = run.notices.firstOrNull() ?: ""
+            syncState.lastBackupFailed = run.failed
+            syncState.lastBackupBytes = run.bytes
+            syncState.lastBackupError = run.errors.firstOrNull() ?: ""
             syncState.lastRestoreDownloaded = run.downloaded
             syncState.lastRestoreUpdated = run.updated
             syncState.lastBackupAtMs = System.currentTimeMillis()
             persistSyncSettings()
-            refreshProjects()
-            loadBrushPresets()
+
+            // 热刷新内存与 UI 状态
+            if (BackupCategory.SETTINGS_LAYOUT in run.appliedCategories ||
+                BackupCategory.SHORTCUTS_STYLUS in run.appliedCategories
+            ) {
+                syncSettingsFromPrefs()
+                homeCustomBgVersion = System.currentTimeMillis()
+            }
+            if (BackupCategory.SHORTCUTS_STYLUS in run.appliedCategories) {
+                loadShortcuts()
+            }
+            if (BackupCategory.PALETTES in run.appliedCategories) {
+                reloadPalettesFromPrefs()
+            }
+            if (run.touchedProjects) {
+                refreshProjects()
+            }
+            if (run.touchedBrushes || BackupCategory.SETTINGS_LAYOUT in run.appliedCategories) {
+                loadBrushPresets(force = true)
+            }
         }
     }
 }
