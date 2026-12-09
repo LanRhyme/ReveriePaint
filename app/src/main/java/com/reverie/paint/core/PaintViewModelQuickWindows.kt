@@ -9,15 +9,23 @@ import com.reverie.paint.core.PaintViewModel.FloatingGrip
 
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
-internal fun PaintViewModel.persistQuickActionsState() {
+internal fun PaintViewModel.persistQuickActionsState(updateAnchor: Boolean = false) {
     if (!isAppContextReady()) return
     try {
-        if (isLandscapeMode) {
-            quickActionWindowX_land = quickActionWindowX
-            quickActionWindowY_land = quickActionWindowY
-        } else {
-            quickActionWindowX_port = quickActionWindowX
-            quickActionWindowY_port = quickActionWindowY
+        if (updateAnchor && isFloatingWindowPositioned(quickActionWindowX, quickActionWindowY)) {
+            if (isLandscapeMode) {
+                quickActionWindowX_land = quickActionWindowX
+                quickActionWindowY_land = quickActionWindowY
+            } else {
+                quickActionWindowX_port = quickActionWindowX
+                quickActionWindowY_port = quickActionWindowY
+            }
+            captureQuickWindowAnchor(
+                quickActionWindowX, quickActionWindowY,
+                quickActionGeometry(quickWindowDensity()),
+                quickActionAnchors,
+                saveToCurrentSlot = true,
+            )
         }
         val p = prefs.edit()
         p.putBoolean("quick_action_open", quickActionWindowOpen)
@@ -27,6 +35,10 @@ internal fun PaintViewModel.persistQuickActionsState() {
         p.putFloat("quick_action_y_port", quickActionWindowY_port)
         p.putFloat("quick_action_x", quickActionWindowX)
         p.putFloat("quick_action_y", quickActionWindowY)
+        quickActionAnchors.land?.let { p.putString("quick_action_anchor_land", it.encode()) }
+            ?: p.remove("quick_action_anchor_land")
+        quickActionAnchors.port?.let { p.putString("quick_action_anchor_port", it.encode()) }
+            ?: p.remove("quick_action_anchor_port")
         p.putBoolean("quick_action_collapsed", quickActionCollapsed)
         p.putString("quick_action_layout", quickActionsConfig.layoutMode.id)
         p.putBoolean("quick_action_show_labels", quickActionsConfig.showLabels)
@@ -37,16 +49,27 @@ internal fun PaintViewModel.persistQuickActionsState() {
     } catch (_: Exception) {}
 }
 
-internal fun PaintViewModel.persistQuickBrushState() {
+internal fun PaintViewModel.persistQuickBrushState(updateAnchor: Boolean = false) {
     if (!isAppContextReady()) return
     try {
+        if (updateAnchor && isFloatingWindowPositioned(quickBrushWindowX, quickBrushWindowY)) {
+            if (isLandscapeMode) {
+                quickBrushWindowX_land = quickBrushWindowX
+                quickBrushWindowY_land = quickBrushWindowY
+            } else {
+                quickBrushWindowX_port = quickBrushWindowX
+                quickBrushWindowY_port = quickBrushWindowY
+            }
+            captureQuickWindowAnchor(
+                quickBrushWindowX, quickBrushWindowY,
+                quickBrushGeometry(quickWindowDensity()),
+                quickBrushAnchors,
+                saveToCurrentSlot = true,
+            )
+        }
         if (isLandscapeMode) {
-            quickBrushWindowX_land = quickBrushWindowX
-            quickBrushWindowY_land = quickBrushWindowY
             quickBrushOrientation_land = quickBrushOrientation
         } else {
-            quickBrushWindowX_port = quickBrushWindowX
-            quickBrushWindowY_port = quickBrushWindowY
             quickBrushOrientation_port = quickBrushOrientation
         }
         val p = prefs.edit()
@@ -59,6 +82,10 @@ internal fun PaintViewModel.persistQuickBrushState() {
         p.putString("quick_brush_orientation_port", quickBrushOrientation_port)
         p.putFloat("quick_brush_x", quickBrushWindowX)
         p.putFloat("quick_brush_y", quickBrushWindowY)
+        quickBrushAnchors.land?.let { p.putString("quick_brush_anchor_land", it.encode()) }
+            ?: p.remove("quick_brush_anchor_land")
+        quickBrushAnchors.port?.let { p.putString("quick_brush_anchor_port", it.encode()) }
+            ?: p.remove("quick_brush_anchor_port")
         p.putBoolean("quick_brush_collapsed", quickBrushCollapsed)
         p.putString("quick_brush_orientation", quickBrushOrientation)
         p.putInt("quick_brush_max_length", quickBrushMaxLength)
@@ -80,15 +107,23 @@ internal fun PaintViewModel.updateQuickColorAutoHideOnStroke(enabled: Boolean) {
     persistQuickColorState()
 }
 
-internal fun PaintViewModel.persistQuickColorState() {
+internal fun PaintViewModel.persistQuickColorState(updateAnchor: Boolean = false) {
     if (!isAppContextReady()) return
     try {
-        if (isLandscapeMode) {
-            quickColorWindowX_land = quickColorWindowX
-            quickColorWindowY_land = quickColorWindowY
-        } else {
-            quickColorWindowX_port = quickColorWindowX
-            quickColorWindowY_port = quickColorWindowY
+        if (updateAnchor && isFloatingWindowPositioned(quickColorWindowX, quickColorWindowY)) {
+            if (isLandscapeMode) {
+                quickColorWindowX_land = quickColorWindowX
+                quickColorWindowY_land = quickColorWindowY
+            } else {
+                quickColorWindowX_port = quickColorWindowX
+                quickColorWindowY_port = quickColorWindowY
+            }
+            captureQuickWindowAnchor(
+                quickColorWindowX, quickColorWindowY,
+                quickColorGeometry(quickWindowDensity()),
+                quickColorAnchors,
+                saveToCurrentSlot = true,
+            )
         }
         val p = prefs.edit()
         p.putBoolean("quick_color_open", quickColorWindowOpen && !quickColorEphemeral)
@@ -100,6 +135,10 @@ internal fun PaintViewModel.persistQuickColorState() {
         p.putFloat("quick_color_y_port", quickColorWindowY_port)
         p.putFloat("quick_color_x", quickColorWindowX)
         p.putFloat("quick_color_y", quickColorWindowY)
+        quickColorAnchors.land?.let { p.putString("quick_color_anchor_land", it.encode()) }
+            ?: p.remove("quick_color_anchor_land")
+        quickColorAnchors.port?.let { p.putString("quick_color_anchor_port", it.encode()) }
+            ?: p.remove("quick_color_anchor_port")
         p.putBoolean("quick_color_collapsed", quickColorCollapsed)
         p.putInt("quick_color_tab", quickColorTab)
         p.apply()
@@ -113,24 +152,41 @@ internal fun PaintViewModel.persistQuickColorState() {
  * @param ephemeral 是否为笔手势唤起的临时态（是否落笔收起再由用户偏好决定）
  */
 internal fun PaintViewModel.toggleQuickColor(atPointer: Boolean = false, ephemeral: Boolean = false) {
+    var anchoredToPointer = false
     if (quickColorWindowOpen) {
         quickColorWindowOpen = false
         quickColorEphemeral = false
     } else {
         // 随笔尖弹出(默认) → 每次唤出都定位到笔尖附近，便于就近取色；
         // 固定模式 → 沿用上次拖动位置；从未定位过时仍按笔尖兜底，避免落在屏幕角落。
-        val anchoredToPointer = atPointer &&
+        anchoredToPointer = atPointer &&
             (quickColorFollowsStylus || isFloatingWindowUnpositioned(quickColorWindowX, quickColorWindowY))
         if (anchoredToPointer) {
             lastPointerScreenPosition?.let { pos ->
-                quickColorWindowX = (pos.x - 110f).coerceAtLeast(0f)
-                quickColorWindowY = (pos.y - 120f).coerceAtLeast(0f)
-            }
+                var nx = (pos.x - 110f).coerceAtLeast(0f)
+                var ny = (pos.y - 120f).coerceAtLeast(0f)
+                val hostW = floatingHostWidthPx
+                val hostH = floatingHostHeightPx
+                if (hostW > 0f && hostH > 0f) {
+                    val geom = quickColorGeometry(quickWindowDensity())
+                    if (geom.w <= hostW) nx = nx.coerceIn(0f, hostW - geom.w)
+                    if (geom.h <= hostH) ny = ny.coerceIn(0f, hostH - geom.h)
+                    captureEdgeAnchor(nx, ny, geom.w, geom.h, hostW, hostH)?.let { anchor ->
+                        if (ephemeral) {
+                            quickColorAnchors.active = anchor
+                        } else {
+                            quickColorAnchors.setForOrientation(isLandscapeMode, anchor)
+                        }
+                    }
+                }
+                quickColorWindowX = nx
+                quickColorWindowY = ny
+            } ?: run { anchoredToPointer = false }
         }
         quickColorEphemeral = ephemeral
         quickColorWindowOpen = true
     }
-    persistQuickColorState()
+    persistQuickColorState(updateAnchor = anchoredToPointer && !ephemeral)
 }
 
 /**
@@ -153,15 +209,23 @@ internal fun PaintViewModel.swapColors() {
     updateBrushSecondaryColor(c1)
 }
 
-internal fun PaintViewModel.persistQuickOklchState() {
+internal fun PaintViewModel.persistQuickOklchState(updateAnchor: Boolean = false) {
     if (!isAppContextReady()) return
     try {
-        if (isLandscapeMode) {
-            quickOklchWindowX_land = quickOklchWindowX
-            quickOklchWindowY_land = quickOklchWindowY
-        } else {
-            quickOklchWindowX_port = quickOklchWindowX
-            quickOklchWindowY_port = quickOklchWindowY
+        if (updateAnchor && isFloatingWindowPositioned(quickOklchWindowX, quickOklchWindowY)) {
+            if (isLandscapeMode) {
+                quickOklchWindowX_land = quickOklchWindowX
+                quickOklchWindowY_land = quickOklchWindowY
+            } else {
+                quickOklchWindowX_port = quickOklchWindowX
+                quickOklchWindowY_port = quickOklchWindowY
+            }
+            captureQuickWindowAnchor(
+                quickOklchWindowX, quickOklchWindowY,
+                quickOklchGeometry(quickWindowDensity()),
+                quickOklchAnchors,
+                saveToCurrentSlot = true,
+            )
         }
         val p = prefs.edit()
         p.putBoolean("quick_oklch_open", quickOklchWindowOpen)
@@ -171,35 +235,58 @@ internal fun PaintViewModel.persistQuickOklchState() {
         p.putFloat("quick_oklch_y_port", quickOklchWindowY_port)
         p.putFloat("quick_oklch_x", quickOklchWindowX)
         p.putFloat("quick_oklch_y", quickOklchWindowY)
+        quickOklchAnchors.land?.let { p.putString("quick_oklch_anchor_land", it.encode()) }
+            ?: p.remove("quick_oklch_anchor_land")
+        quickOklchAnchors.port?.let { p.putString("quick_oklch_anchor_port", it.encode()) }
+            ?: p.remove("quick_oklch_anchor_port")
         p.putBoolean("quick_oklch_collapsed", quickOklchCollapsed)
         p.apply()
     } catch (_: Exception) {}
 }
 
 internal fun PaintViewModel.toggleQuickOklch(atPointer: Boolean = false) {
+    var anchoredToPointer = false
     if (quickOklchWindowOpen) {
         quickOklchWindowOpen = false
     } else {
         if (atPointer) {
             lastPointerScreenPosition?.let { pos ->
-                quickOklchWindowX = (pos.x - 110f).coerceAtLeast(0f)
-                quickOklchWindowY = (pos.y - 120f).coerceAtLeast(0f)
+                var nx = (pos.x - 110f).coerceAtLeast(0f)
+                var ny = (pos.y - 120f).coerceAtLeast(0f)
+                val hostW = floatingHostWidthPx
+                val hostH = floatingHostHeightPx
+                if (hostW > 0f && hostH > 0f) {
+                    val geom = quickOklchGeometry(quickWindowDensity())
+                    if (geom.w <= hostW) nx = nx.coerceIn(0f, hostW - geom.w)
+                    if (geom.h <= hostH) ny = ny.coerceIn(0f, hostH - geom.h)
+                }
+                quickOklchWindowX = nx
+                quickOklchWindowY = ny
+                anchoredToPointer = true
             }
         }
         quickOklchWindowOpen = true
     }
-    persistQuickOklchState()
+    persistQuickOklchState(updateAnchor = anchoredToPointer)
 }
 
-internal fun PaintViewModel.persistQuickLayerState() {
+internal fun PaintViewModel.persistQuickLayerState(updateAnchor: Boolean = false) {
     if (!isAppContextReady()) return
     try {
-        if (isLandscapeMode) {
-            quickLayerWindowX_land = quickLayerWindowX
-            quickLayerWindowY_land = quickLayerWindowY
-        } else {
-            quickLayerWindowX_port = quickLayerWindowX
-            quickLayerWindowY_port = quickLayerWindowY
+        if (updateAnchor && isFloatingWindowPositioned(quickLayerWindowX, quickLayerWindowY)) {
+            if (isLandscapeMode) {
+                quickLayerWindowX_land = quickLayerWindowX
+                quickLayerWindowY_land = quickLayerWindowY
+            } else {
+                quickLayerWindowX_port = quickLayerWindowX
+                quickLayerWindowY_port = quickLayerWindowY
+            }
+            captureQuickWindowAnchor(
+                quickLayerWindowX, quickLayerWindowY,
+                quickLayerGeometry(quickWindowDensity()),
+                quickLayerAnchors,
+                saveToCurrentSlot = true,
+            )
         }
         val p = prefs.edit()
         p.putBoolean("quick_layer_open", quickLayerWindowOpen)
@@ -209,6 +296,10 @@ internal fun PaintViewModel.persistQuickLayerState() {
         p.putFloat("quick_layer_y_port", quickLayerWindowY_port)
         p.putFloat("quick_layer_x", quickLayerWindowX)
         p.putFloat("quick_layer_y", quickLayerWindowY)
+        quickLayerAnchors.land?.let { p.putString("quick_layer_anchor_land", it.encode()) }
+            ?: p.remove("quick_layer_anchor_land")
+        quickLayerAnchors.port?.let { p.putString("quick_layer_anchor_port", it.encode()) }
+            ?: p.remove("quick_layer_anchor_port")
         p.putBoolean("quick_layer_collapsed", quickLayerCollapsed)
         p.putBoolean("quick_layer_pinned", quickLayerPinned)
         p.apply()
@@ -220,9 +311,274 @@ internal fun PaintViewModel.toggleQuickLayer() {
     persistQuickLayerState()
 }
 
+private data class QuickWindowGeom(
+    val w: Float,
+    val h: Float,
+    val gripLeft: Float,
+    val gripTop: Float,
+    val gripW: Float,
+    val gripH: Float,
+)
+
+private fun PaintViewModel.quickWindowDensity(): Float =
+    if (isAppContextReady()) appContext.resources.displayMetrics.density.coerceAtLeast(1f) else 1f
+
+private fun PaintViewModel.resolveGeomWithGrip(
+    grip: FloatingGrip,
+    w: Float,
+    h: Float,
+    fallbackLeft: Float,
+    fallbackTop: Float,
+    fallbackW: Float,
+    fallbackH: Float,
+): QuickWindowGeom = if (grip.placed) {
+    QuickWindowGeom(w, h, grip.left, grip.top, grip.width, grip.height)
+} else {
+    QuickWindowGeom(w, h, fallbackLeft, fallbackTop, fallbackW, fallbackH)
+}
+
+private fun PaintViewModel.referenceGeometry(density: Float): QuickWindowGeom {
+    val w = referenceWindowWidth * density
+    val h = referenceWindowHeight * density
+    val barH = if (referenceBarsCollapsed) {
+        DragGripSpec.REFERENCE_STRIP_HEIGHT_DP
+    } else {
+        DragGripSpec.REFERENCE_TOP_BAR_HEIGHT_DP
+    }
+    return resolveGeomWithGrip(referenceGrip, w, h, 0f, 0f, w, minOf(barH * density, h))
+}
+
+private fun PaintViewModel.quickActionGeometry(density: Float): QuickWindowGeom {
+    val fallbackW = when {
+        quickActionCollapsed -> 64f * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.COLUMN -> 56f * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.ROW -> 240f * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.GRID_2 -> 110f * density
+        else -> 160f * density
+    }
+    val fallbackH = when {
+        quickActionCollapsed -> 44f * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.COLUMN -> 280f * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.ROW -> 76f * density
+        else -> 160f * density
+    }
+    val w = if (quickActionWindowWidth > 0f) quickActionWindowWidth else fallbackW
+    val h = if (quickActionWindowHeight > 0f) quickActionWindowHeight else fallbackH
+    val gripH = if (quickActionCollapsed) {
+        h
+    } else {
+        minOf(DragGripSpec.QUICK_ACTION_TOP_BAR_HEIGHT_DP * density, h)
+    }
+    return resolveGeomWithGrip(quickActionGrip, w, h, 0f, 0f, w, gripH)
+}
+
+private fun PaintViewModel.quickBrushGeometry(density: Float): QuickWindowGeom {
+    val fallbackW = when {
+        quickBrushCollapsed -> 64f * density
+        quickBrushOrientation == "vertical" -> 54f * density
+        else -> (quickBrushMaxLength * 43f - 1f).coerceAtLeast(42f) * density
+    }
+    val fallbackH = when {
+        quickBrushCollapsed -> 44f * density
+        quickBrushOrientation == "vertical" -> 260f * density
+        else -> 54f * density
+    }
+    val w = if (quickBrushWindowWidth > 0f) quickBrushWindowWidth else fallbackW
+    val h = if (quickBrushWindowHeight > 0f) quickBrushWindowHeight else fallbackH
+    val gripLeft: Float
+    val gripTop: Float
+    val gripW: Float
+    val gripH: Float
+    when {
+        quickBrushCollapsed -> {
+            gripLeft = 0f
+            gripTop = 0f
+            gripW = w
+            gripH = h
+        }
+        quickBrushOrientation == "vertical" -> {
+            val barW = DragGripSpec.QUICK_BRUSH_TOP_WIDTH_DP * density
+            gripW = minOf(barW, w)
+            gripH = minOf(DragGripSpec.QUICK_BRUSH_TOP_HEIGHT_DP * density, h)
+            gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
+            gripTop = 0f
+        }
+        else -> {
+            val barH = DragGripSpec.QUICK_BRUSH_SIDE_HEIGHT_DP * density
+            gripW = minOf(DragGripSpec.QUICK_BRUSH_SIDE_WIDTH_DP * density, w)
+            gripH = minOf(barH, h)
+            gripLeft = DragGripSpec.QUICK_BRUSH_SIDE_INSET_DP * density
+            gripTop = ((h - barH) / 2f).coerceAtLeast(0f)
+        }
+    }
+    return resolveGeomWithGrip(quickBrushGrip, w, h, gripLeft, gripTop, gripW, gripH)
+}
+
+private fun PaintViewModel.quickColorGeometry(density: Float): QuickWindowGeom {
+    val fallbackW = if (quickColorCollapsed) 46f * density else 212f * density
+    val fallbackH = if (quickColorCollapsed) 46f * density else 272f * density
+    val w = if (quickColorWindowWidth > 0f) quickColorWindowWidth else fallbackW
+    val h = if (quickColorWindowHeight > 0f) quickColorWindowHeight else fallbackH
+    val gripLeft: Float
+    val gripW: Float
+    val gripH: Float
+    if (quickColorCollapsed) {
+        gripLeft = 0f
+        gripW = w
+        gripH = h
+    } else {
+        val barW = DragGripSpec.PILL_WIDTH_DP * density
+        gripW = minOf(barW, w)
+        gripH = minOf(DragGripSpec.PILL_HEIGHT_DP * density, h)
+        gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
+    }
+    return resolveGeomWithGrip(quickColorGrip, w, h, gripLeft, 0f, gripW, gripH)
+}
+
+private fun PaintViewModel.quickOklchGeometry(density: Float): QuickWindowGeom {
+    val fallbackW = if (quickOklchCollapsed) 46f * density else 256f * density
+    val fallbackH = if (quickOklchCollapsed) 46f * density else 320f * density
+    val w = if (quickOklchWindowWidth > 0f) quickOklchWindowWidth else fallbackW
+    val h = if (quickOklchWindowHeight > 0f) quickOklchWindowHeight else fallbackH
+    val gripLeft: Float
+    val gripW: Float
+    val gripH: Float
+    if (quickOklchCollapsed) {
+        gripLeft = 0f
+        gripW = w
+        gripH = h
+    } else {
+        val barW = DragGripSpec.PILL_WIDTH_DP * density
+        gripW = minOf(barW, w)
+        gripH = minOf(DragGripSpec.PILL_HEIGHT_DP * density, h)
+        gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
+    }
+    return resolveGeomWithGrip(quickOklchGrip, w, h, gripLeft, 0f, gripW, gripH)
+}
+
+private fun PaintViewModel.quickLayerGeometry(density: Float): QuickWindowGeom {
+    val fallbackW = if (quickLayerCollapsed) 46f * density else 156f * density
+    val fallbackH = if (quickLayerCollapsed) 46f * density else 290f * density
+    val w = if (quickLayerWindowWidth > 0f) quickLayerWindowWidth else fallbackW
+    val h = if (quickLayerWindowHeight > 0f) quickLayerWindowHeight else fallbackH
+    val gripH = if (quickLayerCollapsed) {
+        h
+    } else {
+        minOf(DragGripSpec.QUICK_LAYER_TOP_BAR_HEIGHT_DP * density, h)
+    }
+    return resolveGeomWithGrip(quickLayerGrip, w, h, 0f, 0f, w, gripH)
+}
+
+private fun PaintViewModel.countdownGeometry(density: Float): QuickWindowGeom {
+    val w = if (countdownWindowWidth > 0f) countdownWindowWidth else 156f * density
+    val h = if (countdownWindowHeight > 0f) countdownWindowHeight else 42f * density
+    return QuickWindowGeom(w, h, 0f, 0f, w, h)
+}
+
+private fun PaintViewModel.captureQuickWindowAnchor(
+    x: Float,
+    y: Float,
+    geom: QuickWindowGeom,
+    slots: PaintViewModel.QuickWindowAnchorSlots,
+    saveToCurrentSlot: Boolean,
+) {
+    val hostW = floatingHostWidthPx
+    val hostH = floatingHostHeightPx
+    if (hostW <= 0f || hostH <= 0f) return
+    val anchor = captureEdgeAnchor(x, y, geom.w, geom.h, hostW, hostH) ?: return
+    if (saveToCurrentSlot) {
+        slots.setForOrientation(isLandscapeMode, anchor)
+    } else {
+        slots.active = anchor
+    }
+}
+
+private fun PaintViewModel.reapplyAnchorForWindow(
+    curX: Float,
+    curY: Float,
+    geom: QuickWindowGeom,
+    slots: PaintViewModel.QuickWindowAnchorSlots,
+    density: Float,
+    write: (Float, Float) -> Unit,
+) {
+    val anchor = slots.active ?: return
+    val hostW = floatingHostWidthPx
+    val hostH = floatingHostHeightPx
+    if (hostW <= 0f || hostH <= 0f || isFloatingWindowUnpositioned(curX, curY)) return
+    resolveEdgeAnchor(
+        anchor, geom.w, geom.h, hostW, hostH,
+        geom.gripLeft, geom.gripTop, geom.gripW, geom.gripH,
+        48f * density, clampScratch,
+    )
+    if (clampScratch.x != curX || clampScratch.y != curY) {
+        write(clampScratch.x, clampScratch.y)
+    }
+}
+
+internal fun PaintViewModel.reapplyReferenceAnchor(density: Float) =
+    reapplyAnchorForWindow(
+        referenceWindowX, referenceWindowY, referenceGeometry(density), referenceAnchors, density,
+    ) { nx, ny -> referenceWindowX = nx; referenceWindowY = ny }
+
+internal fun PaintViewModel.reapplyQuickActionAnchor(density: Float) =
+    reapplyAnchorForWindow(
+        quickActionWindowX, quickActionWindowY, quickActionGeometry(density), quickActionAnchors, density,
+    ) { nx, ny -> quickActionWindowX = nx; quickActionWindowY = ny }
+
+internal fun PaintViewModel.reapplyQuickBrushAnchor(density: Float) =
+    reapplyAnchorForWindow(
+        quickBrushWindowX, quickBrushWindowY, quickBrushGeometry(density), quickBrushAnchors, density,
+    ) { nx, ny -> quickBrushWindowX = nx; quickBrushWindowY = ny }
+
+internal fun PaintViewModel.reapplyQuickColorAnchor(density: Float) =
+    reapplyAnchorForWindow(
+        quickColorWindowX, quickColorWindowY, quickColorGeometry(density), quickColorAnchors, density,
+    ) { nx, ny -> quickColorWindowX = nx; quickColorWindowY = ny }
+
+internal fun PaintViewModel.reapplyQuickOklchAnchor(density: Float) =
+    reapplyAnchorForWindow(
+        quickOklchWindowX, quickOklchWindowY, quickOklchGeometry(density), quickOklchAnchors, density,
+    ) { nx, ny -> quickOklchWindowX = nx; quickOklchWindowY = ny }
+
+internal fun PaintViewModel.reapplyQuickLayerAnchor(density: Float) =
+    reapplyAnchorForWindow(
+        quickLayerWindowX, quickLayerWindowY, quickLayerGeometry(density), quickLayerAnchors, density,
+    ) { nx, ny -> quickLayerWindowX = nx; quickLayerWindowY = ny }
+
+internal fun PaintViewModel.reapplyCountdownAnchor(density: Float) =
+    reapplyAnchorForWindow(
+        countdownWindowX, countdownWindowY, countdownGeometry(density), countdownAnchors, density,
+    ) { nx, ny -> countdownWindowX = nx; countdownWindowY = ny }
+
+/**
+ * 宿主测量尺寸变化或方向变化时，统一从准确视口尺寸解析所有悬浮小窗位置。
+ * 宿主尺寸更新后会重基所有使用边缘锚点的窗口，不覆写持久化槽位。
+ */
+internal fun PaintViewModel.onFloatingHostResized(
+    hostW: Float,
+    hostH: Float,
+    isLandscape: Boolean,
+    density: Float,
+) {
+    if (hostW <= 0f || hostH <= 0f) return
+    floatingHostWidthPx = hostW
+    floatingHostHeightPx = hostH
+    applyOrientationAndResolveWindows(
+        newIsLandscape = isLandscape,
+        viewportW = hostW,
+        viewportH = hostH,
+        density = density,
+        isExactHostMeasure = true,
+    )
+}
+
 /**
  * 处理屏幕方向（横屏 / 竖屏）切换或屏幕尺寸变动。
- * 为悬浮快捷小窗维护独立的横屏与竖屏排布记忆，杜绝旋转时将靠下/靠右的小窗单向挤压至正方形区域。
+ *
+ * 注意：此方法常在 Compose 重新测量前由 `MainActivity.onConfigurationChanged` 调用，
+ * 严禁在内部读取尚未更新的 [floatingHostWidthPx] / [floatingHostHeightPx]（否则会用旧方向宽高
+ * 挤压新方向坐标），必须直接使用本次传入的 [screenWidthPx] / [screenHeightPx] 临时解析；
+ * 随后宿主 `onSizeChanged` 再通过 [onFloatingHostResized] 用精确宿主尺寸刷新。
  */
 internal fun PaintViewModel.handleOrientationChange(
     newIsLandscape: Boolean,
@@ -231,158 +587,279 @@ internal fun PaintViewModel.handleOrientationChange(
     density: Float,
 ) {
     if (screenWidthPx <= 0f || screenHeightPx <= 0f) return
+    applyOrientationAndResolveWindows(
+        newIsLandscape = newIsLandscape,
+        viewportW = screenWidthPx,
+        viewportH = screenHeightPx,
+        density = density,
+        isExactHostMeasure = false,
+    )
+}
 
-    if (newIsLandscape == isLandscapeMode) {
-        val clampW = if (floatingHostWidthPx > 0f) floatingHostWidthPx else screenWidthPx
-        val clampH = if (floatingHostHeightPx > 0f) floatingHostHeightPx else screenHeightPx
-        clampQuickWindowsToSafeArea(clampW, clampH, density)
-        return
+private fun PaintViewModel.applyOrientationAndResolveWindows(
+    newIsLandscape: Boolean,
+    viewportW: Float,
+    viewportH: Float,
+    density: Float,
+    isExactHostMeasure: Boolean,
+) {
+    if (viewportW <= 0f || viewportH <= 0f) return
+
+    if (newIsLandscape != isLandscapeMode) {
+        val oldLand = isLandscapeMode
+
+        // 1. 若离开方向尚未晋升为边缘锚点但已有上次有效视口尺寸，先为其补存边缘锚点，防止切走时丢失旧位置
+        if (lastFloatingViewportW > 0f && lastFloatingViewportH > 0f) {
+            fun backfillOldAnchor(
+                x: Float,
+                y: Float,
+                geom: QuickWindowGeom,
+                slots: PaintViewModel.QuickWindowAnchorSlots,
+                saveSlotXY: (Float, Float) -> Unit,
+            ) {
+                if (slots.forOrientation(oldLand) == null && isFloatingWindowPositioned(x, y)) {
+                    saveSlotXY(x, y)
+                    captureEdgeAnchor(x, y, geom.w, geom.h, lastFloatingViewportW, lastFloatingViewportH)?.let {
+                        slots.setForOrientation(oldLand, it)
+                    }
+                }
+            }
+            backfillOldAnchor(referenceWindowX, referenceWindowY, referenceGeometry(density), referenceAnchors) { x, y ->
+                if (oldLand) { referenceWindowX_land = x; referenceWindowY_land = y }
+                else { referenceWindowX_port = x; referenceWindowY_port = y }
+            }
+            backfillOldAnchor(quickActionWindowX, quickActionWindowY, quickActionGeometry(density), quickActionAnchors) { x, y ->
+                if (oldLand) { quickActionWindowX_land = x; quickActionWindowY_land = y }
+                else { quickActionWindowX_port = x; quickActionWindowY_port = y }
+            }
+            backfillOldAnchor(quickBrushWindowX, quickBrushWindowY, quickBrushGeometry(density), quickBrushAnchors) { x, y ->
+                if (oldLand) { quickBrushWindowX_land = x; quickBrushWindowY_land = y }
+                else { quickBrushWindowX_port = x; quickBrushWindowY_port = y }
+            }
+            if (!quickColorEphemeral) {
+                backfillOldAnchor(quickColorWindowX, quickColorWindowY, quickColorGeometry(density), quickColorAnchors) { x, y ->
+                    if (oldLand) { quickColorWindowX_land = x; quickColorWindowY_land = y }
+                    else { quickColorWindowX_port = x; quickColorWindowY_port = y }
+                }
+            }
+            backfillOldAnchor(quickOklchWindowX, quickOklchWindowY, quickOklchGeometry(density), quickOklchAnchors) { x, y ->
+                if (oldLand) { quickOklchWindowX_land = x; quickOklchWindowY_land = y }
+                else { quickOklchWindowX_port = x; quickOklchWindowY_port = y }
+            }
+            backfillOldAnchor(quickLayerWindowX, quickLayerWindowY, quickLayerGeometry(density), quickLayerAnchors) { x, y ->
+                if (oldLand) { quickLayerWindowX_land = x; quickLayerWindowY_land = y }
+                else { quickLayerWindowX_port = x; quickLayerWindowY_port = y }
+            }
+            backfillOldAnchor(countdownWindowX, countdownWindowY, countdownGeometry(density), countdownAnchors) { x, y ->
+                if (oldLand) { countdownWindowX_land = x; countdownWindowY_land = y }
+                else { countdownWindowX_port = x; countdownWindowY_port = y }
+            }
+        }
+
+        // 2. 切换快捷笔刷横竖排记忆（排布变更时清空旧测量宽高与把手，防止第一帧按旧尺寸计算边缘）
+        if (oldLand) quickBrushOrientation_land = quickBrushOrientation
+        else quickBrushOrientation_port = quickBrushOrientation
+        val nextBrushOrient = if (newIsLandscape) quickBrushOrientation_land else quickBrushOrientation_port
+        if (nextBrushOrient != quickBrushOrientation) {
+            quickBrushOrientation = nextBrushOrient
+            quickBrushWindowWidth = 0f
+            quickBrushWindowHeight = 0f
+            quickBrushGrip.clear()
+        }
+
+        // 3. 更新方向状态
+        isLandscapeMode = newIsLandscape
+
+        // 4. 切换各常驻浮窗到目标方向的独立槽位；目标方向从未定制过时仅将另一方向锚点挂到 active，
+        //    保持跟随而不覆写新方向的持久槽位
+        fun switchSlot(
+            slots: PaintViewModel.QuickWindowAnchorSlots,
+            slotX: Float,
+            slotY: Float,
+            writeXY: (Float, Float) -> Unit,
+        ) {
+            val slotAnchor = slots.forOrientation(newIsLandscape)
+            if (slotAnchor != null) {
+                slots.active = slotAnchor
+            } else if (isFloatingWindowPositioned(slotX, slotY)) {
+                writeXY(slotX, slotY)
+                slots.active = null
+            } else {
+                slots.active = slots.forOrientation(!newIsLandscape)
+            }
+        }
+
+        switchSlot(
+            referenceAnchors,
+            if (newIsLandscape) referenceWindowX_land else referenceWindowX_port,
+            if (newIsLandscape) referenceWindowY_land else referenceWindowY_port,
+        ) { nx, ny -> referenceWindowX = nx; referenceWindowY = ny }
+
+        switchSlot(
+            quickActionAnchors,
+            if (newIsLandscape) quickActionWindowX_land else quickActionWindowX_port,
+            if (newIsLandscape) quickActionWindowY_land else quickActionWindowY_port,
+        ) { nx, ny -> quickActionWindowX = nx; quickActionWindowY = ny }
+
+        switchSlot(
+            quickBrushAnchors,
+            if (newIsLandscape) quickBrushWindowX_land else quickBrushWindowX_port,
+            if (newIsLandscape) quickBrushWindowY_land else quickBrushWindowY_port,
+        ) { nx, ny -> quickBrushWindowX = nx; quickBrushWindowY = ny }
+
+        switchSlot(
+            quickColorAnchors,
+            if (newIsLandscape) quickColorWindowX_land else quickColorWindowX_port,
+            if (newIsLandscape) quickColorWindowY_land else quickColorWindowY_port,
+        ) { nx, ny -> quickColorWindowX = nx; quickColorWindowY = ny }
+
+        switchSlot(
+            quickOklchAnchors,
+            if (newIsLandscape) quickOklchWindowX_land else quickOklchWindowX_port,
+            if (newIsLandscape) quickOklchWindowY_land else quickOklchWindowY_port,
+        ) { nx, ny -> quickOklchWindowX = nx; quickOklchWindowY = ny }
+
+        switchSlot(
+            quickLayerAnchors,
+            if (newIsLandscape) quickLayerWindowX_land else quickLayerWindowX_port,
+            if (newIsLandscape) quickLayerWindowY_land else quickLayerWindowY_port,
+        ) { nx, ny -> quickLayerWindowX = nx; quickLayerWindowY = ny }
+
+        switchSlot(
+            countdownAnchors,
+            if (newIsLandscape) countdownWindowX_land else countdownWindowX_port,
+            if (newIsLandscape) countdownWindowY_land else countdownWindowY_port,
+        ) { nx, ny -> countdownWindowX = nx; countdownWindowY = ny }
+
+        // 5. 同步钉住主面板的横竖屏活跃锚点
+        brushPanelAnchors.active = brushPanelAnchors.forOrientation(newIsLandscape)
+            ?: brushPanelAnchors.forOrientation(!newIsLandscape)
+        layerPanelAnchors.active = layerPanelAnchors.forOrientation(newIsLandscape)
+            ?: layerPanelAnchors.forOrientation(!newIsLandscape)
+        colorPanelAnchors.active = colorPanelAnchors.forOrientation(newIsLandscape)
+            ?: colorPanelAnchors.forOrientation(!newIsLandscape)
     }
 
-    // 1. 保存当前活跃坐标到即将离去方向的独立槽位
-    if (isLandscapeMode) {
-        quickActionWindowX_land = quickActionWindowX
-        quickActionWindowY_land = quickActionWindowY
-        quickBrushWindowX_land = quickBrushWindowX
-        quickBrushWindowY_land = quickBrushWindowY
-        quickBrushOrientation_land = quickBrushOrientation
-        quickColorWindowX_land = quickColorWindowX
-        quickColorWindowY_land = quickColorWindowY
-        quickOklchWindowX_land = quickOklchWindowX
-        quickOklchWindowY_land = quickOklchWindowY
-        quickLayerWindowX_land = quickLayerWindowX
-        quickLayerWindowY_land = quickLayerWindowY
-        referenceWindowX_land = referenceWindowX
-        referenceWindowY_land = referenceWindowY
-        countdownWindowX_land = countdownWindowX
-        countdownWindowY_land = countdownWindowY
-    } else {
-        quickActionWindowX_port = quickActionWindowX
-        quickActionWindowY_port = quickActionWindowY
-        quickBrushWindowX_port = quickBrushWindowX
-        quickBrushWindowY_port = quickBrushWindowY
-        quickBrushOrientation_port = quickBrushOrientation
-        quickColorWindowX_port = quickColorWindowX
-        quickColorWindowY_port = quickColorWindowY
-        quickOklchWindowX_port = quickOklchWindowX
-        quickOklchWindowY_port = quickOklchWindowY
-        quickLayerWindowX_port = quickLayerWindowX
-        quickLayerWindowY_port = quickLayerWindowY
-        referenceWindowX_port = referenceWindowX
-        referenceWindowY_port = referenceWindowY
-        countdownWindowX_port = countdownWindowX
-        countdownWindowY_port = countdownWindowY
-    }
-
-    // 2. 切换方向标记
-    isLandscapeMode = newIsLandscape
-
-    // 3. 恢复进入新方向的独立记忆 (若新方向从未配置过，继承离去方向坐标作为初值)
-    if (newIsLandscape) {
-        if (isFloatingWindowPositioned(quickActionWindowX_land, quickActionWindowY_land)) {
-            quickActionWindowX = quickActionWindowX_land
-            quickActionWindowY = quickActionWindowY_land
-        }
-        if (isFloatingWindowPositioned(quickBrushWindowX_land, quickBrushWindowY_land)) {
-            quickBrushWindowX = quickBrushWindowX_land
-            quickBrushWindowY = quickBrushWindowY_land
-        }
-        quickBrushOrientation = quickBrushOrientation_land
-        if (isFloatingWindowPositioned(quickColorWindowX_land, quickColorWindowY_land)) {
-            quickColorWindowX = quickColorWindowX_land
-            quickColorWindowY = quickColorWindowY_land
-        }
-        if (isFloatingWindowPositioned(quickOklchWindowX_land, quickOklchWindowY_land)) {
-            quickOklchWindowX = quickOklchWindowX_land
-            quickOklchWindowY = quickOklchWindowY_land
-        }
-        if (isFloatingWindowPositioned(quickLayerWindowX_land, quickLayerWindowY_land)) {
-            quickLayerWindowX = quickLayerWindowX_land
-            quickLayerWindowY = quickLayerWindowY_land
-        }
-        if (isFloatingWindowPositioned(referenceWindowX_land, referenceWindowY_land)) {
-            referenceWindowX = referenceWindowX_land
-            referenceWindowY = referenceWindowY_land
-        }
-        if (isFloatingWindowPositioned(countdownWindowX_land, countdownWindowY_land)) {
-            countdownWindowX = countdownWindowX_land
-            countdownWindowY = countdownWindowY_land
-        }
-    } else {
-        if (isFloatingWindowPositioned(quickActionWindowX_port, quickActionWindowY_port)) {
-            quickActionWindowX = quickActionWindowX_port
-            quickActionWindowY = quickActionWindowY_port
-        }
-        if (isFloatingWindowPositioned(quickBrushWindowX_port, quickBrushWindowY_port)) {
-            quickBrushWindowX = quickBrushWindowX_port
-            quickBrushWindowY = quickBrushWindowY_port
-        }
-        quickBrushOrientation = quickBrushOrientation_port
-        if (isFloatingWindowPositioned(quickColorWindowX_port, quickColorWindowY_port)) {
-            quickColorWindowX = quickColorWindowX_port
-            quickColorWindowY = quickColorWindowY_port
-        }
-        if (isFloatingWindowPositioned(quickOklchWindowX_port, quickOklchWindowY_port)) {
-            quickOklchWindowX = quickOklchWindowX_port
-            quickOklchWindowY = quickOklchWindowY_port
-        }
-        if (isFloatingWindowPositioned(quickLayerWindowX_port, quickLayerWindowY_port)) {
-            quickLayerWindowX = quickLayerWindowX_port
-            quickLayerWindowY = quickLayerWindowY_port
-        }
-        if (isFloatingWindowPositioned(referenceWindowX_port, referenceWindowY_port)) {
-            referenceWindowX = referenceWindowX_port
-            referenceWindowY = referenceWindowY_port
-        }
-        if (isFloatingWindowPositioned(countdownWindowX_port, countdownWindowY_port)) {
-            countdownWindowX = countdownWindowX_port
-            countdownWindowY = countdownWindowY_port
+    // 6. 在目标视口尺寸下按边缘锚点或保底规则解析每个常驻浮窗（绝不覆写持久槽位）
+    val keepInside = 48f * density
+    fun resolveWindow(
+        curX: Float,
+        curY: Float,
+        geom: QuickWindowGeom,
+        slots: PaintViewModel.QuickWindowAnchorSlots,
+        allowPromoteSlot: Boolean = true,
+        writeXY: (Float, Float) -> Unit,
+        writeLegacySlot: (Float, Float) -> Unit,
+        persistPromoted: () -> Unit,
+    ) {
+        val activeAnchor = slots.active
+        if (activeAnchor != null) {
+            resolveEdgeAnchor(
+                activeAnchor, geom.w, geom.h, viewportW, viewportH,
+                geom.gripLeft, geom.gripTop, geom.gripW, geom.gripH,
+                keepInside, clampScratch,
+            )
+            if (clampScratch.x != curX || clampScratch.y != curY) {
+                writeXY(clampScratch.x, clampScratch.y)
+            }
+        } else if (isFloatingWindowPositioned(curX, curY)) {
+            val nx: Float
+            val ny: Float
+            if (curX >= 0f && curY >= 0f && geom.w <= viewportW && geom.h <= viewportH) {
+                nx = curX.coerceIn(0f, viewportW - geom.w)
+                ny = curY.coerceIn(0f, viewportH - geom.h)
+            } else {
+                clampPlacedWindowOrigin(
+                    curX, curY, viewportW, viewportH,
+                    geom.gripLeft, geom.gripTop, geom.gripW, geom.gripH,
+                    keepInside, clampScratch,
+                )
+                nx = clampScratch.x
+                ny = clampScratch.y
+            }
+            if (nx != curX || ny != curY) {
+                writeXY(nx, ny)
+            }
+            if (isExactHostMeasure && allowPromoteSlot) {
+                val inferred = captureEdgeAnchor(nx, ny, geom.w, geom.h, viewportW, viewportH)
+                if (inferred != null) {
+                    slots.setForOrientation(isLandscapeMode, inferred)
+                    writeLegacySlot(nx, ny)
+                    persistPromoted()
+                }
+            }
         }
     }
 
-    // 4. 按绘画页布局夹取; 宿主尚未测量时回退到本次传入的屏幕尺寸
-    val clampW = if (floatingHostWidthPx > 0f) floatingHostWidthPx else screenWidthPx
-    val clampH = if (floatingHostHeightPx > 0f) floatingHostHeightPx else screenHeightPx
-    clampQuickWindowsToSafeArea(clampW, clampH, density)
+    resolveWindow(
+        referenceWindowX, referenceWindowY, referenceGeometry(density), referenceAnchors,
+        writeXY = { nx, ny -> referenceWindowX = nx; referenceWindowY = ny },
+        writeLegacySlot = { nx, ny ->
+            if (isLandscapeMode) { referenceWindowX_land = nx; referenceWindowY_land = ny }
+            else { referenceWindowX_port = nx; referenceWindowY_port = ny }
+        },
+        persistPromoted = { persistReferenceState(updateAnchor = false) },
+    )
+    resolveWindow(
+        quickActionWindowX, quickActionWindowY, quickActionGeometry(density), quickActionAnchors,
+        writeXY = { nx, ny -> quickActionWindowX = nx; quickActionWindowY = ny },
+        writeLegacySlot = { nx, ny ->
+            if (isLandscapeMode) { quickActionWindowX_land = nx; quickActionWindowY_land = ny }
+            else { quickActionWindowX_port = nx; quickActionWindowY_port = ny }
+        },
+        persistPromoted = { persistQuickActionsState(updateAnchor = false) },
+    )
+    resolveWindow(
+        quickBrushWindowX, quickBrushWindowY, quickBrushGeometry(density), quickBrushAnchors,
+        writeXY = { nx, ny -> quickBrushWindowX = nx; quickBrushWindowY = ny },
+        writeLegacySlot = { nx, ny ->
+            if (isLandscapeMode) { quickBrushWindowX_land = nx; quickBrushWindowY_land = ny }
+            else { quickBrushWindowX_port = nx; quickBrushWindowY_port = ny }
+        },
+        persistPromoted = { persistQuickBrushState(updateAnchor = false) },
+    )
+    resolveWindow(
+        quickColorWindowX, quickColorWindowY, quickColorGeometry(density), quickColorAnchors,
+        allowPromoteSlot = !quickColorEphemeral,
+        writeXY = { nx, ny -> quickColorWindowX = nx; quickColorWindowY = ny },
+        writeLegacySlot = { nx, ny ->
+            if (isLandscapeMode) { quickColorWindowX_land = nx; quickColorWindowY_land = ny }
+            else { quickColorWindowX_port = nx; quickColorWindowY_port = ny }
+        },
+        persistPromoted = { persistQuickColorState(updateAnchor = false) },
+    )
+    resolveWindow(
+        quickOklchWindowX, quickOklchWindowY, quickOklchGeometry(density), quickOklchAnchors,
+        writeXY = { nx, ny -> quickOklchWindowX = nx; quickOklchWindowY = ny },
+        writeLegacySlot = { nx, ny ->
+            if (isLandscapeMode) { quickOklchWindowX_land = nx; quickOklchWindowY_land = ny }
+            else { quickOklchWindowX_port = nx; quickOklchWindowY_port = ny }
+        },
+        persistPromoted = { persistQuickOklchState(updateAnchor = false) },
+    )
+    resolveWindow(
+        quickLayerWindowX, quickLayerWindowY, quickLayerGeometry(density), quickLayerAnchors,
+        writeXY = { nx, ny -> quickLayerWindowX = nx; quickLayerWindowY = ny },
+        writeLegacySlot = { nx, ny ->
+            if (isLandscapeMode) { quickLayerWindowX_land = nx; quickLayerWindowY_land = ny }
+            else { quickLayerWindowX_port = nx; quickLayerWindowY_port = ny }
+        },
+        persistPromoted = { persistQuickLayerState(updateAnchor = false) },
+    )
+    resolveWindow(
+        countdownWindowX, countdownWindowY, countdownGeometry(density), countdownAnchors,
+        writeXY = { nx, ny -> countdownWindowX = nx; countdownWindowY = ny },
+        writeLegacySlot = { nx, ny ->
+            if (isLandscapeMode) { countdownWindowX_land = nx; countdownWindowY_land = ny }
+            else { countdownWindowX_port = nx; countdownWindowY_port = ny }
+        },
+        persistPromoted = { persistCountdownWindowState(updateAnchor = false) },
+    )
 
-    // 5. 更新新方向槽位并持久化保存
-    if (newIsLandscape) {
-        quickActionWindowX_land = quickActionWindowX
-        quickActionWindowY_land = quickActionWindowY
-        quickBrushWindowX_land = quickBrushWindowX
-        quickBrushWindowY_land = quickBrushWindowY
-        quickColorWindowX_land = quickColorWindowX
-        quickColorWindowY_land = quickColorWindowY
-        quickOklchWindowX_land = quickOklchWindowX
-        quickOklchWindowY_land = quickOklchWindowY
-        quickLayerWindowX_land = quickLayerWindowX
-        quickLayerWindowY_land = quickLayerWindowY
-        referenceWindowX_land = referenceWindowX
-        referenceWindowY_land = referenceWindowY
-        countdownWindowX_land = countdownWindowX
-        countdownWindowY_land = countdownWindowY
-    } else {
-        quickActionWindowX_port = quickActionWindowX
-        quickActionWindowY_port = quickActionWindowY
-        quickBrushWindowX_port = quickBrushWindowX
-        quickBrushWindowY_port = quickBrushWindowY
-        quickColorWindowX_port = quickColorWindowX
-        quickColorWindowY_port = quickColorWindowY
-        quickOklchWindowX_port = quickOklchWindowX
-        quickOklchWindowY_port = quickOklchWindowY
-        quickLayerWindowX_port = quickLayerWindowX
-        quickLayerWindowY_port = quickLayerWindowY
-        referenceWindowX_port = referenceWindowX
-        referenceWindowY_port = referenceWindowY
-        countdownWindowX_port = countdownWindowX
-        countdownWindowY_port = countdownWindowY
+    if (isExactHostMeasure) {
+        lastFloatingViewportW = viewportW
+        lastFloatingViewportH = viewportH
     }
-    persistQuickActionsState()
-    persistQuickBrushState()
-    persistQuickColorState()
-    persistQuickOklchState()
-    persistQuickLayerState()
-    persistCountdownWindowState()
 }
 
 /**
@@ -451,16 +928,10 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
 
     // 1. Reference Window: 顶栏整宽 (展开 38dp / 收起 28dp 拖动条)。未定位哨兵不夹。
     if (isFloatingWindowPositioned(referenceWindowX, referenceWindowY)) {
-        val w = referenceWindowWidth * density
-        val h = referenceWindowHeight * density
-        val barH = if (referenceBarsCollapsed) {
-            DragGripSpec.REFERENCE_STRIP_HEIGHT_DP
-        } else {
-            DragGripSpec.REFERENCE_TOP_BAR_HEIGHT_DP
-        }
+        val geom = referenceGeometry(density)
         applyGripClamp(
             referenceWindowX, referenceWindowY, referenceGrip,
-            0f, 0f, w, minOf(barH * density, h),
+            geom.gripLeft, geom.gripTop, geom.gripW, geom.gripH,
             parentW, parentH, keepInside, persist,
             { nx, ny -> referenceWindowX = nx; referenceWindowY = ny },
             ::persistReferenceState,
@@ -469,29 +940,10 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
 
     // 2. Quick Action Window: 顶栏整宽 (展开 24dp), 折叠时把手就是整窗
     if (isFloatingWindowPositioned(quickActionWindowX, quickActionWindowY)) {
-        val fallbackW = when {
-            quickActionCollapsed -> 64f * density
-            quickActionsConfig.layoutMode == com.reverie.paint.model.QuickActionLayoutMode.COLUMN -> 56f * density
-            quickActionsConfig.layoutMode == com.reverie.paint.model.QuickActionLayoutMode.ROW -> 240f * density
-            quickActionsConfig.layoutMode == com.reverie.paint.model.QuickActionLayoutMode.GRID_2 -> 110f * density
-            else -> 160f * density
-        }
-        val fallbackH = when {
-            quickActionCollapsed -> 44f * density
-            quickActionsConfig.layoutMode == com.reverie.paint.model.QuickActionLayoutMode.COLUMN -> 280f * density
-            quickActionsConfig.layoutMode == com.reverie.paint.model.QuickActionLayoutMode.ROW -> 76f * density
-            else -> 160f * density
-        }
-        val w = if (quickActionWindowWidth > 0f) quickActionWindowWidth else fallbackW
-        val h = if (quickActionWindowHeight > 0f) quickActionWindowHeight else fallbackH
-        val gripH = if (quickActionCollapsed) {
-            h
-        } else {
-            minOf(DragGripSpec.QUICK_ACTION_TOP_BAR_HEIGHT_DP * density, h)
-        }
+        val geom = quickActionGeometry(density)
         applyGripClamp(
             quickActionWindowX, quickActionWindowY, quickActionGrip,
-            0f, 0f, w, gripH,
+            geom.gripLeft, geom.gripTop, geom.gripW, geom.gripH,
             parentW, parentH, keepInside, persist,
             { nx, ny -> quickActionWindowX = nx; quickActionWindowY = ny },
             ::persistQuickActionsState,
@@ -500,47 +952,10 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
 
     // 3. Quick Brush Window: 折叠整窗; 竖向顶部握把; 横向左端握把
     if (isFloatingWindowPositioned(quickBrushWindowX, quickBrushWindowY)) {
-        val fallbackW = when {
-            quickBrushCollapsed -> 64f * density
-            quickBrushOrientation == "vertical" -> 54f * density
-            else -> (quickBrushMaxLength * 43f - 1f).coerceAtLeast(42f) * density
-        }
-        val fallbackH = when {
-            quickBrushCollapsed -> 44f * density
-            quickBrushOrientation == "vertical" -> 260f * density
-            else -> 54f * density
-        }
-        val w = if (quickBrushWindowWidth > 0f) quickBrushWindowWidth else fallbackW
-        val h = if (quickBrushWindowHeight > 0f) quickBrushWindowHeight else fallbackH
-        val gripLeft: Float
-        val gripTop: Float
-        val gripW: Float
-        val gripH: Float
-        when {
-            quickBrushCollapsed -> {
-                gripLeft = 0f
-                gripTop = 0f
-                gripW = w
-                gripH = h
-            }
-            quickBrushOrientation == "vertical" -> {
-                val barW = DragGripSpec.QUICK_BRUSH_TOP_WIDTH_DP * density
-                gripW = minOf(barW, w)
-                gripH = minOf(DragGripSpec.QUICK_BRUSH_TOP_HEIGHT_DP * density, h)
-                gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
-                gripTop = 0f
-            }
-            else -> {
-                val barH = DragGripSpec.QUICK_BRUSH_SIDE_HEIGHT_DP * density
-                gripW = minOf(DragGripSpec.QUICK_BRUSH_SIDE_WIDTH_DP * density, w)
-                gripH = minOf(barH, h)
-                gripLeft = DragGripSpec.QUICK_BRUSH_SIDE_INSET_DP * density
-                gripTop = ((h - barH) / 2f).coerceAtLeast(0f)
-            }
-        }
+        val geom = quickBrushGeometry(density)
         applyGripClamp(
             quickBrushWindowX, quickBrushWindowY, quickBrushGrip,
-            gripLeft, gripTop, gripW, gripH,
+            geom.gripLeft, geom.gripTop, geom.gripW, geom.gripH,
             parentW, parentH, keepInside, persist,
             { nx, ny -> quickBrushWindowX = nx; quickBrushWindowY = ny },
             ::persistQuickBrushState,
@@ -549,26 +964,10 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
 
     // 4. Quick Color Window: 折叠整窗 46dp; 展开居中 60x16 小横条
     if (isFloatingWindowPositioned(quickColorWindowX, quickColorWindowY)) {
-        val fallbackW = if (quickColorCollapsed) 46f * density else 212f * density
-        val fallbackH = if (quickColorCollapsed) 46f * density else 272f * density
-        val w = if (quickColorWindowWidth > 0f) quickColorWindowWidth else fallbackW
-        val h = if (quickColorWindowHeight > 0f) quickColorWindowHeight else fallbackH
-        val gripLeft: Float
-        val gripW: Float
-        val gripH: Float
-        if (quickColorCollapsed) {
-            gripLeft = 0f
-            gripW = w
-            gripH = h
-        } else {
-            val barW = DragGripSpec.PILL_WIDTH_DP * density
-            gripW = minOf(barW, w)
-            gripH = minOf(DragGripSpec.PILL_HEIGHT_DP * density, h)
-            gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
-        }
+        val geom = quickColorGeometry(density)
         applyGripClamp(
             quickColorWindowX, quickColorWindowY, quickColorGrip,
-            gripLeft, 0f, gripW, gripH,
+            geom.gripLeft, geom.gripTop, geom.gripW, geom.gripH,
             parentW, parentH, keepInside, persist,
             { nx, ny -> quickColorWindowX = nx; quickColorWindowY = ny },
             ::persistQuickColorState,
@@ -577,26 +976,10 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
 
     // 5. Quick OKLCH Window: 折叠整窗 46dp; 展开宽 256dp, 把手同颜色窗
     if (isFloatingWindowPositioned(quickOklchWindowX, quickOklchWindowY)) {
-        val fallbackW = if (quickOklchCollapsed) 46f * density else 256f * density
-        val fallbackH = if (quickOklchCollapsed) 46f * density else 320f * density
-        val w = if (quickOklchWindowWidth > 0f) quickOklchWindowWidth else fallbackW
-        val h = if (quickOklchWindowHeight > 0f) quickOklchWindowHeight else fallbackH
-        val gripLeft: Float
-        val gripW: Float
-        val gripH: Float
-        if (quickOklchCollapsed) {
-            gripLeft = 0f
-            gripW = w
-            gripH = h
-        } else {
-            val barW = DragGripSpec.PILL_WIDTH_DP * density
-            gripW = minOf(barW, w)
-            gripH = minOf(DragGripSpec.PILL_HEIGHT_DP * density, h)
-            gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
-        }
+        val geom = quickOklchGeometry(density)
         applyGripClamp(
             quickOklchWindowX, quickOklchWindowY, quickOklchGrip,
-            gripLeft, 0f, gripW, gripH,
+            geom.gripLeft, geom.gripTop, geom.gripW, geom.gripH,
             parentW, parentH, keepInside, persist,
             { nx, ny -> quickOklchWindowX = nx; quickOklchWindowY = ny },
             ::persistQuickOklchState,
@@ -605,18 +988,10 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
 
     // 6. Quick Layer Window: 折叠整窗 46dp; 展开顶栏 38dp
     if (isFloatingWindowPositioned(quickLayerWindowX, quickLayerWindowY)) {
-        val fallbackW = if (quickLayerCollapsed) 46f * density else 156f * density
-        val fallbackH = if (quickLayerCollapsed) 46f * density else 290f * density
-        val w = if (quickLayerWindowWidth > 0f) quickLayerWindowWidth else fallbackW
-        val h = if (quickLayerWindowHeight > 0f) quickLayerWindowHeight else fallbackH
-        val gripH = if (quickLayerCollapsed) {
-            h
-        } else {
-            minOf(DragGripSpec.QUICK_LAYER_TOP_BAR_HEIGHT_DP * density, h)
-        }
+        val geom = quickLayerGeometry(density)
         applyGripClamp(
             quickLayerWindowX, quickLayerWindowY, quickLayerGrip,
-            0f, 0f, w, gripH,
+            geom.gripLeft, geom.gripTop, geom.gripW, geom.gripH,
             parentW, parentH, keepInside, persist,
             { nx, ny -> quickLayerWindowX = nx; quickLayerWindowY = ny },
             ::persistQuickLayerState,
@@ -624,10 +999,9 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
     }
 
     if (isFloatingWindowPositioned(countdownWindowX, countdownWindowY)) {
-        val width = if (countdownWindowWidth > 0f) countdownWindowWidth else 150f * density
-        val height = if (countdownWindowHeight > 0f) countdownWindowHeight else 42f * density
-        val maxX = (parentW - width).coerceAtLeast(0f)
-        val maxY = (parentH - height).coerceAtLeast(0f)
+        val geom = countdownGeometry(density)
+        val maxX = (parentW - geom.w).coerceAtLeast(0f)
+        val maxY = (parentH - geom.h).coerceAtLeast(0f)
         val nextX = countdownWindowX.coerceIn(0f, maxX)
         val nextY = countdownWindowY.coerceIn(0f, maxY)
         if (nextX != countdownWindowX || nextY != countdownWindowY) {

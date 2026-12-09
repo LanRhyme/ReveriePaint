@@ -447,8 +447,8 @@ class PaintViewModel : ViewModel() {
     var referenceCanvasPanY by mutableFloatStateOf(0f)
 
     // Reference Window Position & Size (pixels/dp)
-    var referenceWindowX by mutableFloatStateOf(80f)
-    var referenceWindowY by mutableFloatStateOf(140f)
+    var referenceWindowX by mutableFloatStateOf(FLOATING_WINDOW_UNPOSITIONED)
+    var referenceWindowY by mutableFloatStateOf(FLOATING_WINDOW_UNPOSITIONED)
     var referenceWindowWidth by mutableFloatStateOf(260f)
     var referenceWindowHeight by mutableFloatStateOf(300f)
 
@@ -513,6 +513,34 @@ class PaintViewModel : ViewModel() {
     internal var countdownWindowY_land: Float = -1f
     internal var countdownWindowX_port: Float = -1f
     internal var countdownWindowY_port: Float = -1f
+
+    /** 横竖屏独立的边缘锚点槽位 + 当前方向正在使用的生效锚点（供未定制方向随另一方向镜像使用）。 */
+    internal class QuickWindowAnchorSlots {
+        var land: FloatingEdgeAnchor? = null
+        var port: FloatingEdgeAnchor? = null
+        var active: FloatingEdgeAnchor? = null
+
+        fun forOrientation(isLandscape: Boolean): FloatingEdgeAnchor? = if (isLandscape) land else port
+
+        fun setForOrientation(isLandscape: Boolean, anchor: FloatingEdgeAnchor?) {
+            if (isLandscape) land = anchor else port = anchor
+            active = anchor
+        }
+
+        fun clear() {
+            land = null
+            port = null
+            active = null
+        }
+    }
+
+    internal val quickActionAnchors = QuickWindowAnchorSlots()
+    internal val quickBrushAnchors = QuickWindowAnchorSlots()
+    internal val quickColorAnchors = QuickWindowAnchorSlots()
+    internal val quickOklchAnchors = QuickWindowAnchorSlots()
+    internal val quickLayerAnchors = QuickWindowAnchorSlots()
+    internal val referenceAnchors = QuickWindowAnchorSlots()
+    internal val countdownAnchors = QuickWindowAnchorSlots()
 
     // Quick Actions Tool Window State (快捷操作浮窗)
     var quickActionWindowOpen by mutableStateOf(false)
@@ -610,8 +638,10 @@ class PaintViewModel : ViewModel() {
     var quickLayerPinned by mutableStateOf(true)
 
     /** 绘画页宿主 Box 的实测像素尺寸。0 表示尚未 layout, 方向切换时回退到传入的屏幕尺寸。 */
-    internal var floatingHostWidthPx: Float = 0f
-    internal var floatingHostHeightPx: Float = 0f
+    internal var floatingHostWidthPx by mutableFloatStateOf(0f)
+    internal var floatingHostHeightPx by mutableFloatStateOf(0f)
+    internal var lastFloatingViewportW: Float = 0f
+    internal var lastFloatingViewportH: Float = 0f
 
     /** 窗内拖把手, 相对窗根的像素矩形。不是 Compose state: 上报与夹取都在主线程。 */
     internal class FloatingGrip {
@@ -1248,20 +1278,62 @@ class PaintViewModel : ViewModel() {
     /** Whether color panel is pinned as a floating companion window without blocking canvas interaction */
     var isColorPanelPinned by mutableStateOf(false)
 
+    internal val colorPanelAnchors = QuickWindowAnchorSlots()
+
     /** Drag offset for pinned floating companion color panel */
-    var colorPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    private var _colorPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    var colorPanelOffset: androidx.compose.ui.geometry.Offset
+        get() = _colorPanelOffset
+        set(value) {
+            _colorPanelOffset = value
+            if (value == androidx.compose.ui.geometry.Offset.Zero) {
+                colorPanelAnchors.clear()
+            }
+        }
+
+    internal fun setColorPanelOffsetResolved(offset: androidx.compose.ui.geometry.Offset) {
+        _colorPanelOffset = offset
+    }
 
     /** Whether brush panel is pinned as a floating companion window without blocking canvas interaction */
     var isBrushPanelPinned by mutableStateOf(false)
 
+    internal val brushPanelAnchors = QuickWindowAnchorSlots()
+
     /** Drag offset for pinned floating companion brush panel */
-    var brushPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    private var _brushPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    var brushPanelOffset: androidx.compose.ui.geometry.Offset
+        get() = _brushPanelOffset
+        set(value) {
+            _brushPanelOffset = value
+            if (value == androidx.compose.ui.geometry.Offset.Zero) {
+                brushPanelAnchors.clear()
+            }
+        }
+
+    internal fun setBrushPanelOffsetResolved(offset: androidx.compose.ui.geometry.Offset) {
+        _brushPanelOffset = offset
+    }
 
     /** Whether layer panel is pinned as a floating companion window without blocking canvas interaction */
     var isLayerPanelPinned by mutableStateOf(false)
 
+    internal val layerPanelAnchors = QuickWindowAnchorSlots()
+
     /** Drag offset for pinned floating companion layer panel */
-    var layerPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    private var _layerPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    var layerPanelOffset: androidx.compose.ui.geometry.Offset
+        get() = _layerPanelOffset
+        set(value) {
+            _layerPanelOffset = value
+            if (value == androidx.compose.ui.geometry.Offset.Zero) {
+                layerPanelAnchors.clear()
+            }
+        }
+
+    internal fun setLayerPanelOffsetResolved(offset: androidx.compose.ui.geometry.Offset) {
+        _layerPanelOffset = offset
+    }
 
     /** Whether panel pinning & dragging controls are enabled for layer & brush panels (off by default) */
     var panelPinningEnabled by mutableStateOf(false)

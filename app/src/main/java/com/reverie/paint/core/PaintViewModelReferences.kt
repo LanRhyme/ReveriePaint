@@ -9,6 +9,8 @@ import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.model.ProjectReferences
 import com.reverie.paint.model.ReferenceViewState
+import com.reverie.paint.model.captureEdgeAnchor
+import com.reverie.paint.model.isFloatingWindowPositioned
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -86,13 +88,41 @@ internal fun PaintViewModel.resetProjectReferences(loading: Boolean = false) {
     // reclaimed by the explicit cache action, never while leaving a canvas.
 }
 
-internal fun PaintViewModel.persistProjectReferenceState() {
+internal fun PaintViewModel.persistProjectReferenceState(updateAnchor: Boolean = false) {
     if (!isAppContextReady()) return
+    if (updateAnchor && isFloatingWindowPositioned(referenceWindowX, referenceWindowY)) {
+        if (isLandscapeMode) {
+            referenceWindowX_land = referenceWindowX
+            referenceWindowY_land = referenceWindowY
+        } else {
+            referenceWindowX_port = referenceWindowX
+            referenceWindowY_port = referenceWindowY
+        }
+        val hostW = floatingHostWidthPx
+        val hostH = floatingHostHeightPx
+        if (hostW > 0f && hostH > 0f) {
+            val density = appContext.resources.displayMetrics.density
+            captureEdgeAnchor(
+                referenceWindowX,
+                referenceWindowY,
+                referenceWindowWidth * density,
+                referenceWindowHeight * density,
+                hostW,
+                hostH,
+            )?.let { referenceAnchors.setForOrientation(isLandscapeMode, it) }
+        }
+    }
     prefs.edit {
-        // 位置 (x/y) 不持久化: 面板每次打开都在 UI 层重新居中, 防止上次
-        // 会话拖出屏幕的位置把面板"丢"在屏外
         putFloat("ref_window_w", referenceWindowWidth); putFloat("ref_window_h", referenceWindowHeight)
         putBoolean("ref_allow_rotation", referenceAllowRotation)
+        putFloat("ref_window_x", referenceWindowX)
+        putFloat("ref_window_y", referenceWindowY)
+        putFloat("ref_window_x_land", referenceWindowX_land)
+        putFloat("ref_window_y_land", referenceWindowY_land)
+        putFloat("ref_window_x_port", referenceWindowX_port)
+        putFloat("ref_window_y_port", referenceWindowY_port)
+        referenceAnchors.land?.let { putString("ref_window_anchor_land", it.encode()) } ?: remove("ref_window_anchor_land")
+        referenceAnchors.port?.let { putString("ref_window_anchor_port", it.encode()) } ?: remove("ref_window_anchor_port")
     }
     if (currentPage != Page.PAINTING || referenceLoading || referenceCacheClearing) return
     if (referenceWindowOpen) ensureReferenceImagesLoaded()

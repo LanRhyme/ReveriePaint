@@ -46,11 +46,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.reverie.paint.model.FloatingEdgeAnchor
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
-import com.reverie.paint.model.clampPlacedWindowOrigin
+import com.reverie.paint.model.captureEdgeAnchor
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
+import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
+import com.reverie.paint.ui.painting.clampFloatingDragOffset
+import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.systemHoverIcon
@@ -81,9 +85,30 @@ fun ToolFloatPanel(
     var barH by remember { mutableFloatStateOf(0f) }
     var restX by remember { mutableFloatStateOf(0f) }
     var restY by remember { mutableFloatStateOf(0f) }
+    var hasRestOrigin by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var edgeAnchor by remember { mutableStateOf<FloatingEdgeAnchor?>(null) }
     // 拖拽期每帧夹取, 复用一个结果容器, 不产生 Pair
     val clampOut = remember { WindowOrigin() }
     val capsuleShape = Theme.cornerShape(18.dp)
+
+    FloatingEdgeAnchorRebaseEffect(
+        enabled = vm != null,
+        isDragging = isDragging,
+        anchor = edgeAnchor,
+        hostW = vm?.floatingHostWidthPx ?: 0f,
+        hostH = vm?.floatingHostHeightPx ?: 0f,
+        isLandscape = vm?.isLandscapeMode ?: true,
+        restX = restX,
+        restY = restY,
+        hasRestOrigin = hasRestOrigin,
+        panelW = barW,
+        panelH = barH,
+        keepInsidePx = 48f * density.density,
+        currentOffset = dragOffset,
+        out = clampOut,
+        onApplyOffset = { dragOffset = it },
+    )
 
     val maxCapsuleW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 16)
         .coerceAtLeast(240).dp
@@ -96,30 +121,61 @@ fun ToolFloatPanel(
                 barH = it.height.toFloat()
             }
             .onGloballyPositioned { coords ->
-                val pos = coords.positionInRoot()
-                restX = pos.x - dragOffset.x
-                restY = pos.y - dragOffset.y
+                val rest = computeFloatingRestOrigin(coords.positionInRoot(), dragOffset)
+                restX = rest.x
+                restY = rest.y
+                hasRestOrigin = true
             }
             .reportUiSlot(vm, slot)
             .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
+                detectDragGestures(
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        val hostW = vm?.floatingHostWidthPx ?: 0f
+                        val hostH = vm?.floatingHostHeightPx ?: 0f
+                        if (hostW > 0f && hostH > 0f && barW > 0f && barH > 0f) {
+                            edgeAnchor = captureEdgeAnchor(
+                                restX + dragOffset.x,
+                                restY + dragOffset.y,
+                                barW,
+                                barH,
+                                hostW,
+                                hostH,
+                            )
+                        }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        val hostW = vm?.floatingHostWidthPx ?: 0f
+                        val hostH = vm?.floatingHostHeightPx ?: 0f
+                        if (hostW > 0f && hostH > 0f && barW > 0f && barH > 0f) {
+                            edgeAnchor = captureEdgeAnchor(
+                                restX + dragOffset.x,
+                                restY + dragOffset.y,
+                                barW,
+                                barH,
+                                hostW,
+                                hostH,
+                            )
+                        }
+                    },
+                ) { change, dragAmount ->
                     change.consume()
                     val hostW = vm?.floatingHostWidthPx ?: 0f
                     val hostH = vm?.floatingHostHeightPx ?: 0f
-                    if (vm == null || hostW <= 0f || hostH <= 0f || barW <= 0f || barH <= 0f) {
-                        dragOffset += dragAmount
-                    } else {
-                        val keep = 48f * density.density
-                        clampPlacedWindowOrigin(
-                            restX + dragOffset.x + dragAmount.x,
-                            restY + dragOffset.y + dragAmount.y,
-                            hostW, hostH,
-                            0f, 0f, barW, barH,
-                            keep,
-                            clampOut,
-                        )
-                        dragOffset = Offset(clampOut.x - restX, clampOut.y - restY)
-                    }
+                    dragOffset = clampFloatingDragOffset(
+                        restX = restX,
+                        restY = restY,
+                        currentOffset = dragOffset,
+                        dragAmount = dragAmount,
+                        hostW = hostW,
+                        hostH = hostH,
+                        panelW = barW,
+                        panelH = barH,
+                        keepInsidePx = 48f * density.density,
+                        out = clampOut,
+                    )
                 }
             }
             .padding(horizontal = 12.dp, vertical = 8.dp)

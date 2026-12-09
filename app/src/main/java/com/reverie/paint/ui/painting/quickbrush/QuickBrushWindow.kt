@@ -73,6 +73,7 @@ import kotlin.math.roundToInt
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
 import com.reverie.paint.core.getOrderedFavoriteBrushes
 import com.reverie.paint.core.persistQuickBrushState
+import com.reverie.paint.core.reapplyQuickBrushAnchor
 
 /**
  * 悬浮快捷笔刷胶囊小窗 (QuickBrushWindow)
@@ -109,6 +110,7 @@ fun QuickBrushWindow(
 
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var isDragging by remember { mutableStateOf(false) }
 
     val isCollapsed = vm.quickBrushCollapsed
     val isVertical = vm.quickBrushOrientation == "vertical"
@@ -169,6 +171,9 @@ fun QuickBrushWindow(
                     windowSize = size
                     vm.quickBrushWindowWidth = size.width.toFloat()
                     vm.quickBrushWindowHeight = size.height.toFloat()
+                    if (!isDragging) {
+                        vm.reapplyQuickBrushAnchor(density.density)
+                    }
                 }
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -201,6 +206,7 @@ fun QuickBrushWindow(
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = {
+                                    isDragging = true
                                     if (isFloatingWindowUnpositioned(vm.quickBrushWindowX, vm.quickBrushWindowY)) {
                                         val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                         val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -208,8 +214,14 @@ fun QuickBrushWindow(
                                         vm.quickBrushWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                     }
                                 },
-                                onDragEnd = { vm.persistQuickBrushState() },
-                                onDragCancel = { vm.persistQuickBrushState() },
+                                onDragEnd = {
+                                    isDragging = false
+                                    vm.persistQuickBrushState(updateAnchor = true)
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    vm.persistQuickBrushState(updateAnchor = true)
+                                },
                             ) { change, dragAmount ->
                                 change.consume()
                                 vm.quickBrushWindowX += dragAmount.x
@@ -296,6 +308,7 @@ fun QuickBrushWindow(
                                 .pointerInput(Unit) {
                                     detectDragGestures(
                                         onDragStart = {
+                                            isDragging = true
                                             if (isFloatingWindowUnpositioned(vm.quickBrushWindowX, vm.quickBrushWindowY)) {
                                                 val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                                 val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -303,8 +316,14 @@ fun QuickBrushWindow(
                                                 vm.quickBrushWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                             }
                                         },
-                                        onDragEnd = { vm.persistQuickBrushState() },
-                                        onDragCancel = { vm.persistQuickBrushState() },
+                                        onDragEnd = {
+                                            isDragging = false
+                                            vm.persistQuickBrushState(updateAnchor = true)
+                                        },
+                                        onDragCancel = {
+                                            isDragging = false
+                                            vm.persistQuickBrushState(updateAnchor = true)
+                                        },
                                     ) { change, dragAmount ->
                                         change.consume()
                                         vm.quickBrushWindowX += dragAmount.x
@@ -433,6 +452,7 @@ fun QuickBrushWindow(
                                 .pointerInput(Unit) {
                                     detectDragGestures(
                                         onDragStart = {
+                                            isDragging = true
                                             if (isFloatingWindowUnpositioned(vm.quickBrushWindowX, vm.quickBrushWindowY)) {
                                                 val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                                 val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -440,8 +460,14 @@ fun QuickBrushWindow(
                                                 vm.quickBrushWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                             }
                                         },
-                                        onDragEnd = { vm.persistQuickBrushState() },
-                                        onDragCancel = { vm.persistQuickBrushState() },
+                                        onDragEnd = {
+                                            isDragging = false
+                                            vm.persistQuickBrushState(updateAnchor = true)
+                                        },
+                                        onDragCancel = {
+                                            isDragging = false
+                                            vm.persistQuickBrushState(updateAnchor = true)
+                                        },
                                     ) { change, dragAmount ->
                                         change.consume()
                                         vm.quickBrushWindowX += dragAmount.x

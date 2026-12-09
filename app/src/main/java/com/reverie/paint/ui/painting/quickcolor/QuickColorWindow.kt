@@ -128,6 +128,7 @@ fun QuickColorWindow(
     val isCollapsed = vm.quickColorCollapsed
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var isDragging by remember { mutableStateOf(false) }
     // 顶部「面板偏好」菜单(随笔尖弹出 / 落笔自动收起)
     var quickColorSettingsOpen by remember { mutableStateOf(false) }
 
@@ -231,6 +232,9 @@ fun QuickColorWindow(
                     windowSize = size
                     vm.quickColorWindowWidth = size.width.toFloat()
                     vm.quickColorWindowHeight = size.height.toFloat()
+                    if (!isDragging) {
+                        vm.reapplyQuickColorAnchor(density.density)
+                    }
                 }
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -264,6 +268,7 @@ fun QuickColorWindow(
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = {
+                                    isDragging = true
                                     if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
                                         val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                         val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -271,8 +276,14 @@ fun QuickColorWindow(
                                         vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                     }
                                 },
-                                onDragEnd = { vm.persistQuickColorState() },
-                                onDragCancel = { vm.persistQuickColorState() },
+                                onDragEnd = {
+                                    isDragging = false
+                                    vm.persistQuickColorState(updateAnchor = true)
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    vm.persistQuickColorState(updateAnchor = true)
+                                },
                             ) { change, dragAmount ->
                                 change.consume()
                                 vm.quickColorWindowX += dragAmount.x
@@ -313,13 +324,16 @@ fun QuickColorWindow(
                 ) {
                     // 1. 顶部操作栏: 拖动手柄 (独立居中，避免与操作项重叠)
                     DragPillHandle(
-                        onDrag = { dragAmount ->
+                        onDragStart = {
+                            isDragging = true
                             if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
                                 val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                 val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
                                 vm.quickColorWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
                                 vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                             }
+                        },
+                        onDrag = { dragAmount ->
                             vm.quickColorWindowX += dragAmount.x
                             vm.quickColorWindowY += dragAmount.y
                             vm.clampQuickWindowsToSafeArea(
@@ -328,7 +342,10 @@ fun QuickColorWindow(
                                 density.density,
                                 persist = false,
                             )
-                            vm.persistQuickColorState()
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            vm.persistQuickColorState(updateAnchor = true)
                         },
                         modifier = Modifier.onGloballyPositioned { coords ->
                             val root = windowCoords ?: return@onGloballyPositioned

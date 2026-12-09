@@ -78,6 +78,7 @@ import dev.chrisbanes.haze.hazeChild
 import kotlin.math.roundToInt
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
 import com.reverie.paint.core.executeQuickActionById
+import com.reverie.paint.core.reapplyQuickActionAnchor
 import com.reverie.paint.core.resolveCustomToolIconFile
 import com.reverie.paint.core.persistQuickActionsState
 import com.reverie.paint.core.isCurrentLayerAlphaLocked
@@ -142,6 +143,7 @@ fun QuickActionWindow(
 
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var isDragging by remember { mutableStateOf(false) }
 
     val config = vm.quickActionsConfig
     val isCollapsed = vm.quickActionCollapsed
@@ -204,6 +206,9 @@ fun QuickActionWindow(
                     windowSize = size
                     vm.quickActionWindowWidth = size.width.toFloat()
                     vm.quickActionWindowHeight = size.height.toFloat()
+                    if (!isDragging) {
+                        vm.reapplyQuickActionAnchor(density.density)
+                    }
                 }
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -236,6 +241,7 @@ fun QuickActionWindow(
                     .pointerInput(Unit) {
                         detectDragGestures(
                             onDragStart = {
+                                isDragging = true
                                 if (isFloatingWindowUnpositioned(vm.quickActionWindowX, vm.quickActionWindowY)) {
                                     val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                     val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -243,8 +249,14 @@ fun QuickActionWindow(
                                     vm.quickActionWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                 }
                             },
-                            onDragEnd = { vm.persistQuickActionsState() },
-                            onDragCancel = { vm.persistQuickActionsState() },
+                            onDragEnd = {
+                                isDragging = false
+                                vm.persistQuickActionsState(updateAnchor = true)
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                vm.persistQuickActionsState(updateAnchor = true)
+                            },
                         ) { change, dragAmount ->
                             change.consume()
                             vm.quickActionWindowX += dragAmount.x
@@ -338,6 +350,7 @@ fun QuickActionWindow(
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = {
+                                    isDragging = true
                                     if (isFloatingWindowUnpositioned(vm.quickActionWindowX, vm.quickActionWindowY)) {
                                         val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                         val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -345,8 +358,14 @@ fun QuickActionWindow(
                                         vm.quickActionWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                     }
                                 },
-                                onDragEnd = { vm.persistQuickActionsState() },
-                                onDragCancel = { vm.persistQuickActionsState() },
+                                onDragEnd = {
+                                    isDragging = false
+                                    vm.persistQuickActionsState(updateAnchor = true)
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    vm.persistQuickActionsState(updateAnchor = true)
+                                },
                             ) { change, dragAmount ->
                                 change.consume()
                                 vm.quickActionWindowX += dragAmount.x

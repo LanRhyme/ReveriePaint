@@ -30,6 +30,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -41,6 +44,12 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.WindowOrigin
+import com.reverie.paint.model.captureEdgeAnchor
+import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
+import com.reverie.paint.ui.painting.clampFloatingDragOffset
+import com.reverie.paint.ui.painting.computeFloatingRestOrigin
+import com.reverie.paint.ui.painting.topCenteredPillGrip
 import com.reverie.paint.ui.components.DragPillHandle
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.PinButton
@@ -126,6 +135,14 @@ fun ColorPanel(
     val baseStartOffsetPx = remember(density) { with(density) { 44.dp.roundToPx() } }
     val baseBottomOffsetPx = remember(density) { with(density) { (-16).dp.roundToPx() } }
     val panelShape = Theme.cornerShape(16.dp)
+    var panelW by remember { mutableFloatStateOf(0f) }
+    var panelH by remember { mutableFloatStateOf(0f) }
+    var restX by remember { mutableFloatStateOf(0f) }
+    var restY by remember { mutableFloatStateOf(0f) }
+    var hasRestOrigin by remember { mutableStateOf(false) }
+    var isDraggingPanel by remember { mutableStateOf(false) }
+    val panelClampOut = remember { WindowOrigin() }
+    val pillGripRect = remember { FloatArray(4) }
 
     val cardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
@@ -150,10 +167,17 @@ fun ColorPanel(
                 .padding(12.dp)
         ) {
             val config = androidx.compose.ui.platform.LocalConfiguration.current
-            val screenWidthPx = with(density) { config.screenWidthDp.dp.toPx() }
-            val screenHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
-            val maxDragX = screenWidthPx * 0.85f
-            val maxDragY = screenHeightPx * 0.85f
+            val hostW = if (vm.floatingHostWidthPx > 0f) {
+                vm.floatingHostWidthPx
+            } else {
+                with(density) { config.screenWidthDp.dp.toPx() }
+            }
+            val hostH = if (vm.floatingHostHeightPx > 0f) {
+                vm.floatingHostHeightPx
+            } else {
+                with(density) { config.screenHeightDp.dp.toPx() }
+            }
+            val keepInside = 48f * density.density
 
             // 1. Header: Drag handle pill + Title + Pin button + Color Preview Swatches
             ColorPanelHeader(
@@ -185,10 +209,39 @@ fun ColorPanel(
                     lastSelfUpdatedHex = ""
                     vm.swapColors()
                 },
+                onDragHandleStart = { isDraggingPanel = true },
                 onDragHandle = { dragAmount ->
-                    val newX = (vm.colorPanelOffset.x + dragAmount.x).coerceIn(-maxDragX, maxDragX)
-                    val newY = (vm.colorPanelOffset.y + dragAmount.y).coerceIn(-maxDragY, maxDragY)
-                    vm.colorPanelOffset = androidx.compose.ui.geometry.Offset(newX, newY)
+                    topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+                    val nextOffset = clampFloatingDragOffset(
+                        restX = restX,
+                        restY = restY,
+                        currentOffset = vm.colorPanelOffset,
+                        dragAmount = dragAmount,
+                        hostW = hostW,
+                        hostH = hostH,
+                        panelW = panelW,
+                        panelH = panelH,
+                        gripLeft = pillGripRect[0],
+                        gripTop = pillGripRect[1],
+                        gripW = pillGripRect[2],
+                        gripH = pillGripRect[3],
+                        keepInsidePx = keepInside,
+                        out = panelClampOut,
+                    )
+                    vm.setColorPanelOffsetResolved(nextOffset)
+                },
+                onDragHandleEnd = {
+                    isDraggingPanel = false
+                    if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
+                        captureEdgeAnchor(
+                            restX + vm.colorPanelOffset.x,
+                            restY + vm.colorPanelOffset.y,
+                            panelW,
+                            panelH,
+                            hostW,
+                            hostH,
+                        )?.let { vm.colorPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
+                    }
                 },
                 onColorDropStart = onColorDropStart,
                 onColorDropMove = onColorDropMove,
@@ -284,6 +337,31 @@ fun ColorPanel(
     val offsetX = if (vm.panelPinningEnabled) vm.colorPanelOffset.x else 0f
     val offsetY = if (vm.panelPinningEnabled) vm.colorPanelOffset.y else 0f
 
+    if (panelW > 0f && panelH > 0f) {
+        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+    }
+    FloatingEdgeAnchorRebaseEffect(
+        enabled = vm.panelPinningEnabled,
+        isDragging = isDraggingPanel,
+        anchor = vm.colorPanelAnchors.active,
+        hostW = vm.floatingHostWidthPx,
+        hostH = vm.floatingHostHeightPx,
+        isLandscape = vm.isLandscapeMode,
+        restX = restX,
+        restY = restY,
+        hasRestOrigin = hasRestOrigin,
+        panelW = panelW,
+        panelH = panelH,
+        gripLeft = pillGripRect[0],
+        gripTop = pillGripRect[1],
+        gripW = pillGripRect[2],
+        gripH = pillGripRect[3],
+        keepInsidePx = 48f * density.density,
+        currentOffset = vm.colorPanelOffset,
+        out = panelClampOut,
+        onApplyOffset = { vm.setColorPanelOffsetResolved(it) },
+    )
+
     val (baseAlign, basePaddingModifier) = if (vm.floatingUiConfig.enabled) {
         val hostPos = vm.floatingUiConfig.sliderRailPosition
         val mDp = vm.floatingUiConfig.popupInwardMarginDp(hostPos).dp
@@ -340,6 +418,19 @@ fun ColorPanel(
                 .align(baseAlign)
                 .then(basePaddingModifier)
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                .onSizeChanged { size ->
+                    panelW = size.width.toFloat()
+                    panelH = size.height.toFloat()
+                }
+                .onGloballyPositioned { coords ->
+                    val rest = computeFloatingRestOrigin(
+                        coords.positionInRoot(),
+                        Offset(offsetX, offsetY),
+                    )
+                    restX = rest.x
+                    restY = rest.y
+                    hasRestOrigin = true
+                }
                 .then(
                     if (isPinned) Modifier.reportUiSlot(vm, UiPanelSlot.PINNED_COLOR_PANEL) else Modifier
                 )
@@ -358,6 +449,8 @@ private fun ColorPanelHeader(
     onClose: () -> Unit,
     onSwapColors: () -> Unit,
     onDragHandle: (Offset) -> Unit,
+    onDragHandleStart: () -> Unit = {},
+    onDragHandleEnd: () -> Unit = {},
     onColorDropStart: ((Offset) -> Unit)? = null,
     onColorDropMove: ((Offset) -> Unit)? = null,
     onColorDropEnd: ((Offset) -> Unit)? = null,
@@ -371,6 +464,8 @@ private fun ColorPanelHeader(
             // Drag Handle Pill (supports dragging to move panel freely)
             DragPillHandle(
                 onDrag = onDragHandle,
+                onDragStart = onDragHandleStart,
+                onDragEnd = onDragHandleEnd,
             )
             Spacer(Modifier.height(2.dp))
         }

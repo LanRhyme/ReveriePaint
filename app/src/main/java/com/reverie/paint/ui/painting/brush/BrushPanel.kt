@@ -117,8 +117,16 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.runtime.mutableFloatStateOf
 import com.reverie.paint.model.BrushReorderLogic
+import com.reverie.paint.model.WindowOrigin
+import com.reverie.paint.model.captureEdgeAnchor
+import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
+import com.reverie.paint.ui.painting.clampFloatingDragOffset
+import com.reverie.paint.ui.painting.computeFloatingRestOrigin
+import com.reverie.paint.ui.painting.topCenteredPillGrip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -533,6 +541,15 @@ fun BrushPanel(
         }
     }
 
+    var panelW by remember { mutableFloatStateOf(0f) }
+    var panelH by remember { mutableFloatStateOf(0f) }
+    var restX by remember { mutableFloatStateOf(0f) }
+    var restY by remember { mutableFloatStateOf(0f) }
+    var hasRestOrigin by remember { mutableStateOf(false) }
+    var isDraggingPanel by remember { mutableStateOf(false) }
+    val panelClampOut = remember { WindowOrigin() }
+    val pillGripRect = remember { FloatArray(4) }
+
     val cardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
             modifier = cardModifier
@@ -559,10 +576,17 @@ fun BrushPanel(
             // Header Bar: Drag Handle Pill in center, Pin Button & Close Button on right (only when enabled)
             if (vm.panelPinningEnabled) {
                 val config = androidx.compose.ui.platform.LocalConfiguration.current
-                val screenWidthPx = with(density) { config.screenWidthDp.dp.toPx() }
-                val screenHeightPx = with(density) { config.screenHeightDp.dp.toPx() }
-                val maxDragX = screenWidthPx * 0.85f
-                val maxDragY = screenHeightPx * 0.85f
+                val hostW = if (vm.floatingHostWidthPx > 0f) {
+                    vm.floatingHostWidthPx
+                } else {
+                    with(density) { config.screenWidthDp.dp.toPx() }
+                }
+                val hostH = if (vm.floatingHostHeightPx > 0f) {
+                    vm.floatingHostHeightPx
+                } else {
+                    with(density) { config.screenHeightDp.dp.toPx() }
+                }
+                val keepInside = 48f * density.density
 
                 Box(
                     modifier = Modifier
@@ -570,10 +594,39 @@ fun BrushPanel(
                         .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
                 ) {
                     DragPillHandle(
+                        onDragStart = { isDraggingPanel = true },
                         onDrag = { dragAmount ->
-                            val newX = (vm.brushPanelOffset.x + dragAmount.x).coerceIn(-maxDragX, maxDragX)
-                            val newY = (vm.brushPanelOffset.y + dragAmount.y).coerceIn(-maxDragY, maxDragY)
-                            vm.brushPanelOffset = androidx.compose.ui.geometry.Offset(newX, newY)
+                            topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+                            val nextOffset = clampFloatingDragOffset(
+                                restX = restX,
+                                restY = restY,
+                                currentOffset = vm.brushPanelOffset,
+                                dragAmount = dragAmount,
+                                hostW = hostW,
+                                hostH = hostH,
+                                panelW = panelW,
+                                panelH = panelH,
+                                gripLeft = pillGripRect[0],
+                                gripTop = pillGripRect[1],
+                                gripW = pillGripRect[2],
+                                gripH = pillGripRect[3],
+                                keepInsidePx = keepInside,
+                                out = panelClampOut,
+                            )
+                            vm.setBrushPanelOffsetResolved(nextOffset)
+                        },
+                        onDragEnd = {
+                            isDraggingPanel = false
+                            if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
+                                captureEdgeAnchor(
+                                    restX + vm.brushPanelOffset.x,
+                                    restY + vm.brushPanelOffset.y,
+                                    panelW,
+                                    panelH,
+                                    hostW,
+                                    hostH,
+                                )?.let { vm.brushPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
+                            }
                         },
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -1785,6 +1838,31 @@ fun BrushPanel(
     val offsetX = if (vm.panelPinningEnabled) vm.brushPanelOffset.x else 0f
     val offsetY = if (vm.panelPinningEnabled) vm.brushPanelOffset.y else 0f
 
+    if (panelW > 0f && panelH > 0f) {
+        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+    }
+    FloatingEdgeAnchorRebaseEffect(
+        enabled = vm.panelPinningEnabled,
+        isDragging = isDraggingPanel,
+        anchor = vm.brushPanelAnchors.active,
+        hostW = vm.floatingHostWidthPx,
+        hostH = vm.floatingHostHeightPx,
+        isLandscape = vm.isLandscapeMode,
+        restX = restX,
+        restY = restY,
+        hasRestOrigin = hasRestOrigin,
+        panelW = panelW,
+        panelH = panelH,
+        gripLeft = pillGripRect[0],
+        gripTop = pillGripRect[1],
+        gripW = pillGripRect[2],
+        gripH = pillGripRect[3],
+        keepInsidePx = 48f * density.density,
+        currentOffset = vm.brushPanelOffset,
+        out = panelClampOut,
+        onApplyOffset = { vm.setBrushPanelOffsetResolved(it) },
+    )
+
     val (baseAlign, basePaddingModifier) = if (vm.floatingUiConfig.enabled) {
         val hostPos = vm.floatingUiConfig.toolRailPosition
         val mDp = vm.floatingUiConfig.popupInwardMarginDp(hostPos).dp
@@ -1841,6 +1919,19 @@ fun BrushPanel(
                 .align(baseAlign)
                 .then(basePaddingModifier)
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                .onSizeChanged { size ->
+                    panelW = size.width.toFloat()
+                    panelH = size.height.toFloat()
+                }
+                .onGloballyPositioned { coords ->
+                    val rest = computeFloatingRestOrigin(
+                        coords.positionInRoot(),
+                        androidx.compose.ui.geometry.Offset(offsetX, offsetY),
+                    )
+                    restX = rest.x
+                    restY = rest.y
+                    hasRestOrigin = true
+                }
                 .then(
                     if (isPinned) Modifier.reportUiSlot(vm, UiPanelSlot.PINNED_BRUSH_PANEL) else Modifier
                 )

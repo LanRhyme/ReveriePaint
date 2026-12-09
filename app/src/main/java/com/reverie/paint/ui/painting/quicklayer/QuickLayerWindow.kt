@@ -144,6 +144,7 @@ fun QuickLayerWindow(
     val selectedLayer = vm.layers.firstOrNull { it.index == vm.currentLayerIndex }
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var isDragging by remember { mutableStateOf(false) }
 
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
@@ -241,6 +242,9 @@ fun QuickLayerWindow(
                     windowSize = size
                     vm.quickLayerWindowWidth = size.width.toFloat()
                     vm.quickLayerWindowHeight = size.height.toFloat()
+                    if (!isDragging) {
+                        vm.reapplyQuickLayerAnchor(density.density)
+                    }
                 }
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -273,6 +277,7 @@ fun QuickLayerWindow(
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = {
+                                    isDragging = true
                                     if (isFloatingWindowUnpositioned(vm.quickLayerWindowX, vm.quickLayerWindowY)) {
                                         val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                         val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -280,8 +285,14 @@ fun QuickLayerWindow(
                                         vm.quickLayerWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                     }
                                 },
-                                onDragEnd = { vm.persistQuickLayerState() },
-                                onDragCancel = { vm.persistQuickLayerState() },
+                                onDragEnd = {
+                                    isDragging = false
+                                    vm.persistQuickLayerState(updateAnchor = true)
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    vm.persistQuickLayerState(updateAnchor = true)
+                                },
                             ) { change, dragAmount ->
                                 change.consume()
                                 vm.quickLayerWindowX += dragAmount.x
@@ -357,6 +368,7 @@ fun QuickLayerWindow(
                             .pointerInput(Unit) {
                                 detectDragGestures(
                                     onDragStart = {
+                                        isDragging = true
                                         if (isFloatingWindowUnpositioned(vm.quickLayerWindowX, vm.quickLayerWindowY)) {
                                             val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                             val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -364,8 +376,14 @@ fun QuickLayerWindow(
                                             vm.quickLayerWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                         }
                                     },
-                                    onDragEnd = { vm.persistQuickLayerState() },
-                                    onDragCancel = { vm.persistQuickLayerState() },
+                                    onDragEnd = {
+                                        isDragging = false
+                                        vm.persistQuickLayerState(updateAnchor = true)
+                                    },
+                                    onDragCancel = {
+                                        isDragging = false
+                                        vm.persistQuickLayerState(updateAnchor = true)
+                                    },
                                 ) { change, dragAmount ->
                                     change.consume()
                                     vm.quickLayerWindowX += dragAmount.x

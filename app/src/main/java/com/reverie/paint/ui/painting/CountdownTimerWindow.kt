@@ -62,10 +62,12 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.pauseCountdown
 import com.reverie.paint.core.persistCountdownWindowState
+import com.reverie.paint.core.reapplyCountdownAnchor
 import com.reverie.paint.core.resetCountdown
 import com.reverie.paint.core.resumeCountdown
 import com.reverie.paint.core.startCountdown
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.isFloatingWindowUnpositioned
 import com.reverie.paint.ui.components.ReChip
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
@@ -94,37 +96,34 @@ internal fun CountdownTimerWindow(
     val hovered by interactionSource.collectIsHoveredAsState()
     val expanded = hovered || pinnedOpen
     val shape = Theme.cornerShape(14.dp)
-    val x = vm.countdownWindowX
-    val y = vm.countdownWindowY
-    val maxScreenW = (LocalConfiguration.current.screenWidthDp - 16).coerceAtLeast(156).dp
+    val configuration = LocalConfiguration.current
+    val density = LocalDensity.current
+    val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
+    val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    val maxScreenW = (configuration.screenWidthDp - 16).coerceAtLeast(156).dp
     val targetWidth = minOf(if (expanded) 224.dp else 156.dp, maxScreenW)
     val panelWidth by animateDpAsState(targetWidth, tween(180), label = "countdownWidth")
-    val density = LocalDensity.current
-    LaunchedEffect(expanded, vm.floatingHostWidthPx, vm.floatingHostHeightPx) {
-        if (vm.floatingHostWidthPx <= 0f || vm.floatingHostHeightPx <= 0f) return@LaunchedEffect
-        // Let animateContentSize settle before touching persisted coordinates. Doing this in
-        // onSizeChanged wrote SharedPreferences on every animation frame (and at 0x0 before
-        // the host measured).
-        delay(220L)
-        val width = vm.countdownWindowWidth.takeIf { it > 0f }
-            ?: with(density) { 156.dp.toPx() }
-        val height = vm.countdownWindowHeight.takeIf { it > 0f }
-            ?: with(density) { 42.dp.toPx() }
-        val maxX = (vm.floatingHostWidthPx - width).coerceAtLeast(0f)
-        val maxY = (vm.floatingHostHeightPx - height).coerceAtLeast(0f)
-        val nextX = vm.countdownWindowX.coerceIn(0f, maxX)
-        val nextY = vm.countdownWindowY.coerceIn(0f, maxY)
-        if (nextX != vm.countdownWindowX || nextY != vm.countdownWindowY) {
-            vm.countdownWindowX = nextX
-            vm.countdownWindowY = nextY
-            vm.persistCountdownWindowState()
-        }
-    }
+    var isDragging by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
             .zIndex(79f)
-            .offset { IntOffset(x.roundToInt().coerceAtLeast(0), y.roundToInt().coerceAtLeast(0)) }
+            .offset {
+                val unpositioned = isFloatingWindowUnpositioned(vm.countdownWindowX, vm.countdownWindowY)
+                val x = if (!unpositioned) {
+                    vm.countdownWindowX.roundToInt()
+                } else {
+                    val curW = if (vm.countdownWindowWidth > 0f) vm.countdownWindowWidth else with(density) { 156.dp.toPx() }
+                    ((screenWidthPx - curW) / 2f).coerceAtLeast(0f).roundToInt()
+                }
+                val y = if (!unpositioned) {
+                    vm.countdownWindowY.roundToInt()
+                } else {
+                    val curH = if (vm.countdownWindowHeight > 0f) vm.countdownWindowHeight else with(density) { 42.dp.toPx() }
+                    ((screenHeightPx - curH) / 2f).coerceAtLeast(0f).roundToInt()
+                }
+                IntOffset(x.coerceAtLeast(0), y.coerceAtLeast(0))
+            }
             .width(panelWidth)
             .reportUiSlot(vm, UiPanelSlot.COUNTDOWN_TIMER_WINDOW)
             .hoverable(interactionSource)
@@ -132,6 +131,9 @@ internal fun CountdownTimerWindow(
             .onSizeChanged { size ->
                 vm.countdownWindowWidth = size.width.toFloat()
                 vm.countdownWindowHeight = size.height.toFloat()
+                if (!isDragging) {
+                    vm.reapplyCountdownAnchor(density.density)
+                }
             }
             .clip(shape)
             .evadablePanelSurface(
@@ -149,12 +151,31 @@ internal fun CountdownTimerWindow(
                 .fillMaxWidth()
                 .pointerInput(Unit) {
                     detectDragGestures(
-                        onDragEnd = { vm.persistCountdownWindowState() },
-                        onDragCancel = { vm.persistCountdownWindowState() },
+                        onDragStart = {
+                            isDragging = true
+                            if (isFloatingWindowUnpositioned(vm.countdownWindowX, vm.countdownWindowY)) {
+                                val hostW = vm.floatingHostWidthPx.takeIf { it > 0f } ?: screenWidthPx
+                                val hostH = vm.floatingHostHeightPx.takeIf { it > 0f } ?: screenHeightPx
+                                val curW = if (vm.countdownWindowWidth > 0f) vm.countdownWindowWidth else with(density) { 156.dp.toPx() }
+                                val curH = if (vm.countdownWindowHeight > 0f) vm.countdownWindowHeight else with(density) { 42.dp.toPx() }
+                                vm.countdownWindowX = ((hostW - curW) / 2f).coerceAtLeast(0f)
+                                vm.countdownWindowY = ((hostH - curH) / 2f).coerceAtLeast(0f)
+                            }
+                        },
+                        onDragEnd = {
+                            isDragging = false
+                            vm.persistCountdownWindowState(updateAnchor = true)
+                        },
+                        onDragCancel = {
+                            isDragging = false
+                            vm.persistCountdownWindowState(updateAnchor = true)
+                        },
                     ) { change, drag ->
                         change.consume()
-                        val maxX = (vm.floatingHostWidthPx - vm.countdownWindowWidth).coerceAtLeast(0f)
-                        val maxY = (vm.floatingHostHeightPx - vm.countdownWindowHeight).coerceAtLeast(0f)
+                        val hostW = vm.floatingHostWidthPx.takeIf { it > 0f } ?: screenWidthPx
+                        val hostH = vm.floatingHostHeightPx.takeIf { it > 0f } ?: screenHeightPx
+                        val maxX = (hostW - vm.countdownWindowWidth).coerceAtLeast(0f)
+                        val maxY = (hostH - vm.countdownWindowHeight).coerceAtLeast(0f)
                         vm.countdownWindowX = (vm.countdownWindowX + drag.x).coerceIn(0f, maxX)
                         vm.countdownWindowY = (vm.countdownWindowY + drag.y).coerceIn(0f, maxY)
                     }

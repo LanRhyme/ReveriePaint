@@ -4,6 +4,8 @@ package com.reverie.paint.core
 import android.os.SystemClock
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.model.captureEdgeAnchor
+import com.reverie.paint.model.isFloatingWindowPositioned
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -13,22 +15,41 @@ internal fun PaintViewModel.toggleCountdownWindow() {
     persistCountdownWindowState()
 }
 
-internal fun PaintViewModel.persistCountdownWindowState() {
+internal fun PaintViewModel.persistCountdownWindowState(updateAnchor: Boolean = false) {
     if (!isAppContextReady()) return
     runCatching {
-        prefs.edit()
+        if (updateAnchor && isFloatingWindowPositioned(countdownWindowX, countdownWindowY)) {
+            if (isLandscapeMode) {
+                countdownWindowX_land = countdownWindowX
+                countdownWindowY_land = countdownWindowY
+            } else {
+                countdownWindowX_port = countdownWindowX
+                countdownWindowY_port = countdownWindowY
+            }
+            val hostW = floatingHostWidthPx
+            val hostH = floatingHostHeightPx
+            if (hostW > 0f && hostH > 0f) {
+                val density = appContext.resources.displayMetrics.density
+                val w = if (countdownWindowWidth > 0f) countdownWindowWidth else 156f * density
+                val h = if (countdownWindowHeight > 0f) countdownWindowHeight else 42f * density
+                captureEdgeAnchor(countdownWindowX, countdownWindowY, w, h, hostW, hostH)?.let {
+                    countdownAnchors.setForOrientation(isLandscapeMode, it)
+                }
+            }
+        }
+        val editor = prefs.edit()
             .putBoolean("countdown_window_open", countdownWindowOpen)
             .putFloat("countdown_window_x", countdownWindowX)
             .putFloat("countdown_window_y", countdownWindowY)
-            .putFloat(
-                if (isLandscapeMode) "countdown_window_x_land" else "countdown_window_x_port",
-                countdownWindowX,
-            )
-            .putFloat(
-                if (isLandscapeMode) "countdown_window_y_land" else "countdown_window_y_port",
-                countdownWindowY,
-            )
-            .apply()
+            .putFloat("countdown_window_x_land", countdownWindowX_land)
+            .putFloat("countdown_window_y_land", countdownWindowY_land)
+            .putFloat("countdown_window_x_port", countdownWindowX_port)
+            .putFloat("countdown_window_y_port", countdownWindowY_port)
+        countdownAnchors.land?.let { editor.putString("countdown_window_anchor_land", it.encode()) }
+            ?: editor.remove("countdown_window_anchor_land")
+        countdownAnchors.port?.let { editor.putString("countdown_window_anchor_port", it.encode()) }
+            ?: editor.remove("countdown_window_anchor_port")
+        editor.apply()
     }
 }
 
