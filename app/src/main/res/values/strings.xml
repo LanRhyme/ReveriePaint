@@ -467,6 +467,13 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_main_desc">Application preferences, interface themes, and drawing hardware settings</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_empty">No matching settings</string>
+    <string name="settings_layout">Interface &amp; Layout</string>
+    <string name="settings_layout_sub">Canvas grid, panel opacity and scale, docked or floating workspace</string>
+    <string name="layout_category_canvas">Canvas Display</string>
+    <string name="settings_privacy_advanced">Privacy &amp; Advanced</string>
+    <string name="settings_privacy_advanced_sub">Crash telemetry, reference cache and developer options</string>
     <string name="settings_group_touch_stylus">Touch &amp; Stylus</string>
     <string name="settings_group_canvas_display">Display &amp; Color</string>
     <string name="settings_group_efficiency">Efficiency &amp; Aids</string>
@@ -3030,7 +3037,7 @@
     <string name="about_oss_desc_onnx">On-device neural network inference runtime driving AI assisted features such as smart shading</string>
     <string name="about_oss_desc_kotlin">Kotlin standard library and coroutines</string>
     <string name="about_oss_desc_lxgw">Bundled interface font</string>
-    <string name="about_oss_desc_kritares">Bundled brush tips, textures and presets from the official Krita default resource bundle, licensed as declared in its metadata</string>
+    <string name="about_oss_desc_kritares">Bundled brush tips, textures and presets from the Krita default resources, attributed to David Revoy, Ramon Miranda and the Blender Foundation under CC-BY 3.0</string>
     <string name="about_oss_desc_models">Human and planar head base meshes used as drawing and perspective reference</string>
     <string name="about_oss_desc_catmodel">Animal reference model, rig and skin weights rebuilt by this project</string>
     <string name="about_oss_desc_sfx">Paper friction sound sample used by the writing sound engine</string>

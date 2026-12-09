@@ -467,6 +467,13 @@
     <!-- Settings -->
     <string name="settings_title">设置</string>
     <string name="settings_main_desc">应用偏好设置、界面主题与绘图硬件配置</string>
+    <string name="settings_search_hint">搜索设置项</string>
+    <string name="settings_search_empty">没有找到相关设置</string>
+    <string name="settings_layout">界面与布局</string>
+    <string name="settings_layout_sub">画布网格、面板透明度与缩放、停靠或悬浮工作区</string>
+    <string name="layout_category_canvas">画布显示</string>
+    <string name="settings_privacy_advanced">隐私与高级</string>
+    <string name="settings_privacy_advanced_sub">崩溃遥测、参考图缓存与开发者选项</string>
     <string name="settings_group_touch_stylus">触控与手写笔</string>
     <string name="settings_group_canvas_display">显示与色彩</string>
     <string name="settings_group_efficiency">效率与辅助</string>
@@ -3030,7 +3037,7 @@
     <string name="about_oss_desc_onnx">端侧神经网络推理运行时，驱动智能阴影等 AI 辅助特性</string>
     <string name="about_oss_desc_kotlin">Kotlin 标准库与协程</string>
     <string name="about_oss_desc_lxgw">内置界面字体</string>
-    <string name="about_oss_desc_kritares">内置笔尖、纹理与笔刷预设，源自 Krita 官方默认资源包，许可以包内元数据为准</string>
+    <string name="about_oss_desc_kritares">内置笔尖、纹理与笔刷预设，源自 Krita 默认资源，按 CC-BY 3.0 署名 David Revoy、Ramon Miranda 与 Blender Foundation</string>
     <string name="about_oss_desc_models">人体与头部切面素模，用于速写起稿与透视参考</string>
     <string name="about_oss_desc_catmodel">动物起稿参考模型，骨骼与蒙皮由本项目重建校准</string>
     <string name="about_oss_desc_sfx">纸张摩擦音效采样，用于手写笔书写音效</string>

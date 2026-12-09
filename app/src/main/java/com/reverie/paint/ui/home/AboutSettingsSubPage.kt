@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.rounded.Description
@@ -110,7 +109,7 @@ fun AboutSettingsSubPage(
         label = "phase",
     )
 
-    ReSettingsScrollContainer(
+    SettingsScrollContainer(
         backgroundColor = if (compact || hasCustomBg) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -561,7 +560,7 @@ private fun ossLibraryGroups(): List<Pair<Int, List<OssLibrary>>> = listOf(
     ),
     R.string.about_oss_group_assets to listOf(
         OssLibrary("LXGW WenKai Lite", "LXGW", "SIL OFL 1.1", R.string.about_oss_desc_lxgw, "https://github.com/lxgw/LxgwWenKai"),
-        OssLibrary("Krita Default Resources", "Timothée Giet, Ramon Miranda, David Revoy & others", "CC0", R.string.about_oss_desc_kritares, "https://krita.org"),
+        OssLibrary("Krita Default Resources", "David Revoy, Ramon Miranda, Blender Foundation & others", "CC-BY 3.0", R.string.about_oss_desc_kritares, "https://krita.org"),
         OssLibrary("Blender Studio Human Base Meshes", "Blender Studio", "CC0-1.0", R.string.about_oss_desc_models, "https://download.blender.org/demo/asset-bundles/human-base-meshes/"),
         OssLibrary("Meshy AI", "Meshy AI & ReveriePaint", "CC0-1.0", R.string.about_oss_desc_catmodel, "https://www.meshy.ai"),
         OssLibrary("brush_sfx", "davi133", "GPL-3.0", R.string.about_oss_desc_sfx, "https://github.com/davi133/brush_sfx"),
@@ -799,14 +798,19 @@ private fun AboutGroupItem(
     onClick: (() -> Unit)?,
 ) {
     val colors = Theme.current
+    val highlighted = SettingsFocus.highlightTitle == title
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .settingsAnchor(title)
             .clip(shape)
             .background(colors.panel)
             .then(
                 if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+            )
+            .then(
+                if (highlighted) Modifier.border(1.5.dp, colors.accent, shape) else Modifier
             )
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {

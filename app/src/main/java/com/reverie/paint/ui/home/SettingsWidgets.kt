@@ -38,6 +38,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -78,13 +80,21 @@ fun settingGroupShape(
 @Composable
 internal fun SettingCategoryTitle(title: String) {
     val colors = Theme.current
+    val anchors = LocalSettingsAnchors.current
+    val titleColor by animateColorAsState(
+        targetValue = if (SettingsFocus.highlightTitle == title) colors.text else colors.accent,
+        animationSpec = Motion.colorSpec(),
+        label = "settingCategoryHighlight",
+    )
     Text(
         text = title,
-        color = colors.accent,
+        color = titleColor,
         fontSize = 12.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 6.dp, top = 18.dp, bottom = 8.dp),
+        modifier = Modifier
+            .onGloballyPositioned { anchors?.register(title, it) }
+            .padding(start = 6.dp, top = 18.dp, bottom = 8.dp),
     )
 }
 
@@ -107,14 +117,27 @@ internal fun SettingCardBox(
     shape: RoundedCornerShape = RoundedCornerShape(Theme.corners.card),
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
+    highlight: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val colors = Theme.current
+    val strokeColor by animateColorAsState(
+        targetValue = if (highlight) colors.accent else Color.Transparent,
+        animationSpec = Motion.colorSpec(),
+        label = "settingCardHighlight",
+    )
+    val flashColor by animateColorAsState(
+        targetValue = if (highlight) colors.accent.copy(alpha = 0.18f) else Color.Transparent,
+        animationSpec = Motion.colorSpec(),
+        label = "settingCardFlash",
+    )
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(colors.panel)
+            .background(flashColor)
+            .border(1.5.dp, strokeColor, shape)
             .then(
                 if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
             )
@@ -165,7 +188,12 @@ internal fun SettingNavGroupItem(
     onClick: () -> Unit,
 ) {
     val colors = Theme.current
-    SettingCardBox(shape = shape, onClick = onClick) {
+    SettingCardBox(
+        shape = shape,
+        modifier = Modifier.settingsAnchor(title),
+        highlight = SettingsFocus.highlightTitle == title,
+        onClick = onClick,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -238,7 +266,12 @@ internal fun SettingValueGroupItem(
     onClick: (() -> Unit)? = null,
 ) {
     val colors = Theme.current
-    SettingCardBox(shape = shape, onClick = onClick) {
+    SettingCardBox(
+        shape = shape,
+        modifier = Modifier.settingsAnchor(title),
+        highlight = SettingsFocus.highlightTitle == title,
+        onClick = onClick,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -317,6 +350,8 @@ internal fun SettingRadioGroupItem(
     )
     SettingCardBox(
         shape = shape,
+        modifier = Modifier.settingsAnchor(title),
+        highlight = SettingsFocus.highlightTitle == title,
         onClick = if (enabled) onClick else null,
     ) {
         Row(
@@ -384,6 +419,8 @@ internal fun SettingSwitchGroupItem(
     val colors = Theme.current
     SettingCardBox(
         shape = shape,
+        modifier = Modifier.settingsAnchor(title),
+        highlight = SettingsFocus.highlightTitle == title,
         onClick = if (enabled) { { onCheckedChange(!checked) } } else null,
     ) {
         Row(
@@ -446,7 +483,12 @@ internal fun SettingDropdownGroupItem(
     val colors = Theme.current
     var expanded by remember { mutableStateOf(false) }
 
-    SettingCardBox(shape = shape, onClick = { expanded = true }) {
+    SettingCardBox(
+        shape = shape,
+        modifier = Modifier.settingsAnchor(title),
+        highlight = SettingsFocus.highlightTitle == title,
+        onClick = { expanded = true },
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -560,7 +602,11 @@ internal fun SettingSliderGroupItem(
     onValueChange: (Float) -> Unit,
 ) {
     val colors = Theme.current
-    SettingCardBox(shape = shape) {
+    SettingCardBox(
+        shape = shape,
+        modifier = Modifier.settingsAnchor(title),
+        highlight = SettingsFocus.highlightTitle == title,
+    ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -623,7 +669,11 @@ internal fun <T> SettingSegmentGroupItem(
     onSelect: (T) -> Unit,
 ) {
     val colors = Theme.current
-    SettingCardBox(shape = shape) {
+    SettingCardBox(
+        shape = shape,
+        modifier = Modifier.settingsAnchor(title),
+        highlight = SettingsFocus.highlightTitle == title,
+    ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -811,7 +861,12 @@ internal fun SettingStylusDeviceRow(
     onClick: (() -> Unit)? = null,
 ) {
     val colors = Theme.current
-    SettingCardBox(shape = shape, onClick = onClick) {
+    SettingCardBox(
+        shape = shape,
+        modifier = Modifier.settingsAnchor(title),
+        highlight = SettingsFocus.highlightTitle == title,
+        onClick = onClick,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

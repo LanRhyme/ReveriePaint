@@ -16,12 +16,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.NotificationsActive
@@ -58,16 +56,6 @@ internal fun GeneralSettingsSubPage(
     val context = LocalContext.current
     val activity = context as? Activity
     var showAutoSaveHistoryDialog by remember { mutableStateOf(false) }
-    var showDeveloperSettings by remember { mutableStateOf(false) }
-
-    if (showDeveloperSettings) {
-        DeveloperSettingsSubPage(
-            vm = vm,
-            compact = compact,
-            onBack = { showDeveloperSettings = false },
-        )
-        return
-    }
 
     val intervalOptions = listOf(
         1 to stringResource(R.string.settings_minute_unit, 1),
@@ -94,7 +82,7 @@ internal fun GeneralSettingsSubPage(
         200 to stringResource(R.string.settings_step_unit, 200),
     )
 
-    ReSettingsScrollContainer(
+    SettingsScrollContainer(
         backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -334,7 +322,7 @@ internal fun GeneralSettingsSubPage(
                     summary = scheduleModeSummary,
                     options = scheduleModeOptions,
                     selected = vm.renderScheduleMode.id,
-                    shape = settingGroupShape(0, 3),
+                    shape = settingGroupShape(0, 2),
                     onSelect = { id ->
                         vm.updateRenderScheduleMode(com.reverie.paint.model.RenderScheduleMode.fromId(id))
                     },
@@ -347,31 +335,10 @@ internal fun GeneralSettingsSubPage(
                     currentText = undoOptions.find { it.first == vm.maxUndoSteps }?.second
                         ?: stringResource(R.string.settings_step_unit, vm.maxUndoSteps),
                     options = undoOptions.map { it.second },
-                    shape = settingGroupShape(1, 3),
+                    shape = settingGroupShape(1, 2),
                     onSelect = { idx ->
                         vm.updateMaxUndoSteps(undoOptions[idx].first)
                     },
-                )
-
-                ReferenceCacheSettings(
-                    vm = vm,
-                    shape = settingGroupShape(2, 3),
-                    showTitle = false,
-                )
-            }
-
-            // Section 4: 隐私 (崩溃报告自动上报)
-            TelemetrySettingsSection()
-
-            // Section 5: 高级与开发者选项
-            SettingCategoryTitle(stringResource(R.string.settings_category_advanced))
-            SettingGroup {
-                SettingNavGroupItem(
-                    icon = Icons.Rounded.DeveloperMode,
-                    title = stringResource(R.string.settings_developer_options),
-                    summary = stringResource(R.string.settings_developer_options_sub),
-                    shape = settingGroupShape(0, 1),
-                    onClick = { showDeveloperSettings = true },
                 )
             }
 
