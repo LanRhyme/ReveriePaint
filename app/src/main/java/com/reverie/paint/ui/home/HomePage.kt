@@ -541,26 +541,42 @@ fun HomePage(vm: PaintViewModel) {
                 val density = LocalDensity.current
                 val config = LocalConfiguration.current
                 val isTabletWidth = config.screenWidthDp >= 600
-                val gridMinCell = when (vm.galleryCardSize) {
-                    "COMPACT" -> if (isTabletWidth) 156.dp else 150.dp
-                    "LARGE" -> if (isTabletWidth) 224.dp else 220.dp
-                    else -> if (isTabletWidth) 182.dp else 164.dp
-                }
                 val gridHPadding = when (vm.galleryCardSize) {
-                    "COMPACT" -> 16.dp
+                    "COMPACT" -> if (isTabletWidth) 16.dp else 12.dp
                     "LARGE" -> if (isTabletWidth) 22.dp else 16.dp
                     else -> if (isTabletWidth) 18.dp else 16.dp
                 }
                 val gridHSpacing = when (vm.galleryCardSize) {
-                    "COMPACT" -> 16.dp
+                    "COMPACT" -> if (isTabletWidth) 16.dp else 10.dp
                     "LARGE" -> if (isTabletWidth) 22.dp else 16.dp
-                    else -> if (isTabletWidth) 18.dp else 16.dp
+                    else -> if (isTabletWidth) 18.dp else 14.dp
                 }
                 val gridVSpacing = when (vm.galleryCardSize) {
-                    "COMPACT" -> 18.dp
+                    "COMPACT" -> if (isTabletWidth) 18.dp else 14.dp
                     "LARGE" -> if (isTabletWidth) 24.dp else 22.dp
                     else -> if (isTabletWidth) 20.dp else 18.dp
                 }
+                val gridWidth = config.screenWidthDp.dp - gridHPadding * 2
+                // 手机上三档预设的最小单元宽都会超过半屏, 按最小宽自适应会永远塌成单列;
+                // 手机改为直接定列数 (紧凑 3 / 标准 2 / 大 1), 平板仍按单元最小宽随窗口宽度自适应
+                val gridColumns = if (isTabletWidth) {
+                    val minCell = when (vm.galleryCardSize) {
+                        "COMPACT" -> 156.dp
+                        "LARGE" -> 224.dp
+                        else -> 182.dp
+                    }
+                    ((gridWidth + gridHSpacing) / (minCell + gridHSpacing)).toInt().coerceAtLeast(1)
+                } else {
+                    val desired = when (vm.galleryCardSize) {
+                        "COMPACT" -> 3
+                        "LARGE" -> 1
+                        else -> 2
+                    }
+                    // 分屏/小窗下窗口可能窄到排不下目标列数, 按最小可读单元宽回退
+                    val maxColumns = ((gridWidth + gridHSpacing) / (88.dp + gridHSpacing)).toInt().coerceAtLeast(1)
+                    desired.coerceAtMost(maxColumns)
+                }
+                val isDenseCard = !isTabletWidth && gridColumns >= 3
                 val topContentInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp
                 val bottomContentInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 110.dp
                 val showCollabBanner = vm.collab.showRecoveryBanner && vm.collab.recoverableSession != null && !vm.collab.isActive
@@ -640,7 +656,7 @@ fun HomePage(vm: PaintViewModel) {
                             }
                         } else {
                             LazyVerticalGrid(
-                                columns = GridCells.Adaptive(minSize = gridMinCell),
+                                columns = GridCells.Fixed(gridColumns),
                                 state = if (folderKey == null) rootGridState else folderGridState,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1150,6 +1166,7 @@ fun HomePage(vm: PaintViewModel) {
                                                             isMergePending = isMergePendingTarget,
                                                             isMergeTarget = isMergeReadyTarget,
                                                             colors = colors,
+                                                            dense = isDenseCard,
                                                         )
                                                     }
                                                 }
@@ -1159,6 +1176,7 @@ fun HomePage(vm: PaintViewModel) {
                                                     isSelectMode = isSelectMode,
                                                     colors = colors,
                                                     showDetails = vm.galleryShowCardMeta,
+                                                    dense = isDenseCard,
                                                     onRenameClick = {
                                                         if (isSelectMode) {
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)

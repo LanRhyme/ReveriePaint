@@ -179,6 +179,7 @@ internal fun GalleryMicroBadge(
     containerColor: Color,
     contentColor: Color,
     borderColor: Color,
+    dense: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -186,26 +187,29 @@ internal fun GalleryMicroBadge(
             .clip(CircleShape)
             .background(containerColor)
             .border(0.5.dp, borderColor, CircleShape)
-            .padding(horizontal = 6.5.dp, vertical = 2.5.dp),
+            .padding(horizontal = if (dense) 4.5.dp else 6.5.dp, vertical = if (dense) 3.5.dp else 2.5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         if (iconRes != null) {
             Icon(
                 painter = painterResource(iconRes),
-                contentDescription = null,
+                contentDescription = if (dense) text else null,
                 tint = contentColor,
-                modifier = Modifier.size(10.dp),
+                modifier = Modifier.size(if (dense) 11.dp else 10.dp),
             )
         }
-        Text(
-            text = text,
-            color = contentColor,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            softWrap = false,
-        )
+        // 窄卡片 (手机三列) 只留图标, 文字角标会和相邻角标互相压住
+        if (!dense || iconRes == null) {
+            Text(
+                text = text,
+                color = contentColor,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
