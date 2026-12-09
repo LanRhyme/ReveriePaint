@@ -651,6 +651,9 @@ internal fun PaintViewModel.touchEnd(
             }
         }
     }
+    if (!deferOverrideRestore) {
+        flushPendingToolAfterStroke()
+    }
 }
 
 internal fun PaintViewModel.touchCancel() {
@@ -688,6 +691,7 @@ internal fun PaintViewModel.touchCancel() {
             }
         }
     }
+    flushPendingToolAfterStroke()
 }
 
 internal fun PaintViewModel.replaySymmetricBranches(
@@ -723,6 +727,7 @@ internal fun PaintViewModel.replaySymmetricBranches(
             restoreOverrideNative()
         }
         onComplete?.invoke()
+        flushPendingToolAfterStroke()
         return
     }
     val h = renderHandler ?: run {
@@ -733,6 +738,7 @@ internal fun PaintViewModel.replaySymmetricBranches(
             restoreOverrideNative()
         }
         onComplete?.invoke()
+        flushPendingToolAfterStroke()
         return
     }
 
@@ -764,6 +770,7 @@ internal fun PaintViewModel.replaySymmetricBranches(
             restoreOverrideNative()
         }
         onComplete?.invoke()
+        flushPendingToolAfterStroke()
         return
     }
 
@@ -845,6 +852,7 @@ internal fun PaintViewModel.replaySymmetricBranches(
             mainHandler.post {
                 refreshLayerThumbs()
                 onComplete?.invoke()
+                flushPendingToolAfterStroke()
             }
         }
     }
@@ -935,8 +943,19 @@ internal fun PaintViewModel.switchToBrushAfterLongPressPick() {
     }
 }
 
+internal fun PaintViewModel.flushPendingToolAfterStroke() {
+    val nextTool = pendingToolIdAfterStroke ?: return
+    pendingToolIdAfterStroke = null
+    applyTool(nextTool)
+}
+
 internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
     if (isQuickShapeEditing) return
+    if (!force && isStylusTouching) {
+        pendingToolIdAfterStroke = toolId
+        return
+    }
+    pendingToolIdAfterStroke = null
     if (isEraserMode) {
         setEraserModeInternal(false, showToast = false)
     }
@@ -1108,8 +1127,8 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
                     com.reverie.paint.core.brushstore.BrushApply.applyToolResume(brushSize, brushOpacity, brushFlow)
                 }
             } else {
-                // 工具切换或预设改变: 统一走标准预设加载流程, 保证间距、动态、笔尖与 compositeOp 完整恢复并覆盖工具记忆
-                selectBrushPreset(targetPreset.index)
+                // 工具切换或预设改变: 统一走标准预设加载流程, 立即调度以免额外 65ms 防抖叠加延迟
+                selectBrushPreset(targetPreset.index, immediate = true)
             }
         }
         lastDrawingToolId = toolId

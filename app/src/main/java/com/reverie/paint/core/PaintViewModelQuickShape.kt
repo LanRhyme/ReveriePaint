@@ -50,6 +50,7 @@ internal fun PaintViewModel.beginQuickShape(
     disarmStrokeStartKick()
     activeStrokeToolOverride = null
     activeStrokePresetSwitched = false
+    pendingToolIdAfterStroke = null
 
     val snapped = QuickShapeGeometry.snapLine(shape, quickShapeAngleSnapEnabled)
     val active = if (quickShapeCurvedContourEnabled &&

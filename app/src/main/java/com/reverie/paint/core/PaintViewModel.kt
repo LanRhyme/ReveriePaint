@@ -418,6 +418,12 @@ class PaintViewModel : ViewModel() {
     var lastDrawingToolId: String = "brush"
         internal set
 
+    /** 运笔期间触发的延迟工具切换 (避免中途改写 m_toolMode 导致间接绘制笔画收尾变橡皮) */
+    internal var pendingToolIdAfterStroke: String? = null
+
+    /** 工具预设默认尺寸缓存 (避免 120Hz 光标绘制重复读盘解析 .kpp) */
+    internal val cachedToolPresetSizes = HashMap<String, Double>(4)
+
     /** 是否正在执行图层复制, 防抖防止连续狂点触发多线程竞态崩溃 */
     var isCopyingLayer by mutableStateOf(false)
         internal set
@@ -1580,6 +1586,8 @@ class PaintViewModel : ViewModel() {
         presetSelectDebounceJob = null
         isPresetLoading = false
         queuedPresetIndex = null
+        pendingToolIdAfterStroke = null
+        cachedToolPresetSizes.clear()
         com.reverie.paint.core.brushstore.AtomicFiles.flushPending()
         closePerformanceHintSession()
         if (collab.isActive) {

@@ -257,6 +257,19 @@ class GenericStylusAdapter : StylusBrandAdapter {
         pendingPrimarySingleClickRunnable = null
     }
 
+    override fun flushPendingSingleClickOnTouchDown(
+        vm: PaintViewModel,
+        feedbackManager: StylusFeedbackManager,
+    ): Boolean {
+        val tracker = trackerFor(GenericButtonKind.PRIMARY)
+        if (tracker.isDown) return false
+        val runnable = pendingPrimarySingleClickRunnable ?: return false
+        handler.removeCallbacks(runnable)
+        pendingPrimarySingleClickRunnable = null
+        if (!tracker.consumePendingSingleClick()) return false
+        return dispatchAction(vm.genericPrimaryButtonAction, vm, feedbackManager)
+    }
+
     private fun shouldIntercept(
         kind: GenericButtonKind,
         tracker: GenericSideButtonTracker,
