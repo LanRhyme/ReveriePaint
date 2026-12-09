@@ -247,3 +247,68 @@ fun resolveEdgeAnchor(
     }
     return out
 }
+
+/**
+ * 悬浮小窗折叠/展开切换时的位置锚定策略。
+ * - [TOP_GRIP]: 竖条模式（顶部横向抓握条），切换时顶缘固定在抓握条所在 Y，水平按贴边/居中对齐。
+ * - [LEFT_GRIP]: 横条模式（左侧纵向抓握条），切换时左缘固定在抓握条所在 X，垂直居中对齐。
+ * - [TOP_LEFT]: 多列网格模式（左上角折叠入口），切换时固定左上角原点。
+ */
+enum class FloatingCollapseAnchorMode {
+    TOP_GRIP,
+    LEFT_GRIP,
+    TOP_LEFT,
+}
+
+/**
+ * 计算悬浮小窗在折叠/展开引起尺寸从 ([oldW], [oldH]) 变为 ([newW], [newH]) 时的目标左上角原点，
+ * 使折叠胶囊落回触发折叠的抓握条（横条/竖条）位置，并在合法范围内贴合宿主边界。
+ */
+fun resolveCollapseTransitionOrigin(
+    originX: Float,
+    originY: Float,
+    oldW: Float,
+    oldH: Float,
+    newW: Float,
+    newH: Float,
+    parentW: Float,
+    parentH: Float,
+    edgeSnapThresholdPx: Float,
+    mode: FloatingCollapseAnchorMode,
+    out: WindowOrigin,
+): WindowOrigin {
+    val rawX: Float
+    val rawY: Float
+    when (mode) {
+        FloatingCollapseAnchorMode.TOP_GRIP -> {
+            rawY = originY
+            val distLeft = originX
+            val distRight = parentW - (originX + oldW)
+            rawX = when {
+                parentW > 0f && distRight < distLeft && distRight <= edgeSnapThresholdPx ->
+                    originX + oldW - newW
+                distLeft <= edgeSnapThresholdPx -> originX
+                else -> originX + (oldW - newW) / 2f
+            }
+        }
+        FloatingCollapseAnchorMode.LEFT_GRIP -> {
+            rawX = originX
+            rawY = originY + (oldH - newH) / 2f
+        }
+        FloatingCollapseAnchorMode.TOP_LEFT -> {
+            rawX = originX
+            rawY = originY
+        }
+    }
+    out.x = if (parentW > 0f && newW <= parentW) {
+        rawX.coerceIn(0f, parentW - newW)
+    } else {
+        rawX.coerceAtLeast(0f)
+    }
+    out.y = if (parentH > 0f && newH <= parentH) {
+        rawY.coerceIn(0f, parentH - newH)
+    } else {
+        rawY.coerceAtLeast(0f)
+    }
+    return out
+}

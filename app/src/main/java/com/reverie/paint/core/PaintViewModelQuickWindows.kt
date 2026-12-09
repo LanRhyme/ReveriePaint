@@ -43,6 +43,10 @@ internal fun PaintViewModel.persistQuickActionsState(updateAnchor: Boolean = fal
         p.putString("quick_action_layout", quickActionsConfig.layoutMode.id)
         p.putBoolean("quick_action_show_labels", quickActionsConfig.showLabels)
         p.putFloat("quick_action_ui_scale", quickActionsConfig.uiScale.coerceIn(0.7f, 1.35f))
+        p.putInt(
+            "quick_action_max_visible",
+            QuickActionScrollSpec.clampVisibleCount(quickActionsConfig.maxVisibleCount),
+        )
         val actionsStr = quickActionsConfig.actionIds.joinToString(",")
         p.putString("quick_action_actions", actionsStr)
         p.apply()
@@ -349,39 +353,113 @@ private fun PaintViewModel.referenceGeometry(density: Float): QuickWindowGeom {
 }
 
 private fun PaintViewModel.quickActionGeometry(density: Float): QuickWindowGeom {
+    val scale = quickActionsConfig.uiScale.coerceIn(0.7f, 1.35f)
+    val hostW = when {
+        floatingHostWidthPx > 0f -> floatingHostWidthPx / density
+        isAppContextReady() -> appContext.resources.displayMetrics.widthPixels / density
+        else -> 800f
+    }
+    val hostH = when {
+        floatingHostHeightPx > 0f -> floatingHostHeightPx / density
+        isAppContextReady() -> appContext.resources.displayMetrics.heightPixels / density
+        else -> 600f
+    }
+    val stripMaxDp = QuickActionScrollSpec.maxStripLengthDp(
+        maxVisibleCount = quickActionsConfig.maxVisibleCount,
+        layoutMode = quickActionsConfig.layoutMode,
+        showLabels = quickActionsConfig.showLabels,
+        uiScale = scale,
+        hostWidthDp = hostW,
+        hostHeightDp = hostH,
+    )
     val fallbackW = when {
-        quickActionCollapsed -> 64f * density
-        quickActionsConfig.layoutMode == QuickActionLayoutMode.COLUMN -> 56f * density
-        quickActionsConfig.layoutMode == QuickActionLayoutMode.ROW -> 240f * density
-        quickActionsConfig.layoutMode == QuickActionLayoutMode.GRID_2 -> 110f * density
-        else -> 160f * density
+        quickActionCollapsed -> 106f * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.COLUMN ->
+            (if (quickActionsConfig.showLabels) 64f else 52f) * scale * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.ROW ->
+            (stripMaxDp + 32f * scale) * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.GRID_2 ->
+            (if (quickActionsConfig.showLabels) 120f else 108f) * scale * density
+        else -> (if (quickActionsConfig.showLabels) 176f else 156f) * scale * density
     }
     val fallbackH = when {
-        quickActionCollapsed -> 44f * density
-        quickActionsConfig.layoutMode == QuickActionLayoutMode.COLUMN -> 280f * density
-        quickActionsConfig.layoutMode == QuickActionLayoutMode.ROW -> 76f * density
-        else -> 160f * density
+        quickActionCollapsed -> 42f * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.COLUMN ->
+            (stripMaxDp + 32f * scale) * density
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.ROW ->
+            (if (quickActionsConfig.showLabels) 56f else 48f) * scale * density
+        else -> minOf(stripMaxDp + 44f * scale, hostH * 0.6f) * density
     }
     val w = if (quickActionWindowWidth > 0f) quickActionWindowWidth else fallbackW
     val h = if (quickActionWindowHeight > 0f) quickActionWindowHeight else fallbackH
-    val gripH = if (quickActionCollapsed) {
-        h
-    } else {
-        minOf(DragGripSpec.QUICK_ACTION_TOP_BAR_HEIGHT_DP * density, h)
+    val gripLeft: Float
+    val gripTop: Float
+    val gripW: Float
+    val gripH: Float
+    when {
+        quickActionCollapsed -> {
+            gripLeft = 0f
+            gripTop = 0f
+            gripW = w
+            gripH = h
+        }
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.ROW -> {
+            val barH = DragGripSpec.QUICK_BRUSH_SIDE_HEIGHT_DP * scale * density
+            gripW = minOf(DragGripSpec.QUICK_BRUSH_SIDE_WIDTH_DP * scale * density, w)
+            gripH = minOf(barH, h)
+            gripLeft = DragGripSpec.QUICK_BRUSH_SIDE_INSET_DP * scale * density
+            gripTop = ((h - barH) / 2f).coerceAtLeast(0f)
+        }
+        quickActionsConfig.layoutMode == QuickActionLayoutMode.COLUMN -> {
+            val barW = DragGripSpec.QUICK_BRUSH_TOP_WIDTH_DP * scale * density
+            gripW = minOf(barW, w)
+            gripH = minOf(DragGripSpec.QUICK_BRUSH_TOP_HEIGHT_DP * scale * density, h)
+            gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
+            gripTop = 0f
+        }
+        else -> {
+            gripLeft = 0f
+            gripTop = 0f
+            gripW = w
+            gripH = minOf(DragGripSpec.QUICK_ACTION_TOP_BAR_HEIGHT_DP * scale * density, h)
+        }
     }
-    return resolveGeomWithGrip(quickActionGrip, w, h, 0f, 0f, w, gripH)
+    return resolveGeomWithGrip(quickActionGrip, w, h, gripLeft, gripTop, gripW, gripH)
 }
 
 private fun PaintViewModel.quickBrushGeometry(density: Float): QuickWindowGeom {
+    val scale = quickBrushUiScale.coerceIn(0.7f, 1.35f)
+    val hostW = when {
+        floatingHostWidthPx > 0f -> floatingHostWidthPx / density
+        isAppContextReady() -> appContext.resources.displayMetrics.widthPixels / density
+        else -> 800f
+    }
+    val hostH = when {
+        floatingHostHeightPx > 0f -> floatingHostHeightPx / density
+        isAppContextReady() -> appContext.resources.displayMetrics.heightPixels / density
+        else -> 600f
+    }
+    val stripMaxDp = QuickActionScrollSpec.maxStripLengthDp(
+        maxVisibleCount = quickBrushMaxLength,
+        layoutMode = if (quickBrushOrientation == "vertical") {
+            QuickActionLayoutMode.COLUMN
+        } else {
+            QuickActionLayoutMode.ROW
+        },
+        showLabels = false,
+        uiScale = scale,
+        hostWidthDp = hostW,
+        hostHeightDp = hostH,
+    )
     val fallbackW = when {
-        quickBrushCollapsed -> 64f * density
-        quickBrushOrientation == "vertical" -> 54f * density
-        else -> (quickBrushMaxLength * 43f - 1f).coerceAtLeast(42f) * density
+        quickBrushCollapsed -> 106f * density
+        quickBrushOrientation == "vertical" -> 48f * scale * density
+        else -> (stripMaxDp + 32f * scale) * density
     }
     val fallbackH = when {
-        quickBrushCollapsed -> 44f * density
-        quickBrushOrientation == "vertical" -> 260f * density
-        else -> 54f * density
+        quickBrushCollapsed -> 42f * density
+        quickBrushOrientation == "vertical" -> (stripMaxDp + 32f * scale) * density
+        else -> 48f * scale * density
     }
     val w = if (quickBrushWindowWidth > 0f) quickBrushWindowWidth else fallbackW
     val h = if (quickBrushWindowHeight > 0f) quickBrushWindowHeight else fallbackH
@@ -397,17 +475,17 @@ private fun PaintViewModel.quickBrushGeometry(density: Float): QuickWindowGeom {
             gripH = h
         }
         quickBrushOrientation == "vertical" -> {
-            val barW = DragGripSpec.QUICK_BRUSH_TOP_WIDTH_DP * density
+            val barW = DragGripSpec.QUICK_BRUSH_TOP_WIDTH_DP * scale * density
             gripW = minOf(barW, w)
-            gripH = minOf(DragGripSpec.QUICK_BRUSH_TOP_HEIGHT_DP * density, h)
+            gripH = minOf(DragGripSpec.QUICK_BRUSH_TOP_HEIGHT_DP * scale * density, h)
             gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
             gripTop = 0f
         }
         else -> {
-            val barH = DragGripSpec.QUICK_BRUSH_SIDE_HEIGHT_DP * density
-            gripW = minOf(DragGripSpec.QUICK_BRUSH_SIDE_WIDTH_DP * density, w)
+            val barH = DragGripSpec.QUICK_BRUSH_SIDE_HEIGHT_DP * scale * density
+            gripW = minOf(DragGripSpec.QUICK_BRUSH_SIDE_WIDTH_DP * scale * density, w)
             gripH = minOf(barH, h)
-            gripLeft = DragGripSpec.QUICK_BRUSH_SIDE_INSET_DP * density
+            gripLeft = DragGripSpec.QUICK_BRUSH_SIDE_INSET_DP * scale * density
             gripTop = ((h - barH) / 2f).coerceAtLeast(0f)
         }
     }

@@ -243,4 +243,160 @@ class FloatingWindowClampTest {
         assertNull(FloatingEdgeAnchor.decode("L:10,B:Infinity"))
         assertNull(FloatingEdgeAnchor.decode("L:10"))
     }
+
+    @Test
+    fun `resolveCollapseTransitionOrigin pins TOP_GRIP vertical panels to top grip bar and restores origin on expand`() {
+        val out = WindowOrigin()
+        val hostW = 1280f
+        val hostH = 800f
+        val snap = 64f
+        val oldW = 100f
+        val oldH = 400f
+        val collapsedW = 212f
+        val collapsedH = 84f
+
+        // 右侧贴边靠下：收起时顶部（横条）Y 不变，右缘贴边对齐
+        resolveCollapseTransitionOrigin(
+            originX = 1150f,
+            originY = 300f,
+            oldW = oldW,
+            oldH = oldH,
+            newW = collapsedW,
+            newH = collapsedH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(300f, out.y)
+        assertEquals(1150f + oldW - collapsedW, out.x)
+
+        // 再展开回原尺寸：还原为原本的 (1150f, 300f)
+        resolveCollapseTransitionOrigin(
+            originX = out.x,
+            originY = out.y,
+            oldW = collapsedW,
+            oldH = collapsedH,
+            newW = oldW,
+            newH = oldH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(1150f, out.x)
+        assertEquals(300f, out.y)
+
+        // 左侧贴边：收起时左缘与顶部横条均原地不动
+        resolveCollapseTransitionOrigin(
+            originX = 24f,
+            originY = 250f,
+            oldW = oldW,
+            oldH = oldH,
+            newW = collapsedW,
+            newH = collapsedH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(24f, out.x)
+        assertEquals(250f, out.y)
+
+        // 屏幕中央：收起时顶部横条 Y 保持不变，水平以原中心对称；再展开还原
+        resolveCollapseTransitionOrigin(
+            originX = 540f,
+            originY = 200f,
+            oldW = oldW,
+            oldH = oldH,
+            newW = collapsedW,
+            newH = collapsedH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(200f, out.y)
+        assertEquals(540f + (oldW - collapsedW) / 2f, out.x)
+        resolveCollapseTransitionOrigin(
+            originX = out.x,
+            originY = out.y,
+            oldW = collapsedW,
+            oldH = collapsedH,
+            newW = oldW,
+            newH = oldH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(540f, out.x)
+        assertEquals(200f, out.y)
+    }
+
+    @Test
+    fun `resolveCollapseTransitionOrigin pins LEFT_GRIP horizontal panels and clamps bottom expansion safely`() {
+        val out = WindowOrigin()
+        val hostW = 1280f
+        val hostH = 800f
+        val snap = 64f
+        val oldW = 480f
+        val oldH = 96f
+        val collapsedW = 212f
+        val collapsedH = 84f
+
+        // 右半屏横向面板收起：左缘抓握条 X 不变，Y 按原横条中心对称；展开后还原
+        resolveCollapseTransitionOrigin(
+            originX = 760f,
+            originY = 620f,
+            oldW = oldW,
+            oldH = oldH,
+            newW = collapsedW,
+            newH = collapsedH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.LEFT_GRIP,
+            out = out,
+        )
+        assertEquals(760f, out.x)
+        assertEquals(620f + (oldH - collapsedH) / 2f, out.y)
+        resolveCollapseTransitionOrigin(
+            originX = out.x,
+            originY = out.y,
+            oldW = collapsedW,
+            oldH = collapsedH,
+            newW = oldW,
+            newH = oldH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.LEFT_GRIP,
+            out = out,
+        )
+        assertEquals(760f, out.x)
+        assertEquals(620f, out.y)
+
+        // 接近底部边缘时展开竖向面板：向上安全夹取不掉出底边
+        resolveCollapseTransitionOrigin(
+            originX = 1100f,
+            originY = 700f,
+            oldW = collapsedW,
+            oldH = collapsedH,
+            newW = 100f,
+            newH = 400f,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(hostH - 400f, out.y)
+        assertTrue(out.x in 0f..(hostW - 100f))
+    }
 }

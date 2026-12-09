@@ -1422,6 +1422,10 @@
     <string name="quick_action_all_categories">全部</string>
     <string name="quick_action_edit_icon">编辑图标</string>
     <string name="quick_action_ui_scale">面板大小</string>
+    <string name="quick_action_max_length">面板最大长度（显示数量）</string>
+    <string name="quick_action_max_length_desc">快捷操作数量超过此上限时，面板将启用滚动浏览</string>
+    <string name="quick_action_count_format">%1$d 项</string>
+    <string name="quick_action_enabled_count">已启用 %1$d 项快捷操作</string>
     <string name="quick_action_all_added">所有操作已全部添加</string>
     <string name="quick_action_add_all">添加全部</string>
     <string name="quick_action_done">完成</string>

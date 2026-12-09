@@ -1422,6 +1422,10 @@
     <string name="quick_action_all_categories">All</string>
     <string name="quick_action_edit_icon">Edit Icon</string>
     <string name="quick_action_ui_scale">Panel Size</string>
+    <string name="quick_action_max_length">Max Visible Actions</string>
+    <string name="quick_action_max_length_desc">Scrolls automatically when action count exceeds this limit</string>
+    <string name="quick_action_count_format">%1$d items</string>
+    <string name="quick_action_enabled_count">%1$d quick actions enabled</string>
     <string name="quick_action_all_added">All actions have been added</string>
     <string name="quick_action_add_all">Add All</string>
     <string name="quick_action_done">Done</string>

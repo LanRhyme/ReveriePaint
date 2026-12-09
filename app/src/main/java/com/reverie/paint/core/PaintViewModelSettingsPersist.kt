@@ -647,6 +647,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         val layoutMode = com.reverie.paint.model.QuickActionLayoutMode.fromId(prefs.getString("quick_action_layout", "column") ?: "column")
         val showLabels = prefs.getBoolean("quick_action_show_labels", false)
         val uiScale = prefs.getFloat("quick_action_ui_scale", 1.0f).coerceIn(0.7f, 1.35f)
+        val maxVisibleCount = com.reverie.paint.model.QuickActionScrollSpec.clampVisibleCount(
+            prefs.getInt("quick_action_max_visible", com.reverie.paint.model.QuickActionScrollSpec.DEFAULT_MAX_VISIBLE),
+        )
         val actionsRaw = prefs.getString("quick_action_actions", null)
         val defaultActionIds = com.reverie.paint.model.QuickAction.DEFAULT_ACTIONS.map { it.id }
         val actionIds = if (!actionsRaw.isNullOrBlank()) {
@@ -662,6 +665,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             layoutMode = layoutMode,
             showLabels = showLabels,
             uiScale = uiScale,
+            maxVisibleCount = maxVisibleCount,
         )
 
         // 快捷笔刷浮窗持久化恢复
