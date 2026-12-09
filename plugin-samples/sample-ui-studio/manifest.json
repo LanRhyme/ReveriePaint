@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "org.reverie.sample.uistudio",
+  "name": "UI Studio Sample",
+  "version": "1.0.0",
+  "minAppVersion": "1.12.0",
+  "maxAppVersion": "2.99.99",
+  "type": "script_js",
+  "author": "ReveriePaint",
+  "description": "Demonstrates manifest metadata, sub-item i18n, per-tool params, shortcut hints, widget tree, declarative dialog, and async WebView UI",
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/LanRhyme/ReveriePaint",
+  "category": "Workflow",
+  "tags": ["sample", "ui", "shortcuts"],
+  "permissions": [
+    "document_meta",
+    "layer_read",
+    "layer_write",
+    "palette_read"
+  ],
+  "script": "scripts/main.js",
+  "i18n": {
+    "zh-CN": "i18n/zh-CN.json"
+  },
+  "actions": [
+    {
+      "id": "stampNote",
+      "name": "New note layer",
+      "description": "Create an annotation layer with saved prefix",
+      "entry": "actionStampNote",
+      "shortcut": "LeftCtrl + LeftAlt + N"
+    }
+  ],
+  "tools": [
+    {
+      "id": "noteTool",
+      "name": "Note Layer Tool",
+      "description": "Tool with dedicated parameters",
+      "entry": "toolCreateNote",
+      "params": "params/tool.json",
+      "shortcut": "LeftCtrl + LeftAlt + T"
+    }
+  ],
+  "panels": [
+    {
+      "id": "widgetStudio",
+      "name": "Widget Studio",
+      "description": "Widget-tree panel with input, slider, and swatches",
+      "entry": "panelWidgetStudio",
+      "width": 236
+    },
+    {
+      "id": "webStudio",
+      "name": "WebView Studio",
+      "description": "Sandboxed HTML panel using async bridge and events",
+      "html": "ui/panel.html",
+      "width": 236,
+      "height": 260
+    }
+  ],
+  "dialogs": [
+    {
+      "id": "prefsDialog",
+      "name": "Studio Preferences",
+      "description": "Declarative parameter dialog",
+      "entry": "dialogRunPrefs",
+      "params": "params/dialog.json",
+      "width": 320,
+      "height": 260
+    }
+  ]
+}

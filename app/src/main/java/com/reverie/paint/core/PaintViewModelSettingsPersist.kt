@@ -630,7 +630,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         val actionIds = if (!actionsRaw.isNullOrBlank()) {
             actionsRaw.split(",")
                 .map { it.trim() }
-                .filter { it.isNotEmpty() && com.reverie.paint.model.QuickActionCatalog.isSupportedActionId(it) }
+                .filter { it.isNotEmpty() && com.reverie.paint.model.QuickActionCatalog.isPersistedActionIdAllowed(it) }
                 .distinct()
         } else {
             defaultActionIds

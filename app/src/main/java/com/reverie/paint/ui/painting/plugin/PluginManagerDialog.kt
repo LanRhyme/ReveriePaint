@@ -42,6 +42,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -296,13 +297,13 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                     contentDescription = null,
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(Theme.cornerShape(9.dp)),
+                        .clip(RoundedCornerShape(Theme.corners.sm)),
                 )
             } else {
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(Theme.cornerShape(9.dp))
+                        .clip(RoundedCornerShape(Theme.corners.sm))
                         .background(colors.panelHi),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -396,10 +397,59 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                     Spacer(Modifier.height(3.dp))
                 }
                 Text(
-                    text = stringResource(R.string.plugin_min_app_version, manifest.minAppVersion),
+                    text = if (manifest.maxAppVersion != null) {
+                        stringResource(R.string.plugin_app_version_range, manifest.minAppVersion, manifest.maxAppVersion)
+                    } else {
+                        stringResource(R.string.plugin_min_app_version, manifest.minAppVersion)
+                    },
                     color = colors.subText,
                     fontSize = 11.5.sp,
                 )
+                val metaParts = listOfNotNull(
+                    manifest.category.takeIf { it.isNotBlank() },
+                    manifest.license.takeIf { it.isNotBlank() },
+                )
+                if (metaParts.isNotEmpty()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = metaParts.joinToString(" · "),
+                        color = colors.subText,
+                        fontSize = 11.5.sp,
+                    )
+                }
+                if (manifest.homepage.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = stringResource(R.string.plugin_homepage, manifest.homepage),
+                        color = colors.subText,
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (manifest.tags.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        manifest.tags.forEach { tag ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Theme.corners.xs))
+                                    .background(colors.panelHi)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = tag,
+                                    color = colors.subText,
+                                    fontSize = 10.5.sp,
+                                )
+                            }
+                        }
+                    }
+                }
                 if (manifest.permissions.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
                     Text(
@@ -428,8 +478,10 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         manifest.actions.forEach { action ->
+                            val actionName = localized?.actionNames?.get(action.id) ?: action.name
+                            val label = action.shortcut?.let { "$actionName ($it)" } ?: actionName
                             ReTextButton(
-                                text = localized?.actionNames?.get(action.id) ?: action.name,
+                                text = label,
                                 onClick = {
                                     vm.pluginScriptEntry = action.entry
                                     vm.executePluginScript(plugin.id)
@@ -503,8 +555,9 @@ private fun PluginRow(vm: PaintViewModel, plugin: InstalledPlugin) {
                     // 插件声明的对话框 (设置项之类), 同时只允许一个
                     manifest.dialogs.forEach { dialog ->
                         val dialogName = localized?.dialogNames?.get(dialog.id) ?: dialog.name
+                        val dialogLabel = dialog.shortcut?.let { "$dialogName ($it)" } ?: dialogName
                         ReTextButton(
-                            text = stringResource(R.string.plugin_dialog_open, dialogName),
+                            text = stringResource(R.string.plugin_dialog_open, dialogLabel),
                             onClick = { vm.openPluginDialog(pluginDialogKey(plugin.id, dialog.id)) },
                             enabled = plugin.enabled,
                             fontSize = 13.sp,
@@ -550,7 +603,7 @@ private fun PermissionRow(perm: PluginPermission, granted: Boolean) {
         if (perm.isHighRisk) {
             Box(
                 modifier = Modifier
-                    .clip(Theme.cornerShape(5.dp))
+                    .clip(RoundedCornerShape(Theme.corners.xs))
                     .background(colors.warning.copy(alpha = 0.16f))
                     .padding(horizontal = 6.dp, vertical = 1.dp),
             ) {
@@ -707,7 +760,7 @@ private fun PluginLogDialog(vm: PaintViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 120.dp, max = 380.dp)
-                .clip(Theme.cornerShape(10.dp))
+                .clip(RoundedCornerShape(Theme.corners.md))
                 .background(colors.panel)
                 .padding(12.dp),
         ) {

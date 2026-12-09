@@ -1,0 +1,17 @@
+{
+  "name": "UI 工坊示例",
+  "description": "演示完整清单元数据、子条目翻译、工具独立参数、快捷键建议、控件树、参数对话框与异步 WebView",
+  "actions": {
+    "stampNote": "新建标注层"
+  },
+  "tools": {
+    "noteTool": "标注图层工具"
+  },
+  "panels": {
+    "widgetStudio": "控件树工坊",
+    "webStudio": "网页异步工坊"
+  },
+  "dialogs": {
+    "prefsDialog": "工坊参数设置"
+  }
+}

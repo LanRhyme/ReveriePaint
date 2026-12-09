@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -124,7 +125,7 @@ internal fun PluginConsoleDialog(vm: PaintViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 96.dp, max = 180.dp)
-                .clip(Theme.cornerShape(10.dp))
+                .clip(RoundedCornerShape(Theme.corners.md))
                 .background(colors.panel)
                 .padding(12.dp),
         ) {
@@ -189,7 +190,7 @@ internal fun PluginConsoleDialog(vm: PaintViewModel) {
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 100.dp, max = 240.dp)
-                .clip(Theme.cornerShape(10.dp))
+                .clip(RoundedCornerShape(Theme.corners.md))
                 .background(colors.panel)
                 .padding(12.dp),
         ) {

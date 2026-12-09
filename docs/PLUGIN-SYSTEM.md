@@ -46,14 +46,15 @@
 - `id`: 仅小写字母/数字/点/短横线/下划线, 3~128 字符, 首字符字母数字, 禁连续点与首尾点。
 - `type`: `filter_shader` / `script_js` / `pixel_wasm` / `resource_pack`; 主入口字段分别为 `shader` / `script` / `wasm` / `palette`,
   必填且必须真实存在于包内; `resource_pack` 例外: `palette` / `gradient` / `pattern` / `brushes` 至少其一即可 (见 §2.5)。
-- `version` / `minAppVersion`: `x.y.z[-prerelease]`; 安装时按 `VersionComparator` 校验兼容性。
-- `schemaVersion`: 可选, 缺省 1 且必须为 1 (其它值 → `UNSUPPORTED_SCHEMA`)。
-- `name`: 必填非空, ≤100 字符; `author` (≤100 字符) / `description` (≤2000 字符) / `permissions` (缺省空集) 均可选。
-- `permissions`: 见 §4; 出现未知权限名 → 整个 manifest 拒绝 (fail-closed)。
-- `i18n`: ≤16 个语言标签, 标签须匹配 `^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`。
-- 所有路径字段必须通过 `PluginPathGuard.isSafeRelativePath` (禁绝对路径/`..`/反斜杠/控制字符), 且长度 ≤256 字符。
-- `manifest.json` / `params.json` 文本各 ≤64 KiB; 图标文件 ≤1 MiB (超限仅不加载图标)。
-- 可选 `params.json` / `icon.png` / `i18n/<locale>.json`; 声明了就必须存在。
+- `version` / `minAppVersion`: `x.y.z[-prerelease]`; 安装时按 `VersionComparator` 校验兼容性; 可选 `maxAppVersion` (相同 semver 格式), 给出时要求 `appVersion <= maxAppVersion`
+- `schemaVersion`: 可选, 缺省 1 且必须为 1 (其它值 → `UNSUPPORTED_SCHEMA`); `apiVersion` 可选, 缺省 `1` (`CURRENT_API_VERSION = 1`), 越界拒绝
+- `name`: 必填非空, ≤100 字符; `author` (≤100 字符) / `description` (≤2000 字符) / `license` (≤64 字符) / `homepage` (≤256 字符, 非空须 `http://` 或 `https://`) / `category` (≤64 字符) / `tags` (≤8 条非空 ≤32 字符, 去重) / `permissions` (缺省空集) 均可选
+- `permissions`: 见 §4; 出现未知权限名 → 整个 manifest 拒绝 (fail-closed)
+- `i18n`: ≤16 个语言标签, 标签须匹配 `^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`
+- `actions[]` / `tools[]` / `panels[]` / `dialogs[]`: 仅 `script_js` 可声明 `tools`/`panels`/`dialogs` (每类 ≤8 条); 四者均支持可选 `description` (≤200 字符) 与可选 `shortcut` (≤64 可打印 ASCII 推荐快捷键); `tools[]` 支持独立 `params` 文件; `panels[]` 允许 `width` `160..420` / `height` `120..480`, `dialogs[]` 允许 `width` `220..460` / `height` `140..480`
+- 所有路径字段 (含顶层与 `tools`/`panels`/`dialogs` 的 `icon`/`params`/`html`) 必须通过 `PluginPathGuard.isSafeRelativePath` (禁绝对路径/`..`/反斜杠/控制字符), 长度 ≤256 字符, 安装期校验包内存在性与 `params` Schema
+- `manifest.json` / `params.json` 文本各 ≤64 KiB; 图标文件 ≤1 MiB (超限不加载图标)
+- 可选 `params.json` / `icon.png` / `i18n/<locale>.json`; 声明了就必须存在
 
 ### 2.1 `params.json` 声明式控件
 
@@ -217,9 +218,9 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
   pluginId 由沙盒注入不可伪造, 各插件只能读写自己的空间。落 prefs 键 `plugin_store_<pluginId>` (JSONObject);
   `key` ≤64 字符, `value` 为字符串且 ≤8KB, 单插件序列化后 ≤64KB, 超限报错; 读-改-写统一在主线程串行。
   `store.get` 返回 `{value}`, 键不存在时为 `null`。
-- `events.poll` 返回 `{seq, events:[{seq,type,detail}]}`, 拉取 `seq > since` 的粗粒度事件 (`since` 缺省 0, 单次最多 64 条; 缓冲 256 条, 溢出丢最旧);
-  `since` 会被抬高到本次运行的事件下限 (运行开始前的会话历史对本次脚本不可见), `document.*` 事件的 `detail` 一律置空 (文件名不外泄);
-  返回的 `seq` 已兜住本批最大序号, 可直接作下一轮 `since`, 拉取期间新到的事件不会丢失。`events.latest` 返回 `{seq}` 供脚本建立基线。
+- `events.poll` 返回 `{seq, events:[{seq,type,detail}]}`, 拉取 `seq > since` 的粗粒度事件 (`since` 缺省 0, 单次最多 64 条; 缓冲 256 条, 溢出丢最旧); 已接入非热路径事件: `document.opened` / `document.saved` / `document.closed` / `layers.changed` / `layer.activeChanged` / `filter.committed` / `selection.changed` / `brush.changed` / `color.changed`
+  `since` 会被抬高到本次运行的事件下限 (运行开始前的会话历史对本次脚本不可见, WebView 面板以挂载时捕获的 `sessionEventFloor` 为基线), `document.*` 事件的 `detail` 一律置空 (文件名不外泄);
+  返回的 `seq` 已兜住本批最大序号, 可直接作下一轮 `since`, 拉取期间新到的事件不会丢失, `events.latest` 返回 `{seq}` 供脚本建立基线
 - **像素级读写** (≈Krita `Node.pixelData` / `setPixelData` 的区域子集):
   `pixels.read` 默认取当前层与整幅文档区域, 返回 `{width, height, format:"rgba8_premul", data:<base64>}`, 像素为**预乘** RGBA8、行优先、原点在画布左上 (与 shader 插件 `uInput` 约定一致, `rgb ≤ a`);
   `pixels.write` 把 base64 预乘 RGBA8 区域写回图层 (区域须显式给出, `data` 字节数必须恰为 `width*height*4`, 长度不符直接报错), 走滤镜三步协议落成**单步撤销**,
@@ -281,8 +282,8 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 ### 2.6 i18n
 
-`i18n/<locale>.json`: `{"name","description","params":{key:label},"options":{key:{value:label}}}`;
-按完整语言标签 → 语言前缀匹配, 无匹配回落 manifest/params 英文原文。
+`i18n/<locale>.json`: `{"name","description","params":{key:label},"options":{key:{value:label}},"actions":{id:label},"tools":{id:label},"panels":{id:label},"dialogs":{id:label}}`;
+按完整语言标签 → 语言前缀匹配, 无匹配回落 manifest/params 英文原文
 
 ## 3. 安装与安全边界
 
@@ -291,7 +292,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
   实际写出字节 > 声明 `compressedSize` × 100 判为压缩炸弹 (声明 `compressedSize` 为 0 时只受单条目/总量约束) —— 声明值由攻击者控制, 声明 0 即可绕过总量与膨胀比。
 - 读取预算: 脚本源码 ≤256 KiB / shader 源码 ≤256 KiB / wasm 模块 ≤16 MiB / JSON 与资源清单条目 ≤64 KiB / 图标 ≤1 MiB / 笔刷条目 ≤32 MiB; 超限读取按读取失败处理 (返回 null)。
 - Zip Slip 双防线: 条目名 `PluginPathGuard` 校验 + 落盘前 `canonicalPath` 前缀复核; 重复条目拒绝。
-- 安装不执行包内任何代码; 同 id 覆盖升级时权限集变化 → 强制停用待重新确认。
+- 安装不执行包内任何代码; 同 id 覆盖升级时立即销毁旧常驻沙盒与面板/工具/对话框缓存 (含 WebView 重载), 权限集变化 → 强制停用待重新确认; 卸载时同步清理 `plugin_store_<id>`、主入口与子面板/对话框/工具参数、工具栏固定项、面板位置/折叠态及插件快捷键绑定
 - 高危权限 (`layer_write`/`selection_write`/`palette_write`/`canvas_write`/`export`/`network`) 安装后默认停用, 必须经权限确认对话框显式授权。
 - QuickJS: 内存上限 32 MiB / 栈 1 MiB / eval 5s / call 10s 中断超时; 不链接 quickjs-libc (无文件系统/OS 能力)。
 - WASM: 像素预算 + 内存上限; **wasm3 无指令 fuel 机制**, 死循环模块会占住其专用工作线程 (宿主 UI/引擎不受影响), Kotlin 看门狗 (4s) 超时先隔离回调防预览卡死, 泄漏线程为已文档化限制; 源位图回收排队到工作线程在途渲染之后。
@@ -331,26 +332,28 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - 滤镜页一级分类末尾「插件滤镜」→ 选择器 → 底部声明式参数会话面板 (预览开关/重置/放弃/应用)。
 - **工具注册**: 启用且已授权 `layer_write` 的脚本插件, 按 manifest 的 `tools[]` **每一条注册成一个独立工具**
   (全部工具面板「插件工具」分区与「自定义工具栏」均单独列出, 可固定到主工具栏)
-  选中后底部「插件工具」使用与内置工具同款的紧凑玻璃胶囊 (`ToolFloatPanel`), 主行包含图标、工具名、参数折叠开关、运行与关闭按钮,
+  选中后底部「插件工具」使用与内置工具同款的紧凑玻璃胶囊 (`ToolFloatPanel`), 主行包含图标、工具名、参数折叠开关、运行与关闭按钮, 支持工具级独立 `params` 文件 (参数按 `tool:<pluginId>:<toolId>` 落 prefs),
   宏工具**不属于绘制工具集合**, 选中不落笔 (`currentToolId` 恒为 `Tool.PLUGIN`, 具体由 `activePluginToolKey` 记录)
   未声明 `tools[]` 的脚本插件不再出现在工具列表里 (旧的统一 `Tool.PLUGIN` 入口已取消)
-- **悬浮面板**: 启用脚本插件按 manifest 的 `panels[]` 声明面板 (全部工具面板「插件面板」分区或自定义固定到主工具栏), 点一下开小窗、再点关
-  (最多同时打开两个, 各占一个 `UiPanelSlot` 槽位, 参与前缓冲孔径保护与 50% 运笔避让, 顶部居中拖动手柄 + 可折叠成 46dp 悬浮小球)
-  面板支持三种内容模式 (均可选声明 `width`: `160..420` / `height`: `120..480`):
-  1. **声明式参数**: 声明了 `params` 时渲染紧凑参数列表 + 重置/运行, 参数按 `panel:<pluginId>:<panelId>` 独立落 prefs
+- **悬浮面板与对话框**: 启用脚本插件按 manifest 的 `panels[]` / `dialogs[]` 声明悬浮面板 (最多同时打开两个, 各占 `UiPanelSlot.PLUGIN_PANEL_A/B`, 参与孔径保护与 50% 运笔避让, 顶部居中拖动手柄 + 可折叠成 46dp 悬浮小球 + 横竖屏尺寸变化实时夹取) 与对话框
+  支持三种内容形态 (`panels[]` 宽高 `160..420` / `120..480`, `dialogs[]` 宽高 `220..460` / `140..480`, 对话框支持标题图标):
+  1. **声明式参数**: 声明了 `params` 时渲染紧凑参数列表 + 重置/运行, 参数按 `panel:<pluginId>:<panelId>` 或 `dialog:<pluginId>:<dialogId>` 独立落 prefs
   2. **扩展控件树 + 常驻 QuickJS 沙盒**: 未声明 `html` 与 `params` 时走 `{surface:"panel"|"dialog", id, action, value, state}` 协议;
-     打开面板/对话框期间保留 16MiB 轻量常驻 QuickJS 沙盒 (`PluginSurfaceSandbox`), 拖拽期做 latest-wins 合流, 关闭/停用/卸载/切文档即刻销毁
+     打开面板/对话框期间保留 16MiB 轻量常驻 QuickJS 沙盒 (`PluginSurfaceSandbox`), 按 key 有界队列合流刷新与拖拽交互 (`Refresh` 忙碌时不丢失), 输入框 `input` 聚焦期间挂载 `TextInputGuard` 屏蔽画布快捷键, 关闭/停用/卸载/切文档即刻销毁
      控件树支持顶层可选 `width` (`160..360`) 及 19 种节点:
      - 布局容器: `section` / `row` / `column` / `grid` / `card`
      - 组件: `text` / `button` (`default`/`primary`/`danger`) / `slider` / `toggle` / `select` / `color` / `spacer` / `divider` / `input` / `progress` / `badge` / `tabs` / `swatches`
      - 自绘交互画布 `canvas`: 支持 7 种矢量指令 (`rect`/`circle`/`line`/`path`/`arc`/`gradientRect`/`text`, 最多 128 条) 与 RGBA8888 像素缓冲 (`pixelWidth`/`pixelHeight`/`pixelsBase64`, ≤256×256), 支持点击 `tap` 与拖拽 `move`/`end` (`liveDrag`) 回调
      上限: 节点 ≤64、深度 ≤4、`id` ASCII ≤64 且全树唯一、`label` ≤100; 校验失败整树拒绝
-  3. **沙盒 WebView HTML UI**: `panels[]` 或 `dialogs[]` 声明 `html` 时 (可省略 `entry`), 挂载隔离 WebView (`https://plugin.reverie.local/`),
-     拦截一切外部请求与跳转, 自动注入当前莫兰迪主题 CSS 变量 (`--rv-bg` / `--rv-panel` / `--rv-panel-hi` / `--rv-text` / `--rv-sub-text` / `--rv-accent` / `--rv-hairline` 等) 与 `window.reverie.{invoke, invokeAsync, log}` 白名单宿主桥 (复用同一权限门控与单步撤销), 折叠或关闭即刻销毁释放内存
+  3. **沙盒 WebView HTML UI**: `panels[]` 或 `dialogs[]` 声明 `html` 时 (可省略 `entry`), 按插件 ID 派生独立虚拟本地源 `https://<sanitized>-<hash>.plugin.reverie.local/`,
+     关闭 `domStorage` 消除跨插件存储互通, HTML 响应头强制 CSP + `nosniff`, 加固 `WebChromeClient` 拦截弹窗/权限/定位并将 `console` 写入诊断日志, 拦截一切外部请求与跳转, 聚焦期间挂载 `TextInputGuard` 屏蔽画布快捷键,
+     自动注入当前莫兰迪主题 CSS 变量 (`--rv-bg` / `--rv-panel` / `--rv-panel-hi` / `--rv-text` / `--rv-sub-text` / `--rv-accent` / `--rv-hairline` 等) 与 `window.reverie.{invoke, invokeAsync, log}` 白名单宿主桥 (`invokeAsync` 派发至 IO 协程真异步回传, 不覆盖事件下限), 折叠/关闭/覆盖升级即刻销毁重建
   脚本侧入口: `host.invoke("panel.open", {id})` / `host.invoke("dialog.open", {id})` 可主动打开自己的面板/对话框 (Compose 状态在主线程挂载, 宿主内部转投)
   工具面板登记 `UiPanelSlot.PLUGIN_TOOL_PANEL`, 滤镜会话面板登记 `PLUGIN_FILTER_PANEL`, 均接入避让三件套
-- 快捷操作窗: 启用的脚本插件注册为动态动作 `plugin:<id>` (编辑对话框可用池可见); 「插件小窗」快捷动作打开常驻悬浮窗
-  (登记 `UiPanelSlot.PLUGIN_WINDOW`, 接入避让三件套 + 横竖屏记忆)。
+- **全局快捷键与快捷操作窗**:
+  - 全部已启用插件的动作、工具、面板、对话框与像素滤镜动态注册进 `ShortcutCatalog` (`ShortcutCategory.PLUGINS`, 下分 5 个小节), 键名以 `plugin_sc:<kind>:<pluginId>[:<itemId>]` 持久化, 冷启动先保留绑定直至异步扫描完成
+  - 按键匹配按 4 级优先级执行 (内置自定义 > 插件自定义 > 内置默认 > 插件建议默认), 切换内置快捷键方案时保留用户插件绑定, 插件可在条目 `shortcut` 中声明不冲突的推荐快捷键
+  - 快捷操作悬浮窗 (`QuickActionCatalog`) 全量覆盖脚本主入口、动作、工具、面板、对话框及像素滤镜, 冷启动同样保留已固定条目; 管理页与插件快捷小窗 (`UiPanelSlot.PLUGIN_WINDOW`) 均按资源包实际声明项展示导入按钮
 - **单插件多动作** (≈Krita `Extension.createAction`): `script_js` 可在 manifest 声明可选 `actions`:
 
   ```json
@@ -379,7 +382,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 ## 7. 示例与验证
 
-- 示例包源: `plugin-samples/`; 打包: `./scripts/make_plugin_samples.sh` (同时生成 Zip Slip/压缩炸弹/坏 manifest 等恶意测试包于 `dist/malicious/`, 不入库)。
+- 示例包源: `plugin-samples/` (含 `sample-tint-filter` / `sample-palette` / `sample-layer-macro` / `sample-pixel-macro` / `sample-wasm-invert` / `sample-ui-studio`); 打包: `./scripts/make_plugin_samples.sh` (同时生成 Zip Slip/压缩炸弹/坏 manifest 等恶意测试包于 `dist/malicious/`, 不入库)
 - 机械门禁: `compileDebugKotlin` / `testDebugUnitTest` (model/plugin 单测) / `lintDebug`; 动 C++ 或 Bridge 后双 ABI 重编 + `check_jni_symbols.sh` + `check_native_symbols.sh`。
 - 沙盒 host 单测: `./scripts/test_plugin_sandbox.sh` (g++/gcc 直编 quickjs+wasm3, 不依赖 NDK):
   覆盖 sample-wasm-invert 1080x1920 真实尺寸内存扩容、像素预算、QuickJS host 桥往返、中断超时、内存上限。

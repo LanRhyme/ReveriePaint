@@ -10,6 +10,7 @@ package com.reverie.paint.core
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
@@ -27,6 +28,9 @@ import com.reverie.paint.core.plugin.PluginScriptRuntime
 import com.reverie.paint.core.plugin.PluginSurfaceSandbox
 import com.reverie.paint.model.GradientColorStop
 import com.reverie.paint.model.GradientPreset
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_DIALOG
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_PANEL
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_TOOL
 import com.reverie.paint.model.QuickActionCatalog
 import com.reverie.paint.model.plugin.PluginGradientPack
 import com.reverie.paint.model.plugin.PluginPackageLimits
@@ -62,6 +66,9 @@ internal var PaintViewModel.pluginLogText: String by mutableStateOf("")
 
 /** 资源包笔刷导入进行中 (管理页按钮禁用, 防重复导入) */
 internal var PaintViewModel.pluginBrushImportBusy: Boolean by mutableStateOf(false)
+
+/** 插件覆盖升级修订号 (同 id 同 htmlPath 覆盖升级时触发 WebView 热重载) */
+internal var PaintViewModel.pluginUpgradeRevision: Int by mutableIntStateOf(0)
 
 /** 单调递增刷新代际, 防止启动并发扫描覆盖最新安装/启停/卸载状态 */
 private var pluginRefreshSeq = 0L
@@ -154,6 +161,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             pluginImportBusy = false
             // 覆盖升级时立刻销毁该插件常驻沙盒并清空缓存的面板参数/控件树/打开中的对话框, 使新脚本与新 schema 即刻生效
             if (result is PluginInstallResult.Success) {
+                pluginUpgradeRevision++
                 val upgradedId = result.plugin.id
                 PluginSurfaceSandbox.destroyByPlugin(upgradedId)
                 clearPendingSurfaceActionsByPlugin(upgradedId)
@@ -313,31 +321,58 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
  * 停用/卸载后 enabled 列表不再含该插件, 两种格式一并被回收
  */
 internal fun PaintViewModel.syncPluginActionQuickActions() {
-    val enabled = installedPlugins.filter {
-        !it.isBroken && it.enabled && it.manifest?.type == PluginType.SCRIPT_JS
-    }
+    val enabled = installedPlugins.filter { !it.isBroken && it.enabled && it.manifest != null }
     val ids = LinkedHashSet<String>()
+    val entries = ArrayList<Pair<String, String>>()
     for (p in enabled) {
-        ids.add(QuickActionCatalog.pluginQuickActionId(p.id))
-        p.manifest?.actions?.forEach { ids.add(QuickActionCatalog.pluginQuickActionId(p.id, it.id)) }
-    }
-    QuickActionCatalog.retainDynamic(ids)
-    for (p in enabled) {
+        val manifest = p.manifest ?: continue
         val texts = pluginTexts[p.id]
         val title = texts?.name ?: p.displayName
-        QuickActionCatalog.registerDynamic(
-            QuickActionCatalog.pluginQuickActionId(p.id),
-            title,
-            R.drawable.ic_plugin,
-        )
-        p.manifest?.actions?.forEach { action ->
-            val actionName = texts?.actionNames?.get(action.id) ?: action.name
-            QuickActionCatalog.registerDynamic(
-                QuickActionCatalog.pluginQuickActionId(p.id, action.id),
-                "$title · $actionName",
-                R.drawable.ic_plugin,
-            )
+        when (manifest.type) {
+            PluginType.SCRIPT_JS -> {
+                val mainId = QuickActionCatalog.pluginQuickActionId(p.id)
+                ids.add(mainId)
+                entries.add(mainId to title)
+                manifest.actions.forEach { action ->
+                    val actionId = QuickActionCatalog.pluginQuickActionId(p.id, action.id)
+                    val actionName = texts?.actionNames?.get(action.id) ?: action.name
+                    ids.add(actionId)
+                    entries.add(actionId to "$title · $actionName")
+                }
+                if (PluginPermission.LAYER_WRITE in p.granted) {
+                    manifest.tools.forEach { tool ->
+                        val toolId = QuickActionCatalog.pluginQuickActionId(p.id, "$PLUGIN_SHORTCUT_KIND_TOOL:${tool.id}")
+                        val toolName = texts?.toolNames?.get(tool.id) ?: tool.name
+                        ids.add(toolId)
+                        entries.add(toolId to "$title · $toolName")
+                    }
+                }
+                manifest.panels.forEach { panel ->
+                    val panelId = QuickActionCatalog.pluginQuickActionId(p.id, "$PLUGIN_SHORTCUT_KIND_PANEL:${panel.id}")
+                    val panelName = texts?.panelNames?.get(panel.id) ?: panel.name
+                    ids.add(panelId)
+                    entries.add(panelId to "$title · $panelName")
+                }
+                manifest.dialogs.forEach { dialog ->
+                    val dialogId = QuickActionCatalog.pluginQuickActionId(p.id, "$PLUGIN_SHORTCUT_KIND_DIALOG:${dialog.id}")
+                    val dialogName = texts?.dialogNames?.get(dialog.id) ?: dialog.name
+                    ids.add(dialogId)
+                    entries.add(dialogId to "$title · $dialogName")
+                }
+            }
+            PluginType.FILTER_SHADER, PluginType.PIXEL_WASM -> {
+                if (PluginPermission.LAYER_WRITE in p.granted) {
+                    val filterId = QuickActionCatalog.pluginQuickActionId(p.id)
+                    ids.add(filterId)
+                    entries.add(filterId to title)
+                }
+            }
+            PluginType.RESOURCE_PACK -> Unit
         }
+    }
+    QuickActionCatalog.retainDynamic(ids)
+    for ((actionId, label) in entries) {
+        QuickActionCatalog.registerDynamic(actionId, label, R.drawable.ic_plugin)
     }
 }
 

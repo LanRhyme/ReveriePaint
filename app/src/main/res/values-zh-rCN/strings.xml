@@ -4947,6 +4947,8 @@
     <string name="plugin_panel_open">打开面板：%1$s</string>
     <string name="plugin_dialog_open">打开对话框：%1$s</string>
     <string name="plugin_panels_section">插件面板</string>
+    <string name="plugin_app_version_range">适用应用版本 %1$s – %2$s</string>
+    <string name="plugin_homepage">主页：%1$s</string>
 
     <!-- 画集 3D 翻页浏览 -->
     <string name="book3d_open">3D 翻页浏览</string>

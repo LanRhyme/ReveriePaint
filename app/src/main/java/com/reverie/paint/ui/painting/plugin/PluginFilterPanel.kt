@@ -105,7 +105,7 @@ internal fun PluginFilterPickerDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(Theme.cornerShape(10.dp))
+                            .clip(RoundedCornerShape(Theme.corners.md))
                             .background(colors.panel)
                             .noRippleClickable {
                                 vm.beginPluginFilter(plugin.id, indices.toIntArray())

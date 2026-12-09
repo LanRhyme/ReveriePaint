@@ -147,6 +147,10 @@ object QuickActionCatalog {
     fun isSupportedActionId(id: String): Boolean =
         QuickAction.fromId(id) != null || shortcutMap.containsKey(id) || dynamicActions.containsKey(id)
 
+    /** 冷启动从 prefs 恢复时保留尚未异步扫描完毕的插件动作 */
+    fun isPersistedActionIdAllowed(id: String): Boolean =
+        isSupportedActionId(id) || id.startsWith(PLUGIN_ID_PREFIX) || id.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)
+
     @StringRes
     fun resolveTitleRes(actionId: String): Int? =
         QuickAction.fromId(actionId)?.titleRes ?: shortcutMap[actionId]?.nameRes
@@ -156,9 +160,10 @@ object QuickActionCatalog {
         QuickAction.fromId(actionId)?.iconRes ?: dynamicActions[actionId]?.iconRes
 
     fun resolveShortcut(actionId: String): ShortcutDefinition? =
-        shortcutMap[actionId]
+        shortcutMap[actionId] ?: findShortcutDefinition(actionId)
 
-    val advancedCategories: List<ShortcutCategory> = ShortcutCategory.entries
+    val advancedCategories: List<ShortcutCategory> =
+        ShortcutCategory.entries.filter { it != ShortcutCategory.PLUGINS }
 
     fun advancedActionsFor(category: ShortcutCategory? = null): List<ShortcutDefinition> =
         if (category == null) ALL_SHORTCUT_DEFINITIONS else ALL_SHORTCUT_DEFINITIONS.filter { it.category == category }

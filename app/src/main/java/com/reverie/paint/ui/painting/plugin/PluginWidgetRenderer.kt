@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.model.plugin.PluginWidgetBadge
 import com.reverie.paint.model.plugin.PluginWidgetButton
 import com.reverie.paint.model.plugin.PluginWidgetCanvas
@@ -107,6 +111,7 @@ internal fun PluginWidgetTreeView(
             PluginWidgetNodeView(
                 node = node,
                 enabled = enabled,
+                vm = vm,
                 onAction = onAction,
                 onPickColor = { colorNode ->
                     if (vm != null) {
@@ -140,6 +145,7 @@ internal fun PluginWidgetTreeView(
 private fun PluginWidgetNodeView(
     node: PluginWidgetNode,
     enabled: Boolean,
+    vm: PaintViewModel?,
     onAction: PluginWidgetAction,
     onPickColor: (PluginWidgetColor) -> Unit,
     modifier: Modifier = Modifier,
@@ -159,6 +165,7 @@ private fun PluginWidgetNodeView(
                     PluginWidgetNodeView(
                         node = child,
                         enabled = enabled,
+                        vm = vm,
                         onAction = onAction,
                         onPickColor = onPickColor,
                     )
@@ -177,6 +184,7 @@ private fun PluginWidgetNodeView(
                         PluginWidgetNodeView(
                             node = child,
                             enabled = enabled,
+                            vm = vm,
                             onAction = onAction,
                             onPickColor = onPickColor,
                             modifier = Modifier.fillMaxWidth(),
@@ -195,6 +203,7 @@ private fun PluginWidgetNodeView(
                     PluginWidgetNodeView(
                         node = child,
                         enabled = enabled,
+                        vm = vm,
                         onAction = onAction,
                         onPickColor = onPickColor,
                     )
@@ -218,6 +227,7 @@ private fun PluginWidgetNodeView(
                                 PluginWidgetNodeView(
                                     node = child,
                                     enabled = enabled,
+                                    vm = vm,
                                     onAction = onAction,
                                     onPickColor = onPickColor,
                                     modifier = Modifier.fillMaxWidth(),
@@ -236,7 +246,7 @@ private fun PluginWidgetNodeView(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(Theme.cornerShape(10.dp))
+                    .clip(RoundedCornerShape(Theme.corners.md))
                     .background(colors.panelHi.copy(alpha = 0.45f))
                     .padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -255,6 +265,7 @@ private fun PluginWidgetNodeView(
                     PluginWidgetNodeView(
                         node = child,
                         enabled = enabled,
+                        vm = vm,
                         onAction = onAction,
                         onPickColor = onPickColor,
                     )
@@ -386,7 +397,7 @@ private fun PluginWidgetNodeView(
                             fontSize = 11.sp,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier
-                                .clip(Theme.cornerShape(6.dp))
+                                .clip(RoundedCornerShape(Theme.corners.sm))
                                 .background(if (selected) colors.accent else colors.panelHi)
                                 .then(
                                     if (enabled) Modifier.noRippleClickable { onAction(node.id, index) }
@@ -403,7 +414,7 @@ private fun PluginWidgetNodeView(
             Row(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(Theme.cornerShape(7.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .then(
                         if (enabled) Modifier.clickable { onPickColor(node) }
                         else Modifier,
@@ -426,9 +437,9 @@ private fun PluginWidgetNodeView(
                     Spacer(
                         modifier = Modifier
                             .size(20.dp)
-                            .clip(Theme.cornerShape(5.dp))
+                            .clip(RoundedCornerShape(Theme.corners.xs))
                             .background(parseWidgetColor(node.value) ?: Color.Transparent)
-                            .border(0.75.dp, colors.hairline, Theme.cornerShape(5.dp)),
+                            .border(0.75.dp, colors.hairline, RoundedCornerShape(Theme.corners.xs)),
                     )
                 }
             }
@@ -444,14 +455,16 @@ private fun PluginWidgetNodeView(
 
         is PluginWidgetInput -> {
             var draft by remember(node.id, node.value) { mutableStateOf(node.value) }
+            var inputFocused by remember(node.id) { mutableStateOf(false) }
+            if (vm != null && inputFocused) TextInputGuard(vm)
             Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(text = node.label, color = colors.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(Theme.cornerShape(8.dp))
+                        .clip(RoundedCornerShape(Theme.corners.sm))
                         .background(colors.panelHi)
-                        .border(0.6.dp, colors.hairline, Theme.cornerShape(8.dp))
+                        .border(0.6.dp, colors.hairline, RoundedCornerShape(Theme.corners.sm))
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -476,14 +489,16 @@ private fun PluginWidgetNodeView(
                             keyboardActions = KeyboardActions(onDone = {
                                 if (enabled) onAction(node.id, draft)
                             }),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { inputFocused = it.isFocused },
                         )
                     }
                     Spacer(Modifier.width(4.dp))
                     Box(
                         modifier = Modifier
                             .size(22.dp)
-                            .clip(Theme.cornerShape(5.dp))
+                            .clip(RoundedCornerShape(Theme.corners.xs))
                             .background(colors.accent.copy(alpha = 0.16f))
                             .then(
                                 if (enabled) Modifier.clickable { onAction(node.id, draft) }
@@ -526,14 +541,14 @@ private fun PluginWidgetNodeView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)
-                        .clip(Theme.cornerShape(3.dp))
+                        .clip(CircleShape)
                         .background(colors.panelHi),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(frac)
                             .fillMaxHeight()
-                            .clip(Theme.cornerShape(3.dp))
+                            .clip(CircleShape)
                             .background(colors.accent),
                     )
                 }
@@ -563,7 +578,7 @@ private fun PluginWidgetNodeView(
                 Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .clip(Theme.cornerShape(6.dp))
+                        .clip(RoundedCornerShape(Theme.corners.sm))
                         .background(bg)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
@@ -583,7 +598,7 @@ private fun PluginWidgetNodeView(
             Row(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(Theme.cornerShape(8.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(colors.panelHi)
                     .padding(2.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -594,7 +609,7 @@ private fun PluginWidgetNodeView(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(Theme.cornerShape(6.dp))
+                            .clip(RoundedCornerShape(Theme.corners.sm))
                             .background(if (selected) colors.accent else Color.Transparent)
                             .then(
                                 if (enabled) Modifier.noRippleClickable { onAction(node.id, idx) }
@@ -634,12 +649,12 @@ private fun PluginWidgetNodeView(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(22.dp)
-                                        .clip(Theme.cornerShape(6.dp))
+                                        .clip(RoundedCornerShape(Theme.corners.sm))
                                         .background(parseWidgetColor(hex) ?: Color.Transparent)
                                         .border(
                                             width = if (isSel) 2.dp else 0.75.dp,
                                             color = if (isSel) colors.accent else colors.hairline,
-                                            shape = Theme.cornerShape(6.dp),
+                                            shape = RoundedCornerShape(Theme.corners.sm),
                                         )
                                         .then(
                                             if (enabled) Modifier.clickable { onAction(node.id, idx) }

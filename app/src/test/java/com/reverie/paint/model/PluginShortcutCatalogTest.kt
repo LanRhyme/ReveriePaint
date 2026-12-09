@@ -316,4 +316,26 @@ class PluginShortcutCatalogTest {
         assertTrue(shortcutMatchesQuery(panel, panel.dynamicLabel!!, listOf("F9"), "f9"))
         assertFalse(shortcutMatchesQuery(panel, panel.dynamicLabel!!, listOf("F9"), "模糊"))
     }
+
+    @Test
+    fun `QuickActionCatalog preserves plugin ids on cold start and resolves dynamic shortcuts`() {
+        QuickActionCatalog.retainDynamic(emptySet())
+        // isSupportedActionId 保持严格契约 (未注册时 false), 持久化恢复入口走 isPersistedActionIdAllowed
+        assertFalse(QuickActionCatalog.isSupportedActionId("plugin:org.demo.p"))
+        assertTrue(QuickActionCatalog.isPersistedActionIdAllowed("plugin:org.demo.p"))
+        assertTrue(QuickActionCatalog.isPersistedActionIdAllowed("plugin:org.demo.p:tool:picker"))
+        assertTrue(QuickActionCatalog.isPersistedActionIdAllowed("plugin:org.demo.p:panel:inspector"))
+        assertTrue(QuickActionCatalog.isPersistedActionIdAllowed("plugin:org.demo.p:dialog:settings"))
+        assertTrue(QuickActionCatalog.isPersistedActionIdAllowed("plugin_sc:action:org.demo.p"))
+        assertFalse(QuickActionCatalog.isPersistedActionIdAllowed("unknown_action_id"))
+
+        val dynTool = pluginDef(
+            id = "plugin_sc:tool:org.demo.p:picker",
+            section = ShortcutSection.PLUGIN_TOOLS,
+            label = "Demo · Picker",
+        )
+        setDynamicShortcutDefinitions(listOf(dynTool))
+        assertEquals(dynTool, QuickActionCatalog.resolveShortcut(dynTool.id))
+        assertFalse(ShortcutCategory.PLUGINS in QuickActionCatalog.advancedCategories)
+    }
 }

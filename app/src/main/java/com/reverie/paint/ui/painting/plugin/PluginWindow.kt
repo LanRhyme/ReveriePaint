@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,7 +66,7 @@ internal fun PluginWindow(
     opacity: Float = 0.96f,
 ) {
     val colors = Theme.current
-    val shape = Theme.cornerShape(14.dp)
+    val shape = RoundedCornerShape(Theme.corners.lg)
     val x = vm.pluginWindowX
     val y = vm.pluginWindowY
     LaunchedEffect(Unit) { vm.refreshInstalledPlugins() }
@@ -175,7 +176,7 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(Theme.cornerShape(10.dp))
+            .clip(RoundedCornerShape(Theme.corners.md))
             .background(colors.panelHi.copy(alpha = 0.45f))
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -191,13 +192,13 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
                     contentDescription = null,
                     modifier = Modifier
                         .size(22.dp)
-                        .clip(Theme.cornerShape(6.dp)),
+                        .clip(RoundedCornerShape(Theme.corners.sm)),
                 )
             } else {
                 Box(
                     modifier = Modifier
                         .size(22.dp)
-                        .clip(Theme.cornerShape(6.dp))
+                        .clip(RoundedCornerShape(Theme.corners.sm))
                         .background(colors.panelHi),
                     contentAlignment = Alignment.Center,
                 ) {

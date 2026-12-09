@@ -49,8 +49,10 @@ import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.core.plugin.PluginHostBridge
 import com.reverie.paint.core.pluginDocGeneration
+import com.reverie.paint.core.pluginUpgradeRevision
 import com.reverie.paint.model.plugin.PluginPackageLimits
 import com.reverie.paint.model.plugin.PluginPathGuard
+import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -215,7 +217,7 @@ internal fun PluginWebViewHost(
     val entryUrl = "https://$pluginHost/$safeEntry"
     val pluginDirCanonical = remember(plugin.dir) { runCatching { plugin.dir.canonicalPath }.getOrNull() }
 
-    key(plugin.id, htmlPath, docGen) {
+    key(plugin.id, htmlPath, docGen, plugin.storedVersion, plugin.installedAt, vm.pluginUpgradeRevision) {
         val sessionEventFloor = remember { PluginEvents.latestSeq() }
         val bridge: PluginWebNativeBridge = remember {
             PluginWebNativeBridge(
@@ -227,6 +229,11 @@ internal fun PluginWebViewHost(
             )
         }
         var webViewRef by remember { mutableStateOf<WebView?>(null) }
+        var webViewFocused by remember { mutableStateOf(false) }
+
+        if (webViewFocused) {
+            TextInputGuard(vm)
+        }
 
         LaunchedEffect(webViewRef, themeCssVars) {
             val wv = webViewRef ?: return@LaunchedEffect
@@ -235,8 +242,10 @@ internal fun PluginWebViewHost(
 
         DisposableEffect(Unit) {
             onDispose {
+                webViewFocused = false
                 bridge.dispose()
                 webViewRef?.let { wv ->
+                    wv.onFocusChangeListener = null
                     wv.stopLoading()
                     wv.removeJavascriptInterface(JS_BRIDGE_NAME)
                     wv.loadUrl("about:blank")
@@ -256,10 +265,12 @@ internal fun PluginWebViewHost(
                     )
                     setBackgroundColor(AndroidColor.TRANSPARENT)
                     overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
+                    setOnFocusChangeListener { _, hasFocus -> webViewFocused = hasFocus }
 
                     settings.apply {
                         javaScriptEnabled = true
                         domStorageEnabled = false
+                        @Suppress("DEPRECATION")
                         databaseEnabled = false
                         allowFileAccess = false
                         allowContentAccess = false

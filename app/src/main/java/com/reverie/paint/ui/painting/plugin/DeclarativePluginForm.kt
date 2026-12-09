@@ -284,9 +284,9 @@ private fun PluginParamControl(
                         Box(
                             modifier = Modifier
                                 .size(26.dp)
-                                .clip(Theme.cornerShape(7.dp))
+                                .clip(RoundedCornerShape(Theme.corners.sm))
                                 .background(Color(argb))
-                                .border(0.75.dp, colors.hairline, Theme.cornerShape(7.dp)),
+                                .border(0.75.dp, colors.hairline, RoundedCornerShape(Theme.corners.sm)),
                         )
                     }
                 }
@@ -383,7 +383,7 @@ private fun PluginPointPad(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(150.dp)
-                    .clip(Theme.cornerShape(10.dp))
+                    .clip(RoundedCornerShape(Theme.corners.md))
                     .background(colors.panelHi)
                     .onSizeChanged { size = it }
                     .pointerInput(minX, maxX, minY, maxY) {
@@ -517,7 +517,7 @@ internal fun CompactPluginParamList(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(Theme.cornerShape(7.dp))
+                            .clip(RoundedCornerShape(Theme.corners.sm))
                             .clickable { onPickColor(def.key) }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -541,9 +541,9 @@ internal fun CompactPluginParamList(
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .clip(Theme.cornerShape(6.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
                                     .background(Color(argb))
-                                    .border(0.75.dp, colors.hairline, Theme.cornerShape(6.dp)),
+                                    .border(0.75.dp, colors.hairline, RoundedCornerShape(Theme.corners.sm)),
                             )
                         }
                     }
@@ -573,7 +573,7 @@ internal fun CompactPluginParamList(
                                     fontSize = 11.5.sp,
                                     fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                                     modifier = Modifier
-                                        .clip(Theme.cornerShape(7.dp))
+                                        .clip(RoundedCornerShape(Theme.corners.sm))
                                         .background(if (isSel) colors.accent else colors.panelHi)
                                         .clickable { onValueChange(def.key, PluginParamValue.SelectVal(opt.value)) }
                                         .padding(horizontal = 9.dp, vertical = 4.dp),
@@ -645,7 +645,7 @@ private fun CompactPluginPointPad(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(96.dp)
-                .clip(Theme.cornerShape(8.dp))
+                .clip(RoundedCornerShape(Theme.corners.sm))
                 .background(colors.panelHi)
                 .onSizeChanged { size = it }
                 .pointerInput(minX, maxX, minY, maxY) {
