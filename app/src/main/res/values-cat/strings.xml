@@ -437,11 +437,6 @@
     <string name="tool_enclose_fill">圈涂</string>
     <string name="tool_gradient">渐变</string>
     <string name="tool_shapes">形状</string>
-    <string name="tool_line">直线</string>
-    <string name="tool_rect">矩形</string>
-    <string name="tool_ellipse">椭圆</string>
-    <string name="tool_polygon">多边形</string>
-    <string name="tool_polyline">多段线</string>
     <string name="tool_select_rect">矩形选择</string>
     <string name="tool_select_ellipse">椭圆选择</string>
     <string name="tool_select_polygon">多边形选择</string>
@@ -457,7 +452,6 @@
     <string name="tool_measure">测量</string>
     <string name="measure_clear">扫干净</string>
     <string name="measure_stroke_width">粗细</string>
-    <string name="tool_path">路径</string>
     <string name="tool_reference">参考</string>
     <string name="tool_symmetry">对称</string>
     <string name="tool_perspective">透视</string>

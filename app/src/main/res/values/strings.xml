@@ -626,11 +626,6 @@
     <string name="tool_enclose_fill">Enclose &amp; Fill</string>
     <string name="tool_gradient">Gradient</string>
     <string name="tool_shapes">Shapes</string>
-    <string name="tool_line">Line</string>
-    <string name="tool_rect">Rectangle</string>
-    <string name="tool_ellipse">Ellipse</string>
-    <string name="tool_polygon">Polygon</string>
-    <string name="tool_polyline">Polyline</string>
     <string name="tool_select_rect">Rectangular Selection</string>
     <string name="tool_select_ellipse">Elliptical Selection</string>
     <string name="tool_select_polygon">Polygonal Selection</string>
@@ -646,7 +641,6 @@
     <string name="tool_measure">Measure</string>
     <string name="measure_clear">Clear</string>
     <string name="measure_stroke_width">Width</string>
-    <string name="tool_path">Path</string>
     <string name="tool_reference">Reference</string>
     <string name="tool_symmetry">Symmetry</string>
     <string name="tool_perspective">Perspective</string>

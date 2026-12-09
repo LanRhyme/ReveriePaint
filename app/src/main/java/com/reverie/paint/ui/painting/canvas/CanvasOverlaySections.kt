@@ -218,7 +218,6 @@ internal fun DrawScope.drawCropOverlay(
 
 internal fun DrawScope.drawPolygonToolOverlay(
     vm: PaintViewModel,
-    tool: Tool,
     bmpW: Int,
     bmpH: Int,
     polyPoints: List<Offset>,
@@ -235,72 +234,57 @@ internal fun DrawScope.drawPolygonToolOverlay(
         polyPath.lineTo(mappedPts[i].x, mappedPts[i].y)
     }
 
-    if (tool == Tool.SELECT_POLYGON) {
-        val strokeW = 1.0.dp.toPx() / currentScale
-        val blackStrokeW = 1.5.dp.toPx() / currentScale
-        val dashInterval = 3.5.dp.toPx() / currentScale
-        val antPhase = animFraction * (dashInterval * 2)
-        val drawPathTarget = if (mappedPts.size >= 3) {
-            Path().apply {
-                addPath(polyPath)
-                close()
-            }
-        } else {
-            polyPath
-        }
-        val blackAlpha = if (mappedPts.size >= 3) 0.85f else 0.75f
-        drawPath(
-            path = drawPathTarget,
-            color = Color.Black.copy(alpha = blackAlpha),
-            style = Stroke(
-                width = blackStrokeW,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashInterval, dashInterval), phase = antPhase),
-            ),
-        )
-        drawPath(
-            path = drawPathTarget,
-            color = Color.White,
-            style = Stroke(
-                width = strokeW,
-                pathEffect = PathEffect.dashPathEffect(
-                    floatArrayOf(dashInterval, dashInterval),
-                    phase = antPhase + dashInterval,
-                ),
-            ),
-        )
-
-        mappedPts.forEachIndexed { idx, pt ->
-            if (idx == 0) {
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.6f),
-                    radius = 8.5.dp.toPx() / currentScale,
-                    center = pt,
-                    style = Stroke(width = 2.8.dp.toPx() / currentScale),
-                )
-                drawCircle(
-                    color = Morandi.accent,
-                    radius = 8.dp.toPx() / currentScale,
-                    center = pt,
-                    style = Stroke(width = 2.dp.toPx() / currentScale),
-                )
-                drawCircle(color = Color.White, radius = 3.5.dp.toPx() / currentScale, center = pt)
-            } else {
-                drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = 4.dp.toPx() / currentScale, center = pt)
-                drawCircle(color = Color.White, radius = 2.5.dp.toPx() / currentScale, center = pt)
-            }
+    val strokeW = 1.0.dp.toPx() / currentScale
+    val blackStrokeW = 1.5.dp.toPx() / currentScale
+    val dashInterval = 3.5.dp.toPx() / currentScale
+    val antPhase = animFraction * (dashInterval * 2)
+    val drawPathTarget = if (mappedPts.size >= 3) {
+        Path().apply {
+            addPath(polyPath)
+            close()
         }
     } else {
-        if (tool == Tool.POLYGON && mappedPts.size >= 3) {
-            polyPath.close()
-        }
-        drawPath(
-            polyPath,
-            color = Color.White,
-            style = Stroke(width = 2.dp.toPx() / currentScale),
-        )
-        mappedPts.forEach { pt ->
-            drawCircle(color = Morandi.accent, radius = 5.dp.toPx() / currentScale, center = pt)
-            drawCircle(color = Color.White, radius = 3.dp.toPx() / currentScale, center = pt)
+        polyPath
+    }
+    val blackAlpha = if (mappedPts.size >= 3) 0.85f else 0.75f
+    drawPath(
+        path = drawPathTarget,
+        color = Color.Black.copy(alpha = blackAlpha),
+        style = Stroke(
+            width = blackStrokeW,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashInterval, dashInterval), phase = antPhase),
+        ),
+    )
+    drawPath(
+        path = drawPathTarget,
+        color = Color.White,
+        style = Stroke(
+            width = strokeW,
+            pathEffect = PathEffect.dashPathEffect(
+                floatArrayOf(dashInterval, dashInterval),
+                phase = antPhase + dashInterval,
+            ),
+        ),
+    )
+
+    mappedPts.forEachIndexed { idx, pt ->
+        if (idx == 0) {
+            drawCircle(
+                color = Color.Black.copy(alpha = 0.6f),
+                radius = 8.5.dp.toPx() / currentScale,
+                center = pt,
+                style = Stroke(width = 2.8.dp.toPx() / currentScale),
+            )
+            drawCircle(
+                color = Morandi.accent,
+                radius = 8.dp.toPx() / currentScale,
+                center = pt,
+                style = Stroke(width = 2.dp.toPx() / currentScale),
+            )
+            drawCircle(color = Color.White, radius = 3.5.dp.toPx() / currentScale, center = pt)
+        } else {
+            drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = 4.dp.toPx() / currentScale, center = pt)
+            drawCircle(color = Color.White, radius = 2.5.dp.toPx() / currentScale, center = pt)
         }
     }
 }
@@ -319,18 +303,8 @@ internal fun DrawScope.drawLiveShapePreview(
     val scY = if (vm.docHeight > 0) bmpH.toFloat() / vm.docHeight else 1f
     val s = Offset(start.x * scX - bmpW / 2f, start.y * scY - bmpH / 2f)
     val e = Offset(end.x * scX - bmpW / 2f, end.y * scY - bmpH / 2f)
-    val strokeStyle = Stroke(width = 2.dp.toPx() / currentScale)
 
     when (tool) {
-        Tool.LINE -> drawLine(Color.White, s, e, strokeWidth = 2.dp.toPx() / currentScale)
-        Tool.RECT -> {
-            val r = Rect(minOf(s.x, e.x), minOf(s.y, e.y), maxOf(s.x, e.x), maxOf(s.y, e.y))
-            drawRect(Color.White, topLeft = r.topLeft, size = r.size, style = strokeStyle)
-        }
-        Tool.ELLIPSE -> {
-            val r = Rect(minOf(s.x, e.x), minOf(s.y, e.y), maxOf(s.x, e.x), maxOf(s.y, e.y))
-            drawOval(Color.White, topLeft = r.topLeft, size = r.size, style = strokeStyle)
-        }
         Tool.SELECT_RECT, Tool.SELECT_ELLIPSE -> {
             val r = Rect(minOf(s.x, e.x), minOf(s.y, e.y), maxOf(s.x, e.x), maxOf(s.y, e.y))
             val dashInterval = 3.5.dp.toPx() / currentScale

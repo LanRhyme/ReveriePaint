@@ -54,7 +54,7 @@ class ShortcutCatalogTest {
         val paintableTools = listOf(
             Tool.BRUSH, Tool.ERASER, Tool.SMUDGE,
             Tool.FILL, Tool.ENCLOSE_FILL, Tool.GRADIENT,
-            Tool.SHAPES, Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.POLYLINE, Tool.PATH,
+            Tool.SHAPES,
             Tool.SELECT_RECT, Tool.SELECT_ELLIPSE, Tool.SELECT_POLYGON, Tool.LASSO, Tool.MAGICWAND, Tool.SELECT_SIMILAR,
             Tool.TRANSFORM, Tool.CROP,
             Tool.PICKER, Tool.TEXT, Tool.LIQUIFY, Tool.MEASURE, Tool.PAN, Tool.ZOOM,
@@ -97,7 +97,7 @@ class ShortcutCatalogTest {
         listOf(
             "tool_brush", "tool_eraser", "tool_smudge",
             "tool_fill", "tool_enclose_fill", "tool_gradient",
-            "tool_shapes", "tool_line", "tool_rect", "tool_ellipse", "tool_polygon",
+            "tool_shapes",
             "tool_select_rect", "tool_lasso", "tool_magicwand",
             "tool_pan", "tool_zoom",
         ).forEach { id ->

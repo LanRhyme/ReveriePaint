@@ -151,11 +151,6 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.ENCLOSE_FILL -> R.string.tool_enclose_fill
     Tool.GRADIENT -> R.string.tool_gradient
     Tool.SHAPES -> R.string.tool_shapes
-    Tool.LINE -> R.string.tool_line
-    Tool.RECT -> R.string.tool_rect
-    Tool.ELLIPSE -> R.string.tool_ellipse
-    Tool.POLYGON -> R.string.tool_polygon
-    Tool.POLYLINE -> R.string.tool_polyline
     Tool.SELECT_RECT -> R.string.tool_select_rect
     Tool.SELECT_ELLIPSE -> R.string.tool_select_ellipse
     Tool.SELECT_POLYGON -> R.string.tool_select_polygon
@@ -168,7 +163,6 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.TEXT -> R.string.tool_text
     Tool.LIQUIFY -> R.string.tool_liquify
     Tool.MEASURE -> R.string.tool_measure
-    Tool.PATH -> R.string.tool_path
     Tool.REFERENCE -> R.string.tool_reference
     Tool.SHORTCUT -> R.string.tool_quick_action
     Tool.QUICK_BRUSH -> R.string.tool_quick_brush
@@ -197,12 +191,6 @@ private val SHORTCUT_TOOL_SPECS: List<Pair<Tool, List<String>>> = listOf(
     Tool.GRADIENT to listOf("LeftShift + G"),
     // 形状
     Tool.SHAPES to emptyList(),
-    Tool.LINE to emptyList(),
-    Tool.RECT to emptyList(),
-    Tool.ELLIPSE to emptyList(),
-    Tool.POLYGON to emptyList(),
-    Tool.POLYLINE to emptyList(),
-    Tool.PATH to emptyList(),
     // 选区工具
     Tool.SELECT_RECT to listOf("M"),
     Tool.SELECT_ELLIPSE to emptyList(),

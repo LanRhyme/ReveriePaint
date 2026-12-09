@@ -887,15 +887,10 @@ fun toolIcon(tool: Tool): Int =
         Tool.LASSO -> R.drawable.ic_lasso
         Tool.MAGICWAND -> R.drawable.ic_magicwand
         Tool.SHAPES -> R.drawable.ic_shapes
-        Tool.LINE -> R.drawable.ic_minus
-        Tool.RECT -> R.drawable.ic_rect
-        Tool.ELLIPSE -> R.drawable.ic_ellipse
         Tool.TEXT -> R.drawable.ic_text
         Tool.SMUDGE -> R.drawable.ic_smudge
         Tool.LIQUIFY -> R.drawable.ic_liquify
         Tool.GRADIENT -> R.drawable.ic_gradient
-        Tool.POLYGON -> R.drawable.ic_triangle
-        Tool.POLYLINE -> R.drawable.ic_line
         Tool.SELECT_RECT -> R.drawable.ic_select_rect
         Tool.SELECT_ELLIPSE -> R.drawable.ic_circle
         Tool.SELECT_POLYGON -> R.drawable.ic_polyline
@@ -903,7 +898,6 @@ fun toolIcon(tool: Tool): Int =
         Tool.MEASURE -> R.drawable.ic_canvas_resize
         Tool.TRANSFORM -> R.drawable.ic_move
         Tool.SELECT_SIMILAR -> R.drawable.ic_eye
-        Tool.PATH -> R.drawable.ic_copy
         Tool.REFERENCE -> R.drawable.ic_reference
         Tool.SHORTCUT -> R.drawable.ic_shortcut
         Tool.QUICK_BRUSH -> R.drawable.ic_brush_quick

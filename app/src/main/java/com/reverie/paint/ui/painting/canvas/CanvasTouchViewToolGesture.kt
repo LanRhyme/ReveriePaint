@@ -269,7 +269,7 @@ internal fun CanvasTouchView.handleToolDown(
             onPolyPoint?.invoke(docPos)
             isPolyPointPendingOnTouch = true
         }
-        Tool.SHAPES, Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.POLYLINE, Tool.PATH -> {
+        Tool.SHAPES -> {
             handleShapeDown(docPos)
         }
         Tool.TEXT -> {
@@ -1190,7 +1190,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
         Tool.PICKER -> {
             sampleColorAtScreenPos(previousSinglePos)
         }
-        Tool.SHAPES, Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.POLYLINE, Tool.PATH -> {
+        Tool.SHAPES -> {
             handleShapeMove(docPos)
         }
         Tool.TEXT -> {
@@ -1770,7 +1770,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 strokeStarted = false
             }
         }
-        Tool.SHAPES, Tool.LINE, Tool.RECT, Tool.ELLIPSE, Tool.POLYGON, Tool.POLYLINE, Tool.PATH -> {
+        Tool.SHAPES -> {
             handleShapeUp(docPos)
         }
         Tool.SELECT_POLYGON -> {

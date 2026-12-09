@@ -169,17 +169,6 @@ private class FillDiffusionWave(
     val anim: Animatable<Float, AnimationVector1D>,
 )
 
-private val shapeTools =
-    listOf(
-        Tool.SHAPES,
-        Tool.LINE,
-        Tool.RECT,
-        Tool.ELLIPSE,
-        Tool.POLYGON,
-        Tool.POLYLINE,
-        Tool.PATH,
-    )
-
 /**
  * Painting page: full-bleed canvas with touch painting + gestures,
  * overlaid by the top bar, left tool rail and popup panels.
@@ -914,10 +903,10 @@ fun PaintingPage(
                 vm.exitCanvasAdjustMode()
             }
         }
-        if (tool != Tool.POLYGON && tool != Tool.POLYLINE && tool != Tool.PATH && tool != Tool.SELECT_POLYGON) {
+        if (tool != Tool.SELECT_POLYGON) {
             polyPoints = emptyList()
         }
-        if (tool !in shapeTools && tool.group != ToolGroup.SHAPES && vm.shapeState.active) {
+        if (tool != Tool.SHAPES && vm.shapeState.active) {
             vm.commitActiveShape()
         }
         if (tool != Tool.GRADIENT && vm.gradientState.active) {
@@ -2022,7 +2011,7 @@ fun PaintingPage(
 
         // ---- Shape tools options panel ----
         androidx.compose.animation.AnimatedVisibility(
-            visible = filterController == null && (tool in shapeTools || tool.group == ToolGroup.SHAPES) && chromeEntered,
+            visible = filterController == null && tool == Tool.SHAPES && chromeEntered,
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
