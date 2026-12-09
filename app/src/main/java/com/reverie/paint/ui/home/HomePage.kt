@@ -65,6 +65,7 @@ import com.reverie.paint.R
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import com.reverie.paint.ui.dialog.SponsorPromptDialog
 import com.reverie.paint.ui.dialog.SponsorsDialog
+import com.reverie.paint.ui.dialog.StarPromptDialog
 import com.reverie.paint.core.*
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.ProjectRenameError
@@ -183,6 +184,7 @@ fun HomePage(vm: PaintViewModel) {
         vm.refreshProjects()
         if (selectedTab == 0) {
             vm.checkSponsorPromptTrigger()
+            vm.checkStarPromptTrigger()
         }
     }
 
@@ -1487,6 +1489,14 @@ fun HomePage(vm: PaintViewModel) {
                     showSponsorsListDialog = true
                 },
                 onDismiss = { vm.showSponsorPromptDialog = false },
+            )
+        }
+
+        if (vm.showStarPromptDialog) {
+            StarPromptDialog(
+                onStarClick = { vm.suppressStarPrompt() },
+                onNextTime = { vm.postponeStarPrompt() },
+                onNever = { vm.suppressStarPrompt() },
             )
         }
 

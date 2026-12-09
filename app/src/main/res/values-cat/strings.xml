@@ -3519,21 +3519,27 @@
     <string name="author_preset_switched_toast">换好档案预设啦：%s</string>
     <string name="author_tag_enabled">用着呢</string>
     <string name="author_tag_disabled">还没开</string>
-    <string name="sponsor_prompt_title">画室来信 · 见字如晤</string>
-    <string name="sponsor_prompt_subtitle">来自独立开发者的创作絮语喵</string>
+    <string name="sponsor_prompt_title">支持 ReveriePaint 喵</string>
+    <string name="sponsor_prompt_subtitle">欢迎投喂赞助支持项目后续开发喵</string>
     <string name="sponsor_prompt_milestone_launch">%1$d 次</string>
-    <string name="sponsor_prompt_milestone_launch_desc">启程陪伴</string>
-    <string name="sponsor_prompt_milestone_canvas">%1$d 卷</string>
-    <string name="sponsor_prompt_milestone_canvas_desc">画画灵感</string>
-    <string name="sponsor_prompt_body">不知不觉间，ReveriePaint 已经陪你按下了无数个爪印，这是一款由独立开发者构建、完全开源且不带广告的专业绘画软件，如果它曾给你的画画时光带来灵感与快乐，不妨考虑投喂开发者一杯咖啡或者一包小鱼干，给后续的开发与维护补充一点能量喵</string>
-    <string name="sponsor_prompt_action_afdian">请开发者喝咖啡</string>
-    <string name="sponsor_prompt_action_view_list">翻阅投喂名录</string>
+    <string name="sponsor_prompt_milestone_launch_desc">打开次数喵</string>
+    <string name="sponsor_prompt_milestone_canvas">%1$d 幅</string>
+    <string name="sponsor_prompt_milestone_canvas_desc">创作作品喵</string>
+    <string name="sponsor_prompt_body">你已经用了那么久啦，如果你喜欢 ReveriePaint 的话能请开发者喝一杯咖啡嘛，谢谢喵！</string>
+    <string name="sponsor_prompt_action_afdian">请开发者喝咖啡喵</string>
+    <string name="sponsor_prompt_action_view_list">投喂名单喵</string>
     <string name="sponsor_prompt_next_time">下次一定喵</string>
     <string name="sponsor_prompt_never">已投喂 / 别再提醒喵</string>
     <string name="sponsor_prompt_stamp_studio">REVERIE</string>
     <string name="sponsor_prompt_stamp_year">EST. 2026</string>
-    <string name="sponsor_prompt_toast_suppressed">赞助提醒已经收起来啦，谢谢你的支持喵！</string>
-    <string name="sponsor_prompt_toast_postponed">感谢相伴，之后再来提醒你喵</string>
+    <string name="sponsor_prompt_toast_suppressed">已关闭赞助提醒，感谢支持喵！</string>
+
+    <!-- Star Prompt Dialog -->
+    <string name="star_prompt_title">已更新至新版本喵</string>
+    <string name="star_prompt_body">ReveriePaint 更新好啦，如果它对你的画画有帮助，欢迎去 GitHub 给项目点一颗免费的 Star 喵</string>
+    <string name="star_prompt_action_github">去 GitHub 点 Star 喵</string>
+    <string name="star_prompt_next_time">下次一定喵</string>
+    <string name="star_prompt_never">不再提醒喵</string>
     <string name="settings_creation_stats">创作数据</string>
     <string name="settings_nav_stats_sub">瞧瞧画画时长、爪印总数和出勤小日历喵</string>
     <string name="stats_title">爪印足迹与成就</string>

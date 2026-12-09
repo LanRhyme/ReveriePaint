@@ -3514,21 +3514,27 @@
     <string name="author_preset_switched_toast">已切換至預設：%s</string>
     <string name="author_tag_enabled">已啟用</string>
     <string name="author_tag_disabled">未啟用</string>
-    <string name="sponsor_prompt_title">畫室來信 · 見字如晤</string>
-    <string name="sponsor_prompt_subtitle">來自獨立開發者的創作絮語</string>
+    <string name="sponsor_prompt_title">支持 ReveriePaint</string>
+    <string name="sponsor_prompt_subtitle">歡迎贊助支持專案後續開發</string>
     <string name="sponsor_prompt_milestone_launch">%1$d 次</string>
-    <string name="sponsor_prompt_milestone_launch_desc">啟程陪伴</string>
-    <string name="sponsor_prompt_milestone_canvas">%1$d 卷</string>
-    <string name="sponsor_prompt_milestone_canvas_desc">創作靈感</string>
-    <string name="sponsor_prompt_body">不知不覺間，ReveriePaint 已經陪伴你落下了無數筆觸，這是一款由獨立開發者構建、完全開源且無廣告的現代專業繪畫軟體，如果它曾為你的數字創作帶來便利與樂趣，不妨考慮為開發者投餵一杯咖啡，助力軟體持續進化與維護</string>
+    <string name="sponsor_prompt_milestone_launch_desc">開啟次數</string>
+    <string name="sponsor_prompt_milestone_canvas">%1$d 幅</string>
+    <string name="sponsor_prompt_milestone_canvas_desc">創作作品</string>
+    <string name="sponsor_prompt_body">你已經用了那麼久了，如果你喜歡 ReveriePaint 的話能請開發者喝一杯咖啡嘛，謝謝喵！</string>
     <string name="sponsor_prompt_action_afdian">請開發者喝咖啡</string>
-    <string name="sponsor_prompt_action_view_list">翻閱贊助名錄</string>
+    <string name="sponsor_prompt_action_view_list">贊助名單</string>
     <string name="sponsor_prompt_next_time">下次一定</string>
     <string name="sponsor_prompt_never">已贊助 / 不再提示</string>
     <string name="sponsor_prompt_stamp_studio">REVERIE</string>
     <string name="sponsor_prompt_stamp_year">EST. 2026</string>
-    <string name="sponsor_prompt_toast_suppressed">已關閉贊助提醒，非常感謝你的支援</string>
-    <string name="sponsor_prompt_toast_postponed">感謝相伴，將在未來繼續提醒</string>
+    <string name="sponsor_prompt_toast_suppressed">已關閉贊助提醒，感謝支持</string>
+
+    <!-- Star Prompt Dialog -->
+    <string name="star_prompt_title">已更新至新版本</string>
+    <string name="star_prompt_body">ReveriePaint 已完成更新，如果它對你的繪畫有幫助，歡迎去 GitHub 為專案點一顆免費的 Star</string>
+    <string name="star_prompt_action_github">去 GitHub 點 Star</string>
+    <string name="star_prompt_next_time">下次一定</string>
+    <string name="star_prompt_never">不再提醒</string>
     <string name="settings_creation_stats">創作資料</string>
     <string name="settings_nav_stats_sub">檢視作畫時長、筆畫統計與活躍日曆</string>
     <string name="stats_title">創作資料與成就</string>

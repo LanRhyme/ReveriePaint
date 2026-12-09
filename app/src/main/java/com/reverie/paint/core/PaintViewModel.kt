@@ -697,6 +697,7 @@ class PaintViewModel : ViewModel() {
 
     // 赞助提示与使用里程碑统计
     var showSponsorPromptDialog by mutableStateOf(false)
+    var showStarPromptDialog by mutableStateOf(false)
     var launchCount by mutableIntStateOf(0)
     var exportCount by mutableIntStateOf(0)
     var createdCanvasCount by mutableIntStateOf(0)

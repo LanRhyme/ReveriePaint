@@ -178,6 +178,58 @@ internal fun PaintViewModel.suppressSponsorPrompt() {
     showSponsorPromptDialog = false
 }
 
+internal fun PaintViewModel.checkStarPromptTrigger() {
+    if (!isAppContextReady()) return
+    val currentVersionCode = com.reverie.paint.BuildConfig.VERSION_CODE
+    val lastSeenVersionCode = prefs.getInt(
+        "star_prompt_last_seen_version_code",
+        StarPromptPolicy.UNSET_VERSION_CODE,
+    )
+    val decision = StarPromptPolicy.evaluate(
+        currentVersionCode = currentVersionCode,
+        lastSeenVersionCode = lastSeenVersionCode,
+        suppressed = prefs.getBoolean("star_prompt_suppressed", false),
+        launchCount = prefs.getInt("launch_count", launchCount),
+        legacyInstalledVersionCode = prefs.getInt(
+            "brush_assets_installed_version",
+            StarPromptPolicy.UNSET_VERSION_CODE,
+        ),
+        sponsorPromptShowing = showSponsorPromptDialog,
+    )
+    when (decision) {
+        StarPromptDecision.SHOW -> {
+            showStarPromptDialog = true
+        }
+        StarPromptDecision.RECORD_BASELINE_ONLY -> {
+            prefs.edit()
+                .putInt("star_prompt_last_seen_version_code", currentVersionCode)
+                .apply()
+        }
+        StarPromptDecision.DEFER_FOR_HIGHER_PRIORITY,
+        StarPromptDecision.SKIP,
+        -> Unit
+    }
+}
+
+internal fun PaintViewModel.postponeStarPrompt() {
+    if (isAppContextReady()) {
+        prefs.edit()
+            .putInt("star_prompt_last_seen_version_code", com.reverie.paint.BuildConfig.VERSION_CODE)
+            .apply()
+    }
+    showStarPromptDialog = false
+}
+
+internal fun PaintViewModel.suppressStarPrompt() {
+    if (isAppContextReady()) {
+        prefs.edit()
+            .putBoolean("star_prompt_suppressed", true)
+            .putInt("star_prompt_last_seen_version_code", com.reverie.paint.BuildConfig.VERSION_CODE)
+            .apply()
+    }
+    showStarPromptDialog = false
+}
+
 internal fun PaintViewModel.isQuickActionActivated(action: com.reverie.paint.model.QuickAction): Boolean =
     when (action) {
         com.reverie.paint.model.QuickAction.LOCK_VIEW -> isViewTransformLocked

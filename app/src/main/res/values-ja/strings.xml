@@ -3519,21 +3519,27 @@
     <string name="author_preset_switched_toast">プリセット「%s」に切り替えました</string>
     <string name="author_tag_enabled">有効</string>
     <string name="author_tag_disabled">無効</string>
-    <string name="sponsor_prompt_title">アトリエからのお便り</string>
-    <string name="sponsor_prompt_subtitle">個人開発者からのメッセージ</string>
+    <string name="sponsor_prompt_title">ReveriePaint を応援する</string>
+    <string name="sponsor_prompt_subtitle">今後の開発をスポンサーで応援しよう</string>
     <string name="sponsor_prompt_milestone_launch">%1$d 回</string>
-    <string name="sponsor_prompt_milestone_launch_desc">アプリ起動回数</string>
+    <string name="sponsor_prompt_milestone_launch_desc">起動回数</string>
     <string name="sponsor_prompt_milestone_canvas">%1$d 点</string>
     <string name="sponsor_prompt_milestone_canvas_desc">作成した作品</string>
-    <string name="sponsor_prompt_body">ReveriePaint は個人開発者によって作られた、完全オープンソースかつ広告なしのプロ向けお絵描きアプリです。日々の創作活動に少しでも役立ち楽しんでいただけているなら、開発者にコーヒーを一杯ごちそうして、アプリの継続的な改善とメンテナンスを応援していただけませんか</string>
-    <string name="sponsor_prompt_action_afdian">開発者にコーヒーをごちそうする</string>
-    <string name="sponsor_prompt_action_view_list">スポンサー一覧を見る</string>
+    <string name="sponsor_prompt_body">いつも ReveriePaint を使ってくれてありがとう！気に入ってもらえたら、開発者にコーヒーを一杯おごってもらえると嬉しいにゃ！</string>
+    <string name="sponsor_prompt_action_afdian">コーヒーをおごる</string>
+    <string name="sponsor_prompt_action_view_list">スポンサー一覧</string>
     <string name="sponsor_prompt_next_time">また今度</string>
-    <string name="sponsor_prompt_never">すでに支援済み / 今後表示しない</string>
+    <string name="sponsor_prompt_never">支援済み / 今後表示しない</string>
     <string name="sponsor_prompt_stamp_studio">REVERIE</string>
     <string name="sponsor_prompt_stamp_year">EST. 2026</string>
-    <string name="sponsor_prompt_toast_suppressed">スポンサー支援の案内を非表示にしました、温かい応援ありがとうございます</string>
-    <string name="sponsor_prompt_toast_postponed">いつも応援ありがとうございます。後日改めてお知らせします</string>
+    <string name="sponsor_prompt_toast_suppressed">スポンサー案内を非表示にしました、応援ありがとう</string>
+
+    <!-- Star Prompt Dialog -->
+    <string name="star_prompt_title">新バージョンに更新しました</string>
+    <string name="star_prompt_body">ReveriePaint が新しくなりました。制作のお役に立てていれば、GitHub で無料の Star を押していただけると励みになります</string>
+    <string name="star_prompt_action_github">GitHub で Star を押す</string>
+    <string name="star_prompt_next_time">また今度</string>
+    <string name="star_prompt_never">今後表示しない</string>
     <string name="settings_creation_stats">制作データ</string>
     <string name="settings_nav_stats_sub">描画時間、ストローク数、アクティビティカレンダーを確認</string>
     <string name="stats_title">制作データと記録</string>
