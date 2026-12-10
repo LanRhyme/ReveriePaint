@@ -272,10 +272,12 @@ void ReverieCore::closeDocument()
     liquifyCancel();
     cancelFillPreview();
     cancelSelectionPreview();
-    m_expandBaselineValid = false;
-    m_expandBaselineSel.clear();
-    m_expandBaselineMask.clear();
-    m_expandBaselineResultSel.clear();
+    m_selModBaselineValid = false;
+    m_selModResultSel.clear();
+    m_selModBaseMask.clear();
+    m_selModHasMerge = false;
+    m_selModMergeMode = 0;
+    m_selModPreMergeMask.clear();
     if (!m_document && !m_undoStore && m_layers.isEmpty()) {
         return; // already closed (idempotent, safe to call repeatedly)
     }

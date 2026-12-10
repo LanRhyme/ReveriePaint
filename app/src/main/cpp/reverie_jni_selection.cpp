@@ -43,23 +43,25 @@ Java_com_reverie_paint_core_ReverieCoreBridge_selectPolygon(JNIEnv *env, jobject
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_selectContiguousAt(
     JNIEnv *, jobject, jint x, jint y, jint tolerance, jboolean sampleMerged,
-    jint expand, jint feather, jint closeGap)
+    jint expand, jint feather, jint closeGap, jint smooth)
 {
-    core()->selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap);
+    core()->selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap, smooth);
 }
 
 JNIEXPORT void JNICALL
-Java_com_reverie_paint_core_ReverieCoreBridge_selectSimilarAt(JNIEnv *, jobject, jint x, jint y, jint tolerance, jboolean sampleMerged)
+Java_com_reverie_paint_core_ReverieCoreBridge_selectSimilarAt(
+    JNIEnv *, jobject, jint x, jint y, jint tolerance, jboolean sampleMerged,
+    jint expand, jint feather, jint smooth)
 {
-    core()->selectSimilarAt(x, y, tolerance, sampleMerged);
+    core()->selectSimilarAt(x, y, tolerance, sampleMerged, expand, feather, smooth);
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_beginSelectionPreview(
     JNIEnv *, jobject, jboolean isSimilar, jint x, jint y, jint tolerance, jboolean sampleMerged,
-    jint expand, jint feather, jint closeGap)
+    jint expand, jint feather, jint closeGap, jint smooth)
 {
-    return core()->beginSelectionPreview(isSimilar, x, y, tolerance, sampleMerged, expand, feather, closeGap)
+    return core()->beginSelectionPreview(isSimilar, x, y, tolerance, sampleMerged, expand, feather, closeGap, smooth)
         ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -274,6 +276,12 @@ JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_applySelectionExpandContract(JNIEnv *, jobject, jint px)
 {
     core()->applySelectionExpandContract(px);
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_applySelectionModifiers(JNIEnv *, jobject, jint expandPx, jint smoothRadius, jint featherRadius)
+{
+    core()->applySelectionModifiers(expandPx, smoothRadius, featherRadius);
 }
 
 JNIEXPORT void JNICALL

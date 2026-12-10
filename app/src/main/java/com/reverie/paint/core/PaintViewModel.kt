@@ -1153,7 +1153,8 @@ class PaintViewModel : ViewModel() {
     var selectionSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
     var selectionFeatherRadius by mutableIntStateOf(0)
     var selectionCloseGap by mutableIntStateOf(4) // 闭合空隙 (0..16 px)
-    var selectionExpand by mutableIntStateOf(0) // 拓展 (-16..32 px)
+    var selectionExpand by mutableIntStateOf(0) // 拓展 (-64..64 px)
+    var selectionSmoothRadius by mutableIntStateOf(0) // 平滑 (0..16 px)
 
     // 存储选区 / 选区历史
     val savedSelections = androidx.compose.runtime.mutableStateListOf<SavedSelectionUiItem>()

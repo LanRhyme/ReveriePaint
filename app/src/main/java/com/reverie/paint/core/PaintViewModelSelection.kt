@@ -59,6 +59,14 @@ internal fun PaintViewModel.contractSelection(px: Int) {
 }
 
 internal fun PaintViewModel.applySelectionExpandContract(px: Int) {
+    applySelectionModifiers(expand = px, smooth = selectionSmoothRadius, feather = selectionFeatherRadius)
+}
+
+internal fun PaintViewModel.applySelectionModifiers(
+    expand: Int = selectionExpand,
+    smooth: Int = selectionSmoothRadius,
+    feather: Int = selectionFeatherRadius,
+) {
     var ov: android.graphics.Bitmap? = null
     runCore(render = false, after = {
         selectionOverlayBitmap = ov
@@ -66,7 +74,7 @@ internal fun PaintViewModel.applySelectionExpandContract(px: Int) {
         hasSelection = ov != null
         refreshUndoCounts()
     }) {
-        ReverieCoreBridge.applySelectionExpandContract(px)
+        ReverieCoreBridge.applySelectionModifiers(expand, smooth, feather)
         ov = buildSelectionOverlayLocked()
     }
 }
@@ -390,9 +398,19 @@ internal fun PaintViewModel.updateSelectionCloseGap(value: Int) {
     saveToolOptions()
 }
 
-internal fun PaintViewModel.updateSelectionExpand(value: Int) {
-    selectionExpand = value.coerceIn(-32, 64)
-    saveToolOptions()
+internal fun PaintViewModel.updateSelectionExpand(value: Int, persist: Boolean = true) {
+    selectionExpand = value.coerceIn(-64, 64)
+    if (persist) saveToolOptions()
+}
+
+internal fun PaintViewModel.updateSelectionFeather(value: Int, persist: Boolean = true) {
+    selectionFeatherRadius = value.coerceIn(0, 32)
+    if (persist) saveToolOptions()
+}
+
+internal fun PaintViewModel.updateSelectionSmooth(value: Int, persist: Boolean = true) {
+    selectionSmoothRadius = value.coerceIn(0, 16)
+    if (persist) saveToolOptions()
 }
 
 internal fun PaintViewModel.updateFillTolerance(value: Int) {
@@ -505,6 +523,7 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("sel_feather", selectionFeatherRadius)
         o.put("sel_close_gap", selectionCloseGap)
         o.put("sel_expand", selectionExpand)
+        o.put("sel_smooth", selectionSmoothRadius)
         o.put("lasso_sub_mode", lassoSubMode)
         o.put("picker_sample", pickerSampleLayers)
         o.put("measure_stroke_w", measureStrokeWidth.toDouble())
@@ -549,9 +568,10 @@ internal fun PaintViewModel.loadToolOptions() {
         lassoSubMode = o.optInt("lasso_sub_mode", LassoSubMode.FREEHAND).coerceIn(0, 2)
         selectionTolerance = o.optInt("sel_tol", 24)
         selectionSampleLayers = o.optInt("sel_sample", 1)
-        selectionFeatherRadius = o.optInt("sel_feather", 0)
-        selectionCloseGap = o.optInt("sel_close_gap", 4)
-        selectionExpand = o.optInt("sel_expand", 0)
+        selectionFeatherRadius = o.optInt("sel_feather", 0).coerceIn(0, 32)
+        selectionCloseGap = o.optInt("sel_close_gap", 4).coerceIn(0, 32)
+        selectionExpand = o.optInt("sel_expand", 0).coerceIn(-64, 64)
+        selectionSmoothRadius = o.optInt("sel_smooth", 0).coerceIn(0, 16)
         pickerSampleLayers = o.optInt("picker_sample", 1)
         pickerCurrentLayerOnly = pickerSampleLayers == 0
         measureStrokeWidth = o.optDouble("measure_stroke_w", 2.5).toFloat().coerceIn(1f, 10f)
@@ -582,6 +602,7 @@ internal fun PaintViewModel.selectContiguous(
     expand: Int = selectionExpand,
     feather: Int = selectionFeatherRadius,
     closeGap: Int = selectionCloseGap,
+    smooth: Int = selectionSmoothRadius,
 ) {
     discardTransientTransformSelection()
     var ov: android.graphics.Bitmap? = null
@@ -595,7 +616,7 @@ internal fun PaintViewModel.selectContiguous(
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
     }) {
-        ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap)
+        ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap, smooth)
         ov = buildSelectionOverlayLocked()
     }
 }
@@ -607,6 +628,9 @@ internal fun PaintViewModel.selectSimilar(
     discardTransientTransformSelection()
     val tol = selectionTolerance
     val sampleMerged = selectionSampleLayers == 1
+    val expand = selectionExpand
+    val feather = selectionFeatherRadius
+    val smooth = selectionSmoothRadius
     var ov: android.graphics.Bitmap? = null
     val t0 = System.nanoTime()
     runCore(render = false, after = {
@@ -618,7 +642,7 @@ internal fun PaintViewModel.selectSimilar(
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
     }) {
-        ReverieCoreBridge.selectSimilarAt(x, y, tol, sampleMerged)
+        ReverieCoreBridge.selectSimilarAt(x, y, tol, sampleMerged, expand, feather, smooth)
         ov = buildSelectionOverlayLocked()
     }
 }
@@ -798,6 +822,7 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
     val sExpand = selectionExpand
     val sFeather = selectionFeatherRadius
     val sCloseGap = selectionCloseGap
+    val sSmooth = selectionSmoothRadius
 
     var ov: android.graphics.Bitmap? = null
     var started = false
@@ -827,7 +852,7 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
             }
         } else {
             ReverieCoreBridge.beginSelectionPreview(
-                isSimilar, ix, iy, tol, selMerged, sExpand, sFeather, sCloseGap,
+                isSimilar, ix, iy, tol, selMerged, sExpand, sFeather, sCloseGap, sSmooth,
             ).also { ok ->
                 if (ok) ov = buildSelectionOverlayLocked()
             }
