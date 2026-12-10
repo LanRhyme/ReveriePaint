@@ -25,17 +25,13 @@ jobs:
         run: chmod +x gradlew
 
       - name: Cache Gradle wrapper distribution
-        # 只缓存 ~/.gradle/caches 时, 每次构建都要重新从 services.gradle.org 下 ~230MB 的
-        # gradle-9.5.0-all.zip; GitHub 侧偶发读超时 (networkTimeout 只有 10s) 会让整个
-        # Release 构建在第一步就失败 (1.8.2 首次发布即因此失败两次)。这里把 wrapper 的
-        # 发行包一起缓存, 并给首次下载加带重试的预热。
+        # setup-java(cache: gradle) 已负责缓存 ~/.gradle/caches; 此处仅缓存 wrapper dists,
+        # 避免固定 key 的旧 caches 覆盖 setup-java 恢复的依赖缓存并触发 230MB 重复下载超时。
         uses: actions/cache@v4
         with:
-          path: |
-            ~/.gradle/wrapper/dists
-            ~/.gradle/caches
-          key: gradle-w-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: gradle-w-
+          path: ~/.gradle/wrapper/dists
+          key: gradle-wrapper-dists-${{ hashFiles('gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-wrapper-dists-
 
       - name: Prefetch Gradle distribution (retry)
         run: |

@@ -4,10 +4,12 @@ pluginManagement {
         if (!isCi) {
             maven("https://maven.aliyun.com/repository/public")
             maven("https://maven.aliyun.com/repository/google")
+        } else {
+            maven("https://maven-central.storage-download.googleapis.com/maven2")
         }
         google()
-        mavenCentral()
         gradlePluginPortal()
+        mavenCentral()
     }
 }
 dependencyResolutionManagement {
@@ -17,6 +19,8 @@ dependencyResolutionManagement {
         if (!isCi) {
             maven("https://maven.aliyun.com/repository/public")
             maven("https://maven.aliyun.com/repository/google")
+        } else {
+            maven("https://maven-central.storage-download.googleapis.com/maven2")
         }
         google()
         mavenCentral()
