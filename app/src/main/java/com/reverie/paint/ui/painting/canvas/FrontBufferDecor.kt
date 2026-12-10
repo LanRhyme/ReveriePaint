@@ -96,7 +96,10 @@ private val dummyPanelInteraction = PanelInteractionState()
  *  - 像素网格: [CanvasTouchView.drawPixelGrid] (同一函数, 同一阈值)。
  * 选区斑马纹只在选区工具下出现 (CanvasOverlay), 运笔时不可见, 不录。
  */
-internal class FrontBufferDecorRecorder(private val view: CanvasTouchView) {
+internal class FrontBufferDecorRecorder(
+    private val view: CanvasTouchView,
+    private val includePixelGrid: Boolean = true,
+) {
     private val drawScope = CanvasDrawScope()
     private val density = Density(view.context)
 
@@ -134,7 +137,7 @@ internal class FrontBufferDecorRecorder(private val view: CanvasTouchView) {
             keyOutline !== v.selectionOutlinePath ||
             keyHasSelection != v.hasSelection ||
             keyTransform != isTransform ||
-            keyGrid != v.pixelGridEnabled ||
+            (includePixelGrid && keyGrid != v.pixelGridEnabled) ||
             keyPanels !== v.panels ||
             keySelectedPanelId != v.selectedPanelId ||
             keyCurrentLayerIndex != v.currentLayerIndex ||
@@ -164,7 +167,7 @@ internal class FrontBufferDecorRecorder(private val view: CanvasTouchView) {
      */
     fun anyVisible(v: PaintViewModel, pose: CanvasPose, isTransform: Boolean): Boolean {
         if (view.width <= 0 || view.height <= 0) return false
-        if (CanvasDecorGeometry.pixelGridDrawn(v.pixelGridEnabled, pose.scale)) return true
+        if (includePixelGrid && CanvasDecorGeometry.pixelGridDrawn(v.pixelGridEnabled, pose.scale)) return true
         val imgW = CanvasDecorGeometry.overlayBitmapSize(v.renderW, v.docWidth)
         val imgH = CanvasDecorGeometry.overlayBitmapSize(v.renderH, v.docHeight)
         if (imgW <= 0 || imgH <= 0) return false
@@ -216,7 +219,7 @@ internal class FrontBufferDecorRecorder(private val view: CanvasTouchView) {
         keyFit = view.canvasFitScale
         if (w <= 0 || h <= 0) return null
 
-        val gridOn = CanvasDecorGeometry.pixelGridDrawn(v.pixelGridEnabled, pose.scale)
+        val gridOn = includePixelGrid && !forMask && CanvasDecorGeometry.pixelGridDrawn(v.pixelGridEnabled, pose.scale)
         val guidesOn = CanvasDecorGeometry.guidesVisible(v.drawingGuide)
         val compositionOn = v.anim.enabled && v.compositionGuides.isNotEmpty()
         val outline = v.selectionOutlinePath

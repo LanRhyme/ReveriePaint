@@ -86,4 +86,111 @@ internal object CanvasDecorGeometry {
         }
         return idx
     }
+
+    /**
+     * 把像素网格线精确裁剪到旋转视口四边形 ([quadX], [quadY] 按顺/逆时针环绕 4 顶点, 位图坐标)
+     * 与画布矩形 `[0, sceneW] x [0, sceneH]` 的交集, 避免 45° 旋转下大量空角线段与超长线段拖慢 GPU。
+     * 零分配, 返回写入 [out] 的 float 个数。
+     */
+    fun fillClippedPixelGridLines(
+        out: FloatArray,
+        gx0: Int,
+        gx1: Int,
+        gy0: Int,
+        gy1: Int,
+        sceneW: Int,
+        sceneH: Int,
+        quadX: FloatArray,
+        quadY: FloatArray,
+        maxLines: Int = out.size / 4,
+    ): Int {
+        if (sceneW <= 0 || sceneH <= 0 || maxLines <= 0) return 0
+        val halfW = sceneW / 2f
+        val halfH = sceneH / 2f
+        val maxXBound = sceneW.toFloat()
+        val maxYBound = sceneH.toFloat()
+        var idx = 0
+        var emitted = 0
+
+        for (gx in gx0..gx1) {
+            if (emitted >= maxLines) break
+            val x = gx.toFloat()
+            var yMin = Float.POSITIVE_INFINITY
+            var yMax = Float.NEGATIVE_INFINITY
+            for (e in 0 until 4) {
+                val next = (e + 1) and 3
+                val ax = quadX[e]
+                val ay = quadY[e]
+                val bx = quadX[next]
+                val by = quadY[next]
+                val dx = bx - ax
+                if (kotlin.math.abs(dx) < 1e-5f) {
+                    if (kotlin.math.abs(x - ax) <= 0.5f) {
+                        if (ay < yMin) yMin = ay
+                        if (by < yMin) yMin = by
+                        if (ay > yMax) yMax = ay
+                        if (by > yMax) yMax = by
+                    }
+                } else {
+                    val t = (x - ax) / dx
+                    if (t in -1e-4f..1.0001f) {
+                        val y = ay + t.coerceIn(0f, 1f) * (by - ay)
+                        if (y < yMin) yMin = y
+                        if (y > yMax) yMax = y
+                    }
+                }
+            }
+            val cy0 = yMin.coerceIn(0f, maxYBound)
+            val cy1 = yMax.coerceIn(0f, maxYBound)
+            if (cy1 > cy0) {
+                val lx = x - halfW
+                out[idx++] = lx
+                out[idx++] = cy0 - halfH
+                out[idx++] = lx
+                out[idx++] = cy1 - halfH
+                emitted++
+            }
+        }
+
+        for (gy in gy0..gy1) {
+            if (emitted >= maxLines) break
+            val y = gy.toFloat()
+            var xMin = Float.POSITIVE_INFINITY
+            var xMax = Float.NEGATIVE_INFINITY
+            for (e in 0 until 4) {
+                val next = (e + 1) and 3
+                val ax = quadX[e]
+                val ay = quadY[e]
+                val bx = quadX[next]
+                val by = quadY[next]
+                val dy = by - ay
+                if (kotlin.math.abs(dy) < 1e-5f) {
+                    if (kotlin.math.abs(y - ay) <= 0.5f) {
+                        if (ax < xMin) xMin = ax
+                        if (bx < xMin) xMin = bx
+                        if (ax > xMax) xMax = ax
+                        if (bx > xMax) xMax = bx
+                    }
+                } else {
+                    val t = (y - ay) / dy
+                    if (t in -1e-4f..1.0001f) {
+                        val x = ax + t.coerceIn(0f, 1f) * (bx - ax)
+                        if (x < xMin) xMin = x
+                        if (x > xMax) xMax = x
+                    }
+                }
+            }
+            val cx0 = xMin.coerceIn(0f, maxXBound)
+            val cx1 = xMax.coerceIn(0f, maxXBound)
+            if (cx1 > cx0) {
+                val ly = y - halfH
+                out[idx++] = cx0 - halfW
+                out[idx++] = ly
+                out[idx++] = cx1 - halfW
+                out[idx++] = ly
+                emitted++
+            }
+        }
+        return idx
+    }
 }

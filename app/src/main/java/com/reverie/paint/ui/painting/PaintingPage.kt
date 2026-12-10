@@ -2659,7 +2659,7 @@ fun PaintingPage(
         // ---- Canvas Circle Preview (Brush Size / Opacity / Liquify Size) ----
         com.reverie.paint.ui.painting.canvas.CanvasCirclePreviewOverlay(
             vm = vm,
-            canvasScale = (zoomState.floatValue * fitScale).coerceAtLeast(0.001f),
+            canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
             suppressed = !chromeEntered,
             modifier =
                 Modifier

@@ -365,6 +365,12 @@ class CanvasTouchView(context: Context) : View(context) {
     var checkerboardPaint: Paint? = null
     internal val pixelGridPaint = Paint().apply {
         style = Paint.Style.STROKE
+        strokeWidth = 0f
+    }
+    internal var pixelGridShader: Any? = null
+    internal var pixelGridShaderFailed = false
+    internal val pixelGridShaderPaint = Paint().apply {
+        style = Paint.Style.FILL
     }
     internal val directBitmapPaint = Paint().apply {
         isFilterBitmap = true
@@ -1120,6 +1126,8 @@ class CanvasTouchView(context: Context) : View(context) {
         context.getString(com.reverie.paint.R.string.anim_camera_box_label)
     }
     internal var gridLinesBuffer = FloatArray(4096)
+    internal val gridQuadX = FloatArray(4)
+    internal val gridQuadY = FloatArray(4)
     internal val renderBoundsScratch = IntArray(4)
     internal val pixelScratch = IntArray(1)
     private val frontierPointScratch = FloatArray(2)

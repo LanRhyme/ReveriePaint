@@ -81,4 +81,31 @@ class CanvasDecorGeometryTest {
             0f,
         )
     }
+
+    @Test
+    fun `fillClippedPixelGridLines skips outside corners and trims lines to rotated quad`() {
+        // 45° rotated diamond centered at (5, 5) with radius 2: x/y in [3..7]
+        val qx = floatArrayOf(5f, 7f, 5f, 3f)
+        val qy = floatArrayOf(3f, 5f, 7f, 5f)
+        val out = FloatArray(256)
+        val n = CanvasDecorGeometry.fillClippedPixelGridLines(
+            out = out,
+            gx0 = 0,
+            gx1 = 10,
+            gy0 = 0,
+            gy1 = 10,
+            sceneW = 10,
+            sceneH = 10,
+            quadX = qx,
+            quadY = qy,
+        )
+        // Lines at 0, 1, 2, 8, 9, 10 miss the diamond; 3 and 7 touch a single vertex (zero length);
+        // only x=4,5,6 and y=4,5,6 produce positive-length segments (6 lines = 24 floats).
+        assertEquals(24, n)
+        // At x=5 (lx = 0f), line spans y in [3, 7] -> [-2f, +2f]
+        assertEquals(0f, out[4], 1e-4f)
+        assertEquals(-2f, out[5], 1e-4f)
+        assertEquals(0f, out[6], 1e-4f)
+        assertEquals(2f, out[7], 1e-4f)
+    }
 }

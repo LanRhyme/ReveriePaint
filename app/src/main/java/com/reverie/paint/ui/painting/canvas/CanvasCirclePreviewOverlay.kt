@@ -38,7 +38,7 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun CanvasCirclePreviewOverlay(
     vm: PaintViewModel,
-    canvasScale: Float,
+    canvasScale: () -> Float,
     suppressed: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -57,7 +57,6 @@ internal fun CanvasCirclePreviewOverlay(
         modifier = modifier,
     ) {
         val activeKind = kind ?: return@AnimatedVisibility
-        val scale = canvasScale.coerceAtLeast(0.001f)
         val brushCol = remember(vm.brushColor) { parseColor(vm.brushColor) }
         val opacity = vm.brushOpacity.toFloat().coerceIn(0f, 1f)
         val checkerPaint = remember {
@@ -88,6 +87,7 @@ internal fun CanvasCirclePreviewOverlay(
             contentAlignment = Alignment.Center,
         ) {
             Canvas(modifier = Modifier.size(336.dp)) {
+                val scale = canvasScale().coerceAtLeast(0.001f)
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val minR = 4.dp.toPx()
                 val maxR = 160.dp.toPx()
