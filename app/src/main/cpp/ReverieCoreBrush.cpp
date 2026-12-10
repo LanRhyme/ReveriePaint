@@ -2459,7 +2459,7 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
         rawSize = 20.0;
     }
     const qreal scaleRef = qreal(h) / 56.0;
-    const qreal normalizedBase = qBound(3.0, 1.2 + 3.2 * std::log2(1.0 + rawSize), 22.0);
+    const qreal normalizedBase = qBound(2.8, 1.0 + 2.7 * std::log2(1.0 + rawSize), 15.0);
     const qreal previewSize = normalizedBase * scaleRef;
 
     if (bs) {
@@ -2488,6 +2488,7 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
                           presetName.contains(QLatin1String("eraser"), Qt::CaseInsensitive) ||
                           presetName.contains(QStringLiteral("橡皮"));
     const QString opId = preset->paintOp().id();
+    const bool isMyPaint = (opId == QLatin1String("mypaintbrush"));
     const bool readsLayerPixels = isColorSmudgePreset(preset) ||
                                   (opId == QLatin1String("deformbrush")) ||
                                   (opId == QLatin1String("filter"));
@@ -2518,11 +2519,6 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
     if (isEraser) {
         const QRect barRect(int(w * 0.05), int(h * 0.25), int(w * 0.90), qMax(4, int(h * 0.50)));
         previewDev->fill(barRect, KoColor(QColor(255, 255, 255, 170), cs));
-    } else if (isSmudge) {
-        const QRect patchA(int(w * 0.06), int(h * 0.22), int(w * 0.32), qMax(4, int(h * 0.56)));
-        const QRect patchB(int(w * 0.44), int(h * 0.28), int(w * 0.16), qMax(4, int(h * 0.44)));
-        previewDev->fill(patchA, KoColor(QColor(255, 255, 255, 195), cs));
-        previewDev->fill(patchB, KoColor(QColor(255, 255, 255, 115), cs));
     }
 
     KisPaintDeviceSP tempDev;
@@ -2544,140 +2540,176 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
         }
     }
 
-    if (readsLayerPixels) {
-        if (KisInterstrokeDataFactory *factory = KisPaintOpRegistry::instance()->createInterstrokeDataFactory(preset)) {
-            KisInterstrokeData *rawData = factory->create(target);
-            delete factory;
-            if (rawData) {
-                if (KUndo2Command *cmd = target->createChangeInterstrokeDataCommand(KisInterstrokeDataSP(rawData))) {
-                    cmd->redo();
-                    delete cmd;
-                }
-            }
-        }
-    }
-
-    KisRandomSourceSP rnd = new KisRandomSource(12345);
-    KisPerStrokeRandomSourceSP perStrokeRnd = new KisPerStrokeRandomSource();
-    const KoColor koFg(Qt::white, cs);
-    const KoColor koBg(Qt::black, cs);
-
-    constexpr int kSamples = 48;
+    const int kSamples = isMyPaint ? 180 : 48;
     const qreal marginX = qreal(w) * 0.08;
     const qreal spanX = qreal(w) * 0.84;
     const qreal midY = qreal(h) * 0.5;
-    const qreal ampY = qreal(h) * 0.23;
+    const qreal ampY = qreal(h) * 0.20;
+    const KoColor koFg(Qt::white, cs);
+    const KoColor koBg(Qt::black, cs);
 
     auto sampleAt = [&](int idx) -> reverie::StrokePaintSample {
         const qreal t = qreal(idx) / qreal(kSamples - 1);
         const qreal x = marginX + t * spanX;
         const qreal y = midY - ampY * std::sin(t * 2.0 * M_PI);
         qreal p;
+        const qreal pPeak = isMyPaint ? 0.98 : 0.95;
+        const qreal pEnd = isMyPaint ? 0.90 : 0.85;
         if (t < 0.16) {
-            p = 0.15 + 0.80 * (t / 0.16);
+            p = 0.15 + (pPeak - 0.15) * (t / 0.16);
         } else if (t <= 0.76) {
-            p = 0.95 - 0.10 * ((t - 0.16) / 0.60);
+            p = pPeak - (pPeak - pEnd) * ((t - 0.16) / 0.60);
         } else {
-            p = 0.85 * (1.0 - (t - 0.76) / 0.24) + 0.06;
+            p = pEnd * (1.0 - (t - 0.76) / 0.24) + 0.06;
         }
         return reverie::StrokePaintSample{QPointF(x, y), p, 0.0, 0.0, 0.0, t * 0.56};
     };
 
-    const reverie::StrokePaintSample s0 = sampleAt(0);
-    const KisPaintInformation pi0 = reverie::makePaintInfo(s0, 0.0, rnd, perStrokeRnd);
+    auto seedSoftSmudgeBackdrop = [&]() {
+        // Seed soft radial paint blotches (no hard rectangular blocks) for pure blenders/deformers
+        QImage blotch(w, h, QImage::Format_ARGB32);
+        blotch.fill(Qt::transparent);
+        QPainter qp(&blotch);
+        qp.setRenderHint(QPainter::Antialiasing, true);
+        qp.setPen(Qt::NoPen);
+        const qreal r1 = qMax(6.0, h * 0.34);
+        const qreal cx1 = w * 0.26;
+        const qreal cy1 = midY - ampY * 0.55;
+        QRadialGradient g1(cx1, cy1, r1);
+        g1.setColorAt(0.0, QColor(255, 255, 255, 210));
+        g1.setColorAt(0.65, QColor(255, 255, 255, 130));
+        g1.setColorAt(1.0, QColor(255, 255, 255, 0));
+        qp.setBrush(g1);
+        qp.drawEllipse(QPointF(cx1, cy1), r1, r1);
 
-    KisPaintOpPresetSP maskingPreset;
-    KisMaskingBrushRenderer *maskRenderer = nullptr;
-    KisFreehandStrokeInfo *maskStrokeInfo = nullptr;
-    KisFreehandStrokeInfo *maskInfo = nullptr;
-    KisMaskedFreehandStrokePainter *maskedPainter = nullptr;
+        const qreal r2 = qMax(5.0, h * 0.26);
+        const qreal cx2 = w * 0.48;
+        const qreal cy2 = midY;
+        QRadialGradient g2(cx2, cy2, r2);
+        g2.setColorAt(0.0, QColor(255, 255, 255, 150));
+        g2.setColorAt(0.65, QColor(255, 255, 255, 70));
+        g2.setColorAt(1.0, QColor(255, 255, 255, 0));
+        qp.setBrush(g2);
+        qp.drawEllipse(QPointF(cx2, cy2), r2, r2);
+        qp.end();
 
-    if (hasMasking) {
-        const QString maskingCompOpId = s->maskingBrushCompositeOp();
-        maskRenderer = new KisMaskingBrushRenderer(target, maskingCompOpId);
-        if (!maskRenderer->strokeDevice() || !maskRenderer->maskDevice()) {
-            delete maskRenderer;
-            maskRenderer = nullptr;
-        } else {
-            maskingPreset = preset->createMaskingPreset();
-            if (maskingPreset) {
-                if (maskingPreset->settings()) {
-                    injectBrushDefinitionProperties(
-                        dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
-                        m_brushResources);
-                }
-                maskingPreset = adaptMaskingPresetForAlpha8Mask(
-                    maskingPreset, reverieMaskingBrushMaskIsAlpha(), m_brushResources.data());
-                if (maskingPreset && maskingPreset->settings()) {
-                    injectBrushDefinitionProperties(
-                        dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
-                        m_brushResources);
+        QVector<quint8> bgra(size_t(w) * h * 4);
+        for (int y = 0; y < h; ++y) {
+            const quint8 *srcRow = blotch.constScanLine(y);
+            quint8 *dstRow = bgra.data() + size_t(y) * w * 4;
+            memcpy(dstRow, srcRow, size_t(w) * 4);
+        }
+        previewDev->writeBytes(bgra.constData(), 0, 0, w, h);
+    };
+
+    auto renderStrokePass = [&]() {
+        if (readsLayerPixels) {
+            if (KisInterstrokeDataFactory *factory = KisPaintOpRegistry::instance()->createInterstrokeDataFactory(preset)) {
+                KisInterstrokeData *rawData = factory->create(target);
+                delete factory;
+                if (rawData) {
+                    if (KUndo2Command *cmd = target->createChangeInterstrokeDataCommand(KisInterstrokeDataSP(rawData))) {
+                        cmd->redo();
+                        delete cmd;
+                    }
                 }
             }
-            if (!maskingPreset) {
+        }
+
+        KisRandomSourceSP rnd = new KisRandomSource(12345);
+        KisPerStrokeRandomSourceSP perStrokeRnd = new KisPerStrokeRandomSource();
+        const reverie::StrokePaintSample s0 = sampleAt(0);
+        const KisPaintInformation pi0 = reverie::makePaintInfo(s0, 0.0, rnd, perStrokeRnd);
+
+        if (hasMasking) {
+            const QString maskingCompOpId = s->maskingBrushCompositeOp();
+            auto *maskRenderer = new KisMaskingBrushRenderer(target, maskingCompOpId);
+            KisPaintOpPresetSP maskingPreset;
+            if (!maskRenderer->strokeDevice() || !maskRenderer->maskDevice()) {
                 delete maskRenderer;
                 maskRenderer = nullptr;
+            } else {
+                maskingPreset = preset->createMaskingPreset();
+                if (maskingPreset) {
+                    if (maskingPreset->settings()) {
+                        injectBrushDefinitionProperties(
+                            dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
+                            m_brushResources);
+                    }
+                    maskingPreset = adaptMaskingPresetForAlpha8Mask(
+                        maskingPreset, reverieMaskingBrushMaskIsAlpha(), m_brushResources.data());
+                    if (maskingPreset && maskingPreset->settings()) {
+                        injectBrushDefinitionProperties(
+                            dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
+                            m_brushResources);
+                    }
+                }
+                if (!maskingPreset) {
+                    delete maskRenderer;
+                    maskRenderer = nullptr;
+                }
+            }
+
+            if (maskRenderer && maskingPreset) {
+                KisDistanceInformation startDist(s0.pos, 0.0);
+                auto *maskStrokeInfo = new KisFreehandStrokeInfo(startDist);
+                auto *maskInfo = new KisFreehandStrokeInfo(startDist);
+
+                KisPainter *strokeP = maskStrokeInfo->painter;
+                strokeP->begin(maskRenderer->strokeDevice(), nullptr);
+                strokeP->setRunnableStrokeJobsInterface(&m_fakeExecutor);
+                strokeP->setFillStyle(KisPainter::FillStyleForegroundColor);
+                strokeP->setStrokeStyle(KisPainter::StrokeStyleBrush);
+                strokeP->setCompositeOpId(QStringLiteral("alphadarken"));
+                strokeP->setOpacityToUnit();
+                strokeP->setPaintColor(koFg);
+                strokeP->setBackgroundColor(koBg);
+                strokeP->setChannelFlags(QBitArray());
+                strokeP->setPaintOpPreset(preset, node, m_document);
+
+                KisPainter *maskP = maskInfo->painter;
+                maskP->begin(maskRenderer->maskDevice(), nullptr);
+                maskP->setRunnableStrokeJobsInterface(&m_fakeExecutor);
+                maskP->setFillStyle(KisPainter::FillStyleForegroundColor);
+                maskP->setStrokeStyle(KisPainter::StrokeStyleBrush);
+                maskP->setCompositeOpId(QStringLiteral("alphadarken"));
+                maskP->setOpacityToUnit();
+                maskP->setPaintColor(KoColor(Qt::white, maskP->device()->colorSpace()));
+                maskP->setBackgroundColor(KoColor(Qt::black, maskP->device()->colorSpace()));
+                maskP->setChannelFlags(QBitArray());
+                maskP->setPaintOpPreset(maskingPreset, node, m_document);
+
+                auto *maskedPainter = new KisMaskedFreehandStrokePainter(maskStrokeInfo, maskInfo);
+                maskedPainter->paintAt(pi0);
+                scratchpadRunJobs([maskedPainter](QVector<KisRunnableStrokeJobData *> &jobs) {
+                    return maskedPainter->doAsynchronousUpdate(jobs);
+                }, previewSize, &m_fakeExecutor);
+                reverieMaskingBrushUpdateProjection(maskRenderer, maskedPainter->takeDirtyRegion());
+
+                reverie::StrokePaintSample prevSample = s0;
+                for (int i = 1; i < kSamples; ++i) {
+                    const reverie::StrokePaintSample curSample = sampleAt(i);
+                    const qreal dt = qMax(0.004, curSample.timeSec - prevSample.timeSec);
+                    const QPointF delta = curSample.pos - prevSample.pos;
+                    const qreal speed = std::hypot(delta.x(), delta.y()) / (dt * 1000.0);
+                    const KisPaintInformation piA = reverie::makePaintInfo(prevSample, speed, rnd, perStrokeRnd);
+                    const KisPaintInformation piB = reverie::makePaintInfo(curSample, speed, rnd, perStrokeRnd);
+                    maskedPainter->paintLine(piA, piB);
+                    scratchpadRunJobs([maskedPainter](QVector<KisRunnableStrokeJobData *> &jobs) {
+                        return maskedPainter->doAsynchronousUpdate(jobs);
+                    }, previewSize, &m_fakeExecutor);
+                    reverieMaskingBrushUpdateProjection(maskRenderer, maskedPainter->takeDirtyRegion());
+                    prevSample = curSample;
+                }
+
+                delete maskedPainter;
+                delete maskStrokeInfo;
+                delete maskInfo;
+                delete maskRenderer;
+                return;
             }
         }
-    }
 
-    if (maskRenderer && maskingPreset) {
-        KisDistanceInformation startDist(s0.pos, 0.0);
-        maskStrokeInfo = new KisFreehandStrokeInfo(startDist);
-        maskInfo = new KisFreehandStrokeInfo(startDist);
-
-        KisPainter *strokeP = maskStrokeInfo->painter;
-        strokeP->begin(maskRenderer->strokeDevice(), nullptr);
-        strokeP->setRunnableStrokeJobsInterface(&m_fakeExecutor);
-        strokeP->setFillStyle(KisPainter::FillStyleForegroundColor);
-        strokeP->setStrokeStyle(KisPainter::StrokeStyleBrush);
-        strokeP->setCompositeOpId(QStringLiteral("alphadarken"));
-        strokeP->setOpacityToUnit();
-        strokeP->setPaintColor(koFg);
-        strokeP->setBackgroundColor(koBg);
-        strokeP->setChannelFlags(QBitArray());
-        strokeP->setPaintOpPreset(preset, node, m_document);
-
-        KisPainter *maskP = maskInfo->painter;
-        maskP->begin(maskRenderer->maskDevice(), nullptr);
-        maskP->setRunnableStrokeJobsInterface(&m_fakeExecutor);
-        maskP->setFillStyle(KisPainter::FillStyleForegroundColor);
-        maskP->setStrokeStyle(KisPainter::StrokeStyleBrush);
-        maskP->setCompositeOpId(QStringLiteral("alphadarken"));
-        maskP->setOpacityToUnit();
-        maskP->setPaintColor(KoColor(Qt::white, maskP->device()->colorSpace()));
-        maskP->setBackgroundColor(KoColor(Qt::black, maskP->device()->colorSpace()));
-        maskP->setChannelFlags(QBitArray());
-        maskP->setPaintOpPreset(maskingPreset, node, m_document);
-
-        maskedPainter = new KisMaskedFreehandStrokePainter(maskStrokeInfo, maskInfo);
-        maskedPainter->paintAt(pi0);
-        scratchpadRunJobs([maskedPainter](QVector<KisRunnableStrokeJobData *> &jobs) {
-            return maskedPainter->doAsynchronousUpdate(jobs);
-        }, previewSize, &m_fakeExecutor);
-        reverieMaskingBrushUpdateProjection(maskRenderer, maskedPainter->takeDirtyRegion());
-
-        reverie::StrokePaintSample prevSample = s0;
-        for (int i = 1; i < kSamples; ++i) {
-            const reverie::StrokePaintSample curSample = sampleAt(i);
-            const qreal dt = qMax(0.004, curSample.timeSec - prevSample.timeSec);
-            const QPointF delta = curSample.pos - prevSample.pos;
-            const qreal speed = std::hypot(delta.x(), delta.y()) / (dt * 1000.0);
-            const KisPaintInformation piA = reverie::makePaintInfo(prevSample, speed, rnd, perStrokeRnd);
-            const KisPaintInformation piB = reverie::makePaintInfo(curSample, speed, rnd, perStrokeRnd);
-            maskedPainter->paintLine(piA, piB);
-            scratchpadRunJobs([maskedPainter](QVector<KisRunnableStrokeJobData *> &jobs) {
-                return maskedPainter->doAsynchronousUpdate(jobs);
-            }, previewSize, &m_fakeExecutor);
-            reverieMaskingBrushUpdateProjection(maskRenderer, maskedPainter->takeDirtyRegion());
-            prevSample = curSample;
-        }
-
-        delete maskedPainter;
-        delete maskStrokeInfo;
-        delete maskInfo;
-        delete maskRenderer;
-    } else {
         KisPainter painter(target);
         painter.setRunnableStrokeJobsInterface(&m_fakeExecutor);
         painter.setFillStyle(KisPainter::FillStyleForegroundColor);
@@ -2705,7 +2737,12 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
             const qreal speed = std::hypot(delta.x(), delta.y()) / (dt * 1000.0);
             const KisPaintInformation piA = reverie::makePaintInfo(prevSample, speed, rnd, perStrokeRnd);
             const KisPaintInformation piB = reverie::makePaintInfo(curSample, speed, rnd, perStrokeRnd);
-            painter.paintLine(piA, piB, &distInfo);
+            if (isMyPaint) {
+                // Step directly at dense sample positions so elliptical/knife MyPaint dabs overlap cleanly
+                painter.paintAt(piB, &distInfo);
+            } else {
+                painter.paintLine(piA, piB, &distInfo);
+            }
             if (KisPaintOp *op = painter.paintOp()) {
                 scratchpadRunJobs([op](QVector<KisRunnableStrokeJobData *> &jobs) {
                     return op->doAsynchronousUpdate(jobs);
@@ -2714,10 +2751,35 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
             prevSample = curSample;
         }
         painter.end();
+    };
+
+    renderStrokePass();
+
+    const QRect bounds(0, 0, w, h);
+    auto hasVisibleInk = [&](const KisPaintDeviceSP &dev) -> bool {
+        const QRect ext = dev->exactBounds().intersected(bounds);
+        if (ext.isEmpty()) return false;
+        QByteArray check(size_t(ext.width()) * ext.height() * 4, Qt::Uninitialized);
+        dev->readBytes(reinterpret_cast<quint8 *>(check.data()), ext.x(), ext.y(), ext.width(), ext.height());
+        int visible = 0;
+        const int n = ext.width() * ext.height();
+        const quint8 *p = reinterpret_cast<const quint8 *>(check.constData());
+        for (int i = 0; i < n; ++i) {
+            if (p[i * 4 + 3] >= 12 && ++visible >= 16) return true;
+        }
+        return false;
+    };
+
+    if ((isSmudge || isMyPaint) && !hasVisibleInk(target)) {
+        // Pure blenders/deformers deposit no ink on an empty canvas: seed soft radial blotches and re-stroke
+        previewDev->clear();
+        if (tempDev) tempDev->clear();
+        seedSoftSmudgeBackdrop();
+        renderStrokePass();
     }
 
     if (tempDev) {
-        const QRect ext = tempDev->exactBounds().intersected(QRect(0, 0, w, h));
+        const QRect ext = tempDev->exactBounds().intersected(bounds);
         if (!ext.isEmpty()) {
             KisPainter gc(previewDev);
             gc.setCompositeOpId(effectiveOp);
@@ -2727,7 +2789,6 @@ bool ReverieCore::renderBrushStrokePreview(int presetIndex, quint8 *buffer, int 
         }
     }
 
-    const QRect bounds(0, 0, w, h);
     if (previewDev->exactBounds().intersected(bounds).isEmpty()) {
         return false;
     }

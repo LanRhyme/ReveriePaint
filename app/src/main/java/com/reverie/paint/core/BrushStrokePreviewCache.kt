@@ -22,7 +22,7 @@ object BrushStrokePreviewCache {
     const val PREVIEW_HEIGHT = 56
 
     private const val MAX_MEMORY_BYTES = 10 * 1024 * 1024L
-    private const val CACHE_SUBDIR = "brush_stroke_previews/v1"
+    private const val CACHE_SUBDIR = "brush_stroke_previews/v2"
 
     private val cacheLock = Any()
     private val memoryCache = LinkedHashMap<String, Pair<Bitmap, Int>>(64, 0.75f, true)
