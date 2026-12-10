@@ -312,6 +312,7 @@ add_library(reverie_core SHARED
     ReverieCoreSelectionTools.cpp
     ReverieCoreSelectionLasso.cpp
     ReverieCoreBrush.cpp
+    ReverieBrushResourcePool.cpp
     ReverieCoreStroke.cpp
     ReverieCoreUndoStore.cpp
     ReverieCoreRender.cpp

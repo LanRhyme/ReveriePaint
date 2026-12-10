@@ -486,6 +486,14 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         }
         val driver = getOrCreateStylusDriver()
         driver?.onStylusMotionEvent(event)
+        val isStylusPress = event.actionMasked == MotionEvent.ACTION_DOWN ||
+            (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && event.actionIndex == stylusPointerIndex)
+        if (isStylusPress && !tempEraseActive && !physicalEraserActive) {
+            if (driver?.flushPendingSingleClickOnTouchDown() == true) {
+                tool = Tool.fromId(v.currentToolId)
+                invalidate()
+            }
+        }
 
         val x = event.getX(stylusPointerIndex)
         val y = event.getY(stylusPointerIndex)

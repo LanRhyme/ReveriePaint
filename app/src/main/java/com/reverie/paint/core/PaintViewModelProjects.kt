@@ -934,20 +934,28 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             }
             editingTextLayerId = null
             editingTextItemId = null
+            toolBeforeTextLayer = null
             frontBufferQuietUntilMs = FrontBufferQuiet.onDocumentLoaded(
                 android.os.SystemClock.uptimeMillis(),
                 PaintViewModel.NEW_CANVAS_FRONT_BUFFER_QUIET_MS,
             )
             startPaintingTimer()
             if (isBrushPresetsLoading || !brushPresetsLoaded || brushPresets.isEmpty()) {
+                val waitForBrushSync = isUpdatingBuiltInBrushes || needsBuiltInBrushSync()
                 loadBrushPresets()
-                isBlockingLoading = true
-                blockingLoadingMessage = getString(R.string.brush_presets_loading)
+                if (waitForBrushSync) {
+                    isBlockingLoading = true
+                    blockingLoadingMessage = getString(R.string.brush_presets_updating)
+                } else {
+                    isBlockingLoading = false
+                    primeActiveBrushForCanvasEntry()
+                }
             } else {
                 isBlockingLoading = false
                 val targetTool = currentToolId.ifBlank { "brush" }
                 applyTool(targetTool, force = true)
             }
+            syncTextLayerToolLockState()
             // 遮罩留到新文档的第一帧真的上屏为止: 从 discardTileGridForDocumentSwitch 起
             // 画布就不画任何文档像素了 (旧网格已作废、旧整图缓冲已放掉), 提前撤遮罩只会
             // 让用户看到一片空白 —— 那正是上一次"加载前清 displayBitmap"被回退的原因。
@@ -2159,6 +2167,8 @@ private fun PaintViewModel.performGoHomeNow() {
     com.reverie.paint.core.plugin.PluginEvents.post("document.closed")
     // 释放切层闪现位图池, 避免回到主页时常驻内存
     resetLayerFlashState()
+    // 离开画布时清理笔刷/图元缓存并通知 C++ 资源池释放非活跃条目
+    releaseReclaimableCaches(aggressive = true)
     // 释放 native 文档: g_core 是进程级单例, 不释放则旧 KisImage (所有图层
     // tile) 一直驻留内存, 重新打开时新旧文档共存推高峰值内存 (大文档被 LMK
     // 杀进程)。排队到渲染线程, FIFO 保证已排队的引擎操作先完成; 之后残留的
@@ -2308,9 +2318,15 @@ internal fun PaintViewModel.startPainting(
             )
             startPaintingTimer()
             if (isBrushPresetsLoading || !brushPresetsLoaded || brushPresets.isEmpty()) {
+                val waitForBrushSync = isUpdatingBuiltInBrushes || needsBuiltInBrushSync()
                 loadBrushPresets()
-                isBlockingLoading = true
-                blockingLoadingMessage = getString(R.string.brush_presets_loading)
+                if (waitForBrushSync) {
+                    isBlockingLoading = true
+                    blockingLoadingMessage = getString(R.string.brush_presets_updating)
+                } else {
+                    isBlockingLoading = false
+                    primeActiveBrushForCanvasEntry()
+                }
             } else {
                 isBlockingLoading = false
                 val targetTool = currentToolId.ifBlank { "brush" }
@@ -2337,6 +2353,7 @@ internal fun PaintViewModel.startPainting(
             refreshPanels()
             active3DLayers = emptyMap()
             activeTextLayers = emptyMap()
+            toolBeforeTextLayer = null
             editingTextLayerId = null
             editingTextItemId = null
             show3DPosePanel = false

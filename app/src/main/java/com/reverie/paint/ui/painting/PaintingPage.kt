@@ -169,17 +169,6 @@ private class FillDiffusionWave(
     val anim: Animatable<Float, AnimationVector1D>,
 )
 
-private val shapeTools =
-    listOf(
-        Tool.SHAPES,
-        Tool.LINE,
-        Tool.RECT,
-        Tool.ELLIPSE,
-        Tool.POLYGON,
-        Tool.POLYLINE,
-        Tool.PATH,
-    )
-
 /**
  * Painting page: full-bleed canvas with touch painting + gestures,
  * overlaid by the top bar, left tool rail and popup panels.
@@ -546,7 +535,9 @@ fun PaintingPage(
                     // 快捷键直接打开某个滤镜: 跳过滤镜列表, 直接进该滤镜的调节浮窗
                     val filterId = cmd.removePrefix(com.reverie.paint.core.UI_CMD_FILTER_ITEM_PREFIX).toIntOrNull()
                     val nameRes = filterId?.let { filterItemNameRes(it) }
-                    val targets = vm.editTargetLayers().filter { it >= 0 }
+                    val targets = vm.editTargetLayers().filter { idx ->
+                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                    }
                     if (filterId != null && nameRes != null && targets.isNotEmpty()) {
                         settingsPanelOpen = false
                         layerPanelOpen = false
@@ -555,14 +546,23 @@ fun PaintingPage(
                         vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                         activeFilterSession =
                             FilterSession(targets, filterId, context.getString(nameRes))
+                    } else if (vm.isCurrentLayerText) {
+                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
                     }
                 } else if (cmd.startsWith("open_filter:")) {
-                    settingsPanelOpen = false
-                    targetFilterLayers = vm.editTargetLayers()
-                    filterCategoryHint = cmd.removePrefix("open_filter:")
-                    layerPanelOpen = true
-                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                        vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                    val targets = vm.editTargetLayers().filter { idx ->
+                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                    }
+                    if (targets.isEmpty() && vm.isCurrentLayerText) {
+                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+                    } else {
+                        settingsPanelOpen = false
+                        targetFilterLayers = targets
+                        filterCategoryHint = cmd.removePrefix("open_filter:")
+                        layerPanelOpen = true
+                        if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
+                            vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                        }
                     }
                 }
             }
@@ -914,10 +914,10 @@ fun PaintingPage(
                 vm.exitCanvasAdjustMode()
             }
         }
-        if (tool != Tool.POLYGON && tool != Tool.POLYLINE && tool != Tool.PATH && tool != Tool.SELECT_POLYGON) {
+        if (tool != Tool.SELECT_POLYGON) {
             polyPoints = emptyList()
         }
-        if (tool !in shapeTools && tool.group != ToolGroup.SHAPES && vm.shapeState.active) {
+        if (tool != Tool.SHAPES && vm.shapeState.active) {
             vm.commitActiveShape()
         }
         if (tool != Tool.GRADIENT && vm.gradientState.active) {
@@ -1579,7 +1579,7 @@ fun PaintingPage(
                                 }
                                 else -> {
                                     vm.applyTool(it.id)
-                                    if (it in selectionTools) {
+                                    if (it in selectionTools && vm.currentToolId == it.id) {
                                         selectionPanelOpen = true
                                     }
                                     moreToolsOpen = false
@@ -1796,7 +1796,7 @@ fun PaintingPage(
                                 }
                                 else -> {
                                     vm.applyTool(it.id)
-                                    if (it in selectionTools) {
+                                    if (it in selectionTools && vm.currentToolId == it.id) {
                                         selectionPanelOpen = true
                                     }
                                     moreToolsOpen = false
@@ -2071,7 +2071,7 @@ fun PaintingPage(
 
         // ---- Shape tools options panel ----
         androidx.compose.animation.AnimatedVisibility(
-            visible = filterController == null && (tool in shapeTools || tool.group == ToolGroup.SHAPES) && chromeEntered,
+            visible = filterController == null && tool == Tool.SHAPES && chromeEntered,
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -2719,7 +2719,7 @@ fun PaintingPage(
         // ---- Canvas Circle Preview (Brush Size / Opacity / Liquify Size) ----
         com.reverie.paint.ui.painting.canvas.CanvasCirclePreviewOverlay(
             vm = vm,
-            canvasScale = (zoomState.floatValue * fitScale).coerceAtLeast(0.001f),
+            canvasScale = { (zoomState.floatValue * fitScale).coerceAtLeast(0.001f) },
             suppressed = !chromeEntered,
             modifier =
                 Modifier
@@ -2987,7 +2987,7 @@ fun PaintingPage(
                         }
                         else -> {
                             vm.applyTool(it.id)
-                            if (it in selectionTools) {
+                            if (it in selectionTools && vm.currentToolId == it.id) {
                                 selectionPanelOpen = true
                             }
                             moreToolsOpen = false

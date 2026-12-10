@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "ReverieBrushResourcePool.h"
 #include "ReverieCoreLayerExtras.h"
 #include "ReverieCoreColorSpaceHook.h"
 #include "ReverieCoreUndoStore.h"
@@ -271,10 +272,12 @@ void ReverieCore::closeDocument()
     liquifyCancel();
     cancelFillPreview();
     cancelSelectionPreview();
-    m_expandBaselineValid = false;
-    m_expandBaselineSel.clear();
-    m_expandBaselineMask.clear();
-    m_expandBaselineResultSel.clear();
+    m_selModBaselineValid = false;
+    m_selModResultSel.clear();
+    m_selModBaseMask.clear();
+    m_selModHasMerge = false;
+    m_selModMergeMode = 0;
+    m_selModPreMergeMask.clear();
     if (!m_document && !m_undoStore && m_layers.isEmpty()) {
         return; // already closed (idempotent, safe to call repeatedly)
     }
@@ -407,9 +410,17 @@ void ReverieCore::trimMemory(bool aggressive)
     if (!m_scratchpadStrokeActive && !m_scratchpadDev) {
         QByteArray().swap(m_scratchpadReadBuf);
     }
+    if (m_brushPool) {
+        m_brushPool->trim(aggressive);
+    }
     if (aggressive) {
         m_thumbCache.clear();
         m_keyframeThumbCache.clear();
+        clearReverieMaskingBrushCloneCache();
+        {
+            QMutexLocker lock(&m_presetInfoMutex);
+            m_presetInfoCache.clear();
+        }
         if (!m_drawing && !m_strokeBatchOpen) {
             invalidateStrokeOnionCache();
         }

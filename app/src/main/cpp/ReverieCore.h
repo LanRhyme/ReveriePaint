@@ -46,6 +46,7 @@ class KisPaintLayer;
 class PuppetWarpEngine;
 class KisPainter;
 class KisDistanceInformation;
+class ReverieBrushResourcePool;
 
 class ReverieUndoStore;
 class KisTransaction;
@@ -510,6 +511,7 @@ public:
     void expandSelection(int px);
     void contractSelection(int px);
     void applySelectionExpandContract(int px);
+    void applySelectionModifiers(int expandPx, int smoothRadius, int featherRadius);
     void smoothSelection(int radius);
     // Internal helpers used by file-scope selection functions
     KisPixelSelectionSP currentSelectionPixelSelection() const;
@@ -644,11 +646,11 @@ public:
     // Magnetic lasso: edge-snapping path from 'from' to 'to' (Krita's
     // KisMagneticWorker logic, self-contained A* over a Sobel edge map)
     QVector<QPoint> magneticLasso(const QPoint &from, const QPoint &to, int radius);
-    void selectContiguousAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 4);
-    void selectSimilarAt(int x, int y, int tolerance = 24, bool sampleMerged = true);
+    void selectContiguousAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
+    void selectSimilarAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int smooth = 0);
     // Live tolerance preview session for magic wand & similar-color selection
     bool beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, bool sampleMerged,
-                               int expand = 0, int feather = 0, int closeGap = 4);
+                               int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
     void updateSelectionPreview(int tolerance);
     void commitSelectionPreview();
     void cancelSelectionPreview();
@@ -1044,6 +1046,7 @@ public:
     int loadBrushResources(const QString &dirPath);
     int loadPatternResources(const QString &dirPath);
     bool loadSingleBrushResource(const QString &baseName);
+    void setBrushCacheBudgetMb(int budgetMb);
     void ensureBrushForPreset(const QString &kppPath);
     bool loadBrushPreset(int index);
     bool loadBrushPresetFile(const QString &path);
@@ -1532,7 +1535,8 @@ private:
     // Krita brush engine state
     KisPaintOpPresetSP m_brushPreset;
     KisResourcesInterfaceSP m_brushResources;
-    QHash<QString, KisBrushSP> m_loadedBrushes;
+    QSharedPointer<ReverieBrushResourcePool> m_brushPool;
+    qint64 m_brushCacheBudgetBytes = 48LL * 1024 * 1024;
     QString m_brushDir;
     QString m_patternDir;
     QVector<QPair<QString, QString>> m_presets;  // name -> path
@@ -1555,7 +1559,8 @@ private:
     };
     QMutex m_presetInfoMutex;
     QHash<int, CachedPresetInfo> m_presetInfoCache;
-    QSet<QString> m_loadedResourceNames;
+    ReverieBrushResourcePool *ensureBrushPool();
+    void pinActivePresetResources();
     // 解析并缓存预设只读元数据; 失败返回 false (out 不保证有效)
     bool ensurePresetInfo(int index, CachedPresetInfo &out);
     KisPaintOpPresetSP loadPresetObjectFromPath(const QString &path, const QString &name);
@@ -2045,18 +2050,23 @@ private:
         int expand = 0;
         int feather = 0;
         int closeGap = 4;
+        int smooth = 0;
+        bool oldHasSelection = false;
         KisSelectionSP oldSel;
         QVector<quint8> oldMask;
+        QVector<quint8> rawMask;
         KisPaintDeviceSP sourceDevice;
         QVector<quint8> similarSourceBytes;
     };
     SelectionPreviewSession m_selPreview;
 
-    // Baseline for non-compounding expand/contract slider
-    bool m_expandBaselineValid = false;
-    KisSelectionSP m_expandBaselineSel;
-    QVector<quint8> m_expandBaselineMask;
-    KisSelectionSP m_expandBaselineResultSel;
+    // Baseline for non-compounding selection modifiers (expand/contract, smooth, feather)
+    bool m_selModBaselineValid = false;
+    KisSelectionSP m_selModResultSel;
+    QVector<quint8> m_selModBaseMask;
+    bool m_selModHasMerge = false;
+    int m_selModMergeMode = 0;
+    QVector<quint8> m_selModPreMergeMask;
 
     // Wrap a command push through the image's undo adapter and clear redo
     void pushUndoCommand(KUndo2Command *cmd);

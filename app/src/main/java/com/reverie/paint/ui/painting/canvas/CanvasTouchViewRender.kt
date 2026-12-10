@@ -1021,30 +1021,93 @@ internal fun CanvasTouchView.drawHeldGuide(canvas: Canvas, kind: Int, seg: Float
     canvas.restore()
 }
 
+private const val PIXEL_GRID_AGSL = """
+uniform float uHalfW;
+uniform float uHalfH;
+uniform float uScale;
+uniform float uAlpha;
+half4 main(float2 fragCoord) {
+    float2 bp = fragCoord + float2(uHalfW, uHalfH);
+    float2 f = fract(bp);
+    float2 d = min(f, 1.0 - f) * uScale;
+    float2 lineCov = clamp(1.0 - max(d - 0.35, 0.0), 0.0, 1.0);
+    float cov = max(lineCov.x, lineCov.y) * uAlpha;
+    return half4(cov, cov, cov, cov);
+}
+"""
+
 /**
  * 像素网格 (scale >= 4)。调用方已把 [canvas] 变换到"位图居中"坐标 (与 drawCanvas 同一套)。
  * 主画布每帧画; 前缓冲重放在落笔时也调用它录进 Picture (见 [FrontBufferDecorRecorder])。
- * 只画视口内可见的网格线, 视口已把整幅包进来时线条仍可能过万, 宁可不画网格也不掉帧。
+ * API 33+ 硬件画布走单次 AGSL 着色器矩形, 任意角度旋转与高倍缩放均无线段光栅化开销;
+ * 旧系统与软件录制路径将网格线裁剪到旋转视口四边形内并限制上限, 消除空角与超长斜线开销。
  */
 internal fun CanvasTouchView.drawPixelGrid(canvas: Canvas, v: PaintViewModel, scale: Float, sceneW: Int, sceneH: Int) {
     if (!CanvasDecorGeometry.pixelGridDrawn(v.pixelGridEnabled, scale)) return
     val gridAlpha = CanvasDecorGeometry.pixelGridAlpha(scale)
-    pixelGridPaint.color = android.graphics.Color.argb((gridAlpha * 255).toInt(), 255, 255, 255)
-    pixelGridPaint.strokeWidth = 1f / scale
     ensureViewTransform()
     visibleBitmapBounds(boundsScratch)
     val gx0 = boundsScratch[0].coerceIn(0, sceneW)
     val gx1 = boundsScratch[2].coerceIn(0, sceneW)
     val gy0 = boundsScratch[1].coerceIn(0, sceneH)
     val gy1 = boundsScratch[3].coerceIn(0, sceneH)
+    if (gx1 <= gx0 || gy1 <= gy0) return
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        canvas.isHardwareAccelerated &&
+        !pixelGridShaderFailed
+    ) {
+        try {
+            val shader = (pixelGridShader as? android.graphics.RuntimeShader)
+                ?: android.graphics.RuntimeShader(PIXEL_GRID_AGSL).also {
+                    pixelGridShader = it
+                    pixelGridShaderPaint.shader = it
+                }
+            val halfW = sceneW / 2f
+            val halfH = sceneH / 2f
+            shader.setFloatUniform("uHalfW", halfW)
+            shader.setFloatUniform("uHalfH", halfH)
+            shader.setFloatUniform("uScale", scale)
+            shader.setFloatUniform("uAlpha", gridAlpha)
+            canvas.drawRect(
+                gx0 - halfW,
+                gy0 - halfH,
+                gx1 - halfW,
+                gy1 - halfH,
+                pixelGridShaderPaint,
+            )
+            return
+        } catch (_: Throwable) {
+            pixelGridShaderFailed = true
+            pixelGridShader = null
+            pixelGridShaderPaint.shader = null
+        }
+    }
+
     val totalLines = CanvasDecorGeometry.pixelGridLineCount(gx0, gx1, gy0, gy1)
     if (totalLines !in 1..MAX_VISIBLE_GRID_LINES) return
+    pixelGridPaint.color = android.graphics.Color.argb((gridAlpha * 255).toInt(), 255, 255, 255)
+    pixelGridPaint.strokeWidth = 0f
+    // 按顺/逆时针环绕计算视口四角在位图空间中的凸四边形顶点, 裁剪掉旋转留白角区
+    val vw = viewW.toFloat()
+    val vh = viewH.toFloat()
+    viewTransform.screenToBitmap(0f, 0f, pointScratch)
+    gridQuadX[0] = pointScratch[0]; gridQuadY[0] = pointScratch[1]
+    viewTransform.screenToBitmap(vw, 0f, pointScratch)
+    gridQuadX[1] = pointScratch[0]; gridQuadY[1] = pointScratch[1]
+    viewTransform.screenToBitmap(vw, vh, pointScratch)
+    gridQuadX[2] = pointScratch[0]; gridQuadY[2] = pointScratch[1]
+    viewTransform.screenToBitmap(0f, vh, pointScratch)
+    gridQuadX[3] = pointScratch[0]; gridQuadY[3] = pointScratch[1]
+
     val neededFloats = totalLines * 4
     if (gridLinesBuffer.size < neededFloats) {
         gridLinesBuffer = FloatArray(neededFloats)
     }
-    val n = CanvasDecorGeometry.fillPixelGridLines(
-        gridLinesBuffer, gx0, gx1, gy0, gy1, sceneW / 2f, sceneH / 2f,
+    val n = CanvasDecorGeometry.fillClippedPixelGridLines(
+        gridLinesBuffer, gx0, gx1, gy0, gy1, sceneW, sceneH, gridQuadX, gridQuadY, MAX_VISIBLE_GRID_LINES,
     )
-    canvas.drawLines(gridLinesBuffer, 0, n, pixelGridPaint)
+    if (n > 0) {
+        canvas.drawLines(gridLinesBuffer, 0, n, pixelGridPaint)
+    }
 }

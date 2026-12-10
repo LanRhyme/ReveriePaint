@@ -9,7 +9,8 @@ import com.reverie.paint.model.*
 
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
-internal fun PaintViewModel.persistReferenceState() = persistProjectReferenceState()
+internal fun PaintViewModel.persistReferenceState(updateAnchor: Boolean = false) =
+    persistProjectReferenceState(updateAnchor)
 
 internal fun PaintViewModel.updateReferenceAllowRotation(allow: Boolean) {
     referenceAllowRotation = allow

@@ -620,6 +620,10 @@ object ReverieCoreBridge {
 
     external fun brushPresetName(index: Int): String
 
+    external fun brushPresetPath(index: Int): String
+
+    external fun setBrushCacheBudgetMb(budgetMb: Int)
+
     external fun brushPresetPaintOpId(index: Int): String
     external fun brushPresetCompositeOp(index: Int): String
 
@@ -984,6 +988,7 @@ object ReverieCoreBridge {
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
+        smooth: Int = 0,
     )
 
     external fun selectSimilarAt(
@@ -991,6 +996,9 @@ object ReverieCoreBridge {
         y: Int,
         tolerance: Int,
         sampleMerged: Boolean = true,
+        expand: Int = 0,
+        feather: Int = 0,
+        smooth: Int = 0,
     )
 
     external fun beginSelectionPreview(
@@ -1002,6 +1010,7 @@ object ReverieCoreBridge {
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
+        smooth: Int = 0,
     ): Boolean
 
     external fun updateSelectionPreview(tolerance: Int)
@@ -1635,6 +1644,8 @@ object ReverieCoreBridge {
     external fun contractSelection(px: Int)
 
     external fun applySelectionExpandContract(px: Int)
+
+    external fun applySelectionModifiers(expandPx: Int, smoothRadius: Int, featherRadius: Int)
 
     external fun smoothSelection(radius: Int)
 

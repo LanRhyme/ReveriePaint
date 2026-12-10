@@ -132,7 +132,6 @@ fun SponsorPromptDialog(
 
     BackHandler(enabled = true) {
         vm.postponeSponsorPrompt()
-        Toast.makeText(context, R.string.sponsor_prompt_toast_postponed, Toast.LENGTH_SHORT).show()
         animateDismiss(null)
     }
 
@@ -493,7 +492,6 @@ fun SponsorPromptDialog(
                                 fontSize = 11.5.sp,
                                 onClick = {
                                     vm.postponeSponsorPrompt()
-                                    Toast.makeText(context, R.string.sponsor_prompt_toast_postponed, Toast.LENGTH_SHORT).show()
                                     animateDismiss(null)
                                 },
                             )
@@ -698,7 +696,6 @@ fun SponsorPromptDialog(
                             fontSize = 11.5.sp,
                             onClick = {
                                 vm.postponeSponsorPrompt()
-                                Toast.makeText(context, R.string.sponsor_prompt_toast_postponed, Toast.LENGTH_SHORT).show()
                                 animateDismiss(null)
                             },
                         )

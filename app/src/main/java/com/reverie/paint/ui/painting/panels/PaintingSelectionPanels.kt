@@ -285,37 +285,41 @@ internal fun SelectionFloatPanel(
                         )
                     }
 
-                    // 拖动只更新本地显示, 松手才执行一次引擎操作
-                    var featherR by remember { mutableFloatStateOf(8f) }
-                    var expandContractR by remember { mutableFloatStateOf(0f) }
-                    var smoothR by remember { mutableFloatStateOf(4f) }
+                    // 拖动只更新参数显示, 松手时保存并基于原始选区基准非破坏应用
                     ToolFloatSlider(
                         label = stringResource(R.string.selection_feather),
-                        valueText = "${featherR.toInt()}px",
+                        valueText = "${vm.selectionFeatherRadius}px",
                         range = 0f..32f,
-                        value = featherR,
-                        onValue = { featherR = it },
-                        onRelease = { vm.featherSelection(featherR.toInt()) },
+                        value = vm.selectionFeatherRadius.toFloat().coerceIn(0f, 32f),
+                        onValue = { vm.updateSelectionFeather(it.roundToInt(), persist = false) },
+                        onRelease = {
+                            vm.saveToolOptions()
+                            vm.applySelectionModifiers()
+                        },
                         labelWidth = 56.dp,
                     )
                     ToolFloatSlider(
                         label = stringResource(R.string.selection_expand_contract),
-                        valueText = if (expandContractR.toInt() > 0) "+${expandContractR.toInt()}px" else "${expandContractR.toInt()}px",
+                        valueText = if (vm.selectionExpand > 0) "+${vm.selectionExpand}px" else "${vm.selectionExpand}px",
                         range = -64f..64f,
-                        value = expandContractR,
-                        onValue = { expandContractR = it },
+                        value = vm.selectionExpand.toFloat().coerceIn(-64f, 64f),
+                        onValue = { vm.updateSelectionExpand(it.roundToInt(), persist = false) },
                         onRelease = {
-                            vm.applySelectionExpandContract(expandContractR.toInt())
+                            vm.saveToolOptions()
+                            vm.applySelectionModifiers()
                         },
                         labelWidth = 56.dp,
                     )
                     ToolFloatSlider(
                         label = stringResource(R.string.selection_smooth),
-                        valueText = "${smoothR.toInt()}px",
-                        range = 1f..16f,
-                        value = smoothR,
-                        onValue = { smoothR = it },
-                        onRelease = { vm.smoothSelection(smoothR.toInt()) },
+                        valueText = "${vm.selectionSmoothRadius}px",
+                        range = 0f..16f,
+                        value = vm.selectionSmoothRadius.toFloat().coerceIn(0f, 16f),
+                        onValue = { vm.updateSelectionSmooth(it.roundToInt(), persist = false) },
+                        onRelease = {
+                            vm.saveToolOptions()
+                            vm.applySelectionModifiers()
+                        },
                         labelWidth = 56.dp,
                     )
                 }

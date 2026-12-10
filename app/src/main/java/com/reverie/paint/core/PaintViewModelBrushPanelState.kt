@@ -220,8 +220,31 @@ internal fun PaintViewModel.getToolEffectiveSize(toolId: String): Double {
     val pid = curPreset?.id ?: state?.presetId
     val mem = pid?.takeIf { it.isNotBlank() }?.let { state?.paramMemory?.get(it) }
     mem?.getOrNull(0)?.let { return it }
-    val saved = pid?.takeIf { it.isNotBlank() }?.let { BrushStoreVm.readback(it)?.first }
-    return saved?.size ?: brushSize
+    if (!pid.isNullOrBlank()) {
+        cachedToolPresetSizes[pid]?.let { return it }
+        val read = BrushStoreVm.readback(pid)
+        if (read != null) {
+            val eff = read.first
+            val presetIdx = curPreset?.index ?: -1
+            val nativeDefaults = if (presetIdx >= 0) {
+                com.reverie.paint.core.brushstore.BrushApply.engine.brushPresetDefaults(presetIdx)
+            } else {
+                null
+            }
+            val rawSize = read.second.takeIf { it.isFile }?.let { f ->
+                com.reverie.paint.core.brushstore.PresetReadback.rawSize(f)
+            }
+            val resolved = com.reverie.paint.core.brushstore.resolveSelectSize(
+                memSize = null,
+                effSize = eff.size,
+                sizeExplicit = rawSize != null,
+                nativeDefaults = nativeDefaults,
+            )
+            cachedToolPresetSizes[pid] = resolved
+            return resolved
+        }
+    }
+    return brushSize
 }
 
 internal fun PaintViewModel.persistBrushPanelState() {

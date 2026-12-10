@@ -17,6 +17,9 @@ import com.reverie.paint.core.backup.ConflictResolution
 import com.reverie.paint.core.backup.LocalBackupEngine
 import com.reverie.paint.core.backup.RestoreOptions
 import com.reverie.paint.core.backup.RestoreOutcome
+import com.reverie.paint.core.brushstore.BrushIdentity
+import com.reverie.paint.core.brushstore.BrushOverrideStore
+import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -42,8 +45,11 @@ internal class LocalBackupState {
 
     var showExportDialog by mutableStateOf(false)
     var showRestoreDialog by mutableStateOf(false)
+    var showOutcomeDialog by mutableStateOf(false)
 
-    var selectedExportCategories by mutableStateOf(BackupCategory.values().toSet())
+    var selectedExportCategories by mutableStateOf(BackupCategory.defaultExportSelection())
+    var exportEstimates by mutableStateOf<Map<BackupCategory, LocalBackupEngine.CategoryEstimate>>(emptyMap())
+    var isEstimating by mutableStateOf(false)
 
     var pendingRestoreUri by mutableStateOf<Uri?>(null)
     var inspectionResult by mutableStateOf<BackupInspectionResult?>(null)
@@ -56,10 +62,25 @@ internal class LocalBackupState {
 }
 
 internal fun PaintViewModel.openExportBackupDialog() {
-    localBackupState.selectedExportCategories = BackupCategory.values().toSet()
+    localBackupState.selectedExportCategories = BackupCategory.defaultExportSelection()
     localBackupState.errorMessage = null
     localBackupState.status = LocalBackupStatus.IDLE
     localBackupState.showExportDialog = true
+    refreshExportEstimates()
+}
+
+internal fun PaintViewModel.refreshExportEstimates() {
+    if (!isAppContextReady()) return
+    localBackupState.isEstimating = true
+    viewModelScope.launch(Dispatchers.IO) {
+        val map = runCatching {
+            BackupCategory.values().associateWith { LocalBackupEngine.estimateCategory(appContext, it) }
+        }.getOrDefault(emptyMap())
+        withContext(Dispatchers.Main) {
+            localBackupState.exportEstimates = map
+            localBackupState.isEstimating = false
+        }
+    }
 }
 
 internal fun PaintViewModel.closeExportBackupDialog() {
@@ -72,6 +93,10 @@ internal fun PaintViewModel.closeRestoreBackupDialog() {
     localBackupState.inspectionResult = null
 }
 
+internal fun PaintViewModel.closeBackupOutcomeDialog() {
+    localBackupState.showOutcomeDialog = false
+}
+
 internal fun PaintViewModel.executeExportBackup(uri: Uri) {
     if (!isAppContextReady()) return
     val categories = localBackupState.selectedExportCategories
@@ -80,6 +105,7 @@ internal fun PaintViewModel.executeExportBackup(uri: Uri) {
     localBackupState.status = LocalBackupStatus.EXPORTING
     localBackupState.doneCount = 0
     localBackupState.totalCount = 0
+    localBackupState.currentItem = ""
     localBackupState.errorMessage = null
 
     viewModelScope.launch(Dispatchers.IO) {
@@ -124,6 +150,9 @@ internal fun PaintViewModel.executeExportBackup(uri: Uri) {
 internal fun PaintViewModel.startInspectBackup(uri: Uri) {
     if (!isAppContextReady()) return
     localBackupState.status = LocalBackupStatus.INSPECTING
+    localBackupState.doneCount = 0
+    localBackupState.totalCount = 0
+    localBackupState.currentItem = ""
     localBackupState.errorMessage = null
     localBackupState.pendingRestoreUri = uri
 
@@ -166,6 +195,7 @@ internal fun PaintViewModel.executeRestoreBackup() {
     localBackupState.status = LocalBackupStatus.RESTORING
     localBackupState.doneCount = 0
     localBackupState.totalCount = 0
+    localBackupState.currentItem = ""
     localBackupState.errorMessage = null
 
     val options = RestoreOptions(
@@ -177,7 +207,7 @@ internal fun PaintViewModel.executeRestoreBackup() {
     viewModelScope.launch(Dispatchers.IO) {
         try {
             if (selected.contains(BackupCategory.BRUSHES)) {
-                com.reverie.paint.core.brushstore.BrushStoreBootstrap.beginReconcilePending(appContext.filesDir)
+                BrushStoreBootstrap.beginReconcilePending(appContext.filesDir)
             }
             val inStream = appContext.contentResolver.openInputStream(uri)
                 ?: throw IllegalStateException("无法读取备份文件")
@@ -195,26 +225,33 @@ internal fun PaintViewModel.executeRestoreBackup() {
                 )
             }
 
-            // 引擎已把备份里的导入笔 id 表并进磁盘上的 identity.json；内存里的表要先重读，
-            // 对账才会沿用备份里的 id（否则这些预设会被当成「全新文件」换一个新 id，常用/分组就对不上了）
+            val storeRoot = BrushStoreBootstrap.storeRoot(appContext.filesDir)
             if (outcome.restoredBrushIdentities > 0) {
-                com.reverie.paint.core.brushstore.BrushIdentity.open(
-                    com.reverie.paint.core.brushstore.BrushStoreBootstrap.storeRoot(appContext.filesDir),
-                )
+                BrushIdentity.open(storeRoot)
             }
-            if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.hasReconcilePending(appContext.filesDir)) {
-                com.reverie.paint.core.brushstore.BrushStoreBootstrap.reconcileDisk(appContext.filesDir)
+            if (outcome.restoredBrushOverrides > 0) {
+                BrushOverrideStore.open(storeRoot)
+            }
+            if (BrushStoreBootstrap.hasReconcilePending(appContext.filesDir)) {
+                BrushStoreBootstrap.reconcileDisk(appContext.filesDir)
             }
 
             withContext(Dispatchers.Main) {
-                localBackupState.status = LocalBackupStatus.RESTORE_SUCCESS
+                localBackupState.status = if (outcome.errors.isEmpty()) {
+                    LocalBackupStatus.RESTORE_SUCCESS
+                } else {
+                    LocalBackupStatus.RESTORE_FAILED
+                }
                 localBackupState.lastRestoreOutcome = outcome
                 localBackupState.showRestoreDialog = false
+                localBackupState.showOutcomeDialog = true
 
                 // 热刷新系统状态
-                // 数位笔模块也有 VM 镜像、压感曲线及驱动状态，不能只刷新键盘绑定。
-                if (outcome.restoredPreferences || outcome.restoredShortcuts) {
+                if (outcome.restoredPreferences || outcome.restoredShortcuts || outcome.restoredCustomIcons > 0) {
                     syncSettingsFromPrefs()
+                }
+                if (outcome.restoredCustomBg || outcome.restoredPreferences) {
+                    homeCustomBgVersion = System.currentTimeMillis()
                 }
                 if (outcome.restoredShortcuts) {
                     loadShortcuts()
@@ -222,18 +259,23 @@ internal fun PaintViewModel.executeRestoreBackup() {
                 if (outcome.restoredPalettes) {
                     reloadPalettesFromPrefs()
                 }
-                if (outcome.restoredProjects > 0 || outcome.restoredAutosaves > 0) {
+                if (outcome.restoredProjects > 0 || outcome.restoredAutosaves > 0 || outcome.restoredAutosaveHistory > 0) {
                     refreshProjects()
                 }
-                // force：不带 force 在笔刷已加载过时是空操作，内存里的常用/分组/工具槽还是旧的，
-                // 下一次保存会把刚恢复的覆盖回去
                 if (outcome.restoredBrushes > 0 || outcome.restoredBrushIdentities > 0 ||
-                    outcome.restoredBrushGroups || outcome.restoredPreferences
+                    outcome.restoredBrushGroups || outcome.restoredBrushOverrides > 0 ||
+                    outcome.restoredBrushThumbs > 0 || outcome.restoredPreferences
                 ) {
                     loadBrushPresets(force = true)
                 }
+                if (outcome.restoredCreationStats) {
+                    runCatching { com.reverie.paint.ui.widget.CreationStatsWidgetHelper.notifyAllWidgets(appContext) }
+                }
 
-                showActionToast(R.string.backup_restore_success_toast, R.drawable.ic_cloud)
+                showActionToast(
+                    if (outcome.errors.isEmpty()) R.string.backup_restore_success_toast else R.string.backup_restore_partial_toast,
+                    R.drawable.ic_cloud,
+                )
             }
         } catch (e: Exception) {
             withContext(Dispatchers.Main) {

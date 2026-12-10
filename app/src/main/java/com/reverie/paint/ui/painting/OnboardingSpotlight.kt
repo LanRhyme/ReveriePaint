@@ -346,7 +346,7 @@ fun OnboardingSpotlight(
                     onSkip = closeGuide,
                     onOpenThemeSettings = {
                         closeGuide()
-                        vm.openMoreSettings("THEME")
+                        vm.openMoreSettings("LAYOUT")
                     },
                 )
             }

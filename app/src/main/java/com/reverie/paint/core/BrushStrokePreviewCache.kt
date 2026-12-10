@@ -10,11 +10,10 @@ import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.Collections
-import java.util.LinkedHashMap
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Two-tier (memory LRU + disk PNG) cache for rendered brush stroke preview strips.
+ * Two-tier (byte-budgeted memory LRU + disk PNG) cache for rendered brush stroke preview strips.
  * Previews are stored as white-foreground RGBA masks so UI can tint them to match
  * dark/light themes without re-rendering.
  */
@@ -22,13 +21,12 @@ object BrushStrokePreviewCache {
     const val PREVIEW_WIDTH = 360
     const val PREVIEW_HEIGHT = 56
 
-    private const val MAX_MEMORY_ENTRIES = 256
-    private const val CACHE_SUBDIR = "brush_stroke_previews/v1"
+    private const val MAX_MEMORY_BYTES = 10 * 1024 * 1024L
+    private const val CACHE_SUBDIR = "brush_stroke_previews/v2"
 
-    private val memoryCache = object : LinkedHashMap<String, Bitmap>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>?): Boolean =
-            size > MAX_MEMORY_ENTRIES
-    }
+    private val cacheLock = Any()
+    private val memoryCache = LinkedHashMap<String, Pair<Bitmap, Int>>(64, 0.75f, true)
+    private var totalMemoryBytes = 0L
 
     private val emptySet = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
@@ -41,7 +39,7 @@ object BrushStrokePreviewCache {
 
     fun getFast(presetId: String): Bitmap? {
         if (presetId.isBlank()) return null
-        val cached = synchronized(memoryCache) { memoryCache[presetId] }
+        val cached = synchronized(cacheLock) { memoryCache[presetId]?.first }
         return if (cached != null && !cached.isRecycled) cached else null
     }
 
@@ -56,8 +54,14 @@ object BrushStrokePreviewCache {
     fun putMemory(presetId: String, bitmap: Bitmap) {
         if (presetId.isBlank() || bitmap.isRecycled) return
         emptySet.remove(presetId)
-        synchronized(memoryCache) {
-            memoryCache[presetId] = bitmap
+        val bytes = bitmap.allocationByteCount.coerceAtLeast(1)
+        synchronized(cacheLock) {
+            memoryCache.remove(presetId)?.let { (_, oldBytes) ->
+                totalMemoryBytes = (totalMemoryBytes - oldBytes).coerceAtLeast(0L)
+            }
+            memoryCache[presetId] = bitmap to bytes
+            totalMemoryBytes += bytes
+            evictToLocked(MAX_MEMORY_BYTES)
         }
     }
 
@@ -69,10 +73,7 @@ object BrushStrokePreviewCache {
         return try {
             val bmp = BitmapFactory.decodeFile(file.absolutePath)
             if (bmp != null && !bmp.isRecycled) {
-                emptySet.remove(presetId)
-                synchronized(memoryCache) {
-                    memoryCache[presetId] = bmp
-                }
+                putMemory(presetId, bmp)
                 bmp
             } else {
                 null
@@ -102,8 +103,10 @@ object BrushStrokePreviewCache {
 
     fun invalidate(presetId: String) {
         if (presetId.isBlank()) return
-        synchronized(memoryCache) {
-            memoryCache.remove(presetId)
+        synchronized(cacheLock) {
+            memoryCache.remove(presetId)?.let { (_, bytes) ->
+                totalMemoryBytes = (totalMemoryBytes - bytes).coerceAtLeast(0L)
+            }
         }
         emptySet.remove(presetId)
         diskFile(presetId)?.let { f ->
@@ -111,15 +114,33 @@ object BrushStrokePreviewCache {
         }
     }
 
-    fun clearAll() {
-        synchronized(memoryCache) {
-            memoryCache.clear()
+    fun trim(aggressive: Boolean) {
+        synchronized(cacheLock) {
+            if (aggressive) {
+                memoryCache.clear()
+                totalMemoryBytes = 0L
+            } else {
+                evictToLocked(MAX_MEMORY_BYTES / 3L)
+            }
         }
+    }
+
+    fun clearAll() {
+        trim(aggressive = true)
         emptySet.clear()
         val root = rootFilesDir ?: return
         val dir = File(root, CACHE_SUBDIR)
         if (dir.isDirectory) {
             dir.listFiles()?.forEach { it.delete() }
+        }
+    }
+
+    private fun evictToLocked(limitBytes: Long) {
+        val it = memoryCache.entries.iterator()
+        while (totalMemoryBytes > limitBytes && it.hasNext()) {
+            val entry = it.next()
+            totalMemoryBytes = (totalMemoryBytes - entry.value.second).coerceAtLeast(0L)
+            it.remove()
         }
     }
 

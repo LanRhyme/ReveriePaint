@@ -1249,7 +1249,7 @@ bool ReverieCore::flushStrokeBatch()
                     if (maskingPreset->settings()) {
                         injectBrushDefinitionProperties(
                             dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
-                            m_brushResources, m_loadedBrushes);
+                            m_brushResources);
                     }
                     // alpha8 掩膜下把 IMAGESTAMP 副笔刷的灰度烘进 alpha (水彩/inkP
                     // 实心方块蒙版修复); GrayA 可用或非 IMAGESTAMP 时原样返回
@@ -1258,7 +1258,7 @@ bool ReverieCore::flushStrokeBatch()
                     if (maskingPreset && maskingPreset->settings()) {
                         injectBrushDefinitionProperties(
                             dynamic_cast<KisBrushBasedPaintOpSettings *>(maskingPreset->settings().data()),
-                            m_brushResources, m_loadedBrushes);
+                            m_brushResources);
                     }
                 }
                 if (!maskingPreset) {

@@ -45,7 +45,7 @@ internal class HoleMask(
  * 关键路径上零额外工作: 运笔按住期间不调度 (视图不重画, 装饰也不会变)。
  */
 internal class FrontBufferHoleMaskBuilder(private val view: CanvasTouchView) {
-    private val recorder = FrontBufferDecorRecorder(view)
+    private val recorder = FrontBufferDecorRecorder(view, includePixelGrid = false)
 
     /** 最近一次构建完成的掩码 (后台线程写, UI 线程读)。 */
     @Volatile
@@ -88,7 +88,20 @@ internal class FrontBufferHoleMaskBuilder(private val view: CanvasTouchView) {
      *   掩码还没建好而回落 (只省掉 100 ms 防抖; 光栅化仍在后台线程)。
      */
     fun scheduleIfStale(v: PaintViewModel, pose: CanvasPose, settled: Boolean = false, immediate: Boolean = false) {
-        if (!recorder.isStale(v, pose, isTransform())) return
+        val tr = isTransform()
+        if (!recorder.anyVisible(v, pose, tr)) {
+            val prev = published
+            if (prev != null && !prev.isEmpty) {
+                if (scheduled) {
+                    view.removeCallbacks(buildRunnable)
+                    scheduled = false
+                }
+                published = HoleMask(null, HoleMaskGrid.EMPTY, pose, view.width, view.height, ++gen)
+                recorder.invalidate()
+            }
+            return
+        }
+        if (!recorder.isStale(v, pose, tr)) return
         val now = SystemClock.uptimeMillis()
         val leading = immediate || FrontBufferHolePolicy.buildImmediately(settled, now, lastStaleMs, QUIET_MS)
         lastStaleMs = now

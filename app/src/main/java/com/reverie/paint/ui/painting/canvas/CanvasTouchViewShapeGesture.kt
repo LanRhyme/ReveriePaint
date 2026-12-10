@@ -17,22 +17,6 @@ import kotlin.math.sin
 
 // 拆分自 CanvasTouchView.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
-internal fun CanvasTouchView.isShapeTool(t: Tool): Boolean =
-    t == Tool.SHAPES || t == Tool.LINE || t == Tool.RECT ||
-    t == Tool.ELLIPSE || t == Tool.POLYGON || t == Tool.POLYLINE ||
-    t == Tool.PATH || t.group == ToolGroup.SHAPES
-
-internal fun CanvasTouchView.defaultShapeType(t: Tool, fallback: ShapeType): ShapeType =
-    when (t) {
-        Tool.LINE -> ShapeType.LINE
-        Tool.RECT -> ShapeType.RECT
-        Tool.ELLIPSE -> ShapeType.ELLIPSE
-        Tool.POLYGON -> ShapeType.POLYGON
-        Tool.POLYLINE -> ShapeType.POLYLINE
-        Tool.PATH -> ShapeType.BEZIER
-        else -> fallback
-    }
-
 /** 文档坐标到屏幕像素的等效缩放倍率 (兼容大画布渲染降采样时的 scX != 1) */
 private fun CanvasTouchView.shapeDocScale(): Float {
     val v = vm
@@ -265,7 +249,7 @@ internal fun CanvasTouchView.handleShapeDown(docPos: Offset) {
                     v.commitActiveShape()
                 }
 
-                val targetType = defaultShapeType(tool, state.type)
+                val targetType = state.type
                 val targetDoc = if (targetType == ShapeType.LINE) {
                     val sp = snapPointToPanelBorders(Point2D(docPos.x, docPos.y))
                     Offset(sp.x, sp.y)
@@ -284,7 +268,7 @@ internal fun CanvasTouchView.handleShapeDown(docPos: Offset) {
             }
         }
     } else {
-        val targetType = defaultShapeType(tool, state.type)
+        val targetType = state.type
         val targetDoc = if (targetType == ShapeType.LINE) {
             val sp = snapPointToPanelBorders(Point2D(docPos.x, docPos.y))
             Offset(sp.x, sp.y)

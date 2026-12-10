@@ -188,6 +188,14 @@ class StylusDriver(
     }
 
     /**
+     * Flushes any pending single-click action when a stylus stroke starts without
+     * the side button held, preventing delayed tool toggles from landing mid-stroke.
+     */
+    fun flushPendingSingleClickOnTouchDown(): Boolean {
+        return getActiveAdapter()?.flushPendingSingleClickOnTouchDown(vm, feedbackManager) ?: false
+    }
+
+    /**
      * Samsung Notes standard semantics: holding the side button while the pen
      * touches down turns that stroke into a temporary eraser stroke.
      * Hot-path safe: two bitmask reads, no allocation.

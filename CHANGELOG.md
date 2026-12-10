@@ -2,6 +2,30 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.12.4] - 2026-12-09
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **Settings Search & Reorganization**: Added full-text and Pinyin search to Settings with auto-scrolling and highlight on jump, and split out dedicated Interface & Layout and Privacy & Advanced subpages
+- **Complete Backup & WebDAV Sync**: Expanded local backup and WebDAV sync to cover custom fonts, reference metadata, 3D models, brush edits and thumbnails, custom wallpapers and icons, canvas presets, stats, auto-save history, S Pen Air Actions, and optional time-lapse videos, with smart cross-device merging, restore conflict policies, integrity verification, size estimation, and progress display
+- **Centered Eyedropper Ring**: Switched the default eyedropper style to Centered with an adaptive contrast crosshair, and added Eyedropper Style (Centered / Classic) and Eyedropper Offset (Off / Top / Top-Left / Top-Right) controls in Color Settings
+- **Zoom & Rotation Indicator Toggle**: Added a setting under View Display to hide the top zoom percentage and rotation angle popup when transforming the canvas
+
+### Bug Fixes
+- **Floating Panel Edge Anchoring**: Floating windows, pinned main panels, and toolbars now re-anchor to the nearest screen edge across orientation changes, split-screen resizing, and collapsing, fixing off-screen drift and overwritten portrait/landscape positions while persisting reference and countdown window locations
+- **Stylus Button Brush/Eraser Switching**: Reduced the delay when toggling between brush and eraser via a stylus side button and fixed stroke corruption or delayed cursor sizing when touching down immediately after switching
+- **Phone Gallery Card Sizing**: Switching between Compact, Standard, and Large card sizes on phones now properly lays out 3, 2, or 1 columns instead of staying single-column
+- **Unpainted Transparency Masks**: Saving and reopening a project with an unpainted transparency mask no longer turns the entire mask black
+
+### Improvements
+- **Faster Startup & Lower Memory Usage**: Brush resources now load lazily on demand and sync incrementally without blocking canvas entry, while thumbnail and brush preview caches use significantly less memory
+- **Large Brush Performance Guard**: Added a View Display toggle (enabled by default) that limits stroke density on oversized brushes to keep fast strokes smooth
+- **Long-Press Eyedropper Auto-Return**: Long-pressing to pick a color on the canvas or reference window now automatically returns to the brush tool
+- **Quick Actions & Brush Popups**: Quick Actions supports configurable per-row/column item limits (3–16) with vertical scrolling when needed, unified capsule spacing with Quick Brush, and anchored collapse/expand around the drag handle
+- **Simplified Shape Tools**: Removed standalone line, rectangle, ellipse, polygon, polyline, and path entries now covered by the unified Shape tool
+- **About & Support Prompts**: Expanded third-party open-source licenses to 28 entries with clickable project links, added a Disclaimer dialog, removed the MirrorChyan card from About, refined sponsor reminder copy, and added an optional GitHub star prompt after updates
+
 ## [v1.12.3] - 2026-12-07
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t

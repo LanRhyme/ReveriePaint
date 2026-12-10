@@ -552,7 +552,8 @@ fun ReferenceWindow(
                                     vm.referenceWindowY = ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f)
                                 }
                             },
-                            onDragEnd = { vm.persistReferenceState() }
+                            onDragEnd = { vm.persistReferenceState(updateAnchor = true) },
+                            onDragCancel = { vm.persistReferenceState(updateAnchor = true) },
                         ) { change, dragAmount ->
                             change.consume()
                             vm.referenceWindowX += dragAmount.x
@@ -611,8 +612,8 @@ fun ReferenceWindow(
                         density.density,
                         persist = false,
                     )
-                    vm.persistReferenceState()
                 },
+                onDragEnd = { vm.persistReferenceState(updateAnchor = true) },
                 onToggleSettings = { showSettingsPopup = !showSettingsPopup },
                 onClose = {
                     vm.referenceWindowOpen = false
@@ -654,8 +655,8 @@ fun ReferenceWindow(
                     val newH = (vm.referenceWindowHeight + dy / density.density).coerceIn(160f, 700f)
                     vm.referenceWindowWidth = newW
                     vm.referenceWindowHeight = newH
-                    vm.persistReferenceState()
-                }
+                },
+                onResizeEnd = { vm.persistReferenceState(updateAnchor = true) },
             )
         }
 
@@ -667,7 +668,8 @@ fun ReferenceWindow(
                     .size(28.dp)
                     .pointerInput(Unit) {
                         detectDragGestures(
-                            onDragEnd = { vm.persistReferenceState() }
+                            onDragEnd = { vm.persistReferenceState(updateAnchor = true) },
+                            onDragCancel = { vm.persistReferenceState(updateAnchor = true) },
                         ) { change, dragAmount ->
                             change.consume()
                             val newW = (vm.referenceWindowWidth + dragAmount.x / density.density).coerceIn(160f, 600f)
@@ -754,6 +756,8 @@ private fun ReferenceTopBar(
     onToggleSettings: () -> Unit,
     onClose: () -> Unit,
     onGripPositioned: (LayoutCoordinates) -> Unit = {},
+    onDragStart: () -> Unit = {},
+    onDragEnd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -763,7 +767,11 @@ private fun ReferenceTopBar(
             .onGloballyPositioned(onGripPositioned)
             .background(Morandi.panel.copy(alpha = 0.92f))
             .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
+                detectDragGestures(
+                    onDragStart = { onDragStart() },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragEnd,
+                ) { change, dragAmount ->
                     change.consume()
                     onDrag(dragAmount.x, dragAmount.y)
                 }
@@ -877,6 +885,7 @@ private fun ReferenceBottomBar(
     activeTab: Int,
     onTabSelect: (Int) -> Unit,
     onResizeDrag: (Float, Float) -> Unit,
+    onResizeEnd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -945,7 +954,10 @@ private fun ReferenceBottomBar(
             modifier = Modifier
                 .size(26.dp)
                 .pointerInput(Unit) {
-                    detectDragGestures { change, dragAmount ->
+                    detectDragGestures(
+                        onDragEnd = onResizeEnd,
+                        onDragCancel = onResizeEnd,
+                    ) { change, dragAmount ->
                         change.consume()
                         onResizeDrag(dragAmount.x, dragAmount.y)
                     }

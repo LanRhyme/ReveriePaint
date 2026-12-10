@@ -157,6 +157,7 @@ internal fun ArtworkThumbnailBox(
     isMergePending: Boolean = false,
     isMergeTarget: Boolean = false,
     colors: AppColors,
+    dense: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val thumb = rememberThumbnail(project.previewPath, project.lastModified)
@@ -300,6 +301,7 @@ internal fun ArtworkThumbnailBox(
                     containerColor = obsidianBadgeBg,
                     contentColor = Color.White,
                     borderColor = obsidianBadgeBorder,
+                    dense = dense,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(6.dp),
@@ -314,6 +316,7 @@ internal fun ArtworkThumbnailBox(
                     containerColor = obsidianBadgeBg,
                     contentColor = Color.White,
                     borderColor = obsidianBadgeBorder,
+                    dense = dense,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(6.dp),
@@ -335,6 +338,7 @@ internal fun ArtworkThumbnailBox(
                             containerColor = colors.accent.copy(alpha = 0.94f),
                             contentColor = colors.onAccent,
                             borderColor = Color.White.copy(alpha = 0.18f),
+                            dense = dense,
                         )
                     }
                     if (isFolderCover) {
@@ -344,6 +348,7 @@ internal fun ArtworkThumbnailBox(
                             containerColor = obsidianBadgeBg,
                             contentColor = Color.White,
                             borderColor = obsidianBadgeBorder,
+                            dense = dense,
                         )
                     }
                 }
@@ -757,6 +762,7 @@ internal fun CardMetaSection(
     onRenameClick: () -> Unit,
     onLongClick: () -> Unit = {},
     showDetails: Boolean = true,
+    dense: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val justNowLabel = stringResource(R.string.gallery_time_just_now)
@@ -768,7 +774,7 @@ internal fun CardMetaSection(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(9.dp))
+        Spacer(Modifier.height(if (dense) 6.dp else 9.dp))
 
         // 标题行: 点击弹出重命名对话框
         Box(
@@ -781,13 +787,13 @@ internal fun CardMetaSection(
                     onClick = onRenameClick,
                     onLongClick = onLongClick,
                 )
-                .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                .padding(horizontal = if (dense) 2.dp else 6.dp, vertical = 1.5.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = project.name,
                 color = colors.text,
-                fontSize = 13.5.sp,
+                fontSize = if (dense) 12.sp else 13.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -804,6 +810,7 @@ internal fun CardMetaSection(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(Modifier.height(2.dp))
 
+                val metaFontSize = if (dense) 10.sp else 11.sp
                 val autoSavedText = stringResource(R.string.gallery_status_autosave)
                 val dimenFormat = stringResource(R.string.gallery_dimen_px)
                 val dimenText = remember(project.width, project.height, project.isFolder, dimenFormat) {
@@ -818,7 +825,7 @@ internal fun CardMetaSection(
                     Text(
                         text = stringResource(R.string.gallery_stack_artworks_count, project.items.size),
                         color = colors.subText.copy(alpha = 0.82f),
-                        fontSize = 11.sp,
+                        fontSize = metaFontSize,
                         style = TextStyle(fontFeatureSettings = "tnum"),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -839,7 +846,7 @@ internal fun CardMetaSection(
                         Text(
                             text = info,
                             color = colors.accent,
-                            fontSize = 11.sp,
+                            fontSize = metaFontSize,
                             fontWeight = FontWeight.Medium,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                             maxLines = 1,
@@ -865,7 +872,7 @@ internal fun CardMetaSection(
                         Text(
                             text = metaLine,
                             color = colors.subText.copy(alpha = 0.80f),
-                            fontSize = 11.sp,
+                            fontSize = metaFontSize,
                             style = TextStyle(fontFeatureSettings = "tnum"),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

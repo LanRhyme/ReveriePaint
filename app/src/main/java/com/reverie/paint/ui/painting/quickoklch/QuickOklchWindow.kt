@@ -111,6 +111,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
 import com.reverie.paint.core.persistQuickOklchState
+import com.reverie.paint.core.reapplyQuickOklchAnchor
 import com.reverie.paint.core.swapColors
 
 /**
@@ -153,6 +154,7 @@ fun QuickOklchWindow(
 
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var isDragging by remember { mutableStateOf(false) }
     val isCollapsed = vm.quickOklchCollapsed
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
@@ -230,6 +232,9 @@ fun QuickOklchWindow(
                     windowSize = size
                     vm.quickOklchWindowWidth = size.width.toFloat()
                     vm.quickOklchWindowHeight = size.height.toFloat()
+                    if (!isDragging) {
+                        vm.reapplyQuickOklchAnchor(density.density)
+                    }
                 }
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -262,6 +267,7 @@ fun QuickOklchWindow(
                         .pointerInput(Unit) {
                             detectDragGestures(
                                 onDragStart = {
+                                    isDragging = true
                                     if (isFloatingWindowUnpositioned(vm.quickOklchWindowX, vm.quickOklchWindowY)) {
                                         val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                         val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -269,8 +275,14 @@ fun QuickOklchWindow(
                                         vm.quickOklchWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                     }
                                 },
-                                onDragEnd = { vm.persistQuickOklchState() },
-                                onDragCancel = { vm.persistQuickOklchState() },
+                                onDragEnd = {
+                                    isDragging = false
+                                    vm.persistQuickOklchState(updateAnchor = true)
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    vm.persistQuickOklchState(updateAnchor = true)
+                                },
                             ) { change, dragAmount ->
                                 change.consume()
                                 vm.quickOklchWindowX += dragAmount.x
@@ -324,6 +336,7 @@ fun QuickOklchWindow(
                             .pointerInput(Unit) {
                                 detectDragGestures(
                                     onDragStart = {
+                                        isDragging = true
                                         if (isFloatingWindowUnpositioned(vm.quickOklchWindowX, vm.quickOklchWindowY)) {
                                             val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                             val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -331,8 +344,14 @@ fun QuickOklchWindow(
                                             vm.quickOklchWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
                                         }
                                     },
-                                    onDragEnd = { vm.persistQuickOklchState() },
-                                    onDragCancel = { vm.persistQuickOklchState() },
+                                    onDragEnd = {
+                                        isDragging = false
+                                        vm.persistQuickOklchState(updateAnchor = true)
+                                    },
+                                    onDragCancel = {
+                                        isDragging = false
+                                        vm.persistQuickOklchState(updateAnchor = true)
+                                    },
                                 ) { change, dragAmount ->
                                     change.consume()
                                     vm.quickOklchWindowX += dragAmount.x

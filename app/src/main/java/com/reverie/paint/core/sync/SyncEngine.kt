@@ -51,7 +51,13 @@ internal data class RestoreOutcome(
     val manifest: Map<String, ManifestEntry>,
 )
 
-internal enum class SyncCategory { ARTWORKS, BRUSHES }
+internal enum class SyncCategory {
+    ARTWORKS,
+    BRUSHES,
+    REFERENCES,
+    PERSONALIZATION,
+    TIMELAPSE,
+}
 
 internal data class SyncSource(
     val category: SyncCategory,
@@ -63,6 +69,14 @@ internal data class SyncSource(
 internal object SyncEngine {
     private const val EXT = ".revp"
     const val TOMBSTONES_FILE = "tombstones.txt"
+    private val RESERVED_REMOTE_ROOT_DIRS = setOf(
+        "autosave",
+        "autosave_history",
+        "brushes",
+        "references",
+        "config",
+        "timelapse",
+    )
 
     fun isSyncable(relativePath: String): Boolean {
         val normalized = relativePath.replace('\\', '/')
@@ -70,6 +84,7 @@ internal object SyncEngine {
         val segments = normalized.split('/')
         if (segments.any { it.isEmpty() || it.startsWith(".") }) return false
         if (segments.any { it.equals("autosave", ignoreCase = true) }) return false
+        if (segments.firstOrNull()?.lowercase() in RESERVED_REMOTE_ROOT_DIRS) return false
         val name = segments.last().lowercase()
         if (name.endsWith(".autosave$EXT")) return false
         if (name.endsWith(".tmp")) return false
@@ -305,8 +320,16 @@ internal object SyncEngine {
         category: SyncCategory,
     ): List<RemoteEntry> {
         val wanted = sources.filter { it.category == category }
+        if (wanted.isEmpty()) return emptyList()
         val startPrefix = commonDirPrefix(wanted.map { it.remotePrefix }).trimEnd('/')
-        val excluded = sources.filter { it.category != category }.map { it.remotePrefix }.filter { it.isNotEmpty() }
+        val wantedPrefixes = wanted.map { it.remotePrefix }.filter { it.isNotEmpty() }.toSet()
+        val reservedExcluded =
+            if (startPrefix.isEmpty()) RESERVED_REMOTE_ROOT_DIRS.map { "$it/" }.filter { it !in wantedPrefixes }
+            else emptyList()
+        val excluded = (
+            sources.filter { it.category != category }.map { it.remotePrefix }.filter { it.isNotEmpty() } +
+                reservedExcluded
+            ).distinct()
 
         val out = ArrayList<RemoteEntry>()
         val dirs = ArrayDeque<String>()

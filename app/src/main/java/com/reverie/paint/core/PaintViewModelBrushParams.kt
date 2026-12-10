@@ -646,9 +646,14 @@ import kotlinx.coroutines.Job
         val result = EffectivePresetBuilder.materialize(e.id, dir)
         val success = result != null
         if (success) {
-            BrushThumbCache.put(preset.name, thumbBmp)
+            val cacheBmp = if (thumbBmp.width > 128 || thumbBmp.height > 128) {
+                Bitmap.createScaledBitmap(thumbBmp, 128, 128, true)
+            } else {
+                thumbBmp
+            }
+            BrushThumbCache.put(preset.id.ifEmpty { preset.name }, cacheBmp)
             brushPresets = brushPresets.map {
-                if (it.index == preset.index) it.copy(thumbBytes = pngBytes) else it
+                if (it.index == preset.index) it.copy(thumbVersion = it.thumbVersion + 1L) else it
             }
             android.widget.Toast.makeText(
                 appContext,

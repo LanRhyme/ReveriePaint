@@ -966,15 +966,11 @@ static inline void erodeMaskFast(QVector<quint8> &mask, int w, int h, int radius
     }
 }
 
-// Uniform (box) blur matching Krita's feather exactly: KisGaussianKernel
-// createUniform2DKernel is a separable uniform kernel convolved with
-// BORDER_IGNORE (pixels outside the rect read as 0 but the kernel sum stays
-// the full window, so edges darken). Two separable passes with out-of-bounds
-// reads as 0 and a final 1/win^2 normalization reproduce the 2D convolution;
-// prefix sums keep it O(w*h) instead of the 41x41 kernel over 2M pixels
+// Uniform (box) blur matching Krita's feather; per-axis normalization by actual
+// clamped span avoids shrinking selections that touch canvas borders.
 static inline void featherMask(QVector<quint8> &mask, int w, int h, int radius)
 {
-    if (radius <= 0) {
+    if (radius <= 0 || w <= 0 || h <= 0) {
         return;
     }
     QVector<qreal> tmp(size_t(w) * h);
@@ -988,21 +984,42 @@ static inline void featherMask(QVector<quint8> &mask, int w, int h, int radius)
         for (int x = 0; x < w; ++x) {
             const int p0 = qBound(0, x - radius, w);
             const int p1 = qBound(0, x + radius + 1, w);
-            out[x] = ps[p1] - ps[p0];
+            const int cnt = qMax(1, p1 - p0);
+            out[x] = qreal(ps[p1] - ps[p0]) / qreal(cnt);
         }
     }
-    const qreal norm = 1.0 / qreal((2 * radius + 1) * (2 * radius + 1));
-    QVector<int> ps2(h + 1);
+    QVector<qreal> ps2(h + 1);
     for (int x = 0; x < w; ++x) {
         for (int y = 0; y < h; ++y) {
-            ps2[y + 1] = ps2[y] + int(tmp[size_t(y) * w + x] + 0.5);
+            ps2[y + 1] = ps2[y] + tmp[size_t(y) * w + x];
         }
         for (int y = 0; y < h; ++y) {
             const int p0 = qBound(0, y - radius, h);
             const int p1 = qBound(0, y + radius + 1, h);
-            const qreal v = qreal(ps2[p1] - ps2[p0]) * norm;
+            const int cnt = qMax(1, p1 - p0);
+            const qreal v = (ps2[p1] - ps2[p0]) / qreal(cnt);
             mask[size_t(y) * w + x] = quint8(qBound<qreal>(0.0, v, 255.0) + 0.5);
         }
+    }
+}
+
+static inline void applySelectionModifierPipeline(QVector<quint8> &mask, int w, int h,
+                                                  int expandPx, int smoothRadius, int featherRadius)
+{
+    const int expClamped = qBound(-64, expandPx, 64);
+    if (expClamped > 0) {
+        dilateMaskFast(mask, w, h, expClamped);
+    } else if (expClamped < 0) {
+        erodeMaskFast(mask, w, h, -expClamped);
+    }
+    const int smClamped = qBound(0, smoothRadius, 32);
+    if (smClamped > 0) {
+        erodeMaskFast(mask, w, h, smClamped);
+        dilateMaskFast(mask, w, h, smClamped);
+    }
+    const int fthClamped = qBound(0, featherRadius, 64);
+    if (fthClamped > 0) {
+        featherMask(mask, w, h, fthClamped);
     }
 }
 
@@ -1060,20 +1077,20 @@ static inline QVector<quint8> combineSelectionMasks(const QVector<quint8> &exist
     const int n = qMin(existing.size(), added.size());
     QVector<quint8> out(n, 0);
     for (int i = 0; i < n; ++i) {
-        const bool a = existing[i] > 127;
-        const bool b = added[i] > 127;
+        const quint8 a = existing[i];
+        const quint8 b = added[i];
         switch (mode) {
         case ReverieCore::SelAdd:
-            out[i] = (a || b) ? 255 : 0;
+            out[i] = qMax(a, b);
             break;
         case ReverieCore::SelSubtract:
-            out[i] = (a && !b) ? 255 : 0;
+            out[i] = quint8((int(a) * (255 - int(b)) + 127) / 255);
             break;
         case ReverieCore::SelIntersect:
-            out[i] = (a && b) ? 255 : 0;
+            out[i] = qMin(a, b);
             break;
         default:
-            out[i] = added[i];
+            out[i] = b;
             break;
         }
     }
@@ -1669,12 +1686,13 @@ class KisBrush;
 template <typename T> class QSharedPointer;
 typedef QSharedPointer<KisBrush> KisBrushSP;
 
+void clearReverieMaskingBrushCloneCache();
+
 /** 将 kpp <Brush> 定义属性（spacing/autoSpacing/色彩调整/brushApplication）
  *  注入到 settings 绑定的运行时 KisBrush 对象。
  *  覆盖主预设与 createMaskingPreset() 创建的遮罩副预设。定义于 ReverieCoreBrush.cpp。 */
 void injectBrushDefinitionProperties(KisBrushBasedPaintOpSettings *bs,
-                                     const KisResourcesInterfaceSP &resources,
-                                     const QHash<QString, KisBrushSP> &loadedBrushes);
+                                     const KisResourcesInterfaceSP &resources);
 
 /** 保护后台并行/笔画任务调用: 捕获 C++ 异常并打日志, 防止跨越 QFuture/JNI 触发 std::terminate */
 template <typename Fn>

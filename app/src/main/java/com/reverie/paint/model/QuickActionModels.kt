@@ -77,12 +77,61 @@ enum class QuickActionLayoutMode(val id: String, @param:StringRes val labelRes: 
     }
 }
 
+/**
+ * 快捷操作单行/单列/网格的最大可视长度与屏幕安全区约束（纯逻辑，无 Android 依赖）。
+ */
+object QuickActionScrollSpec {
+    const val DEFAULT_MAX_VISIBLE = 8
+    const val MIN_VISIBLE = 3
+    const val MAX_VISIBLE = 16
+    val PRESET_LIMITS = listOf(4, 6, 8, 10, 12)
+
+    fun clampVisibleCount(count: Int): Int = count.coerceIn(MIN_VISIBLE, MAX_VISIBLE)
+
+    /**
+     * 计算快捷操作列表（LazyRow / LazyColumn）允许占用的最大长度（dp）。
+     * 单行/单列先按用户配置的 [maxVisibleCount] 计算目标长度，再叠加宿主页安全区硬上限，
+     * 防止大缩放、开启文字标签或竖屏下撑出屏幕导致无法拖动或无法进入设置。
+     */
+    fun maxStripLengthDp(
+        maxVisibleCount: Int,
+        layoutMode: QuickActionLayoutMode,
+        showLabels: Boolean,
+        uiScale: Float,
+        hostWidthDp: Float,
+        hostHeightDp: Float,
+    ): Float {
+        val clamped = clampVisibleCount(maxVisibleCount)
+        val scale = uiScale.coerceIn(0.7f, 1.35f)
+        val gap = 4f * scale
+        return when (layoutMode) {
+            QuickActionLayoutMode.ROW -> {
+                val cellW = (if (showLabels) 52f else 38f) * scale
+                val configured = clamped * cellW + (clamped - 1) * gap + 4f * scale
+                val safeMax = (hostWidthDp - (32f * scale + 32f)).coerceAtLeast(cellW)
+                minOf(configured, safeMax)
+            }
+            QuickActionLayoutMode.COLUMN -> {
+                val cellH = (if (showLabels) 46f else 38f) * scale
+                val configured = clamped * cellH + (clamped - 1) * gap + 4f * scale
+                val safeMax = (hostHeightDp - (32f * scale + 96f)).coerceAtLeast(cellH)
+                minOf(configured, safeMax)
+            }
+            QuickActionLayoutMode.GRID_2, QuickActionLayoutMode.GRID_3 -> {
+                val cellH = (if (showLabels) 46f else 38f) * scale
+                (hostHeightDp - (44f * scale + 96f)).coerceAtLeast(cellH * 2f + gap)
+            }
+        }
+    }
+}
+
 /** 快捷操作面板的用户配置数据模型 */
 data class QuickActionsConfig(
     val actionIds: List<String> = QuickAction.DEFAULT_ACTIONS.map { it.id },
     val layoutMode: QuickActionLayoutMode = QuickActionLayoutMode.COLUMN,
     val showLabels: Boolean = false,
     val uiScale: Float = 1.0f,
+    val maxVisibleCount: Int = QuickActionScrollSpec.DEFAULT_MAX_VISIBLE,
 ) {
     /** 仅包含内置 [QuickAction] 枚举项的兼容视图 */
     val actions: List<QuickAction>

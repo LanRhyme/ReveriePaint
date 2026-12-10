@@ -618,7 +618,7 @@ class MainActivity : ComponentActivity() {
                     action == android.view.MotionEvent.ACTION_BUTTON_RELEASE
                 if (btn != 0 || lastGenericMotionButtonState != 0 || isButtonAction) {
                     lastGenericMotionButtonState = btn
-                    if (driver.onStylusMotionEvent(targetEv)) {
+                    if (driver.onStylusMotionEvent(targetEv) && action != android.view.MotionEvent.ACTION_HOVER_EXIT) {
                         return true
                     }
                 }

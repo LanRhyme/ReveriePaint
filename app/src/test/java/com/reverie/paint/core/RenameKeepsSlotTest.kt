@@ -60,8 +60,8 @@ class RenameKeepsSlotTest {
         BrushIdentity.rename(id, newName)
 
         val updatedPresets = listOf(
-            BrushPresetInfo(index = 0, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("b)_Basic-1") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("b)_Basic-1"), name = "b)_Basic-1", thumbBytes = ByteArray(0), group = "基础"),
-            BrushPresetInfo(index = 12, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(newName) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(newName), name = newName, thumbBytes = ByteArray(0), group = "自定义"),
+            BrushPresetInfo(index = 0, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("b)_Basic-1") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("b)_Basic-1"), name = "b)_Basic-1", group = "基础"),
+            BrushPresetInfo(index = 12, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(newName) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(newName), name = newName, group = "自定义"),
         )
 
         // 槽位解析：根据 presetId 能解析到重命名后的新预设

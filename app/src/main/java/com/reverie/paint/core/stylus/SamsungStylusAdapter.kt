@@ -219,6 +219,20 @@ class SamsungStylusAdapter : StylusBrandAdapter {
         }
     }
 
+    override fun flushPendingSingleClickOnTouchDown(
+        vm: PaintViewModel,
+        feedbackManager: StylusFeedbackManager,
+    ): Boolean {
+        if (!isSupportedDevice || isButtonCurrentlyDown) return false
+        val runnable = pendingSingleClickRunnable ?: return false
+        if (buttonClickCount != 1) return false
+        handler.removeCallbacks(runnable)
+        pendingSingleClickRunnable = null
+        buttonClickCount = 0
+        lastButtonReleaseTime = 0L
+        return handleSingleClick(vm, feedbackManager)
+    }
+
     override fun onStylusKeyEvent(
         event: KeyEvent,
         vm: PaintViewModel,

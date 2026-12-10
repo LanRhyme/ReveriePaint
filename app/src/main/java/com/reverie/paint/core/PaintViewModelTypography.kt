@@ -79,6 +79,7 @@ internal fun PaintViewModel.commitTypographyToCanvas() {
                 val newLayer = layers.getOrNull(currentLayerIndex)
                 if (newLayer != null) {
                     activeTextLayers = activeTextLayers + (newLayer.id to initialItems)
+                    syncTextLayerToolLockState()
                 }
             }
         }) {
@@ -194,6 +195,7 @@ internal fun PaintViewModel.deleteTextItem(layerId: Long, itemId: String) {
             } else {
                 activeTextLayers + (layerId to remaining)
             }
+            syncTextLayerToolLockState()
         }) {
             val cur = ReverieCoreBridge.currentLayerIndex()
             ReverieCoreBridge.setCurrentLayer(targetIdx)
@@ -239,7 +241,30 @@ internal fun PaintViewModel.rasterizeTextLayer(layerId: Long) {
         commitTypographyToCanvas()
     }
     activeTextLayers = activeTextLayers - layerId
+    syncTextLayerToolLockState()
     showActionToast(R.string.toast_text_rasterized, R.drawable.ic_layers)
+}
+
+/**
+ * 选中文本图层时强制切换并锁定文本工具, 离开文本图层时恢复上次使用的工具。
+ */
+internal fun PaintViewModel.syncTextLayerToolLockState() {
+    if (isCurrentLayerText) {
+        if (toolBeforeTextLayer == null) {
+            toolBeforeTextLayer = currentToolId.ifBlank { Tool.BRUSH.id }
+        }
+        if (currentToolId != Tool.TEXT.id) {
+            applyTool(Tool.TEXT.id, force = true)
+        }
+    } else {
+        val prevTool = toolBeforeTextLayer
+        if (prevTool != null) {
+            toolBeforeTextLayer = null
+            if (currentToolId == Tool.TEXT.id && prevTool != Tool.TEXT.id) {
+                applyTool(prevTool, force = true)
+            }
+        }
+    }
 }
 
 /**

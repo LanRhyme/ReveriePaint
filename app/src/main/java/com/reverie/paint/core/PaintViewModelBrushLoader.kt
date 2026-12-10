@@ -4,9 +4,16 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.BrushAssetManifest
+import com.reverie.paint.core.brushstore.BrushImportPipeline
+import com.reverie.paint.core.brushstore.BrushIdentity
+import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.core.brushstore.ResourceStore
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
@@ -22,11 +29,105 @@ import kotlin.coroutines.resume
 
 private var cachedBuiltInNames: Set<String>? = null
 
+internal fun PaintViewModel.needsBuiltInBrushSync(): Boolean {
+    if (!appContextReady) return false
+    val lastInstalledHash = prefs.getString("brush_assets_installed_hash", null)
+    if (lastInstalledHash != com.reverie.paint.BuildConfig.BUILTIN_BRUSH_ASSETS_HASH) return true
+    val dir = ResourceDirs.presets(appContext.filesDir)
+    val brushDir = ResourceDirs.tips(appContext.filesDir)
+    val patternDir = ResourceDirs.patterns(appContext.filesDir)
+    if (!dir.isDirectory || !brushDir.isDirectory || !patternDir.isDirectory) return true
+    val presetCount = dir.list()?.size ?: 0
+    val brushCount = brushDir.list()?.size ?: 0
+    return presetCount < 100 || brushCount < 100
+}
+
+private fun PaintViewModel.computeNativeBrushCacheBudgetMb(): Int {
+    return try {
+        val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(info)
+        val totalGb = info.totalMem / (1024.0 * 1024.0 * 1024.0)
+        when {
+            info.totalMem <= 0L -> 48
+            totalGb <= 4.5 -> 32
+            totalGb <= 8.5 -> 48
+            else -> 64
+        }
+    } catch (_: Throwable) {
+        48
+    }
+}
+
+/**
+ * 正常冷启动进入画布时，若预设全列表仍在后台索引中，先按上次记录的工具与 presetId
+ * 在渲染线程索引笔尖/纹理目录并加载这一支预设，用户可立即落笔绘画。
+ */
+internal fun PaintViewModel.primeActiveBrushForCanvasEntry() {
+    if (!appContextReady || brushPresetsLoaded || activeBrushPrimed || isUpdatingBuiltInBrushes) return
+    activeBrushPrimed = true
+    val savedToolId = runCatching { prefs().getString("current_tool_id", "brush") }.getOrNull()?.ifBlank { "brush" } ?: "brush"
+    val state = toolBrushStates[savedToolId]
+    val targetPresetId = state?.presetId.orEmpty()
+    val savedMemory = if (targetPresetId.isNotEmpty()) state?.paramMemory?.get(targetPresetId) else null
+    val budgetMb = computeNativeBrushCacheBudgetMb()
+
+    viewModelScope.launch(Dispatchers.IO) {
+        val dir = ResourceDirs.presets(appContext.filesDir)
+        val brushDir = ResourceDirs.tips(appContext.filesDir)
+        val patternDir = ResourceDirs.patterns(appContext.filesDir)
+        if (!dir.isDirectory) return@launch
+
+        if (!BrushIdentity.isOpen()) {
+            BrushStoreBootstrap.openStores(BrushStoreBootstrap.storeRoot(appContext.filesDir))
+        }
+        val entryFile = targetPresetId.takeIf { it.isNotEmpty() }
+            ?.let { BrushIdentity.entry(it) }
+            ?.let { File(dir, "${it.name}.${it.ext}").takeIf { f -> f.isFile } }
+        val fallbackName = if (savedToolId == "eraser") {
+            listOf("a)_Eraser_Circle", "Eraser_circle")
+        } else {
+            listOf("b)_Basic-5_Size_default", "b)_Basic-5_Size_Opacity")
+        }
+        val fallbackFile = entryFile ?: fallbackName.asSequence()
+            .flatMap { stem -> BrushImportPipeline.PRESET_EXTS.asSequence().map { ext -> File(dir, "$stem.$ext") } }
+            .firstOrNull { it.isFile }
+            ?: dir.listFiles()?.firstOrNull { it.isFile && BrushImportPipeline.isPreset(it.name) }
+            ?: return@launch
+
+        val mode = when (savedToolId) {
+            "brush" -> 0
+            "eraser" -> 1
+            "smudge" -> 3
+            else -> -1
+        }
+        runCore(render = false) {
+            if (!nativeBrushBudgetConfigured) {
+                ReverieCoreBridge.setBrushCacheBudgetMb(budgetMb)
+                nativeBrushBudgetConfigured = true
+            }
+            ReverieCoreBridge.loadBrushResources(brushDir.absolutePath)
+            if (patternDir.exists()) {
+                runCatching { ReverieCoreBridge.loadPatternResources(patternDir.absolutePath) }
+            }
+            val loaded = ReverieCoreBridge.loadBrushPresetFile(fallbackFile.absolutePath)
+            if (mode >= 0) {
+                ReverieCoreBridge.setToolMode(mode)
+            }
+            if (loaded && savedMemory != null && savedMemory.size >= 3) {
+                ReverieCoreBridge.setBrushSize(savedMemory[0])
+                ReverieCoreBridge.setBrushOpacity(savedMemory[1].coerceIn(0.0, 1.0))
+                ReverieCoreBridge.setBrushFlow(savedMemory[2].coerceIn(0.0, 1.0))
+            }
+        }
+    }
+}
+
 internal fun PaintViewModel.getBuiltInBrushNames(): Set<String> {
     cachedBuiltInNames?.let { return it }
     val names = try {
         appContext.assets.list("paintoppresets")
-            ?.filter { com.reverie.paint.core.brushstore.BrushImportPipeline.isPreset(it) }
+            ?.filter { BrushImportPipeline.isPreset(it) }
             ?.map { it.substringBeforeLast('.') }?.toSet() ?: emptySet()
     } catch (_: Throwable) {
         emptySet()
@@ -41,21 +142,34 @@ internal fun PaintViewModel.loadBrushPresets(force: Boolean = false) {
     if (brushPresetsLoaded && brushPresets.isNotEmpty() && !force) return
     if (isBrushPresetsLoading && !force) return
     isBrushPresetsLoading = true
+    if (force) activeBrushPrimed = false
+    val needsSync = needsBuiltInBrushSync()
+    isUpdatingBuiltInBrushes = needsSync
     loadToolOptions()
     loadViewSettings()
     loadShortcuts()
     loadToolBrushStates()
-    // 把 assets 里几百个笔刷预设与笔刷资源 (.gbr/.gih/.png/.svg, 可达几十 MB)
-    // 拷进 filesDir 是纯 IO: 原先同步跑在调用线程 (MainActivity 的
-    // LaunchedEffect, 即主线程), 首启或清数据之后的启动卡顿主要来自这里。
-    // 改为 IO 线程执行, 完成后再回主线程走后面的流程 (Compose 状态写入必须在
-    // 主线程, JNI 读取仍在渲染线程)。
+
+    var lastProgressPostMs = 0L
+    val onProgress: (Int, Int) -> Unit = { done, total ->
+        val now = SystemClock.uptimeMillis()
+        if (total > 0 && (done >= total || now - lastProgressPostMs >= 50L)) {
+            lastProgressPostMs = now
+            viewModelScope.launch(Dispatchers.Main) {
+                if (isBlockingLoading && isUpdatingBuiltInBrushes) {
+                    blockingLoadingMessage = getString(R.string.brush_presets_updating_progress, done, total)
+                }
+            }
+        }
+    }
+
+    // 把 assets 笔刷预设与笔刷资源的增量同步放到 IO 线程，完成后回主线程建立 UI 列表。
     viewModelScope.launch {
         try {
             val dirs = withContext(Dispatchers.IO) {
                 com.reverie.paint.core.brushstore.BrushDiagnostics.init(appContext.filesDir)
                 BrushStrokePreviewCache.init(appContext.filesDir)
-                val d = copyBundledBrushAssets()
+                val d = copyBundledBrushAssets(if (needsSync) onProgress else null)
                 bootstrapBrushStore(d.first)
                 d
             }
@@ -63,9 +177,11 @@ internal fun PaintViewModel.loadBrushPresets(force: Boolean = false) {
         } catch (t: Throwable) {
             android.util.Log.e("ReveriePaint", "loadBrushPresets IO failed", t)
             isBrushPresetsLoading = false
+            isUpdatingBuiltInBrushes = false
             brushPresetsLoaded = false
             if (currentPage == Page.PAINTING && isBlockingLoading &&
-                blockingLoadingMessage == getString(R.string.brush_presets_loading)
+                (blockingLoadingMessage == getString(R.string.brush_presets_loading) ||
+                    blockingLoadingMessage.startsWith(getString(R.string.brush_presets_updating).removeSuffix("...")))
             ) {
                 isBlockingLoading = false
             }
@@ -122,10 +238,13 @@ private fun PaintViewModel.migrateLegacyBrushParams(presetDir: File): Boolean {
 }
 
 /**
- * assets -> filesDir 的一次性拷贝 (纯 IO; 已存在的文件直接跳过, 可重复调用)。
- * 返回 (预设目录, 笔刷资源目录)。
+ * assets -> filesDir 的增量同步：
+ * - 同版本快路径直接返回；
+ * - 升级或首次安装时读取构建期生成的 `brush_factory_manifest.json`，仅提取新增或 MD5 变更的笔尖/纹理并批量登记一次。
  */
-private fun PaintViewModel.copyBundledBrushAssets(): Pair<File, File> {
+private fun PaintViewModel.copyBundledBrushAssets(
+    onProgress: ((done: Int, total: Int) -> Unit)? = null,
+): Pair<File, File> {
     val dir = ResourceDirs.presets(appContext.filesDir)
     val brushDir = ResourceDirs.tips(appContext.filesDir)
     val patternDir = ResourceDirs.patterns(appContext.filesDir)
@@ -134,29 +253,11 @@ private fun PaintViewModel.copyBundledBrushAssets(): Pair<File, File> {
     val lastInstalledVersion = prefs.getInt("brush_assets_installed_version", -1)
     val isVersionMatched = isHashMatched || (lastInstalledVersion == com.reverie.paint.BuildConfig.VERSION_CODE)
 
-    val assets = appContext.assets
-    val brushAssetNames = assets.list("brushes") ?: emptyArray()
-    val patternAssetNames = assets.list("patterns") ?: emptyArray()
-
-    // 缓存出厂素材清单供备份过滤使用（避免将出厂笔尖与纹理打包）
-    val storeRoot = com.reverie.paint.core.brushstore.BrushStoreBootstrap.storeRoot(appContext.filesDir)
+    val storeRoot = BrushStoreBootstrap.storeRoot(appContext.filesDir)
     val factoryResFile = File(storeRoot, com.reverie.paint.core.backup.BrushBackupMerge.FACTORY_RESOURCES_FILE)
-    if (!factoryResFile.exists() || !isVersionMatched) {
-        runCatching {
-            val presetNames = assets.list("paintoppresets")?.filter {
-                com.reverie.paint.core.brushstore.BrushImportPipeline.isPreset(it)
-            } ?: emptyList()
-            com.reverie.paint.core.backup.BrushBackupMerge.saveFactoryResources(
-                appContext.filesDir,
-                brushAssetNames.toList(),
-                patternAssetNames.toList(),
-                presetNames,
-            )
-        }
-    }
 
-    // 若当前版本已拷贝过资源且目标目录健全，直接秒级快速返回，免去对 500+ 个 assets 文件的解压与遍历检查
-    if (isVersionMatched && dir.exists() && brushDir.exists() && patternDir.exists()) {
+    // 若当前版本已拷贝过资源且目标目录健全，秒级快速返回
+    if (isVersionMatched && dir.exists() && brushDir.exists() && patternDir.exists() && factoryResFile.exists()) {
         val presetCount = dir.list()?.size ?: 0
         val brushCount = brushDir.list()?.size ?: 0
         if (presetCount >= 100 && brushCount >= 100) {
@@ -168,31 +269,106 @@ private fun PaintViewModel.copyBundledBrushAssets(): Pair<File, File> {
     if (!brushDir.exists()) brushDir.mkdirs()
     if (!patternDir.exists()) patternDir.mkdirs()
 
-    // kpp 预设由 materializeAll 生成，出厂 tip/pattern 统一经 ResourceStore 登记
-    try {
-        for (name in brushAssetNames) {
-            val bytes = assets.open("brushes/$name").use { it.readBytes() }
-            com.reverie.paint.core.brushstore.BrushStoreBootstrap.resourceStore(appContext.filesDir).register(
-                bytes,
-                com.reverie.paint.core.brushstore.ResourceStore.Kind.TIP,
-                name,
-            )
+    val assets = appContext.assets
+    val currentManifest = runCatching {
+        assets.open(BrushAssetManifest.ASSET_FILE_NAME).bufferedReader().use {
+            BrushAssetManifest.parse(it.readText())
         }
-    } catch (e: Exception) {
-        android.util.Log.e("ReveriePaint", "brush copy failed", e)
-    }
+    }.getOrNull()
 
-    try {
-        for (name in patternAssetNames) {
-            val bytes = assets.open("patterns/$name").use { it.readBytes() }
-            com.reverie.paint.core.brushstore.BrushStoreBootstrap.resourceStore(appContext.filesDir).register(
-                bytes,
-                com.reverie.paint.core.brushstore.ResourceStore.Kind.PATTERN,
-                name,
+    val installedManifestFile = File(storeRoot, BrushAssetManifest.INSTALLED_FILE_NAME)
+    val prevManifest = if (installedManifestFile.isFile) {
+        runCatching { BrushAssetManifest.parse(installedManifestFile.readText()) }.getOrNull()
+    } else null
+
+    val rStore = BrushStoreBootstrap.resourceStore(appContext.filesDir)
+
+    if (currentManifest != null) {
+        if (!factoryResFile.exists() || !isVersionMatched) {
+            runCatching {
+                val presetNames = currentManifest.paintoppresets.keys.filter {
+                    BrushImportPipeline.isPreset(it)
+                }
+                com.reverie.paint.core.backup.BrushBackupMerge.saveFactoryResources(
+                    appContext.filesDir,
+                    currentManifest.brushes.keys.toList(),
+                    currentManifest.patterns.keys.toList(),
+                    presetNames,
+                )
+            }
+        }
+
+        val tipDiff = BrushAssetManifest.diffSection(prevManifest?.brushes, currentManifest.brushes)
+        val patDiff = BrushAssetManifest.diffSection(prevManifest?.patterns, currentManifest.patterns)
+        val batch = ArrayList<ResourceStore.BatchEntry>()
+
+        val tipDelta = tipDiff.addedOrChanged.toHashSet()
+        for ((name, md5) in currentManifest.brushes) {
+            if (name in tipDelta || !rStore.isRegisteredAndIntact(ResourceStore.Kind.TIP, name, md5)) {
+                batch.add(ResourceStore.BatchEntry(ResourceStore.Kind.TIP, name, md5))
+            }
+        }
+        val patDelta = patDiff.addedOrChanged.toHashSet()
+        for ((name, md5) in currentManifest.patterns) {
+            if (name in patDelta || !rStore.isRegisteredAndIntact(ResourceStore.Kind.PATTERN, name, md5)) {
+                batch.add(ResourceStore.BatchEntry(ResourceStore.Kind.PATTERN, name, md5))
+            }
+        }
+
+        if (batch.isNotEmpty()) {
+            try {
+                rStore.registerBatch(
+                    entries = batch,
+                    readBytes = { entry ->
+                        val folder = if (entry.kind == ResourceStore.Kind.TIP) "brushes" else "patterns"
+                        assets.open("$folder/${entry.fileName}").use { it.readBytes() }
+                    },
+                    onProgress = onProgress,
+                )
+            } catch (e: Exception) {
+                android.util.Log.e("ReveriePaint", "incremental resource copy failed", e)
+            }
+        }
+
+        runCatching {
+            storeRoot.mkdirs()
+            com.reverie.paint.core.brushstore.AtomicFiles.writeText(
+                installedManifestFile,
+                BrushAssetManifest.toJson(currentManifest),
             )
         }
-    } catch (e: Exception) {
-        android.util.Log.e("ReveriePaint", "pattern copy failed", e)
+    } else {
+        // 兜底: 若未找到构建清单，退回目录扫描并用 registerBatch 一次落盘 resources.json
+        val brushAssetNames = assets.list("brushes") ?: emptyArray()
+        val patternAssetNames = assets.list("patterns") ?: emptyArray()
+        if (!factoryResFile.exists() || !isVersionMatched) {
+            runCatching {
+                val presetNames = assets.list("paintoppresets")?.filter {
+                    BrushImportPipeline.isPreset(it)
+                } ?: emptyList()
+                com.reverie.paint.core.backup.BrushBackupMerge.saveFactoryResources(
+                    appContext.filesDir,
+                    brushAssetNames.toList(),
+                    patternAssetNames.toList(),
+                    presetNames,
+                )
+            }
+        }
+        val batch = ArrayList<ResourceStore.BatchEntry>(brushAssetNames.size + patternAssetNames.size)
+        for (name in brushAssetNames) batch.add(ResourceStore.BatchEntry(ResourceStore.Kind.TIP, name))
+        for (name in patternAssetNames) batch.add(ResourceStore.BatchEntry(ResourceStore.Kind.PATTERN, name))
+        try {
+            rStore.registerBatch(
+                entries = batch,
+                readBytes = { entry ->
+                    val folder = if (entry.kind == ResourceStore.Kind.TIP) "brushes" else "patterns"
+                    assets.open("$folder/${entry.fileName}").use { it.readBytes() }
+                },
+                onProgress = onProgress,
+            )
+        } catch (e: Exception) {
+            android.util.Log.e("ReveriePaint", "fallback batch resource copy failed", e)
+        }
     }
 
     try {
@@ -219,6 +395,7 @@ private fun PaintViewModel.loadBrushPresetsAfterAssets(
     // Compose state on the MAIN thread: mutableStateOf written from the
     // render HandlerThread is not reliably visible to composition.
     val list = ArrayList<BrushPresetInfo>()
+    val budgetMb = computeNativeBrushCacheBudgetMb()
     runCore(after = {
         try {
             android.util.Log.d("ReveriePaint", "loadBrushPresets assign=${list.size}")
@@ -227,27 +404,44 @@ private fun PaintViewModel.loadBrushPresetsAfterAssets(
             val ordered =
                 if (rank.isEmpty()) list.toList()
                 else list.toList().sortedBy { rank[it.id] ?: (rank.size + it.index) }
+            cachedToolPresetSizes.clear()
             brushPresets = ordered
             brushPresetsLoaded = true
             if (ordered.isNotEmpty()) {
                 val savedToolId = prefs().getString("current_tool_id", "brush") ?: "brush"
-                applyTool(savedToolId, force = true)
+                if (activeBrushPrimed && currentPage == Page.PAINTING) {
+                    val activeId = toolBrushStates[currentToolId]?.presetId
+                    val activeMatch = activeId?.let { id -> ordered.firstOrNull { it.id == id } }
+                    if (activeMatch != null) {
+                        brushPresetIndex = activeMatch.index
+                    } else if (brushPresetIndex < 0) {
+                        applyTool(savedToolId, force = true)
+                    }
+                } else {
+                    applyTool(savedToolId, force = true)
+                }
             }
             if (currentPage == Page.PAINTING && isBlockingLoading &&
-                blockingLoadingMessage == getString(R.string.brush_presets_loading)
+                (blockingLoadingMessage == getString(R.string.brush_presets_loading) ||
+                    blockingLoadingMessage.startsWith(getString(R.string.brush_presets_updating).removeSuffix("...")))
             ) {
                 isBlockingLoading = false
                 frontBufferQuietUntilMs = FrontBufferQuiet.onDocumentLoaded(
-                    android.os.SystemClock.uptimeMillis(),
+                    SystemClock.uptimeMillis(),
                     PaintViewModel.NEW_CANVAS_FRONT_BUFFER_QUIET_MS,
                 )
             }
         } finally {
             isBrushPresetsLoading = false
+            isUpdatingBuiltInBrushes = false
         }
     }) {
         try {
             android.util.Log.d("ReveriePaint", "loadBrushPresets runCore start")
+            if (!nativeBrushBudgetConfigured) {
+                ReverieCoreBridge.setBrushCacheBudgetMb(budgetMb)
+                nativeBrushBudgetConfigured = true
+            }
             val nrb = ReverieCoreBridge.loadBrushResources(brushDir.absolutePath)
             android.util.Log.d("ReveriePaint", "loadBrushResources count=$nrb")
             val patternDir = ResourceDirs.patterns(appContext.filesDir)
@@ -272,8 +466,7 @@ private fun PaintViewModel.loadBrushPresetsAfterAssets(
 
 /**
  * 引擎刚加载完预设表后，把它读成 UI 列表的唯一入口（启动加载与 reloadBrushPresets 共用）。
- * 引擎只认磁盘文件名，所以"文件名 → id"在这里做且只在这里做一次（[BrushStoreVm.idForScanned]）；
- * 之后 UI / VM 一律用 [BrushPresetInfo.id]。
+ * 只索引 id/名字/磁盘路径，不再在扫描期通过 JNI 全量读取缩略图字节。
  */
 internal fun PaintViewModel.scanNativePresets(
     n: Int,
@@ -288,7 +481,7 @@ internal fun PaintViewModel.scanNativePresets(
             index = i,
             id = id,
             name = nm,
-            thumbBytes = ReverieCoreBridge.brushPresetThumbData(i) ?: ByteArray(0),
+            filePath = ReverieCoreBridge.brushPresetPath(i),
             group = groups[id] ?: if (isBuiltIn) inferBrushGroup(nm) else "导入",
             isBuiltIn = isBuiltIn,
         )

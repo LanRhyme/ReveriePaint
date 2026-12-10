@@ -20,12 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.core.backup.BackupCategory
 import com.reverie.paint.core.sync.SyncCredentials
 import com.reverie.paint.core.sync.SyncException
 import com.reverie.paint.core.sync.SyncTimeFormat
@@ -103,7 +105,7 @@ internal fun SyncSettingsSubPage(
         }
     }
 
-    ReSettingsScrollContainer(
+    SettingsScrollContainer(
         backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -257,6 +259,8 @@ internal fun SyncSettingsSubPage(
 
             Spacer(Modifier.height(8.dp))
             SettingCategoryTitle(stringResource(R.string.sync_category_backup))
+            val syncActionsEnabled = state.connected && state.enabledCategories.isNotEmpty()
+            val isSyncRunning = state.backupStatus == SyncBackupStatus.RUNNING
             SettingGroup {
                 SettingSwitchGroupItem(
                     icon = R.drawable.ic_cloud,
@@ -264,7 +268,7 @@ internal fun SyncSettingsSubPage(
                     summary = stringResource(R.string.sync_auto_backup_summary),
                     checked = state.autoBackupEnabled,
                     enabled = state.connected,
-                    shape = settingGroupShape(0, 5),
+                    shape = settingGroupShape(0, 7),
                     onCheckedChange = { vm.setSyncAutoBackupEnabled(it) },
                 )
                 SettingSwitchGroupItem(
@@ -272,7 +276,7 @@ internal fun SyncSettingsSubPage(
                     summary = stringResource(R.string.sync_wifi_only_summary),
                     checked = state.wifiOnly,
                     enabled = state.connected,
-                    shape = settingGroupShape(1, 5),
+                    shape = settingGroupShape(1, 7),
                     onCheckedChange = { vm.setSyncWifiOnly(it) },
                 )
                 SettingSwitchGroupItem(
@@ -280,7 +284,7 @@ internal fun SyncSettingsSubPage(
                     summary = stringResource(R.string.sync_on_exit_summary),
                     checked = state.syncOnExitEnabled,
                     enabled = state.connected,
-                    shape = settingGroupShape(2, 5),
+                    shape = settingGroupShape(2, 7),
                     onCheckedChange = { vm.setSyncOnExitEnabled(it) },
                 )
                 SettingSwitchGroupItem(
@@ -288,16 +292,30 @@ internal fun SyncSettingsSubPage(
                     summary = stringResource(R.string.sync_periodic_backup_summary),
                     checked = state.periodicBackupEnabled,
                     enabled = state.connected,
-                    shape = settingGroupShape(3, 5),
+                    shape = settingGroupShape(3, 7),
                     onCheckedChange = { vm.setSyncPeriodicBackup(it) },
                 )
                 SyncActionRow(
                     index = 4,
-                    total = 5,
+                    total = 7,
                     text = stringResource(R.string.sync_now),
                     color = colors.accent,
-                    enabled = state.connected,
+                    enabled = syncActionsEnabled && !isSyncRunning,
                 ) { vm.syncAll() }
+                SyncActionRow(
+                    index = 5,
+                    total = 7,
+                    text = stringResource(R.string.sync_upload_only),
+                    color = colors.accent,
+                    enabled = syncActionsEnabled && !isSyncRunning,
+                ) { vm.backupToCloud() }
+                SyncActionRow(
+                    index = 6,
+                    total = 7,
+                    text = stringResource(R.string.sync_restore_only),
+                    color = colors.accent,
+                    enabled = syncActionsEnabled && !isSyncRunning,
+                ) { vm.restoreFromCloud() }
             }
 
             if (!state.connected) {
@@ -312,6 +330,22 @@ internal fun SyncSettingsSubPage(
 
             Spacer(Modifier.height(8.dp))
             SyncResultLine(vm)
+
+            Spacer(Modifier.height(14.dp))
+            SettingCategoryTitle(stringResource(R.string.sync_category_scopes))
+            SettingGroup {
+                val cats = BackupCategory.values()
+                cats.forEachIndexed { idx, cat ->
+                    SettingSwitchGroupItem(
+                        title = stringResource(backupCategoryTitleRes(cat)),
+                        summary = stringResource(backupCategoryDescRes(cat)),
+                        checked = state.enabledCategories.contains(cat),
+                        enabled = state.connected && !isSyncRunning,
+                        shape = settingGroupShape(idx, cats.size),
+                        onCheckedChange = { vm.setSyncCategoryEnabled(cat, it) },
+                    )
+                }
+            }
 
             Spacer(Modifier.height(16.dp))
             SettingCategoryTitle(stringResource(R.string.sync_category_local_backup))
@@ -368,6 +402,11 @@ internal fun SyncSettingsSubPage(
     }
 
     LocalBackupProgressDialog(vm = vm)
+
+    LocalBackupOutcomeDialog(
+        vm = vm,
+        onDismiss = { vm.closeBackupOutcomeDialog() },
+    )
 }
 
 @Composable
@@ -578,17 +617,31 @@ private fun SyncResultLine(vm: PaintViewModel) {
         }
 
         SyncBackupStatus.RUNNING -> {
-            Text(
-                text =
-                    if (state.backupTotal > 0) {
-                        stringResource(R.string.sync_running_progress, state.backupDone, state.backupTotal)
-                    } else {
-                        stringResource(R.string.sync_running)
-                    },
-                color = colors.subText,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 6.dp),
-            )
+            Column(modifier = Modifier.padding(start = 6.dp, end = 6.dp)) {
+                Text(
+                    text =
+                        if (state.backupTotal > 0) {
+                            stringResource(R.string.sync_running_progress, state.backupDone, state.backupTotal)
+                        } else {
+                            stringResource(R.string.sync_running)
+                        },
+                    color = colors.subText,
+                    fontSize = 12.sp,
+                )
+                if (state.backupTotal > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    val frac = (state.backupDone.toFloat() / state.backupTotal.toFloat()).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { frac },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(CircleShape),
+                        color = colors.accent,
+                        trackColor = colors.panelHi,
+                    )
+                }
+            }
         }
 
         SyncBackupStatus.DONE, SyncBackupStatus.FAILED -> {

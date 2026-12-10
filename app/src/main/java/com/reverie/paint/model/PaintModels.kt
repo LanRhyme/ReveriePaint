@@ -39,11 +39,6 @@ enum class Tool(
 
     // Shape tools (Krita's shape tools)
     SHAPES("shapes", "形状", ToolGroup.SHAPES),
-    LINE("line", "直线", ToolGroup.SHAPES),
-    RECT("rect", "矩形", ToolGroup.SHAPES),
-    ELLIPSE("ellipse", "椭圆", ToolGroup.SHAPES),
-    POLYGON("polygon", "多边形", ToolGroup.SHAPES),
-    POLYLINE("polyline", "多段线", ToolGroup.SHAPES),
 
     // Selection tools (Krita's selection tools)
     SELECT_RECT("select_rect", "矩形选择", ToolGroup.SELECTION),
@@ -62,7 +57,6 @@ enum class Tool(
     TEXT("text", "文本", ToolGroup.OTHER),
     LIQUIFY("liquify", "液化", ToolGroup.OTHER),
     MEASURE("measure", "测量", ToolGroup.OTHER),
-    PATH("path", "路径", ToolGroup.SHAPES),
     PAN("pan", "抓手", ToolGroup.VIEW),
     ZOOM("zoom", "缩放", ToolGroup.VIEW),
     REFERENCE("reference", "参考", ToolGroup.VIEW),

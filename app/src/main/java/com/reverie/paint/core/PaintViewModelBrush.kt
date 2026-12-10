@@ -465,7 +465,9 @@ import kotlinx.coroutines.withContext
         }
         
         try {
-            currentToolId = prefs().getString("current_tool_id", "brush") ?: "brush"
+            val savedToolId = prefs().getString("current_tool_id", "brush") ?: "brush"
+            // 旧版本持久化的工具 id 可能已被移除, 回落到画笔而不是留一个查不到工具的幽灵 id
+            currentToolId = if (com.reverie.paint.model.Tool.fromIdOrNull(savedToolId) != null) savedToolId else "brush"
         } catch (_: Exception) {
         }
     }
@@ -813,6 +815,7 @@ import kotlinx.coroutines.withContext
             val ordered =
                 if (rank.isEmpty()) list.toList()
                 else list.toList().sortedBy { rank[it.id] ?: (rank.size + it.index) }
+            cachedToolPresetSizes.clear()
             brushPresets = ordered
             brushPresetsLoaded = true
             if (ordered.isNotEmpty()) {

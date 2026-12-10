@@ -231,8 +231,11 @@ class PaintViewModel : ViewModel() {
     var brushSecondaryColor by mutableStateOf("#ffffff")
     var brushPresets by mutableStateOf<List<BrushPresetInfo>>(emptyList())
     var isBrushPresetsLoading by mutableStateOf(false)
+    var isUpdatingBuiltInBrushes by mutableStateOf(false)
     var brushPresetsLoaded = false
         internal set
+    internal var activeBrushPrimed = false
+    internal var nativeBrushBudgetConfigured = false
     var brushPresetIndex by mutableIntStateOf(-1)
     internal var presetSelectDebounceJob: kotlinx.coroutines.Job? = null
     internal var isPresetLoading: Boolean = false
@@ -415,6 +418,12 @@ class PaintViewModel : ViewModel() {
     var lastDrawingToolId: String = "brush"
         internal set
 
+    /** 运笔期间触发的延迟工具切换 (避免中途改写 m_toolMode 导致间接绘制笔画收尾变橡皮) */
+    internal var pendingToolIdAfterStroke: String? = null
+
+    /** 工具预设默认尺寸缓存 (避免 120Hz 光标绘制重复读盘解析 .kpp) */
+    internal val cachedToolPresetSizes = HashMap<String, Double>(4)
+
     /** 是否正在执行图层复制, 防抖防止连续狂点触发多线程竞态崩溃 */
     var isCopyingLayer by mutableStateOf(false)
         internal set
@@ -447,8 +456,8 @@ class PaintViewModel : ViewModel() {
     var referenceCanvasPanY by mutableFloatStateOf(0f)
 
     // Reference Window Position & Size (pixels/dp)
-    var referenceWindowX by mutableFloatStateOf(80f)
-    var referenceWindowY by mutableFloatStateOf(140f)
+    var referenceWindowX by mutableFloatStateOf(FLOATING_WINDOW_UNPOSITIONED)
+    var referenceWindowY by mutableFloatStateOf(FLOATING_WINDOW_UNPOSITIONED)
     var referenceWindowWidth by mutableFloatStateOf(260f)
     var referenceWindowHeight by mutableFloatStateOf(300f)
 
@@ -514,6 +523,35 @@ class PaintViewModel : ViewModel() {
     internal var countdownWindowX_port: Float = -1f
     internal var countdownWindowY_port: Float = -1f
 
+    /** 横竖屏独立的边缘锚点槽位 + 当前方向正在使用的生效锚点（供未定制方向随另一方向镜像使用）。 */
+    internal class QuickWindowAnchorSlots {
+        var land: FloatingEdgeAnchor? = null
+        var port: FloatingEdgeAnchor? = null
+        var active: FloatingEdgeAnchor? = null
+
+        fun forOrientation(isLandscape: Boolean): FloatingEdgeAnchor? = if (isLandscape) land else port
+
+        fun setForOrientation(isLandscape: Boolean, anchor: FloatingEdgeAnchor?) {
+            if (isLandscape) land = anchor else port = anchor
+            active = anchor
+        }
+
+        fun clear() {
+            land = null
+            port = null
+            active = null
+        }
+    }
+
+    internal val quickActionAnchors = QuickWindowAnchorSlots()
+    internal val quickBrushAnchors = QuickWindowAnchorSlots()
+    internal val quickColorAnchors = QuickWindowAnchorSlots()
+    internal val quickOklchAnchors = QuickWindowAnchorSlots()
+    internal val quickLayerAnchors = QuickWindowAnchorSlots()
+    internal val referenceAnchors = QuickWindowAnchorSlots()
+    internal val countdownAnchors = QuickWindowAnchorSlots()
+
+    // 插件悬浮小窗仍走横竖屏独立坐标槽位 (尚未迁移到边缘锚点)
     internal var pluginWindowX_land: Float = -1f
     internal var pluginWindowY_land: Float = -1f
     internal var pluginWindowX_port: Float = -1f
@@ -623,8 +661,10 @@ class PaintViewModel : ViewModel() {
     var quickLayerPinned by mutableStateOf(true)
 
     /** 绘画页宿主 Box 的实测像素尺寸。0 表示尚未 layout, 方向切换时回退到传入的屏幕尺寸。 */
-    internal var floatingHostWidthPx: Float = 0f
-    internal var floatingHostHeightPx: Float = 0f
+    internal var floatingHostWidthPx by mutableFloatStateOf(0f)
+    internal var floatingHostHeightPx by mutableFloatStateOf(0f)
+    internal var lastFloatingViewportW: Float = 0f
+    internal var lastFloatingViewportH: Float = 0f
 
     /** 窗内拖把手, 相对窗根的像素矩形。不是 Compose state: 上报与夹取都在主线程。 */
     internal class FloatingGrip {
@@ -677,6 +717,7 @@ class PaintViewModel : ViewModel() {
 
     // 赞助提示与使用里程碑统计
     var showSponsorPromptDialog by mutableStateOf(false)
+    var showStarPromptDialog by mutableStateOf(false)
     var launchCount by mutableIntStateOf(0)
     var exportCount by mutableIntStateOf(0)
     var createdCanvasCount by mutableIntStateOf(0)
@@ -1022,6 +1063,7 @@ class PaintViewModel : ViewModel() {
     var editingTextLayerId by mutableStateOf<Long?>(null)
     var editingTextItemId by mutableStateOf<String?>(null)
     var typographyInputFocusTrigger by mutableIntStateOf(0)
+    internal var toolBeforeTextLayer: String? = null
 
     var pressureCurvePreset by mutableIntStateOf(0) // 0: 线性, 1: 轻压灵敏, 2: 重压偏硬, 3: S型, 4: 自定义
     var pressureControlPoints by mutableStateOf(
@@ -1126,7 +1168,8 @@ class PaintViewModel : ViewModel() {
     var selectionSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
     var selectionFeatherRadius by mutableIntStateOf(0)
     var selectionCloseGap by mutableIntStateOf(4) // 闭合空隙 (0..16 px)
-    var selectionExpand by mutableIntStateOf(0) // 拓展 (-16..32 px)
+    var selectionExpand by mutableIntStateOf(0) // 拓展 (-64..64 px)
+    var selectionSmoothRadius by mutableIntStateOf(0) // 平滑 (0..16 px)
 
     // 存储选区 / 选区历史
     val savedSelections = androidx.compose.runtime.mutableStateListOf<SavedSelectionUiItem>()
@@ -1261,20 +1304,62 @@ class PaintViewModel : ViewModel() {
     /** Whether color panel is pinned as a floating companion window without blocking canvas interaction */
     var isColorPanelPinned by mutableStateOf(false)
 
+    internal val colorPanelAnchors = QuickWindowAnchorSlots()
+
     /** Drag offset for pinned floating companion color panel */
-    var colorPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    private var _colorPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    var colorPanelOffset: androidx.compose.ui.geometry.Offset
+        get() = _colorPanelOffset
+        set(value) {
+            _colorPanelOffset = value
+            if (value == androidx.compose.ui.geometry.Offset.Zero) {
+                colorPanelAnchors.clear()
+            }
+        }
+
+    internal fun setColorPanelOffsetResolved(offset: androidx.compose.ui.geometry.Offset) {
+        _colorPanelOffset = offset
+    }
 
     /** Whether brush panel is pinned as a floating companion window without blocking canvas interaction */
     var isBrushPanelPinned by mutableStateOf(false)
 
+    internal val brushPanelAnchors = QuickWindowAnchorSlots()
+
     /** Drag offset for pinned floating companion brush panel */
-    var brushPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    private var _brushPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    var brushPanelOffset: androidx.compose.ui.geometry.Offset
+        get() = _brushPanelOffset
+        set(value) {
+            _brushPanelOffset = value
+            if (value == androidx.compose.ui.geometry.Offset.Zero) {
+                brushPanelAnchors.clear()
+            }
+        }
+
+    internal fun setBrushPanelOffsetResolved(offset: androidx.compose.ui.geometry.Offset) {
+        _brushPanelOffset = offset
+    }
 
     /** Whether layer panel is pinned as a floating companion window without blocking canvas interaction */
     var isLayerPanelPinned by mutableStateOf(false)
 
+    internal val layerPanelAnchors = QuickWindowAnchorSlots()
+
     /** Drag offset for pinned floating companion layer panel */
-    var layerPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    private var _layerPanelOffset by mutableStateOf(androidx.compose.ui.geometry.Offset.Zero)
+    var layerPanelOffset: androidx.compose.ui.geometry.Offset
+        get() = _layerPanelOffset
+        set(value) {
+            _layerPanelOffset = value
+            if (value == androidx.compose.ui.geometry.Offset.Zero) {
+                layerPanelAnchors.clear()
+            }
+        }
+
+    internal fun setLayerPanelOffsetResolved(offset: androidx.compose.ui.geometry.Offset) {
+        _layerPanelOffset = offset
+    }
 
     /** Whether panel pinning & dragging controls are enabled for layer & brush panels (off by default) */
     var panelPinningEnabled by mutableStateOf(false)
@@ -1517,6 +1602,8 @@ class PaintViewModel : ViewModel() {
         presetSelectDebounceJob = null
         isPresetLoading = false
         queuedPresetIndex = null
+        pendingToolIdAfterStroke = null
+        cachedToolPresetSizes.clear()
         com.reverie.paint.core.brushstore.AtomicFiles.flushPending()
         closePerformanceHintSession()
         if (collab.isActive) {

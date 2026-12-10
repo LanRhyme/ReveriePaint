@@ -107,7 +107,7 @@ class DeleteClearsSlotTest {
         assertNull(BrushIdentity.idForName(name1))
 
         // 被删除的 id 解析返回 null
-        val presets = listOf(BrushPresetInfo(index = 20, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name2) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name2), name = name2, thumbBytes = ByteArray(0), group = "自定义"))
+        val presets = listOf(BrushPresetInfo(index = 20, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name2) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name2), name = name2, group = "自定义"))
         assertNull(ToolPresetMemory.resolve(id1, 10, presets))
     }
 
@@ -129,9 +129,9 @@ class DeleteClearsSlotTest {
         BrushThumbStore.put(otherId, byteArrayOf(3, 3))
 
         val groupPresets = listOf(
-            BrushPresetInfo(index = 1, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name1) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name1), name = name1, thumbBytes = ByteArray(0), group = "测试组", isBuiltIn = false),
-            BrushPresetInfo(index = 2, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name2) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name2), name = name2, thumbBytes = ByteArray(0), group = "测试组", isBuiltIn = false),
-            BrushPresetInfo(index = 0, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("BuiltIn1") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("BuiltIn1"), name = "BuiltIn1", thumbBytes = ByteArray(0), group = "测试组", isBuiltIn = true),
+            BrushPresetInfo(index = 1, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name1) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name1), name = name1, group = "测试组", isBuiltIn = false),
+            BrushPresetInfo(index = 2, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name2) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name2), name = name2, group = "测试组", isBuiltIn = false),
+            BrushPresetInfo(index = 0, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("BuiltIn1") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("BuiltIn1"), name = "BuiltIn1", group = "测试组", isBuiltIn = true),
         )
 
         var toolBrushStates = mapOf(
@@ -204,9 +204,9 @@ class DeleteClearsSlotTest {
         BrushThumbStore.put(id3, byteArrayOf(3))
 
         val allPresets = listOf(
-            BrushPresetInfo(index = 10, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name1) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name1), name = name1, thumbBytes = ByteArray(0), group = "常用", isBuiltIn = false),
-            BrushPresetInfo(index = 11, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name2) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name2), name = name2, thumbBytes = ByteArray(0), group = "常用", isBuiltIn = false),
-            BrushPresetInfo(index = 12, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name3) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name3), name = name3, thumbBytes = ByteArray(0), group = "常用", isBuiltIn = false),
+            BrushPresetInfo(index = 10, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name1) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name1), name = name1, group = "常用", isBuiltIn = false),
+            BrushPresetInfo(index = 11, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name2) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name2), name = name2, group = "常用", isBuiltIn = false),
+            BrushPresetInfo(index = 12, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName(name3) ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId(name3), name = name3, group = "常用", isBuiltIn = false),
         )
 
         var toolBrushStates = mapOf(

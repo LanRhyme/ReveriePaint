@@ -811,12 +811,6 @@ object CollabToolSupportPolicy {
         Tool.FILL,
         Tool.ENCLOSE_FILL,
         Tool.SHAPES,
-        Tool.LINE,
-        Tool.RECT,
-        Tool.ELLIPSE,
-        Tool.POLYGON,
-        Tool.POLYLINE,
-        Tool.PATH,
         Tool.GRADIENT,
         Tool.TRANSFORM,
         Tool.TEXT -> true

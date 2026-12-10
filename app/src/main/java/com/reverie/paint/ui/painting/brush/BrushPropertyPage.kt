@@ -154,7 +154,7 @@ fun BrushPropertyPage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val bmp = rememberPresetThumb(preset?.name ?: "", preset?.thumbBytes ?: ByteArray(0))
+                val bmp = rememberPresetThumb(preset)
                 Box(
                     modifier = Modifier
                         .size(44.dp)

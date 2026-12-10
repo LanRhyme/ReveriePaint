@@ -129,7 +129,7 @@ void ReverieCore::selectPolygon(const QVector<QPoint> &points)
 // Build a selection from a boolean mask (BFS / global scan results).
 // Install a new selection from a mask, honouring the current merge mode
 
-void ReverieCore::selectContiguousAt(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap)
+void ReverieCore::selectContiguousAt(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap, int smooth)
 {
     ensureRgbU8DifferenceHook();
     KisImageSP image = m_document;
@@ -149,6 +149,14 @@ void ReverieCore::selectContiguousAt(int x, int y, int tolerance, bool sampleMer
 
     const KisSelectionSP oldSel = m_selection;
     const QVector<quint8> oldMask = readSelectionMaskBytes(image, oldSel);
+    bool hasOld = hasSelection() && !oldMask.isEmpty();
+    if (hasOld) {
+        bool any = false;
+        for (quint8 b : oldMask) {
+            if (b > 0) { any = true; break; }
+        }
+        hasOld = any;
+    }
 
     const int clampedTol = qBound(1, tolerance, 100);
 
@@ -159,23 +167,33 @@ void ReverieCore::selectContiguousAt(int x, int y, int tolerance, bool sampleMer
     fillPainter.setFillThreshold(clampedTol);
     fillPainter.setOpacitySpread(100);
     fillPainter.setAntiAlias(true);
-    fillPainter.setFeather(qBound(0, feather, 32));
+    fillPainter.setFeather(0);
     fillPainter.setCloseGap(qBound(0, closeGap, 32));
-    fillPainter.setSizemod(qBound(-32, expand, 64));
+    fillPainter.setSizemod(0);
     fillPainter.setUseCompositing(true);
 
     fillPainter.createFloodSelection(newPixelSel, x, y, sourceDevice,
         (m_selection ? m_selection->pixelSelection() : KisPixelSelectionSP()));
 
-    QVector<quint8> mask(size_t(iw) * ih, 0);
-    newPixelSel->readBytes(mask.data(), 0, 0, iw, ih);
+    QVector<quint8> rawMask(size_t(iw) * ih, 0);
+    newPixelSel->readBytes(rawMask.data(), 0, 0, iw, ih);
 
-    setSelectionFromMask(this, image, mask, int(m_selectionMode));
+    m_selModBaseMask = rawMask;
+    m_selModHasMerge = (int(m_selectionMode) != int(SelReplace) && hasOld);
+    m_selModMergeMode = int(m_selectionMode);
+    m_selModPreMergeMask = m_selModHasMerge ? oldMask : QVector<quint8>();
+
+    QVector<quint8> modMask = rawMask;
+    applySelectionModifierPipeline(modMask, iw, ih, expand, smooth, feather);
+
+    setSelectionFromMask(this, image, modMask, int(m_selectionMode));
+    m_selModResultSel = m_selection;
+    m_selModBaselineValid = true;
     pushUndoCommand(new ReverieSelectionCommand(this, oldSel, oldMask, iw, ih, m_selection));
     markDirty();
 }
 
-void ReverieCore::selectSimilarAt(int x, int y, int tolerance, bool sampleMerged)
+void ReverieCore::selectSimilarAt(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int smooth)
 {
     KisImageSP image = m_document;
     if (!image) {
@@ -185,6 +203,14 @@ void ReverieCore::selectSimilarAt(int x, int y, int tolerance, bool sampleMerged
     const int ih = image->height();
     const KisSelectionSP oldSel = m_selection;
     const QVector<quint8> oldMask = readSelectionMaskBytes(image, oldSel);
+    bool hasOld = hasSelection() && !oldMask.isEmpty();
+    if (hasOld) {
+        bool any = false;
+        for (quint8 b : oldMask) {
+            if (b > 0) { any = true; break; }
+        }
+        hasOld = any;
+    }
     if (x < 0 || y < 0 || x >= iw || y >= ih) {
         return;
     }
@@ -208,37 +234,48 @@ void ReverieCore::selectSimilarAt(int x, int y, int tolerance, bool sampleMerged
     // Global scan: every pixel whose color is within tolerance (Krita's
     // similar-color selection, not connected-region limited). Direct byte
     // access avoids per-pixel qRgba/colorDistance overhead.
-    QVector<quint8> mask(size_t(iw) * ih, 0);
+    QVector<quint8> rawMask(size_t(iw) * ih, 0);
     const size_t nPix = size_t(iw) * ih;
     size_t matched = 0;
     for (size_t i = 0; i < nPix; ++i) {
         const int o = int(i * 4);
         const int tA = bytes[o + 3];
         if (sA == 0 && tA == 0) {
-            mask[i] = 255;
+            rawMask[i] = 255;
             ++matched;
             continue;
         }
         const int dr = bytes[o + 2] - sR, dg = bytes[o + 1] - sG, db = bytes[o] - sB;
         const int da = tA - sA;
         if (dr * dr + dg * dg + db * db + da * da <= tolSq) {
-            mask[i] = 255;
+            rawMask[i] = 255;
             ++matched;
         }
     }
-    if (matched == nPix) {
-        this->setSelection(selectionFromMask(image, mask, true));
+    m_selModBaseMask = rawMask;
+    m_selModHasMerge = (int(m_selectionMode) != int(SelReplace) && hasOld);
+    m_selModMergeMode = int(m_selectionMode);
+    m_selModPreMergeMask = m_selModHasMerge ? oldMask : QVector<quint8>();
+
+    if (matched == nPix && expand == 0 && smooth == 0 && feather == 0 && int(m_selectionMode) == int(SelReplace)) {
+        this->setSelection(selectionFromMask(image, rawMask, true));
+        m_selModResultSel = m_selection;
+        m_selModBaselineValid = true;
         pushUndoCommand(new ReverieSelectionCommand(this, oldSel, oldMask, iw, ih, m_selection));
         markDirty();
         return;
     }
-    setSelectionFromMask(this, image, mask, int(m_selectionMode));
+    QVector<quint8> modMask = rawMask;
+    applySelectionModifierPipeline(modMask, iw, ih, expand, smooth, feather);
+    setSelectionFromMask(this, image, modMask, int(m_selectionMode));
+    m_selModResultSel = m_selection;
+    m_selModBaselineValid = true;
     pushUndoCommand(new ReverieSelectionCommand(this, oldSel, oldMask, iw, ih, m_selection));
     markDirty();
 }
 
 bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, bool sampleMerged,
-                                        int expand, int feather, int closeGap)
+                                        int expand, int feather, int closeGap, int smooth)
 {
     ensureRgbU8DifferenceHook();
     KisImageSP image = m_document;
@@ -264,8 +301,18 @@ bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolera
     m_selPreview.expand = expand;
     m_selPreview.feather = feather;
     m_selPreview.closeGap = closeGap;
+    m_selPreview.smooth = smooth;
     m_selPreview.oldSel = m_selection;
     m_selPreview.oldMask = readSelectionMaskBytes(image, m_selection);
+    m_selPreview.oldHasSelection = hasSelection() && !m_selPreview.oldMask.isEmpty();
+    if (m_selPreview.oldHasSelection) {
+        bool any = false;
+        for (quint8 b : m_selPreview.oldMask) {
+            if (b > 0) { any = true; break; }
+        }
+        m_selPreview.oldHasSelection = any;
+    }
+    m_selPreview.rawMask.clear();
     m_selPreview.sourceDevice = sourceDevice;
     m_selPreview.similarSourceBytes.clear();
 
@@ -311,18 +358,21 @@ void ReverieCore::updateSelectionPreview(int tolerance)
         fillPainter.setFillThreshold(clampedTol);
         fillPainter.setOpacitySpread(100);
         fillPainter.setAntiAlias(true);
-        fillPainter.setFeather(qBound(0, m_selPreview.feather, 32));
+        fillPainter.setFeather(0);
         fillPainter.setCloseGap(qBound(0, m_selPreview.closeGap, 32));
-        fillPainter.setSizemod(qBound(-32, m_selPreview.expand, 64));
+        fillPainter.setSizemod(0);
         fillPainter.setUseCompositing(true);
 
         fillPainter.createFloodSelection(
             newPixelSel, m_selPreview.x, m_selPreview.y, m_selPreview.sourceDevice,
             (m_selection ? m_selection->pixelSelection() : KisPixelSelectionSP()));
 
-        QVector<quint8> mask(size_t(iw) * ih, 0);
-        newPixelSel->readBytes(mask.data(), 0, 0, iw, ih);
-        setSelectionFromMask(this, image, mask, int(m_selectionMode));
+        QVector<quint8> rawMask(size_t(iw) * ih, 0);
+        newPixelSel->readBytes(rawMask.data(), 0, 0, iw, ih);
+        m_selPreview.rawMask = rawMask;
+        QVector<quint8> modMask = rawMask;
+        applySelectionModifierPipeline(modMask, iw, ih, m_selPreview.expand, m_selPreview.smooth, m_selPreview.feather);
+        setSelectionFromMask(this, image, modMask, int(m_selectionMode));
     } else {
         const QVector<quint8> &bytes = m_selPreview.similarSourceBytes;
         const size_t nPix = size_t(iw) * ih;
@@ -334,13 +384,13 @@ void ReverieCore::updateSelectionPreview(int tolerance)
         const int sB = bytes[o0];
         const int sA = bytes[o0 + 3];
 
-        QVector<quint8> mask(nPix, 0);
+        QVector<quint8> rawMask(nPix, 0);
         size_t matched = 0;
         for (size_t i = 0; i < nPix; ++i) {
             const int o = int(i * 4);
             const int tA = bytes[o + 3];
             if (sA == 0 && tA == 0) {
-                mask[i] = 255;
+                rawMask[i] = 255;
                 ++matched;
                 continue;
             }
@@ -349,14 +399,18 @@ void ReverieCore::updateSelectionPreview(int tolerance)
             const int db = bytes[o] - sB;
             const int da = tA - sA;
             if (dr * dr + dg * dg + db * db + da * da <= tolSq) {
-                mask[i] = 255;
+                rawMask[i] = 255;
                 ++matched;
             }
         }
-        if (matched == nPix && int(m_selectionMode) == int(SelReplace)) {
-            setSelection(selectionFromMask(image, mask, true));
+        m_selPreview.rawMask = rawMask;
+        if (matched == nPix && m_selPreview.expand == 0 && m_selPreview.smooth == 0 &&
+            m_selPreview.feather == 0 && int(m_selectionMode) == int(SelReplace)) {
+            setSelection(selectionFromMask(image, rawMask, true));
         } else {
-            setSelectionFromMask(this, image, mask, int(m_selectionMode));
+            QVector<quint8> modMask = rawMask;
+            applySelectionModifierPipeline(modMask, iw, ih, m_selPreview.expand, m_selPreview.smooth, m_selPreview.feather);
+            setSelectionFromMask(this, image, modMask, int(m_selectionMode));
         }
     }
     markDirty();
@@ -365,12 +419,21 @@ void ReverieCore::updateSelectionPreview(int tolerance)
 void ReverieCore::commitSelectionPreview()
 {
     if (!m_selPreview.active || !m_document) return;
+    if (!m_selPreview.rawMask.isEmpty()) {
+        m_selModBaseMask = m_selPreview.rawMask;
+        m_selModHasMerge = (int(m_selectionMode) != int(SelReplace) && m_selPreview.oldHasSelection);
+        m_selModMergeMode = int(m_selectionMode);
+        m_selModPreMergeMask = m_selModHasMerge ? m_selPreview.oldMask : QVector<quint8>();
+        m_selModResultSel = m_selection;
+        m_selModBaselineValid = true;
+    }
     pushUndoCommand(new ReverieSelectionCommand(
         this, m_selPreview.oldSel, m_selPreview.oldMask,
         m_document->width(), m_document->height(), m_selection));
     m_selPreview.active = false;
     m_selPreview.oldSel.clear();
     m_selPreview.oldMask.clear();
+    m_selPreview.rawMask.clear();
     m_selPreview.sourceDevice.clear();
     m_selPreview.similarSourceBytes.clear();
 }
@@ -391,9 +454,12 @@ void ReverieCore::cancelSelectionPreview()
         }
         markDirty();
     }
+    m_selModBaselineValid = false;
+    m_selModResultSel.clear();
     m_selPreview.active = false;
     m_selPreview.oldSel.clear();
     m_selPreview.oldMask.clear();
+    m_selPreview.rawMask.clear();
     m_selPreview.sourceDevice.clear();
     m_selPreview.similarSourceBytes.clear();
 }

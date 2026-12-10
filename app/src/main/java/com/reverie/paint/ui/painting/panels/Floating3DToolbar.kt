@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -29,12 +30,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.model.FloatingEdgeAnchor
 import com.reverie.paint.model.Interaction3DMode
 import com.reverie.paint.model.RenderMode3D
 import com.reverie.paint.model.WindowOrigin
-import com.reverie.paint.model.clampPlacedWindowOrigin
+import com.reverie.paint.model.captureEdgeAnchor
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
+import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
+import com.reverie.paint.ui.painting.clampFloatingDragOffset
+import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
@@ -65,36 +70,88 @@ fun Floating3DToolbar(
     var barH by remember { mutableFloatStateOf(0f) }
     var restX by remember { mutableFloatStateOf(0f) }
     var restY by remember { mutableFloatStateOf(0f) }
+    var hasRestOrigin by remember { mutableStateOf(false) }
+    var isDragging by remember { mutableStateOf(false) }
+    var edgeAnchor by remember { mutableStateOf<FloatingEdgeAnchor?>(null) }
     // 拖拽期每帧夹取, 复用一个结果容器, 不产生 Pair
     val clampOut = remember { WindowOrigin() }
 
     var showStyleMenu by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
 
+    FloatingEdgeAnchorRebaseEffect(
+        enabled = true,
+        isDragging = isDragging,
+        anchor = edgeAnchor,
+        hostW = vm.floatingHostWidthPx,
+        hostH = vm.floatingHostHeightPx,
+        isLandscape = vm.isLandscapeMode,
+        restX = restX,
+        restY = restY,
+        hasRestOrigin = hasRestOrigin,
+        panelW = barW,
+        panelH = barH,
+        keepInsidePx = 48f * density.density,
+        currentOffset = Offset(offsetX, offsetY),
+        out = clampOut,
+        onApplyOffset = { next ->
+            offsetX = next.x
+            offsetY = next.y
+        },
+    )
+
     Box(
         modifier = modifier
             .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
             .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
+                detectDragGestures(
+                    onDragStart = { isDragging = true },
+                    onDragEnd = {
+                        isDragging = false
+                        val hostW = vm.floatingHostWidthPx
+                        val hostH = vm.floatingHostHeightPx
+                        if (hostW > 0f && hostH > 0f && barW > 0f && barH > 0f) {
+                            edgeAnchor = captureEdgeAnchor(
+                                restX + offsetX,
+                                restY + offsetY,
+                                barW,
+                                barH,
+                                hostW,
+                                hostH,
+                            )
+                        }
+                    },
+                    onDragCancel = {
+                        isDragging = false
+                        val hostW = vm.floatingHostWidthPx
+                        val hostH = vm.floatingHostHeightPx
+                        if (hostW > 0f && hostH > 0f && barW > 0f && barH > 0f) {
+                            edgeAnchor = captureEdgeAnchor(
+                                restX + offsetX,
+                                restY + offsetY,
+                                barW,
+                                barH,
+                                hostW,
+                                hostH,
+                            )
+                        }
+                    },
+                ) { change, dragAmount ->
                     change.consume()
-                    val hostW = vm.floatingHostWidthPx
-                    val hostH = vm.floatingHostHeightPx
-                    if (hostW <= 0f || hostH <= 0f || barW <= 0f || barH <= 0f) {
-                        offsetX += dragAmount.x
-                        offsetY += dragAmount.y
-                    } else {
-                        val keep = 48f * density.density
-                        clampPlacedWindowOrigin(
-                            restX + offsetX + dragAmount.x,
-                            restY + offsetY + dragAmount.y,
-                            hostW, hostH,
-                            0f, 0f, barW, barH,
-                            keep,
-                            clampOut,
-                        )
-                        offsetX = clampOut.x - restX
-                        offsetY = clampOut.y - restY
-                    }
+                    val next = clampFloatingDragOffset(
+                        restX = restX,
+                        restY = restY,
+                        currentOffset = Offset(offsetX, offsetY),
+                        dragAmount = dragAmount,
+                        hostW = vm.floatingHostWidthPx,
+                        hostH = vm.floatingHostHeightPx,
+                        panelW = barW,
+                        panelH = barH,
+                        keepInsidePx = 48f * density.density,
+                        out = clampOut,
+                    )
+                    offsetX = next.x
+                    offsetY = next.y
                 }
             }
             .onSizeChanged {
@@ -102,9 +159,13 @@ fun Floating3DToolbar(
                 barH = it.height.toFloat()
             }
             .onGloballyPositioned { coords ->
-                val pos = coords.positionInRoot()
-                restX = pos.x - offsetX
-                restY = pos.y - offsetY
+                val rest = computeFloatingRestOrigin(
+                    coords.positionInRoot(),
+                    Offset(offsetX, offsetY),
+                )
+                restX = rest.x
+                restY = rest.y
+                hasRestOrigin = true
             }
             .clip(Theme.cornerShape(22.dp))
             .background(Morandi.panel.copy(alpha = 0.94f))

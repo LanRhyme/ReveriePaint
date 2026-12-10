@@ -5,6 +5,7 @@ package com.reverie.paint.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -119,5 +120,283 @@ class FloatingWindowClampTest {
         val topLeft = clamp(x = -500f, y = -100f, gripLeft = 6f, gripTop = 13f, gripW = 14f, gripH = 28f)
         assertTrue(isFloatingWindowPositioned(topLeft.x, topLeft.y))
         assertFalse(isFloatingWindowUnpositioned(topLeft.x, topLeft.y))
+    }
+
+    @Test
+    fun `captureEdgeAnchor picks nearest edges across all quadrants and ties to top left`() {
+        // 左上象限
+        val tl = captureEdgeAnchor(x = 24f, y = 36f, panelW = 200f, panelH = 300f, parentW = 2560f, parentH = 1600f)!!
+        assertFalse(tl.anchorRight)
+        assertFalse(tl.anchorBottom)
+        assertEquals(24f, tl.marginX)
+        assertEquals(36f, tl.marginY)
+
+        // 右下象限
+        val br = captureEdgeAnchor(x = 2300f, y = 1260f, panelW = 200f, panelH = 300f, parentW = 2560f, parentH = 1600f)!!
+        assertTrue(br.anchorRight)
+        assertTrue(br.anchorBottom)
+        assertEquals(60f, br.marginX)
+        assertEquals(40f, br.marginY)
+
+        // 右上象限
+        val tr = captureEdgeAnchor(x = 2340f, y = 20f, panelW = 200f, panelH = 300f, parentW = 2560f, parentH = 1600f)!!
+        assertTrue(tr.anchorRight)
+        assertFalse(tr.anchorBottom)
+        assertEquals(20f, tr.marginX)
+        assertEquals(20f, tr.marginY)
+
+        // 左下象限
+        val bl = captureEdgeAnchor(x = 16f, y = 1280f, panelW = 200f, panelH = 300f, parentW = 2560f, parentH = 1600f)!!
+        assertFalse(bl.anchorRight)
+        assertTrue(bl.anchorBottom)
+        assertEquals(16f, bl.marginX)
+        assertEquals(20f, bl.marginY)
+
+        // 居中平分时归左/顶
+        val center = captureEdgeAnchor(x = 1180f, y = 650f, panelW = 200f, panelH = 300f, parentW = 2560f, parentH = 1600f)!!
+        assertFalse(center.anchorRight)
+        assertFalse(center.anchorBottom)
+        assertEquals(1180f, center.marginX)
+        assertEquals(650f, center.marginY)
+
+        // 主动负边距藏边
+        val offLeft = captureEdgeAnchor(x = -60f, y = 1400f, panelW = 200f, panelH = 300f, parentW = 2560f, parentH = 1600f)!!
+        assertFalse(offLeft.anchorRight)
+        assertTrue(offLeft.anchorBottom)
+        assertEquals(-60f, offLeft.marginX)
+        assertEquals(-100f, offLeft.marginY)
+
+        // 未定位哨兵与非法父尺寸返回 null
+        assertNull(captureEdgeAnchor(-1f, -1f, 200f, 300f, 2560f, 1600f))
+        assertNull(captureEdgeAnchor(10f, 10f, 200f, 300f, 0f, 1600f))
+        assertNull(captureEdgeAnchor(10f, 10f, 200f, 300f, 2560f, -10f))
+    }
+
+    @Test
+    fun `resolveEdgeAnchor preserves margins across split screen and rotation without drift`() {
+        val out = WindowOrigin()
+        // 横屏右下角距边 (40, 24)
+        val anchor = captureEdgeAnchor(
+            x = 2320f, y = 1276f,
+            panelW = 200f, panelH = 300f,
+            parentW = 2560f, parentH = 1600f,
+        )!!
+
+        // 分屏缩窄 (1200x1600): 仍然贴右下保持 40px / 24px
+        resolveEdgeAnchor(anchor, 200f, 300f, 1200f, 1600f, 0f, 0f, 200f, 38f, 48f, out)
+        assertEquals(960f, out.x)
+        assertEquals(1276f, out.y)
+
+        // 退出分屏恢复 2560x1600: 零漂移回到原坐标
+        resolveEdgeAnchor(anchor, 200f, 300f, 2560f, 1600f, 0f, 0f, 200f, 38f, 48f, out)
+        assertEquals(2320f, out.x)
+        assertEquals(1276f, out.y)
+
+        // 旋转到竖屏 1600x2560: 同角落距边
+        resolveEdgeAnchor(anchor, 200f, 300f, 1600f, 2560f, 0f, 0f, 200f, 38f, 48f, out)
+        assertEquals(1360f, out.x)
+        assertEquals(2236f, out.y)
+    }
+
+    @Test
+    fun `resolveEdgeAnchor keeps positive-margin window inside narrow screen and falls back to grip when oversized or tucked`() {
+        val out = WindowOrigin()
+        // 原本在屏幕内靠左 500px、靠顶 400px（在 1000x800 下：left=500 vs right=300 -> anchorRight, margin=300? 用 300px 左边距）
+        val anchorLeft = FloatingEdgeAnchor(anchorRight = false, anchorBottom = false, marginX = 300f, marginY = 400f)
+        // 缩窄到 450x500（面板 200x300）：整窗贴边而不半截掉出屏幕
+        resolveEdgeAnchor(anchorLeft, 200f, 300f, 450f, 500f, 0f, 0f, 200f, 38f, 48f, out)
+        assertEquals(250f, out.x)
+        assertEquals(200f, out.y)
+
+        // 面板本身比窄屏还宽（面板 400x300，屏幕 300x500）：回退按把手夹取
+        val oversized = FloatingEdgeAnchor(anchorRight = true, anchorBottom = false, marginX = 20f, marginY = 20f)
+        resolveEdgeAnchor(oversized, 400f, 300f, 300f, 500f, 170f, 0f, 60f, 16f, 48f, out)
+        assertEquals(-120f, out.x)
+        assertEquals(20f, out.y)
+
+        // 面板超宽且边距推向右侧超出范围：把手夹取到右缘留 48px
+        val oversizedOverflowRight = FloatingEdgeAnchor(anchorRight = false, anchorBottom = false, marginX = 300f, marginY = 20f)
+        resolveEdgeAnchor(oversizedOverflowRight, 400f, 300f, 300f, 500f, 170f, 0f, 60f, 16f, 48f, out)
+        assertEquals(82f, out.x)
+        assertEquals(20f, out.y)
+
+        // 用户主动负边距藏在右边外，缩窄屏幕后仍保持藏边并留 48px 把手可抓
+        val tuckedRight = FloatingEdgeAnchor(anchorRight = true, anchorBottom = false, marginX = -150f, marginY = 50f)
+        val first = resolveEdgeAnchor(tuckedRight, 200f, 300f, 800f, 600f, 0f, 0f, 200f, 38f, 48f, out)
+        assertSame(out, first)
+        assertEquals(750f, out.x)
+        assertEquals(50f, out.y)
+    }
+
+    @Test
+    fun `FloatingEdgeAnchor encode decode roundtrips and rejects malformed input`() {
+        val a = FloatingEdgeAnchor(anchorRight = true, anchorBottom = false, marginX = 12.5f, marginY = -30f)
+        assertEquals(a, FloatingEdgeAnchor.decode(a.encode()))
+
+        val b = FloatingEdgeAnchor(anchorRight = false, anchorBottom = true, marginX = 0f, marginY = 48.25f)
+        assertEquals(b, FloatingEdgeAnchor.decode(b.encode()))
+
+        assertNull(FloatingEdgeAnchor.decode(null))
+        assertNull(FloatingEdgeAnchor.decode(""))
+        assertNull(FloatingEdgeAnchor.decode("X:10,T:20"))
+        assertNull(FloatingEdgeAnchor.decode("L:NaN,T:20"))
+        assertNull(FloatingEdgeAnchor.decode("L:10,B:Infinity"))
+        assertNull(FloatingEdgeAnchor.decode("L:10"))
+    }
+
+    @Test
+    fun `resolveCollapseTransitionOrigin pins TOP_GRIP vertical panels to top grip bar and restores origin on expand`() {
+        val out = WindowOrigin()
+        val hostW = 1280f
+        val hostH = 800f
+        val snap = 64f
+        val oldW = 100f
+        val oldH = 400f
+        val collapsedW = 212f
+        val collapsedH = 84f
+
+        // 右侧贴边靠下：收起时顶部（横条）Y 不变，右缘贴边对齐
+        resolveCollapseTransitionOrigin(
+            originX = 1150f,
+            originY = 300f,
+            oldW = oldW,
+            oldH = oldH,
+            newW = collapsedW,
+            newH = collapsedH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(300f, out.y)
+        assertEquals(1150f + oldW - collapsedW, out.x)
+
+        // 再展开回原尺寸：还原为原本的 (1150f, 300f)
+        resolveCollapseTransitionOrigin(
+            originX = out.x,
+            originY = out.y,
+            oldW = collapsedW,
+            oldH = collapsedH,
+            newW = oldW,
+            newH = oldH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(1150f, out.x)
+        assertEquals(300f, out.y)
+
+        // 左侧贴边：收起时左缘与顶部横条均原地不动
+        resolveCollapseTransitionOrigin(
+            originX = 24f,
+            originY = 250f,
+            oldW = oldW,
+            oldH = oldH,
+            newW = collapsedW,
+            newH = collapsedH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(24f, out.x)
+        assertEquals(250f, out.y)
+
+        // 屏幕中央：收起时顶部横条 Y 保持不变，水平以原中心对称；再展开还原
+        resolveCollapseTransitionOrigin(
+            originX = 540f,
+            originY = 200f,
+            oldW = oldW,
+            oldH = oldH,
+            newW = collapsedW,
+            newH = collapsedH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(200f, out.y)
+        assertEquals(540f + (oldW - collapsedW) / 2f, out.x)
+        resolveCollapseTransitionOrigin(
+            originX = out.x,
+            originY = out.y,
+            oldW = collapsedW,
+            oldH = collapsedH,
+            newW = oldW,
+            newH = oldH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(540f, out.x)
+        assertEquals(200f, out.y)
+    }
+
+    @Test
+    fun `resolveCollapseTransitionOrigin pins LEFT_GRIP horizontal panels and clamps bottom expansion safely`() {
+        val out = WindowOrigin()
+        val hostW = 1280f
+        val hostH = 800f
+        val snap = 64f
+        val oldW = 480f
+        val oldH = 96f
+        val collapsedW = 212f
+        val collapsedH = 84f
+
+        // 右半屏横向面板收起：左缘抓握条 X 不变，Y 按原横条中心对称；展开后还原
+        resolveCollapseTransitionOrigin(
+            originX = 760f,
+            originY = 620f,
+            oldW = oldW,
+            oldH = oldH,
+            newW = collapsedW,
+            newH = collapsedH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.LEFT_GRIP,
+            out = out,
+        )
+        assertEquals(760f, out.x)
+        assertEquals(620f + (oldH - collapsedH) / 2f, out.y)
+        resolveCollapseTransitionOrigin(
+            originX = out.x,
+            originY = out.y,
+            oldW = collapsedW,
+            oldH = collapsedH,
+            newW = oldW,
+            newH = oldH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.LEFT_GRIP,
+            out = out,
+        )
+        assertEquals(760f, out.x)
+        assertEquals(620f, out.y)
+
+        // 接近底部边缘时展开竖向面板：向上安全夹取不掉出底边
+        resolveCollapseTransitionOrigin(
+            originX = 1100f,
+            originY = 700f,
+            oldW = collapsedW,
+            oldH = collapsedH,
+            newW = 100f,
+            newH = 400f,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = snap,
+            mode = FloatingCollapseAnchorMode.TOP_GRIP,
+            out = out,
+        )
+        assertEquals(hostH - 400f, out.y)
+        assertTrue(out.x in 0f..(hostW - 100f))
     }
 }

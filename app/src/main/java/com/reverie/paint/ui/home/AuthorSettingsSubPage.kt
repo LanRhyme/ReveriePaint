@@ -68,7 +68,6 @@ import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Motion
@@ -104,7 +103,7 @@ internal fun AuthorSettingsSubPage(
         "CC0 1.0 Universal",
     )
 
-    ReSettingsScrollContainer(
+    SettingsScrollContainer(
         backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

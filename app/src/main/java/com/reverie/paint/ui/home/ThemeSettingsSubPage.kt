@@ -42,21 +42,15 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Brightness4
 import androidx.compose.material.icons.rounded.ColorLens
-import androidx.compose.material.icons.rounded.GridOn
-import androidx.compose.material.icons.rounded.Height
-import androidx.compose.material.icons.rounded.Layers
 import kotlin.math.roundToInt
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.RoundedCorner
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
@@ -80,13 +74,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalConfiguration
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.labelRes
-import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PresetAccentSwatches
 import com.reverie.paint.ui.theme.Theme
@@ -98,32 +90,18 @@ import com.reverie.paint.ui.theme.parseColor
 import com.reverie.paint.core.updateUiAnimationSpeed
 import com.reverie.paint.core.clearHomeBackground
 import com.reverie.paint.core.getHomeCustomBgFile
-import com.reverie.paint.core.resetFloatingUiEdges
 import com.reverie.paint.core.updateAccentColor
 import com.reverie.paint.core.updateBlurBackground
 import com.reverie.paint.core.updateCanvasBgColor
-import com.reverie.paint.core.updateCanvasGridEnabled
-import com.reverie.paint.core.updateCanvasGridOpacity
-import com.reverie.paint.core.updateCanvasGridSizeDp
 import com.reverie.paint.core.updateCanvasOpenWaveEnabled
-import com.reverie.paint.core.updateFloatingUiEnabled
-import com.reverie.paint.core.updateFloatingUiScale
 import com.reverie.paint.core.updateHomeBgBlurDp
 import com.reverie.paint.core.updateHomeBgMaskAlpha
 import com.reverie.paint.core.updateHomeBgOpacity
 import com.reverie.paint.core.updateHomeBgScaleMode
-import com.reverie.paint.core.updateLayerRowHeight
-import com.reverie.paint.core.updateLeftHandMode
 import com.reverie.paint.core.updateMonetEnabled
-import com.reverie.paint.core.updatePaintingUiScale
-import com.reverie.paint.core.updatePopupPanelOpacity
-import com.reverie.paint.core.updateQuickSliderHeight
-import com.reverie.paint.core.updateSelectionMaskOpacity
 import com.reverie.paint.core.updateThemeContrast
 import com.reverie.paint.core.updateThemeMode
 import com.reverie.paint.core.updateThemeStyle
-import com.reverie.paint.core.updateUiCornerScale
-import com.reverie.paint.core.updateUiOpacity
 import com.reverie.paint.core.importHomeBackground
 
 @Composable
@@ -154,8 +132,6 @@ internal fun ThemeSettingsSubPage(
     var customColorAnchorBounds by remember { mutableStateOf<Rect?>(null) }
     var showCustomCanvasBgDialog by remember { mutableStateOf(false) }
     var customCanvasBgAnchorBounds by remember { mutableStateOf<Rect?>(null) }
-    var showFloatingLayoutDialog by remember { mutableStateOf(false) }
-    var showSmallScreenWarningDialog by remember { mutableStateOf(false) }
     val presetSwatches = PresetAccentSwatches
 
     val canvasPresetSwatches = listOf(
@@ -173,7 +149,7 @@ internal fun ThemeSettingsSubPage(
         "#FFFFFF",
     )
 
-    ReSettingsScrollContainer(
+    SettingsScrollContainer(
         backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -364,10 +340,9 @@ internal fun ThemeSettingsSubPage(
 
             Spacer(Modifier.height(8.dp))
 
-            // 画布工作区背景底色与静态网格
-            val canvasBgItems = if (vm.canvasGridEnabled) 4 else 2
+            // 画布工作区背景底色
             SettingGroup {
-                SettingCardBox(shape = settingGroupShape(0, canvasBgItems)) {
+                SettingCardBox(shape = settingGroupShape(0, 1)) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -485,50 +460,6 @@ internal fun ThemeSettingsSubPage(
                                 }
                             }
                         }
-                    }
-                }
-
-                // 背景网格总开关
-                SettingSwitchGroupItem(
-                    icon = Icons.Rounded.GridOn,
-                    title = stringResource(R.string.theme_canvas_grid_title),
-                    summary = stringResource(R.string.theme_canvas_grid_desc),
-                    checked = vm.canvasGridEnabled,
-                    onCheckedChange = { vm.updateCanvasGridEnabled(it) },
-                    shape = settingGroupShape(1, canvasBgItems),
-                )
-
-                AnimatedVisibility(
-                    visible = vm.canvasGridEnabled,
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        // 网格不透明度滑块
-                        SettingSliderGroupItem(
-                            icon = Icons.Rounded.Opacity,
-                            title = stringResource(R.string.theme_canvas_grid_opacity),
-                            summary = stringResource(R.string.theme_canvas_grid_opacity_desc),
-                            valueText = "${(vm.canvasGridOpacity * 100).roundToInt()}%",
-                            sliderFraction = (vm.canvasGridOpacity - 0.05f) / 0.55f,
-                            shape = settingGroupShape(2, canvasBgItems),
-                            onValueChange = { fraction ->
-                                vm.updateCanvasGridOpacity(0.05f + fraction * 0.55f)
-                            },
-                        )
-
-                        // 网格尺寸滑块
-                        SettingSliderGroupItem(
-                            icon = Icons.Rounded.AspectRatio,
-                            title = stringResource(R.string.theme_canvas_grid_size),
-                            summary = stringResource(R.string.theme_canvas_grid_size_desc),
-                            valueText = "${vm.canvasGridSizeDp} dp",
-                            sliderFraction = (vm.canvasGridSizeDp - 12f) / (48f - 12f),
-                            shape = settingGroupShape(3, canvasBgItems),
-                            onValueChange = { fraction ->
-                                vm.updateCanvasGridSizeDp((12f + fraction * 36f).roundToInt())
-                            },
-                        )
                     }
                 }
             }
@@ -752,184 +683,6 @@ internal fun ThemeSettingsSubPage(
                 )
             }
 
-            // Section 3: 面板与尺寸
-            SettingCategoryTitle(stringResource(R.string.theme_category_panels_scale))
-            SettingGroup {
-                SettingSliderGroupItem(
-                    icon = Icons.Rounded.Opacity,
-                    title = stringResource(R.string.theme_opacity_main_panel),
-                    summary = stringResource(R.string.theme_opacity_main_panel_desc),
-                    valueText = "${(vm.uiOpacity * 100).toInt()}%",
-                    sliderFraction = ((vm.uiOpacity - 0.2f) / 0.8f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(0, 5),
-                    onValueChange = { vm.updateUiOpacity((0.2f + it * 0.8f).coerceIn(0.2f, 1f)) },
-                )
-
-                SettingSliderGroupItem(
-                    icon = Icons.Rounded.Layers,
-                    title = stringResource(R.string.theme_opacity_floating_panel),
-                    summary = stringResource(R.string.theme_opacity_floating_panel_desc),
-                    valueText = "${(vm.popupPanelOpacity * 100).toInt()}%",
-                    sliderFraction = ((vm.popupPanelOpacity - 0.2f) / 0.8f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(1, 5),
-                    onValueChange = { vm.updatePopupPanelOpacity((0.2f + it * 0.8f).coerceIn(0.2f, 1f)) },
-                )
-
-                SettingSliderGroupItem(
-                    icon = Icons.Rounded.AspectRatio,
-                    title = stringResource(R.string.theme_ui_scale_title),
-                    summary = stringResource(R.string.theme_ui_scale_desc),
-                    valueText = "${(vm.paintingUiScale * 100).toInt()}%",
-                    sliderFraction = ((vm.paintingUiScale - 0.75f) / (1.35f - 0.75f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(2, 5),
-                    onValueChange = { fraction ->
-                        val newScale = 0.75f + fraction * (1.35f - 0.75f)
-                        vm.updatePaintingUiScale(newScale)
-                    },
-                )
-
-                SettingSliderGroupItem(
-                    icon = Icons.Rounded.Height,
-                    title = stringResource(R.string.theme_quick_slider_height_title),
-                    summary = stringResource(R.string.theme_quick_slider_height_desc),
-                    valueText = "${vm.quickSliderHeightDp} dp",
-                    sliderFraction = ((vm.quickSliderHeightDp - 100f) / (260f - 100f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(3, 5),
-                    onValueChange = { fraction ->
-                        val newHeight = (100f + fraction * 160f).roundToInt()
-                        vm.updateQuickSliderHeight(newHeight)
-                    },
-                )
-
-                SettingSliderGroupItem(
-                    icon = Icons.Rounded.RoundedCorner,
-                    title = stringResource(R.string.theme_corner_scale_title),
-                    summary = stringResource(R.string.theme_corner_scale_desc),
-                    valueText = "${(vm.uiCornerScale * 100).roundToInt()}%",
-                    sliderFraction = (vm.uiCornerScale / 1.5f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(4, 5),
-                    onValueChange = { fraction ->
-                        val stepped = ((fraction * 30f).roundToInt() / 20f).coerceIn(0f, 1.5f)
-                        vm.updateUiCornerScale(stepped)
-                    },
-                )
-            }
-
-            // Section 4: 工作区与布局
-            val configuration = LocalConfiguration.current
-            val isSmallScreen = configuration.smallestScreenWidthDp < 600 || configuration.screenWidthDp < 600
-            SettingCategoryTitle(stringResource(R.string.theme_category_workspace_layout))
-            SettingGroup {
-                val layoutCount = if (vm.floatingUiConfig.enabled) 5 else 2
-                // 1. 默认贴边布局单选
-                SettingRadioGroupItem(
-                    title = stringResource(R.string.theme_layout_docked),
-                    summary = stringResource(R.string.theme_layout_docked_desc),
-                    selected = !vm.floatingUiConfig.enabled,
-                    shape = settingGroupShape(0, layoutCount),
-                    indentStart = 16.dp,
-                    onClick = { vm.updateFloatingUiEnabled(false) },
-                )
-
-                // 2. 自由悬浮模式
-                SettingRadioGroupItem(
-                    title = stringResource(R.string.theme_layout_floating),
-                    summary = stringResource(R.string.theme_layout_floating_desc),
-                    selected = vm.floatingUiConfig.enabled,
-                    shape = settingGroupShape(1, layoutCount),
-                    indentStart = 16.dp,
-                    onClick = {
-                        if (!vm.floatingUiConfig.enabled) {
-                            if (isSmallScreen) {
-                                showSmallScreenWarningDialog = true
-                            } else {
-                                vm.updateFloatingUiEnabled(true)
-                            }
-                        }
-                    },
-                )
-
-                AnimatedVisibility(
-                    visible = vm.floatingUiConfig.enabled,
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        // 专属可视化排布调整入口
-                        SettingNavGroupItem(
-                            icon = Icons.AutoMirrored.Rounded.ViewSidebar,
-                            title = stringResource(R.string.panel_dock_dialog_title),
-                            summary = stringResource(R.string.panel_dock_dialog_tip),
-                            shape = settingGroupShape(2, layoutCount),
-                            onClick = { showFloatingLayoutDialog = true },
-                        )
-
-                        // 独立大小调整
-                        SettingSliderGroupItem(
-                            icon = Icons.Rounded.AspectRatio,
-                            title = stringResource(R.string.panel_dock_scale_title),
-                            summary = stringResource(R.string.panel_dock_scale_desc),
-                            valueText = "${(vm.floatingUiConfig.scale * 100).roundToInt()}%",
-                            sliderFraction = ((vm.floatingUiConfig.scale - 0.70f) / (1.40f - 0.70f)).coerceIn(0f, 1f),
-                            shape = settingGroupShape(3, layoutCount),
-                            onValueChange = { fraction ->
-                                val newScale = 0.70f + fraction * 0.70f
-                                vm.updateFloatingUiScale(newScale)
-                            },
-                        )
-
-                        // 一键恢复默认停靠
-                        SettingNavGroupItem(
-                            icon = R.drawable.ic_undo,
-                            title = stringResource(R.string.panel_dock_reset),
-                            shape = settingGroupShape(4, layoutCount),
-                            onClick = { vm.resetFloatingUiEdges() },
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            // 图层、手势偏好与选区遮罩
-            SettingGroup {
-                SettingSegmentGroupItem(
-                    icon = R.drawable.ic_layers,
-                    title = stringResource(R.string.settings_layer_row_height),
-                    summary = "${vm.layerRowHeightDp} dp",
-                    options = listOf(
-                        44 to stringResource(R.string.settings_layer_height_compact),
-                        52 to stringResource(R.string.settings_layer_height_standard),
-                        64 to stringResource(R.string.settings_layer_height_spacious),
-                    ),
-                    selected = vm.layerRowHeightDp,
-                    shape = settingGroupShape(0, 3),
-                    onSelect = { vm.updateLayerRowHeight(it) },
-                )
-
-                SettingSwitchGroupItem(
-                    icon = Icons.AutoMirrored.Rounded.ViewSidebar,
-                    title = stringResource(R.string.theme_left_hand_mode_title),
-                    summary = stringResource(R.string.theme_left_hand_mode_desc),
-                    checked = vm.leftHandMode,
-                    shape = settingGroupShape(1, 3),
-                    onCheckedChange = { vm.updateLeftHandMode(it) },
-                )
-
-                SettingSliderGroupItem(
-                    icon = Icons.Rounded.Opacity,
-                    title = stringResource(R.string.theme_selection_mask_opacity_title),
-                    summary = stringResource(R.string.theme_selection_mask_opacity_desc),
-                    valueText = "${(vm.selectionMaskOpacity * 100).roundToInt()}%",
-                    sliderFraction = ((vm.selectionMaskOpacity - 0.10f) / (0.90f - 0.10f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(2, 3),
-                    onValueChange = { fraction ->
-                        val newOpacity = (0.10f + fraction * 0.80f).coerceIn(0.10f, 0.90f)
-                        vm.updateSelectionMaskOpacity(newOpacity)
-                    },
-                )
-            }
-
             Spacer(Modifier.height(80.dp))
         }
     }
@@ -959,27 +712,6 @@ internal fun ThemeSettingsSubPage(
             },
             onDismiss = { showCustomCanvasBgDialog = false },
             vm = vm,
-        )
-    }
-
-    if (showFloatingLayoutDialog) {
-        com.reverie.paint.ui.painting.FloatingLayoutConfigDialog(
-            vm = vm,
-            onDismiss = { showFloatingLayoutDialog = false },
-        )
-    }
-
-    if (showSmallScreenWarningDialog) {
-        ReConfirmDialog(
-            title = stringResource(R.string.theme_floating_small_screen_title),
-            message = stringResource(R.string.theme_floating_small_screen_msg),
-            confirmText = stringResource(R.string.common_confirm_enable),
-            cancelText = stringResource(R.string.common_cancel),
-            onConfirm = {
-                showSmallScreenWarningDialog = false
-                vm.updateFloatingUiEnabled(true)
-            },
-            onDismiss = { showSmallScreenWarningDialog = false },
         )
     }
 }

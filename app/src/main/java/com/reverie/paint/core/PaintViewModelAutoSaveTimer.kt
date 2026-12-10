@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
 internal fun PaintViewModel.notifyBrushModified() {
+    cachedToolPresetSizes.clear()
     brushModifiedEpoch++
 }
 

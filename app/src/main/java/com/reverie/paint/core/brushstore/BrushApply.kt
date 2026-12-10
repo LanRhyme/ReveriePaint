@@ -267,7 +267,7 @@ object BrushApply {
         if (sel.md5.isNotEmpty()) {
             val byId = if (sel.presetId.isNotEmpty()) presets.firstOrNull { it.id == sel.presetId } else null
             if (byId != null) return ReplayTarget(byId.index, BrushStoreVm.isEraserPreset(byId))
-            val ghost = BrushPresetInfo(index = sel.index, id = sel.presetId, name = sel.name, thumbBytes = ByteArray(0))
+            val ghost = BrushPresetInfo(index = sel.index, id = sel.presetId, name = sel.name)
             return ReplayTarget(sel.index, BrushStoreVm.isEraserPreset(ghost))
         }
         val byName = if (sel.name.isNotEmpty()) presets.firstOrNull { it.name == sel.name } else null
@@ -395,60 +395,62 @@ object BrushApply {
         val finalSize = resolveSelectSize(mem?.getOrNull(0), eff.size, rawSize != null, nativeDefaults)
         val finalOpacity = mem?.getOrNull(1) ?: eff.opacity
         val finalFlow = mem?.getOrNull(2) ?: eff.flow
+        val resolvedPaintOpId = if (eff.paintOpId.isBlank() || eff.paintOpId == "defaultpaintop") {
+            if (index >= 0) ReverieCoreBridge.brushPresetPaintOpId(index) else "paintbrush"
+        } else {
+            eff.paintOpId
+        }
+
+        // 唯一所有者 brushParams 在主线程立即同步换成目标预设值: 切工具时光标环与滑块无需等待
+        // renderHandler 异步加载完成即可与 currentToolId 同帧对齐, 也不会被快速连切误快照旧尺寸。
+        vm.brushParams = eff.copy(
+            size = finalSize,
+            opacity = finalOpacity,
+            flow = finalFlow,
+            compositeOp = displayCompOp,
+            eraserMode = presetEraser,
+            paintOpId = resolvedPaintOpId,
+            author = if (preset.isBuiltIn) "Krita" else eff.author,
+            isAuthorLocked = if (preset.isBuiltIn) true else eff.isAuthorLocked,
+        )
+        // 曲线 UI 只从有效 kpp 回读值灌入: 不清掉就会沿用上一支笔的曲线
+        vm.applySensorXmlToDynamicOptions(eff.dynamicOptions)
+        vm.checkBrushSizeLimit()
 
         try {
             vm.runCore(after = {
                 try {
-                    // 唯一所有者 brushParams 一次整体换成有效值；大小/不透明度/流量取按工具记忆，合成模式取有效模式，
-                    // 绘制算子缺省时取原生预设的，内置笔固定署名 Krita。
-                    vm.brushParams = eff.copy(
-                        size = finalSize,
-                        opacity = finalOpacity,
-                        flow = finalFlow,
-                        compositeOp = displayCompOp,
-                        eraserMode = presetEraser,
-                        paintOpId = if (eff.paintOpId.isBlank() || eff.paintOpId == "defaultpaintop") {
-                            if (index >= 0) ReverieCoreBridge.brushPresetPaintOpId(index) else "paintbrush"
-                        } else {
-                            eff.paintOpId
-                        },
-                        author = if (preset?.isBuiltIn == true) "Krita" else eff.author,
-                        isAuthorLocked = if (preset?.isBuiltIn == true) true else eff.isAuthorLocked,
-                    )
-                    // 曲线 UI 只从有效 kpp 回读值灌入：不清掉就会沿用上一支笔的曲线
-                    vm.applySensorXmlToDynamicOptions(eff.dynamicOptions)
-                    vm.checkBrushSizeLimit()
                     vm.fetchBrushOutlinePolygons()
                 } finally {
                     onComplete?.invoke()
                 }
             }) {
-            val loaded = engine.loadBrushPreset(index)
-            if (loaded) {
-                com.reverie.paint.core.Breadcrumbs.record("Brush", "Load preset [$index]: ${preset?.name}")
+                val loaded = engine.loadBrushPreset(index)
+                if (loaded) {
+                    com.reverie.paint.core.Breadcrumbs.record("Brush", "Load preset [$index]: ${preset.name}")
+                }
+                // 预设加载失败也**必须**把"是不是橡皮 / 混合模式"这两个引擎状态推下去:
+                // 引擎里"预设是橡皮"是个显式覆盖位 (setPresetIsEraser), 加载失败时若整段
+                // 跳过, 它会保留上一支笔(常常是橡皮)的值 —— 用户看到的就是"切回自定义画笔
+                // 却还在擦除"。加载成功与否只影响预设内部参数, 不影响这两项的归属。
+                val nonPreset = NonPresetState(
+                    isEraser = effectiveEraser,
+                    color = vm.brushColor,
+                    secondaryColor = vm.brushSecondaryColor,
+                    compositeOverride = effectiveCompOp,
+                    size = finalSize,
+                    opacity = finalOpacity,
+                    flow = finalFlow,
+                    angleDeg = vm.tipAngleForBase(eff.angle, eff.rotationSensor),
+                    rotationDeg = eff.rotation,
+                )
+                applyAfterLoad(engine, nonPreset)
             }
-            // 预设加载失败也**必须**把"是不是橡皮 / 混合模式"这两个引擎状态推下去:
-            // 引擎里"预设是橡皮"是个显式覆盖位 (setPresetIsEraser), 加载失败时若整段
-            // 跳过, 它会保留上一支笔(常常是橡皮)的值 —— 用户看到的就是"切回自定义画笔
-            // 却还在擦除"。加载成功与否只影响预设内部参数, 不影响这两项的归属。
-            val nonPreset = NonPresetState(
-                isEraser = effectiveEraser,
-                color = vm.brushColor,
-                secondaryColor = vm.brushSecondaryColor,
-                compositeOverride = effectiveCompOp,
-                size = finalSize,
-                opacity = finalOpacity,
-                flow = finalFlow,
-                angleDeg = vm.tipAngleForBase(eff.angle, eff.rotationSensor),
-                rotationDeg = eff.rotation,
-            )
-            applyAfterLoad(engine, nonPreset)
+        } catch (t: Throwable) {
+            onComplete?.invoke()
+            throw t
         }
-    } catch (t: Throwable) {
-        onComplete?.invoke()
-        throw t
     }
-}
 
     fun restore(vm: PaintViewModel, reloadPreset: Boolean = false) {
         val saved = vm.strokeSaved

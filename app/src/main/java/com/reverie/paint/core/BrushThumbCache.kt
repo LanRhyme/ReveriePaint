@@ -6,61 +6,150 @@ package com.reverie.paint.core
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.LruCache
+import java.io.File
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Global LRU memory cache for brush preset preview thumbnails.
- * Eliminates repeated BitmapFactory.decodeByteArray overhead when scrolling
- * presets in BrushPanel and BrushStudio.
+ * 笔刷预设缩略图的全局按字节预算 LRU 缓存 (~10 MB)。
+ * 采用纯 Kotlin LinkedHashMap(accessOrder = true)，避免 JVM 单元测试中触碰未 mock 的 android.util.LruCache。
  */
 object BrushThumbCache {
-    // 384 thumbnails * (~128x128x4 = ~64KB) ~= 24MB max memory footprint
-    private val cache = object : LruCache<String, Bitmap>(384) {
-        override fun sizeOf(key: String, value: Bitmap): Int {
-            return 1
+    private const val MAX_BYTES = 10 * 1024 * 1024
+    private const val DEFAULT_MAX_PX = 128
+
+    private val lock = Any()
+    private val cache = LinkedHashMap<String, Pair<Bitmap, Int>>(64, 0.75f, true)
+    private var totalBytes: Long = 0L
+
+    private val emptyKeys = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private val uiTrimmers = CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+    fun registerUiTrimmer(trimmer: (aggressive: Boolean) -> Unit) {
+        uiTrimmers.addIfAbsent(trimmer)
+    }
+
+    fun trimAllUiCaches(aggressive: Boolean) {
+        for (trimmer in uiTrimmers) {
+            runCatching { trimmer(aggressive) }
         }
     }
 
-    fun getFast(name: String): Bitmap? {
-        if (name.isBlank()) return null
-        val cached = cache.get(name)
+    fun getFast(key: String): Bitmap? {
+        if (key.isBlank()) return null
+        val cached = synchronized(lock) { cache[key]?.first }
         return if (cached != null && !cached.isRecycled) cached else null
     }
 
-    fun get(name: String, bytes: ByteArray?): Bitmap? {
-        if (name.isBlank()) return null
-        val cached = getFast(name)
-        if (cached != null) return cached
-        if (bytes == null || bytes.isEmpty()) return null
+    fun isMarkedEmpty(key: String): Boolean = key.isNotBlank() && emptyKeys.contains(key)
+
+    fun getFromFile(key: String, filePath: String, maxPx: Int = DEFAULT_MAX_PX): Bitmap? {
+        if (key.isBlank() || filePath.isBlank()) return null
+        getFast(key)?.let { return it }
+        if (emptyKeys.contains(key)) return null
+
+        val ext = filePath.substringAfterLast('.', "")
+        val targetPath = if (ext.equals("myb", ignoreCase = true)) {
+            "${filePath.dropLast(4)}_prev.png"
+        } else {
+            filePath
+        }
+        val file = File(targetPath)
+        if (!file.isFile || file.length() <= 0L) {
+            emptyKeys.add(key)
+            return null
+        }
+
         return try {
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            if (bmp != null) {
-                cache.put(name, bmp)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(targetPath, bounds)
+            val w = bounds.outWidth
+            val h = bounds.outHeight
+            if (w <= 0 || h <= 0) {
+                emptyKeys.add(key)
+                return null
             }
-            bmp
+
+            var sample = 1
+            var longest = maxOf(w, h)
+            while (longest / 2 >= maxPx) {
+                longest /= 2
+                sample *= 2
+            }
+
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeFile(targetPath, opts)
+            if (decoded == null || decoded.isRecycled) {
+                emptyKeys.add(key)
+                return null
+            }
+
+            val finalBmp = if (decoded.width > maxPx || decoded.height > maxPx) {
+                val scale = maxPx.toFloat() / maxOf(decoded.width, decoded.height).toFloat()
+                val dstW = (decoded.width * scale).toInt().coerceAtLeast(1)
+                val dstH = (decoded.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(decoded, dstW, dstH, true)
+                if (scaled !== decoded) decoded.recycle()
+                scaled
+            } else {
+                decoded
+            }
+
+            put(key, finalBmp)
+            finalBmp
         } catch (_: Throwable) {
             null
         }
     }
 
-    fun put(name: String, bmp: Bitmap) {
-        if (name.isNotBlank() && !bmp.isRecycled) {
-            cache.put(name, bmp)
+    fun put(key: String, bmp: Bitmap) {
+        if (key.isBlank() || bmp.isRecycled) return
+        emptyKeys.remove(key)
+        val bytes = bmp.allocationByteCount.coerceAtLeast(1)
+        synchronized(lock) {
+            cache.remove(key)?.let { (_, oldBytes) -> totalBytes = (totalBytes - oldBytes).coerceAtLeast(0L) }
+            cache[key] = bmp to bytes
+            totalBytes += bytes
+            evictToLocked(MAX_BYTES.toLong())
         }
     }
 
-    fun preload(name: String, bytes: ByteArray?) {
-        if (name.isBlank() || bytes == null || bytes.isEmpty()) return
-        if (getFast(name) != null) return
-        try {
-            val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            if (bmp != null) {
-                cache.put(name, bmp)
+    fun invalidate(key: String) {
+        if (key.isBlank()) return
+        synchronized(lock) {
+            cache.remove(key)?.let { (_, bytes) -> totalBytes = (totalBytes - bytes).coerceAtLeast(0L) }
+        }
+        emptyKeys.remove(key)
+    }
+
+    fun trim(aggressive: Boolean) {
+        synchronized(lock) {
+            if (aggressive) {
+                cache.clear()
+                totalBytes = 0L
+            } else {
+                evictToLocked((MAX_BYTES / 3).toLong())
             }
-        } catch (_: Throwable) {}
+        }
+        if (aggressive) {
+            emptyKeys.clear()
+        }
     }
 
     fun clear() {
-        cache.evictAll()
+        trim(aggressive = true)
+    }
+
+    private fun evictToLocked(limitBytes: Long) {
+        val it = cache.entries.iterator()
+        while (totalBytes > limitBytes && it.hasNext()) {
+            val entry = it.next()
+            totalBytes = (totalBytes - entry.value.second).coerceAtLeast(0L)
+            it.remove()
+        }
     }
 }

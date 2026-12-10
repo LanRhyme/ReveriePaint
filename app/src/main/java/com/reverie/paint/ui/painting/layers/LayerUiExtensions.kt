@@ -133,7 +133,9 @@ fun layerDisplayName(context: Context, name: String): String {
 internal fun shouldSwipeClearInsteadOfDelete(
     layers: List<PaintViewModel.LayerUiState>,
     layer: PaintViewModel.LayerUiState,
+    isTextLayer: Boolean = false,
 ): Boolean {
+    if (isTextLayer) return false
     if (layer.isBackground || LayerNodeType.isMask(layer.nodeType)) return false
     if (layer.isGroup || layer.nodeType == LayerNodeType.ADJUSTMENT) return false
     return layers.count { !it.isBackground && !LayerNodeType.isMask(it.nodeType) } == 1

@@ -1097,8 +1097,17 @@ void reverieApplyScalarKernel(QImage &img, int filterType, double p1, double p2,
         const int tr = (target >> 16) & 0xFF;
         const int tg = (target >> 8) & 0xFF;
         const int tb = target & 0xFF;
-        const double tol = qBound(0.0, p2, 100.0) * 4.41; // max dist is ~441
-        const double smooth = qMax(1.0, p3 * 4.41);
+        // Tolerance maps 0..100% onto 0..0.50 unmix-alpha cutoff so dark linework stays protected
+        // even at high tolerance; smoothness expands the anti-aliased inverseOver transition up to 1.0.
+        const double lower = (qBound(0.0, p2, 100.0) / 100.0) * 0.50;
+        const double span = (qBound(0.0, p3, 50.0) / 50.0) * (1.0 - lower);
+        const double upper = lower + span;
+
+        auto chanMinAlpha = [](int c, int tc) -> double {
+            if (c > tc) return (tc < 255) ? double(c - tc) / double(255 - tc) : 0.0;
+            if (c < tc) return (tc > 0) ? double(tc - c) / double(tc) : 0.0;
+            return 0.0;
+        };
 
         filterParallelFor(0, h, [&](int startY, int endY) {
             for (int y = startY; y < endY; ++y) {
@@ -1106,15 +1115,32 @@ void reverieApplyScalarKernel(QImage &img, int filterType, double p1, double p2,
                 for (int x = 0; x < w; ++x) {
                     quint8 *px = line + x * 4;
                     if (px[3] == 0) continue;
-                    int dr = px[2] - tr;
-                    int dg = px[1] - tg;
-                    int db = px[0] - tb;
-                    double dist = sqrt(dr * dr + dg * dg + db * db);
-                    if (dist <= tol) {
+                    const int r = px[2];
+                    const int g = px[1];
+                    const int b = px[0];
+                    const double alphaMin = qMax(chanMinAlpha(r, tr), qMax(chanMinAlpha(g, tg), chanMinAlpha(b, tb)));
+
+                    if (alphaMin <= lower + 1e-6) {
+                        px[0] = 0;
+                        px[1] = 0;
+                        px[2] = 0;
                         px[3] = 0;
-                    } else if (dist < tol + smooth) {
-                        double factor = (dist - tol) / smooth;
-                        px[3] = quint8(px[3] * factor);
+                    } else if (alphaMin < upper) {
+                        const double factor = (span > 1e-6) ? qBound(0.0, (alphaMin - lower) / span, 1.0) : 1.0;
+                        const double unmixAlpha = qMax(factor, alphaMin);
+                        const int newA = qBound(0, int(std::lround(px[3] * factor)), 255);
+                        if (newA == 0) {
+                            px[0] = 0;
+                            px[1] = 0;
+                            px[2] = 0;
+                            px[3] = 0;
+                        } else {
+                            // inverseOver: unmix target color so semi-transparent edges retain pure ink hue
+                            px[2] = quint8(qBound(0, int(std::lround((r - tr) / unmixAlpha + tr)), 255));
+                            px[1] = quint8(qBound(0, int(std::lround((g - tg) / unmixAlpha + tg)), 255));
+                            px[0] = quint8(qBound(0, int(std::lround((b - tb) / unmixAlpha + tb)), 255));
+                            px[3] = quint8(newA);
+                        }
                     }
                 }
             }

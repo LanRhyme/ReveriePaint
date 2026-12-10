@@ -125,6 +125,19 @@ Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetName(JNIEnv *env, jobje
 }
 
 JNIEXPORT jstring JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetPath(JNIEnv *env, jobject, jint index)
+{
+    const QString path = core()->brushPresetPath(index);
+    return reverieQStringToJstring(env, path);
+}
+
+JNIEXPORT void JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setBrushCacheBudgetMb(JNIEnv *, jobject, jint budgetMb)
+{
+    core()->setBrushCacheBudgetMb(static_cast<int>(budgetMb));
+}
+
+JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetPaintOpId(JNIEnv *env, jobject, jint index)
 {
     const QString id = core()->brushPresetPaintOpId(index);

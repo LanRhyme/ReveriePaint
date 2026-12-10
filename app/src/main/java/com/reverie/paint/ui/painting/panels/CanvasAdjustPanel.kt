@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,7 +56,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -78,17 +81,23 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.AnchorPosition
 import com.reverie.paint.model.AspectRatioPreset
 import com.reverie.paint.model.CanvasAdjustMode
+import com.reverie.paint.model.FloatingEdgeAnchor
 import com.reverie.paint.model.ResampleFilter
+import com.reverie.paint.model.WindowOrigin
+import com.reverie.paint.model.captureEdgeAnchor
+import com.reverie.paint.model.resolveEdgeAnchor
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.TextInputGuard
+import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.reverie.paint.core.applyCanvasAdjustment
 import com.reverie.paint.core.exitCanvasAdjustMode
@@ -138,21 +147,70 @@ fun CanvasAdjustPanel(
         var panelSize by remember { mutableStateOf(IntSize.Zero) }
         val panelWDp = with(density) { panelSize.width.toDp() }
         val panelHDp = with(density) { panelSize.height.toDp() }
+        var restX by remember { mutableFloatStateOf(0f) }
+        var restY by remember { mutableFloatStateOf(0f) }
+        var hasRestOrigin by remember { mutableStateOf(false) }
+        var isDragging by remember { mutableStateOf(false) }
+        var edgeAnchor by remember { mutableStateOf<FloatingEdgeAnchor?>(null) }
+        val clampOut = remember { WindowOrigin() }
 
-        // 拖拽边界钳制: 面板任何时刻都完整停留在可视区内, 不越界、不压顶栏与侧边工具栏
+        // 拖拽边界钳制: 面板任何时刻都完整停留在可视区内, 不越界、不压顶栏与侧边工具栏（统一以像素为单位）
         val clampOffset: (Offset) -> Offset = { raw ->
             val railSideInset = PANEL_EDGE_MARGIN + 36.dp // ToolRail 固定 36dp 宽
             val leftInset = if (vm.leftHandMode) PANEL_EDGE_MARGIN else railSideInset
             val rightInset = if (vm.leftHandMode) railSideInset else PANEL_EDGE_MARGIN
-            val xMin = leftInset + panelWDp / 2f - availW / 2f
-            val xMax = availW / 2f - rightInset - panelWDp / 2f
-            val clampedX = if (xMin <= xMax) raw.x.coerceIn(xMin.value, xMax.value) else 0f
-            val minY = (panelHDp + PANEL_TOP_SAFE - availH).coerceAtMost(0.dp)
-            Offset(x = clampedX, y = raw.y.coerceIn(minY.value, 0f))
+            val xMinPx = with(density) { (leftInset + panelWDp / 2f - availW / 2f).toPx() }
+            val xMaxPx = with(density) { (availW / 2f - rightInset - panelWDp / 2f).toPx() }
+            val clampedX = if (xMinPx <= xMaxPx) raw.x.coerceIn(xMinPx, xMaxPx) else 0f
+            val minYPx = with(density) { (panelHDp + PANEL_TOP_SAFE - availH).coerceAtMost(0.dp).toPx() }
+            Offset(x = clampedX, y = raw.y.coerceIn(minYPx, 0f))
         }
-        // 屏幕旋转 / 面板高度变化后重新钳制, 防止残留偏移把面板推出屏幕
-        LaunchedEffect(availW, availH, panelSize) {
-            vm.canvasAdjustPanelOffset = clampOffset(vm.canvasAdjustPanelOffset)
+        // 屏幕旋转 / 尺寸变化后按边缘锚点重解析，并确保落在可视安全区内
+        LaunchedEffect(
+            availW,
+            availH,
+            panelSize,
+            vm.floatingHostWidthPx,
+            vm.floatingHostHeightPx,
+            vm.isLandscapeMode,
+            restX,
+            restY,
+            hasRestOrigin,
+            isDragging,
+            edgeAnchor,
+        ) {
+            if (isDragging) return@LaunchedEffect
+            val hostW = vm.floatingHostWidthPx
+            val hostH = vm.floatingHostHeightPx
+            val pw = panelSize.width.toFloat()
+            val ph = panelSize.height.toFloat()
+            val anchor = edgeAnchor
+            if (anchor != null && hasRestOrigin && hostW > 0f && hostH > 0f && pw > 0f && ph > 0f) {
+                resolveEdgeAnchor(
+                    anchor = anchor,
+                    panelW = pw,
+                    panelH = ph,
+                    parentW = hostW,
+                    parentH = hostH,
+                    gripLeft = 0f,
+                    gripTop = 0f,
+                    gripW = pw,
+                    gripH = ph,
+                    keepInsidePx = 48f * density.density,
+                    out = clampOut,
+                )
+                val target = clampOffset(Offset(clampOut.x - restX, clampOut.y - restY))
+                if (abs(target.x - vm.canvasAdjustPanelOffset.x) > 0.5f ||
+                    abs(target.y - vm.canvasAdjustPanelOffset.y) > 0.5f
+                ) {
+                    vm.canvasAdjustPanelOffset = target
+                }
+            } else {
+                val clamped = clampOffset(vm.canvasAdjustPanelOffset)
+                if (clamped != vm.canvasAdjustPanelOffset) {
+                    vm.canvasAdjustPanelOffset = clamped
+                }
+            }
         }
 
         Box(
@@ -164,6 +222,12 @@ fun CanvasAdjustPanel(
                     )
                 }
                 .onSizeChanged { panelSize = it }
+                .onGloballyPositioned { coords ->
+                    val rest = computeFloatingRestOrigin(coords.positionInRoot(), vm.canvasAdjustPanelOffset)
+                    restX = rest.x
+                    restY = rest.y
+                    hasRestOrigin = true
+                }
                 // 展开态固定宽度保证分组对齐; 折叠态收窄为一条紧凑标题栏
                 .width(if (collapsed) minOf(216.dp, panelMaxW) else panelTargetW)
                 .clip(panelShape)
@@ -196,8 +260,26 @@ fun CanvasAdjustPanel(
                     } else {
                         stringResource(R.string.canvas_adjust_title)
                     },
+                    onDragStart = { isDragging = true },
                     onDrag = { delta ->
                         vm.canvasAdjustPanelOffset = clampOffset(vm.canvasAdjustPanelOffset + delta)
+                    },
+                    onDragEnd = {
+                        isDragging = false
+                        val hostW = vm.floatingHostWidthPx
+                        val hostH = vm.floatingHostHeightPx
+                        val pw = panelSize.width.toFloat()
+                        val ph = panelSize.height.toFloat()
+                        if (hasRestOrigin && hostW > 0f && hostH > 0f && pw > 0f && ph > 0f) {
+                            edgeAnchor = captureEdgeAnchor(
+                                restX + vm.canvasAdjustPanelOffset.x,
+                                restY + vm.canvasAdjustPanelOffset.y,
+                                pw,
+                                ph,
+                                hostW,
+                                hostH,
+                            )
+                        }
                     },
                     onClearFocus = { focusManager.clearFocus() },
                     modifier = Modifier.fillMaxWidth(),
@@ -423,6 +505,8 @@ private fun AdjustPanelHeader(
     onDrag: (Offset) -> Unit,
     onClearFocus: () -> Unit,
     modifier: Modifier = Modifier,
+    onDragStart: () -> Unit = {},
+    onDragEnd: () -> Unit = {},
 ) {
     Row(
         modifier = modifier.height(28.dp),
@@ -433,7 +517,12 @@ private fun AdjustPanelHeader(
                 .weight(1f)
                 .pointerInput(Unit) {
                     detectDragGestures(
-                        onDragStart = { onClearFocus() },
+                        onDragStart = {
+                            onClearFocus()
+                            onDragStart()
+                        },
+                        onDragEnd = onDragEnd,
+                        onDragCancel = onDragEnd,
                         onDrag = { change, dragAmount ->
                             change.consume()
                             onDrag(dragAmount)

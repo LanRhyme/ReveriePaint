@@ -87,6 +87,14 @@ interface StylusBrandAdapter {
     fun onStylusHoverExited(vm: PaintViewModel, feedbackManager: StylusFeedbackManager) {}
 
     /**
+     * Flushes any pending single-click action immediately when the stylus touches down
+     * to begin a stroke (without the side button held), so the stroke starts with the
+     * intended tool instead of switching mid-stroke.
+     * @return true if a pending action was flushed.
+     */
+    fun flushPendingSingleClickOnTouchDown(vm: PaintViewModel, feedbackManager: StylusFeedbackManager): Boolean = false
+
+    /**
      * Intercept or process generic motion events (e.g. ACTION_SCROLL barrel slide).
      * @return true if consumed.
      */

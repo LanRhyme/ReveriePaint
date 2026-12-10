@@ -747,9 +747,10 @@ internal fun PaintViewModel.executeStylusAction(action: com.reverie.paint.core.s
     executeShortcutAction(action.actionId, ephemeral = true)
     when (action) {
         com.reverie.paint.core.stylus.StylusAction.TOGGLE_ERASER -> {
+            val targetToolId = pendingToolIdAfterStroke ?: currentToolId
             showActionToast(
-                if (currentToolId == "eraser") R.string.toast_switched_to_eraser else R.string.toast_switched_to_brush,
-                if (currentToolId == "eraser") R.drawable.ic_eraser else R.drawable.ic_brush,
+                if (targetToolId == "eraser") R.string.toast_switched_to_eraser else R.string.toast_switched_to_brush,
+                if (targetToolId == "eraser") R.drawable.ic_eraser else R.drawable.ic_brush,
             )
         }
         com.reverie.paint.core.stylus.StylusAction.UNDO -> showActionToast(R.string.toast_undo, R.drawable.ic_undo)

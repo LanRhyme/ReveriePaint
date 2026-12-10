@@ -467,6 +467,13 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="settings_main_desc">Application preferences, interface themes, and drawing hardware settings</string>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_empty">No matching settings</string>
+    <string name="settings_layout">Interface &amp; Layout</string>
+    <string name="settings_layout_sub">Canvas grid, panel opacity and scale, docked or floating workspace</string>
+    <string name="layout_category_canvas">Canvas Display</string>
+    <string name="settings_privacy_advanced">Privacy &amp; Advanced</string>
+    <string name="settings_privacy_advanced_sub">Crash telemetry, reference cache and developer options</string>
     <string name="settings_group_touch_stylus">Touch &amp; Stylus</string>
     <string name="settings_group_canvas_display">Display &amp; Color</string>
     <string name="settings_group_efficiency">Efficiency &amp; Aids</string>
@@ -553,6 +560,8 @@
     <string name="settings_contributors_sub">View developers and contributors of design and code</string>
     <string name="settings_licenses">Open Source Licenses</string>
     <string name="settings_licenses_sub">View third-party open source licenses</string>
+    <string name="settings_disclaimer">Disclaimer</string>
+    <string name="settings_disclaimer_sub">Warranty, data risk and third-party service notices</string>
     <string name="settings_export_log">Export Logs</string>
     <string name="settings_export_log_sub">Export app runtime logs for debugging</string>
     <string name="settings_export_log_toast">Log copied to clipboard</string>
@@ -565,8 +574,6 @@
     <string name="settings_checking_update">Checking</string>
     <string name="settings_website">Official Website</string>
     <string name="settings_website_sub">Visit ReveriePaint official homepage</string>
-    <string name="settings_mirrorchyan">MirrorChyan Fast Download</string>
-    <string name="settings_mirrorchyan_sub">Domestic high-speed CDN mirror for latest releases</string>
     <string name="settings_version_title">Version</string>
     <string name="settings_changelog_title">Changelog</string>
     <string name="settings_changelog_sub">View version history and release notes</string>
@@ -619,11 +626,6 @@
     <string name="tool_enclose_fill">Enclose &amp; Fill</string>
     <string name="tool_gradient">Gradient</string>
     <string name="tool_shapes">Shapes</string>
-    <string name="tool_line">Line</string>
-    <string name="tool_rect">Rectangle</string>
-    <string name="tool_ellipse">Ellipse</string>
-    <string name="tool_polygon">Polygon</string>
-    <string name="tool_polyline">Polyline</string>
     <string name="tool_select_rect">Rectangular Selection</string>
     <string name="tool_select_ellipse">Elliptical Selection</string>
     <string name="tool_select_polygon">Polygonal Selection</string>
@@ -639,7 +641,6 @@
     <string name="tool_measure">Measure</string>
     <string name="measure_clear">Clear</string>
     <string name="measure_stroke_width">Width</string>
-    <string name="tool_path">Path</string>
     <string name="tool_reference">Reference</string>
     <string name="tool_symmetry">Symmetry</string>
     <string name="tool_perspective">Perspective</string>
@@ -1428,6 +1429,10 @@
     <string name="quick_action_all_categories">All</string>
     <string name="quick_action_edit_icon">Edit Icon</string>
     <string name="quick_action_ui_scale">Panel Size</string>
+    <string name="quick_action_max_length">Max Visible Actions</string>
+    <string name="quick_action_max_length_desc">Scrolls automatically when action count exceeds this limit</string>
+    <string name="quick_action_count_format">%1$d items</string>
+    <string name="quick_action_enabled_count">%1$d quick actions enabled</string>
     <string name="quick_action_all_added">All actions have been added</string>
     <string name="quick_action_add_all">Add All</string>
     <string name="quick_action_done">Done</string>
@@ -1876,6 +1881,8 @@
     <string name="brush_library_title">Brush Library</string>
     <string name="brush_presets_count">%d Presets</string>
     <string name="brush_presets_loading">Loading brush library...</string>
+    <string name="brush_presets_updating">Updating brush library...</string>
+    <string name="brush_presets_updating_progress">Updating brush library (%1$d/%2$d)...</string>
     <string name="brush_presets_reload">Reload</string>
     <string name="brush_switch_to_list">Switch to List View</string>
     <string name="brush_switch_to_grid">Switch to Grid View</string>
@@ -3002,6 +3009,49 @@
     <string name="about_app_description">ReveriePaint is a professional digital painting application designed for mobile and tablet experiences, powered by a robust brush rendering engine, multi-layer compositing, selection tools, and a rich tool ecosystem for smooth, natural digital painting</string>
     <string name="about_oss_title">Third-party Open Source Licenses</string>
     <string name="about_oss_subtitle">ReveriePaint uses the following open source projects and components</string>
+    <string name="about_oss_group_engine">Engine &amp; Native Libraries</string>
+    <string name="about_oss_group_app">App &amp; Kotlin Dependencies</string>
+    <string name="about_oss_group_assets">Bundled Assets</string>
+    <string name="about_oss_hint">Tap an entry to open the project homepage</string>
+    <string name="about_oss_self">ReveriePaint itself is released under GPL-3.0-or-later</string>
+    <string name="about_oss_desc_krita">Professional raster graphics engine providing layers, brush pipeline, filters and color management</string>
+    <string name="about_oss_desc_qt">Cross-platform C++ application and graphics framework, the runtime base of the engine</string>
+    <string name="about_oss_desc_kf6">KDE base libraries used by Krita, including config, archive, i18n and widgets</string>
+    <string name="about_oss_desc_mypaint">MyPaint brush engine providing the physics and texture behaviour of several brush tips</string>
+    <string name="about_oss_desc_webp">WebP image codec used for animated WebP export</string>
+    <string name="about_oss_desc_easytier">Decentralised virtual networking component providing the encrypted P2P channel for collaborative painting</string>
+    <string name="about_oss_desc_zlib">General purpose lossless compression library used by the engine and file I/O</string>
+    <string name="about_oss_desc_libpng">PNG image reading and writing</string>
+    <string name="about_oss_desc_bzip2">High ratio lossless compression library</string>
+    <string name="about_oss_desc_gettext">Internationalisation runtime library (libintl)</string>
+    <string name="about_oss_desc_jsonc">JSON parsing and generation</string>
+    <string name="about_oss_desc_quazip">Qt based ZIP archive reading and writing used for project packaging and import/export</string>
+    <string name="about_oss_desc_expat">XML parser</string>
+    <string name="about_oss_desc_freetype">Font rasterisation engine</string>
+    <string name="about_oss_desc_eigen">Linear algebra library used for geometry and matrix computation</string>
+    <string name="about_oss_desc_libunibreak">Unicode line breaking algorithm implementation</string>
+    <string name="about_oss_desc_libcxx">C++ standard library runtime</string>
+    <string name="about_oss_desc_compose">Android declarative UI toolkit used by the whole interface</string>
+    <string name="about_oss_desc_androidx">Android platform extensions including Core, Lifecycle, Activity and Glance widgets</string>
+    <string name="about_oss_desc_haze">Fast GPU glassmorphism and background blur for Compose</string>
+    <string name="about_oss_desc_okhttp">HTTP client used for update checks, sync and telemetry</string>
+    <string name="about_oss_desc_onnx">On-device neural network inference runtime driving AI assisted features such as smart shading</string>
+    <string name="about_oss_desc_kotlin">Kotlin standard library and coroutines</string>
+    <string name="about_oss_desc_lxgw">Bundled interface font</string>
+    <string name="about_oss_desc_kritares">Bundled brush tips, textures and presets from the Krita default resources, attributed to David Revoy, Ramon Miranda and the Blender Foundation under CC-BY 3.0</string>
+    <string name="about_oss_desc_models">Human and planar head base meshes used as drawing and perspective reference</string>
+    <string name="about_oss_desc_catmodel">Animal reference model, rig and skin weights rebuilt by this project</string>
+    <string name="about_oss_desc_sfx">Paper friction sound sample used by the writing sound engine</string>
+
+    <!-- Disclaimer -->
+    <string name="about_disclaimer_title">Disclaimer</string>
+    <string name="about_disclaimer_subtitle">Please read the following notices before using ReveriePaint</string>
+    <string name="about_disclaimer_warranty_title">No warranty and data risk</string>
+    <string name="about_disclaimer_warranty_body">ReveriePaint is provided as is, without any express or implied warranty of stability, compatibility or data integrity. System updates, device differences or abnormal interruptions may damage or lose your projects, so please back up important artwork regularly with the local backup or WebDAV sync features</string>
+    <string name="about_disclaimer_network_title">Networking and collaboration</string>
+    <string name="about_disclaimer_network_body">Collaborative painting, WebDAV sync and crash telemetry transfer data only after you enable them. In collaborative sessions, strokes and layer data travel through self-hosted or community provided relay nodes, and rooms listed in the public lobby are visible to other participants. Do not share sensitive content in collaborative rooms and verify that the relay nodes you connect to are trustworthy</string>
+    <string name="about_disclaimer_download_title">Third-party download channels</string>
+    <string name="about_disclaimer_download_body">In-app updates may point to the GitHub release page or third-party CDN mirrors. Those sites are operated independently, and their availability, downloaded content and security are outside the scope of this project, so please verify the source and signature of any package you install</string>
 
     <!-- Settings Widgets -->
     <string name="common_info">Info</string>
@@ -3056,21 +3106,27 @@
     <string name="author_tag_disabled">Disabled</string>
 
     <!-- Sponsor Prompt Dialog -->
-    <string name="sponsor_prompt_title">A Letter from the Atelier</string>
-    <string name="sponsor_prompt_subtitle">A warm note from the independent developer</string>
+    <string name="sponsor_prompt_title">Support ReveriePaint</string>
+    <string name="sponsor_prompt_subtitle">Support ongoing development through sponsorship</string>
     <string name="sponsor_prompt_milestone_launch">%1$d times</string>
-    <string name="sponsor_prompt_milestone_launch_desc">Studio Launches</string>
+    <string name="sponsor_prompt_milestone_launch_desc">Launches</string>
     <string name="sponsor_prompt_milestone_canvas">%1$d works</string>
-    <string name="sponsor_prompt_milestone_canvas_desc">Artworks Created</string>
-    <string name="sponsor_prompt_body">ReveriePaint is a modern, fully open-source, and ad-free digital painting app built by an independent developer. If it has brought convenience and inspiration to your artwork, please consider treating the developer to a coffee to support the software\'s continued evolution</string>
-    <string name="sponsor_prompt_action_afdian">Treat to a Coffee</string>
-    <string name="sponsor_prompt_action_view_list">Patron Wall</string>
+    <string name="sponsor_prompt_milestone_canvas_desc">Artworks</string>
+    <string name="sponsor_prompt_body">You\'ve been using ReveriePaint for quite a while now! If you enjoy it, would you consider buying the developer a coffee? Thank you!</string>
+    <string name="sponsor_prompt_action_afdian">Buy a Coffee</string>
+    <string name="sponsor_prompt_action_view_list">Sponsors</string>
     <string name="sponsor_prompt_next_time">Maybe Later</string>
     <string name="sponsor_prompt_never">Already Supported / Don\'t Remind</string>
     <string name="sponsor_prompt_stamp_studio">REVERIE</string>
     <string name="sponsor_prompt_stamp_year">EST. 2026</string>
     <string name="sponsor_prompt_toast_suppressed">Sponsorship reminders disabled, thank you for your support</string>
-    <string name="sponsor_prompt_toast_postponed">Thank you, we will remind you in the future</string>
+
+    <!-- Star Prompt Dialog -->
+    <string name="star_prompt_title">Updated to a New Version</string>
+    <string name="star_prompt_body">ReveriePaint has been updated. If it helps with your drawing, consider giving the project a free Star on GitHub</string>
+    <string name="star_prompt_action_github">Star on GitHub</string>
+    <string name="star_prompt_next_time">Maybe Later</string>
+    <string name="star_prompt_never">Don\'t Remind Again</string>
 
     <!-- Creation Statistics -->
     <string name="settings_creation_stats">Creation Stats</string>
@@ -3705,7 +3761,10 @@
     <string name="sync_info_title">About</string>
     <string name="sync_info_text">Sync is account-free and keeps projects on your own server. The password is encrypted with the system keystore and never leaves this device</string>
     <string name="sync_category_backup">Sync &amp; Backup</string>
-    <string name="sync_now">Sync now</string>
+    <string name="sync_now">Two-way sync</string>
+    <string name="sync_upload_only">Upload backup only</string>
+    <string name="sync_restore_only">Restore from cloud only</string>
+    <string name="sync_category_scopes">Sync Content</string>
     <string name="sync_running">Syncing</string>
     <string name="sync_running_progress">Syncing %1$d/%2$d</string>
     <string name="sync_result_none">Up to date</string>
@@ -3717,7 +3776,7 @@
     <string name="sync_result_conflicts">Conflicts %1$d</string>
     <string name="sync_result_failed">Failed %1$d</string>
     <string name="sync_backup_info_title">Backup notes</string>
-    <string name="sync_backup_info_text">Backs up artworks (including autosave drafts) and your own brushes; bundled brushes are not uploaded. Files you deleted locally are removed from the cloud; files changed by another device are not overwritten, and when both sides changed the local file wins with the cloud version saved as a copy</string>
+    <string name="sync_backup_info_text">Syncs artworks, autosaves, custom brushes (with textures, thumbnails &amp; studio tweaks), palettes, shortcuts, references, fonts, 3D models and personalization snapshots. Bundled brushes and device-specific tip calibration stay local; structured data merges safely by ID</string>
     <string name="sync_auto_backup">Auto-backup after save</string>
     <string name="sync_auto_backup_summary">Upload changed files automatically after each project save</string>
     <string name="sync_connected_badge">Connected</string>
@@ -3755,32 +3814,57 @@
     <string name="backup_cat_autosave">Autosave Snapshots</string>
     <string name="backup_cat_autosave_desc">Draft history and autosave snapshots</string>
     <string name="backup_cat_brushes">Brushes &amp; Textures</string>
-    <string name="backup_cat_brushes_desc">Custom brush presets, tips and pattern textures</string>
+    <string name="backup_cat_brushes_desc">Custom presets, tips, patterns, thumbnails &amp; studio overrides</string>
     <string name="backup_cat_palettes">Palettes &amp; Colors</string>
     <string name="backup_cat_palettes_desc">User color palettes and recent colors</string>
-    <string name="backup_cat_settings">Preferences &amp; UI Layout</string>
-    <string name="backup_cat_settings_desc">Morandi theme, toolbar layout and canvas parameters</string>
+    <string name="backup_cat_settings">Preferences &amp; Personalization</string>
+    <string name="backup_cat_settings_desc">Theme, layout, wallpaper, custom icons, canvas presets &amp; stats</string>
     <string name="backup_cat_shortcuts">Shortcuts &amp; Stylus Mapping</string>
-    <string name="backup_cat_shortcuts_desc">Keyboard bindings and stylus button mapping</string>
-    <string name="backup_cat_references">References &amp; Fonts</string>
-    <string name="backup_cat_references_desc">Floating reference cache and user fonts</string>
+    <string name="backup_cat_shortcuts_desc">Keyboard bindings, air gestures and stylus button mapping</string>
+    <string name="backup_cat_references">References, Fonts &amp; 3D Models</string>
+    <string name="backup_cat_references_desc">Reference images, custom fonts and imported 3D models</string>
+    <string name="backup_cat_timelapse">Timelapse Frames</string>
+    <string name="backup_cat_timelapse_desc">Captured timelapse frame cache (can be large, off by default)</string>
     <string name="backup_conflict_projects_title">Artwork Name Conflicts Detected</string>
     <string name="backup_conflict_keep_copy">Keep both (save imported as copies)</string>
     <string name="backup_conflict_overwrite">Overwrite local artworks</string>
+    <string name="backup_conflict_skip_projects">Skip existing local artworks</string>
     <string name="backup_conflict_brushes_title">Brush Preset Conflicts Detected</string>
+    <string name="backup_conflict_keep_copy_brushes">Keep both (save imported as copies)</string>
     <string name="backup_conflict_skip_brushes">Skip existing brush presets</string>
     <string name="backup_conflict_overwrite_brushes">Overwrite existing brush presets</string>
     <string name="backup_meta_created_at">Created: %s</string>
     <string name="backup_meta_app_version">App Version: %s</string>
-    <string name="backup_progress_exporting">Packaging backup...</string>
-    <string name="backup_progress_restoring">Restoring data...</string>
+    <string name="backup_meta_size">Archive Payload: %s</string>
+    <string name="backup_estimate_loading">Calculating sizes…</string>
+    <string name="backup_estimate_total">Estimated total: %s</string>
+    <string name="backup_progress_inspecting">Inspecting backup archive…</string>
+    <string name="backup_progress_exporting">Packaging backup…</string>
+    <string name="backup_progress_restoring">Restoring data…</string>
+    <string name="backup_progress_count">%1$d / %2$d (%3$d%%)</string>
     <string name="backup_export_btn">Export Backup File</string>
     <string name="backup_action_restore_confirm">Start Restore</string>
     <string name="backup_export_success_toast">Backup exported successfully</string>
     <string name="backup_export_failed_toast">Failed to export backup</string>
     <string name="backup_inspect_failed_toast">Failed to read backup file</string>
     <string name="backup_restore_success_toast">Data restored successfully</string>
+    <string name="backup_restore_partial_toast">Restore finished with some warnings</string>
     <string name="backup_restore_failed_toast">Failed to restore data</string>
+    <string name="backup_outcome_title">Restore Summary</string>
+    <string name="backup_outcome_subtitle_ok">Selected modules have been restored and applied</string>
+    <string name="backup_outcome_subtitle_errors">Restore completed with %1$d warning(s) or error(s)</string>
+    <string name="backup_outcome_done">Done</string>
+    <string name="backup_outcome_projects">Artworks: %1$d restored (copies %2$d, skipped %3$d)</string>
+    <string name="backup_outcome_autosaves">Autosaves: %1$d drafts, %2$d history snapshots</string>
+    <string name="backup_outcome_brushes">Brushes: %1$d presets, %2$d thumbnails, %3$d overrides (skipped %4$d)</string>
+    <string name="backup_outcome_palettes">Color palettes &amp; recent colors merged</string>
+    <string name="backup_outcome_settings">Preferences, layout &amp; personalization restored</string>
+    <string name="backup_outcome_shortcuts">Shortcuts &amp; stylus mappings restored</string>
+    <string name="backup_outcome_references">References: %1$d images, %2$d fonts, %3$d 3D models</string>
+    <string name="backup_outcome_timelapse">Timelapse frames restored: %1$d</string>
+    <string name="backup_outcome_checksum_mismatch">Checksum verification failed for %1$d file(s)</string>
+    <string name="backup_outcome_errors_title">Issues</string>
+    <string name="backup_outcome_none">No new items were written</string>
 
     <string name="settings_three_finger_edit_title">Three-finger swipe down to edit</string>
     <string name="settings_three_finger_edit_desc">Swipe down with three fingers to open your custom menu; tap to redo</string>
@@ -4513,7 +4597,7 @@
     <string name="onboarding_step6_title">Canvas Gestures Quick Reference</string>
     <string name="onboarding_step6_desc">2-finger tap to Undo, 3-finger tap to Redo. Pinch with 2 fingers to pan, zoom, and rotate. Quick pinch inward to fit canvas</string>
     <string name="onboarding_step7_title">Workspace Customization</string>
-    <string name="onboarding_step7_desc">1. Free drag &amp; pin: Go to Settings -&gt; View Display -&gt; Panel Pinning &amp; Free Pan; 2. Floating layout: Go to Settings -&gt; More Settings -&gt; Appearance &amp; Layout -&gt; Floating Mode; 3. Customize tools: Tap \"···\" -&gt; Customize in the toolbar</string>
+    <string name="onboarding_step7_desc">1. Free drag &amp; pin: Go to Settings -&gt; View Display -&gt; Panel Pinning &amp; Free Pan; 2. Floating layout: Go to Settings -&gt; More Settings -&gt; Interface &amp; Layout -&gt; Floating Mode; 3. Customize tools: Tap \"···\" -&gt; Customize in the toolbar</string>
     <string name="onboarding_step1_desc_compact">Core drawing tools. Tap brush icon again for Brush Studio, and tap \"···\" for all tools</string>
     <string name="onboarding_step2_desc_compact">Slide to adjust brush size and opacity. Tap color circle for palette or drag to drop-fill</string>
     <string name="onboarding_step3_desc_compact">Tap \"···\" for floating tool windows: Reference, Quick Brush, Color, Layer, and Actions</string>
@@ -4530,13 +4614,15 @@
     <string name="onboarding_gesture_pinch">2-Finger Pinch · Pan, Zoom &amp; Rotate</string>
     <string name="onboarding_gesture_fit">Quick Pinch In · Fit Canvas</string>
     <string name="onboarding_ws_tip_drag">Settings -&gt; View Display: Enable Panel Pinning &amp; Free Pan</string>
-    <string name="onboarding_ws_tip_layout">Settings -&gt; More Settings -&gt; Appearance &amp; Layout: Enable Floating Mode</string>
+    <string name="onboarding_ws_tip_layout">Settings -&gt; More Settings -&gt; Interface &amp; Layout: Enable Floating Mode</string>
     <string name="onboarding_ws_tip_topbar">Tool Rail \"···\" -&gt; Customize: Pin or unpin favorite tools</string>
-    <string name="onboarding_open_theme_settings">Open Theme &amp; Appearance</string>
+    <string name="onboarding_open_theme_settings">Open Interface &amp; Layout</string>
     <string name="settings_replay_onboarding">Beginner’s Guide</string>
     <string name="settings_replay_onboarding_desc">Replay the feature tour and workspace customization guide</string>
     <string name="toast_text_rasterized">Text layer rasterized</string>
     <string name="canvas_toast_text_not_drawable">Text layer cannot be drawn on, please rasterize first</string>
+    <string name="canvas_toast_text_tool_locked">Text layer selected: Text tool is locked</string>
+    <string name="toast_text_layer_unsupported_op">Text layers do not support this operation, please rasterize first</string>
     <string name="layer_text_settings_title">Text Layer Settings</string>
     <string name="typography_add_text">Add Text</string>
     <string name="typography_empty_placeholder">Enter text...</string>
@@ -4821,11 +4907,14 @@
     <!-- UI unification: home & dialogs -->
     <string name="backup_detail_projects">%1$d artwork projects</string>
     <string name="backup_detail_autosaves">%1$d auto-save snapshots</string>
+    <string name="backup_detail_autosaves_history">%1$d drafts, %2$d history</string>
     <string name="backup_detail_brushes">%1$d presets, %2$d brush tips &amp; textures</string>
     <string name="backup_detail_palettes">%1$d palettes</string>
-    <string name="backup_detail_settings">General preferences &amp; UI layout</string>
+    <string name="backup_detail_settings">General preferences &amp; personalization</string>
     <string name="backup_detail_shortcuts">%1$d shortcut &amp; key bindings</string>
     <string name="backup_detail_references">Reference images &amp; custom fonts</string>
+    <string name="backup_detail_references_detail">%1$d refs, %2$d fonts, %3$d 3D models</string>
+    <string name="backup_detail_timelapse">%1$d timelapse frames</string>
     <string name="diagnostics_line_count">%1$d diagnostic lines</string>
     <string name="diagnostics_summary_only">Summary only</string>
     <string name="diagnostics_expand_full">Show full log</string>

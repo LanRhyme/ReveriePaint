@@ -579,9 +579,17 @@ internal fun CanvasTabPage(
                 CanvasActionTile(
                     icon = R.drawable.ic_image_adjust,
                     label = stringResource(R.string.canvas_action_filters),
+                    dimmed = vm.isCurrentLayerText && vm.selectedLayerIndices.isEmpty(),
                     onClick = {
-                        onClose()
-                        onOpenFilters?.invoke(vm.editTargetLayers())
+                        val targets = vm.editTargetLayers().filter { idx ->
+                            idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                        }
+                        if (targets.isEmpty() && vm.isCurrentLayerText) {
+                            vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+                        } else {
+                            onClose()
+                            onOpenFilters?.invoke(targets)
+                        }
                     },
                     modifier = Modifier.weight(1f),
                 )

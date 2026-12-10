@@ -124,3 +124,191 @@ fun clampPlacedWindowOrigin(
     out.y = gripY - gripTop
     return out
 }
+
+/**
+ * 悬浮面板相对屏幕边缘的锚点。
+ *
+ * 屏幕旋转、分屏或窗口尺寸变化时，面板不再按固定左上角像素位置挤压，而是以距离最近的两条屏幕边缘
+ * （左/右 + 顶/底）及对应边距（像素）作为参考进行重定位：
+ * - [anchorRight] == false 时 [marginX] 为面板左缘距宿主左缘的距离；为 true 时为面板右缘距宿主右缘的距离。
+ * - [anchorBottom] == false 时 [marginY] 为面板顶缘距宿主顶缘的距离；为 true 时为面板底缘距宿主底缘的距离。
+ * - 用户主动将面板拖至屏幕边缘之外藏边时，允许边距为负值，解析时回退到把手安全夹取。
+ */
+data class FloatingEdgeAnchor(
+    val anchorRight: Boolean,
+    val anchorBottom: Boolean,
+    val marginX: Float,
+    val marginY: Float,
+) {
+    fun encode(): String =
+        "${if (anchorRight) 'R' else 'L'}:$marginX,${if (anchorBottom) 'B' else 'T'}:$marginY"
+
+    companion object {
+        fun decode(raw: String?): FloatingEdgeAnchor? {
+            if (raw.isNullOrBlank()) return null
+            val parts = raw.split(',')
+            if (parts.size != 2) return null
+            val xPart = parts[0].trim()
+            val yPart = parts[1].trim()
+            if (xPart.length < 3 || yPart.length < 3 || xPart[1] != ':' || yPart[1] != ':') return null
+            val anchorRight = when (xPart[0]) {
+                'R' -> true
+                'L' -> false
+                else -> return null
+            }
+            val anchorBottom = when (yPart[0]) {
+                'B' -> true
+                'T' -> false
+                else -> return null
+            }
+            val marginX = xPart.substring(2).toFloatOrNull() ?: return null
+            val marginY = yPart.substring(2).toFloatOrNull() ?: return null
+            if (!marginX.isFinite() || !marginY.isFinite()) return null
+            return FloatingEdgeAnchor(
+                anchorRight = anchorRight,
+                anchorBottom = anchorBottom,
+                marginX = marginX,
+                marginY = marginY,
+            )
+        }
+    }
+}
+
+/**
+ * 根据当前坐标、面板尺寸与宿主尺寸捕获最近边缘锚点。
+ * 宿主尺寸非法或坐标为未定位哨兵时返回 null。
+ */
+fun captureEdgeAnchor(
+    x: Float,
+    y: Float,
+    panelW: Float,
+    panelH: Float,
+    parentW: Float,
+    parentH: Float,
+): FloatingEdgeAnchor? {
+    if (parentW <= 0f || parentH <= 0f || isFloatingWindowUnpositioned(x, y)) return null
+    val safeW = panelW.coerceAtLeast(0f)
+    val safeH = panelH.coerceAtLeast(0f)
+    val distLeft = x
+    val distRight = parentW - (x + safeW)
+    val anchorRight = distRight < distLeft
+    val marginX = if (anchorRight) distRight else distLeft
+
+    val distTop = y
+    val distBottom = parentH - (y + safeH)
+    val anchorBottom = distBottom < distTop
+    val marginY = if (anchorBottom) distBottom else distTop
+
+    return FloatingEdgeAnchor(
+        anchorRight = anchorRight,
+        anchorBottom = anchorBottom,
+        marginX = marginX,
+        marginY = marginY,
+    )
+}
+
+/**
+ * 在新的宿主尺寸下，根据 [anchor] 重新解析面板原点并执行安全夹取。
+ *
+ * - 当边距非负（面板原本在屏内）且面板尺寸不超过宿主尺寸时，保证整窗完全留在屏幕内，不会半截出屏。
+ * - 当面板超出缩窄后的宿主尺寸，或用户主动将面板藏出屏外（负边距）时，退回 [clampPlacedWindowOrigin] 保证把手可抓。
+ */
+fun resolveEdgeAnchor(
+    anchor: FloatingEdgeAnchor,
+    panelW: Float,
+    panelH: Float,
+    parentW: Float,
+    parentH: Float,
+    gripLeft: Float,
+    gripTop: Float,
+    gripW: Float,
+    gripH: Float,
+    keepInsidePx: Float,
+    out: WindowOrigin,
+): WindowOrigin {
+    if (parentW <= 0f || parentH <= 0f) {
+        out.x = if (anchor.anchorRight) 0f else anchor.marginX
+        out.y = if (anchor.anchorBottom) 0f else anchor.marginY
+        return out
+    }
+    val safeW = panelW.coerceAtLeast(0f)
+    val safeH = panelH.coerceAtLeast(0f)
+    val rawX = if (anchor.anchorRight) parentW - safeW - anchor.marginX else anchor.marginX
+    val rawY = if (anchor.anchorBottom) parentH - safeH - anchor.marginY else anchor.marginY
+
+    clampPlacedWindowOrigin(
+        rawX, rawY, parentW, parentH, gripLeft, gripTop, gripW, gripH, keepInsidePx, out,
+    )
+    if (anchor.marginX >= 0f && safeW <= parentW) {
+        out.x = rawX.coerceIn(0f, parentW - safeW)
+    }
+    if (anchor.marginY >= 0f && safeH <= parentH) {
+        out.y = rawY.coerceIn(0f, parentH - safeH)
+    }
+    return out
+}
+
+/**
+ * 悬浮小窗折叠/展开切换时的位置锚定策略。
+ * - [TOP_GRIP]: 竖条模式（顶部横向抓握条），切换时顶缘固定在抓握条所在 Y，水平按贴边/居中对齐。
+ * - [LEFT_GRIP]: 横条模式（左侧纵向抓握条），切换时左缘固定在抓握条所在 X，垂直居中对齐。
+ * - [TOP_LEFT]: 多列网格模式（左上角折叠入口），切换时固定左上角原点。
+ */
+enum class FloatingCollapseAnchorMode {
+    TOP_GRIP,
+    LEFT_GRIP,
+    TOP_LEFT,
+}
+
+/**
+ * 计算悬浮小窗在折叠/展开引起尺寸从 ([oldW], [oldH]) 变为 ([newW], [newH]) 时的目标左上角原点，
+ * 使折叠胶囊落回触发折叠的抓握条（横条/竖条）位置，并在合法范围内贴合宿主边界。
+ */
+fun resolveCollapseTransitionOrigin(
+    originX: Float,
+    originY: Float,
+    oldW: Float,
+    oldH: Float,
+    newW: Float,
+    newH: Float,
+    parentW: Float,
+    parentH: Float,
+    edgeSnapThresholdPx: Float,
+    mode: FloatingCollapseAnchorMode,
+    out: WindowOrigin,
+): WindowOrigin {
+    val rawX: Float
+    val rawY: Float
+    when (mode) {
+        FloatingCollapseAnchorMode.TOP_GRIP -> {
+            rawY = originY
+            val distLeft = originX
+            val distRight = parentW - (originX + oldW)
+            rawX = when {
+                parentW > 0f && distRight < distLeft && distRight <= edgeSnapThresholdPx ->
+                    originX + oldW - newW
+                distLeft <= edgeSnapThresholdPx -> originX
+                else -> originX + (oldW - newW) / 2f
+            }
+        }
+        FloatingCollapseAnchorMode.LEFT_GRIP -> {
+            rawX = originX
+            rawY = originY + (oldH - newH) / 2f
+        }
+        FloatingCollapseAnchorMode.TOP_LEFT -> {
+            rawX = originX
+            rawY = originY
+        }
+    }
+    out.x = if (parentW > 0f && newW <= parentW) {
+        rawX.coerceIn(0f, parentW - newW)
+    } else {
+        rawX.coerceAtLeast(0f)
+    }
+    out.y = if (parentH > 0f && newH <= parentH) {
+        rawY.coerceIn(0f, parentH - newH)
+    } else {
+        rawY.coerceAtLeast(0f)
+    }
+    return out
+}
