@@ -111,29 +111,33 @@ static std::string pluginHostUpcall(const std::string &pluginId, const std::stri
 
 static void ensureHostBridge(JNIEnv *env)
 {
-    // call_once: 多个插件 JS 线程可能并发首次调用; 失败时清理全局引用避免悬垂 jclass
-    static std::once_flag once;
-    std::call_once(once, [env] {
-        env->GetJavaVM(&g_pluginVm);
-        jclass local = env->FindClass("com/reverie/paint/core/plugin/PluginHostBridge");
-        if (!local) {
-            env->ExceptionClear();
-            return;
-        }
-        jclass global = static_cast<jclass>(env->NewGlobalRef(local));
-        env->DeleteLocalRef(local);
-        jmethodID method = env->GetStaticMethodID(
-            global, "invoke",
-            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
-        if (!method) {
-            env->ExceptionClear();
-            env->DeleteGlobalRef(global);
-            return;
-        }
-        g_hostBridgeClass = global;
-        g_hostInvokeMethod = method;
-        reverie_plugin::jsSetHostInvoker(pluginHostUpcall);
-    });
+    // 失败必须可重试: call_once 一旦置位, 之后所有 host.invoke 永久返回 "host bridge not initialized"
+    static std::mutex mu;
+    static bool ready = false;
+    std::lock_guard<std::mutex> lock(mu);
+    if (ready) return;
+    env->GetJavaVM(&g_pluginVm);
+    jclass local = env->FindClass("com/reverie/paint/core/plugin/PluginHostBridge");
+    if (!local) {
+        env->ExceptionClear();
+        __android_log_print(ANDROID_LOG_WARN, "ReveriePlugin", "host bridge class not found");
+        return;
+    }
+    jclass global = static_cast<jclass>(env->NewGlobalRef(local));
+    env->DeleteLocalRef(local);
+    jmethodID method = env->GetStaticMethodID(
+        global, "invoke",
+        "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;");
+    if (!method) {
+        env->ExceptionClear();
+        env->DeleteGlobalRef(global);
+        __android_log_print(ANDROID_LOG_WARN, "ReveriePlugin", "host bridge invoke method not found");
+        return;
+    }
+    g_hostBridgeClass = global;
+    g_hostInvokeMethod = method;
+    reverie_plugin::jsSetHostInvoker(pluginHostUpcall);
+    ready = true;
 }
 
 extern "C" {
@@ -143,17 +147,20 @@ Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsCreate(
     JNIEnv *env, jobject, jstring pluginId, jlong memoryLimit, jlong stackLimit)
 {
     ensureHostBridge(env);
-    return reverie_plugin::jsCreate(reverieJstringToStd(env, pluginId),
-                                    static_cast<uint64_t>(memoryLimit),
-                                    static_cast<uint64_t>(stackLimit));
+    std::string id;
+    if (!reverieJstringToStdChecked(env, pluginId, id)) return 0; // 取字符失败 (OOM) 不能当空 id 建沙盒
+    return reverie_plugin::jsCreate(id, static_cast<uint64_t>(memoryLimit), static_cast<uint64_t>(stackLimit));
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsEval(
     JNIEnv *env, jobject, jlong handle, jstring code, jstring filename, jlong timeoutMs)
 {
-    const std::string err = reverie_plugin::jsEval(
-        handle, reverieJstringToStd(env, code), reverieJstringToStd(env, filename), timeoutMs);
+    std::string src, name;
+    if (!reverieJstringToStdChecked(env, code, src) || !reverieJstringToStdChecked(env, filename, name)) {
+        return reverieStdToJstring(env, "cannot read script source");
+    }
+    const std::string err = reverie_plugin::jsEval(handle, src, name, timeoutMs);
     return reverieStdToJstring(env, err);
 }
 
@@ -161,8 +168,11 @@ JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_pluginJsCall(
     JNIEnv *env, jobject, jlong handle, jstring fnName, jstring argsJson, jlong timeoutMs)
 {
-    const std::string result = reverie_plugin::jsCall(
-        handle, reverieJstringToStd(env, fnName), reverieJstringToStd(env, argsJson), timeoutMs);
+    std::string fn, args;
+    if (!reverieJstringToStdChecked(env, fnName, fn) || !reverieJstringToStdChecked(env, argsJson, args)) {
+        return reverieStdToJstring(env, R"({"ok":false,"error":"cannot read call arguments"})");
+    }
+    const std::string result = reverie_plugin::jsCall(handle, fn, args, timeoutMs);
     return reverieStdToJstring(env, result);
 }
 
@@ -196,11 +206,17 @@ Java_com_reverie_paint_core_ReverieCoreBridge_pluginWasmProcess(
         env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
         return reverieStdToJstring(env, "cannot lock pixel bitmap");
     }
+    std::string entry, params;
+    if (!reverieJstringToStdChecked(env, entryFunc, entry) || !reverieJstringToStdChecked(env, paramsJson, params)) {
+        AndroidBitmap_unlockPixels(env, bitmap);
+        env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
+        return reverieStdToJstring(env, "cannot read wasm arguments");
+    }
     const std::string err = reverie_plugin::wasmProcess(
         reinterpret_cast<const uint8_t *>(wasm), static_cast<size_t>(wasmLen),
-        reverieJstringToStd(env, entryFunc), static_cast<uint8_t *>(pixels),
+        entry, static_cast<uint8_t *>(pixels),
         static_cast<int>(info.width), static_cast<int>(info.height),
-        reverieJstringToStd(env, paramsJson), static_cast<uint64_t>(maxPixels));
+        params, static_cast<uint64_t>(maxPixels));
     AndroidBitmap_unlockPixels(env, bitmap);
     env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
     return reverieStdToJstring(env, err);

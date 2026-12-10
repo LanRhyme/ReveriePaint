@@ -112,4 +112,14 @@ class PluginPathGuardTest {
         assertFalse(PluginPathGuard.isValidParamKey("空格 key"))
         assertFalse(PluginPathGuard.isValidParamKey("a".repeat(65)))
     }
+
+    @Test
+    fun `console sandbox sentinel can never be a plugin id`() {
+        // 控制台「不绑定」用的沙盒标识必须是 isValidPluginId 拒绝的形态:
+        // 否则装一个同名插件就能让未绑定控制台继承它的全部 host.invoke 权限
+        assertFalse(PluginPathGuard.isValidPluginId("__console_sandbox__"))
+        assertFalse(PluginPathGuard.isValidPluginId("__console_unbound__"))
+        // 反例: 朴素的 "console" 是合法 id, 不能用作哨兵
+        assertTrue(PluginPathGuard.isValidPluginId("console"))
+    }
 }

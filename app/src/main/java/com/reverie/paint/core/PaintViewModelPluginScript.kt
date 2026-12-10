@@ -63,6 +63,17 @@ private object PluginRunGuards {
     @Volatile var scriptDocGen: Int = -1
     @Volatile var runSeq: Long = 0L
     @Volatile var eventFloor: Long = 0L
+    @Volatile var authEpoch: Int = 0
+}
+
+/**
+ * 授权纪元: 插件启停/授权/安装/卸载任一变化即自增。
+ *
+ * 同步桥在闭包内复核它, 授权集在途被改 (停用/卸载/改授权) 时正在跑的多段操作立刻中止,
+ * 避免"停用瞬间已在途的 pixels.write 仍把像素落到图层上"。
+ */
+internal fun bumpPluginAuthEpoch() {
+    PluginRunGuards.authEpoch++
 }
 
 /** 文档代际: 每次文档切换/新建/回主页递增, 用于拦截跨文档的脚本异步写操作 */
@@ -106,6 +117,13 @@ private data class WebViewCallContext(
 
 private val webViewCallContext = ThreadLocal<WebViewCallContext>()
 private val webViewCallActive = AtomicBoolean(false)
+
+/**
+ * WebView 宿主调用在途: 脚本/控制台/控件树运行必须让路。
+ * 两者共用引擎滤镜备份表与撤销栈, 交错会让备份表污染、撤销栈错乱。
+ */
+internal val PaintViewModel.pluginWebViewCallActive: Boolean
+    get() = webViewCallActive.get()
 
 /** 同步桥失败时的错误信封: 代际已变说明跨文档, 令牌失配说明本次运行已被取代, 都不伪装成超时 */
 internal fun PaintViewModel.pluginSyncFailure(what: String): String {
@@ -273,7 +291,12 @@ internal fun PaintViewModel.runPluginScript(
     paramsJsonProvider: (InstalledPlugin) -> String,
     onEnvelope: (envelope: String, plugin: InstalledPlugin) -> Unit,
 ) {
-    if (!isAppContextReady() || pluginScriptBusy || pluginConsoleBusy) return
+    if (!isAppContextReady()) return
+    if (pluginScriptBusy || pluginConsoleBusy || webViewCallActive.get()) {
+        // 忙碌时静默丢弃会让用户以为快捷键失灵: 明确提示 (插件入口已被消费清空, 不排队)
+        showActionToast(R.string.plugin_host_busy)
+        return
+    }
     val plugin = installedPlugins.find { it.id == id } ?: return
     val manifest = plugin.manifest ?: return
     if (manifest.type != PluginType.SCRIPT_JS || !plugin.enabled) return
@@ -335,6 +358,8 @@ internal fun PaintViewModel.resetPluginScriptState() {
     pluginScriptEntry = null
     pluginExportRequest = null
     pluginScriptDocGen = -1
+    // 事件下限同步抬到最新: 免得跨文档残留的旧下限让下一次运行看到上一个文档的事件
+    pluginScriptEventFloor = PluginEvents.latestSeq()
 }
 
 // ---------------------------------------------------------------- 快捷动作挂载
@@ -869,7 +894,10 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         "document.save" -> {
             // 保存落盘用户文件, 与导出同归 EXPORT 权限
             if (!require(PluginPermission.EXPORT)) return denied(PluginPermission.EXPORT)
-            if (isCollabFullSaveRestricted()) {
+            // 协同门控读的是 Compose 快照状态, 只能在主线程读 (分发层跑在 JS 工作线程)
+            val restricted = mainRead { isCollabFullSaveRestricted() }
+                ?: return pluginSyncFailure("main thread timeout")
+            if (restricted) {
                 return PluginHostBridge.error("save restricted in collab")
             }
             // 复用手动保存路径异步落盘 (.revp, 阻塞进度/失败提示由 UI 呈现), ok 仅表示已发起
@@ -1371,8 +1399,10 @@ internal fun PaintViewModel.exportPluginDocumentToUri(uri: android.net.Uri, form
 
 // ---------------------------------------------------------------- 线程桥 helpers
 
-private fun PaintViewModel.isActivePluginCallValid(expectedGen: Int, token: Long?): Boolean =
-    expectedGen == pluginDocGeneration && (token == null || token == pluginScriptRunSeq)
+private fun PaintViewModel.isActivePluginCallValid(expectedGen: Int, token: Long?, expectedAuth: Int = -1): Boolean =
+    expectedGen == pluginDocGeneration &&
+        (token == null || token == pluginScriptRunSeq) &&
+        (expectedAuth < 0 || expectedAuth == PluginRunGuards.authEpoch)
 
 /** 在引擎线程同步执行 (有界等待); notify=true 时 after 刷新脏标记; afterMain 在主线程执行镜像更新 */
 internal fun <T> PaintViewModel.engineSync(
@@ -1385,20 +1415,21 @@ internal fun <T> PaintViewModel.engineSync(
     val wvCtx = webViewCallContext.get()
     val token = if (wvCtx != null) null else PluginRunContext.token.get()
     val gen = wvCtx?.docGen ?: if (token != null) pluginScriptDocGen else pluginDocGeneration
-    if (!isActivePluginCallValid(gen, token)) return null
+    val auth = PluginRunGuards.authEpoch
+    if (!isActivePluginCallValid(gen, token, auth)) return null
     var out: T? = null
     val latch = CountDownLatch(1)
     runCore(
         render = false,
         after = {
-            if (isActivePluginCallValid(gen, token)) {
+            if (isActivePluginCallValid(gen, token, auth)) {
                 if (notify) notifyLayerChanged()
                 afterMain?.invoke()
             }
             latch.countDown()
         },
     ) {
-        if (!isActivePluginCallValid(gen, token)) return@runCore
+        if (!isActivePluginCallValid(gen, token, auth)) return@runCore
         out = op()
     }
     // 超时后不得读 out: 引擎线程可能仍在写 (latch 未 countDown 即无 happens-before)
@@ -1409,11 +1440,12 @@ private fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boo
     val wvCtx = webViewCallContext.get()
     val token = if (wvCtx != null) null else PluginRunContext.token.get()
     val gen = wvCtx?.docGen ?: if (token != null) pluginScriptDocGen else pluginDocGeneration
-    if (!isActivePluginCallValid(gen, token)) return false
+    val auth = PluginRunGuards.authEpoch
+    if (!isActivePluginCallValid(gen, token, auth)) return false
     var ran = false
     val latch = CountDownLatch(1)
     mainHandler.post {
-        if (isActivePluginCallValid(gen, token)) {
+        if (isActivePluginCallValid(gen, token, auth)) {
             op()
             ran = true
         }
@@ -1428,12 +1460,13 @@ internal fun <T> PaintViewModel.mainRead(timeoutMs: Long = 1500, op: () -> T): T
     val wvCtx = webViewCallContext.get()
     val token = if (wvCtx != null) null else PluginRunContext.token.get()
     val gen = wvCtx?.docGen ?: if (token != null) pluginScriptDocGen else pluginDocGeneration
-    if (!isActivePluginCallValid(gen, token)) return null
+    val auth = PluginRunGuards.authEpoch
+    if (!isActivePluginCallValid(gen, token, auth)) return null
     var out: T? = null
     var ran = false
     val latch = CountDownLatch(1)
     mainHandler.post {
-        if (isActivePluginCallValid(gen, token)) {
+        if (isActivePluginCallValid(gen, token, auth)) {
             out = op()
             ran = true
         }

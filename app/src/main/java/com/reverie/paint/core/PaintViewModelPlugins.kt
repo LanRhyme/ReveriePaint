@@ -80,8 +80,11 @@ internal var PaintViewModel.pluginConsoleInput: String by mutableStateOf("")
 internal var PaintViewModel.pluginConsoleOutput: String by mutableStateOf("")
 internal var PaintViewModel.pluginConsoleBusy: Boolean by mutableStateOf(false)
 
-/** 控制台沙盒绑定的脚本插件 id (host API 权限沿用该插件授权集); null = 未绑定, 仅纯 JS */
+/** 控制台沙盒绑定的脚本插件 id (host API 权限沿用该插件授权集); null = 尚未选择 */
 internal var PaintViewModel.pluginConsolePluginId: String? by mutableStateOf(null)
+
+/** 用户显式选了「不绑定」: 与「尚未选择」区分, 否则运行时会静默回落成首个插件并继承其写权限 */
+internal var PaintViewModel.pluginConsoleUnbound: Boolean by mutableStateOf(false)
 
 /** 当前打开的声明式参数表单 (插件 id + 存储键 + schema + 用户值) */
 internal var PaintViewModel.pluginFormPluginId: String? by mutableStateOf(null)
@@ -115,6 +118,7 @@ internal fun PaintViewModel.refreshInstalledPlugins() {
         withContext(Dispatchers.Main) {
             if (seq != pluginRefreshSeq) return@withContext
             installedPlugins = list
+            bumpPluginAuthEpoch()
             pluginIcons = icons
             pluginTexts = texts
             syncAllPluginRegistries()
@@ -177,8 +181,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
                 ) {
                     pluginFormLoadSeq++
                     pluginFormLoadingStoreId = null
-                    pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
-                    pluginParamPersistRunnable = null
+                    flushAllPluginParamPersist()
                     pluginFormPluginId = null
                     pluginFormStoreId = null
                     if (pluginFormDialogId == upgradedId) pluginFormDialogId = null
@@ -187,6 +190,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
                 }
             }
             installedPlugins = list
+            bumpPluginAuthEpoch()
             pluginIcons = icons
             pluginTexts = texts
             syncAllPluginRegistries()
@@ -232,6 +236,7 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
     pluginRefreshSeq++
     PluginRepository.setEnabled(prefs, id, enabled)
     installedPlugins = installedPlugins.map { if (it.id == id) it.copy(enabled = enabled) else it }
+    bumpPluginAuthEpoch()
     if (!enabled) {
         if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
         if (activePluginToolId == id) activePluginToolId = null
@@ -253,6 +258,7 @@ internal fun PaintViewModel.confirmPluginPermissions(id: String) {
     installedPlugins = installedPlugins.map {
         if (it.id == id) it.copy(enabled = true, granted = manifest.permissions) else it
     }
+    bumpPluginAuthEpoch()
     pluginPermissionPrompt = null
     syncAllPluginRegistries()
     onPluginEnabledChanged(id, true)
@@ -285,6 +291,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
         withContext(Dispatchers.Main) {
             pluginRefreshSeq++
             installedPlugins = list
+            bumpPluginAuthEpoch()
             pluginIcons = icons
             pluginTexts = texts
             val toolPrefix = "plugin:$id:"
@@ -305,7 +312,11 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
             syncAllPluginRegistries()
             if (pluginFormPluginId == id) closePluginForm()
             if (pluginDetailId == id) pluginDetailId = null
-            if (pluginConsolePluginId == id) pluginConsolePluginId = null
+            if (pluginConsolePluginId == id) {
+                pluginConsolePluginId = null
+                // 绑定对象没了就明确落到「不绑定」, 免得下次打开控制台静默绑到另一个插件上
+                pluginConsoleUnbound = true
+            }
         }
     }
 }
@@ -389,16 +400,14 @@ internal fun PaintViewModel.openPluginForm(
     val storeId = storeIdOverride?.takeIf { it.isNotBlank() } ?: id
     val prevStoreId = pluginFormStoreId ?: pluginFormPluginId
     if (prevStoreId != null && prevStoreId != storeId) {
-        pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
-        pluginParamPersistRunnable = null
+        cancelPluginParamPersist(prevStoreId)
         PluginRepository.saveParamValues(prefs, prevStoreId, pluginFormValues)
         pluginFormPluginId = null
         pluginFormStoreId = null
         pluginFormSchema = PluginParamSchema.EMPTY
         pluginFormValues = emptyMap()
-    } else if (prevStoreId == storeId && pluginParamPersistRunnable != null) {
-        pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
-        pluginParamPersistRunnable = null
+    } else if (prevStoreId == storeId && hasPendingPluginParamPersist(prevStoreId)) {
+        cancelPluginParamPersist(prevStoreId)
         PluginRepository.saveParamValues(prefs, prevStoreId, pluginFormValues)
     }
     val plugin = installedPlugins.find { it.id == id } ?: return
@@ -437,18 +446,44 @@ internal fun PaintViewModel.updatePluginFormValue(key: String, value: PluginPara
     schedulePluginParamPersist(storeId, next)
 }
 
-/** 滑块拖动期高频改值, 落盘做 400ms 防抖, 关闭表单时立即冲刷 */
-private var pluginParamPersistRunnable: Runnable? = null
+/** 滑块拖动期高频改值, 落盘做 400ms 防抖; 按 storeId 分别计时, 不同面板/对话框互不冲掉 */
+private val pluginParamPersistRunnables = HashMap<String, Runnable>()
 
-private fun PaintViewModel.schedulePluginParamPersist(storeId: String, values: Map<String, PluginParamValue>) {
+internal fun PaintViewModel.schedulePluginParamPersist(storeId: String, values: Map<String, PluginParamValue>) {
     if (!isAppContextReady()) return
-    pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
+    pluginParamPersistRunnables.remove(storeId)?.let { mainHandler.removeCallbacks(it) }
     val r = Runnable {
-        pluginParamPersistRunnable = null
+        pluginParamPersistRunnables.remove(storeId)
         if (isAppContextReady()) PluginRepository.saveParamValues(prefs, storeId, values)
     }
-    pluginParamPersistRunnable = r
+    pluginParamPersistRunnables[storeId] = r
     mainHandler.postDelayed(r, 400)
+}
+
+/** 立即落盘某个 store 的待写值 (关闭表单/面板/对话框时调用, 防丢最后一次拖动) */
+internal fun PaintViewModel.flushPluginParamPersist(storeId: String) {
+    pluginParamPersistRunnables.remove(storeId)?.let {
+        mainHandler.removeCallbacks(it)
+        it.run()
+    }
+}
+
+/** 丢弃某个 store 的待写值 (随后由调用方直接写入新值) */
+internal fun PaintViewModel.cancelPluginParamPersist(storeId: String) {
+    pluginParamPersistRunnables.remove(storeId)?.let { mainHandler.removeCallbacks(it) }
+}
+
+internal fun PaintViewModel.hasPendingPluginParamPersist(storeId: String): Boolean =
+    pluginParamPersistRunnables.containsKey(storeId)
+
+/** 立即落盘所有待写值 (插件升级/卸载等要清空表单的场景) */
+internal fun PaintViewModel.flushAllPluginParamPersist() {
+    val pending = pluginParamPersistRunnables.values.toList()
+    pluginParamPersistRunnables.clear()
+    pending.forEach {
+        mainHandler.removeCallbacks(it)
+        it.run()
+    }
 }
 
 internal fun PaintViewModel.resetPluginFormValues() {
@@ -456,8 +491,7 @@ internal fun PaintViewModel.resetPluginFormValues() {
     val storeId = pluginFormStoreId ?: id
     val defaults = pluginFormSchema.defaultValues()
     pluginFormValues = defaults
-    pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
-    pluginParamPersistRunnable = null
+    cancelPluginParamPersist(storeId)
     if (isAppContextReady()) {
         PluginRepository.saveParamValues(prefs, storeId, defaults)
     }
@@ -469,8 +503,7 @@ internal fun PaintViewModel.closePluginForm() {
     val id = pluginFormPluginId
     val storeId = pluginFormStoreId ?: id
     if (storeId != null) {
-        pluginParamPersistRunnable?.let { mainHandler.removeCallbacks(it) }
-        pluginParamPersistRunnable = null
+        cancelPluginParamPersist(storeId)
         if (isAppContextReady()) {
             PluginRepository.saveParamValues(prefs, storeId, pluginFormValues)
         }
@@ -541,6 +574,14 @@ internal fun PaintViewModel.importPluginGradients(id: String) {
                 showActionToast(R.string.plugin_gradient_import_failed)
                 return@withContext
             }
+            val existing = GradientPresetManager.loadUserPresetsStrict(appContext)
+            if (existing == null) {
+                // 现有预设里有损坏条目: 整表回写会把它之后的用户渐变删掉, 宁可导入失败
+                PluginDiagnostics.log("gradient.importAborted", "id" to id, "reason" to "corrupt user presets")
+                showActionToast(R.string.plugin_gradient_import_failed)
+                return@withContext
+            }
+            val existingKeys = existing.map { it.nameStr to it.stops }.toSet()
             val added = gradients.map { g ->
                 GradientPreset(
                     id = UUID.randomUUID().toString(),
@@ -548,8 +589,11 @@ internal fun PaintViewModel.importPluginGradients(id: String) {
                     stops = g.stops.map { GradientColorStop(it.position, it.colorArgb) },
                     isBuiltIn = false,
                 )
+            }.filter { (it.nameStr to it.stops) !in existingKeys }
+            if (added.isEmpty()) {
+                showActionToast(R.string.plugin_gradient_imported, null, 0)
+                return@withContext
             }
-            val existing = GradientPresetManager.loadUserPresets(appContext)
             GradientPresetManager.saveUserPresets(appContext, existing + added)
             PluginDiagnostics.log("gradient.import", "id" to id, "count" to added.size)
             showActionToast(R.string.plugin_gradient_imported, null, added.size)
@@ -654,13 +698,17 @@ internal fun PaintViewModel.importPluginBrushes(id: String) {
 // ---------------------------------------------------------------- 日志
 
 internal fun PaintViewModel.openPluginLog() {
-    pluginLogText = PluginDiagnostics.tail()
+    // 读盘 (含 flush 等后台写盘排空) 必须在 IO 线程: 入口是 UI onClick, 同步读会卡主线程
     pluginLogOpen = true
+    viewModelScope.launch(Dispatchers.IO) {
+        val text = PluginDiagnostics.tail()
+        withContext(Dispatchers.Main) { pluginLogText = text }
+    }
 }
 
 internal fun PaintViewModel.clearPluginLog() {
-    PluginDiagnostics.clear()
     pluginLogText = ""
+    viewModelScope.launch(Dispatchers.IO) { PluginDiagnostics.clear() }
 }
 
 // ---------------------------------------------------------------- 脚本控制台 (≈Krita Scripter 子集)
@@ -674,15 +722,18 @@ private const val CONSOLE_INPUT_CAP = 64 * 1024
 private const val CONSOLE_OUTPUT_CAP = 64 * 1024
 private const val CONSOLE_ENTRY_FN = "__reverieConsoleEntry"
 
-/** 未绑定任何脚本插件时的沙盒标识: 纯 JS 可跑, host.invoke 一律 fail-closed 拒绝 */
-private const val CONSOLE_SANDBOX_ID = "console"
+/**
+ * 未绑定任何脚本插件时的沙盒标识: 纯 JS 可跑, host.invoke 一律 fail-closed 拒绝。
+ * 必须是不可能通过 isValidPluginId 的形态, 否则装一个同名插件就能让「不绑定」控制台继承它的全部权限
+ */
+private const val CONSOLE_SANDBOX_ID = "__console_sandbox__"
 
 /** 可绑定控制台沙盒的脚本插件 (启用且未损坏); host API 权限沿用该插件的授权集 */
 internal fun PaintViewModel.pluginConsoleCandidates(): List<InstalledPlugin> =
     installedPlugins.filter { !it.isBroken && it.enabled && it.manifest?.type == PluginType.SCRIPT_JS }
 
 internal fun PaintViewModel.openPluginConsole() {
-    if (pluginConsolePluginId == null) {
+    if (pluginConsolePluginId == null && !pluginConsoleUnbound) {
         pluginConsolePluginId = pluginConsoleCandidates().firstOrNull()?.id
     }
     pluginConsoleOpen = true
@@ -693,6 +744,7 @@ internal fun PaintViewModel.closePluginConsole() {
 }
 
 internal fun PaintViewModel.selectPluginConsolePlugin(id: String?) {
+    pluginConsoleUnbound = id == null
     pluginConsolePluginId = id
 }
 
@@ -708,7 +760,11 @@ internal fun PaintViewModel.clearPluginConsoleOutput() {
  */
 internal fun PaintViewModel.runPluginConsole() {
     // 与脚本运行互斥: 两者共用同一份代际守卫与引擎线程, 并发会互相覆盖授权
-    if (!isAppContextReady() || pluginConsoleBusy || pluginScriptBusy) return
+    if (!isAppContextReady()) return
+    if (pluginConsoleBusy || pluginScriptBusy || pluginWebViewCallActive) {
+        showActionToast(R.string.plugin_host_busy)
+        return
+    }
     val code = pluginConsoleInput
     if (code.isBlank()) return
     if (code.length > CONSOLE_INPUT_CAP) {
@@ -716,9 +772,13 @@ internal fun PaintViewModel.runPluginConsole() {
         return
     }
     val candidates = pluginConsoleCandidates()
-    // 绑定插件被停用/卸载时回落: 不让沙盒挂在一个已失效的 id 上
-    val bindId = pluginConsolePluginId?.takeIf { id -> candidates.any { it.id == id } }
-        ?: candidates.firstOrNull()?.id
+    // 显式「不绑定」必须真的不绑定; 绑定插件被停用/卸载时同样按未绑定处理 (fail-closed),
+    // 绝不静默改绑到另一个插件 —— 那会让手写 JS 拿到用户没选过的插件的写权限
+    val bindId = if (pluginConsoleUnbound) {
+        null
+    } else {
+        pluginConsolePluginId?.takeIf { id -> candidates.any { it.id == id } }
+    }
     // 令牌自增: 让任何仍在跑的旧运行立刻失效, 同时对齐代际守卫与事件下限
     val token = beginPluginRun()
     pluginConsoleBusy = true

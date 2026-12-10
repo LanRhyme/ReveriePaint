@@ -66,14 +66,18 @@ internal fun PluginWindow(
     opacity: Float = 0.96f,
 ) {
     val colors = Theme.current
-    val shape = RoundedCornerShape(Theme.corners.lg)
-    val x = vm.pluginWindowX
-    val y = vm.pluginWindowY
+    val shape = RoundedCornerShape(Theme.corners.panel)
     LaunchedEffect(Unit) { vm.refreshInstalledPlugins() }
 
     Column(
         modifier = modifier
-            .offset { IntOffset(x.roundToInt().coerceAtLeast(0), y.roundToInt().coerceAtLeast(0)) }
+            .offset {
+                // 位置只在布局阶段读: 拖拽每帧改位不触发整窗重组
+                IntOffset(
+                    vm.pluginWindowX.roundToInt().coerceAtLeast(0),
+                    vm.pluginWindowY.roundToInt().coerceAtLeast(0),
+                )
+            }
             .width(240.dp)
             .heightIn(max = 320.dp)
             .reportUiSlot(vm, UiPanelSlot.PLUGIN_WINDOW)
@@ -103,8 +107,11 @@ internal fun PluginWindow(
                         onDragCancel = { vm.persistPluginWindowState() },
                     ) { change, drag ->
                         change.consume()
-                        val maxX = (vm.floatingHostWidthPx - vm.pluginWindowWidth).coerceAtLeast(0f)
-                        val maxY = (vm.floatingHostHeightPx - vm.pluginWindowHeight).coerceAtLeast(0f)
+                        // 宿主未测量时 maxX/maxY 会算成 0, 把窗吸到左上角: 未测量就只保证不越负边界
+                        val hostW = vm.floatingHostWidthPx
+                        val hostH = vm.floatingHostHeightPx
+                        val maxX = if (hostW > 0f) (hostW - vm.pluginWindowWidth).coerceAtLeast(0f) else Float.MAX_VALUE
+                        val maxY = if (hostH > 0f) (hostH - vm.pluginWindowHeight).coerceAtLeast(0f) else Float.MAX_VALUE
                         vm.pluginWindowX = (vm.pluginWindowX + drag.x).coerceIn(0f, maxX)
                         vm.pluginWindowY = (vm.pluginWindowY + drag.y).coerceIn(0f, maxY)
                     }

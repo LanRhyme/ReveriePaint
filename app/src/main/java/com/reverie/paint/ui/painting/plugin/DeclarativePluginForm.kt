@@ -489,9 +489,7 @@ internal fun CompactPluginParamList(
                 is PluginParamDef.Toggle -> {
                     val checked = (value as? PluginParamValue.BoolVal)?.value ?: def.default
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onValueChange(def.key, PluginParamValue.BoolVal(!checked)) },
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
@@ -501,7 +499,11 @@ internal fun CompactPluginParamList(
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
+                            // 点击区只覆盖标签: ReSwitch 自己处理手势且不消费 down 事件,
+                            // 整行 clickable 会让同一次点击既触发开关又触发行 (双写)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable { onValueChange(def.key, PluginParamValue.BoolVal(!checked)) },
                         )
                         Spacer(Modifier.width(8.dp))
                         ReSwitch(

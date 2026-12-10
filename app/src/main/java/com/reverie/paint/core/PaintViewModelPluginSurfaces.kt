@@ -190,6 +190,7 @@ private fun PaintViewModel.runPluginSurface(
     onDone: (PluginSurfaceState) -> Unit,
 ) {
     if (!isAppContextReady() || pluginScriptBusy || pluginConsoleBusy) return
+    if (pluginWebViewCallActive) return
     val plugin = installedPlugins.find { it.id == pluginId } ?: return
     val manifest = plugin.manifest ?: return
     if (manifest.type != PluginType.SCRIPT_JS || !plugin.enabled) return
@@ -359,6 +360,7 @@ internal fun PaintViewModel.closePluginDialog() {
     val cur = pluginDialogSession
     if (cur != null) {
         clearPendingSurfaceAction(cur.key)
+        flushPluginParamPersist(cur.key)
         PluginSurfaceSandbox.destroy(cur.key)
     }
     pluginDialogSession = null
@@ -372,9 +374,7 @@ internal fun PaintViewModel.updatePluginDialogValue(paramKey: String, value: Plu
     val def = state.schema.byKey[paramKey] ?: return
     val next = state.values + (paramKey to def.coerce(value))
     pluginDialogParams = state.copy(values = next)
-    if (isAppContextReady()) {
-        PluginRepository.saveParamValues(prefs, session.key, next)
-    }
+    schedulePluginParamPersist(session.key, next)
 }
 
 internal fun PaintViewModel.resetPluginDialogValues() {
@@ -382,6 +382,7 @@ internal fun PaintViewModel.resetPluginDialogValues() {
     val state = pluginDialogParams ?: return
     val defaults = state.schema.defaultValues()
     pluginDialogParams = state.copy(values = defaults)
+    cancelPluginParamPersist(session.key)
     if (isAppContextReady()) {
         PluginRepository.saveParamValues(prefs, session.key, defaults)
     }

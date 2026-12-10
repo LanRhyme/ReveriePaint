@@ -355,12 +355,7 @@ private fun PluginWidgetNodeView(
 
         is PluginWidgetToggle -> {
             Row(
-                modifier = modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (enabled) Modifier.clickable { onAction(node.id, !node.value) }
-                        else Modifier,
-                    ),
+                modifier = modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -370,7 +365,14 @@ private fun PluginWidgetNodeView(
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    // 点击区只覆盖标签: ReSwitch 自己处理手势且不消费 down 事件,
+                    // 整行 clickable 会让同一次点击既触发开关又触发行, 脚本收到两次同值 action
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (enabled) Modifier.clickable { onAction(node.id, !node.value) }
+                            else Modifier,
+                        ),
                 )
                 Spacer(Modifier.width(8.dp))
                 ReSwitch(

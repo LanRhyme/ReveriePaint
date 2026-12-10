@@ -1167,7 +1167,8 @@ internal fun PaintViewModel.executeQuickActionById(actionId: String) {
  *
  * - `plugin:<id>` → 脚本插件走主入口 (main), 滤镜插件打开当前层滤镜会话
  * - `plugin:<id>:<actionId>` → 按 manifest.actions 执行指定入口
- * - `plugin:<id>:tool:<toolId>` / `panel:<panelId>` / `dialog:<dialogId>` → 工具/面板/对话框分派
+ * - `plugin:<id>:tool:<toolId>` / `plugin:<id>:panel:<panelId>` / `plugin:<id>:dialog:<dialogId>` → 工具/面板/对话框分派
+ *   (必须带 `plugin:` 前缀; `panel:<pluginId>:<panelId>` 是面板 key/prefs 命名空间, 不是快捷动作 id)
  * 动作 id 已失效 (插件升级/声明删除) 时不执行, 避免误跑成另一个动作
  */
 private fun PaintViewModel.executePluginQuickAction(actionId: String) {

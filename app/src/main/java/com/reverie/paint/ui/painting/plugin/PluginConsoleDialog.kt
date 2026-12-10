@@ -48,6 +48,7 @@ import com.reverie.paint.core.pluginConsoleCandidates
 import com.reverie.paint.core.pluginConsoleInput
 import com.reverie.paint.core.pluginConsoleOutput
 import com.reverie.paint.core.pluginConsolePluginId
+import com.reverie.paint.core.pluginConsoleUnbound
 import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.runPluginConsole
 import com.reverie.paint.core.selectPluginConsolePlugin
@@ -109,7 +110,7 @@ internal fun PluginConsoleDialog(vm: PaintViewModel) {
             ReChip(
                 text = stringResource(R.string.plugin_console_bind_none),
                 onTap = { vm.selectPluginConsolePlugin(null) },
-                selected = vm.pluginConsolePluginId == null,
+                selected = vm.pluginConsoleUnbound,
             )
             vm.pluginConsoleCandidates().forEach { plugin ->
                 ReChip(

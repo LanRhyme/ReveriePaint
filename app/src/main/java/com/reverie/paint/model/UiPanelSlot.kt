@@ -5,9 +5,9 @@
 package com.reverie.paint.model
 
 /**
- * 前缓冲裁剪与 50% 运笔避让所用的 UI 槽位表（共 26 个槽位）。
+ * 前缓冲裁剪与 50% 运笔避让所用的 UI 槽位表（共 30 个槽位）。
  *
- * - [evadable]：是否参与运笔靠近 50% 半透明避让（共 12 个：5 个 QUICK_* + 4 个钉住/参考 + 绘图辅助面板 + 倒计时 + 插件小窗）。
+ * - [evadable]：是否参与运笔靠近 50% 半透明避让（共 16 个）。
  * - [shadowPadHDp] / [shadowPadTopDp] / [shadowPadBottomDp]：面板外部软阴影
  *   超出 boundsInRoot() 的外扩 dp，用于生成前缓冲孔径裁剪区。
  *
@@ -23,7 +23,7 @@ enum class UiPanelSlot(
     /** 底部软阴影外扩（dp）。 */
     val shadowPadBottomDp: Float = 26f,
 ) {
-    // 1. 常驻/非渐隐槽位（13 个：仅做孔径裁剪与局部合成保护，不参与 50% 避让）
+    // 1. 常驻/非渐隐槽位（仅做孔径裁剪与局部合成保护，不参与 50% 避让）
     TOP_BAR(evadable = false, shadowPadHDp = 12f, shadowPadTopDp = 8f, shadowPadBottomDp = 16f),
     TOOL_RAIL(evadable = false, shadowPadHDp = 12f, shadowPadTopDp = 8f, shadowPadBottomDp = 16f),
     SLIDER_RAIL(evadable = false, shadowPadHDp = 12f, shadowPadTopDp = 8f, shadowPadBottomDp = 16f),
@@ -42,7 +42,7 @@ enum class UiPanelSlot(
      */
     LAYER_FILTER_ADJUST_CARD(evadable = false, shadowPadHDp = 18f, shadowPadTopDp = 12f, shadowPadBottomDp = 26f),
 
-    // 2. 可避让悬浮小窗与钉住/参考面板（11 个：孔径保护 + 32dp/40dp 50% 半透明避让）
+    // 2. 可避让悬浮小窗与钉住/参考面板（孔径保护 + 32dp/40dp 50% 半透明避让）
     QUICK_ACTION(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     QUICK_BRUSH(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     QUICK_COLOR(evadable = true, shadowPadHDp = 18f, shadowPadTopDp = 12f, shadowPadBottomDp = 26f),
@@ -70,7 +70,7 @@ enum class UiPanelSlot(
     companion object {
         val COUNT: Int get() = entries.size
 
-        /** 参与 50% 避让的槽位（5 个 QUICK_* + 4 个钉住/参考 + 绘图辅助面板 + 倒计时 + 插件小窗）。 */
+        /** 参与 50% 避让的槽位（QUICK_* + 钉住/参考 + 绘图辅助面板 + 倒计时 + 插件小窗/面板）。 */
         val EVADABLE: List<UiPanelSlot> = entries.filter { it.evadable }
 
         /** [EVADABLE] 的数组形式，供热路径用下标循环遍历（零分配）。 */

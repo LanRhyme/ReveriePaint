@@ -83,6 +83,8 @@ object PluginRepository {
     private const val PLUGIN_PANEL_COLLAPSED_KEY = "plugin_panel_collapsed"
     private const val PLUGINS_DIR = "plugins"
     private const val STAGING_PREFIX = ".staging-"
+    private const val OLD_PREFIX = ".old-"
+    private const val IMPORT_TEMP_PREFIX = "plugin-import-"
 
     private val lock = Any()
 
@@ -403,24 +405,34 @@ object PluginRepository {
     // ---------------------------------------------------------------- 扫描
 
     /**
-     * 扫描已安装插件 (阻塞 IO); 顺带清理超过 1 小时的残留 staging 目录
+     * 扫描已安装插件 (阻塞 IO); 顺带清理超过 1 小时的残留 staging / 备份目录与导入临时包,
+     * 并剔除目录已不存在的注册表条目 (否则同 id 重装会命中"权限未变"分支继承旧授权)
      */
     fun scan(context: Context, prefs: SharedPreferences): List<InstalledPlugin> {
         val root = pluginsDir(context)
         if (!root.isDirectory) return emptyList()
         val now = System.currentTimeMillis()
         root.listFiles()?.forEach { f ->
-            if (f.isDirectory && f.name.startsWith(STAGING_PREFIX) && now - f.lastModified() > 3600_000L) {
+            val stale = f.isDirectory && now - f.lastModified() > 3600_000L
+            if (stale && (f.name.startsWith(STAGING_PREFIX) || f.name.startsWith(OLD_PREFIX))) {
                 f.deleteRecursively()
+            }
+        }
+        // 导入临时包只靠 finally 删除, 进程被杀会永久残留 (单包可达 64MB)
+        context.cacheDir.listFiles()?.forEach { f ->
+            if (f.isFile && f.name.startsWith(IMPORT_TEMP_PREFIX) && now - f.lastModified() > 3600_000L) {
+                f.delete()
             }
         }
         val registry = synchronized(lock) { readRegistry(prefs) }
         val result = ArrayList<InstalledPlugin>()
+        val dirIds = HashSet<String>()
         root.listFiles()?.filter { it.isDirectory && !it.name.startsWith(".") }?.sortedBy { it.name }?.forEach { dir ->
+            dirIds.add(dir.name)
             val manifestFile = File(dir, "manifest.json")
             var manifest: PluginManifest? = null
             var loadError: PluginManifestErrorCode? = null
-            if (manifestFile.isFile) {
+            if (manifestFile.isFile && manifestFile.length() <= PluginPackageLimits.MAX_JSON_BYTES) {
                 when (val r = PluginManifest.parse(manifestFile.readText())) {
                     is PluginManifestResult.Ok -> manifest = r.manifest
                     is PluginManifestResult.Err -> loadError = r.code
@@ -454,6 +466,16 @@ object PluginRepository {
                 )
             )
         }
+        // 注册表条目与目录存在性对齐: 目录已消失的条目必须清掉, 否则同 id 重装会命中"权限未变"分支继承旧授权
+        val orphans = registry.keys().asSequence().toList().filter { it !in dirIds }
+        if (orphans.isNotEmpty()) {
+            synchronized(lock) {
+                val fresh = readRegistry(prefs)
+                orphans.forEach { fresh.remove(it) }
+                prefs.edit().putString(REGISTRY_KEY, fresh.toString()).apply()
+            }
+            PluginDiagnostics.log("scan.orphanRegistry", "ids" to orphans.joinToString(","))
+        }
         return result
     }
 
@@ -481,8 +503,9 @@ object PluginRepository {
     }
 
     fun uninstall(context: Context, prefs: SharedPreferences, id: String): Boolean {
-        val dir = File(pluginsDir(context), id)
-        val deleted = !dir.exists() || dir.deleteRecursively()
+        // 纵深校验: id 不合法时绝不碰文件系统 (防目录穿越式删除), 只清注册表与参数键
+        val dir = if (PluginPathGuard.isValidPluginId(id)) File(pluginsDir(context), id) else null
+        val deleted = dir != null && (!dir.exists() || dir.deleteRecursively())
         synchronized(lock) {
             val registry = readRegistry(prefs)
             registry.remove(id)

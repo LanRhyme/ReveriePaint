@@ -21,7 +21,10 @@ std::string wasmProcess(const uint8_t *wasmBytes, size_t wasmLen, const std::str
 {
     if (!wasmBytes || wasmLen == 0 || !rgba || w <= 0 || h <= 0) return "invalid wasm input";
     const uint64_t pixels = static_cast<uint64_t>(w) * h;
-    if (pixels > maxPixels) return "pixel budget exceeded";
+    // 宿主预算经 JNI jlong 传入, 0/负值会溢出成巨大值: 归一化到硬上限, 不能绕过预算检查
+    constexpr uint64_t kWasmMaxPixels = kWasmRuntimeMemoryLimit / 4;
+    const uint64_t budget = (maxPixels == 0 || maxPixels > kWasmMaxPixels) ? kWasmMaxPixels : maxPixels;
+    if (pixels > budget) return "pixel budget exceeded";
     const size_t pixelBytes = static_cast<size_t>(pixels) * 4;
     if (pixelBytes + paramsJson.size() > kWasmRuntimeMemoryLimit) return "payload exceeds memory limit";
 
@@ -44,6 +47,7 @@ std::string wasmProcess(const uint8_t *wasmBytes, size_t wasmLen, const std::str
         }
         r = m3_LoadModule(runtime, module);
         if (r) {
+            m3_FreeModule(module); // 加载失败时模块不归 runtime 所有, 不释放会每帧泄漏一次
             error = std::string("load: ") + r;
             break;
         }
@@ -100,7 +104,15 @@ std::string wasmProcess(const uint8_t *wasmBytes, size_t wasmLen, const std::str
             error = "module returned error code " + std::to_string(ret);
             break;
         }
-        std::memcpy(rgba, mem, pixelBytes);
+        // 模块在 process() 内执行 memory.grow 会 realloc 移动线性内存: 回读前必须重新取指针,
+        // 否则 memcpy 读的是已释放的旧缓冲区 (use-after-free)
+        uint32_t outMemSize = 0;
+        uint8_t *outMem = m3_GetMemory(runtime, &outMemSize, 0);
+        if (!outMem || static_cast<uint64_t>(outMemSize) < pixelBytes) {
+            error = "module memory too small after call";
+            break;
+        }
+        std::memcpy(rgba, outMem, pixelBytes);
     } while (false);
     m3_FreeRuntime(runtime);
     m3_FreeEnvironment(env);

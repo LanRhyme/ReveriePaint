@@ -44,18 +44,21 @@ bool ReverieCore::pluginShaderWritePreview(const QVector<int> &indices, const qu
     if (!work || !orig) return false;
 
     bool any = false;
+    // 无选区时 work 缓冲不会被 blendWithSelectionMask 污染: 整幅只需转换一次, 不必每层重跑
+    const bool selectionActive = hasSelection();
+    if (!selectionActive) blitBgraToRgbaFast(rgbaIn, w * 4, work, w * 4, w, h);
     for (int index : indices) {
         if (!isLayerEditable(index) || !collabCanEditLayerIndex(index)) continue;
         KisPaintDeviceSP dev = layerPaintDeviceFor(m_layers[index]);
         KisPaintDeviceSP backup = findFilterBackup(index);
         if (!dev || !backup) continue;
 
-        // 每层重新从 shader 结果转换, 避免上一层的选区混合污染 work 缓冲
-        blitBgraToRgbaFast(rgbaIn, w * 4, work, w * 4, w, h);
+        // 有选区时每层重新从 shader 结果转换, 避免上一层的选区混合污染 work 缓冲
+        if (selectionActive) blitBgraToRgbaFast(rgbaIn, w * 4, work, w * 4, w, h);
         QImage img(work, w, h, w * 4, QImage::Format_ARGB32_Premultiplied);
         backup->readBytes(orig, 0, 0, w, h);
         const QImage origImg(orig, w, h, w * 4, QImage::Format_ARGB32_Premultiplied);
-        if (hasSelection()) {
+        if (selectionActive) {
             blendWithSelectionMask(img, origImg, m_selection, 0, 0, w, h);
         }
         dev->writeBytes(img.constBits(), 0, 0, w, h);

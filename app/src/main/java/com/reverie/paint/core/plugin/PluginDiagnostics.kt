@@ -11,6 +11,10 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 object PluginDiagnostics {
     const val TAG = "ReveriePlugin"
@@ -18,9 +22,18 @@ object PluginDiagnostics {
     const val DIR = "plugin_diag"
     const val LOG_NAME = "plugin.log"
 
+    /** 内存队列上限: 脚本刷日志时丢弃最旧, 不让写盘拖垮调用线程也不无限占内存 */
+    private const val MAX_QUEUE = 512
+
     @Volatile
     private var logDir: File? = null
     private val lock = Any()
+    private val queue = ArrayDeque<String>(MAX_QUEUE)
+
+    /** 写盘只在这一条后台线程做: 调用方可能是 UI 线程 (启停插件/打开日志面板), 同步 append 等于主线程 IO */
+    private val writer: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "reverie-plugin-diag").apply { isDaemon = true }
+    }
 
     fun init(filesDir: File) {
         logDir = File(filesDir, DIR).also { it.mkdirs() }
@@ -54,23 +67,51 @@ object PluginDiagnostics {
         }
         val dir = logDir ?: return
         synchronized(lock) {
+            if (queue.size >= MAX_QUEUE) queue.removeFirst()
+            queue.addLast(line)
+        }
+        writer.execute { drain(dir) }
+    }
+
+    private fun drain(dir: File) {
+        val batch = synchronized(lock) {
+            if (queue.isEmpty()) return
+            val out = queue.toList()
+            queue.clear()
+            out
+        }
+        try {
+            dir.mkdirs()
+            val f = File(dir, LOG_NAME)
+            val text = batch.joinToString("\n", postfix = "\n")
+            if (f.exists() && f.length() + text.length > MAX_BYTES) {
+                val rolled = File(dir, "$LOG_NAME.1")
+                rolled.delete()
+                f.renameTo(rolled)
+            }
+            f.appendText(text)
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 等后台写盘排空 (有界): 读日志/清日志前调用, 保证顺序与可见性 */
+    fun flush(timeoutMs: Long = 2_000L) {
+        val dir = logDir ?: return
+        val latch = CountDownLatch(1)
+        writer.execute {
             try {
-                dir.mkdirs()
-                val f = File(dir, LOG_NAME)
-                if (f.exists() && f.length() + line.length + 1 > MAX_BYTES) {
-                    val rolled = File(dir, "$LOG_NAME.1")
-                    rolled.delete()
-                    f.renameTo(rolled)
-                }
-                f.appendText(line + "\n")
-            } catch (_: Throwable) {
+                drain(dir)
+            } finally {
+                latch.countDown()
             }
         }
+        latch.await(timeoutMs, TimeUnit.MILLISECONDS)
     }
 
     /** 日志面板/诊断报告用: 取末尾 [maxBytes] 字节 (不足时连带滚动文件) */
     fun tail(maxBytes: Int = 64 * 1024): String {
         val dir = logDir ?: return ""
+        flush()
         synchronized(lock) {
             val cur = File(dir, LOG_NAME).takeIf { it.exists() }?.readText().orEmpty()
             val prev = File(dir, "$LOG_NAME.1").takeIf { it.exists() }?.readText().orEmpty()
@@ -84,7 +125,8 @@ object PluginDiagnostics {
 
     fun clear() {
         val dir = logDir ?: return
-        synchronized(lock) {
+        synchronized(lock) { queue.clear() }
+        writer.execute {
             try {
                 File(dir, LOG_NAME).delete()
                 File(dir, "$LOG_NAME.1").delete()

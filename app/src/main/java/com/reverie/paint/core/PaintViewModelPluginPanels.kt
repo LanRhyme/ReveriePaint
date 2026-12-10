@@ -51,6 +51,9 @@ private const val PLUGIN_PANEL_MAX_OPEN = 2
 internal var PaintViewModel.pluginPanels: List<PluginPanelEntry> by mutableStateOf(emptyList())
 internal var PaintViewModel.pluginPanelIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
 internal var PaintViewModel.openPluginPanelKeys: List<String> by mutableStateOf(emptyList())
+
+/** 打开时分配的槽位 (保持到关闭, 不随另一面板开关而跳变) */
+internal var PaintViewModel.pluginPanelSlots: Map<String, UiPanelSlot> by mutableStateOf(emptyMap())
 internal var PaintViewModel.pluginPanelParams: Map<String, PluginPanelParams> by mutableStateOf(emptyMap())
 internal var PaintViewModel.pluginPanelPositions: Map<String, Pair<Float, Float>> by mutableStateOf(emptyMap())
 
@@ -170,6 +173,7 @@ internal fun PaintViewModel.syncPluginPanels() {
         PluginSurfaceSandbox.destroy(it)
     }
     openPluginPanelKeys = openPluginPanelKeys.filter { it in valid }
+    pluginPanelSlots = pluginPanelSlots.filterKeys { it in valid }
     loadingPluginPanelParamKeys.retainAll(valid)
     pluginPanelParams = pluginPanelParams.filterKeys { it in valid }
     pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { it in valid }
@@ -186,6 +190,13 @@ internal fun PaintViewModel.openPluginPanel(key: String) {
             PluginSurfaceSandbox.destroy(it)
         }
         openPluginPanelKeys = next
+        pluginPanelSlots = pluginPanelSlots.filterKeys { it in next }
+        // 槽位在打开时分配并保持到关闭: 按列表下标分配的话, 关掉 A 会让 B 从 PLUGIN_PANEL_B 跳到 A, 避让矩形跟着跳
+        if (key !in pluginPanelSlots) {
+            val used = pluginPanelSlots.values.toSet()
+            val free = listOf(UiPanelSlot.PLUGIN_PANEL_A, UiPanelSlot.PLUGIN_PANEL_B).firstOrNull { it !in used }
+            if (free != null) pluginPanelSlots = pluginPanelSlots + (key to free)
+        }
     }
     ensurePluginPanelParams(key)
 }
@@ -197,16 +208,13 @@ internal fun PaintViewModel.togglePluginPanel(key: String) {
 
 internal fun PaintViewModel.closePluginPanel(key: String) {
     clearPendingSurfaceAction(key)
+    flushPluginParamPersist(key)
     PluginSurfaceSandbox.destroy(key)
     openPluginPanelKeys = openPluginPanelKeys - key
+    pluginPanelSlots = pluginPanelSlots - key
 }
 
-internal fun PaintViewModel.pluginPanelSlot(key: String): UiPanelSlot? =
-    when (openPluginPanelKeys.indexOf(key)) {
-        0 -> UiPanelSlot.PLUGIN_PANEL_A
-        1 -> UiPanelSlot.PLUGIN_PANEL_B
-        else -> null
-    }
+internal fun PaintViewModel.pluginPanelSlot(key: String): UiPanelSlot? = pluginPanelSlots[key]
 
 /** 首次打开时在 IO 线程载入声明式参数面板自己的 schema 与已存取值 (HTML / 控件树面板不读参数) */
 internal fun PaintViewModel.ensurePluginPanelParams(key: String) {
@@ -235,15 +243,14 @@ internal fun PaintViewModel.updatePluginPanelValue(key: String, paramKey: String
     val def = state.schema.byKey[paramKey] ?: return
     val next = state.values + (paramKey to def.coerce(value))
     pluginPanelParams = pluginPanelParams + (key to state.copy(values = next))
-    if (isAppContextReady()) {
-        PluginRepository.saveParamValues(prefs, key, next)
-    }
+    schedulePluginParamPersist(key, next)
 }
 
 internal fun PaintViewModel.resetPluginPanelValues(key: String) {
     val state = pluginPanelParams[key] ?: return
     val defaults = state.schema.defaultValues()
     pluginPanelParams = pluginPanelParams + (key to state.copy(values = defaults))
+    cancelPluginParamPersist(key)
     if (isAppContextReady()) {
         PluginRepository.saveParamValues(prefs, key, defaults)
     }

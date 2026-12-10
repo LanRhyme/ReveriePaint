@@ -161,8 +161,12 @@ internal fun PaintViewModel.selectPluginToolKey(key: String) {
         exitPluginTool()
         return
     }
+    // 先切工具再提交插件状态: applyTool 在文本图层/快速形状编辑时会早退 (只弹提示),
+    // 若先写 activePluginToolKey 并开表单, 就会出现胶囊亮着但 currentToolId 没切过去、
+    // 再点一次也退不出的半更新状态
+    applyTool(Tool.PLUGIN.id, force = true)
+    if (currentToolId != Tool.PLUGIN.id) return
     activePluginToolKey = key
     activePluginToolId = tool.pluginId
     openPluginFormForTool(tool)
-    applyTool(Tool.PLUGIN.id, force = true)
 }

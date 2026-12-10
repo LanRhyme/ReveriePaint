@@ -321,21 +321,30 @@ class PluginShaderRuntime(private val fragmentSource: String) : PluginPixelRunti
 
     private fun ensureBuffers(w: Int, h: Int): Boolean {
         val bytes = w * h * 4
-        if (readBuffer == null || readBuffer!!.capacity() < bytes) {
-            readBuffer = ByteBuffer.allocate(bytes).order(ByteOrder.nativeOrder())
-        }
-        if (uploadBuffer == null || uploadBuffer!!.capacity() < bytes) {
-            uploadBuffer = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
-        }
-        if (resultBitmap == null || resultBitmap!!.width != w || resultBitmap!!.height != h) {
-            resultBitmap?.recycle()
-            resultBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        }
-        if (vertexBuffer == null) {
-            vertexBuffer = ByteBuffer.allocateDirect(4 * 2 * 4)
-                .order(ByteOrder.nativeOrder())
-                .asFloatBuffer()
-                .put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
+        try {
+            // 文档缩小时主动换小缓冲, 免得大图→小图后长期占住几十 MB
+            if (readBuffer == null || readBuffer!!.capacity() < bytes || readBuffer!!.capacity() > bytes * 2) {
+                // glReadPixels 直接写 direct buffer, 省掉 heap buffer 的额外 JNI 拷贝
+                readBuffer = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+            }
+            if (uploadBuffer == null || uploadBuffer!!.capacity() < bytes || uploadBuffer!!.capacity() > bytes * 2) {
+                uploadBuffer = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+            }
+            if (resultBitmap == null || resultBitmap!!.width != w || resultBitmap!!.height != h) {
+                resultBitmap?.recycle()
+                resultBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            }
+            if (vertexBuffer == null) {
+                vertexBuffer = ByteBuffer.allocateDirect(4 * 2 * 4)
+                    .order(ByteOrder.nativeOrder())
+                    .asFloatBuffer()
+                    .put(floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f))
+            }
+        } catch (oom: OutOfMemoryError) {
+            // 工作线程上未捕获的 OOM 会直接杀进程: 降级成"该插件失败", 会话照常可取消/提交
+            compileError = "out of memory allocating pixel buffers"
+            PluginDiagnostics.log("shader.oom", "w" to w, "h" to h)
+            return false
         }
         return true
     }

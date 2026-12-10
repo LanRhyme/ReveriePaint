@@ -60,9 +60,15 @@ internal fun PaintViewModel.pluginPixelsRead(snap: PluginDispatchSnapshot, index
         src.copyPixelsToBuffer(buf)
         val pixels = buf.array()
         val rowBytes = rw * 4
-        val region = ByteArray(rw * rh * 4)
-        for (row in 0 until rh) {
-            System.arraycopy(pixels, ((y + row) * w + x) * 4, region, row * rowBytes, rowBytes)
+        // 整幅读取时不必再拷一份区域数组
+        val region = if (x == 0 && y == 0 && rw == w && rh == h) {
+            pixels
+        } else {
+            ByteArray(rw * rh * 4).also { out ->
+                for (row in 0 until rh) {
+                    System.arraycopy(pixels, ((y + row) * w + x) * 4, out, row * rowBytes, rowBytes)
+                }
+            }
         }
         val data = Base64.encodeToString(region, Base64.NO_WRAP)
         PluginHostBridge.ok(

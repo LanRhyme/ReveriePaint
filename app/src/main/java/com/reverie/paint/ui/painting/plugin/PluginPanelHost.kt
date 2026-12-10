@@ -172,7 +172,6 @@ private fun PluginPanelWindow(
     val windowShape = remember(collapsed, corners) {
         if (collapsed) CircleShape else RoundedCornerShape(corners.panel)
     }
-    val pos = vm.pluginPanelPositions[entry.key]
     var windowSize by remember(entry.key) { mutableStateOf(IntSize.Zero) }
     val clampOut = remember(entry.key) { WindowOrigin() }
     val icon = vm.pluginPanelIcons[entry.key]
@@ -235,6 +234,8 @@ private fun PluginPanelWindow(
 
     Box(
         modifier = Modifier.offset {
+            // 位置只在布局阶段读: 拖拽每帧改位不会触发整窗 (含控件树/WebView) 重组, 与内置快捷窗同一手法
+            val pos = vm.pluginPanelPositions[entry.key]
             if (pos != null && isFloatingWindowPositioned(pos.first, pos.second)) {
                 val hostW = vm.floatingHostWidthPx
                 val hostH = vm.floatingHostHeightPx
@@ -387,7 +388,7 @@ private fun PluginPanelWindow(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_chevron_down),
-                                    contentDescription = null,
+                                    contentDescription = stringResource(R.string.collapse),
                                     tint = colors.subText,
                                     modifier = Modifier.size(13.dp),
                                 )

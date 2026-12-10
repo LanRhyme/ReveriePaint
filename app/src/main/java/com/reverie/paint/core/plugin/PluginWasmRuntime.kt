@@ -77,18 +77,26 @@ class PluginWasmRuntime(
         val w = src.width
         val h = src.height
         val bytes = w * h * 4
-        if (transfer == null || transfer!!.capacity() < bytes) {
-            transfer = ByteBuffer.allocate(bytes)
+        try {
+            // 文档缩小时主动换小缓冲, 免得大图→小图后长期占住几十 MB
+            if (transfer == null || transfer!!.capacity() < bytes || transfer!!.capacity() > bytes * 2) {
+                transfer = ByteBuffer.allocate(bytes)
+            }
+            if (resultBitmap == null || resultBitmap!!.width != w || resultBitmap!!.height != h) {
+                resultBitmap?.recycle()
+                resultBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            }
+            val buf = transfer!!
+            buf.position(0)
+            src.copyPixelsToBuffer(buf)
+            buf.position(0)
+            resultBitmap!!.copyPixelsFromBuffer(buf)
+        } catch (oom: OutOfMemoryError) {
+            // 工作线程上未捕获的 OOM 会直接杀进程: 降级成"该插件失败", 会话照常可取消/提交
+            compileError = "out of memory allocating pixel buffers"
+            PluginDiagnostics.log("wasm.oom", "w" to w, "h" to h)
+            return null
         }
-        if (resultBitmap == null || resultBitmap!!.width != w || resultBitmap!!.height != h) {
-            resultBitmap?.recycle()
-            resultBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        }
-        val buf = transfer!!
-        buf.position(0)
-        src.copyPixelsToBuffer(buf)
-        buf.position(0)
-        resultBitmap!!.copyPixelsFromBuffer(buf)
         val params = PluginParamValueCodec.toJson(values)
         val err = ReverieCoreBridge.pluginWasmProcess(wasmBytes, entryFunc, resultBitmap!!, params, MAX_PIXELS)
         if (err.isNotEmpty()) {

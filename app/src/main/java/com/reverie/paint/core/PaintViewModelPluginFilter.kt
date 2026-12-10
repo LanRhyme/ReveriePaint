@@ -65,6 +65,9 @@ private var pfSessionMirror: PluginFilterSession? = null
 /** 提交在途: 期间冻结参数/预览开关/预览重算, 否则代际被顶掉会让提交链中止却仍提交最后一次预览的像素 */
 private var pfCommitting = false
 
+/** 提交请求在预览链在途时挂起: 链收尾后再提交, 避免两条链同时读写同一 src/结果位图 */
+private var pfPendingCommit = false
+
 /** 单层写回目标 (复用单元素数组, 避免每层每帧分配) */
 private val pfWriteTargets = IntArray(1)
 
@@ -234,6 +237,11 @@ internal fun PaintViewModel.requestPluginFilterPreview() {
             showActionToast(R.string.plugin_shader_compile_failed)
         }
         pfBusy = false
+        if (pfPendingCommit) {
+            pfPendingCommit = false
+            commitPluginFilter()
+            return@renderPluginFilterLayers
+        }
         if (pfPending && !pfCommitting) {
             pfPending = false
             requestPluginFilterPreview()
@@ -355,6 +363,13 @@ internal fun PaintViewModel.commitPluginFilter() {
         return
     }
     if (pfCommitting) return
+    // 在途预览链仍占着插件线程并读写同一份 src/结果位图: 顶掉代际只能让它的回调不写回,
+    // 挡不住正在跑的渲染, 故先挂起提交, 等链收尾 (onFinished) 再提交
+    if (pfBusy) {
+        pfPendingCommit = true
+        return
+    }
+    pfPendingCommit = false
     val schema = pluginFilterSchema
     val values = pluginFilterValues
     val seed = pfSeed
@@ -425,6 +440,7 @@ internal fun PaintViewModel.cancelPluginFilter() {
     val s = pluginFilterSession ?: return
     pfGeneration++
     pfPending = false
+    pfPendingCommit = false
     runCore(after = {
         notifyLayerChanged()
         clearPluginFilterSession()

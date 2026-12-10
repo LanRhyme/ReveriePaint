@@ -40,6 +40,7 @@ import com.reverie.paint.core.*
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
+import androidx.compose.foundation.shape.RoundedCornerShape
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.model.Tool
@@ -421,13 +422,13 @@ private fun AllToolCell(
                 modifier = modifier
                     .height(34.dp)
                     .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(Theme.cornerShape(7.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(
                         if (isSelected) Morandi.accent.copy(alpha = 0.22f)
                         else Morandi.panelHi.copy(alpha = 0.35f)
                     )
                     .then(
-                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), Theme.cornerShape(7.dp))
+                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), RoundedCornerShape(Theme.corners.sm))
                         else Modifier
                     )
                     .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
@@ -489,13 +490,13 @@ private fun AllToolCell(
                 modifier = modifier
                     .height(34.dp)
                     .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(Theme.cornerShape(7.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(
                         if (isSelected) Morandi.accent.copy(alpha = 0.22f)
                         else Morandi.panelHi.copy(alpha = 0.35f)
                     )
                     .then(
-                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), Theme.cornerShape(7.dp))
+                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), RoundedCornerShape(Theme.corners.sm))
                         else Modifier
                     )
                     .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
@@ -542,13 +543,13 @@ private fun AllToolCell(
                 modifier = modifier
                     .height(34.dp)
                     .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(Theme.cornerShape(7.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(
                         if (isSelected) Morandi.accent.copy(alpha = 0.22f)
                         else Morandi.panelHi.copy(alpha = 0.35f)
                     )
                     .then(
-                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), Theme.cornerShape(7.dp))
+                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), RoundedCornerShape(Theme.corners.sm))
                         else Modifier
                     )
                     .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
@@ -592,13 +593,13 @@ private fun AllToolCell(
                 modifier = modifier
                     .height(34.dp)
                     .pressScale(cellSource, pressedScale = 0.95f)
-                    .clip(Theme.cornerShape(7.dp))
+                    .clip(RoundedCornerShape(Theme.corners.sm))
                     .background(
                         if (isSelected) Morandi.accent.copy(alpha = 0.22f)
                         else Morandi.panelHi.copy(alpha = 0.35f)
                     )
                     .then(
-                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), Theme.cornerShape(7.dp))
+                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), RoundedCornerShape(Theme.corners.sm))
                         else Modifier
                     )
                     .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)

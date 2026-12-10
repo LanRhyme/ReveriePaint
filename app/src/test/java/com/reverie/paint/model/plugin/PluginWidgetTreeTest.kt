@@ -614,4 +614,13 @@ class PluginWidgetTreeTest {
         assertEquals(PluginWidgetTreeError.BAD_CANVAS, errCode("""{"items":[{"type":"canvas","height":60,"pixelWidth":1,"pixelHeight":1,"pixelsBase64":"bad!"}]}"""))
         assertEquals(PluginWidgetTreeError.BAD_CANVAS, errCode("""{"items":[{"type":"canvas","height":60,"commands":[{"type":"path","points":[[0,0]],"color":"#FFFFFF"}]}]}"""))
     }
+
+    @Test
+    fun `rejects tree json over the size limit`() {
+        // 上限按字符数卡 (MAX_TREE_JSON_BYTES = 512 KiB); 构造一个刚好超限的合法结构
+        val padding = "x".repeat(PluginWidgetTreeParser.MAX_TREE_JSON_BYTES)
+        val json = """{"title":"t","items":[{"type":"text","label":"L","value":"$padding"}]}"""
+        assertTrue(json.length > PluginWidgetTreeParser.MAX_TREE_JSON_BYTES)
+        assertEquals(PluginWidgetTreeError.INVALID_JSON, errCode(json))
+    }
 }

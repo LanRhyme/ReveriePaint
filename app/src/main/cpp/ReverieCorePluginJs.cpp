@@ -51,6 +51,29 @@ int jsInterruptHandler(JSRuntime *, void *opaque)
     return 0;
 }
 
+/**
+ * 入口函数名白名单: 只允许标识符形态, 且拒绝能构造/执行代码的内建全局。
+ * manifest 声明的 entry 只应是插件脚本自己定义的函数, 不该拿到 eval/Function 这类宿主能力。
+ */
+bool isSafeEntryName(const std::string &name)
+{
+    if (name.empty() || name.size() > 128) return false;
+    for (size_t i = 0; i < name.size(); ++i) {
+        const char c = name[i];
+        const bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c == '$';
+        const bool digit = (c >= '0' && c <= '9');
+        if (i == 0 ? !alpha : !(alpha || digit)) return false;
+    }
+    static const char *kDenied[] = {
+        "eval", "Function", "AsyncFunction", "GeneratorFunction", "AsyncGeneratorFunction",
+        "globalThis", "host", "WebAssembly", "import", "Proxy", "Reflect",
+    };
+    for (const char *d : kDenied) {
+        if (name == d) return false;
+    }
+    return true;
+}
+
 std::string jsValueToStdString(JSContext *ctx, JSValueConst v)
 {
     const char *s = JS_ToCString(ctx, v);
@@ -94,6 +117,11 @@ JSValue jsHostInvoke(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv)
         invoker = g_hostInvoker;
     }
     if (!invoker) return JS_ThrowInternalError(ctx, "host bridge unavailable");
+    // 中断 handler 在 JS 阻塞于宿主调用期间不生效: 超时后不再向上调用, 否则卡死的沙盒会一直占着线程
+    if (sb->deadlineMs > 0 && nowMs() > sb->deadlineMs) {
+        sb->timedOut = true;
+        return JS_ThrowInternalError(ctx, "script timed out");
+    }
     const std::string result = invoker(sb->pluginId, method, args);
     return JS_NewString(ctx, result.c_str());
 }
@@ -201,6 +229,11 @@ std::string jsCall(int64_t handle, const std::string &fnName, const std::string 
     JS_UpdateStackTop(sb->rt);
     sb->timedOut = false;
     sb->deadlineMs = timeoutMs > 0 ? nowMs() + timeoutMs : 0;
+
+    if (!isSafeEntryName(fnName)) {
+        sb->deadlineMs = 0;
+        return R"({"ok":false,"error":"entry function name not allowed"})";
+    }
 
     JSValue global = JS_GetGlobalObject(sb->ctx);
     JSValue fn = JS_GetPropertyStr(sb->ctx, global, fnName.c_str());
