@@ -51,7 +51,7 @@
 - `name`: 必填非空, ≤100 字符; `author` (≤100 字符) / `description` (≤2000 字符) / `license` (≤64 字符) / `homepage` (≤256 字符, 非空须 `http://` 或 `https://`) / `category` (≤64 字符) / `tags` (≤8 条非空 ≤32 字符, 去重) / `permissions` (缺省空集) 均可选
 - `permissions`: 见 §4; 出现未知权限名 → 整个 manifest 拒绝 (fail-closed)
 - `i18n`: ≤16 个语言标签, 标签须匹配 `^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`
-- `actions[]` / `tools[]` / `panels[]` / `dialogs[]`: 仅 `script_js` 可声明 `tools`/`panels`/`dialogs` (每类 ≤8 条); 四者均支持可选 `description` (≤200 字符) 与可选 `shortcut` (≤64 可打印 ASCII 推荐快捷键); `tools[]` 支持独立 `params` 文件; `panels[]` 允许 `width` `160..420` / `height` `120..480`, `dialogs[]` 允许 `width` `220..460` / `height` `140..480`
+- `actions[]` / `tools[]` / `panels[]` / `dialogs[]`: 仅 `script_js` 可声明 `tools`/`panels`/`dialogs` (每类 ≤8 条, 非脚本类型声明即整份 manifest 拒绝); `actions[]` **不做类型门控** (任何类型都可声明, 但只有 `script_js` 运行时才会执行, 其它类型声明的 actions 不会注册任何入口); 四者均支持可选 `description` (≤200 字符) 与可选 `shortcut` (≤64 可打印 ASCII 推荐快捷键); `tools[]` 支持独立 `params` 文件; `panels[]` 允许 `width` `160..420` / `height` `120..480`, `dialogs[]` 允许 `width` `220..460` / `height` `140..480`
 - 所有路径字段 (含顶层与 `tools`/`panels`/`dialogs` 的 `icon`/`params`/`html`) 必须通过 `PluginPathGuard.isSafeRelativePath` (禁绝对路径/`..`/反斜杠/控制字符), 长度 ≤256 字符, 安装期校验包内存在性与 `params` Schema
 - `manifest.json` / `params.json` 文本各 ≤64 KiB; 图标文件 ≤1 MiB (超限不加载图标)
 - 可选 `params.json` / `icon.png` / `i18n/<locale>.json`; 声明了就必须存在
@@ -71,7 +71,7 @@
 ```
 
 - `key` 必须为 ASCII 标识符 (≤64), 全表唯一; 最多 64 个控件。
-- `label` ≤100 字符, 缺省回落 `key`; `select` 选项 1~64 条, `value` 非空 ≤64 字符且全表不重复 (选项 `label` 缺省回落 `value`)。
+- `label` ≤100 字符, 缺省回落 `key`; `select` 选项 1~64 条, `value` 非空 ≤64 字符且**同一个 select 内**不重复 (不同控件的选项 `value` 允许相同; 选项 `label` 缺省回落 `value`)。
 - `float` / `int` 要求 `min < max` (`int` 的 `step` ≥1, `float` 的 `step` ≥0); `point2d` 允许 `min == max` (仅 `min > max` 被拒)。
 - 数值步进网格自 `min` 起算 (`min + k*step`), 越界钳制; `select` 默认值必须在选项内; `color` 仅 `#RRGGBB` / `#AARRGGBB`。
 - 用户调整值以 `PluginParamValueCodec` 线格式持久化于 prefs `plugin_params_<id>`, 读取时按 schema 重新规范化。
@@ -344,7 +344,9 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
      - 布局容器: `section` / `row` / `column` / `grid` / `card`
      - 组件: `text` / `button` (`default`/`primary`/`danger`) / `slider` / `toggle` / `select` / `color` / `spacer` / `divider` / `input` / `progress` / `badge` / `tabs` / `swatches`
      - 自绘交互画布 `canvas`: 支持 7 种矢量指令 (`rect`/`circle`/`line`/`path`/`arc`/`gradientRect`/`text`, 最多 128 条) 与 RGBA8888 像素缓冲 (`pixelWidth`/`pixelHeight`/`pixelsBase64`, ≤256×256), 支持点击 `tap` 与拖拽 `move`/`end` (`liveDrag`) 回调
-     上限: 节点 ≤64、深度 ≤4、`id` ASCII ≤64 且全树唯一、`label` ≤100; 校验失败整树拒绝
+     上限: 节点 ≤64、深度 ≤4、`id` ASCII ≤64 且全树唯一、`label` ≤100; 整树 JSON 文本 ≤512 KiB; 校验失败整树拒绝
+     逐节点上限: `title` ≤60 / `text` ≤500 / `input` ≤200 / `badge` ≤100 / `valueText` ≤40 / `select` 选项 1..16 (每项 ≤60) / `tabs` 2..6 (每项 ≤30) / `swatches` 1..24 / `path` ≤64 / `canvas` 文本 ≤64
+     (注意与 `params.json` 的 `select` 1..64 条不同: 控件树的 `select` 只允许 1..16 条)
   3. **沙盒 WebView HTML UI**: `panels[]` 或 `dialogs[]` 声明 `html` 时 (可省略 `entry`), 按插件 ID 派生独立虚拟本地源 `https://<sanitized>-<hash>.plugin.reverie.local/`,
      关闭 `domStorage` 消除跨插件存储互通, HTML 响应头强制 CSP + `nosniff`, 加固 `WebChromeClient` 拦截弹窗/权限/定位并将 `console` 写入诊断日志, 拦截一切外部请求与跳转, 聚焦期间挂载 `TextInputGuard` 屏蔽画布快捷键,
      自动注入当前莫兰迪主题 CSS 变量 (`--rv-bg` / `--rv-panel` / `--rv-panel-hi` / `--rv-text` / `--rv-sub-text` / `--rv-accent` / `--rv-hairline` 等) 与 `window.reverie.{invoke, invokeAsync, log}` 白名单宿主桥 (`invokeAsync` 派发至 IO 协程真异步回传, 不覆盖事件下限), 折叠/关闭/覆盖升级即刻销毁重建
@@ -354,6 +356,9 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
   - 全部已启用插件的动作、工具、面板、对话框与像素滤镜动态注册进 `ShortcutCatalog` (`ShortcutCategory.PLUGINS`, 下分 5 个小节), 键名以 `plugin_sc:<kind>:<pluginId>[:<itemId>]` 持久化, 冷启动先保留绑定直至异步扫描完成
   - 按键匹配按 4 级优先级执行 (内置自定义 > 插件自定义 > 内置默认 > 插件建议默认), 切换内置快捷键方案时保留用户插件绑定, 插件可在条目 `shortcut` 中声明不冲突的推荐快捷键
   - 快捷操作悬浮窗 (`QuickActionCatalog`) 全量覆盖脚本主入口、动作、工具、面板、对话框及像素滤镜, 冷启动同样保留已固定条目; 管理页与插件快捷小窗 (`UiPanelSlot.PLUGIN_WINDOW`) 均按资源包实际声明项展示导入按钮
+    快捷动作 id 形态 (必须带 `plugin:` 前缀, 否则解析直接失败):
+    `plugin:<pluginId>` (脚本主入口 / 滤镜会话) · `plugin:<pluginId>:<actionId>` · `plugin:<pluginId>:tool:<toolId>` · `plugin:<pluginId>:panel:<panelId>` · `plugin:<pluginId>:dialog:<dialogId>`
+    (面板 key / prefs 命名空间用的是 `panel:<pluginId>:<panelId>`, 与快捷动作 id 不是同一套, 勿混用)
 - **单插件多动作** (≈Krita `Extension.createAction`): `script_js` 可在 manifest 声明可选 `actions`:
 
   ```json
