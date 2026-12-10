@@ -931,6 +931,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             }
             editingTextLayerId = null
             editingTextItemId = null
+            toolBeforeTextLayer = null
             frontBufferQuietUntilMs = FrontBufferQuiet.onDocumentLoaded(
                 android.os.SystemClock.uptimeMillis(),
                 PaintViewModel.NEW_CANVAS_FRONT_BUFFER_QUIET_MS,
@@ -951,6 +952,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                 val targetTool = currentToolId.ifBlank { "brush" }
                 applyTool(targetTool, force = true)
             }
+            syncTextLayerToolLockState()
             // 遮罩留到新文档的第一帧真的上屏为止: 从 discardTileGridForDocumentSwitch 起
             // 画布就不画任何文档像素了 (旧网格已作废、旧整图缓冲已放掉), 提前撤遮罩只会
             // 让用户看到一片空白 —— 那正是上一次"加载前清 displayBitmap"被回退的原因。
@@ -2342,6 +2344,7 @@ internal fun PaintViewModel.startPainting(
             refreshPanels()
             active3DLayers = emptyMap()
             activeTextLayers = emptyMap()
+            toolBeforeTextLayer = null
             editingTextLayerId = null
             editingTextItemId = null
             show3DPosePanel = false

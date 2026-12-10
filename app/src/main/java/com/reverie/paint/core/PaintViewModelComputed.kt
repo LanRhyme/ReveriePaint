@@ -471,6 +471,9 @@ internal val PaintViewModel.currentLayer3DState: com.reverie.paint.model.Model3D
 internal val PaintViewModel.isCurrentLayer3D: Boolean
     get() = currentLayer3DState != null
 
+internal val PaintViewModel.isCurrentLayerText: Boolean
+    get() = layers.getOrNull(currentLayerIndex)?.let { activeTextLayers.containsKey(it.id) } == true
+
 internal val PaintViewModel.layerCount: Int get() = layers.size
 
 internal val PaintViewModel.appContextReady: Boolean get() = isAppContextReady()

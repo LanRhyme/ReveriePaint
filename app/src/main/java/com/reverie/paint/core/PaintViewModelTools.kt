@@ -904,6 +904,10 @@ internal fun PaintViewModel.reassertToolMode() {
  * 切换橡皮模式 (Krita 风格): 当前笔刷不变, 仅将底层绘制模式切换为擦除
  */
 fun PaintViewModel.toggleEraserMode() {
+    if (isCurrentLayerText) {
+        showActionToast(R.string.canvas_toast_text_tool_locked, R.drawable.ic_text)
+        return
+    }
     if (currentToolId != "brush") {
         showActionToast(R.string.toast_eraser_mode_require_brush, R.drawable.ic_brush)
         return
@@ -951,6 +955,11 @@ internal fun PaintViewModel.flushPendingToolAfterStroke() {
 
 internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
     if (isQuickShapeEditing) return
+    if (isCurrentLayerText && toolId != com.reverie.paint.model.Tool.TEXT.id) {
+        pendingToolIdAfterStroke = null
+        showActionToast(R.string.canvas_toast_text_tool_locked, R.drawable.ic_text)
+        return
+    }
     if (!force && isStylusTouching) {
         pendingToolIdAfterStroke = toolId
         return

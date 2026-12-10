@@ -4614,6 +4614,8 @@
     <string name="settings_replay_onboarding_desc">Replay the feature tour and workspace customization guide</string>
     <string name="toast_text_rasterized">Text layer rasterized</string>
     <string name="canvas_toast_text_not_drawable">Text layer cannot be drawn on, please rasterize first</string>
+    <string name="canvas_toast_text_tool_locked">Text layer selected: Text tool is locked</string>
+    <string name="toast_text_layer_unsupported_op">Text layers do not support this operation, please rasterize first</string>
     <string name="layer_text_settings_title">Text Layer Settings</string>
     <string name="typography_add_text">Add Text</string>
     <string name="typography_empty_placeholder">Enter text...</string>

@@ -533,6 +533,7 @@ private fun PaintViewModel.beginTemporaryToolHoldIfNeeded(
 ) {
     if (!def.holdTemporary || !shortcutHoldTemporaryTools) return
     val toolId = def.id.removePrefix("tool_")
+    if (isCurrentLayerText && toolId != com.reverie.paint.model.Tool.TEXT.id) return
     if (currentToolId == toolId) return
     holdTemporaryToolId = toolId
     holdTemporaryBaseToolId = currentToolId

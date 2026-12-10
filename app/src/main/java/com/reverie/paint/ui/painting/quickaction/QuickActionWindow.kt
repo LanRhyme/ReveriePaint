@@ -48,6 +48,7 @@ import com.reverie.paint.core.brushMinSizeLimit
 import com.reverie.paint.core.brushSize
 import com.reverie.paint.core.clampQuickWindowsToSafeArea
 import com.reverie.paint.core.effectiveBrushMaxSize
+import com.reverie.paint.core.isCurrentLayerText
 import com.reverie.paint.core.executeQuickActionById
 import com.reverie.paint.core.isCurrentLayerAlphaLocked
 import com.reverie.paint.core.persistQuickActionsState
@@ -779,6 +780,20 @@ private fun getActionToastInfo(
     vm: PaintViewModel,
     context: android.content.Context,
 ): Pair<String, Int> {
+    if (vm.isCurrentLayerText) {
+        when (action) {
+            QuickAction.TOGGLE_ERASER,
+            QuickAction.ERASER_MODE,
+            QuickAction.LAST_TOOL,
+            QuickAction.PICK_COLOR,
+            QuickAction.PAN,
+            -> return context.getString(R.string.canvas_toast_text_tool_locked) to R.drawable.ic_text
+            QuickAction.ALPHA_LOCK,
+            QuickAction.CLEAR_LAYER,
+            -> return context.getString(R.string.toast_text_layer_unsupported_op) to R.drawable.ic_text
+            else -> Unit
+        }
+    }
     val text = when (action) {
         QuickAction.LOCK_VIEW -> {
             if (!vm.isViewTransformLocked) context.getString(R.string.toast_view_locked)

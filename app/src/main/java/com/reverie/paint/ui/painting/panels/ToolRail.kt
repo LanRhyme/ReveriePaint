@@ -306,12 +306,16 @@ fun ToolButtonsContent(
                 mainTools.forEach { t ->
                     val customIcon = vm.customToolIcons[t.id]
                     val toolName = t.annotatedName(vm)
+                    val isLockedOut = vm.isCurrentLayerText && !t.isWindowOrGuideToggle && t != Tool.TEXT
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxHeight()) {
                         ReIconButton(
                             desc = toolName,
                             modifier = Modifier.fillMaxHeight().width(32.dp),
                             onTap = {
-                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.COUNTDOWN || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
+                                if (t.isWindowOrGuideToggle) {
+                                    tooltipTool = null
+                                    onTool(t)
+                                } else if (isLockedOut) {
                                     tooltipTool = null
                                     onTool(t)
                                 } else if (t in listOf(Tool.BRUSH, Tool.ERASER, Tool.SMUDGE) && tool == t) {
@@ -346,7 +350,7 @@ fun ToolButtonsContent(
                             ToolIconGlyph(
                                 tool = t,
                                 customIcon = customIcon,
-                                tint = tintColor,
+                                tint = if (isLockedOut) tintColor.copy(alpha = 0.35f) else tintColor,
                                 size = iconSize,
                                 contentDescription = toolName,
                                 resolveFile = { vm.resolveCustomToolIconFile(it) },
@@ -395,12 +399,16 @@ fun ToolButtonsContent(
                 mainTools.forEach { t ->
                     val customIcon = vm.customToolIcons[t.id]
                     val toolName = t.annotatedName(vm)
+                    val isLockedOut = vm.isCurrentLayerText && !t.isWindowOrGuideToggle && t != Tool.TEXT
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
                         ReIconButton(
                             desc = toolName,
                             modifier = Modifier.fillMaxWidth().height(32.dp),
                             onTap = {
-                                if (t == Tool.REFERENCE || t == Tool.SHORTCUT || t == Tool.QUICK_BRUSH || t == Tool.QUICK_COLOR || t == Tool.QUICK_OKLCH || t == Tool.QUICK_LAYER || t == Tool.COUNTDOWN || t == Tool.DRAWING_GUIDE || t == Tool.SYMMETRY || t == Tool.PERSPECTIVE) {
+                                if (t.isWindowOrGuideToggle) {
+                                    tooltipTool = null
+                                    onTool(t)
+                                } else if (isLockedOut) {
                                     tooltipTool = null
                                     onTool(t)
                                 } else if (t in listOf(Tool.BRUSH, Tool.ERASER, Tool.SMUDGE) && tool == t) {
@@ -435,7 +443,7 @@ fun ToolButtonsContent(
                             ToolIconGlyph(
                                 tool = t,
                                 customIcon = customIcon,
-                                tint = tintColor,
+                                tint = if (isLockedOut) tintColor.copy(alpha = 0.35f) else tintColor,
                                 size = iconSize,
                                 contentDescription = toolName,
                                 resolveFile = { vm.resolveCustomToolIconFile(it) },

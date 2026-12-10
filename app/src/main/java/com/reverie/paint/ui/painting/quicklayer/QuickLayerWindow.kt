@@ -1286,7 +1286,11 @@ fun QuickLayerWindow(
                                         if (canSwipe) {
                                             val isMask = LayerNodeType.isMask(layer.nodeType)
                                             val maskDrawer = isMask || maskSelected
-                                            val isClearAction = !maskDrawer && shouldSwipeClearInsteadOfDelete(vm.layers, layer)
+                                            val isClearAction = !maskDrawer && shouldSwipeClearInsteadOfDelete(
+                                                vm.layers,
+                                                layer,
+                                                isTextLayer = vm.activeTextLayers.containsKey(layer.id),
+                                            )
                                             Box(
                                                 modifier = Modifier
                                                     .align(Alignment.CenterEnd)

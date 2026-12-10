@@ -206,8 +206,9 @@ class CanvasTouchView(context: Context) : View(context) {
     // 物理橡皮擦末端 (TOOL_TYPE_ERASER, 施德楼/Surface/Wacom EMR 笔尾): 倒转笔身时直接生效为橡皮
     internal var physicalEraserActive = false
 
-    /** 绘画路径的生效工具: 侧键按住或物理橡皮擦末端时强制橡皮, 其余时刻跟随 UI 工具。 */
-    internal fun effTool(): Tool = if (tempEraseActive || physicalEraserActive) Tool.ERASER else tool
+    /** 绘画路径的生效工具: 侧键按住或物理橡皮擦末端时强制橡皮, 文本图层锁定期间保持 TEXT, 其余时刻跟随 UI 工具。 */
+    internal fun effTool(): Tool =
+        if ((tempEraseActive || physicalEraserActive) && vm?.isCurrentLayerText != true) Tool.ERASER else tool
 
     var viewW: Int = 1
     var viewH: Int = 1
@@ -429,6 +430,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 不再迟到起笔 (否则撤销后笔尖继续移动会画出一条新笔画); 落笔 / 抬笔时复位。
      */
     internal var strokeAbortedUntilUp = false
+    internal var toolBlockedUntilUp = false
 
     internal var firstDocPos = Offset.Zero
     internal var shapeEndDocPos = Offset.Zero

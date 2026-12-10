@@ -826,13 +826,14 @@ internal fun LayerListView(
                         }
                     },
                 )
+                val isTextLayer = selLayer != null && vm.activeTextLayers.containsKey(selLayer.id)
                 TopIcon(
                     resId = R.drawable.ic_grid,
                     desc = stringResource(R.string.layer_op_alpha_lock),
                     active = selLayer?.alphaLocked == true,
-                    enabled = !isBg && !isFilter && canModifyProps,
+                    enabled = !isBg && !isFilter && !isTextLayer && canModifyProps,
                     onClick = {
-                        if (selectedIndex >= 0 && !isBg && !isFilter) {
+                        if (selectedIndex >= 0 && !isBg && !isFilter && !isTextLayer) {
                             vm.setLayerAlphaLocked(selectedIndex, !(selLayer?.alphaLocked == true))
                         }
                     },
@@ -1167,13 +1168,13 @@ internal fun LayerListView(
                                     vm.cancelSoloIfSwitchingLayer()
                                     selectedIndex = layer.index
                                     vm.selectedPanelId = panelId
-                                    vm.currentToolId = "panel"
                                     val content = vm.panelContentLayerIndex(panelId)
                                     if (content >= 0) vm.setCurrentLayer(content)
+                                    if (!vm.isCurrentLayerText) vm.applyTool("panel")
                                 } else if (layer.index == vm.panelRootGroupIdx) {
                                     vm.cancelSoloIfSwitchingLayer()
                                     selectedIndex = layer.index
-                                    vm.currentToolId = "panel"
+                                    vm.applyTool("panel")
                                 } else if (layer.index == selectedIndex) {
                                     onOpenDetail(layer.index)
                                 } else {

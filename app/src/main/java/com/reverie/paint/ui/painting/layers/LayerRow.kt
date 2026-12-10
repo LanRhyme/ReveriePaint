@@ -626,7 +626,11 @@ internal fun LayerRow(
                     }
                 }
                 if (!(isMask && isPanelMask)) {
-                    val isClearAction = !maskDrawer && shouldSwipeClearInsteadOfDelete(vm.layers, layer)
+                    val isClearAction = !maskDrawer && shouldSwipeClearInsteadOfDelete(
+                        vm.layers,
+                        layer,
+                        isTextLayer = vm.activeTextLayers.containsKey(layer.id),
+                    )
                     DrawerAction(
                         Modifier.weight(1f),
                         Color(0xFFB05552),

@@ -335,6 +335,7 @@ private fun AllToolCell(
             }
             val cellSource = remember { MutableInteractionSource() }
             val toolLabel = t.annotatedName(vm)
+            val isLockedOut = vm.isCurrentLayerText && !t.isWindowOrGuideToggle && t != Tool.TEXT
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -352,7 +353,9 @@ private fun AllToolCell(
                     )
                     .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
                     .clickable(interactionSource = cellSource, indication = null) {
-                        if (t == tool && t.group == ToolGroup.BRUSH) {
+                        if (isLockedOut) {
+                            onTool(t)
+                        } else if (t == tool && t.group == ToolGroup.BRUSH) {
                             vm.updateBrushPanelCategory(
                                 when (t) {
                                     Tool.ERASER -> "橡皮擦"
@@ -372,7 +375,11 @@ private fun AllToolCell(
                 ToolIconGlyph(
                     tool = t,
                     customIcon = vm.customToolIcons[t.id],
-                    tint = if (isSelected) Morandi.accentHi else Morandi.icon,
+                    tint = when {
+                        isSelected -> Morandi.accentHi
+                        isLockedOut -> Morandi.icon.copy(alpha = 0.35f)
+                        else -> Morandi.icon
+                    },
                     size = 17.dp,
                     contentDescription = toolLabel,
                     resolveFile = { vm.resolveCustomToolIconFile(it) },
@@ -380,7 +387,11 @@ private fun AllToolCell(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = toolLabel,
-                    color = if (isSelected) Morandi.accentHi else Morandi.text,
+                    color = when {
+                        isSelected -> Morandi.accentHi
+                        isLockedOut -> Morandi.text.copy(alpha = 0.35f)
+                        else -> Morandi.text
+                    },
                     fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

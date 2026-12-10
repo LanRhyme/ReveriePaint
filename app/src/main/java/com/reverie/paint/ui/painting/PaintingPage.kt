@@ -535,7 +535,9 @@ fun PaintingPage(
                     // 快捷键直接打开某个滤镜: 跳过滤镜列表, 直接进该滤镜的调节浮窗
                     val filterId = cmd.removePrefix(com.reverie.paint.core.UI_CMD_FILTER_ITEM_PREFIX).toIntOrNull()
                     val nameRes = filterId?.let { filterItemNameRes(it) }
-                    val targets = vm.editTargetLayers().filter { it >= 0 }
+                    val targets = vm.editTargetLayers().filter { idx ->
+                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                    }
                     if (filterId != null && nameRes != null && targets.isNotEmpty()) {
                         settingsPanelOpen = false
                         layerPanelOpen = false
@@ -544,14 +546,23 @@ fun PaintingPage(
                         vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                         activeFilterSession =
                             FilterSession(targets, filterId, context.getString(nameRes))
+                    } else if (vm.isCurrentLayerText) {
+                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
                     }
                 } else if (cmd.startsWith("open_filter:")) {
-                    settingsPanelOpen = false
-                    targetFilterLayers = vm.editTargetLayers()
-                    filterCategoryHint = cmd.removePrefix("open_filter:")
-                    layerPanelOpen = true
-                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
-                        vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                    val targets = vm.editTargetLayers().filter { idx ->
+                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                    }
+                    if (targets.isEmpty() && vm.isCurrentLayerText) {
+                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+                    } else {
+                        settingsPanelOpen = false
+                        targetFilterLayers = targets
+                        filterCategoryHint = cmd.removePrefix("open_filter:")
+                        layerPanelOpen = true
+                        if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
+                            vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                        }
                     }
                 }
             }
@@ -1567,7 +1578,7 @@ fun PaintingPage(
                                 }
                                 else -> {
                                     vm.applyTool(it.id)
-                                    if (it in selectionTools) {
+                                    if (it in selectionTools && vm.currentToolId == it.id) {
                                         selectionPanelOpen = true
                                     }
                                     moreToolsOpen = false
@@ -1784,7 +1795,7 @@ fun PaintingPage(
                                 }
                                 else -> {
                                     vm.applyTool(it.id)
-                                    if (it in selectionTools) {
+                                    if (it in selectionTools && vm.currentToolId == it.id) {
                                         selectionPanelOpen = true
                                     }
                                     moreToolsOpen = false
@@ -2927,7 +2938,7 @@ fun PaintingPage(
                         }
                         else -> {
                             vm.applyTool(it.id)
-                            if (it in selectionTools) {
+                            if (it in selectionTools && vm.currentToolId == it.id) {
                                 selectionPanelOpen = true
                             }
                             moreToolsOpen = false

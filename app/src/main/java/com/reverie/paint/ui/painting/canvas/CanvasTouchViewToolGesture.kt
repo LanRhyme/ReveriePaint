@@ -72,6 +72,7 @@ internal fun CanvasTouchView.handleToolDown(
     eventTimeMs: Long = 0L,
 ) {
     val v = vm ?: return
+    toolBlockedUntilUp = false
     // 落笔时按用户偏好收起「临时态」快捷调色盘(默认不收起, 见 quickColorAutoHideOnStroke)
     v.dismissEphemeralQuickColor()
     // 不变式: 先发布裁剪快照, 再把触摸点提交给引擎。
@@ -129,7 +130,10 @@ internal fun CanvasTouchView.handleToolDown(
             return
         }
     }
-    if (activeLayer != null && v.activeTextLayers.containsKey(activeLayer.id) && isDrawingTool) {
+    if (activeLayer != null && v.activeTextLayers.containsKey(activeLayer.id) &&
+        t != Tool.TEXT && t != Tool.PAN && t != Tool.ZOOM && t != Tool.PICKER && t != Tool.MEASURE
+    ) {
+        toolBlockedUntilUp = true
         v.showActionToast(context.getString(R.string.canvas_toast_text_not_drawable), R.drawable.ic_text)
         return
     }
@@ -709,6 +713,7 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
     if (draggingGuideHandleIndex != -1) {
         if (handleGuideHandleDrag(docPos)) return
     }
+    if (toolBlockedUntilUp) return
 
     when (StrokeDispatch.toolForMove(strokeStarted, strokeTool, effTool())) {
         Tool.BRUSH, Tool.ERASER, Tool.SMUDGE -> {
@@ -1599,6 +1604,13 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
     if (isCancel) clearAllEvasionState(v) else scheduleClearEvasionAfterUp()
     removeCallbacks(quickShapeHold)
     removeCallbacks(liquifyHoldRunnable)
+
+    if (toolBlockedUntilUp) {
+        toolBlockedUntilUp = false
+        firstDocPos = Offset.Zero
+        shapeEndDocPos = Offset.Zero
+        return
+    }
 
     if (draggingGuideHandleIndex != -1) {
         draggingGuideHandleIndex = -1

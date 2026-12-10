@@ -754,6 +754,7 @@ internal fun PaintViewModel.syncLayersFromNative() {
             }
         }
     }
+    syncTextLayerToolLockState()
 
     // 时间轴"选中轨道"与当前图层强制对齐 (修"创建帧错乱"):
     // selectedTrack 旧实现只在时间轴 tap 时写入且**永不重置** —— 用户在

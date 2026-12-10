@@ -96,3 +96,9 @@ fun Tool.annotatedName(vm: com.reverie.paint.core.PaintViewModel): String {
     }
     return displayName
 }
+
+internal val Tool.isWindowOrGuideToggle: Boolean
+    get() = this == Tool.REFERENCE || this == Tool.SHORTCUT || this == Tool.QUICK_BRUSH ||
+        this == Tool.QUICK_COLOR || this == Tool.QUICK_OKLCH || this == Tool.QUICK_LAYER ||
+        this == Tool.COUNTDOWN || this == Tool.DRAWING_GUIDE || this == Tool.SYMMETRY ||
+        this == Tool.PERSPECTIVE || this == Tool.SHADING_ASSIST

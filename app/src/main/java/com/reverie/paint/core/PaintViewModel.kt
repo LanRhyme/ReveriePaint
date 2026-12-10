@@ -1049,6 +1049,7 @@ class PaintViewModel : ViewModel() {
     var editingTextLayerId by mutableStateOf<Long?>(null)
     var editingTextItemId by mutableStateOf<String?>(null)
     var typographyInputFocusTrigger by mutableIntStateOf(0)
+    internal var toolBeforeTextLayer: String? = null
 
     var pressureCurvePreset by mutableIntStateOf(0) // 0: 线性, 1: 轻压灵敏, 2: 重压偏硬, 3: S型, 4: 自定义
     var pressureControlPoints by mutableStateOf(

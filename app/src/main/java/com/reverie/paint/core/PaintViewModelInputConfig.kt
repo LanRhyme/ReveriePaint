@@ -65,6 +65,10 @@ internal fun PaintViewModel.updateBrushSlideAdjustEnabled(enabled: Boolean) {
 }
 
 internal fun PaintViewModel.toggleEraserTool() {
+    if (isCurrentLayerText) {
+        showActionToast(R.string.canvas_toast_text_tool_locked, R.drawable.ic_text)
+        return
+    }
     if (currentToolId == "eraser") {
         val target = if (lastDrawingToolId.isNotEmpty() && lastDrawingToolId != "eraser") lastDrawingToolId else "brush"
         applyTool(target)

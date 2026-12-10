@@ -629,6 +629,14 @@ internal fun PaintViewModel.setCurrentLayer(i: Int) {
 
     val newLayer = layers.getOrNull(i)
 
+    if (changed && isTypographyEditing && editingTextLayerId != null && newLayer?.id != editingTextLayerId) {
+        if (typographyConfig.text.isNotBlank()) {
+            commitTypographyToCanvas()
+        } else {
+            cancelTypographyEditing()
+        }
+    }
+
     // 切层闪现提示: 短暂闪现新层内容, 帮用户确认当前画在哪一层
     // ("隐藏-查看-恢复"确认动作的自动化), 重复点当前层或隐藏层不触发
     if (changed && layerFlashEnabled && newLayer?.visible == true) {
@@ -639,6 +647,7 @@ internal fun PaintViewModel.setCurrentLayer(i: Int) {
         // 进入 3D 参考图层时，清空引擎中可能留存的静止像素，完全交由实时 120Hz Canvas3DDrawer 接管
         ensure3DLayerClearedInCore(newLayer.id)
     }
+    syncTextLayerToolLockState()
     // 纯选中: 不改内容, 不标脏、不拉自动保存引信 (见 notifyLayerChanged 注释)
     runLayerCore(after = { notifyLayerChanged(forceThumbs = false, contentChanged = false) }) {
         ReverieCoreBridge.setCurrentLayer(i)
@@ -831,6 +840,10 @@ internal fun PaintViewModel.clearLayer(i: Int) {
     if (active3DLayers.containsKey(layer.id)) {
         active3DLayers = active3DLayers - layer.id
     }
+    if (activeTextLayers.containsKey(layer.id)) {
+        showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+        return
+    }
     val isMask = LayerNodeType.isMask(layer.nodeType)
     runLayerCore(after = {
         notifyLayerChanged(pixelChanged = true)
@@ -979,6 +992,10 @@ internal fun PaintViewModel.setLayerAlphaLocked(
     i: Int,
     locked: Boolean,
 ) {
+    if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
+        showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+        return
+    }
     if (!ensureCollabLayerPropsEditable(i)) return
     if (i in layers.indices) {
         layers = layers.mapIndexed { idx, item ->
@@ -1052,6 +1069,10 @@ internal fun PaintViewModel.setLayerAlphaInherited(
 }
 
 internal fun PaintViewModel.flipLayerHorizontal(i: Int) {
+    if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
+        showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+        return
+    }
     if (!ensureCollabLayerEditable(i)) return
     runCore(after = { notifyLayerChanged(pixelChanged = true) }) {
         ReverieCoreBridge.flipLayerHorizontal(i)
@@ -1059,6 +1080,10 @@ internal fun PaintViewModel.flipLayerHorizontal(i: Int) {
 }
 
 internal fun PaintViewModel.flipLayerVertical(i: Int) {
+    if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
+        showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+        return
+    }
     if (!ensureCollabLayerEditable(i)) return
     runCore(after = { notifyLayerChanged(pixelChanged = true) }) {
         ReverieCoreBridge.flipLayerVertical(i)
@@ -1130,6 +1155,10 @@ internal fun PaintViewModel.flipCanvasVerticalFull() {
 
 /** 用当前前景色填充整层 (区别于 floodFill 的角点连通区填充)。 */
 internal fun PaintViewModel.fillLayerForeground(i: Int) {
+    if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
+        showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
+        return
+    }
     if (!ensureCollabLayerEditable(i)) return
     runCore(after = { notifyLayerChanged(pixelChanged = true) }) {
         ReverieCoreBridge.fillLayer(i)
@@ -1427,6 +1456,10 @@ internal fun PaintViewModel.rasterizeLayer(i: Int) {
     }
     if (layer != null && active3DLayers.containsKey(layer.id)) {
         rasterize3DLayer(layer.id)
+        return
+    }
+    if (layer != null && activeTextLayers.containsKey(layer.id)) {
+        rasterizeTextLayer(layer.id)
         return
     }
     if (!ensureCollabLayerDeletable(i) || !ensureCollabLayerTypeSupported(i)) return
