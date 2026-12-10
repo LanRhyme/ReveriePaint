@@ -33,7 +33,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -55,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -538,9 +538,11 @@ fun HomePage(vm: PaintViewModel) {
                 label = "HomeTabTransition",
             ) { tabIndex ->
             if (tabIndex == 0) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
-                val config = LocalConfiguration.current
-                val isTabletWidth = config.screenWidthDp >= 600
+                val containerWidth = maxWidth
+                val containerHeight = maxHeight
+                val isTabletWidth = containerWidth >= 600.dp
                 val gridHPadding = when (vm.galleryCardSize) {
                     "COMPACT" -> if (isTabletWidth) 16.dp else 12.dp
                     "LARGE" -> if (isTabletWidth) 22.dp else 16.dp
@@ -556,33 +558,25 @@ fun HomePage(vm: PaintViewModel) {
                     "LARGE" -> if (isTabletWidth) 24.dp else 22.dp
                     else -> if (isTabletWidth) 20.dp else 18.dp
                 }
-                val gridWidth = config.screenWidthDp.dp - gridHPadding * 2
-                // 手机上三档预设的最小单元宽都会超过半屏, 按最小宽自适应会永远塌成单列;
-                // 手机改为直接定列数 (紧凑 3 / 标准 2 / 大 1), 平板仍按单元最小宽随窗口宽度自适应
-                val gridColumns = if (isTabletWidth) {
-                    val minCell = when (vm.galleryCardSize) {
-                        "COMPACT" -> 156.dp
-                        "LARGE" -> 224.dp
-                        else -> 182.dp
-                    }
-                    ((gridWidth + gridHSpacing) / (minCell + gridHSpacing)).toInt().coerceAtLeast(1)
+                val gridWidth = (containerWidth - gridHPadding * 2).coerceAtLeast(1.dp)
+                val phoneColumns = if (isTabletWidth) {
+                    0
                 } else {
                     val desired = when (vm.galleryCardSize) {
                         "COMPACT" -> 3
                         "LARGE" -> 1
                         else -> 2
                     }
-                    // 分屏/小窗下窗口可能窄到排不下目标列数, 按最小可读单元宽回退
                     val maxColumns = ((gridWidth + gridHSpacing) / (88.dp + gridHSpacing)).toInt().coerceAtLeast(1)
                     desired.coerceAtMost(maxColumns)
                 }
-                val isDenseCard = !isTabletWidth && gridColumns >= 3
+                val isDenseCard = !isTabletWidth && phoneColumns >= 3
                 val topContentInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp
                 val bottomContentInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 110.dp
                 val showCollabBanner = vm.collab.showRecoveryBanner && vm.collab.recoverableSession != null && !vm.collab.isActive
 
-                val screenWPx = with(density) { config.screenWidthDp.dp.toPx() }
-                val screenHPx = with(density) { config.screenHeightDp.dp.toPx() }
+                val screenWPx = with(density) { containerWidth.toPx().coerceAtLeast(1f) }
+                val screenHPx = with(density) { containerHeight.toPx().coerceAtLeast(1f) }
                 val folderPivotX = lastClickedFolderBounds?.let { (it.center.x / screenWPx).coerceIn(0.08f, 0.92f) } ?: 0.5f
                 val folderPivotY = lastClickedFolderBounds?.let { (it.center.y / screenHPx).coerceIn(0.08f, 0.92f) } ?: 0.5f
                 val folderOrigin = TransformOrigin(folderPivotX, folderPivotY)
@@ -656,7 +650,7 @@ fun HomePage(vm: PaintViewModel) {
                             }
                         } else {
                             LazyVerticalGrid(
-                                columns = GridCells.Fixed(gridColumns),
+                                columns = GalleryGridCells(vm.galleryCardSize, isTabletWidth),
                                 state = if (folderKey == null) rootGridState else folderGridState,
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -1340,6 +1334,7 @@ fun HomePage(vm: PaintViewModel) {
                                 .padding(top = topContentInset, start = gridHPadding, end = gridHPadding),
                         )
                     }
+                }
                 } else {
                 // Settings Tab
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -1566,5 +1561,46 @@ private fun HomeDropdownMenuItem(
         textColor = textColor,
         iconColor = iconColor,
     )
+}
+
+/**
+ * 画廊网格列分配:
+ * - 平板/宽窗口 (`isTabletWidth == true`): 与 [GridCells.Adaptive] 同源, 在测量阶段按真实容器宽度与预设最小单元宽自适应列数,
+ *   不依赖外层配置重组, 旋转/分屏时卡片大小立即随宽度重算
+ * - 手机窄屏 (`isTabletWidth == false`): 按三档直接定列数 (紧凑 3 / 标准 2 / 大 1), 极窄分屏按 88dp 最小可读宽回退
+ */
+private data class GalleryGridCells(
+    val cardSize: String,
+    val isTabletWidth: Boolean,
+) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(
+        availableSize: Int,
+        spacing: Int,
+    ): List<Int> {
+        val count = if (isTabletWidth) {
+            val minCellPx = when (cardSize) {
+                "COMPACT" -> 156.dp
+                "LARGE" -> 224.dp
+                else -> 182.dp
+            }.roundToPx().coerceAtLeast(1)
+            ((availableSize + spacing) / (minCellPx + spacing)).coerceAtLeast(1)
+        } else {
+            val desired = when (cardSize) {
+                "COMPACT" -> 3
+                "LARGE" -> 1
+                else -> 2
+            }
+            val minReadablePx = 88.dp.roundToPx().coerceAtLeast(1)
+            val maxColumns = ((availableSize + spacing) / (minReadablePx + spacing)).coerceAtLeast(1)
+            desired.coerceAtMost(maxColumns)
+        }
+        val totalSpacing = spacing * (count - 1)
+        val availableWithoutSpacing = (availableSize - totalSpacing).coerceAtLeast(0)
+        val slotSize = availableWithoutSpacing / count
+        val remainder = availableWithoutSpacing % count
+        return List(count) { index ->
+            slotSize + if (index < remainder) 1 else 0
+        }
+    }
 }
 
