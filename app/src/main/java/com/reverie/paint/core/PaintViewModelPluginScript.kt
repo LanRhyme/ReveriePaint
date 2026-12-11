@@ -462,6 +462,8 @@ internal fun PaintViewModel.runPluginScript(
             if (token != pluginScriptRunSeq) return@withContext
             pluginScriptBusy = false
             onEnvelope(envelope, plugin)
+            // 脚本里打开的面板/对话框在脚本运行期间只能入队, 这里收尾时排空一次
+            drainNextPendingSurfaceAction()
         }
     }
 }

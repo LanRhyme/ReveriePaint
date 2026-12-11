@@ -817,6 +817,7 @@ internal fun PaintViewModel.runPluginConsole() {
             if (token != pluginScriptRunSeq) return@withContext
             pluginConsoleBusy = false
             appendPluginConsoleOutput(text)
+            drainNextPendingSurfaceAction()
         }
     }
 }

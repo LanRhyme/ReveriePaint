@@ -237,7 +237,14 @@ private fun PaintViewModel.runPluginSurface(
     }
 }
 
-private fun PaintViewModel.drainNextPendingSurfaceAction() {
+/**
+ * 排空排队中的面板/对话框刷新与交互。
+ *
+ * 除了 surface 调用自己的收尾, 脚本/控制台运行结束时也必须调用一次:
+ * 脚本里 `host.invoke("dialog.open")` 时脚本自己正忙, 初始刷新只能入队,
+ * 而那一刻没有任何在途 surface 调用会来排空它 —— 不补这一下对话框会永远停在"加载中"。
+ */
+internal fun PaintViewModel.drainNextPendingSurfaceAction() {
     while (pendingSurfaceActions.isNotEmpty()) {
         val iter = pendingSurfaceActions.entries.iterator()
         val pending = iter.next().value
