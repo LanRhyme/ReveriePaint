@@ -8,7 +8,7 @@
  *   post 回主线程并阻塞等待, 在主线程上调用必然自锁超时
  * - 重入走既有入口 invokePluginHostFromWebView (自带文档代际校验 + 忙碌互斥 + 事件下限)
  *
- * 取消时机: 到点复核 (插件停用/卸载/文档切换一律不派发), 以及 cancelPlugin/cancelAll/sweep 显式取消。
+ * 取消时机: 到点复核 (插件停用/卸载/覆盖升级/文档切换一律不派发), 以及 cancelPlugin/cancelAll/sweep 显式取消。
  */
 package com.reverie.paint.core.plugin
 
@@ -30,6 +30,17 @@ internal object JobScheduler {
     private const val JOBS_BUSY_RETRY_MS = 300L
     const val MAX_ARGS_CHARS = 64 * 1024
 
+    /** 禁排前缀: 定时器放大 (jobs.*) 与宿主内部通道 (__*) */
+    private val UNSCHEDULABLE_PREFIXES = listOf("jobs.", "__")
+
+    /**
+     * 禁排方法: 到点派发全程持 webViewBridgeLock, 而主线程的 WebView 同步桥也要同一把锁 ——
+     * 排一个"长时间阻塞调用线程"的方法, 等于定时让主线程 ANR。
+     */
+    private val UNSCHEDULABLE_METHODS = mapOf(
+        "net.fetch" to "blocks the dispatch thread for up to 5s+2s (use net.request from jobs.after)",
+    )
+
     private val lock = Any()
     private val timers = LinkedHashMap<String, Timer>()
     private var counter = 0L
@@ -43,8 +54,18 @@ internal object JobScheduler {
         val argsJson: String,
         val eventFloor: Long,
         val fireAt: Long,
+        val fingerprint: NetPluginFingerprint?,
     ) {
         lateinit var runnable: Runnable
+    }
+
+    /** 返回 null 表示可排; 否则是明确的拒绝原因 (调用方直接包错误信封) */
+    fun rejectReason(method: String): String? {
+        if (UNSCHEDULABLE_PREFIXES.any { method.startsWith(it) }) {
+            return "method not schedulable: $method"
+        }
+        val why = UNSCHEDULABLE_METHODS[method] ?: return null
+        return "method not schedulable: $method ($why)"
     }
 
     /** 登记一个定时任务; 返回 jobId, 超限返回 null */
@@ -54,6 +75,7 @@ internal object JobScheduler {
         delayMs: Long,
         method: String,
         argsJson: String,
+        fingerprint: NetPluginFingerprint? = null,
     ): String? {
         val docGen = vm.pluginDocGeneration
         val eventFloor = PluginEvents.latestSeq()
@@ -74,8 +96,21 @@ internal object JobScheduler {
                 argsJson = argsJson,
                 eventFloor = eventFloor,
                 fireAt = System.currentTimeMillis() + delayMs,
+                fingerprint = fingerprint,
             )
-            t.runnable = Runnable { fire(t) }
+            // 到点回调跑在主线程 Looper: 任何漏网异常都必须吞掉, 否则直接崩主线程
+            t.runnable = Runnable {
+                try {
+                    fire(t)
+                } catch (e: Throwable) {
+                    PluginDiagnostics.log(
+                        "jobs.fireFail",
+                        "plugin" to pluginId,
+                        "job" to jobId,
+                        "msg" to e.javaClass.simpleName,
+                    )
+                }
+            }
             timers[jobId] = t
             // 登记与 post 必须在同一把锁里: 否则 delay=0 时主线程可能先跑 fire 而表里还没有这条
             try {
@@ -100,7 +135,8 @@ internal object JobScheduler {
     /** 到点回调 (主线程): 复核通过后交给后台单线程重入宿主 API */
     private fun fire(t: Timer) {
         synchronized(lock) { timers.remove(t.jobId) }
-        if (!pluginSessionAlive(t.vm, t.pluginId, t.docGen)) {
+        // 插件停用/卸载/覆盖升级 (指纹变)/文档切换一律不派发
+        if (!pluginSessionAlive(t.vm, t.pluginId, t.docGen, t.fingerprint)) {
             PluginDiagnostics.log("jobs.skipped", "plugin" to t.pluginId, "job" to t.jobId, "reason" to "session ended")
             return
         }
@@ -198,9 +234,13 @@ internal object JobScheduler {
         if (snapshot.isEmpty()) return
         val docGen = vm.pluginDocGeneration
         // 读不到主线程状态时本次不清扫 (到点 fire 里还有严格复核兜底)
-        val alive = enabledPluginIds(vm) ?: return
+        val alive = enabledPluginMap(vm) ?: return
         for (t in snapshot) {
-            if (t.docGen != docGen || t.pluginId !in alive) {
+            val plugin = alive[t.pluginId]
+            if (t.docGen != docGen ||
+                plugin == null ||
+                (t.fingerprint != null && !t.fingerprint.matches(plugin))
+            ) {
                 synchronized(lock) { timers.remove(t.jobId) }
                 try {
                     t.vm.mainHandler.removeCallbacks(t.runnable)

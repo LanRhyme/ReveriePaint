@@ -53,6 +53,9 @@ internal var PaintViewModel.pluginScriptEntry: String? by mutableStateOf(null)
 /** 脚本请求导出 (EXPORT 权限): 由 UI 宿主消费并走 SAF 确认 */
 internal var PaintViewModel.pluginExportRequest: String? by mutableStateOf(null)
 
+/** 导出请求是否已被宿主弹过 SAF: 页面重挂载 (旋转/切回) 时不得重复弹窗 */
+internal var PaintViewModel.pluginExportRequestConsumed: Boolean by mutableStateOf(false)
+
 /**
  * 插件运行守卫: 文档代际 / 运行序号 / 事件下限
  *
@@ -74,6 +77,9 @@ private object PluginRunGuards {
  * 同步桥在闭包内复核它, 授权集在途被改 (停用/卸载/改授权) 时正在跑的多段操作立刻中止,
  * 避免"停用瞬间已在途的 pixels.write 仍把像素落到图层上"。
  */
+/** 当前授权纪元 (后台路径复核用; 只读, 不参与守卫自校验) */
+internal fun currentPluginAuthEpoch(): Int = PluginRunGuards.authEpoch
+
 internal fun bumpPluginAuthEpoch() {
     PluginRunGuards.authEpoch++
 }
@@ -146,7 +152,13 @@ internal fun PaintViewModel.pluginSyncFailure(what: String): String {
     }
 }
 
-private val webViewBridgeLock = Any()
+/**
+ * WebView 宿主调用串行锁: 必须有界等待。
+ * 定时任务 (jobs.after) 会持这把锁跑 engineSync 类方法 (5~8s), 无界 synchronized 会把主线程的
+ * WebView 同步桥一起冻住 → ANR。抢不到就按"宿主忙"处理。
+ */
+private val webViewBridgeLock = java.util.concurrent.locks.ReentrantLock()
+private const val WEBVIEW_BRIDGE_LOCK_TIMEOUT_MS = 2_000L
 
 /**
  * 沙盒 WebView 面板/对话框专用宿主 API 桥 (JavaBridge 或 IO 协程后台线程调用)
@@ -171,12 +183,19 @@ internal fun PaintViewModel.invokePluginHostFromWebView(
     if (pluginScriptBusy || pluginConsoleBusy) {
         return PluginHostBridge.error("host busy")
     }
-    return synchronized(webViewBridgeLock) {
+    val locked = try {
+        webViewBridgeLock.tryLock(WEBVIEW_BRIDGE_LOCK_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        false
+    }
+    if (!locked) return PluginHostBridge.error("host busy")
+    return try {
         if (docGen != pluginDocGeneration) {
-            return@synchronized PluginHostBridge.error("document changed during plugin session")
+            return PluginHostBridge.error("document changed during plugin session")
         }
         if (pluginScriptBusy || pluginConsoleBusy) {
-            return@synchronized PluginHostBridge.error("host busy")
+            return PluginHostBridge.error("host busy")
         }
         webViewCallActive.set(true)
         webViewCallContext.set(WebViewCallContext(docGen = docGen, eventFloor = eventFloor))
@@ -195,6 +214,8 @@ internal fun PaintViewModel.invokePluginHostFromWebView(
             webViewCallContext.remove()
             webViewCallActive.set(false)
         }
+    } finally {
+        webViewBridgeLock.unlock()
     }
 }
 
@@ -359,6 +380,7 @@ internal fun PaintViewModel.resetPluginScriptState() {
     pluginScriptLastResult = null
     pluginScriptEntry = null
     pluginExportRequest = null
+    pluginExportRequestConsumed = false
     pluginScriptDocGen = -1
     // 事件下限同步抬到最新: 免得跨文档残留的旧下限让下一次运行看到上一个文档的事件
     pluginScriptEventFloor = PluginEvents.latestSeq()
@@ -918,7 +940,7 @@ internal fun PaintViewModel.dispatchPluginHostApi(
             if (format !in listOf("png", "jpg", "jpeg", "webp", "kra", "psd")) {
                 return PluginHostBridge.error("unsupported format")
             }
-            val done = mainSync { pluginExportRequest = format }
+            val done = mainSync { pluginExportRequest = format; pluginExportRequestConsumed = false }
             if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(null)
         }

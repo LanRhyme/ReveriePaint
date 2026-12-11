@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.exportPluginDocumentToUri
 import com.reverie.paint.core.pluginExportRequest
+import com.reverie.paint.core.pluginExportRequestConsumed
 
 @Composable
 internal fun PluginExportHost(vm: PaintViewModel) {
@@ -26,9 +27,15 @@ internal fun PluginExportHost(vm: PaintViewModel) {
     val contract = remember(request) { ActivityResultContracts.CreateDocument(mime) }
     val launcher = rememberLauncherForActivityResult(contract) { uri ->
         vm.pluginExportRequest = null
+        vm.pluginExportRequestConsumed = false
         if (uri != null) vm.exportPluginDocumentToUri(uri, request)
     }
-    LaunchedEffect(request) {
-        launcher.launch("${vm.docName}_plugin.$request")
+    // 一次性消费: 页面重挂载 (旋转/切回) 时请求仍在, 不加标记会重复弹 SAF
+    val consumed = vm.pluginExportRequestConsumed
+    LaunchedEffect(request, consumed) {
+        if (!consumed) {
+            vm.pluginExportRequestConsumed = true
+            launcher.launch("${vm.docName}_plugin.$request")
+        }
     }
 }

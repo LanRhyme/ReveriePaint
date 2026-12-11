@@ -9,7 +9,11 @@
  * - net.request / net.stream: 立即返回 jobId, 请求在后台线程池执行, 完成后写插件 KV 并发事件
  * - jobs.after: mainHandler.postDelayed 定时, 到点在主线程复核会话, 再由后台单线程重入分发层
  *
- * 取消时机: 作业收尾/流式分块/定时到点都复核 "插件仍安装启用 + 文档代际未变";
+ * 主线程守卫: net.fetch / net.request / net.stream / net.result / net.cancel 一律拒绝主线程调用
+ * (同步等网络 / 读盘 base64 / 取消时的 prefs 往返与删文件都会卡 UI);
+ * 宿主侧的取消路径 (停用/卸载/切文档/覆盖升级) 走 NetJobRegistry/JobScheduler 自己的主线程安全分支。
+ *
+ * 取消时机: 作业收尾/流式分块/定时到点都复核 "插件仍安装启用 + 文档代际未变 + 身份指纹未变";
  * 另提供 NetJobRegistry.cancelPlugin/cancelAll 与 JobScheduler.cancelPlugin/cancelAll 供宿主显式挂接。
  */
 package com.reverie.paint.core.plugin
@@ -29,7 +33,7 @@ import java.util.concurrent.atomic.AtomicReference
 private const val NET_FETCH_MAX_TIMEOUT_MS = 5_000
 
 /** net.fetch 等待上限 = 请求超时 + 余量 (连接/读超时各自独立, 余量覆盖排队与收尾) */
-private const val NET_FETCH_SLACK_MS = 5_000L
+private const val NET_FETCH_SLACK_MS = 2_000L
 
 internal val pluginNetMethods: Map<String, PluginHostHandler> = mapOf(
     "net.fetch" to ::netFetch,
@@ -58,7 +62,7 @@ private fun hostOf(url: String): String = try {
 private fun netFetch(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.NETWORK)) return ctx.denied(PluginPermission.NETWORK)
     // WebView JavaBridge 走主线程: 同步等待最长可达超时上限, 会直接 ANR
-    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+    if (isMainThread()) {
         return PluginHostBridge.error("net.fetch blocks the calling thread; use net.request from UI bridges")
     }
     val (req, err) = NetRequestParser.parse(ctx.args, NetLimits.DEFAULT_MAX_BYTES)
@@ -154,14 +158,17 @@ private fun netFetch(ctx: PluginHostContext): String {
 private fun netRequest(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.NETWORK)) return ctx.denied(PluginPermission.NETWORK)
     // 主线程调用会在写 KV 时 mainRead 自锁 (post 回主线程并阻塞等待)
-    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+    if (isMainThread()) {
         return PluginHostBridge.error("net.request must be called off the main thread")
     }
     if (!ctx.vm.isAppContextReady()) return PluginHostBridge.error("no active document session")
     val (req, err) = NetRequestParser.parse(ctx.args, NetLimits.DEFAULT_MAX_BYTES)
     if (req == null) return PluginHostBridge.error(err ?: "invalid request")
+    val plugin = ctx.snap.plugins.find { it.id == ctx.pluginId }
+        ?: return PluginHostBridge.error("unknown plugin")
+    val fingerprint = netFingerprintOf(plugin)
     NetJobRegistry.sweep(ctx.vm)
-    val job = NetJobRegistry.createJob(ctx.vm, ctx.pluginId, NetJobRegistry.KIND_REQUEST)
+    val job = NetJobRegistry.createJob(ctx.vm, ctx.pluginId, NetJobRegistry.KIND_REQUEST, fingerprint)
         ?: return PluginHostBridge.error("too many in-flight network jobs")
     if (!NetGate.tryAcquire()) {
         NetJobRegistry.cancelJob(ctx.vm, ctx.pluginId, job.jobId)
@@ -182,14 +189,17 @@ private fun netRequest(ctx: PluginHostContext): String {
 private fun netStream(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.NETWORK)) return ctx.denied(PluginPermission.NETWORK)
     // 主线程调用会在写 KV 时 mainRead 自锁 (post 回主线程并阻塞等待)
-    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+    if (isMainThread()) {
         return PluginHostBridge.error("net.stream must be called off the main thread")
     }
     if (!ctx.vm.isAppContextReady()) return PluginHostBridge.error("no active document session")
     val (req, err) = NetRequestParser.parse(ctx.args, NetLimits.MAX_MAX_BYTES)
     if (req == null) return PluginHostBridge.error(err ?: "invalid request")
+    val plugin = ctx.snap.plugins.find { it.id == ctx.pluginId }
+        ?: return PluginHostBridge.error("unknown plugin")
+    val fingerprint = netFingerprintOf(plugin)
     NetJobRegistry.sweep(ctx.vm)
-    val job = NetJobRegistry.createJob(ctx.vm, ctx.pluginId, NetJobRegistry.KIND_STREAM)
+    val job = NetJobRegistry.createJob(ctx.vm, ctx.pluginId, NetJobRegistry.KIND_STREAM, fingerprint)
         ?: return PluginHostBridge.error("too many in-flight network jobs")
     if (!NetGate.tryAcquire()) {
         NetJobRegistry.cancelJob(ctx.vm, ctx.pluginId, job.jobId)
@@ -209,6 +219,10 @@ private fun netStream(ctx: PluginHostContext): String {
  */
 private fun netResult(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.NETWORK)) return ctx.denied(PluginPermission.NETWORK)
+    // 读文件 + base64 (1MiB → 1.4MB 字符串) 绝不能上主线程
+    if (isMainThread()) {
+        return PluginHostBridge.error("net.result must be called off the main thread")
+    }
     val jobId = ctx.args.optString("jobId", "")
     if (jobId.isEmpty()) return PluginHostBridge.error("jobId required")
     val job = NetJobRegistry.find(jobId, ctx.pluginId) ?: return PluginHostBridge.error("unknown job")
@@ -253,6 +267,10 @@ private fun netResult(ctx: PluginHostContext): String {
 /** net.cancel — 取消本插件自己的在途作业并清理落盘产物。参数 {jobId}; 权限: network */
 private fun netCancel(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.NETWORK)) return ctx.denied(PluginPermission.NETWORK)
+    // 取消要断连 + 删落盘文件 + 写 prefs, 主线程调用一律拒绝 (宿主自身的取消路径走 NetJobRegistry 主线程安全分支)
+    if (isMainThread()) {
+        return PluginHostBridge.error("net.cancel must be called off the main thread")
+    }
     val jobId = ctx.args.optString("jobId", "")
     if (jobId.isEmpty()) return PluginHostBridge.error("jobId required")
     return PluginHostBridge.ok(NetJobRegistry.cancelJob(ctx.vm, ctx.pluginId, jobId))
@@ -264,7 +282,8 @@ private fun netCancel(ctx: PluginHostContext): String {
  * 参数: {delayMs(0..600000), method, args}
  * 返回: {jobId}
  * 权限: 不额外要求 (到点重入时仍按目标方法自身的权限与协同门控校验; 插件已停用/卸载则不派发)
- * 限制: 每插件最多 8 个定时任务; 不允许再排 jobs.* (防定时器放大) 与宿主内部 __ 通道
+ * 限制: 每插件最多 8 个定时任务; 不允许再排 jobs.* (防定时器放大)、宿主内部 __ 通道,
+ *       以及会长时间阻塞调用线程的方法 (net.fetch 等: 到点派发全程持 webViewBridgeLock, 主线程 WebView 同步桥等同一把锁 → ANR)
  */
 private fun jobsAfter(ctx: PluginHostContext): String {
     val vm = ctx.vm
@@ -277,16 +296,16 @@ private fun jobsAfter(ctx: PluginHostContext): String {
     if (method.isEmpty() || method.length > JobScheduler.MAX_METHOD_CHARS) {
         return PluginHostBridge.error("method required (<= ${JobScheduler.MAX_METHOD_CHARS} chars)")
     }
-    if (method.startsWith("jobs.") || method.startsWith("__")) {
-        return PluginHostBridge.error("method not schedulable: $method")
-    }
+    JobScheduler.rejectReason(method)?.let { return PluginHostBridge.error(it) }
     val argsObj = ctx.args.optJSONObject("args") ?: JSONObject()
     val argsJson = argsObj.toString()
     if (argsJson.length > JobScheduler.MAX_ARGS_CHARS) {
         return PluginHostBridge.error("args too large (<= ${JobScheduler.MAX_ARGS_CHARS} chars)")
     }
+    val plugin = ctx.snap.plugins.find { it.id == ctx.pluginId }
+        ?: return PluginHostBridge.error("unknown plugin")
     JobScheduler.sweep(vm)
-    val jobId = JobScheduler.schedule(vm, ctx.pluginId, delayMs, method, argsJson)
+    val jobId = JobScheduler.schedule(vm, ctx.pluginId, delayMs, method, argsJson, netFingerprintOf(plugin))
         ?: return PluginHostBridge.error("too many scheduled jobs (max ${JobScheduler.MAX_TIMERS_PER_PLUGIN})")
     return PluginHostBridge.ok(JSONObject().put("jobId", jobId))
 }

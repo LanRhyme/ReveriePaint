@@ -7,6 +7,9 @@
  * 指令协议与控件树 canvas 节点完全同源 (PluginDrawCommand 七种指令 + pixelWidth/pixelHeight/pixelsBase64),
  * 这里只是把解析后的指令在 set 时**一次性编译**成绘制图元 (Path / Brush / DrawStyle 预先建好),
  * 绘制热路径只读不再分配。坐标系见 PluginHostOverlay.kt 头注释。
+ *
+ * "缩得很小时线宽不足 1 屏幕像素要补足" 需要的最小线宽样式同样在 set 期预建 ([PluginMinStrokeStyles]),
+ * 绘制期只查表, 不 new Stroke。
  */
 package com.reverie.paint.core.plugin
 
@@ -30,7 +33,10 @@ import com.reverie.paint.model.plugin.PluginDrawCommand
 import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -137,6 +143,38 @@ internal sealed class PluginOverlayItem {
 }
 
 /**
+ * 最小线宽样式表 (绘制期零分配)。
+ *
+ * 缩得很小时文档线宽在屏幕上不足 1px, 需要临时换成约 1 屏幕像素的线宽, 而这个宽度随缩放连续变化。
+ * 早期实现是"不够细就 new 一个 Stroke" —— 缩小时每帧每图元都分配。这里按 2^(1/4) 的等比档位
+ * 预建一整张表, 绘制期只做 O(1) 查表; 表由 [warm] 在 overlay.set 期建好, 绘制期永不分配。
+ */
+internal object PluginMinStrokeStyles {
+    /** 每档 2^(1/4) ≈ 1.19 倍 */
+    private const val STEP_BITS = 4
+
+    /** 最小档 2^-2 = 0.25 文档像素, 最大档 2^12 = 4096 文档像素 */
+    private const val MIN_EXP = -2
+    private const val MAX_EXP = 12
+    private const val COUNT = (MAX_EXP - MIN_EXP) * STEP_BITS + 1
+
+    private val styles: Array<DrawStyle> = Array(COUNT) { i ->
+        val exp = MIN_EXP + i.toFloat() / STEP_BITS
+        Stroke(width = 2f.pow(exp), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    }
+
+    /** 预建整张表 (overlay.set 时调用; 幂等, 只为不让首次绘制承担分配) */
+    fun warm(): Int = styles.size
+
+    /** 取不小于 [minDoc] 的最小档位; 超表上限时给最大档 (略细于 1 屏幕像素, 但不分配) */
+    fun forWidth(minDoc: Float): DrawStyle {
+        if (!(minDoc > 0f)) return styles[0]
+        val idx = ceil(log2(minDoc) * STEP_BITS).toInt() - MIN_EXP * STEP_BITS
+        return styles[idx.coerceIn(0, COUNT - 1)]
+    }
+}
+
+/**
  * 叠加层内容快照 (不可变; 用普通类而非 data class, 保证每次 install 都触发重绘)
  */
 internal class PluginOverlayContent(
@@ -194,6 +232,8 @@ internal object PluginOverlayState {
         pixelHeight: Int,
         pixelsBase64: String?,
     ) {
+        // 最小线宽档位表在 set 期预建, 绘制期只查表不分配
+        PluginMinStrokeStyles.warm()
         lastPixels = pixels
         lastPixelsBase64 = pixelsBase64
         lastPixelEdge = (pixelWidth shl 16) or pixelHeight

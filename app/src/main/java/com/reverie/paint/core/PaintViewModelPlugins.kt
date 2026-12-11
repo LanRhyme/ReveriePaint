@@ -21,6 +21,7 @@ import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.JobScheduler
 import com.reverie.paint.core.plugin.NetJobRegistry
 import com.reverie.paint.core.plugin.PluginOverlayState
+import com.reverie.paint.core.plugin.PluginStrokeEvents
 import com.reverie.paint.core.plugin.PluginInstallErrorCode
 import com.reverie.paint.core.plugin.PluginInstallResult
 import com.reverie.paint.core.plugin.PluginLocalization
@@ -194,6 +195,9 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             }
             installedPlugins = list
             bumpPluginAuthEpoch()
+            // 覆盖升级后旧作业不得继续写回: 授权纪元已变, 在途网络/定时任务一并取消
+            NetJobRegistry.cancelAll(this@importPluginFromUri, "plugin upgraded")
+            JobScheduler.cancelAll("plugin upgraded")
             pluginIcons = icons
             pluginTexts = texts
             syncAllPluginRegistries()
@@ -865,6 +869,8 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     NetJobRegistry.cancelAll(this, "document changed")
     JobScheduler.cancelAll("document changed")
     PluginOverlayState.clear()
+    // 笔画事件缓冲同样跨文档: 不清会让新文档的插件读到上一份文档的笔迹坐标, 且 seq 不复位会让插件保存的 since 静默丢事件
+    PluginStrokeEvents.clear()
     // 事件缓冲是应用级: 换文档即清空, 避免上一个文档的事件 (含文件名) 被下一个文档里的插件读到
     PluginEvents.clear()
     // 面板/对话框属于上一个文档的会话, 不带到下一个文档

@@ -18,6 +18,12 @@
  * - text.size 仍按 dp 解释 (屏幕上恒定字号, 位置跟随视图变换)。
  *
  * 归属: 叠加层是全局单份, 记录写入者 pluginId; overlay.clear 只能清自己写的那份。
+ *
+ * overlay.set 的 clear:true = **先清空再写本次内容** (与 overlay.clear 同一套归属校验: 别的插件
+ * 写的内容一律不动, 直接回错误信封), 因此"清空 + 追加"是一条原子操作, 不会残留上一批图元。
+ *
+ * 频率: overlay.set 每次都要重序列化 JSON + base64 解码 + 位图分配, 因此有最小间隔限制
+ * (见 OVERLAY_SET_MIN_INTERVAL_MS), 超频直接回错误信封, 不做任何解析与主线程投递。
  */
 package com.reverie.paint.core.plugin
 
@@ -30,8 +36,24 @@ import com.reverie.paint.model.plugin.PluginWidgetTreeResult
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** 整包 JSON 上限 (含 base64 像素缓冲) */
-private const val OVERLAY_MAX_JSON_BYTES = 256 * 1024
+/**
+ * 整包 JSON 上限 (含 base64 像素缓冲)。
+ *
+ * 解析器允许的最大像素块是 256×256 RGBA = 262144 字节, base64 后约 350 KB; 旧的 256 KiB 上限让
+ * 满规格像素块永远发不进来 (实际只到约 220×220)。512 KiB 覆盖满规格像素块 + ≤128 条指令的开销,
+ * 真正的尺寸/像素数上限仍由解析器把关。
+ */
+private const val OVERLAY_MAX_JSON_BYTES = 512 * 1024
+
+/**
+ * overlay.set 最小间隔 (~30Hz): 每次调用都要重序列化 JSON + base64 解码 + 位图分配再投递主线程,
+ * 不限频的话脚本在 10s deadline 内可以把主线程刷爆。
+ */
+private const val OVERLAY_SET_MIN_INTERVAL_MS = 33L
+
+/** overlay.set 节流锁 (叠加层是全局单份, 因此全局限频而不是按插件) */
+private val overlaySetLock = Any()
+private var lastOverlaySetMs = 0L
 
 /** 仅为满足控件树 canvas 节点必填的 height 字段 (叠加层没有布局尺寸, 解析后丢弃) */
 private const val OVERLAY_NODE_HEIGHT = 24
@@ -55,9 +77,22 @@ private fun utf8Length(s: String): Int {
 
 internal val pluginOverlayMethods: Map<String, PluginHostHandler> = mapOf(
 
-    // 写入叠加层: 矢量指令 + 可选像素块; clear:true = 清空 (与 overlay.clear 同语义)
+    // 写入叠加层: 矢量指令 + 可选像素块; clear:true = 先清空再写本次内容 (与 overlay.clear 同语义)
     "overlay.set" to { ctx ->
         if (!ctx.requirePerm(PluginPermission.LAYER_READ)) return@to ctx.denied(PluginPermission.LAYER_READ)
+        // 限频放在最前面: 超频的调用不做任何解析/解码/主线程投递
+        val now = android.os.SystemClock.uptimeMillis()
+        val throttled = synchronized(overlaySetLock) {
+            if (now - lastOverlaySetMs < OVERLAY_SET_MIN_INTERVAL_MS) {
+                true
+            } else {
+                lastOverlaySetMs = now
+                false
+            }
+        }
+        if (throttled) {
+            return@to PluginHostBridge.error("overlay.set rate limited (min ${OVERLAY_SET_MIN_INTERVAL_MS}ms)")
+        }
         val clearRaw = if (ctx.args.has("clear")) ctx.args.opt("clear") else null
         if (clearRaw != null && clearRaw !== JSONObject.NULL && clearRaw !is Boolean) {
             return@to PluginHostBridge.error("clear must be a boolean")
@@ -105,7 +140,10 @@ internal val pluginOverlayMethods: Map<String, PluginHostHandler> = mapOf(
         if (canvas.pixelsBase64 != null && image == null) {
             return@to PluginHostBridge.error("cannot decode overlay pixel buffer")
         }
+        // clear:true 与本次内容在同一个主线程任务里完成: 先按归属清空 (别人的内容一律不动), 再整体替换。
+        // 返回 null = 主线程超时; false = 当前叠加层属于别的插件, 本次调用不生效。
         val done = ctx.vm.mainRead {
+            if (wantsClear && !PluginOverlayState.clearIfOwnedBy(ctx.pluginId)) return@mainRead false
             PluginOverlayState.install(
                 ownerPluginId = ctx.pluginId,
                 items = items,
@@ -117,7 +155,8 @@ internal val pluginOverlayMethods: Map<String, PluginHostHandler> = mapOf(
             )
             true
         }
-        if (done != true) return@to ctx.vm.pluginSyncFailure("main thread timeout")
+        if (done == null) return@to ctx.vm.pluginSyncFailure("main thread timeout")
+        if (done != true) return@to PluginHostBridge.error("overlay is owned by another plugin")
         PluginHostBridge.ok(true)
     },
 

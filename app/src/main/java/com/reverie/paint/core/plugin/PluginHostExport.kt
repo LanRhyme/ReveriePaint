@@ -11,13 +11,17 @@
  * 动图编码器 (GIF / WebP 动图 / PNG 序列 ZIP / H.264 MP4) 与 quality / loop / frameRange / scale
  * 这些参数必须改 UI 宿主才能落地, 因此本方法对它们**显式报错**而不是静默丢弃 ——
  * 插件拿到 ok 就必须真的拿到了它要的编码结果, 不允许"参数被吞掉还报成功"。
+ *
+ * 请求生命周期 (审查修复): pluginExportRequest 只有绘画页挂载的 PluginExportHost 会消费; 页面没挂载时
+ * 无人消费, 请求会永久卡在"already awaiting user confirmation", 后续导出全部被拒。这里在同一次主线程
+ * 往返里复核 currentPage: 页面不在 PAINTING 就把陈旧请求作废并写入新请求。
  */
 package com.reverie.paint.core.plugin
 
+import com.reverie.paint.core.Page
 import com.reverie.paint.core.isCollabFullSaveRestricted
-import com.reverie.paint.core.mainRead
 import com.reverie.paint.core.pluginExportRequest
-import com.reverie.paint.core.pluginSyncFailure
+import com.reverie.paint.core.pluginExportRequestConsumed
 import com.reverie.paint.model.plugin.PluginPermission
 import org.json.JSONObject
 
@@ -73,20 +77,23 @@ internal val pluginExportMethods: Map<String, PluginHostHandler> = mapOf(
                 "parameters not supported by the current export host: ${rejected.joinToString(", ")}",
             )
         }
-        // 协同保存策略与"是否已有请求在等用户确认"都读 Compose 快照状态, 只能在主线程;
-        // 两者与写请求合并成一次主线程往返, 避免"检查通过后被别人插队"的 TOCTOU
+        // 协同保存策略 / 是否已有请求在等用户确认 / 绘画页是否挂载都读 Compose 快照状态, 只能在主线程;
+        // 三者与写请求合并成一次主线程往返, 避免"检查通过后被别人插队"的 TOCTOU
         var outcome = 0
-        ctx.vm.mainRead {
+        ctx.guardedMainRead("export.encode") {
+            val vm = ctx.vm
             when {
-                ctx.vm.isCollabFullSaveRestricted() -> outcome = 1
-                ctx.vm.pluginExportRequest != null -> outcome = 2
+                vm.isCollabFullSaveRestricted() -> outcome = 1
+                vm.pluginExportRequest != null && vm.currentPage == Page.PAINTING -> outcome = 2
                 else -> {
-                    ctx.vm.pluginExportRequest = format
+                    // 走到这里要么本来就没有在途请求, 要么有请求但绘画页没挂载 (无人消费, 会永久卡死后续导出):
+                    // 后者直接把陈旧请求作废, 换成新的
+                    vm.pluginExportRequest = format
+                    vm.pluginExportRequestConsumed = false
                     outcome = 0
                 }
             }
-            true
-        } ?: return@to ctx.vm.pluginSyncFailure("main thread timeout")
+        }?.let { return@to it }
         when (outcome) {
             1 -> return@to PluginHostBridge.error("export restricted in collab")
             2 -> return@to PluginHostBridge.error("an export request is already awaiting user confirmation")

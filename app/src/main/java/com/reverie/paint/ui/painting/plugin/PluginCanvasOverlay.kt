@@ -7,7 +7,8 @@
  * - 不挂任何 pointerInput / clickable: 叠加层对触摸完全透明, 绝不挡住画布绘画
  * - 视口变换 (zoom/rotation/pan) 与 flipX/flipY 只在 DrawScope lambda 内读取:
  *   手势写入只触发本层重绘, 不重组绘画页 (与 CanvasOverlay / RemoteCursorOverlay 同一口径)
- * - 图元 (Path / Brush / DrawStyle) 与位图都在 overlay.set 时预构建, 绘制热路径只读不分配
+ * - 图元 (Path / Brush / DrawStyle) 与位图都在 overlay.set 时预构建, 最小线宽样式走预建档位表
+ *   (PluginMinStrokeStyles), 绘制热路径只读/查表, 不分配
  */
 package com.reverie.paint.ui.painting.plugin
 
@@ -24,9 +25,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawStyle
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
@@ -36,8 +35,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.installedPlugins
+import com.reverie.paint.core.plugin.PluginMinStrokeStyles
 import com.reverie.paint.core.plugin.PluginOverlayItem
 import com.reverie.paint.core.plugin.PluginOverlayState
+import com.reverie.paint.ui.painting.canvas.CanvasTouchView
 
 /**
  * 插件叠加层。坐标系: 图元一律文档像素, 经与 CanvasTouchView.drawCanvas / imageToWidget 同一套
@@ -81,15 +82,36 @@ internal fun PluginCanvasOverlay(
         }
 
         Canvas(modifier = modifier.fillMaxSize()) {
+            // 场景尺寸口径与 CanvasTouchView.drawCanvas 完全同源 (CanvasTouchViewRender.kt)。
+            // 先读两个 Compose 状态建立快照读依赖: 位图 / 瓦片网格 / documentSwitchPending 都是 volatile,
+            // 它们自己变化不会让 Compose 失效, 借帧修订号 (恒为非负, 只用来订阅) 让本层跟着画布帧重绘。
+            val frameRev = vm.displayRevision
+            val awaitingFirstFrame = vm.awaitingFirstFrameAfterLoad
+            // 换文档期间 (网格已作废、新文档首帧还没上屏) 画布什么都不画: 那时候手里的整图位图装的是
+            // 上一份文档, 叠加层按它的尺寸画就会跟着错位 —— 这里同样不画。
+            if (frameRev < 0L || awaitingFirstFrame || vm.documentSwitchPending) return@Canvas
+
+            // 1:1 路径下瓦片网格是画布的唯一来源; 整图位图只在整图路径 (缩放回退/动画播放/超大画布)
+            // 或网格尚未建立时才用 —— 两者绝不同帧一起画。
+            val tiles = vm.displayTiles.drawable()
+            val bmp =
+                if (tiles != null) {
+                    null
+                } else {
+                    (vm.displayBitmap ?: CanvasTouchView.activeTouchView?.docBitmap)?.takeIf { !it.isRecycled }
+                }
+            // 动画播放代理帧: 位图是降采样预览, 场景尺寸仍按 renderW/renderH 算 (绘制时拉伸回文档矩形),
+            // 叠加层的文档坐标语义因此保持不变。
+            val proxyPlayback = vm.anim.isPlaying && bmp != null &&
+                (bmp.width != vm.renderW || bmp.height != vm.renderH)
+            val sceneW = tiles?.grid?.width ?: if (proxyPlayback) vm.renderW else (bmp?.width ?: 0)
+            val sceneH = tiles?.grid?.height ?: if (proxyPlayback) vm.renderH else (bmp?.height ?: 0)
+            if (sceneW <= 0 || sceneH <= 0) return@Canvas
+
             val docW = vm.docWidth.coerceAtLeast(1)
             val docH = vm.docHeight.coerceAtLeast(1)
-            // 上游 ed32b1a8 口径 (瓦片网格 → 整图 → 文档)
-            val tiles = vm.displayTiles.drawable()
-            val displayBmp = if (tiles != null) null else vm.displayBitmap?.takeIf { !it.isRecycled }
-            val bmpW = (tiles?.grid?.width ?: displayBmp?.width ?: docW).coerceAtLeast(1)
-            val bmpH = (tiles?.grid?.height ?: displayBmp?.height ?: docH).coerceAtLeast(1)
-            val docToBmpX = bmpW.toFloat() / docW
-            val docToBmpY = bmpH.toFloat() / docH
+            val docToBmpX = sceneW.toFloat() / docW
+            val docToBmpY = sceneH.toFloat() / docH
 
             val viewScale = (zoom.value * fitScale).coerceAtLeast(0.001f)
             // 每文档像素在屏幕上占多少像素 (取短边, 非等比缩放时以保守值为准)
@@ -110,17 +132,17 @@ internal fun PluginCanvasOverlay(
                 // 视图翻转: 与 CanvasTouchView.drawCanvas 同一套 (绕画布中心镜像)
                 scale(signX, signY, pivot = Offset.Zero)
                 // 视口位图居中于原点, 再把文档像素换算成位图像素
-                translate(-bmpW / 2f, -bmpH / 2f)
+                translate(-sceneW / 2f, -sceneH / 2f)
                 scale(docToBmpX, docToBmpY, pivot = Offset.Zero)
             }) {
                 val pixels = content.pixels
                 if (pixels != null) {
-                    // 像素块按 1:1 文档像素铺在文档原点
+                    // 像素块按 1:1 文档像素铺在文档原点; 放大时用最近邻, 不把像素块抹糊
                     drawImage(
                         image = pixels,
                         dstOffset = IntOffset.Zero,
                         dstSize = IntSize(content.pixelWidth, content.pixelHeight),
-                        filterQuality = FilterQuality.Low,
+                        filterQuality = FilterQuality.None,
                     )
                 }
 
@@ -212,11 +234,12 @@ internal fun PluginCanvasOverlay(
 }
 
 /**
- * 预建样式 + 可见性下限: 文档线宽在屏幕上不足 1px 时临时换成 1px 线宽 (仅在极少数"缩得很小"时分配一次 Stroke)
+ * 预建样式 + 可见性下限: 文档线宽在屏幕上不足 1px 时换成预建档位表里不小于 1px 的那一档
+ * (查表, 绘制期零分配)
  */
 private fun strokeStyleOf(item: PluginOverlayItem, minStrokeDoc: Float): DrawStyle =
     if (item.strokeDoc > 0f && item.strokeDoc < minStrokeDoc) {
-        Stroke(width = minStrokeDoc, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        PluginMinStrokeStyles.forWidth(minStrokeDoc)
     } else {
         item.style
     }

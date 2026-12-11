@@ -294,17 +294,17 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 | 域 | 方法 | 权限 | 说明 |
 |---|---|---|---|
-| 内置滤镜 | `filters.list` | `document_meta` | 36 个滤镜 (`reverie-f0..35`) 的 id / 名称 / 分类 / 每个参数槽的范围与单位 |
-| 内置滤镜 | `filter.applyType` | `layer_write` | `{indices?, type, p1..p4}` 三步协议包单步撤销 |
+| 内置滤镜 | `filters.list` | `document_meta` | 36 个滤镜 (`reverie-f0..35`) 的 id / 名称 / 分类; 每个参数槽给引擎 p 槽序号、稳定机器名 `key`、范围与单位; `requiresLut` / `lutBytes` 标出曲线(13, 768B) 与渐变映射(30, 1024B) |
+| 内置滤镜 | `filter.applyType` | `layer_write` | `{indices?, type, p1..p4}` 三步协议包单步撤销; `requiresLut` 的 id 直接报错 (走 `filter.curves` / `adjust.*`); 索引 ≤64 且去重, 不可编辑图层显式拒绝 |
 | 内置滤镜 | `filter.curves` | `layer_write` | `{indices?, r, g, b}` 各 256 字节 base64 曲线 LUT |
-| 调整图层 | `adjust.create` / `adjust.get` / `adjust.set` | `layer_write` / `layer_read` / `layer_write` | 非破坏调整层; `lut` 仅接受 768B (曲线) 或 1024B (渐变映射) |
-| 笔画事件 | `stroke.latest` / `stroke.poll` | `layer_read` | 旁路环形缓冲 (零分配、32ms 节流、容量 256); 起笔/移动/抬笔; **不挂钩笔画提交热路径** |
-| 画布叠加层 | `overlay.set` / `overlay.clear` / `overlay.get` | `layer_read` | 复用控件树 `canvas` 指令协议 (≤128 条指令、像素块 ≤256×256、整包 ≤256 KiB); 文档像素坐标, 跟随视图变换, 不写引擎像素、不拦触摸 |
-| 网络 | `net.fetch` | `network` | 同步有界 (超时 ≤5s, 主线程调用直接拒绝) |
+| 调整图层 | `adjust.create` / `adjust.get` / `adjust.set` | `layer_write` / `layer_read` / `layer_write` | 非破坏调整层; `lut` 仅接受 768B (曲线) 或 1024B (渐变映射); `adjust.set` 的撤销基线由宿主在同一次引擎往返里抓当前配置, 插件传入的 `orig` 被忽略 |
+| 笔画事件 | `stroke.latest` / `stroke.poll` | `layer_read` | 旁路环形缓冲 (零分配、32ms 节流、容量 256); 起笔/移动/抬笔 (取消的笔画也发结束); 换文档时缓冲清空且 `seq` 归零 (插件保存的 `since` 需按 `latest` 变小视为重置); **不挂钩笔画提交热路径** |
+| 画布叠加层 | `overlay.set` / `overlay.clear` / `overlay.get` | `layer_read` | 复用控件树 `canvas` 指令协议 (≤128 条指令、像素块 ≤256×256、整包 ≤512 KiB); 文档像素坐标, 跟随视图变换, 不写引擎像素、不拦触摸; 全局限频 33ms (超频返回错误), `clear:true` 先清空再写入 |
+| 网络 | `net.fetch` | `network` | 同步有界: 超时 ≤5s、响应体 ≤4 MiB (整包进内存), 主线程调用直接拒绝; 更大响应走 `net.request` |
 | 网络 | `net.request` / `net.stream` / `net.result` / `net.cancel` | `network` | 异步作业: 响应体落文件, `net.result` 按 offset 分段读; 完成发 `net.done`, 流式按进度发 `net.chunk` |
 | 后台任务 | `jobs.after` / `jobs.cancel` | 无 (到点按目标方法自身门控) | `delayMs ≤ 10 分钟`, 每插件 ≤8 个; 宿主忙时有界重试 |
 | 笔刷预设 | `brush.presets.list` / `get` | `document_meta` | 含内置与用户预设 |
-| 笔刷预设 | `brush.presets.create` / `update` / `delete` / `duplicate` | `brush_write` | 只动用户笔刷库; 内置出厂预设只读 |
+| 笔刷预设 | `brush.presets.create` / `update` / `delete` / `duplicate` | `brush_write` | 只动用户笔刷库; 内置出厂预设只读; 新建/复制**不会**切走用户当前笔刷; `delete` 返回 `{id, pending:true}` (真正删除在 IO) |
 | 动画 | `animation.info` / `keyframes.list` / `onionSkin.get` | `layer_read` | 全部读引擎真身 |
 | 动画 | `animation.setFps` / `setCurrentTime` / `setPlaybackRange` / `keyframe.add` / `keyframe.remove` | `layer_write` | 播放中/落笔中/分镜轨/末帧关键帧一律拒绝 |
 | 变换 | `transform.perspective` / `transform.warp` | `layer_write` | 引擎自带单步撤销; 网格点数 4..256 |
@@ -312,7 +312,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | 导出 | `export.encode` | `export` | 仅 `{format}`; 质量/循环/帧范围等参数化导出需 UI 配合, 传入会明确报错而非静默丢弃 |
 | 手写笔 | `stylus.settings.get` | `document_meta` | 压感/速度压感/预测/笔模式/光标/反馈/7 品牌侧键映射快照 |
 | 手写笔 | `stylus.setPressureCurve` / `setSpeedPressure` / `setPrediction` / `setFeedback` / `setCursor` / `setPenMode` / `setButton` | `stylus_write` | 复用设置页同一写入路径; 曲线 2..6 点、x 升序、首尾钉 0/1 |
-| 文档 | `document.list` | `document_meta` | 当前文档与最近文档 (≤50), 不返回绝对路径 |
+| 文档 | `document.list` | `document_meta` | 只返回当前文档元数据与工程数量 (与 `events.poll` 抹掉文档名的隐私口径一致), 不返回绝对路径 |
 
 **明确不提供的能力** (查过代码确认无法安全暴露):
 `document.new` / `open` / `close` (单窗口单实例引擎, 且会丢弃未保存改动)、液化一次性接口 (交互式会话 + 独占事务)、

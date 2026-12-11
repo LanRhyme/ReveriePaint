@@ -847,7 +847,12 @@ import kotlinx.coroutines.withContext
     }
 
     /** 复制指定笔刷 (复制出的笔刷不受内置作者锁定及不可删除限制) */
-    internal fun PaintViewModel.duplicateBrushPreset(presetIndex: Int, newName: String? = null): Boolean {
+    internal fun PaintViewModel.duplicateBrushPreset(
+        presetIndex: Int,
+        newName: String? = null,
+        // 复制后是否把新笔设为活动笔; 插件只想建一支笔时传 false, 不动用户正在用的笔
+        select: Boolean = true,
+    ): Boolean {
         if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) return false
         // Native-table index (BrushPresetInfo.index), not list position.
         val src = brushPresets.firstOrNull { it.index == presetIndex } ?: return false
@@ -874,7 +879,7 @@ import kotlinx.coroutines.withContext
         // 避免用户给副本改名（newName）后按名字推断落到别的分组
         userBrushGroups = userBrushGroups + (newId to (userBrushGroups[src.id] ?: src.group))
         saveBrushGroups()
-        reloadBrushPresets(selectName = cleanName)
+        reloadBrushPresets(selectName = if (select) cleanName else null)
         return true
     }
 
@@ -1069,6 +1074,8 @@ import kotlinx.coroutines.withContext
         authorLocked: Boolean = false,
         // 导入口自己统一重载一次；这里再重载会让同一支笔连载两次（v53）
         reload: Boolean = true,
+        // 新建后是否把新笔设为活动笔; 插件路径传 false, 不动用户正在用的笔
+        select: Boolean = true,
         spacing: Double? = null,
     ): Boolean {
         val dir = ResourceDirs.presets(appContext.filesDir)
@@ -1098,7 +1105,7 @@ import kotlinx.coroutines.withContext
             customBrushGroups = customBrushGroups + group
         }
         saveBrushGroups()
-        if (reload) reloadBrushPresets(selectName = cleanName)
+        if (reload) reloadBrushPresets(selectName = if (select) cleanName else null)
         return true
     }
 

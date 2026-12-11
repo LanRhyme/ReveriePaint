@@ -35,6 +35,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /** 网络能力硬上限 (全部不可被插件参数突破, 参数只能在此范围内取值) */
+/** 跨主机重定向时必须丢弃的凭证类请求头 (否则插件设的凭证会泄露给跳转目标) */
+private val SENSITIVE_HEADERS = setOf(
+    "authorization",
+    "proxy-authorization",
+    "www-authenticate",
+    "x-api-key",
+    "api-key",
+)
+
 internal object NetLimits {
     const val DEFAULT_TIMEOUT_MS = 10_000
     const val MIN_TIMEOUT_MS = 1_000
@@ -104,7 +113,7 @@ internal object NetRequestParser {
         "upgrade",
     )
 
-    fun parse(args: JSONObject, defaultMaxBytes: Long): Pair<NetRequest?, String?> {
+    fun parse(args: JSONObject, defaultMaxBytes: Long, hardMaxBytes: Long = NetLimits.MAX_MAX_BYTES): Pair<NetRequest?, String?> {
         val url = args.optString("url", "").trim()
         if (url.isEmpty()) return null to "url required"
         if (url.length > NetLimits.MAX_URL_LENGTH) return null to "url too long"
@@ -167,7 +176,7 @@ internal object NetRequestParser {
             .coerceIn(NetLimits.MIN_TIMEOUT_MS.toLong(), NetLimits.MAX_TIMEOUT_MS.toLong())
             .toInt()
         val maxBytes = args.optLong("maxBytes", defaultMaxBytes)
-            .coerceIn(NetLimits.MIN_MAX_BYTES, NetLimits.MAX_MAX_BYTES)
+            .coerceIn(NetLimits.MIN_MAX_BYTES, minOf(NetLimits.MAX_MAX_BYTES, hardMaxBytes))
 
         return NetRequest(url, method, headers, body, timeoutMs, maxBytes) to null
     }
@@ -182,6 +191,15 @@ internal object NetExecutors {
     /** 定时任务到点后的宿主 API 重入: 单线程串行, 避免与并发脚本运行交错 */
     val dispatch: ExecutorService = Executors.newSingleThreadExecutor { r ->
         Thread(r, "reverie-plugin-job").apply { isDaemon = true }
+    }
+
+    /**
+     * 取消/清理路径的落盘回收 (删 .bin / 删插件目录 / 清扫残留)。
+     * 主线程上的取消 (停用/卸载/切文档/升级) 绝不能同步删文件, 统一挪到这条单线程;
+     * 与 http 池隔离, 免得 4 条请求把回收任务饿死。
+     */
+    val cleanup: ExecutorService = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "reverie-plugin-netclean").apply { isDaemon = true }
     }
 }
 
@@ -229,6 +247,11 @@ internal object NetHttpClient {
             // 闭包内不能对被捕获的 var 做智能转换, 落一份 val 副本
             val fileSink: OutputStream? = sink
             val mem = if (sinkFile == null) ByteArrayOutputStream() else null
+            val initialHost = try {
+                URL(req.url).host
+            } catch (_: Exception) {
+                ""
+            }
 
             while (true) {
                 if (cancel.get()) return NetOutcome.cancelledOutcome()
@@ -256,6 +279,7 @@ internal object NetHttpClient {
                 connSlot.set(conn)
                 try {
                     conn.instanceFollowRedirects = false
+                    val crossHost = !url.host.equals(initialHost, ignoreCase = true)
                     conn.useCaches = false
                     conn.connectTimeout = req.timeoutMs
                     conn.readTimeout = req.timeoutMs
@@ -264,7 +288,11 @@ internal object NetHttpClient {
                         // 不主动要压缩: 避免宿主侧出现"声明长度与实际字节不一致"的截断误判
                         conn.setRequestProperty("Accept-Encoding", "identity")
                     }
-                    for ((k, v) in req.headers) conn.setRequestProperty(k, v)
+                    for ((k, v) in req.headers) {
+                        // 跨主机重定向不得带走凭证: 否则插件设的 Authorization 会泄露给跳转目标
+                        if (crossHost && SENSITIVE_HEADERS.any { it.equals(k, ignoreCase = true) }) continue
+                        conn.setRequestProperty(k, v)
+                    }
                     // body 是会被重定向改写的 var, 落一份 val 副本供闭包内使用
                     val payload: ByteArray? = body
                     if (payload != null) {

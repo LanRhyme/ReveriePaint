@@ -15,6 +15,13 @@
  *
  * 按颜色选区走引擎 selectContiguousAt / selectSimilarAt (各自 pushUndoCommand 一步撤销), 镜像刷新与
  * selection.load 同源: 叠加位图与轮廓在引擎线程一并捕获, 主线程只做赋值, 不 notify 图层变更。
+ *
+ * 恒等变换 (审查修复): applyPerspectiveTransformLayers 在 quadToQuad 得到单位矩阵时**直接 return true**,
+ * 既不写像素也不推撤销。宿主若按"返回值 = 写过像素"去 notifyLayerChanged(pixelChanged = true), 就会把
+ * 一个字节都没变的文档标脏 (拉起自动保存 / 延时摄影 / 缩略图重刷)。因此:
+ *  - source 显式给出时宿主可以精确判定恒等 (目标四角 == 源矩形四角, 顺序一致), 直接短路: 不进引擎、不标脏,
+ *    返回 {applied: 0, noop: true};
+ *  - source 缺省时源矩形由引擎按目标内容并集推导, 宿主无从得知, 只能照旧走引擎 (见交付说明的残留项)。
  */
 package com.reverie.paint.core.plugin
 
@@ -22,7 +29,6 @@ import com.reverie.paint.core.ReverieCoreBridge
 import com.reverie.paint.core.buildSelectionOverlayLocked
 import com.reverie.paint.core.discardTransientTransformSelection
 import com.reverie.paint.core.engineSync
-import com.reverie.paint.core.mainRead
 import com.reverie.paint.core.notifyLayerChanged
 import com.reverie.paint.core.pluginGeometryBlockReason
 import com.reverie.paint.core.pluginSyncFailure
@@ -134,6 +140,24 @@ private fun clampSourceRect(src: DoubleArray, ctx: PluginHostContext) {
     src[3] = src[3].coerceIn(1.0, ctx.snap.docHeight.coerceAtLeast(1).toDouble() * 2.0)
 }
 
+/**
+ * 恒等判定: 目标四角与源矩形四角逐点相同 (顺序与引擎 srcQuad 一致) 时 quadToQuad 得到单位矩阵,
+ * 引擎会直接 return true 而**不写像素不推撤销**。
+ *
+ * 源矩形由引擎推导 (width/height <= 0) 时宿主不知道 srcQuad, 一律返回 false (不猜)。
+ */
+private fun isIdentityQuad(xs: DoubleArray, ys: DoubleArray, src: DoubleArray): Boolean {
+    if (src[2] <= 0.0 || src[3] <= 0.0) return false
+    val x0 = src[0]
+    val y0 = src[1]
+    val x1 = src[0] + src[2]
+    val y1 = src[1] + src[3]
+    return xs[0] == x0 && ys[0] == y0 &&
+        xs[1] == x1 && ys[1] == y0 &&
+        xs[2] == x1 && ys[2] == y1 &&
+        xs[3] == x0 && ys[3] == y1
+}
+
 /** 引擎层数: null 表示同步桥失败 (超时/令牌过期), 与"索引越界"区分开 */
 private fun resolveLayerCount(ctx: PluginHostContext): Int? =
     ctx.vm.engineSync { ReverieCoreBridge.layerCount() }
@@ -184,13 +208,17 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val indices = targets.indices ?: return@to PluginHostBridge.error("invalid index/indices")
         val xs = quad.first
         val ys = quad.second
+        // 恒等变换: 引擎会 return true 但一个像素都没写, 这里直接短路 —— 不进引擎、不标脏、不推撤销
+        if (isIdentityQuad(xs, ys, src)) {
+            return@to PluginHostBridge.ok(JSONObject().put("applied", 0).put("noop", true))
+        }
         // 引擎没写出任何像素时不得标脏文档 / 刷缩略图: 用闭包内标志把 afterMain 也一起门住
         var wrote = false
         var hadSelection = false
         val applied = ctx.vm.engineSync(
             notify = false,
             timeoutMs = TRANSFORM_OP_TIMEOUT_MS,
-            afterMain = {
+            afterMain = ctx.guardedAfterMain("transform.perspective") {
                 if (wrote) {
                     ctx.vm.notifyLayerChanged(pixelChanged = true)
                     // 有选区时引擎会连带形变选区掩码, 蚂蚁线必须重取, 否则停在旧几何上
@@ -258,7 +286,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val applied = ctx.vm.engineSync(
             notify = false,
             timeoutMs = TRANSFORM_OP_TIMEOUT_MS,
-            afterMain = {
+            afterMain = ctx.guardedAfterMain("transform.warp") {
                 if (wrote) {
                     ctx.vm.notifyLayerChanged(pixelChanged = true)
                     if (hadSelection) ctx.vm.refreshSelection()
@@ -302,9 +330,6 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val feather = ctx.args.optInt("feather", 0).coerceIn(0, SELECTION_FEATHER_MAX)
         val closeGap = ctx.args.optInt("closeGap", 4).coerceIn(0, SELECTION_CLOSE_GAP_MAX)
         val smooth = ctx.args.optInt("smooth", 0).coerceIn(0, SELECTION_SMOOTH_MAX)
-        // 与 UI 魔棒同口径: 变换工具留下的临时暂存选区先丢弃, 否则"撤销变换选区"会还原出过期选区
-        ctx.vm.mainRead { ctx.vm.discardTransientTransformSelection(); true }
-            ?: return@to ctx.vm.pluginSyncFailure("main thread timeout")
         var applied = false
         var outOfBounds = false
         var overlay: android.graphics.Bitmap? = null
@@ -312,11 +337,14 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val done = ctx.vm.engineSync(
             notify = false,
             timeoutMs = SELECTION_OP_TIMEOUT_MS,
-            afterMain = {
+            afterMain = ctx.guardedAfterMain("selection.color.contiguous") {
                 if (applied) {
                     ctx.vm.hasSelection = overlay != null
                     ctx.vm.selectionOverlayBitmap = overlay
                     ctx.vm.selectionOutlinePath = outline
+                    // 与 UI 魔棒同口径: 变换工具留下的临时暂存选区要丢弃, 否则"撤销变换选区"会还原出过期选区。
+                    // 必须等引擎确认成功之后再丢: 选区操作失败时用户的暂存选区不可恢复
+                    ctx.vm.discardTransientTransformSelection()
                     PluginEvents.post("selection.changed")
                 }
             },
@@ -355,8 +383,6 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val expand = ctx.args.optInt("expand", 0).coerceIn(SELECTION_EXPAND_MIN, SELECTION_EXPAND_MAX)
         val feather = ctx.args.optInt("feather", 0).coerceIn(0, SELECTION_FEATHER_MAX)
         val smooth = ctx.args.optInt("smooth", 0).coerceIn(0, SELECTION_SMOOTH_MAX)
-        ctx.vm.mainRead { ctx.vm.discardTransientTransformSelection(); true }
-            ?: return@to ctx.vm.pluginSyncFailure("main thread timeout")
         var applied = false
         var outOfBounds = false
         var overlay: android.graphics.Bitmap? = null
@@ -364,11 +390,13 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val done = ctx.vm.engineSync(
             notify = false,
             timeoutMs = SELECTION_OP_TIMEOUT_MS,
-            afterMain = {
+            afterMain = ctx.guardedAfterMain("selection.color.similar") {
                 if (applied) {
                     ctx.vm.hasSelection = overlay != null
                     ctx.vm.selectionOverlayBitmap = overlay
                     ctx.vm.selectionOutlinePath = outline
+                    // 同上: 成功后才丢暂存选区
+                    ctx.vm.discardTransientTransformSelection()
                     PluginEvents.post("selection.changed")
                 }
             },
