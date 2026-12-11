@@ -311,7 +311,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | 选区 | `selection.color.contiguous` / `selection.color.similar` | `selection_write` | 按颜色选区 (魔棒 / 相似色), 坐标越界报错 |
 | 导出 | `export.encode` | `export` | 仅 `{format}`; 质量/循环/帧范围等参数化导出需 UI 配合, 传入会明确报错而非静默丢弃 |
 | 手写笔 | `stylus.settings.get` | `document_meta` | 压感/速度压感/预测/笔模式/光标/反馈/7 品牌侧键映射快照 |
-| 手写笔 | `stylus.setPressureCurve` / `setSpeedPressure` / `setPrediction` / `setFeedback` / `setCursor` / `setPenMode` / `setButton` | `stylus_write` | 复用设置页同一写入路径; 曲线 2..6 点、x 升序、首尾钉 0/1 |
+| 手写笔 | `stylus.setPressureCurve` / `setSpeedPressure` / `setPrediction` / `setFeedback` / `setCursor` / `setPenMode` / `setButton` | `stylus_write` | 复用设置页同一写入路径; 曲线 2..6 点、x 升序、首尾钉 0/1; **传了 `points` 会把曲线归成"自定义"(preset 4), 想回到某个预设只传 `preset` 即可**; 返回值是写入后的真实快照, 建议写完回读确认 |
 | 文档 | `document.list` | `document_meta` | 只返回当前文档元数据与工程数量 (与 `events.poll` 抹掉文档名的隐私口径一致), 不返回绝对路径 |
 
 **明确不提供的能力** (查过代码确认无法安全暴露):
