@@ -163,7 +163,7 @@ private fun resolveLayerCount(ctx: PluginHostContext): Int? =
     ctx.vm.engineSync { ReverieCoreBridge.layerCount() }
 
 /** 变换家族共用的前置校验结果: 索引有效时 [indices] 非空, 否则 [error] 是完整错误信封 */
-private class TransformTargets(val indices: IntArray?, val error: String?)
+private class TransformTargets(val indices: IntArray?, val error: String?, val ids: List<Long> = emptyList())
 
 /** 变换家族共用的前置校验: 目标层索引 + 协同可编辑性 (会话门控由调用方先判) */
 private fun checkTransformTargets(ctx: PluginHostContext): TransformTargets {
@@ -182,7 +182,10 @@ private fun checkTransformTargets(ctx: PluginHostContext): TransformTargets {
     for (i in indices) {
         if (!ctx.layerEditable(i)) return TransformTargets(null, ctx.notEditable())
     }
-    return TransformTargets(indices, null)
+    // 协同门是在快照下标上做的, 真正写入在另一个 op 里: 记下 layerId, op 内复核下标没被重排
+    val ids = indices.map { ctx.snap.layers.getOrNull(it)?.id ?: 0L }
+    if (ids.any { it == 0L }) return TransformTargets(null, PluginHostBridge.error("layer mirror out of sync"))
+    return TransformTargets(indices, null, ids)
 }
 
 internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
@@ -203,6 +206,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         clampPoints(quad.first, quad.second, ctx)
         clampSourceRect(src, ctx)
         val targets = checkTransformTargets(ctx)
+        val targetIds = targets.ids
         val gateError = targets.error
         if (gateError != null) return@to gateError
         val indices = targets.indices ?: return@to PluginHostBridge.error("invalid index/indices")
@@ -215,6 +219,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         // 引擎没写出任何像素时不得标脏文档 / 刷缩略图: 用闭包内标志把 afterMain 也一起门住
         var wrote = false
         var hadSelection = false
+        var reordered = false
         val applied = ctx.vm.engineSync(
             notify = false,
             timeoutMs = TRANSFORM_OP_TIMEOUT_MS,
@@ -226,6 +231,12 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
                 }
             },
         ) {
+            // 协同门与可编辑性都是在快照下标上做的: 复核下标仍指向同一批图层
+            if (indices.indices.any { ReverieCoreBridge.layerId(indices[it]) != targetIds[it] }) {
+                reordered = true
+                wrote = false
+                return@engineSync false
+            }
             hadSelection = ReverieCoreBridge.hasSelection()
             val ok = ReverieCoreBridge.applyPerspectiveTransformLayers(
                 indices,
@@ -238,6 +249,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
             wrote = ok
             ok
         } ?: return@to ctx.vm.pluginSyncFailure("engine timeout")
+        if (reordered) return@to PluginHostBridge.error("layer order changed during call")
         if (!applied) {
             return@to PluginHostBridge.error(
                 "perspective transform rejected by engine " +
@@ -277,11 +289,13 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         clampPoints(next.first, next.second, ctx)
         clampSourceRect(src, ctx)
         val targets = checkTransformTargets(ctx)
+        val targetIds = targets.ids
         val gateError = targets.error
         if (gateError != null) return@to gateError
         val indices = targets.indices ?: return@to PluginHostBridge.error("invalid index/indices")
         var wrote = false
         var hadSelection = false
+        var reordered = false
         // count 必须与四个数组的真实长度一致: JNI 层按 count 直接读数组, 不做越界校验
         val applied = ctx.vm.engineSync(
             notify = false,
@@ -293,6 +307,12 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
                 }
             },
         ) {
+            // 协同门与可编辑性都是在快照下标上做的: 复核下标仍指向同一批图层
+            if (indices.indices.any { ReverieCoreBridge.layerId(indices[it]) != targetIds[it] }) {
+                reordered = true
+                wrote = false
+                return@engineSync false
+            }
             hadSelection = ReverieCoreBridge.hasSelection()
             val ok = ReverieCoreBridge.applyWarpMeshTransformLayers(
                 indices,
@@ -304,6 +324,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
             wrote = ok
             ok
         } ?: return@to ctx.vm.pluginSyncFailure("engine timeout")
+        if (reordered) return@to PluginHostBridge.error("layer order changed during call")
         if (!applied) {
             return@to PluginHostBridge.error(
                 "warp transform rejected by engine " +
