@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "id": "org.reverie.selftest",
+  "name": "ReveriePaint 自检",
+  "version": "1.0.0",
+  "minAppVersion": "1.12.0",
+  "type": "script_js",
+  "author": "ReveriePaint",
+  "description": "逐个调用新增 Host API 并把结果写进诊断日志 (真机自检用)",
+  "permissions": [
+    "document_meta",
+    "layer_read",
+    "layer_write",
+    "selection_read",
+    "selection_write",
+    "palette_read",
+    "palette_write",
+    "canvas_write",
+    "export",
+    "network",
+    "brush_write",
+    "stylus_write"
+  ],
+  "script": "scripts/main.js",
+  "actions": [
+    {
+      "id": "selftest",
+      "name": "自检",
+      "entry": "selftest"
+    }
+  ],
+  "tools": [
+    {
+      "id": "selftest",
+      "name": "自检",
+      "entry": "selftest"
+    }
+  ],
+  "panels": [
+    {
+      "id": "selftestPanel",
+      "name": "自检面板",
+      "entry": "panelSelftest",
+      "width": 240
+    }
+  ],
+  "dialogs": [
+    {
+      "id": "selftestDialog",
+      "name": "自检对话框",
+      "entry": "dialogSelftest",
+      "width": 320,
+      "height": 260
+    }
+  ]
+}
