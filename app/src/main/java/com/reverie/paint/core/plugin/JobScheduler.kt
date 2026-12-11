@@ -6,14 +6,16 @@
  * - 定时用 mainHandler.postDelayed, 到点回调跑在主线程 (可直接读 Compose 镜像做存活复核)
  * - 真正的宿主 API 重入必须离开主线程: dispatchPluginHostApi 内部会用 mainRead/mainSync
  *   post 回主线程并阻塞等待, 在主线程上调用必然自锁超时
- * - 重入走既有入口 invokePluginHostFromWebView (自带文档代际校验 + 忙碌互斥 + 事件下限)
+ * - 重入走专用入口 invokePluginHostFromJob (自带文档代际校验 + 脚本/控制台忙碌互斥 + 事件下限),
+ *   它用**独立的锁与在途标志**, 不与主线程的 WebView 同步桥争 webViewBridgeLock ——
+ *   排 engineSync 类方法 (5~8s) 时用户点插件面板不再被挡成 "host busy"
  *
  * 取消时机: 到点复核 (插件停用/卸载/覆盖升级/文档切换一律不派发), 以及 cancelPlugin/cancelAll/sweep 显式取消。
  */
 package com.reverie.paint.core.plugin
 
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.invokePluginHostFromWebView
+import com.reverie.paint.core.invokePluginHostFromJob
 import com.reverie.paint.core.pluginDocGeneration
 
 internal object JobScheduler {
@@ -34,8 +36,8 @@ internal object JobScheduler {
     private val UNSCHEDULABLE_PREFIXES = listOf("jobs.", "__")
 
     /**
-     * 禁排方法: 到点派发全程持 webViewBridgeLock, 而主线程的 WebView 同步桥也要同一把锁 ——
-     * 排一个"长时间阻塞调用线程"的方法, 等于定时让主线程 ANR。
+     * 禁排方法: 到点派发会长时间占住单线程 job dispatch 队列 (jobDispatchLock + NetExecutors.dispatch),
+     * 排一个"长时间阻塞调用线程"的方法等于让后续定时任务全部排队空转。
      */
     private val UNSCHEDULABLE_METHODS = mapOf(
         "net.fetch" to "blocks the dispatch thread for up to 5s+2s (use net.request from jobs.after)",
@@ -148,7 +150,7 @@ internal object JobScheduler {
                         var attempt = 0
                         var envelope: String
                         while (true) {
-                            envelope = t.vm.invokePluginHostFromWebView(
+                            envelope = t.vm.invokePluginHostFromJob(
                                 pluginId = t.pluginId,
                                 docGen = t.docGen,
                                 method = t.method,

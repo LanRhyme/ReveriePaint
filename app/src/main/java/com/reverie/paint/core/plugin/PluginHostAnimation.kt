@@ -251,6 +251,12 @@ internal val pluginAnimationMethods: Map<String, PluginHostHandler> = mapOf(
                 failure = "layer no longer exists"
                 return@engineSync false
             }
+            // 协同门是在快照下标 (mirrorIndex) 上做的, 写入按 layerId 重定位:
+            // 下标变了说明期间图层被重排, 门与写不同源 —— 直接放弃, 不对另一个图层动手
+            if (layer != mirrorIndex) {
+                failure = "layer order changed during call"
+                return@engineSync false
+            }
             if (!ReverieCoreBridge.layerAnimatable(layer)) {
                 failure = "layer is not animatable"
                 return@engineSync false
@@ -319,6 +325,12 @@ internal val pluginAnimationMethods: Map<String, PluginHostHandler> = mapOf(
             val layer = layerIndexById(wantedId)
             if (layer < 0) {
                 failure = "layer no longer exists"
+                return@engineSync false
+            }
+            // 协同门是在快照下标 (mirrorIndex) 上做的, 写入按 layerId 重定位:
+            // 下标变了说明期间图层被重排, 门与写不同源 —— 直接放弃, 不对另一个图层动手
+            if (layer != mirrorIndex) {
+                failure = "layer order changed during call"
                 return@engineSync false
             }
             if (!ReverieCoreBridge.layerAnimatable(layer) || ReverieCoreBridge.layerLocked(layer)) {

@@ -117,7 +117,7 @@ internal fun PaintViewModel.beginPluginRun(): Long {
     return token
 }
 
-/** 单次 WebView 宿主调用的线程上下文: 仅绑定当前调用线程, 独立于 QuickJS 脚本的 runSeq/eventFloor */
+/** 单次宿主调用 (WebView 桥 / 定时任务) 的线程上下文: 仅绑定当前调用线程, 独立于 QuickJS 脚本的 runSeq/eventFloor */
 private data class WebViewCallContext(
     val docGen: Int,
     val eventFloor: Long,
@@ -127,11 +127,23 @@ private val webViewCallContext = ThreadLocal<WebViewCallContext>()
 private val webViewCallActive = AtomicBoolean(false)
 
 /**
- * WebView 宿主调用在途: 脚本/控制台/控件树运行必须让路。
- * 两者共用引擎滤镜备份表与撤销栈, 交错会让备份表污染、撤销栈错乱。
+ * 定时任务 (jobs.after) 宿主调用在途: 与 [webViewCallActive] **相互独立**, 两者可并发进入分发层。
+ *
+ * 两条入口不共用锁 (见 [jobDispatchLock]), 各自只串行化自己那一类调用; 脚本/控制台/控件树运行
+ * 必须同时对两者让路, 故忙碌判断一律读 [pluginWebViewCallActive] (已含本标志)。
+ */
+private val jobCallActive = AtomicBoolean(false)
+
+/**
+ * 任一宿主调用在途 (WebView 桥 **或** 定时任务): 脚本/控制台/控件树运行必须让路。
+ * 宿主调用与脚本运行共用引擎滤镜备份表与撤销栈, 交错会让备份表污染、撤销栈错乱。
+ *
+ * 名字沿用既有导出名 (控制台与控件树入口按它判忙), 语义已扩到两类宿主调用;
+ * WebView 桥与定时任务之间**不**互斥, 二者的安全靠引擎线程串行 + 每个引擎 op 内自洽的滤镜三步协议保证
+ * (见 [invokePluginHostFromJob] 的说明)。
  */
 internal val PaintViewModel.pluginWebViewCallActive: Boolean
-    get() = webViewCallActive.get()
+    get() = webViewCallActive.get() || jobCallActive.get()
 
 /** 同步桥失败时的错误信封: 代际已变说明跨文档, 令牌失配说明本次运行已被取代, 都不伪装成超时 */
 internal fun PaintViewModel.pluginSyncFailure(what: String): String {
@@ -154,11 +166,22 @@ internal fun PaintViewModel.pluginSyncFailure(what: String): String {
 
 /**
  * WebView 宿主调用串行锁: 必须有界等待。
- * 定时任务 (jobs.after) 会持这把锁跑 engineSync 类方法 (5~8s), 无界 synchronized 会把主线程的
- * WebView 同步桥一起冻住 → ANR。抢不到就按"宿主忙"处理。
+ * 抢不到就按"宿主忙"处理, 不允许无界 synchronized 把主线程的 WebView 同步桥冻住 → ANR。
  */
 private val webViewBridgeLock = java.util.concurrent.locks.ReentrantLock()
 private const val WEBVIEW_BRIDGE_LOCK_TIMEOUT_MS = 2_000L
+
+/**
+ * 定时任务 (jobs.after) 专用派发锁: 与 [webViewBridgeLock] **完全独立**, 两条入口互不阻塞。
+ *
+ * 定时任务排 engineSync 类方法 (filter.* / transform.* / selection.color.* / adjust.* / layers.*) 单次可达 5~8s;
+ * 若与主线程的 WebView 同步桥共用一把锁, 定时任务期间用户点插件面板只能一直拿到 "host busy"。
+ * 同样用有界 tryLock: 抢不到按"宿主忙"处理, 由 JobScheduler 侧的有界重试兜底。
+ *
+ * 定时任务自身另有 NetExecutors.dispatch 单线程串行, 这把锁只做"二次保险 + 语义显式化"。
+ */
+private val jobDispatchLock = java.util.concurrent.locks.ReentrantLock()
+private const val JOB_DISPATCH_LOCK_TIMEOUT_MS = 2_000L
 
 /**
  * 沙盒 WebView 面板/对话框专用宿主 API 桥 (JavaBridge 或 IO 协程后台线程调用)
@@ -216,6 +239,79 @@ internal fun PaintViewModel.invokePluginHostFromWebView(
         }
     } finally {
         webViewBridgeLock.unlock()
+    }
+}
+
+/**
+ * 定时任务 (jobs.after) 专用宿主 API 桥 (跑在 NetExecutors.dispatch 单线程, 绝不进主线程)
+ *
+ * 语义与 [invokePluginHostFromWebView] 一致 —— 同样的文档代际校验 (入参 + 持锁后各复核一次)、同样的
+ * 脚本/控制台忙碌互斥、同样复用 [webViewCallContext] 让 [pluginSyncFailure] 正确归因到"插件会话"而不是
+ * "脚本运行", 同样跳过 runSeq 校验 (不调用 [beginPluginRun], 不推进 [pluginScriptRunSeq]/[pluginScriptEventFloor],
+ * 免得误杀并发脚本运行, 也免得被新脚本运行顶掉)。
+ *
+ * 与 WebView 入口的两点差异:
+ * - 用**独立的锁** [jobDispatchLock], 不抢 [webViewBridgeLock]: 定时任务排 engineSync 类方法 (5~8s) 时,
+ *   主线程的 WebView 同步桥不再被一起挡成 "host busy"
+ * - 用**独立的在途标志** [jobCallActive], **不**置 [webViewCallActive]: 两条入口可以并发进入分发层
+ *
+ * 并发安全性 (WebView 桥 ∥ 定时任务):
+ * - 所有引擎写操作仍经 [engineSync] 排进**同一个引擎线程**串行执行, 两个 op 不会交错
+ * - 插件侧所有 beginUndoMacro/endUndoMacro 与滤镜三步协议 (begin → apply/write → commit/cancel)
+ *   都在**同一个引擎 op 内**开合, 跨 op 不留半状态, 故撤销栈与 m_filterBackups 不会被对方看到半成品
+ * - 残留缺口 (未在本改动内修, 见交付说明): blockReason / sessionBusyLive / pluginGeometryBlockReason
+ *   只复核 **UI 会话** (pluginFilterSession / isFilterAdjustActive / isHistoryBlockedByTransform),
+ *   并不感知"另一条插件派发在途"; filterPreviewActive() 引擎真身复核也只覆盖 filter.applyType / filter.curves
+ */
+internal fun PaintViewModel.invokePluginHostFromJob(
+    pluginId: String,
+    docGen: Int,
+    method: String,
+    argsJson: String,
+    eventFloor: Long = 0L,
+): String {
+    if (!isAppContextReady()) return PluginHostBridge.error("app not ready")
+    if (docGen != pluginDocGeneration) {
+        return PluginHostBridge.error("document changed during plugin session")
+    }
+    if (pluginScriptBusy || pluginConsoleBusy) {
+        return PluginHostBridge.error("host busy")
+    }
+    val locked = try {
+        jobDispatchLock.tryLock(JOB_DISPATCH_LOCK_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        false
+    }
+    if (!locked) return PluginHostBridge.error("host busy")
+    return try {
+        // 排队期间文档可能已切换 / 脚本可能刚起跑: 持锁后必须再复核一次
+        if (docGen != pluginDocGeneration) {
+            return PluginHostBridge.error("document changed during plugin session")
+        }
+        if (pluginScriptBusy || pluginConsoleBusy) {
+            return PluginHostBridge.error("host busy")
+        }
+        jobCallActive.set(true)
+        webViewCallContext.set(WebViewCallContext(docGen = docGen, eventFloor = eventFloor))
+        try {
+            dispatchPluginHostApi(
+                pluginId = pluginId,
+                method = method,
+                argsJson = argsJson,
+                eventFloorOverride = eventFloor,
+                skipRunSeqCheck = true,
+            )
+        } catch (e: Exception) {
+            PluginDiagnostics.log("job.hostErr", "plugin" to pluginId, "method" to method, "msg" to e.message)
+            PluginHostBridge.error(e.message ?: e.javaClass.simpleName)
+        } finally {
+            // 单线程 executor 会复用这条线程: 必须 remove, 否则上下文泄漏给下一次定时派发
+            webViewCallContext.remove()
+            jobCallActive.set(false)
+        }
+    } finally {
+        jobDispatchLock.unlock()
     }
 }
 
@@ -315,7 +411,7 @@ internal fun PaintViewModel.runPluginScript(
     onEnvelope: (envelope: String, plugin: InstalledPlugin) -> Unit,
 ) {
     if (!isAppContextReady()) return
-    if (pluginScriptBusy || pluginConsoleBusy || webViewCallActive.get()) {
+    if (pluginScriptBusy || pluginConsoleBusy || webViewCallActive.get() || jobCallActive.get()) {
         // 忙碌时静默丢弃会让用户以为快捷键失灵: 明确提示 (插件入口已被消费清空, 不排队)
         showActionToast(R.string.plugin_host_busy)
         return

@@ -125,6 +125,12 @@ internal fun PaintViewModel.pluginPixelsWrite(snap: PluginDispatchSnapshot, inde
         var committed = false
         val done = engineSync(notify = true, timeoutMs = PIXEL_OP_TIMEOUT_MS) {
             val targets = intArrayOf(index)
+            // 引擎真身复核: beginFilterPreviewMulti 第一行会 clear() 备份表, 若 UI 滤镜会话在途,
+            // 这里 begin 会抹掉它的备份导致用户无法撤销。两个 op 都在引擎线程串行, 查到在途就整条放弃。
+            if (ReverieCoreBridge.filterPreviewActive()) {
+                failure = "filter session active"
+                return@engineSync false
+            }
             ReverieCoreBridge.beginFilterPreviewMulti(targets)
             try {
                 if (!ReverieCoreBridge.pluginShaderReadSource(index, dst)) {

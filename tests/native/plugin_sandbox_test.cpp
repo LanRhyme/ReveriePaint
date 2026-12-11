@@ -168,6 +168,87 @@ static void testJsSandboxesDoNotBlockEachOther()
     CHECK(busyErr.find("timed out") != std::string::npos, ("busy sandbox still times out: " + busyErr).c_str());
 }
 
+/**
+ * 基准: 同一模块 / 同一尺寸 (1080x1920) 连续 N 次 wasmProcess,
+ * 分别统计 "env+runtime+parse+load(+grow)" 与 "拷入 + m3_CallV + 回读" 两段耗时。
+ * 同时用 env 复用开关做 A/B (关闭 = 每次新建/销毁 env 的原始行为), 并逐次校验输出像素,
+ * 确认 env 复用没有改变结果 (模块全局状态不跨调用保留)。
+ */
+static void benchWasmPerCallOverhead()
+{
+    const char *modulePath = std::getenv("REVERIE_WASM_BENCH_MODULE");
+    if (!modulePath) modulePath = "plugin-samples/sample-wasm-invert/wasm/main.wasm";
+    const auto wasm = readFile(modulePath);
+    const int w = 1080, h = 1920;
+    int iterations = 30;
+    if (const char *envIters = std::getenv("REVERIE_WASM_BENCH_ITERS")) {
+        const int v = std::atoi(envIters);
+        if (v > 0) iterations = v;
+    }
+    const size_t pixelBytes = static_cast<size_t>(w) * h * 4;
+    std::vector<uint8_t> px(pixelBytes);
+
+    struct Variant {
+        const char *label;
+        bool reuse;
+    };
+    const Variant variants[] = {{"env-reuse OFF (原始)", false}, {"env-reuse ON  (优化)", true}};
+
+    for (const Variant &variant : variants) {
+        reverie_plugin::wasmSetEnvReuse(variant.reuse);
+        double sumEnv = 0, sumRuntime = 0, sumParse = 0, sumLoad = 0, sumGrow = 0;
+        double sumCopyIn = 0, sumCall = 0, sumReadback = 0, sumTeardown = 0;
+        bool allOk = true;
+        std::string lastErr;
+        for (int i = 0; i < iterations; ++i) {
+            // 每次调用前重置输入, 保证每轮都是同样的负载 (重置耗时在计时区间之外)
+            for (size_t k = 0; k < pixelBytes; k += 4) {
+                px[k + 0] = 10; px[k + 1] = 20; px[k + 2] = 30; px[k + 3] = 128;
+            }
+            reverie_plugin::WasmPhaseTimings tm;
+            const std::string err = reverie_plugin::wasmProcessTimed(
+                wasm.data(), wasm.size(), "process", px.data(), w, h, "{}", 16000000ull, &tm);
+            if (!err.empty()) {
+                allOk = false;
+                lastErr = err;
+                break;
+            }
+            if (!(px[0] == 245 && px[1] == 235 && px[2] == 225 && px[3] == 128)) allOk = false;
+            const size_t last = pixelBytes - 4;
+            if (!(px[last] == 245 && px[last + 3] == 128)) allOk = false;
+
+            sumEnv += static_cast<double>(tm.envNs) / 1e6;
+            sumRuntime += static_cast<double>(tm.runtimeNs) / 1e6;
+            sumParse += static_cast<double>(tm.parseNs) / 1e6;
+            sumLoad += static_cast<double>(tm.loadNs) / 1e6;
+            sumGrow += static_cast<double>(tm.growNs) / 1e6;
+            sumCopyIn += static_cast<double>(tm.copyInNs) / 1e6;
+            sumCall += static_cast<double>(tm.callNs) / 1e6;
+            sumReadback += static_cast<double>(tm.readbackNs) / 1e6;
+            sumTeardown += static_cast<double>(tm.teardownNs) / 1e6;
+        }
+        CHECK(allOk, ("bench iteration must succeed: " + lastErr).c_str());
+        reverie_plugin::wasmReleaseEnvPool();
+
+        const double n = static_cast<double>(iterations);
+        const double setup = (sumEnv + sumRuntime + sumParse + sumLoad + sumGrow) / n;
+        const double run = (sumCopyIn + sumCall + sumReadback) / n;
+        const double teardown = sumTeardown / n;
+        const double total = setup + run + teardown;
+        std::printf("[bench] %s  N=%d  %dx%d  module=%s (%zu bytes)\n", variant.label, iterations, w, h,
+                    modulePath, wasm.size());
+        std::printf("[bench]   env=%.4fms runtime=%.4fms parse=%.4fms load=%.4fms grow=%.4fms\n",
+                    sumEnv / n, sumRuntime / n, sumParse / n, sumLoad / n, sumGrow / n);
+        std::printf("[bench]   copyIn=%.4fms call=%.4fms readback=%.4fms teardown=%.4fms\n",
+                    sumCopyIn / n, sumCall / n, sumReadback / n, teardown);
+        std::printf("[bench]   setup=%.4fms run=%.4fms total=%.4fms | parse+load share=%.2f%% setup share=%.2f%%\n",
+                    setup, run, total, total > 0 ? (sumParse + sumLoad) / n / total * 100.0 : 0.0,
+                    total > 0 ? setup / total * 100.0 : 0.0);
+    }
+    reverie_plugin::wasmSetEnvReuse(true);
+    reverie_plugin::wasmReleaseEnvPool();
+}
+
 int main()
 {
     testWasmRealCanvas();
@@ -175,6 +256,7 @@ int main()
     testJsCallAndHost();
     testJsTimeoutAndMemory();
     testJsSandboxesDoNotBlockEachOther();
+    benchWasmPerCallOverhead();
     if (g_failures == 0) {
         std::printf("plugin sandbox host tests: ALL PASS\n");
         return 0;

@@ -96,7 +96,7 @@ private fun resolveIndices(ctx: PluginHostContext): ResolvedIndices {
     return ResolvedIndices(list.toIntArray(), null)
 }
 
-private class Targets(val indices: IntArray?, val error: String?)
+private class Targets(val indices: IntArray?, val error: String?, val ids: List<Long> = emptyList())
 
 /** 目标层前置校验: 索引合法 (桥失败与越界分开报) + 协同可编辑 */
 private fun resolveTargets(ctx: PluginHostContext): Targets {
@@ -111,7 +111,11 @@ private fun resolveTargets(ctx: PluginHostContext): Targets {
     for (i in indices) {
         if (!ctx.layerEditable(i)) return Targets(null, ctx.notEditable())
     }
-    return Targets(indices, null)
+    // 协同门是在快照下标上做的, 真正写入在另一个 op 里: 记下这些下标对应的 layerId,
+    // op 内复核下标没被重排, 否则宁可整条放弃也不能对另一个图层动手
+    val ids = indices.map { ctx.snap.layers.getOrNull(it)?.id ?: 0L }
+    if (ids.any { it == 0L }) return Targets(null, PluginHostBridge.error("layer mirror out of sync"))
+    return Targets(indices, null, ids)
 }
 
 /**
@@ -221,6 +225,7 @@ internal val pluginAdjustmentMethods: Map<String, PluginHostHandler> = mapOf(
         val gateError = targets.error
         if (gateError != null) return@to gateError
         val indices = targets.indices ?: return@to PluginHostBridge.error("invalid indices")
+        val targetIds = targets.ids
         val params = readParams(meta, ctx.args) ?: return@to PluginHostBridge.error("invalid filter parameters")
         // 进入引擎前先复核一次活状态 (快照是分发开始时拍的, 可能已过期)
         if (sessionBusyLive(ctx, indices)) return@to PluginHostBridge.error("filter session active")
@@ -245,6 +250,12 @@ internal val pluginAdjustmentMethods: Map<String, PluginHostHandler> = mapOf(
             }
             if (ReverieCoreBridge.docWidth() <= 0 || ReverieCoreBridge.docHeight() <= 0) {
                 failure = "empty document"
+                return@engineSync false
+            }
+            // 协同门与可编辑性都是在快照下标上做的: 这里复核下标仍然指向同一批图层
+            val reordered = indices.indices.filter { ReverieCoreBridge.layerId(indices[it]) != targetIds[it] }
+            if (reordered.isNotEmpty()) {
+                failure = "layer order changed during call"
                 return@engineSync false
             }
             val blocked = indices.filter { !engineLayerEditable(it) }
@@ -284,6 +295,7 @@ internal val pluginAdjustmentMethods: Map<String, PluginHostHandler> = mapOf(
         val gateError = targets.error
         if (gateError != null) return@to gateError
         val indices = targets.indices ?: return@to PluginHostBridge.error("invalid indices")
+        val targetIds = targets.ids
         val lutSizes = intArrayOf(CURVES_CHANNEL_BYTES)
         val lutR = decodeLut(ctx.args.optString("r", ""), lutSizes)
         val lutG = decodeLut(ctx.args.optString("g", ""), lutSizes)
@@ -311,6 +323,12 @@ internal val pluginAdjustmentMethods: Map<String, PluginHostHandler> = mapOf(
             }
             if (ReverieCoreBridge.docWidth() <= 0 || ReverieCoreBridge.docHeight() <= 0) {
                 failure = "empty document"
+                return@engineSync false
+            }
+            // 协同门与可编辑性都是在快照下标上做的: 这里复核下标仍然指向同一批图层
+            val reordered = indices.indices.filter { ReverieCoreBridge.layerId(indices[it]) != targetIds[it] }
+            if (reordered.isNotEmpty()) {
+                failure = "layer order changed during call"
                 return@engineSync false
             }
             val blocked = indices.filter { !engineLayerEditable(it) }
