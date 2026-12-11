@@ -5038,6 +5038,13 @@
     <string name="plugin_tools_section">Plugin tools</string>
     <string name="plugin_panel_loading">Loading panel…</string>
     <string name="plugin_manager_search_hint">Search plugins</string>
+    <string name="plugin_manager_group_enabled">Enabled</string>
+    <string name="plugin_manager_group_disabled">Disabled</string>
+    <string name="plugin_manager_group_pending">Awaiting permission</string>
+    <string name="plugin_manager_group_broken">Broken</string>
+    <string name="plugin_manager_stats">%1$d installed · %2$d enabled</string>
+    <string name="plugin_manager_perm_count">%1$d permissions</string>
+    <string name="plugin_manager_perm_highrisk">%1$d high-risk</string>
     <string name="plugin_manager_enable_all">Enable all</string>
     <string name="plugin_manager_disable_all">Disable all</string>
     <string name="plugin_manager_no_match">No plugins match</string>

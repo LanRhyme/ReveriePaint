@@ -5037,6 +5037,13 @@
     <string name="plugin_tools_section">插件工具</string>
     <string name="plugin_panel_loading">面板加载中…</string>
     <string name="plugin_manager_search_hint">搜索插件</string>
+    <string name="plugin_manager_group_enabled">已启用</string>
+    <string name="plugin_manager_group_disabled">已停用</string>
+    <string name="plugin_manager_group_pending">待确认权限</string>
+    <string name="plugin_manager_group_broken">已损坏</string>
+    <string name="plugin_manager_stats">已安装 %1$d 个 · 已启用 %2$d 个</string>
+    <string name="plugin_manager_perm_count">%1$d 项权限</string>
+    <string name="plugin_manager_perm_highrisk">其中 %1$d 项高危</string>
     <string name="plugin_manager_enable_all">全部启用</string>
     <string name="plugin_manager_disable_all">全部停用</string>
     <string name="plugin_manager_no_match">没有匹配的插件</string>
