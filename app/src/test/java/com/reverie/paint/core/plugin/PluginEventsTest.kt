@@ -11,8 +11,8 @@ import org.junit.Test
 
 class PluginEventsTest {
 
-    /** PluginEvents.CAP 是私有常量, 这里按实现值镜像一份 */
-    private val cap = 256
+    /** 直接用实现常量, 避免容量调整时测试镜像值漂移 */
+    private val cap = PluginEvents.CAP
 
     @Before
     fun reset() {

@@ -473,6 +473,10 @@ public:
     void applyFilterMulti(const QVector<int> &indices, int filterId);
     void beginFilterPreview(int index);
     void beginFilterPreviewMulti(const QVector<int> &indices);
+
+    /** 滤镜备份会话是否在途 (m_filterBackups 非空)。插件一次性滤镜在 op 内先查它,
+     *  避免与 UI 滤镜会话竞态: beginFilterPreviewMulti 第一行会 clear() 备份表。 */
+    bool filterPreviewActive() const;
     void applyFilterPreview(int index, int filterType, double p1, double p2, double p3, double p4);
     void applyFilterPreviewMulti(const QVector<int> &indices, int filterType, double p1, double p2, double p3, double p4);
     void applyCurvesLUTPreview(int index, const quint8 *lutR, const quint8 *lutG, const quint8 *lutB);

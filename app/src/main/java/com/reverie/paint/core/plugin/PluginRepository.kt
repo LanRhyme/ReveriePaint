@@ -16,6 +16,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.reverie.paint.model.plugin.PluginAuthSnapshot
 import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.model.plugin.PluginManifestErrorCode
 import com.reverie.paint.model.plugin.PluginManifestResult
@@ -26,6 +27,7 @@ import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginParamValueCodec
 import com.reverie.paint.model.plugin.PluginPathGuard
 import com.reverie.paint.model.plugin.PluginPermission
+import com.reverie.paint.model.plugin.resolvePluginUpgradeAuth
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -155,22 +157,23 @@ object PluginRepository {
             val plugin = synchronized(lock) {
                 val registry = readRegistry(prefs)
                 val old = registry.optJSONObject(manifest.id)
-                val oldGranted = parseGranted(old)
-                val oldPerms = old?.optJSONArray("permissions")?.let { arr ->
-                    (0 until arr.length()).mapNotNull { PluginPermission.fromWire(arr.optString(it)) }.toSet()
-                } ?: emptySet()
-                val permsUnchanged = old != null && oldPerms == manifest.permissions
-                val highRisk = manifest.highRiskPermissions
-                val granted = when {
-                    permsUnchanged -> oldGranted
-                    highRisk.isEmpty() -> manifest.permissions
-                    else -> emptySet()
-                }
-                val enabled = when {
-                    permsUnchanged -> old.optBoolean("enabled", false)
-                    highRisk.isEmpty() -> true
-                    else -> false
-                }
+                // 授权/启停三分支判定抽到 model 层纯函数 (resolvePluginUpgradeAuth), 行为与内联实现逐位等价
+                val auth = resolvePluginUpgradeAuth(
+                    oldEntry = old?.let { prev ->
+                        PluginAuthSnapshot(
+                            declared = prev.optJSONArray("permissions")?.let { arr ->
+                                (0 until arr.length())
+                                    .mapNotNull { PluginPermission.fromWire(arr.optString(it)) }
+                                    .toSet()
+                            } ?: emptySet(),
+                            granted = parseGranted(prev),
+                            enabled = prev.optBoolean("enabled", false),
+                        )
+                    },
+                    newPermissions = manifest.permissions,
+                )
+                val granted = auth.granted
+                val enabled = auth.enabled
                 val entry = JSONObject()
                     .put("enabled", enabled)
                     .put("granted", JSONArray(granted.map { it.wireName }))

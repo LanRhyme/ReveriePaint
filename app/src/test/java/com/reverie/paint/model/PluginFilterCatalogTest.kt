@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class PluginFilterCatalogTest {
 
@@ -181,5 +182,143 @@ class PluginFilterCatalogTest {
         assertEquals(10f to 500f, metaOf(32).params[1].min to metaOf(32).params[1].max)
         // 色阶 gamma 内核注释 0.1..5.0 (UI 滑块 3.0)
         assertEquals(0.1f to 5f, metaOf(14).params[2].min to metaOf(14).params[2].max)
+    }
+
+    // ---------------------------------------------------------------- 源码扫描闸门 (防目录漂移)
+
+    private val filterPreviewRel = "com/reverie/paint/ui/painting/layers/LayerFilterPreview.kt"
+
+    /** adjustParamsOf 单个分支: 分支 id + AdjustParams 的 type 参数 + p1..p4 的原始表达式 */
+    private data class AdjustBranch(val id: Int, val typeArg: Int, val pArgs: List<String>, val line: Int)
+
+    /** 定位源码根目录; 找不到必须 fail 并打印尝试过的路径 (不允许静默跳过) */
+    private fun filterPreviewRoot(): File {
+        val candidates = LinkedHashSet<File>()
+        candidates += File("src/main/java")
+        candidates += File("app/src/main/java")
+        var dir: File? = File(".").absoluteFile
+        var hops = 0
+        while (dir != null && hops < 8) {
+            candidates += File(dir, "src/main/java")
+            candidates += File(dir, "app/src/main/java")
+            dir = dir.parentFile
+            hops++
+        }
+        val tried = candidates.map { it.absolutePath }
+        for (candidate in candidates) {
+            if (File(candidate, filterPreviewRel).isFile) return candidate
+        }
+        throw AssertionError(
+            "找不到滤镜预览源码根目录 (探测文件 $filterPreviewRel), 已尝试路径:\n" + tried.joinToString("\n"),
+        )
+    }
+
+    /** 按顶层逗号切分参数 (跳过括号内的逗号, 如 if (...) 1.0 else 0.0) */
+    private fun splitTopLevelArgs(raw: String): List<String> {
+        val out = ArrayList<String>()
+        val cur = StringBuilder()
+        var depth = 0
+        for (ch in raw) {
+            when {
+                ch == '(' || ch == '[' -> {
+                    depth++
+                    cur.append(ch)
+                }
+                ch == ')' || ch == ']' -> {
+                    depth--
+                    cur.append(ch)
+                }
+                ch == ',' && depth == 0 -> {
+                    out += cur.toString()
+                    cur.setLength(0)
+                }
+                else -> cur.append(ch)
+            }
+        }
+        out += cur.toString()
+        return out
+    }
+
+    /** 字面量 0 / 0.0 视为"该 p 槽未写入"; 其余表达式 (含 0.5 这类常量) 视为写入 */
+    private fun isZeroLiteral(arg: String): Boolean = Regex("""^0(\.0+)?$""").matches(arg.trim())
+
+    /** 扫描 adjustParamsOf 的全部分支; 返回 (分支列表, 是否存在 else -> return null) */
+    private fun scanAdjustParamsOf(): Pair<List<AdjustBranch>, Boolean> {
+        val file = File(filterPreviewRoot(), filterPreviewRel)
+        val lines = file.readLines()
+        val start = lines.indexOfFirst { it.startsWith("internal fun adjustParamsOf(") }
+        if (start < 0) throw AssertionError("${file.absolutePath}: 找不到 adjustParamsOf 定义")
+        val end = (start + 1 until lines.size).firstOrNull { lines[it] == "}" }
+            ?: throw AssertionError("${file.absolutePath}: adjustParamsOf 没有闭合")
+        val branchRegex = Regex("""^\s*(\d+)\s*->\s*AdjustParams\((.*)\)\s*$""")
+        val branches = ArrayList<AdjustBranch>()
+        var hasElseNull = false
+        for (i in start..end) {
+            val line = lines[i]
+            if (line.contains("else -> return null")) hasElseNull = true
+            val m = branchRegex.find(line) ?: continue
+            val id = m.groupValues[1].toInt()
+            val args = splitTopLevelArgs(m.groupValues[2])
+            if (args.size != 5) {
+                throw AssertionError("${file.absolutePath}:${i + 1} AdjustParams 必须是 (type, p1..p4): $line")
+            }
+            val typeArg = args[0].trim().toIntOrNull()
+                ?: throw AssertionError("${file.absolutePath}:${i + 1} AdjustParams 第一个参数不是字面量 id: $line")
+            branches += AdjustBranch(id, typeArg, args.drop(1), i + 1)
+        }
+        if (branches.isEmpty()) {
+            throw AssertionError("${file.absolutePath}: adjustParamsOf 没有解析出任何分支 (格式变了? 闸门必须显式失败)")
+        }
+        return branches to hasElseNull
+    }
+
+    @Test
+    fun `adjustParamsOf writes exactly as many p slots as the catalog declares`() {
+        val (branches, hasElseNull) = scanAdjustParamsOf()
+        assertTrue("adjustParamsOf 必须保留 else -> return null (LUT 型走专用通道)", hasElseNull)
+
+        val byId = branches.associateBy { it.id }
+        assertEquals("adjustParamsOf 分支 id 重复: ${branches.map { it.id }}", branches.size, byId.size)
+
+        val catalogIds = (0..PLUGIN_FILTER_ID_MAX).toSet()
+        val unknown = byId.keys - catalogIds
+        assertTrue("adjustParamsOf 出现目录外的 filter id: $unknown", unknown.isEmpty())
+
+        // 没有分支的 id = adjustParamsOf 返回 null 的 LUT 型, 目录必须标 requiresLut
+        val lutIds = catalogIds - byId.keys
+        for (id in lutIds) {
+            val meta = metaOf(id)
+            assertTrue("filter $id 在 adjustParamsOf 里没有分支, 目录必须标 requiresLut", meta.requiresLut)
+            // LUT 型允许登记标量槽 (供 adjust.get 回读对照), 但槽位必须从 0 连续
+            assertEquals(
+                "LUT 型 filter $id 的标量槽必须从 0 连续",
+                (0 until meta.params.size).toList(),
+                meta.params.map { it.slot },
+            )
+        }
+
+        for ((id, branch) in byId) {
+            val meta = metaOf(id)
+            assertEquals(
+                "filter $id 的 AdjustParams type 参数必须等于分支 id (第 ${branch.line} 行)",
+                id,
+                branch.typeArg,
+            )
+            assertFalse("filter $id 有 adjustParamsOf 分支却标了 requiresLut", meta.requiresLut)
+            val occupied = branch.pArgs.mapIndexedNotNull { idx, arg ->
+                if (isZeroLiteral(arg)) null else idx + 1
+            }
+            assertEquals(
+                "filter $id 的 adjustParamsOf 实际写入 p 槽 $occupied (非 0.0), " +
+                    "与目录 params.size=${meta.params.size} 不一致 (第 ${branch.line} 行)",
+                meta.params.size,
+                occupied.size,
+            )
+            assertEquals(
+                "filter $id 的 p 槽必须从 p1 起连续写入, 不允许空洞: $occupied",
+                (1..occupied.size).toList(),
+                occupied,
+            )
+        }
     }
 }

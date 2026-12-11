@@ -1524,6 +1524,9 @@ object ReverieCoreBridge {
     external fun beginFilterPreview(index: Int)
     external fun beginFilterPreviewMulti(indices: IntArray)
 
+    /** 滤镜备份会话是否在途 (引擎真身); 插件一次性滤镜在 op 内先查它, 避免与 UI 滤镜会话竞态 */
+    external fun filterPreviewActive(): Boolean
+
     external fun applyFilterPreview(
         index: Int,
         filterType: Int,

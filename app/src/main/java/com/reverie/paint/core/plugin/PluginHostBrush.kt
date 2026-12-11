@@ -8,8 +8,9 @@
  * 与 brushstore 的 stage + flush, 不自己拼 prefs 键。
  *
  * 线程: 列表 / 收藏 / 分组等 Compose 镜像读走主线程护栏 (guardedMainRead);
- * 参数读回与引擎侧 applyLive 走 engineSync; 落盘 (materialize + 活动笔重载) 走主线程的
- * BrushStoreVm.flush(host = VmFlushHost), 与笔刷工坊提交同路径。
+ * 参数读回与引擎侧 applyLive 走 engineSync (读回前先过落笔门控, 见 strokeBlocked);
+ * 落盘 (materialize + 活动笔重载) 走主线程的 BrushStoreVm.flush(host = VmFlushHost),
+ * 与笔刷工坊提交同路径。
  *
  * 一致性约定 (AGENTS §5「失败时保持 UI 状态一致, 不允许半更新」):
  *  - params 先**纯校验**收集成有序列表, 全部通过后才统一 stage (旧实现边校验边 stage, 任一 key 失败
@@ -66,6 +67,25 @@ private fun writeBlocked(lookup: BrushLookup): String? = when {
     BrushStoreBootstrap.readOnly -> PluginHostBridge.error("brush store is read-only")
     lookup.strokeActive -> PluginHostBridge.error("stroke in progress")
     else -> null
+}
+
+/**
+ * 落笔门控 (只读路径用): readback 会在**引擎线程** materialize + 读盘 + 解析 XML,
+ * 落笔中跑它会把引擎线程占死 (笔画成段)。进入 engineSync 之前先在主线程读现成的落笔信号:
+ *  - [PaintViewModel.isStrokeSessionActive]: 画布笔画会话真源 (CanvasTouchView.strokeStarted 驱动;
+ *    它是 @Volatile 普通字段, 但同一次主线程往返里一并读, 不给工作线程加额外时序假设)
+ *  - [PaintViewModel.activeStrokeToolOverride]: 侧键 / 物理橡皮擦的临时工具覆盖 (Compose 快照状态,
+ *    只能在主线程读)
+ *
+ * 返回 null = 放行; 非空 = 完整错误信封 (落笔中 / 主线程同步桥失败)。
+ */
+private fun strokeBlocked(ctx: PluginHostContext): String? {
+    var active = false
+    ctx.guardedMainRead("brush.presets.strokeGate") {
+        val vm = ctx.vm
+        active = vm.isStrokeSessionActive || vm.activeStrokeToolOverride != null
+    }?.let { return it }
+    return if (active) PluginHostBridge.error("stroke in progress") else null
 }
 
 /** params 必须是对象; 缺省返回 null (调用方按"不改参数"处理) */
@@ -195,6 +215,8 @@ internal val pluginBrushMethods: Map<String, PluginHostHandler> = mapOf(
         if (!ctx.requirePerm(PluginPermission.DOCUMENT_META)) return@to ctx.denied(PluginPermission.DOCUMENT_META)
         val id = ctx.args.optString("id", "")
         if (id.isBlank()) return@to PluginHostBridge.error("id required")
+        // readback 在引擎线程 materialize + 读盘 + 解析 XML: 落笔中直接拒绝, 不占死引擎线程
+        strokeBlocked(ctx)?.let { return@to it }
         var missing = false
         val json = ctx.vm.engineSync(timeoutMs = BRUSH_OP_TIMEOUT_MS) {
             val e = BrushStoreBootstrap.managedEntry(id)
@@ -310,7 +332,8 @@ internal val pluginBrushMethods: Map<String, PluginHostHandler> = mapOf(
             if (newName.isBlank()) return@to PluginHostBridge.error("name must not be blank")
             var renamed = false
             ctx.guardedMainRead("brush.presets.rename") {
-                renamed = ctx.vm.renameBrushPreset(ref.index, newName)
+                // select = false: 插件只是改个名字, 不得把被改名的笔设成活动笔并写进工具槽
+                renamed = ctx.vm.renameBrushPreset(ref.index, newName, select = false)
             }?.let { return@to it }
             if (!renamed) return@to PluginHostBridge.error("cannot rename preset")
         }

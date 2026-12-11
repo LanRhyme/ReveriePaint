@@ -24,6 +24,7 @@
  *
  * 频率: overlay.set 每次都要重序列化 JSON + base64 解码 + 位图分配, 因此有最小间隔限制
  * (见 OVERLAY_SET_MIN_INTERVAL_MS), 超频直接回错误信封, 不做任何解析与主线程投递。
+ * 限频**按插件**计时: 一个高频脚本不会挤掉其它插件的叠加层更新。
  */
 package com.reverie.paint.core.plugin
 
@@ -51,9 +52,32 @@ private const val OVERLAY_MAX_JSON_BYTES = 512 * 1024
  */
 private const val OVERLAY_SET_MIN_INTERVAL_MS = 33L
 
-/** overlay.set 节流锁 (叠加层是全局单份, 因此全局限频而不是按插件) */
+/**
+ * overlay.set 节流锁: 限频**按插件** (每个 pluginId 一份独立时间戳), 避免一个高频脚本把其它插件的
+ * 叠加层更新挤掉; 叠加层内容本身仍是全局单份 (归属校验见 PluginOverlayState)。
+ */
 private val overlaySetLock = Any()
-private var lastOverlaySetMs = 0L
+
+/** pluginId → 该插件上一次成功进入 overlay.set 的时刻 (uptimeMillis) */
+private val lastOverlaySetByPlugin = HashMap<String, Long>()
+
+/** 时间戳表上限: 条目只按已安装插件累积, 超过上限时整体清空 (最坏只是让所有插件各多放行一次) */
+private const val OVERLAY_RATE_TABLE_MAX = 256
+
+/**
+ * 按插件限频: 距该插件上次进入不足 [OVERLAY_SET_MIN_INTERVAL_MS] 时返回 true (调用方回错误信封,
+ * 不做任何解析与主线程投递); 放行时顺手记时间戳。
+ */
+private fun overlaySetThrottled(pluginId: String, now: Long): Boolean = synchronized(overlaySetLock) {
+    val last = lastOverlaySetByPlugin[pluginId]
+    if (last != null && now - last < OVERLAY_SET_MIN_INTERVAL_MS) {
+        true
+    } else {
+        if (lastOverlaySetByPlugin.size >= OVERLAY_RATE_TABLE_MAX) lastOverlaySetByPlugin.clear()
+        lastOverlaySetByPlugin[pluginId] = now
+        false
+    }
+}
 
 /** 仅为满足控件树 canvas 节点必填的 height 字段 (叠加层没有布局尺寸, 解析后丢弃) */
 private const val OVERLAY_NODE_HEIGHT = 24
@@ -80,17 +104,9 @@ internal val pluginOverlayMethods: Map<String, PluginHostHandler> = mapOf(
     // 写入叠加层: 矢量指令 + 可选像素块; clear:true = 先清空再写本次内容 (与 overlay.clear 同语义)
     "overlay.set" to { ctx ->
         if (!ctx.requirePerm(PluginPermission.LAYER_READ)) return@to ctx.denied(PluginPermission.LAYER_READ)
-        // 限频放在最前面: 超频的调用不做任何解析/解码/主线程投递
+        // 限频放在最前面: 超频的调用不做任何解析/解码/主线程投递 (按插件各自计时, 互不挤占)
         val now = android.os.SystemClock.uptimeMillis()
-        val throttled = synchronized(overlaySetLock) {
-            if (now - lastOverlaySetMs < OVERLAY_SET_MIN_INTERVAL_MS) {
-                true
-            } else {
-                lastOverlaySetMs = now
-                false
-            }
-        }
-        if (throttled) {
+        if (overlaySetThrottled(ctx.pluginId, now)) {
             return@to PluginHostBridge.error("overlay.set rate limited (min ${OVERLAY_SET_MIN_INTERVAL_MS}ms)")
         }
         val clearRaw = if (ctx.args.has("clear")) ctx.args.opt("clear") else null

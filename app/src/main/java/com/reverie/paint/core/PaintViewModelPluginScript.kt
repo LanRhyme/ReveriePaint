@@ -1446,15 +1446,19 @@ internal fun <T> PaintViewModel.engineSync(
     val gen = wvCtx?.docGen ?: if (token != null) pluginScriptDocGen else pluginDocGeneration
     val auth = PluginRunGuards.authEpoch
     if (!isActivePluginCallValid(gen, token, auth)) return null
+    // 调用方等待的截止时刻: 调用方超时返回后, 引擎线程仍可能跑完 op 并迟到执行 after (主线程),
+    // 那时既不能标脏文档 (notifyLayerChanged) 也不能再发镜像更新 (afterMain) —— 调用方已经按失败处理。
+    val deadline = android.os.SystemClock.uptimeMillis() + timeoutMs
     var out: T? = null
     val latch = CountDownLatch(1)
     runCore(
         render = false,
         after = {
-            if (isActivePluginCallValid(gen, token, auth)) {
+            if (android.os.SystemClock.uptimeMillis() <= deadline && isActivePluginCallValid(gen, token, auth)) {
                 if (notify) notifyLayerChanged()
                 afterMain?.invoke()
             }
+            // countDown 必须无条件执行: 否则调用方永久阻塞在 await 上
             latch.countDown()
         },
     ) {

@@ -1,0 +1,190 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * PluginMethodPermissions.kt - host.invoke 方法 → 权限门控全表 (纯 Kotlin, 无 Android 依赖)
+ *
+ * 背景: 权限门控原本散在两处 —— 分发层 (core/PaintViewModelPluginScript.kt 的大 when) 与
+ * 各能力域 provider (core/plugin/PluginHost*.kt 的方法表)。错一个就是越权, 而没有任何测试能发现,
+ * 因此把"方法名 → 该方法自身要求的权限"集中成一张可被单测穷举核对的表。
+ *
+ * 语义 (与源码门控一一对应, 改动任一侧必须同步另一侧):
+ * - value = 该方法**自身**在入口处 require 的权限; 未授权时宿主返回 permission denied。
+ * - value = null = 该方法**不额外要求权限**, 由它转发的目标自行门控:
+ *   - jobs.after / jobs.cancel: 定时重入/取消本插件自己的任务, 到点重入时仍按目标方法自身的权限
+ *     与协同门控校验 (插件已停用/卸载则不派发); jobs.* 另被 JobScheduler 禁止再排。
+ *   - panel.open / dialog.open: 只是让宿主打开插件自己声明的控件树/参数面板, 不新增任何能力。
+ *   - store.get / store.set: 插件私有 KV (键/值/总量三重配额), 不触碰文档与用户数据。
+ *
+ * 不在本表内: 宿主内部诊断通道 `__log` (分发层在查 provider 注册表**之前**早退, 无权限门控,
+ * 且 JobScheduler 禁止排 `__` 前缀的方法), 由 PluginMethodPermissionsTest 单独断言其存在与缺席。
+ *
+ * 本表是**说明性快照**, 不参与运行时分发: 真正的门控仍以源码为准, 由
+ * PluginMethodPermissionsTest 做"源码 ↔ 表"双向一致性扫描 (漏方法/多方法/门控不符都会红)。
+ */
+package com.reverie.paint.model
+
+import com.reverie.paint.model.plugin.PluginPermission
+
+/**
+ * 表的声明式来源 (保留重复项, 让单测能断言"方法名唯一"; 派生出的 Map 会静默折叠重复键)。
+ */
+internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermission?>> = listOf(
+
+    // ---------------------------------------------------------------- 分发层 when (PaintViewModelPluginScript.kt)
+    // ---- 只读查询 ----
+    "document.info" to PluginPermission.DOCUMENT_META,
+    "layers.list" to PluginPermission.LAYER_READ,
+    "selection.info" to PluginPermission.SELECTION_READ,
+    "palettes.list" to PluginPermission.PALETTE_READ,
+    "colors.current" to PluginPermission.PALETTE_READ,
+    "layers.info" to PluginPermission.LAYER_READ,
+    "selection.list" to PluginPermission.SELECTION_READ,
+    "events.poll" to PluginPermission.DOCUMENT_META,
+    "events.latest" to PluginPermission.DOCUMENT_META,
+
+    // ---- 图层结构写 ----
+    "layers.create" to PluginPermission.LAYER_WRITE,
+    "layers.rename" to PluginPermission.LAYER_WRITE,
+    "layers.remove" to PluginPermission.LAYER_WRITE,
+    "layers.setVisible" to PluginPermission.LAYER_WRITE,
+    "layers.setOpacity" to PluginPermission.LAYER_WRITE,
+    "layers.mergeDown" to PluginPermission.LAYER_WRITE,
+    "layers.duplicate" to PluginPermission.LAYER_WRITE,
+    "layers.move" to PluginPermission.LAYER_WRITE,
+    "layers.group" to PluginPermission.LAYER_WRITE,
+    "layers.setActive" to PluginPermission.LAYER_WRITE,
+    "layers.setBlendMode" to PluginPermission.LAYER_WRITE,
+    "layers.setAlphaLocked" to PluginPermission.LAYER_WRITE,
+    "layers.setClipped" to PluginPermission.LAYER_WRITE,
+    "layers.setLocked" to PluginPermission.LAYER_WRITE,
+    "layers.setColorLabel" to PluginPermission.LAYER_WRITE,
+    "layers.flip" to PluginPermission.LAYER_WRITE,
+    "layers.transform" to PluginPermission.LAYER_WRITE,
+    "layers.fill" to PluginPermission.LAYER_WRITE,
+
+    // ---- 选区写 ----
+    "selection.selectAll" to PluginPermission.SELECTION_WRITE,
+    "selection.clear" to PluginPermission.SELECTION_WRITE,
+    "selection.invert" to PluginPermission.SELECTION_WRITE,
+    "selection.fromLayer" to PluginPermission.SELECTION_WRITE,
+    "selection.feather" to PluginPermission.SELECTION_WRITE,
+    "selection.grow" to PluginPermission.SELECTION_WRITE,
+    "selection.shrink" to PluginPermission.SELECTION_WRITE,
+    "selection.smooth" to PluginPermission.SELECTION_WRITE,
+    "selection.save" to PluginPermission.SELECTION_WRITE,
+    "selection.load" to PluginPermission.SELECTION_WRITE,
+    "selection.delete" to PluginPermission.SELECTION_WRITE,
+
+    // ---- 色板写 ----
+    "palettes.create" to PluginPermission.PALETTE_WRITE,
+    "palettes.rename" to PluginPermission.PALETTE_WRITE,
+    "palettes.delete" to PluginPermission.PALETTE_WRITE,
+
+    // ---- 像素/滤镜/历史 ----
+    "filter.apply" to PluginPermission.LAYER_WRITE,
+    "pixels.read" to PluginPermission.LAYER_READ,
+    "pixels.write" to PluginPermission.LAYER_WRITE,
+    "undo" to PluginPermission.LAYER_WRITE,
+    "redo" to PluginPermission.LAYER_WRITE,
+
+    // ---- 画布几何 (协同期间被策略禁止) / 视图态 ----
+    "canvas.resize" to PluginPermission.CANVAS_WRITE,
+    "canvas.crop" to PluginPermission.CANVAS_WRITE,
+    "canvas.flip" to PluginPermission.CANVAS_WRITE,
+    "canvas.zoomTo" to PluginPermission.DOCUMENT_META,
+    "canvas.setRotation" to PluginPermission.DOCUMENT_META,
+    "canvas.setMirror" to PluginPermission.DOCUMENT_META,
+
+    // ---- 笔刷态 (影响后续落墨, 归 layer_write) ----
+    "brush.setSize" to PluginPermission.LAYER_WRITE,
+    "brush.setOpacity" to PluginPermission.LAYER_WRITE,
+    "brush.setFlow" to PluginPermission.LAYER_WRITE,
+    "brush.setColor" to PluginPermission.LAYER_WRITE,
+    "brush.selectPreset" to PluginPermission.LAYER_WRITE,
+
+    // ---- 落盘/导出 (目标位置永远由用户在 SAF 确认) ----
+    "document.save" to PluginPermission.EXPORT,
+    "export.request" to PluginPermission.EXPORT,
+
+    // ---- 无自身权限: 插件自开面板 / 私有 KV (不新增能力) ----
+    "panel.open" to null,
+    "dialog.open" to null,
+    "store.get" to null,
+    "store.set" to null,
+
+    // ---------------------------------------------------------------- provider: 调整层与内置滤镜 (PluginHostAdjustment.kt)
+    "filters.list" to PluginPermission.DOCUMENT_META,
+    "filter.applyType" to PluginPermission.LAYER_WRITE,
+    "filter.curves" to PluginPermission.LAYER_WRITE,
+    "adjust.create" to PluginPermission.LAYER_WRITE,
+    "adjust.get" to PluginPermission.LAYER_READ,
+    "adjust.set" to PluginPermission.LAYER_WRITE,
+
+    // ---------------------------------------------------------------- provider: 笔画事件 (PluginHostStroke.kt)
+    "stroke.latest" to PluginPermission.LAYER_READ,
+    "stroke.poll" to PluginPermission.LAYER_READ,
+
+    // ---------------------------------------------------------------- provider: 画布叠加层 (PluginHostOverlay.kt)
+    // 只在画布上方画矢量/像素块, 不写引擎像素, 故 LAYER_READ 即可
+    "overlay.set" to PluginPermission.LAYER_READ,
+    "overlay.clear" to PluginPermission.LAYER_READ,
+    "overlay.get" to PluginPermission.LAYER_READ,
+
+    // ---------------------------------------------------------------- provider: 笔刷预设 CRUD (PluginHostBrush.kt)
+    "brush.presets.list" to PluginPermission.DOCUMENT_META,
+    "brush.presets.get" to PluginPermission.DOCUMENT_META,
+    "brush.presets.create" to PluginPermission.BRUSH_WRITE,
+    "brush.presets.update" to PluginPermission.BRUSH_WRITE,
+    "brush.presets.delete" to PluginPermission.BRUSH_WRITE,
+    "brush.presets.duplicate" to PluginPermission.BRUSH_WRITE,
+
+    // ---------------------------------------------------------------- provider: 动画时间轴 (PluginHostAnimation.kt)
+    "animation.info" to PluginPermission.LAYER_READ,
+    "animation.setFps" to PluginPermission.LAYER_WRITE,
+    "animation.setCurrentTime" to PluginPermission.LAYER_WRITE,
+    "animation.setPlaybackRange" to PluginPermission.LAYER_WRITE,
+    "animation.setLength" to PluginPermission.LAYER_WRITE,
+    "animation.keyframes.list" to PluginPermission.LAYER_READ,
+    "animation.keyframe.add" to PluginPermission.LAYER_WRITE,
+    "animation.keyframe.remove" to PluginPermission.LAYER_WRITE,
+    "animation.onionSkin.get" to PluginPermission.LAYER_READ,
+
+    // ---------------------------------------------------------------- provider: 变换与按颜色选区 (PluginHostTransform.kt)
+    "transform.perspective" to PluginPermission.LAYER_WRITE,
+    "transform.warp" to PluginPermission.LAYER_WRITE,
+    "selection.color.contiguous" to PluginPermission.SELECTION_WRITE,
+    "selection.color.similar" to PluginPermission.SELECTION_WRITE,
+
+    // ---------------------------------------------------------------- provider: 导出编码器 (PluginHostExport.kt)
+    "export.encode" to PluginPermission.EXPORT,
+
+    // ---------------------------------------------------------------- provider: 网络与后台任务 (PluginHostNet.kt)
+    "net.fetch" to PluginPermission.NETWORK,
+    "net.request" to PluginPermission.NETWORK,
+    "net.stream" to PluginPermission.NETWORK,
+    "net.result" to PluginPermission.NETWORK,
+    "net.cancel" to PluginPermission.NETWORK,
+    // 定时重入/取消本插件自己的任务: 到点仍按目标方法自身的权限与协同门控校验
+    "jobs.after" to null,
+    "jobs.cancel" to null,
+
+    // ---------------------------------------------------------------- provider: 手写笔设置 (PluginHostStylus*.kt)
+    "stylus.settings.get" to PluginPermission.DOCUMENT_META,
+    "stylus.setPressureCurve" to PluginPermission.STYLUS_WRITE,
+    "stylus.setSpeedPressure" to PluginPermission.STYLUS_WRITE,
+    "stylus.setPrediction" to PluginPermission.STYLUS_WRITE,
+    "stylus.setFeedback" to PluginPermission.STYLUS_WRITE,
+    "stylus.setCursor" to PluginPermission.STYLUS_WRITE,
+    "stylus.setPenMode" to PluginPermission.STYLUS_WRITE,
+    "stylus.setButton" to PluginPermission.STYLUS_WRITE,
+
+    // ---------------------------------------------------------------- provider: 多文档只读 (PluginHostDocument.kt)
+    "document.list" to PluginPermission.DOCUMENT_META,
+)
+
+/**
+ * host.invoke 方法 → 该方法自身要求的权限 (null = 无自身权限, 由转发的目标自门控)。
+ *
+ * 由 [PLUGIN_METHOD_PERMISSION_ENTRIES] 派生; 重复键会被静默折叠, 唯一性由单测在 entries 上断言。
+ */
+internal val PLUGIN_METHOD_PERMISSIONS: Map<String, PluginPermission?> =
+    PLUGIN_METHOD_PERMISSION_ENTRIES.toMap()

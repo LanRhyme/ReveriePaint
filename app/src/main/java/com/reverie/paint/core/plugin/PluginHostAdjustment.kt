@@ -253,6 +253,13 @@ internal val pluginAdjustmentMethods: Map<String, PluginHostHandler> = mapOf(
                     blocked.joinToString()
                 return@engineSync false
             }
+            // 引擎真身复核: 这是与 UI 滤镜会话竞态的最后一关 —— beginFilterPreviewMulti 第一行会
+            // clear() 备份表, 若 UI 会话已在途, 插件的 begin 会抹掉它的备份导致用户无法撤销。
+            // 两个 op 都在引擎线程串行, 这里查到在途就整条放弃, 不碰备份表。
+            if (ReverieCoreBridge.filterPreviewActive()) {
+                failure = "filter session active"
+                return@engineSync false
+            }
             ReverieCoreBridge.beginFilterPreviewMulti(indices)
             try {
                 ReverieCoreBridge.applyFilterPreviewMulti(
@@ -310,6 +317,13 @@ internal val pluginAdjustmentMethods: Map<String, PluginHostHandler> = mapOf(
             if (blocked.isNotEmpty()) {
                 failure = "layer not editable by engine (group/background/locked/adjustment): " +
                     blocked.joinToString()
+                return@engineSync false
+            }
+            // 引擎真身复核: 这是与 UI 滤镜会话竞态的最后一关 —— beginFilterPreviewMulti 第一行会
+            // clear() 备份表, 若 UI 会话已在途, 插件的 begin 会抹掉它的备份导致用户无法撤销。
+            // 两个 op 都在引擎线程串行, 这里查到在途就整条放弃, 不碰备份表。
+            if (ReverieCoreBridge.filterPreviewActive()) {
+                failure = "filter session active"
                 return@engineSync false
             }
             ReverieCoreBridge.beginFilterPreviewMulti(indices)

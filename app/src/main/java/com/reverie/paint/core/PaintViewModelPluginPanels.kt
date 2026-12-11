@@ -182,6 +182,8 @@ internal fun PaintViewModel.syncPluginPanels() {
 internal fun PaintViewModel.openPluginPanel(key: String) {
     if (pluginPanels.none { it.key == key }) return
     if (!pluginPanelStateLoaded) loadPluginPanelState()
+    // 关闭时排了宽限期销毁: 重新打开同一 key 立刻作废, 直接复用常驻沙盒 (不必重跑脚本)
+    PluginSurfaceSandbox.cancelPendingDestroy(key)
     if (key !in openPluginPanelKeys) {
         val next = (openPluginPanelKeys + key).takeLast(PLUGIN_PANEL_MAX_OPEN)
         // 超出上限被挤掉的面板同步释放常驻沙盒与待处理刷新
@@ -206,10 +208,17 @@ internal fun PaintViewModel.togglePluginPanel(key: String) {
     if (key in openPluginPanelKeys) closePluginPanel(key) else openPluginPanel(key)
 }
 
+/**
+ * 关闭面板 (工具式开关的"关"): 立即清待处理动作与落盘参数, 常驻沙盒进宽限期而不是立刻销毁 ——
+ * 用户多半只是切走看一眼再点回来, 30s 内重开同一面板可直接复用沙盒 (不必重跑脚本)。
+ *
+ * 插件停用 / 卸载 / 覆盖升级 / 换文档仍走立即销毁 (PluginSurfaceSandbox.destroy / destroyByPlugin /
+ * destroyAll), 宽限只延后"面板关闭"这一条路径。
+ */
 internal fun PaintViewModel.closePluginPanel(key: String) {
     clearPendingSurfaceAction(key)
     flushPluginParamPersist(key)
-    PluginSurfaceSandbox.destroy(key)
+    PluginSurfaceSandbox.scheduleDestroy(key)
     openPluginPanelKeys = openPluginPanelKeys - key
     pluginPanelSlots = pluginPanelSlots - key
 }

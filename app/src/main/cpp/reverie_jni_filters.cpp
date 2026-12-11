@@ -149,4 +149,10 @@ Java_com_reverie_paint_core_ReverieCoreBridge_cancelFilterMulti(JNIEnv *env, job
 {
     core()->cancelFilterMulti(toIntVector(env, indices));
 }
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_filterPreviewActive(JNIEnv *, jobject)
+{
+    return core()->filterPreviewActive() ? JNI_TRUE : JNI_FALSE;
+}
 }
