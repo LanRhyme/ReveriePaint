@@ -4973,6 +4973,7 @@
     <string name="plugin_perm_canvas_write">Resize or crop canvas</string>
     <string name="plugin_perm_export">Export artwork</string>
     <string name="plugin_perm_network">Network access</string>
+    <string name="plugin_perm_collab_read">Read collaboration room state (members, cursors, layer ownership)</string>
     <string name="plugin_err_io">Cannot read the package</string>
     <string name="plugin_err_not_zip">Not a valid .revplugin package</string>
     <string name="plugin_err_too_large">Package exceeds the size limit</string>

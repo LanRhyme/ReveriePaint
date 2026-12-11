@@ -4972,6 +4972,7 @@
     <string name="plugin_perm_canvas_write">修改画布尺寸或裁剪</string>
     <string name="plugin_perm_export">导出作品</string>
     <string name="plugin_perm_network">网络访问</string>
+    <string name="plugin_perm_collab_read">读取协同房间状态（成员、光标、图层归属）</string>
     <string name="plugin_err_io">无法读取扩展包</string>
     <string name="plugin_err_not_zip">不是有效的 .revplugin 扩展包</string>
     <string name="plugin_err_too_large">扩展包超出大小限制</string>

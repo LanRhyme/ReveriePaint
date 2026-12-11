@@ -78,6 +78,13 @@ internal object PluginHostMethods {
             putAll(pluginNetMethods)
             putAll(pluginStylusMethods)
             putAll(pluginDocumentMethods)
+            putAll(pluginMaskMethods)
+            putAll(pluginFillMethods)
+            putAll(pluginBrushEngineMethods)
+            putAll(pluginTextMethods)
+            putAll(pluginCollabMethods)
+            putAll(pluginAssetMethods)
+            putAll(pluginLayerExtrasMethods)
         }
     }
 

@@ -186,6 +186,79 @@ function main() {
 }
 
 
+// ---- 第一组 Host API (蒙版 / 图层补充 / 资产 / 渐变填充 / 笔刷引擎 / 文本 / 协同 / 动画补全) ----
+// 写操作全部带回滚: 只在对应写调用返回 ok 时才 undo, 避免误撤用户已有历史
+function selftestGroup1() {
+  log("=== group1 start ===");
+
+  // ---- 只读 ----
+  call("mask.status", {});
+  call("layers.extras.struct", {});
+  call("text.get", {});
+  call("collab.state", {});
+  call("collab.layers", {});
+  call("collab.cursors", {});
+  call("collab.events", { since: 0, max: 16 });
+  call("animation.tracks.list", {});
+  call("animation.exposure.list", {});
+  call("animation.storyboard.get", {});
+  call("animation.audio.list", {});
+  call("animation.camera.list", {});
+  call("animation.cycles.list", {});
+  call("fill.patterns", {});
+  call("asset.list", {});
+  var before = call("brush.engine.get", {});
+  call("brush.engine.outline", {});
+
+  // ---- 资产写读往返 ----
+  var w = call("asset.write", { name: "selftest.bin", data: "aGVsbG8gd29ybGQ=", overwrite: true });
+  if (w && w.ok) {
+    call("asset.read", { name: "selftest.bin" });
+    call("asset.list", {});
+  }
+
+  // ---- 笔刷引擎写 + 还原 ----
+  var size0 = before && before.ok && before.value ? before.value.size : null;
+  var set = call("brush.engine.set", { size: 12 });
+  if (set && set.ok) {
+    call("brush.engine.get", {});
+    if (typeof size0 === "number") call("brush.engine.set", { size: size0 });
+  }
+  call("brush.engine.secondaryColor", { color: "#224466" });
+
+  // ---- 渐变填充 + 撤销 ----
+  var g = call("fill.gradient", {
+    x1: 0, y1: 0, x2: 200, y2: 200,
+    stops: [{ pos: 0, color: "#FF0000" }, { pos: 1, color: "#0000FF" }]
+  });
+  if (g && g.ok) call("undo");
+
+  // ---- 蒙版往返 + 撤销 ----
+  var m = call("mask.add", { type: "transparency" });
+  if (m && m.ok) {
+    call("mask.status", {});
+    var inv = call("mask.invert", {});
+    call("undo");
+    if (inv && inv.ok) call("undo");
+  }
+  var m2 = call("mask.add", { type: "transparency" });
+  if (m2 && m2.ok) {
+    var rm = call("mask.remove", {});
+    // 移除与新增是两个撤销步, 都要撤回才回到初始状态
+    if (rm && rm.ok) { call("undo"); call("undo"); }
+  }
+
+  // ---- 图层补充写 + 撤销 ----
+  var ai = call("layers.extras.setAlphaInherited", { value: true });
+  if (ai && ai.ok) call("undo");
+  var pt = call("layers.extras.setPassThrough", { value: true });
+  if (pt && pt.ok) call("undo");
+
+  log("=== group1 end ===");
+  return { ok: true };
+}
+
+
 // ---- 面板 / 对话框: 无状态重入协议, 返回 {tree, state} ----
 function surfaceTree(ctx, title) {
   var st = ctx.state || {};

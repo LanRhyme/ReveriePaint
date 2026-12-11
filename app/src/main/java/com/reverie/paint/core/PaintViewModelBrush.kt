@@ -549,7 +549,9 @@ import kotlinx.coroutines.withContext
     }
 
     /** Share a brush preset (.kpp or .bundle if it has custom tip) via system share sheet */
-    internal fun PaintViewModel.fetchBrushOutlinePolygons() {
+    internal fun PaintViewModel.fetchBrushOutlinePolygons(
+        deliver: ((List<FloatArray>?) -> Unit)? = null,
+    ) {
         // 原生 currentBrushOutline 与 loadBrushPreset 没有共用的锁，预设在渲染线程上整体换掉：
         // 轮廓查询也只能在渲染线程（同一个单线程队列，和加载天然串行）。结果再回主线程。
         val render = renderHandler
@@ -559,7 +561,10 @@ import kotlinx.coroutines.withContext
             postRender = postRender,
             postMain = { op -> mainHandler.post { op() } },
             query = { ReverieCoreBridge.getCurrentBrushOutline() },
-            apply = { brushOutlinePolygons = it },
+            apply = { polys ->
+                brushOutlinePolygons = polys
+                deliver?.invoke(polys)
+            },
         )
     }
 

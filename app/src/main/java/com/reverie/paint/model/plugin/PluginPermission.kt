@@ -51,6 +51,9 @@ enum class PluginPermission(
     /** 网络访问 (默认无网络; 声明后仍需用户确认) */
     NETWORK("network", PluginPermissionRisk.HIGH),
 
+    /** 读取协同房间只读视图 (在线成员/光标/图层归属/事件), 不含任何写操作 */
+    COLLAB_READ("collab_read", PluginPermissionRisk.LOW),
+
     /** 新建/修改/删除笔刷预设 (只影响用户笔刷库, 不动内置出厂预设) */
     BRUSH_WRITE("brush_write", PluginPermissionRisk.HIGH),
 

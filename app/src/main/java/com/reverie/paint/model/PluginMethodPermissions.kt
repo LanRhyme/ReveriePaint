@@ -137,6 +137,12 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "brush.presets.delete" to PluginPermission.BRUSH_WRITE,
     "brush.presets.duplicate" to PluginPermission.BRUSH_WRITE,
 
+    // ---------------------------------------------------------------- provider: 当前笔刷引擎实时参数 (PluginHostBrushEngine.kt)
+    "brush.engine.get" to PluginPermission.DOCUMENT_META,
+    "brush.engine.set" to PluginPermission.BRUSH_WRITE,
+    "brush.engine.outline" to PluginPermission.DOCUMENT_META,
+    "brush.engine.secondaryColor" to PluginPermission.BRUSH_WRITE,
+
     // ---------------------------------------------------------------- provider: 动画时间轴 (PluginHostAnimation.kt)
     "animation.info" to PluginPermission.LAYER_READ,
     "animation.setFps" to PluginPermission.LAYER_WRITE,
@@ -147,6 +153,15 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "animation.keyframe.add" to PluginPermission.LAYER_WRITE,
     "animation.keyframe.remove" to PluginPermission.LAYER_WRITE,
     "animation.onionSkin.get" to PluginPermission.LAYER_READ,
+    "animation.tracks.list" to PluginPermission.LAYER_READ,
+    "animation.exposure.list" to PluginPermission.LAYER_READ,
+    "animation.storyboard.get" to PluginPermission.LAYER_READ,
+    "animation.audio.list" to PluginPermission.LAYER_READ,
+    "animation.camera.list" to PluginPermission.LAYER_READ,
+    "animation.cycles.list" to PluginPermission.LAYER_READ,
+    "animation.keyframe.move" to PluginPermission.LAYER_WRITE,
+    "animation.keyframe.copy" to PluginPermission.LAYER_WRITE,
+    "animation.onionSkin.set" to PluginPermission.LAYER_WRITE,
 
     // ---------------------------------------------------------------- provider: 变换与按颜色选区 (PluginHostTransform.kt)
     "transform.perspective" to PluginPermission.LAYER_WRITE,
@@ -179,6 +194,44 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
 
     // ---------------------------------------------------------------- provider: 多文档只读 (PluginHostDocument.kt)
     "document.list" to PluginPermission.DOCUMENT_META,
+
+    // ---------------------------------------------------------------- provider: 文本图层 (PluginHostText.kt)
+    "text.get" to PluginPermission.LAYER_READ,
+    "text.set" to PluginPermission.LAYER_WRITE,
+
+    // ---------------------------------------------------------------- provider: 协同只读视图 (PluginHostCollab.kt)
+    // 全部只读: 不含任何写操作; 事件流是宿主侧非破坏性派生流, 不触碰引擎的排空式出站队列
+    "collab.state" to PluginPermission.COLLAB_READ,
+    "collab.layers" to PluginPermission.COLLAB_READ,
+    "collab.cursors" to PluginPermission.COLLAB_READ,
+    "collab.events" to PluginPermission.COLLAB_READ,
+
+    // ---------------------------------------------------------------- provider: 渐变与图案填充 (PluginHostFill.kt)
+    // 图案只认插件自己包内、manifest.pattern 清单显式声明的 .png; 宿主图案库与包外文件均不可达
+    "fill.gradient" to PluginPermission.LAYER_WRITE,
+    "fill.pattern" to PluginPermission.LAYER_WRITE,
+    "fill.patterns" to PluginPermission.LAYER_READ,
+
+    // ---------------------------------------------------------------- provider: 图层蒙版 (PluginHostMask.kt)
+    "mask.add" to PluginPermission.LAYER_WRITE,
+    "mask.remove" to PluginPermission.LAYER_WRITE,
+    "mask.invert" to PluginPermission.LAYER_WRITE,
+    "mask.apply" to PluginPermission.LAYER_WRITE,
+    "mask.status" to PluginPermission.LAYER_READ,
+
+    // ---------------------------------------------------------------- provider: 图层补充能力 (PluginHostLayerExtras.kt)
+    "layers.extras.struct" to PluginPermission.LAYER_READ,
+    "layers.extras.findByUuid" to PluginPermission.LAYER_READ,
+    "layers.extras.setAlphaInherited" to PluginPermission.LAYER_WRITE,
+    "layers.extras.setPassThrough" to PluginPermission.LAYER_WRITE,
+    "layers.extras.moveOut" to PluginPermission.LAYER_WRITE,
+    "layers.extras.stamp" to PluginPermission.LAYER_WRITE,
+
+    // ---------------------------------------------------------------- provider: 工程内嵌资产 (PluginHostAsset.kt)
+    // 键强制落在 reverie.anim.plugin.<pluginId>.* 命名空间, 插件互相不可见, 也碰不到用户音频/动画标记
+    "asset.list" to PluginPermission.DOCUMENT_META,
+    "asset.read" to PluginPermission.DOCUMENT_META,
+    "asset.write" to PluginPermission.CANVAS_WRITE,
 )
 
 /**

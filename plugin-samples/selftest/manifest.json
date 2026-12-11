@@ -19,7 +19,8 @@
     "export",
     "network",
     "brush_write",
-    "stylus_write"
+    "stylus_write",
+    "collab_read"
   ],
   "script": "scripts/main.js",
   "actions": [
@@ -27,6 +28,11 @@
       "id": "selftest",
       "name": "自检",
       "entry": "selftest"
+    },
+    {
+      "id": "selftestGroup1",
+      "name": "自检·第一组API",
+      "entry": "selftestGroup1"
     }
   ],
   "tools": [
