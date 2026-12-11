@@ -5036,6 +5036,15 @@
     <string name="plugin_default_palette_name">插件色板</string>
     <string name="plugin_tools_section">插件工具</string>
     <string name="plugin_panel_loading">面板加载中…</string>
+    <string name="plugin_manager_search_hint">搜索插件</string>
+    <string name="plugin_manager_enable_all">全部启用</string>
+    <string name="plugin_manager_disable_all">全部停用</string>
+    <string name="plugin_manager_no_match">没有匹配的插件</string>
+    <string name="plugin_overlay_toggle">插件叠加层</string>
+    <string name="plugin_overlay_toggle_desc">显示插件在画布上绘制的内容</string>
+    <string name="plugin_surface_retry">重试</string>
+    <string name="plugin_surface_load_timeout">加载超时</string>
+    <string name="plugin_import_from_file">从文件安装插件</string>
     <string name="plugin_panel_open">打开面板：%1$s</string>
     <string name="plugin_dialog_open">打开对话框：%1$s</string>
     <string name="plugin_panels_section">插件面板</string>

@@ -25,8 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,10 +41,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,10 +72,12 @@ import com.reverie.paint.model.plugin.PluginWidgetTabs
 import com.reverie.paint.model.plugin.PluginWidgetText
 import com.reverie.paint.model.plugin.PluginWidgetToggle
 import com.reverie.paint.model.plugin.PluginWidgetTree
+import com.reverie.paint.ui.components.LiquidSegmentedBar
+import com.reverie.paint.ui.components.ReChip
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.components.ReTextInput
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
@@ -392,20 +390,11 @@ private fun PluginWidgetNodeView(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     node.options.forEachIndexed { index, option ->
-                        val selected = index == node.value
-                        Text(
+                        // ReChip 无 enabled 参数: 禁用态在回调内拦截, 与原先"不挂 clickable"等价 (不派发 action)
+                        ReChip(
                             text = option,
-                            color = if (selected) colors.onAccent else colors.subText,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(Theme.corners.sm))
-                                .background(if (selected) colors.accent else colors.panelHi)
-                                .then(
-                                    if (enabled) Modifier.noRippleClickable { onAction(node.id, index) }
-                                    else Modifier,
-                                )
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            selected = index == node.value,
+                            onTap = { if (enabled) onAction(node.id, index) },
                         )
                     }
                 }
@@ -461,61 +450,37 @@ private fun PluginWidgetNodeView(
             if (vm != null && inputFocused) TextInputGuard(vm)
             Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(text = node.label, color = colors.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(Theme.corners.sm))
-                        .background(colors.panelHi)
-                        .border(0.6.dp, colors.hairline, RoundedCornerShape(Theme.corners.sm))
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (draft.isEmpty() && node.placeholder.isNotEmpty()) {
-                            Text(
-                                text = node.placeholder,
-                                color = colors.subText.copy(alpha = 0.65f),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                ReTextInput(
+                    value = draft,
+                    // ReTextInput 无 enabled 参数: 禁用态在回调内拦截, 文本与 action 都不改 (与原先 enabled=false 等价)
+                    onValueChange = { if (enabled && it.length <= 200) draft = it },
+                    placeholder = node.placeholder,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    trailingIcon = {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(Theme.corners.xs))
+                                .background(colors.accent.copy(alpha = 0.16f))
+                                .then(
+                                    if (enabled) Modifier.clickable { onAction(node.id, draft) }
+                                    else Modifier,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = null,
+                                tint = colors.accent,
+                                modifier = Modifier.size(13.dp),
                             )
                         }
-                        BasicTextField(
-                            value = draft,
-                            onValueChange = { if (it.length <= 200) draft = it },
-                            enabled = enabled,
-                            singleLine = true,
-                            textStyle = TextStyle(color = colors.text, fontSize = 12.sp),
-                            cursorBrush = SolidColor(colors.accent),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = {
-                                if (enabled) onAction(node.id, draft)
-                            }),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .onFocusChanged { inputFocused = it.isFocused },
-                        )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(RoundedCornerShape(Theme.corners.xs))
-                            .background(colors.accent.copy(alpha = 0.16f))
-                            .then(
-                                if (enabled) Modifier.clickable { onAction(node.id, draft) }
-                                else Modifier,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            tint = colors.accent,
-                            modifier = Modifier.size(13.dp),
-                        )
-                    }
-                }
+                    },
+                    // onFocusChanged 挂在 ReTextInput 外层修饰符上, 覆盖内部文本域焦点 (面板内输入必须屏蔽画布快捷键)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { inputFocused = it.isFocused },
+                )
             }
         }
 
@@ -597,39 +562,23 @@ private fun PluginWidgetNodeView(
         }
 
         is PluginWidgetTabs -> {
-            Row(
+            // 共享液态分段栏: 等宽槽位 + 点按/拖拽跨槽; 禁用态在回调内拦截, 不派发 action
+            LiquidSegmentedBar(
+                count = node.options.size,
+                selectedIndex = node.value,
+                onSelect = { idx -> if (enabled) onAction(node.id, idx) },
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Theme.corners.sm))
-                    .background(colors.panelHi)
-                    .padding(2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                node.options.forEachIndexed { idx, opt ->
-                    val selected = idx == node.value
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(Theme.corners.sm))
-                            .background(if (selected) colors.accent else Color.Transparent)
-                            .then(
-                                if (enabled) Modifier.noRippleClickable { onAction(node.id, idx) }
-                                else Modifier,
-                            )
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = opt,
-                            color = if (selected) colors.onAccent else colors.subText,
-                            fontSize = 11.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                    .height(28.dp),
+            ) { idx, isActive ->
+                Text(
+                    text = node.options[idx],
+                    color = if (isActive) colors.onAccent else colors.subText,
+                    fontSize = 11.sp,
+                    fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
 

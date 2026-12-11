@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.plugin.PluginMinStrokeStyles
+import com.reverie.paint.core.plugin.PluginOverlayContent
 import com.reverie.paint.core.plugin.PluginOverlayItem
 import com.reverie.paint.core.plugin.PluginOverlayState
 import com.reverie.paint.ui.painting.canvas.CanvasTouchView
@@ -45,6 +46,10 @@ import com.reverie.paint.ui.painting.canvas.CanvasTouchView
  * 变换 (视口中心 + 平移 → 旋转 → 缩放 → 视图翻转 → 视口位图居中 → 文档→位图) 落到屏幕。
  *
  * 清理挂点: 归属插件被停用/卸载 (installedPlugins 变化) 时立刻清空; 本层离开组合 (退出绘画页) 也清空。
+ *
+ * 可见性: 用户可在「全部工具」面板关掉叠加层 (PluginOverlayState.userVisible); 关闭时本层不读 content
+ * (不订阅叠加层内容、不挂 Canvas)。关闭期间的停用/卸载/换文档清理由 ViewModel 侧钩子 (clearIfOwnedBy / clear)
+ * 与下方 onDispose 兜底, 内容不会残留; 开关本身是用户偏好, 不被清内容连带改掉。
  */
 @Composable
 internal fun PluginCanvasOverlay(
@@ -58,7 +63,10 @@ internal fun PluginCanvasOverlay(
     flipY: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val content = PluginOverlayState.content
+    // 用户在「全部工具 → 插件叠加层」里关掉可见性时, **不读** content:
+    // 不订阅叠加层内容, 插件 overlay.set 不会白白触发本层重组, 画布也什么都不画。
+    val userVisible = PluginOverlayState.userVisible
+    val content = if (userVisible) PluginOverlayState.content else PluginOverlayContent.EMPTY
 
     // 归属插件被停用/卸载/损坏 → 立刻清空叠加层 (不需要改 ViewModel 侧的钩子)
     val installed = vm.installedPlugins

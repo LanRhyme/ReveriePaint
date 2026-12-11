@@ -214,3 +214,19 @@ function panelSelftest(ctx) {
 function dialogSelftest(ctx) {
   return surfaceTree(ctx, "自检对话框");
 }
+
+
+// 故意阻塞 ~6 秒: 用来验证面板"加载超时 + 重试"宿主兜底
+function panelSlow(ctx) {
+  var t0 = Date.now();
+  while (Date.now() - t0 < 9000) { /* busy wait */ }
+  return surfaceTree(ctx, "慢面板");
+}
+
+
+// 全新 key 的慢面板: 首次打开没有旧树, 用来验证"加载超时 + 重试"
+function panelSlow2(ctx) {
+  var t0 = Date.now();
+  while (Date.now() - t0 < 9000) { /* busy wait */ }
+  return surfaceTree(ctx, "慢面板2");
+}

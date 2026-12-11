@@ -45,6 +45,7 @@ import com.reverie.paint.core.confirmPluginDialog
 import com.reverie.paint.core.dispatchPluginDialogAction
 import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.installedPlugins
+import com.reverie.paint.core.openPluginDialog
 import com.reverie.paint.core.pluginDialogIcon
 import com.reverie.paint.core.pluginDialogParams
 import com.reverie.paint.core.pluginDialogSession
@@ -135,10 +136,9 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
         } else if (paramsPath != null) {
             val localized = vm.pluginTexts[session.pluginId]
             if (dialogParams == null) {
-                Text(
-                    text = stringResource(R.string.plugin_panel_loading),
-                    color = colors.subText,
+                PluginSurfaceLoadingState(
                     fontSize = 12.sp,
+                    onRetry = { vm.openPluginDialog(session.key) },
                 )
             } else if (dialogParams.schema.params.isNotEmpty()) {
                 CompactPluginParamList(
@@ -203,10 +203,9 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                     color = colors.error,
                     fontSize = 12.sp,
                 )
-                tree == null -> Text(
-                    text = stringResource(R.string.plugin_panel_loading),
-                    color = colors.subText,
+                tree == null -> PluginSurfaceLoadingState(
                     fontSize = 12.sp,
+                    onRetry = { vm.openPluginDialog(session.key) },
                 )
                 else -> PluginWidgetTreeView(
                     tree = tree,

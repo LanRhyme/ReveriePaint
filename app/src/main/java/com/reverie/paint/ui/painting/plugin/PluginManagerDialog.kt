@@ -31,12 +31,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -90,7 +96,9 @@ import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTextInput
 import com.reverie.paint.ui.components.noRippleClickable
+import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 
@@ -108,6 +116,30 @@ internal fun PluginManagerDialog(vm: PaintViewModel) {
 }
 
 /**
+ * [PluginManagerContent] 当前挂载数: 外部入口 (文件管理器安装插件) 据此判断
+ * 权限确认/安装失败弹窗是否已由管理页渲染, 避免同一个弹窗出现两次
+ */
+internal object PluginManagerMountState {
+    var mountedCount by mutableIntStateOf(0)
+        internal set
+}
+
+/**
+ * 外部入口 (文件管理器/分享) 安装插件的反馈宿主: 管理页未挂载时,
+ * 由这里复用同一份权限确认与安装失败弹窗, 保证任何页面都有可见反馈
+ */
+@Composable
+internal fun PluginExternalInstallFeedback(vm: PaintViewModel) {
+    if (PluginManagerMountState.mountedCount > 0) return
+    vm.pluginPermissionPrompt?.let { plugin ->
+        PluginPermissionDialog(vm, plugin)
+    }
+    vm.pluginInstallError?.let { failure ->
+        PluginInstallErrorDialog(vm, failure)
+    }
+}
+
+/**
  * 管理页内容 (对话框与设置子页共用); 子对话框随内容挂载, 两种宿主行为一致
  */
 @Composable
@@ -121,6 +153,15 @@ internal fun PluginManagerContent(
         if (uri != null) vm.importPluginFromUri(uri)
     }
     LaunchedEffect(Unit) { vm.refreshInstalledPlugins() }
+    DisposableEffect(Unit) {
+        PluginManagerMountState.mountedCount++
+        onDispose { PluginManagerMountState.mountedCount-- }
+    }
+
+    var query by remember { mutableStateOf("") }
+    var searchFocused by remember { mutableStateOf(false) }
+    // 设置子页可内嵌在绘画页同一焦点树里, 搜索框聚焦期间必须屏蔽画布快捷键
+    if (searchFocused) TextInputGuard(vm)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -161,6 +202,13 @@ internal fun PluginManagerContent(
         Spacer(Modifier.height(12.dp))
 
         val plugins = vm.installedPlugins
+        val keyword = query.trim().lowercase()
+        val visiblePlugins = if (keyword.isEmpty()) {
+            plugins
+        } else {
+            plugins.filter { matchesPluginKeyword(vm, it, keyword) }
+        }
+
         if (plugins.isEmpty()) {
             Box(
                 modifier = Modifier
@@ -187,24 +235,79 @@ internal fun PluginManagerContent(
                     )
                 }
             }
-        } else if (embedded) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                plugins.forEach { plugin ->
-                    PluginRow(vm, plugin)
-                }
-            }
         } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ReTextInput(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = stringResource(R.string.plugin_manager_search_hint),
+                modifier = Modifier.onFocusChanged { searchFocused = it.isFocused },
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(plugins, key = { it.id }) { plugin ->
-                    PluginRow(vm, plugin)
+                ReTextButton(
+                    text = stringResource(R.string.plugin_manager_enable_all),
+                    onClick = {
+                        visiblePlugins.forEach { plugin ->
+                            // 需要权限确认的插件由 setPluginEnabled 自己弹确认, 不会被静默启用
+                            if (!plugin.isBroken && !plugin.enabled) vm.setPluginEnabled(plugin.id, true)
+                        }
+                    },
+                    enabled = visiblePlugins.isNotEmpty(),
+                    fontSize = 13.sp,
+                )
+                ReTextButton(
+                    text = stringResource(R.string.plugin_manager_disable_all),
+                    onClick = {
+                        visiblePlugins.forEach { plugin ->
+                            // 走既有停用清理路径 (取消在途网络作业/销毁沙盒/清叠加层)
+                            if (!plugin.isBroken && plugin.enabled) vm.setPluginEnabled(plugin.id, false)
+                        }
+                    },
+                    enabled = visiblePlugins.isNotEmpty(),
+                    fontSize = 13.sp,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+
+            if (visiblePlugins.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 120.dp)
+                        .clip(RoundedCornerShape(Theme.corners.card))
+                        .background(colors.panel)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.plugin_manager_no_match),
+                        color = colors.subText,
+                        fontSize = 13.sp,
+                    )
+                }
+            } else if (embedded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    visiblePlugins.forEach { plugin ->
+                        PluginRow(vm, plugin)
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(visiblePlugins, key = { it.id }) { plugin ->
+                        PluginRow(vm, plugin)
+                    }
                 }
             }
         }
@@ -268,6 +371,15 @@ internal fun PluginManagerContent(
     if (embedded && vm.pluginConsoleOpen) {
         PluginConsoleDialog(vm)
     }
+}
+
+/** 搜索匹配: 名称 (含本地化名) / id / 作者; [keyword] 需已小写 */
+private fun matchesPluginKeyword(vm: PaintViewModel, plugin: InstalledPlugin, keyword: String): Boolean {
+    val name = (vm.pluginTexts[plugin.id]?.name ?: plugin.displayName).lowercase()
+    if (name.contains(keyword)) return true
+    if (plugin.id.lowercase().contains(keyword)) return true
+    val author = plugin.manifest?.author?.lowercase().orEmpty()
+    return author.isNotEmpty() && author.contains(keyword)
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -5037,6 +5037,15 @@
     <string name="plugin_default_palette_name">Plugin Palette</string>
     <string name="plugin_tools_section">Plugin tools</string>
     <string name="plugin_panel_loading">Loading panel…</string>
+    <string name="plugin_manager_search_hint">Search plugins</string>
+    <string name="plugin_manager_enable_all">Enable all</string>
+    <string name="plugin_manager_disable_all">Disable all</string>
+    <string name="plugin_manager_no_match">No plugins match</string>
+    <string name="plugin_overlay_toggle">Plugin overlay</string>
+    <string name="plugin_overlay_toggle_desc">Show what plugins draw on the canvas</string>
+    <string name="plugin_surface_retry">Retry</string>
+    <string name="plugin_surface_load_timeout">Loading timed out</string>
+    <string name="plugin_import_from_file">Install plugin from file</string>
     <string name="plugin_panel_open">Open panel: %1$s</string>
     <string name="plugin_dialog_open">Open dialog: %1$s</string>
     <string name="plugin_panels_section">Plugin panels</string>

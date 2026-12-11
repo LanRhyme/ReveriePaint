@@ -205,6 +205,20 @@ internal object PluginOverlayState {
     var content: PluginOverlayContent by mutableStateOf(PluginOverlayContent.EMPTY)
         private set
 
+    /**
+     * 用户可见性开关 (Compose 快照状态, 默认可见; 主线程读写)。
+     *
+     * 属于**用户偏好**, 与内容生命周期正交: [clear] / [clearIfOwnedBy] 只清内容, 绝不动这个开关 ——
+     * 插件被停用/卸载/换文档后用户"我不看叠加层"的选择依然保留, 新内容再画出来时同样保持隐藏。
+     */
+    var userVisible: Boolean by mutableStateOf(true)
+        private set
+
+    /** 主线程: 用户点一下开 / 再点一下关 */
+    fun toggleUserVisible() {
+        userVisible = !userVisible
+    }
+
     // 像素块缓存: 内容未变时复用已解码位图, 不重建 (绘制侧拿到的永远是现成 ImageBitmap)
     @Volatile private var lastPixelsBase64: String? = null
     @Volatile private var lastPixels: ImageBitmap? = null

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -67,6 +68,7 @@ import com.reverie.paint.core.updatePluginFormValue
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.ui.components.ReChip
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
@@ -450,6 +452,8 @@ internal fun CompactPluginParamList(
     onPickColor: (String) -> Unit,
     onValueChange: (String, PluginParamValue) -> Unit,
     modifier: Modifier = Modifier,
+    /** 同组滑块共用标签最小宽度, 保证滑杆左缘对齐 (null = 按标签自然宽度) */
+    sliderLabelWidth: Dp? = null,
 ) {
     val colors = Theme.current
     Column(
@@ -469,6 +473,7 @@ internal fun CompactPluginParamList(
                         range = def.min..safeMax,
                         value = v.coerceIn(def.min, safeMax),
                         onValue = { onValueChange(def.key, PluginParamValue.FloatVal(it)) },
+                        labelWidth = sliderLabelWidth,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -482,6 +487,7 @@ internal fun CompactPluginParamList(
                         range = def.min.toFloat()..safeMax,
                         value = v.toFloat().coerceIn(def.min.toFloat(), safeMax),
                         onValue = { onValueChange(def.key, PluginParamValue.IntVal(it.roundToInt())) },
+                        labelWidth = sliderLabelWidth,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -567,18 +573,10 @@ internal fun CompactPluginParamList(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             def.options.forEach { opt ->
-                                val optText = perOpt?.get(opt.value) ?: opt.label
-                                val isSel = opt.value == selected
-                                Text(
-                                    text = optText,
-                                    color = if (isSel) colors.onAccent else colors.subText,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(Theme.corners.sm))
-                                        .background(if (isSel) colors.accent else colors.panelHi)
-                                        .clickable { onValueChange(def.key, PluginParamValue.SelectVal(opt.value)) }
-                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                ReChip(
+                                    text = perOpt?.get(opt.value) ?: opt.label,
+                                    selected = opt.value == selected,
+                                    onTap = { onValueChange(def.key, PluginParamValue.SelectVal(opt.value)) },
                                 )
                             }
                         }

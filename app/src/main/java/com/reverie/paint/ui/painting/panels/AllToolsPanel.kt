@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.core.plugin.PluginOverlayState
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.ui.theme.Glass
@@ -58,6 +59,7 @@ private sealed interface AllToolItem {
     data class Regular(val tool: Tool) : AllToolItem
     data class PluginTool(val entry: com.reverie.paint.core.PluginToolEntry) : AllToolItem
     data class PluginPanel(val entry: com.reverie.paint.core.PluginPanelEntry) : AllToolItem
+    object PluginOverlay : AllToolItem
     object GuideLines : AllToolItem
 }
 
@@ -341,6 +343,19 @@ fun AllToolsPanel(
                             }
                         }
                     }
+                    // ---- 插件叠加层可见性: 工具式开关 (点一下显示, 再点隐藏), 与参考线开关同一交互 (不关面板) ----
+                    // 条目常驻: 叠加层当前没有内容时仍然可见可点 (开关是用户偏好), 只是图标/副文案变淡表示"现在没东西可看"
+                    item(key = "plugin_overlay_toggle") {
+                        AllToolCell(
+                            item = AllToolItem.PluginOverlay,
+                            tool = tool,
+                            vm = vm,
+                            onTool = onTool,
+                            onOpenBrush = onOpenBrush,
+                            onClose = onClose,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     // ---- 插件工具: 每个插件声明的工具单独成条 (不再是统一的 Tool.PLUGIN 入口) ----
                     if (pluginTools.isNotEmpty()) {
                         item(key = "plugin_tools_header") {
@@ -581,6 +596,63 @@ private fun AllToolCell(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+        AllToolItem.PluginOverlay -> {
+            // 选中态 = 叠加层当前可见 (与本面板其它工具式开关同一口径); 无内容时仍可点, 只是没有东西可看
+            val isSelected = PluginOverlayState.userVisible
+            val hasContent = !PluginOverlayState.content.isEmpty
+            val cellSource = remember { MutableInteractionSource() }
+            val toolLabel = stringResource(R.string.plugin_overlay_toggle)
+            val desc = stringResource(R.string.plugin_overlay_toggle_desc)
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = modifier
+                    .heightIn(min = 34.dp)
+                    .pressScale(cellSource, pressedScale = 0.95f)
+                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .background(
+                        if (isSelected) Morandi.accent.copy(alpha = 0.22f)
+                        else Morandi.panelHi.copy(alpha = 0.35f)
+                    )
+                    .then(
+                        if (isSelected) Modifier.border(0.8.dp, Morandi.accent.copy(alpha = 0.55f), RoundedCornerShape(Theme.corners.sm))
+                        else Modifier
+                    )
+                    .liquidHighlight(cellSource, if (isSelected) Morandi.accent else Color.Unspecified, radius = 24.dp)
+                    .clickable(interactionSource = cellSource, indication = null) {
+                        PluginOverlayState.toggleUserVisible()
+                    }
+                    .padding(horizontal = 7.dp, vertical = 4.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_plugin),
+                    contentDescription = toolLabel,
+                    tint = when {
+                        isSelected -> Morandi.accentHi
+                        !hasContent -> Morandi.icon.copy(alpha = 0.35f)
+                        else -> Morandi.icon
+                    },
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = toolLabel,
+                        color = if (isSelected) Morandi.accentHi else Morandi.text,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = desc,
+                        color = if (hasContent) Morandi.subText else Morandi.subText.copy(alpha = 0.5f),
+                        fontSize = 9.5.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         AllToolItem.GuideLines -> {

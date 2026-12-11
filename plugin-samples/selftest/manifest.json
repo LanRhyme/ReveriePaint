@@ -42,6 +42,18 @@
       "name": "自检面板",
       "entry": "panelSelftest",
       "width": 240
+    },
+    {
+      "id": "slowPanel",
+      "name": "慢面板(超时测试)",
+      "entry": "panelSlow",
+      "width": 240
+    },
+    {
+      "id": "slowPanel2",
+      "name": "慢面板2(超时)",
+      "entry": "panelSlow2",
+      "width": 240
     }
   ],
   "dialogs": [

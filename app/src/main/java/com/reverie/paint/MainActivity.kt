@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -62,6 +63,9 @@ class MainActivity : ComponentActivity() {
 
         /** 小组件/外部入口认可的工程后缀 */
         private val PROJECT_EXTENSIONS = setOf("revp", "kra", "psd")
+
+        /** 等外部插件导入结束的上限 (忙位异常不复位时不再无限等待) */
+        private const val PLUGIN_IMPORT_WAIT_LIMIT_MS = 60_000L
 
         /** Apply (or remove) immersive mode on the UI thread. Immersive =
          *  edge-to-edge content (decor fits windows = false) plus hidden
@@ -258,6 +262,9 @@ class MainActivity : ComponentActivity() {
                 vm.refreshStylusAudioGate()
             }
             ReverieApp(vm)
+            // 外部入口 (文件管理器/分享) 安装插件时的失败弹窗与权限确认:
+            // 管理页未挂载时由这里渲染, 保证任何页面都有可见反馈
+            com.reverie.paint.ui.painting.plugin.PluginExternalInstallFeedback(vm)
         }
         setupDragAndDrop()
     }
@@ -392,7 +399,103 @@ class MainActivity : ComponentActivity() {
         }
 
         if (uris.isNotEmpty()) {
-            currentViewModel?.handleIncomingUris(uris, this)
+            dispatchIncomingUris(uris)
+        }
+    }
+
+    /**
+     * 外部入口 (文件管理器/分享) 的 URI 分流。
+     *
+     * `.revplugin` 走插件安装入口 [PaintViewModel.importPluginFromUri], 其余一律保持既有的
+     * 笔刷/图片/工程导入路径 ([PaintViewModel.handleIncomingUris]), 两条路互不影响。
+     */
+    private fun dispatchIncomingUris(uris: List<Uri>) {
+        val vm = currentViewModel ?: return
+        CoroutineScope(Dispatchers.IO).launch {
+            // 取文件名要查 ContentResolver (content://) 或读路径 (file://), 属于阻塞 IO
+            val resolved = uris.map { uri ->
+                uri to (queryFileName(this@MainActivity, uri) ?: uri.lastPathSegment.orEmpty())
+            }
+            val (pluginFiles, otherFiles) = resolved.partition { (uri, name) ->
+                // 只接管本地读得出来的来源 (file/content); http(s) 链接仍走既有导入路径
+                com.reverie.paint.model.IncomingUriPolicy.isImportable(uri.scheme) &&
+                    name.isPluginPackageName()
+            }
+            withContext(Dispatchers.Main) {
+                if (otherFiles.isNotEmpty()) {
+                    vm.handleIncomingUris(otherFiles.map { it.first }, this@MainActivity)
+                }
+                if (pluginFiles.isNotEmpty()) {
+                    installPluginsFromExternalFiles(vm, pluginFiles)
+                }
+            }
+        }
+    }
+
+    /**
+     * 插件包判定只看文件名后缀: 各家文件管理器给的 mime 不可靠
+     * (zip / octet-stream / 干脆没有), 后缀才是唯一稳定信号。
+     */
+    private fun String.isPluginPackageName(): Boolean =
+        substringAfterLast('.', "").substringBefore('?').lowercase() == "revplugin"
+
+    /**
+     * 逐个安装外部传入的插件包 (安装逻辑完全复用 [PaintViewModel.importPluginFromUri])。
+     *
+     * 该入口在忙时会直接返回, 所以先等上一次导入结束再发下一个;
+     * 结果反馈: 失败与权限确认由 [com.reverie.paint.ui.painting.plugin.PluginExternalInstallFeedback]
+     * 复用管理页的弹窗承接; 成功在绘画页已有 actionToast, 其余页面这里补一条系统 Toast。
+     */
+    private fun installPluginsFromExternalFiles(vm: PaintViewModel, files: List<Pair<Uri, String>>) {
+        // 立即表态: 用户在文件管理器点开插件包, 应用要明确显示自己认出了它
+        android.widget.Toast
+            .makeText(this, getString(R.string.plugin_import_from_file), android.widget.Toast.LENGTH_SHORT)
+            .show()
+        CoroutineScope(Dispatchers.Main).launch {
+            for ((uri, fileName) in files) {
+                awaitPluginImportIdle(vm)
+                val idsBefore = vm.installedPlugins.map { it.id }.toSet()
+                val errorBefore = vm.pluginInstallError
+                val promptBefore = vm.pluginPermissionPrompt
+                vm.importPluginFromUri(uri)
+                // 入口同步置忙位; 没置上说明被拒绝 (上下文未就绪), 不会有任何结果可报
+                val started = vm.pluginImportBusy
+                awaitPluginImportIdle(vm)
+                if (!started) {
+                    android.widget.Toast
+                        .makeText(this@MainActivity, getString(R.string.plugin_host_busy), android.widget.Toast.LENGTH_SHORT)
+                        .show()
+                    continue
+                }
+                val failure = vm.pluginInstallError
+                val prompt = vm.pluginPermissionPrompt
+                when {
+                    // 失败弹窗 / 权限确认弹窗由外部反馈宿主渲染, 这里不重复提示
+                    failure != null && failure !== errorBefore -> Unit
+                    prompt != null && prompt !== promptBefore -> Unit
+                    // 绘画页的 actionToast 已提示成功, 其余页面补一条可见提示
+                    vm.currentPage != Page.PAINTING -> {
+                        val label = vm.installedPlugins.firstOrNull { it.id !in idsBefore }?.displayName
+                            ?: fileName.substringAfterLast('/')
+                        android.widget.Toast
+                            .makeText(
+                                this@MainActivity,
+                                getString(R.string.plugin_install_success, label),
+                                android.widget.Toast.LENGTH_SHORT,
+                            )
+                            .show()
+                    }
+                }
+            }
+        }
+    }
+
+    /** 等插件导入忙位归零 (带上限, 避免异常路径下忙位不复位时永久挂起) */
+    private suspend fun awaitPluginImportIdle(vm: PaintViewModel) {
+        var waited = 0L
+        while (vm.pluginImportBusy && waited < PLUGIN_IMPORT_WAIT_LIMIT_MS) {
+            delay(50)
+            waited += 50
         }
     }
 

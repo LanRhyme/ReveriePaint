@@ -219,14 +219,15 @@ internal fun PluginFilterPanel(
 
         if (schema.params.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            PluginParamControlList(
-                vm = vm,
+            // 与内置滤镜 HUD 同形态: 紧凑胶囊滑杆 (ReSlider) + 数值胶囊点按弹精确输入, 不用设置页大行
+            CompactPluginParamList(
                 schema = schema,
                 values = values,
                 paramLabels = localized?.paramLabels,
                 optionLabels = localized?.optionLabels,
                 onPickColor = { colorPickerKey = it },
                 onValueChange = { k, v -> vm.updatePluginFilterValue(k, v) },
+                sliderLabelWidth = 72.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 260.dp)

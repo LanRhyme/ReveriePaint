@@ -18,7 +18,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -44,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -73,6 +74,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.PluginPanelEntry
 import com.reverie.paint.core.closePluginPanel
 import com.reverie.paint.core.dispatchPluginPanelSurfaceAction
+import com.reverie.paint.core.ensurePluginPanelParams
 import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.openPluginPanelKeys
@@ -93,14 +95,15 @@ import com.reverie.paint.core.resetPluginPanelValues
 import com.reverie.paint.core.setPluginPanelCollapsed
 import com.reverie.paint.core.setPluginPanelPosition
 import com.reverie.paint.core.updatePluginPanelValue
-import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.clampPlacedWindowOrigin
 import com.reverie.paint.model.isFloatingWindowPositioned
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.ui.components.DragPillHandle
 import com.reverie.paint.ui.components.PanelCloseButton
+import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
@@ -110,6 +113,7 @@ import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** 挂载所有已注册插件面板 (按 openPluginPanelKeys 做开关过渡动效, 最多同时打开两个) */
@@ -199,9 +203,9 @@ private fun PluginPanelWindow(
     }
 
     // 拖拽: 首次未定位时先从当前居中位置起步 (不再跳回 (0,0)), 旋转后先夹取起点再叠加拖拽位移
-    val onDrag: (androidx.compose.ui.input.pointer.PointerInputChange, androidx.compose.ui.geometry.Offset) -> Unit =
-        { change, dragAmount ->
-            change.consume()
+    // 只吃 dragAmount: 折叠小球自己 consume 事件, 展开态的手柄交给共享的 DragPillHandle (内部已 consume)
+    val onDragAmount: (androidx.compose.ui.geometry.Offset) -> Unit =
+        { dragAmount ->
             val cur = vm.pluginPanelPositions[entry.key]
                 ?.takeIf { isFloatingWindowPositioned(it.first, it.second) }
                 ?: computeCenteredOrigin()
@@ -291,7 +295,10 @@ private fun PluginPanelWindow(
                                 detectDragGestures(
                                     onDragEnd = { vm.persistPluginPanelState() },
                                     onDragCancel = { vm.persistPluginPanelState() },
-                                    onDrag = onDrag,
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        onDragAmount(dragAmount)
+                                    },
                                 )
                             }
                             .clickable(interactionSource = ballSource, indication = null) {
@@ -323,25 +330,11 @@ private fun PluginPanelWindow(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         // 1. 顶部居中拖动手柄 (与 QuickColorWindow / QuickLayerWindow 同款, 避免与按钮抢手势)
-                        Box(
-                            modifier = Modifier
-                                .size(DragGripSpec.PILL_WIDTH_DP.dp, DragGripSpec.PILL_HEIGHT_DP.dp)
-                                .pointerInput(entry.key) {
-                                    detectDragGestures(
-                                        onDragEnd = { vm.persistPluginPanelState() },
-                                        onDragCancel = { vm.persistPluginPanelState() },
-                                        onDrag = onDrag,
-                                    )
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp, 3.5.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.subText.copy(alpha = 0.45f)),
-                            )
-                        }
+                        //    共享组件的几何/颜色与原手绘完全一致; 原来就没有 onDragStart, 这里也不补, 保持行为不变
+                        DragPillHandle(
+                            onDrag = onDragAmount,
+                            onDragEnd = { vm.persistPluginPanelState() },
+                        )
 
                         Spacer(Modifier.height(2.dp))
 
@@ -374,25 +367,18 @@ private fun PluginPanelWindow(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            val collapseSource = remember { MutableInteractionSource() }
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .pressScale(collapseSource, pressedScale = 0.90f)
-                                    .clip(CircleShape)
-                                    .clickable(interactionSource = collapseSource, indication = null) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        vm.setPluginPanelCollapsed(entry.key, true)
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_chevron_down),
-                                    contentDescription = stringResource(R.string.collapse),
-                                    tint = colors.subText,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
+                            ReIconButton(
+                                icon = R.drawable.ic_chevron_down,
+                                desc = stringResource(R.string.collapse),
+                                onTap = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    vm.setPluginPanelCollapsed(entry.key, true)
+                                },
+                                modifier = Modifier.size(22.dp),
+                                size = 22.dp,
+                                iconSize = 13.dp,
+                                tint = colors.subText,
+                            )
                             PanelCloseButton(onClose = { vm.closePluginPanel(entry.key) }, modifier = Modifier.size(22.dp))
                         }
 
@@ -426,10 +412,9 @@ private fun PluginPanelWindow(
                                     fontSize = 11.5.sp,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
-                                tree == null -> Text(
-                                    text = stringResource(R.string.plugin_panel_loading),
-                                    color = colors.subText,
+                                tree == null -> PluginSurfaceLoadingState(
                                     fontSize = 11.5.sp,
+                                    onRetry = { vm.refreshPluginPanelSurface(entry.key) },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 else -> PluginWidgetTreeView(
@@ -449,10 +434,9 @@ private fun PluginPanelWindow(
                         } else {
                             val schema = params?.schema
                             if (schema == null) {
-                                Text(
-                                    text = stringResource(R.string.plugin_panel_loading),
-                                    color = colors.subText,
+                                PluginSurfaceLoadingState(
                                     fontSize = 11.5.sp,
+                                    onRetry = { vm.ensurePluginPanelParams(entry.key) },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             } else {
@@ -522,6 +506,54 @@ private fun PluginPanelWindow(
             )
         } else {
             colorPickerKey = null
+        }
+    }
+}
+
+/** surface 加载态的兜底时长: 超过它仍没有内容就改成超时提示 + 重试入口 */
+private const val PLUGIN_SURFACE_LOAD_TIMEOUT_MS = 5_000L
+
+/**
+ * 面板/对话框共用的 surface 加载态 (无内容且无错误时挂载)。
+ *
+ * 加载超过 [PLUGIN_SURFACE_LOAD_TIMEOUT_MS] 仍无内容就显示超时与「重试」: 初始刷新在脚本正忙时只能入队,
+ * 排空不回来就会永远停在"加载中", 必须给出用户可见的兜底出口。
+ *
+ * 清理: 本组件只在加载分支里挂载, 内容/错误一到 (surface 变化) 就离开组合并取消 [LaunchedEffect];
+ * 面板关闭 / 对话框关闭 / 离开页面同理; 点「重试」递增 retryTick 重新计时并回调 [onRetry]。
+ */
+@Composable
+internal fun PluginSurfaceLoadingState(
+    fontSize: TextUnit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Theme.current
+    var retryTick by remember { mutableIntStateOf(0) }
+    var timedOut by remember { mutableStateOf(false) }
+    LaunchedEffect(retryTick) {
+        timedOut = false
+        delay(PLUGIN_SURFACE_LOAD_TIMEOUT_MS)
+        timedOut = true
+    }
+    Column(modifier = modifier) {
+        Text(
+            text = stringResource(
+                if (timedOut) R.string.plugin_surface_load_timeout else R.string.plugin_panel_loading,
+            ),
+            color = colors.subText,
+            fontSize = fontSize,
+        )
+        if (timedOut) {
+            Spacer(Modifier.height(6.dp))
+            ReTextButton(
+                text = stringResource(R.string.plugin_surface_retry),
+                onClick = {
+                    retryTick++
+                    onRetry()
+                },
+                fontSize = fontSize,
+            )
         }
     }
 }
