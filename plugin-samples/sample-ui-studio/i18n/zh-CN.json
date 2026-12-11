@@ -1,6 +1,7 @@
 {
   "name": "UI 工坊示例",
   "description": "演示完整清单元数据、子条目翻译、工具独立参数、快捷键建议、控件树、参数对话框与异步 WebView",
+  "readme": "i18n/README.zh-CN.md",
   "actions": {
     "stampNote": "新建标注层"
   },

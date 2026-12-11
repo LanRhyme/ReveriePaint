@@ -107,5 +107,18 @@ class PluginLocalizationTest {
         assertTrue(t.toolNames.isEmpty())
         assertTrue(t.panelNames.isEmpty())
         assertTrue(t.dialogNames.isEmpty())
+        assertNull(t.readmePath)
+    }
+
+    @Test
+    fun `parses optional localized readme path safely`() {
+        val valid = PluginLocalization.parse("""{"readme": "i18n/README.zh-CN.md"}""")!!
+        assertEquals("i18n/README.zh-CN.md", valid.readmePath)
+
+        val unsafe = PluginLocalization.parse("""{"readme": "../escape.md"}""")!!
+        assertNull(unsafe.readmePath)
+
+        val blank = PluginLocalization.parse("""{"readme": "  "}""")!!
+        assertNull(blank.readmePath)
     }
 }

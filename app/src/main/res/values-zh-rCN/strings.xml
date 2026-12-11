@@ -5072,4 +5072,33 @@
     <string name="book3d_empty">画集中没有可浏览的作品</string>
     <string name="book3d_arrange">调整页序</string>
     <string name="book3d_arrange_hint">长按拖动调整页序, 最前面那一页就是封面</string>
+
+    <!-- 插件管理页面与详情对话框 -->
+    <string name="plugin_filter_all">全部</string>
+    <string name="plugin_filter_type_all">全部类型</string>
+    <string name="plugin_more_actions">更多操作</string>
+    <string name="plugin_stat_installed">已安装</string>
+    <string name="plugin_stat_enabled">已启用</string>
+    <string name="plugin_stat_attention">待处理</string>
+    <string name="plugin_action_open">打开</string>
+    <string name="plugin_script_main_entry">主入口脚本</string>
+    <string name="plugin_sandbox_info_toggle">沙盒说明</string>
+    <string name="plugin_detail_tab_overview">概览</string>
+    <string name="plugin_detail_tab_actions">操作</string>
+    <string name="plugin_detail_tab_permissions">权限</string>
+    <string name="plugin_detail_status_pending">待授权</string>
+    <string name="plugin_detail_id">插件 ID</string>
+    <string name="plugin_detail_compatibility">版本兼容</string>
+    <string name="plugin_detail_category">分类</string>
+    <string name="plugin_detail_license">许可证</string>
+    <string name="plugin_detail_homepage_label">主页</string>
+    <string name="plugin_detail_tags">标签</string>
+    <string name="plugin_detail_docs_title">说明文档</string>
+    <string name="plugin_doc_loading">正在加载文档…</string>
+    <string name="plugin_detail_enable_hint">启用该插件后即可运行动作或导入资源</string>
+    <string name="plugin_detail_pending_hint">请先确认所需权限后再运行该插件</string>
+    <string name="plugin_detail_enable_now">立即启用</string>
+    <string name="plugin_detail_tools_summary">注册工具（%1$d）</string>
+    <string name="plugin_detail_panels_summary">注册面板（%1$d）</string>
+    <string name="plugin_detail_broken_code">错误码：%1$s</string>
 </resources>

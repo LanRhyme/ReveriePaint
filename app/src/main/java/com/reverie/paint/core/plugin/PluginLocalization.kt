@@ -22,6 +22,7 @@ data class PluginLocalizedText(
     val toolNames: Map<String, String> = emptyMap(),
     val panelNames: Map<String, String> = emptyMap(),
     val dialogNames: Map<String, String> = emptyMap(),
+    val readmePath: String? = null,
 )
 
 object PluginLocalization {
@@ -71,6 +72,9 @@ object PluginLocalization {
         val toolNames = parseStringMap(root, "tools")
         val panelNames = parseStringMap(root, "panels")
         val dialogNames = parseStringMap(root, "dialogs")
+        val readmePath = (root.opt("readme") as? String)?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+            PluginPathGuard.normalize(raw)
+        }
         return PluginLocalizedText(
             name = name,
             description = description,
@@ -80,6 +84,7 @@ object PluginLocalization {
             toolNames = toolNames,
             panelNames = panelNames,
             dialogNames = dialogNames,
+            readmePath = readmePath,
         )
     }
 

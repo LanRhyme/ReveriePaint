@@ -858,4 +858,22 @@ class PluginManifestTest {
             errCode(scriptJson(""", "dialogs": [{"id":"d","name":"D","html":"ui/d.html","height":481}]""")),
         )
     }
+
+    @Test
+    fun `parses and validates optional readme path`() {
+        val m = ok(manifestJson(extra = """, "readme": "docs/README.md""""))
+        assertEquals("docs/README.md", m.readmePath)
+
+        val nullReadme = ok(manifestJson(extra = """, "readme": null"""))
+        assertNull(nullReadme.readmePath)
+
+        assertEquals(
+            PluginManifestErrorCode.UNSAFE_PATH,
+            errCode(manifestJson(extra = """, "readme": "../secret.md"""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.UNSAFE_PATH,
+            errCode(manifestJson(extra = """, "readme": 123""")),
+        )
+    }
 }

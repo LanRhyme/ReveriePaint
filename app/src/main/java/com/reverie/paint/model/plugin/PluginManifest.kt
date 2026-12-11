@@ -156,6 +156,8 @@ data class PluginManifest(
     val maxAppVersion: String? = null,
     /** 插件 API 版本 (当前支持 1..CURRENT_API_VERSION) */
     val apiVersion: Int = CURRENT_API_VERSION,
+    /** 可选 Markdown 说明文档相对路径 (如 README.md) */
+    val readmePath: String? = null,
 ) {
     val highRiskPermissions: Set<PluginPermission>
         get() = permissions.filterTo(linkedSetOf()) { it.isHighRisk }
@@ -314,11 +316,13 @@ data class PluginManifest(
 
             val paths = HashMap<String, String?>()
             for (field in PATH_FIELDS) {
-                if (!root.has(field)) {
+                if (!root.has(field) || root.isNull(field)) {
                     paths[field] = null
                     continue
                 }
-                paths[field] = PluginPathGuard.normalize(root.optString(field, ""))
+                val raw = root.opt(field) as? String
+                    ?: return PluginManifestResult.Err(PluginManifestErrorCode.UNSAFE_PATH, field)
+                paths[field] = PluginPathGuard.normalize(raw)
                     ?: return PluginManifestResult.Err(PluginManifestErrorCode.UNSAFE_PATH, field)
             }
 
@@ -409,6 +413,7 @@ data class PluginManifest(
                 tags = tags,
                 maxAppVersion = maxAppVersion,
                 apiVersion = apiVersion,
+                readmePath = paths["readme"],
             )
             if (manifest.primaryEntryPath() == null) {
                 val field = when (type) {
@@ -424,7 +429,7 @@ data class PluginManifest(
             return PluginManifestResult.Ok(manifest.copy(i18n = i18n))
         }
 
-        private val PATH_FIELDS = listOf("shader", "script", "wasm", "params", "icon", "palette", "gradient", "pattern")
+        private val PATH_FIELDS = listOf("shader", "script", "wasm", "params", "icon", "palette", "gradient", "pattern", "readme")
 
         private fun parseOptionalMetadataString(root: JSONObject, field: String): String? {
             if (!root.has(field) || root.isNull(field)) return ""

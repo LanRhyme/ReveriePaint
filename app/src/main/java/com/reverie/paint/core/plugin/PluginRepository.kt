@@ -269,7 +269,7 @@ object PluginRepository {
             val declared = listOfNotNull(
                 manifest.shaderPath, manifest.scriptPath, manifest.wasmPath,
                 manifest.paramsPath, manifest.iconPath, manifest.palettePath,
-                manifest.gradientPath, manifest.patternPath,
+                manifest.gradientPath, manifest.patternPath, manifest.readmePath,
             ) + manifest.i18n.values + manifest.brushes +
                 manifest.tools.mapNotNull { it.iconPath } +
                 manifest.tools.mapNotNull { it.paramsPath } +
@@ -464,7 +464,8 @@ object PluginRepository {
                     enabled = effectiveEnabled,
                     granted = granted,
                     installedAt = entry?.optLong("installedAt") ?: dir.lastModified(),
-                    storedVersion = entry?.optString("version") ?: manifest?.version.orEmpty(),
+                    storedVersion = entry?.optString("version")?.takeIf { it.isNotBlank() }
+                        ?: manifest?.version.orEmpty(),
                     loadError = loadError,
                 )
             )
@@ -664,6 +665,16 @@ object PluginRepository {
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** 读取插件 Markdown 说明文档 (优先本地化 i18n.readme, 回落 manifest.readme) */
+    fun loadReadme(plugin: InstalledPlugin, localized: PluginLocalizedText? = null): String? {
+        val localizedPath = localized?.readmePath
+        if (localizedPath != null) {
+            readEntryText(plugin, localizedPath, PluginPackageLimits.MAX_README_BYTES)?.let { return it }
+        }
+        val defaultPath = plugin.manifest?.readmePath ?: return null
+        return readEntryText(plugin, defaultPath, PluginPackageLimits.MAX_README_BYTES)
     }
 
     /** 读取包内文本文件 (脚本/shader 源码), 带大小上限; 路径已经 manifest 校验 */

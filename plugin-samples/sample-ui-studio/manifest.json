@@ -20,6 +20,7 @@
     "palette_read"
   ],
   "script": "scripts/main.js",
+  "readme": "README.md",
   "i18n": {
     "zh-CN": "i18n/zh-CN.json"
   },

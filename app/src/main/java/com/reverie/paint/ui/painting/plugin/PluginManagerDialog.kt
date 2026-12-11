@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
- * PluginManagerDialog.kt - 插件管理页/对话框: SAF 导入、启停、权限确认、卸载、运行日志
+ * PluginManagerDialog.kt - 插件管理页/对话框: 无边框纯色阶层操作卡 + 统一圆角检索栏 + 疏朗卡片列表
  *
  * 同一份 PluginManagerContent 既供绘画页对话框宿主, 也供主页设置 PLUGINS 子页嵌入
  */
@@ -8,12 +8,21 @@ package com.reverie.paint.ui.painting.plugin
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -24,7 +33,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PowerOff
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,10 +54,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -55,9 +77,11 @@ import com.reverie.paint.core.importPluginFromUri
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.openPluginConsole
 import com.reverie.paint.core.openPluginLog
+import com.reverie.paint.core.plugin.InstalledPlugin
+import com.reverie.paint.core.plugin.PluginInstallErrorCode
 import com.reverie.paint.core.pluginConsoleOpen
+import com.reverie.paint.core.pluginDetailId
 import com.reverie.paint.core.pluginFormDialogId
-import com.reverie.paint.core.pluginFormPluginId
 import com.reverie.paint.core.pluginImportBusy
 import com.reverie.paint.core.pluginInstallError
 import com.reverie.paint.core.pluginLogOpen
@@ -68,26 +92,31 @@ import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.pluginUninstallPrompt
 import com.reverie.paint.core.refreshInstalledPlugins
 import com.reverie.paint.core.setPluginEnabled
-import com.reverie.paint.core.plugin.PluginInstallErrorCode
-import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
+import com.reverie.paint.ui.components.ReChevronIcon
 import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDialogSurface
+import com.reverie.paint.ui.components.ReDropdownMenu
+import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTextInput
-import com.reverie.paint.ui.home.SettingCategoryTitle
+import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.painting.TextInputGuard
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 
 /**
- * 绘画页对话框宿主
+ * 绘画页对话框宿主 (固定尺寸弹窗 + 内部滚动列表)
  */
 @Composable
 internal fun PluginManagerDialog(vm: PaintViewModel) {
+    val colors = Theme.current
+    val dialogHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.84f).coerceAtMost(620.dp)
     ReDialogSurface(
         onDismissRequest = { vm.pluginManagerOpen = false },
-        maxWidth = 460.dp,
+        maxWidth = 560.dp,
+        containerColor = colors.panel,
+        modifier = Modifier.height(dialogHeight),
     ) {
         PluginManagerContent(vm, showCloseButton = true)
     }
@@ -137,76 +166,275 @@ internal fun PluginManagerContent(
     }
 
     var query by remember { mutableStateOf("") }
+    var selectedType by remember { mutableStateOf<PluginType?>(null) }
+    var typeMenuOpen by remember { mutableStateOf(false) }
+    var sandboxInfoExpanded by remember { mutableStateOf(false) }
     var searchFocused by remember { mutableStateOf(false) }
     // 设置子页可内嵌在绘画页同一焦点树里, 搜索框聚焦期间必须屏蔽画布快捷键
     if (searchFocused) TextInputGuard(vm)
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                painter = painterResource(R.drawable.ic_plugin),
-                contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                text = stringResource(R.string.plugin_manager_title),
-                color = colors.text,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            )
-            ReTextButton(
-                text = if (vm.pluginImportBusy) {
-                    stringResource(R.string.plugin_import_busy)
-                } else {
-                    stringResource(R.string.plugin_import)
-                },
-                onClick = { importLauncher.launch(arrayOf("*/*")) },
-                icon = R.drawable.ic_import,
-                enabled = !vm.pluginImportBusy,
-                fontSize = 13.sp,
-            )
+    val plugins = vm.installedPlugins
+    val enabledCount = plugins.count { !it.isBroken && it.enabled }
+    val attentionCount = plugins.count { it.isBroken || it.needsPermissionConfirm }
+    val cardColor = if (embedded) colors.panel else colors.panelHi
+    val innerChipColor = if (embedded) colors.panelHi else colors.panel
+    val pillShape = RoundedCornerShape(Theme.corners.card)
+
+    val keyword = query.trim().lowercase()
+    val visiblePlugins = plugins.filter { plugin ->
+        val matchesType = selectedType == null || plugin.manifest?.type == selectedType
+        val matchesQuery = keyword.isEmpty() || matchesPluginKeyword(vm, plugin, keyword)
+        matchesType && matchesQuery
+    }
+
+    Column(modifier = if (embedded) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
+        if (!embedded) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(Theme.corners.md))
+                            .background(colors.accent.copy(alpha = 0.15f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_plugin),
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = stringResource(R.string.plugin_manager_title),
+                            color = colors.text,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = stringResource(R.string.plugin_manager_stats, plugins.size, enabledCount),
+                            color = colors.subText,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                }
+                if (showCloseButton) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(pillShape)
+                            .background(colors.panelHi)
+                            .clickable { vm.pluginManagerOpen = false },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.common_close),
+                            tint = colors.icon,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
         }
 
-        val plugins = vm.installedPlugins
-
-        Spacer(Modifier.height(4.dp))
-        // 统计头: 纯小字, 不做徽标/彩色块
-        Text(
-            text = stringResource(
-                R.string.plugin_manager_stats,
-                plugins.size,
-                plugins.count { !it.isBroken && it.enabled },
-            ),
-            color = colors.subText,
-            fontSize = 11.5.sp,
-            lineHeight = 15.sp,
+        // ---- 顶部无边框紧凑操作卡 (柔光渐变 + 状态摘要 + 统一 Theme.corners.card 按钮) ----
+        PluginActionHeaderCard(
+            totalCount = plugins.size,
+            enabledCount = enabledCount,
+            attentionCount = attentionCount,
+            showStats = embedded,
+            cardColor = cardColor,
+            innerChipColor = innerChipColor,
+            importBusy = vm.pluginImportBusy,
+            hasVisiblePlugins = visiblePlugins.isNotEmpty(),
+            sandboxInfoExpanded = sandboxInfoExpanded,
+            onImportClick = { importLauncher.launch(arrayOf("*/*")) },
+            onLogClick = { vm.openPluginLog() },
+            onConsoleClick = { vm.openPluginConsole() },
+            onEnableAll = {
+                visiblePlugins.forEach { plugin ->
+                    if (!plugin.isBroken && !plugin.enabled) vm.setPluginEnabled(plugin.id, true)
+                }
+            },
+            onDisableAll = {
+                visiblePlugins.forEach { plugin ->
+                    if (!plugin.isBroken && plugin.enabled) vm.setPluginEnabled(plugin.id, false)
+                }
+            },
+            onToggleSandboxInfo = { sandboxInfoExpanded = !sandboxInfoExpanded },
         )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.plugin_sandbox_notice),
-            color = colors.subText,
-            fontSize = 11.5.sp,
-            lineHeight = 15.sp,
-        )
-        Spacer(Modifier.height(12.dp))
 
-        val keyword = query.trim().lowercase()
-        val visiblePlugins = if (keyword.isEmpty()) {
-            plugins
-        } else {
-            plugins.filter { matchesPluginKeyword(vm, it, keyword) }
+        AnimatedVisibility(
+            visible = sandboxInfoExpanded,
+            enter = Motion.expandEnter(),
+            exit = Motion.collapseExit(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Theme.corners.card))
+                    .background(cardColor)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.plugin_sandbox_notice),
+                    color = colors.subText,
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                )
+            }
         }
 
+        // ---- 搜索 + 类型筛选 (全统一 Theme.corners.card 无边框纯色胶囊) ----
+        if (plugins.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(38.dp)
+                        .clip(pillShape)
+                        .background(cardColor)
+                        .then(
+                            if (searchFocused) {
+                                Modifier.border(1.dp, colors.accent.copy(alpha = 0.6f), pillShape)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = null,
+                        tint = if (searchFocused) colors.accent else colors.subText,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.plugin_manager_search_hint),
+                                color = colors.subText,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = colors.text, fontSize = 13.sp),
+                            cursorBrush = SolidColor(colors.accent),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { searchFocused = it.isFocused },
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.common_close),
+                            tint = colors.subText,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .noRippleClickable { query = "" },
+                        )
+                    }
+                }
+
+                // 类型筛选下拉 (与搜索框、ReTextButton 同为 Theme.corners.card)
+                Box {
+                    val triggerBg by animateColorAsState(
+                        targetValue = if (typeMenuOpen || selectedType != null) {
+                            colors.accent.copy(alpha = 0.16f)
+                        } else {
+                            cardColor
+                        },
+                        animationSpec = Motion.colorSpec(),
+                        label = "pluginTypeFilterBg",
+                    )
+                    Row(
+                        modifier = Modifier
+                            .height(38.dp)
+                            .clip(pillShape)
+                            .background(triggerBg)
+                            .clickable { typeMenuOpen = true }
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Text(
+                            text = selectedType?.let { pluginTypeLabel(it) }
+                                ?: stringResource(R.string.plugin_filter_type_all),
+                            color = if (selectedType != null || typeMenuOpen) colors.accent else colors.text,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (selectedType != null) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                        ReChevronIcon(
+                            expanded = typeMenuOpen,
+                            tint = if (selectedType != null || typeMenuOpen) colors.accent else colors.subText,
+                            size = 12.dp,
+                        )
+                    }
+                    ReDropdownMenu(
+                        expanded = typeMenuOpen,
+                        onDismissRequest = { typeMenuOpen = false },
+                    ) {
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.plugin_filter_type_all),
+                            selected = selectedType == null,
+                            onClick = {
+                                selectedType = null
+                                typeMenuOpen = false
+                            },
+                        )
+                        PluginType.entries.forEach { type ->
+                            ReDropdownMenuItem(
+                                text = pluginTypeLabel(type),
+                                selected = selectedType == type,
+                                onClick = {
+                                    selectedType = type
+                                    typeMenuOpen = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---- 插件卡片列表 / 空态 ----
         if (plugins.isEmpty()) {
+            Spacer(Modifier.height(14.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 140.dp)
-                    .clip(RoundedCornerShape(Theme.corners.card))
-                    .background(colors.panel)
+                    .then(if (embedded) Modifier.heightIn(min = 148.dp) else Modifier.weight(1f))
+                    .clip(pillShape)
+                    .background(cardColor)
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -226,130 +454,74 @@ internal fun PluginManagerContent(
                     )
                 }
             }
-        } else {
-            ReTextInput(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = stringResource(R.string.plugin_manager_search_hint),
-                modifier = Modifier.onFocusChanged { searchFocused = it.isFocused },
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        } else if (visiblePlugins.isEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (embedded) Modifier.heightIn(min = 120.dp) else Modifier.weight(1f))
+                    .clip(pillShape)
+                    .background(cardColor)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.plugin_manager_enable_all),
-                    onClick = {
-                        visiblePlugins.forEach { plugin ->
-                            // 需要权限确认的插件由 setPluginEnabled 自己弹确认, 不会被静默启用
-                            if (!plugin.isBroken && !plugin.enabled) vm.setPluginEnabled(plugin.id, true)
-                        }
-                    },
-                    enabled = visiblePlugins.isNotEmpty(),
-                    fontSize = 13.sp,
-                )
-                ReTextButton(
-                    text = stringResource(R.string.plugin_manager_disable_all),
-                    onClick = {
-                        visiblePlugins.forEach { plugin ->
-                            // 走既有停用清理路径 (取消在途网络作业/销毁沙盒/清叠加层)
-                            if (!plugin.isBroken && plugin.enabled) vm.setPluginEnabled(plugin.id, false)
-                        }
-                    },
-                    enabled = visiblePlugins.isNotEmpty(),
+                Text(
+                    text = stringResource(R.string.plugin_manager_no_match),
+                    color = colors.subText,
                     fontSize = 13.sp,
                 )
             }
-            Spacer(Modifier.height(12.dp))
-
-            if (visiblePlugins.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 120.dp)
-                        .clip(RoundedCornerShape(Theme.corners.card))
-                        .background(colors.panel)
-                        .padding(24.dp),
-                    contentAlignment = Alignment.Center,
+        } else {
+            val groups = groupPlugins(visiblePlugins)
+            if (embedded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.plugin_manager_no_match),
-                        color = colors.subText,
-                        fontSize = 13.sp,
-                    )
+                    groups.forEach { group ->
+                        if (group.plugins.isEmpty()) return@forEach
+                        PluginGroupTitle(stringResource(group.titleRes))
+                        group.plugins.forEach { plugin ->
+                            PluginCard(
+                                vm = vm,
+                                plugin = plugin,
+                                containerColor = cardColor,
+                            )
+                        }
+                    }
                 }
             } else {
-                // 分组只影响呈现: 批量按钮仍然作用于可见 (过滤后) 全量列表
-                val groups = groupPlugins(visiblePlugins)
-                if (embedded) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        groups.forEach { group ->
-                            if (group.plugins.isEmpty()) return@forEach
-                            SettingCategoryTitle(stringResource(group.titleRes))
-                            group.plugins.forEach { plugin ->
-                                PluginCard(vm, plugin)
-                            }
+                Spacer(Modifier.height(4.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    groups.forEach { group ->
+                        if (group.plugins.isEmpty()) return@forEach
+                        item(key = "group_" + group.titleRes) {
+                            PluginGroupTitle(stringResource(group.titleRes))
                         }
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 420.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        groups.forEach { group ->
-                            if (group.plugins.isEmpty()) return@forEach
-                            item(key = "group_" + group.titleRes) {
-                                SettingCategoryTitle(stringResource(group.titleRes))
-                            }
-                            items(group.plugins, key = { it.id }) { plugin ->
-                                PluginCard(vm, plugin)
-                            }
+                        items(group.plugins, key = { it.id }) { plugin ->
+                            PluginCard(
+                                vm = vm,
+                                plugin = plugin,
+                                containerColor = cardColor,
+                            )
                         }
                     }
                 }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                ReTextButton(
-                    text = stringResource(R.string.plugin_log),
-                    onClick = { vm.openPluginLog() },
-                    fontSize = 13.sp,
-                    textColor = colors.subText,
-                )
-                Spacer(Modifier.width(4.dp))
-                ReTextButton(
-                    text = stringResource(R.string.plugin_console),
-                    onClick = { vm.openPluginConsole() },
-                    fontSize = 13.sp,
-                    textColor = colors.subText,
-                )
-            }
-            if (showCloseButton) {
-                ReTextButton(
-                    text = stringResource(R.string.close),
-                    onClick = { vm.pluginManagerOpen = false },
-                    primary = true,
-                    fontSize = 14.sp,
-                )
             }
         }
     }
 
-    // ---- 子对话框 ----
+    // ---- 子对话框 (详情对话框先挂载, 确保权限/卸载/参数弹窗叠在其上方) ----
+    val detailPlugin = vm.pluginDetailId?.let { id -> vm.installedPlugins.find { it.id == id } }
+    if (detailPlugin != null) {
+        PluginDetailDialog(vm, detailPlugin)
+    }
     vm.pluginPermissionPrompt?.let { plugin ->
         PluginPermissionDialog(vm, plugin)
     }
@@ -378,6 +550,235 @@ internal fun PluginManagerContent(
     }
 }
 
+/**
+ * 紧凑无边框 Hero 操作卡: 莫兰迪柔光点缀 + 精炼统计条 + 统一 Theme.corners.card 按钮区
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PluginActionHeaderCard(
+    totalCount: Int,
+    enabledCount: Int,
+    attentionCount: Int,
+    showStats: Boolean,
+    cardColor: Color,
+    innerChipColor: Color,
+    importBusy: Boolean,
+    hasVisiblePlugins: Boolean,
+    sandboxInfoExpanded: Boolean,
+    onImportClick: () -> Unit,
+    onLogClick: () -> Unit,
+    onConsoleClick: () -> Unit,
+    onEnableAll: () -> Unit,
+    onDisableAll: () -> Unit,
+    onToggleSandboxInfo: () -> Unit,
+) {
+    val colors = Theme.current
+    val cardShape = RoundedCornerShape(Theme.corners.card)
+    var moreMenuOpen by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(cardColor),
+    ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(colors.accent.copy(alpha = 0.14f), Color.Transparent),
+                    center = Offset(w * 0.90f, h * 0.20f),
+                    radius = w * 0.55f,
+                ),
+                center = Offset(w * 0.90f, h * 0.20f),
+                radius = w * 0.55f,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (showStats) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    CompactStatItem(
+                        value = totalCount.toString(),
+                        label = stringResource(R.string.plugin_stat_installed),
+                        valueColor = colors.text,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(14.dp)
+                            .background(colors.hairline),
+                    )
+                    CompactStatItem(
+                        value = enabledCount.toString(),
+                        label = stringResource(R.string.plugin_stat_enabled),
+                        valueColor = colors.accent,
+                    )
+                    if (attentionCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .height(14.dp)
+                                .background(colors.hairline),
+                        )
+                        CompactStatItem(
+                            value = attentionCount.toString(),
+                            label = stringResource(R.string.plugin_stat_attention),
+                            valueColor = colors.warning,
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ReTextButton(
+                        text = if (importBusy) {
+                            stringResource(R.string.plugin_import_busy)
+                        } else {
+                            stringResource(R.string.plugin_import)
+                        },
+                        onClick = onImportClick,
+                        icon = R.drawable.ic_import,
+                        primary = true,
+                        enabled = !importBusy,
+                        fontSize = 13.sp,
+                    )
+                    ReTextButton(
+                        text = stringResource(R.string.plugin_log),
+                        onClick = onLogClick,
+                        textColor = colors.text,
+                        containerColor = innerChipColor,
+                        fontSize = 13.sp,
+                    )
+                    ReTextButton(
+                        text = stringResource(R.string.plugin_console),
+                        onClick = onConsoleClick,
+                        textColor = colors.text,
+                        containerColor = innerChipColor,
+                        fontSize = 13.sp,
+                    )
+                }
+
+                Box {
+                    val moreBg by animateColorAsState(
+                        targetValue = if (moreMenuOpen) colors.accent.copy(alpha = 0.16f) else innerChipColor,
+                        animationSpec = Motion.colorSpec(),
+                        label = "heroMoreBg",
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(cardShape)
+                            .background(moreBg)
+                            .clickable { moreMenuOpen = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.plugin_more_actions),
+                            tint = if (moreMenuOpen) colors.accent else colors.icon,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    ReDropdownMenu(
+                        expanded = moreMenuOpen,
+                        onDismissRequest = { moreMenuOpen = false },
+                    ) {
+                        if (hasVisiblePlugins) {
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.plugin_manager_enable_all),
+                                icon = R.drawable.ic_circle_check,
+                                onClick = {
+                                    moreMenuOpen = false
+                                    onEnableAll()
+                                },
+                            )
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.plugin_manager_disable_all),
+                                icon = Icons.Rounded.PowerOff,
+                                onClick = {
+                                    moreMenuOpen = false
+                                    onDisableAll()
+                                },
+                            )
+                            HorizontalDivider(
+                                color = colors.hairline,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.plugin_sandbox_info_toggle),
+                            icon = R.drawable.ic_info_circle,
+                            selected = sandboxInfoExpanded,
+                            onClick = {
+                                moreMenuOpen = false
+                                onToggleSandboxInfo()
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactStatItem(
+    value: String,
+    label: String,
+    valueColor: Color,
+) {
+    val colors = Theme.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            text = value,
+            color = valueColor,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = label,
+            color = colors.subText,
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun PluginGroupTitle(title: String) {
+    val colors = Theme.current
+    Text(
+        text = title,
+        color = colors.accent,
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.6.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 1.dp),
+    )
+}
+
 /** 搜索匹配: 名称 (含本地化名) / id / 作者; [keyword] 需已小写 */
 private fun matchesPluginKeyword(vm: PaintViewModel, plugin: InstalledPlugin, keyword: String): Boolean {
     val name = (vm.pluginTexts[plugin.id]?.name ?: plugin.displayName).lowercase()
@@ -394,7 +795,6 @@ private class PluginGroup(val titleRes: Int, val plugins: List<InstalledPlugin>)
  * 按状态分四组: 已启用 / 待确认权限 / 已停用 / 已损坏
  *
  * 判定互斥且有优先级: 损坏 > 待确认权限 > 启停状态; 空组由调用方跳过不渲染。
- * 只影响呈现, 批量按钮仍作用于过滤后的全量可见列表。
  */
 private fun groupPlugins(plugins: List<InstalledPlugin>): List<PluginGroup> = listOf(
     PluginGroup(
@@ -422,6 +822,7 @@ private fun PluginPermissionDialog(vm: PaintViewModel, plugin: InstalledPlugin) 
     ReDialogSurface(
         onDismissRequest = { vm.pluginPermissionPrompt = null },
         maxWidth = 380.dp,
+        containerColor = colors.panel,
     ) {
         Text(
             text = stringResource(R.string.plugin_permission_confirm_title, plugin.displayName),
@@ -441,8 +842,11 @@ private fun PluginPermissionDialog(vm: PaintViewModel, plugin: InstalledPlugin) 
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 240.dp)
+                .clip(RoundedCornerShape(Theme.corners.md))
+                .background(colors.panelHi)
+                .padding(12.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             manifest.permissions.forEach { perm ->
                 PermissionRow(perm, granted = false)
@@ -476,6 +880,7 @@ private fun PluginInstallErrorDialog(vm: PaintViewModel, failure: PluginInstallF
     ReDialogSurface(
         onDismissRequest = { vm.pluginInstallError = null },
         maxWidth = 360.dp,
+        containerColor = colors.panel,
     ) {
         Text(
             text = stringResource(R.string.plugin_install_error_title),
@@ -525,9 +930,12 @@ private fun installErrorText(failure: PluginInstallFailure): String {
 @Composable
 private fun PluginLogDialog(vm: PaintViewModel) {
     val colors = Theme.current
+    val dialogHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.72f).coerceAtMost(480.dp)
     ReDialogSurface(
         onDismissRequest = { vm.pluginLogOpen = false },
-        maxWidth = 520.dp,
+        maxWidth = 540.dp,
+        containerColor = colors.panel,
+        modifier = Modifier.height(dialogHeight),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -548,9 +956,9 @@ private fun PluginLogDialog(vm: PaintViewModel) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 120.dp, max = 380.dp)
+                .weight(1f)
                 .clip(RoundedCornerShape(Theme.corners.md))
-                .background(colors.panel)
+                .background(colors.panelHi)
                 .padding(12.dp),
         ) {
             val log = vm.pluginLogText

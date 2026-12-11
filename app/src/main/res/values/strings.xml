@@ -5073,4 +5073,33 @@
     <string name="book3d_empty">No artworks to browse in this album</string>
     <string name="book3d_arrange">Arrange pages</string>
     <string name="book3d_arrange_hint">Long-press and drag to reorder, the first page becomes the cover</string>
+
+    <!-- Plugin Manager Redesign & Detail Dialog -->
+    <string name="plugin_filter_all">All</string>
+    <string name="plugin_filter_type_all">All types</string>
+    <string name="plugin_more_actions">More actions</string>
+    <string name="plugin_stat_installed">Installed</string>
+    <string name="plugin_stat_enabled">Enabled</string>
+    <string name="plugin_stat_attention">Attention</string>
+    <string name="plugin_action_open">Open</string>
+    <string name="plugin_script_main_entry">Main script</string>
+    <string name="plugin_sandbox_info_toggle">Sandbox info</string>
+    <string name="plugin_detail_tab_overview">Overview</string>
+    <string name="plugin_detail_tab_actions">Actions</string>
+    <string name="plugin_detail_tab_permissions">Permissions</string>
+    <string name="plugin_detail_status_pending">Needs permission</string>
+    <string name="plugin_detail_id">Plugin ID</string>
+    <string name="plugin_detail_compatibility">Compatibility</string>
+    <string name="plugin_detail_category">Category</string>
+    <string name="plugin_detail_license">License</string>
+    <string name="plugin_detail_homepage_label">Homepage</string>
+    <string name="plugin_detail_tags">Tags</string>
+    <string name="plugin_detail_docs_title">Documentation</string>
+    <string name="plugin_doc_loading">Loading documentation…</string>
+    <string name="plugin_detail_enable_hint">Enable this plugin to run actions or import resources</string>
+    <string name="plugin_detail_pending_hint">Grant requested permissions before running this plugin</string>
+    <string name="plugin_detail_enable_now">Enable</string>
+    <string name="plugin_detail_tools_summary">Registered tools (%1$d)</string>
+    <string name="plugin_detail_panels_summary">Registered panels (%1$d)</string>
+    <string name="plugin_detail_broken_code">Error code: %1$s</string>
 </resources>

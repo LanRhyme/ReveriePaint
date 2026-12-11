@@ -53,8 +53,8 @@
 - `i18n`: ≤16 个语言标签, 标签须匹配 `^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$`
 - `actions[]` / `tools[]` / `panels[]` / `dialogs[]`: 仅 `script_js` 可声明 `tools`/`panels`/`dialogs` (每类 ≤8 条, 非脚本类型声明即整份 manifest 拒绝); `actions[]` **不做类型门控** (任何类型都可声明, 但只有 `script_js` 运行时才会执行, 其它类型声明的 actions 不会注册任何入口); 四者均支持可选 `description` (≤200 字符) 与可选 `shortcut` (≤64 可打印 ASCII 推荐快捷键); `tools[]` 支持独立 `params` 文件; `panels[]` 允许 `width` `160..420` / `height` `120..480`, `dialogs[]` 允许 `width` `220..460` / `height` `140..480`
 - 所有路径字段 (含顶层与 `tools`/`panels`/`dialogs` 的 `icon`/`params`/`html`) 必须通过 `PluginPathGuard.isSafeRelativePath` (禁绝对路径/`..`/反斜杠/控制字符), 长度 ≤256 字符, 安装期校验包内存在性与 `params` Schema
-- `manifest.json` / `params.json` 文本各 ≤64 KiB; 图标文件 ≤1 MiB (超限不加载图标)
-- 可选 `params.json` / `icon.png` / `i18n/<locale>.json`; 声明了就必须存在
+- `manifest.json` / `params.json` 文本各 ≤64 KiB; `readme` 文档 ≤128 KiB; 图标文件 ≤1 MiB (超限不加载图标)
+- 可选 `params.json` / `icon.png` / `readme` (`README.md`, 简单 Markdown 文档, 可在 `i18n/<locale>.json` 用 `"readme"` 覆盖) / `i18n/<locale>.json`; 声明了就必须存在
 
 ### 2.1 `params.json` 声明式控件
 
@@ -364,7 +364,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 ## 6. 入口与 UI
 
-- 主页设置 → 工具组 → 「插件管理」子页; 绘画页设置面板 → 高级 → 「插件管理」对话框。
+- 主页设置 → 工具组 → 「插件管理」子页; 绘画页设置面板 → 高级 → 「插件管理」对话框; 点击插件卡片打开「插件详情对话框」(分页签展示概览与 `readme` Markdown 文档、可执行操作与权限明细)
 - 滤镜页一级分类末尾「插件滤镜」→ 选择器 → 底部声明式参数会话面板 (预览开关/重置/放弃/应用)。
 - **工具注册**: 启用且已授权 `layer_write` 的脚本插件, 按 manifest 的 `tools[]` **每一条注册成一个独立工具**
   (全部工具面板「插件工具」分区与「自定义工具栏」均单独列出, 可固定到主工具栏)

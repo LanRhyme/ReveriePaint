@@ -29,6 +29,9 @@ object PluginPackageLimits {
     /** manifest.json / params.json 文本大小上限 (64 KiB) */
     const val MAX_JSON_BYTES = 64L * 1024
 
+    /** 插件说明文档 (README.md) 大小上限 (128 KiB) */
+    const val MAX_README_BYTES = 128L * 1024
+
     /** 图标文件大小上限 (1 MiB) */
     const val MAX_ICON_BYTES = 1L * 1024 * 1024
 }

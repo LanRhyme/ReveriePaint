@@ -65,8 +65,12 @@ internal var PaintViewModel.pluginInstallError: PluginInstallFailure? by mutable
 internal var PaintViewModel.pluginPermissionPrompt: InstalledPlugin? by mutableStateOf(null)
 internal var PaintViewModel.pluginUninstallPrompt: InstalledPlugin? by mutableStateOf(null)
 internal var PaintViewModel.pluginDetailId: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginDetailReadme: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginDetailReadmeLoading: Boolean by mutableStateOf(false)
 internal var PaintViewModel.pluginLogOpen: Boolean by mutableStateOf(false)
 internal var PaintViewModel.pluginLogText: String by mutableStateOf("")
+
+private var pluginDetailLoadSeq = 0L
 
 /** 资源包笔刷导入进行中 (管理页按钮禁用, 防重复导入) */
 internal var PaintViewModel.pluginBrushImportBusy: Boolean by mutableStateOf(false)
@@ -214,6 +218,9 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
                 } else if (activePluginToolId == upgradedId) {
                     openPluginForm(upgradedId)
                 }
+                if (pluginDetailId == upgradedId) {
+                    openPluginDetail(upgradedId)
+                }
             }
             when (result) {
                 is PluginInstallResult.Success -> {
@@ -322,7 +329,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
             cleanupUninstalledPluginShortcuts(id)
             syncAllPluginRegistries()
             if (pluginFormPluginId == id) closePluginForm()
-            if (pluginDetailId == id) pluginDetailId = null
+            if (pluginDetailId == id) closePluginDetail()
             if (pluginConsolePluginId == id) {
                 pluginConsolePluginId = null
                 // 绑定对象没了就明确落到「不绑定」, 免得下次打开控制台静默绑到另一个插件上
@@ -706,6 +713,38 @@ internal fun PaintViewModel.importPluginBrushes(id: String) {
     }
 }
 
+// ---------------------------------------------------------------- 插件详情与文档
+
+internal fun PaintViewModel.openPluginDetail(id: String) {
+    pluginDetailId = id
+    pluginDetailReadme = null
+    val seq = ++pluginDetailLoadSeq
+    val plugin = installedPlugins.find { it.id == id }
+    val localized = pluginTexts[id]
+    val hasReadme = plugin != null && !plugin.isBroken &&
+        (localized?.readmePath != null || plugin.manifest?.readmePath != null)
+    if (!hasReadme || !isAppContextReady()) {
+        pluginDetailReadmeLoading = false
+        return
+    }
+    pluginDetailReadmeLoading = true
+    viewModelScope.launch(Dispatchers.IO) {
+        val text = PluginRepository.loadReadme(plugin!!, localized)
+        withContext(Dispatchers.Main) {
+            if (seq != pluginDetailLoadSeq || pluginDetailId != id) return@withContext
+            pluginDetailReadme = text
+            pluginDetailReadmeLoading = false
+        }
+    }
+}
+
+internal fun PaintViewModel.closePluginDetail() {
+    pluginDetailLoadSeq++
+    pluginDetailId = null
+    pluginDetailReadme = null
+    pluginDetailReadmeLoading = false
+}
+
 // ---------------------------------------------------------------- 日志
 
 internal fun PaintViewModel.openPluginLog() {
@@ -877,7 +916,7 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     // 面板/对话框属于上一个文档的会话, 不带到下一个文档
     pluginManagerOpen = false
     pluginConsoleOpen = false
-    pluginDetailId = null
+    closePluginDetail()
     pluginBrushImportBusy = false
     pluginPanelSurfaces = emptyMap()
     closePluginDialog()
