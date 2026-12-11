@@ -18,6 +18,9 @@ import com.reverie.paint.BuildConfig
 import com.reverie.paint.R
 import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.core.plugin.PluginDiagnostics
+import com.reverie.paint.core.plugin.JobScheduler
+import com.reverie.paint.core.plugin.NetJobRegistry
+import com.reverie.paint.core.plugin.PluginOverlayState
 import com.reverie.paint.core.plugin.PluginInstallErrorCode
 import com.reverie.paint.core.plugin.PluginInstallResult
 import com.reverie.paint.core.plugin.PluginLocalization
@@ -242,6 +245,10 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         if (activePluginToolId == id) activePluginToolId = null
         PluginSurfaceSandbox.destroyByPlugin(id)
         clearPendingSurfaceActionsByPlugin(id)
+        // 停用即收回网络与定时能力: 在途请求/定时任务不得继续写回
+        NetJobRegistry.cancelPlugin(this, id, "plugin disabled")
+        JobScheduler.cancelPlugin(id, "plugin disabled")
+        PluginOverlayState.clearIfOwnedBy(id)
     }
     syncAllPluginRegistries()
     onPluginEnabledChanged(id, enabled)
@@ -855,6 +862,9 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     pluginUninstallPrompt = null
     pluginInstallError = null
     pluginDocGeneration++
+    NetJobRegistry.cancelAll(this, "document changed")
+    JobScheduler.cancelAll("document changed")
+    PluginOverlayState.clear()
     // 事件缓冲是应用级: 换文档即清空, 避免上一个文档的事件 (含文件名) 被下一个文档里的插件读到
     PluginEvents.clear()
     // 面板/对话框属于上一个文档的会话, 不带到下一个文档
@@ -877,6 +887,13 @@ internal fun PaintViewModel.onPluginEnabledChanged(id: String, enabled: Boolean)
 
 internal fun PaintViewModel.onPluginUninstalled(id: String) {
     PluginDiagnostics.log("vm.uninstalled", "id" to id)
+    NetJobRegistry.cancelPlugin(this, id, "plugin uninstalled")
+    JobScheduler.cancelPlugin(id, "plugin uninstalled")
+    PluginOverlayState.clearIfOwnedBy(id)
+    // 响应体落在 filesDir/plugin_net/<id>/, 注册表清理不会删它
+    if (isAppContextReady()) {
+        runCatching { java.io.File(appContext.filesDir, "plugin_net/$id").deleteRecursively() }
+    }
 }
 
 internal fun PaintViewModel.teardownPluginRuntimes() {

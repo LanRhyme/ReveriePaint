@@ -5030,6 +5030,8 @@
     <string name="plugin_console_bind_none">None (host API unavailable)</string>
     <string name="plugin_console_too_large">Input exceeds the size limit</string>
     <string name="plugin_host_busy">Another plugin task is running</string>
+    <string name="plugin_perm_brush_write">Create, modify or delete brush presets</string>
+    <string name="plugin_perm_stylus_write">Read and change stylus and tablet behaviour</string>
     <string name="plugin_default_layer_name">Plugin Layer</string>
     <string name="plugin_default_group_name">Plugin Group</string>
     <string name="plugin_default_palette_name">Plugin Palette</string>

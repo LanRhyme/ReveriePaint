@@ -16,6 +16,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.core.plugin.PluginHostBridge
+import com.reverie.paint.core.plugin.PluginHostContext
+import com.reverie.paint.core.plugin.PluginHostMethods
 import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginRunContext
 import com.reverie.paint.core.plugin.PluginScriptRuntime
@@ -430,6 +432,11 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         JSONObject(argsJson)
     } catch (_: Exception) {
         JSONObject()
+    }
+
+    // 能力域扩展方法 (各域在自己的 provider 文件里注册, 见 PluginHostMethods)
+    PluginHostMethods.handlerFor(method)?.let { handler ->
+        return handler(PluginHostContext(this, snap, pluginId, args, granted))
     }
 
     fun denied(perm: PluginPermission) =
@@ -1436,7 +1443,7 @@ internal fun <T> PaintViewModel.engineSync(
     return if (latch.await(timeoutMs, TimeUnit.MILLISECONDS)) out else null
 }
 
-private fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boolean {
+internal fun PaintViewModel.mainSync(timeoutMs: Long = 1500, op: () -> Unit): Boolean {
     val wvCtx = webViewCallContext.get()
     val token = if (wvCtx != null) null else PluginRunContext.token.get()
     val gen = wvCtx?.docGen ?: if (token != null) pluginScriptDocGen else pluginDocGeneration

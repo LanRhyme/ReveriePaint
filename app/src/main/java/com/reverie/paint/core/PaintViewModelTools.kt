@@ -271,6 +271,7 @@ internal fun PaintViewModel.touchStart(
         } catch (_: UnsatisfiedLinkError) {
             ReverieCoreBridge.touchStrokeStart(x.toDouble(), y.toDouble(), effPressure)
         }
+        com.reverie.paint.core.plugin.PluginStrokeEvents.postStart(x, y, effPressure.toFloat())
         // s12-F1: 引擎现在打开的就是这一笔; 镜像批带笔画号, 引擎拒绝不属于本笔的点
         ReverieCoreBridge.setMirrorStrokeSeq(mirrorSeq)
         engineMirrorSeq = mirrorSeq
@@ -519,6 +520,8 @@ internal fun PaintViewModel.touchEnd(
     stopAirbrush()
     disarmStrokeStartKick()
     onStylusStrokeEnded()
+    // 插件笔画事件旁路: 抬笔必发 (坐标沿用最后一次采样, 见 PluginStrokeEvents)
+    com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
     lastStrokeEndElapsedMs = android.os.SystemClock.elapsedRealtime()
     isModified = true
     totalStrokes++

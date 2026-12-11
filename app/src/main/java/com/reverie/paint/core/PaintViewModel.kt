@@ -1954,6 +1954,16 @@ class PaintViewModel : ViewModel() {
             }
         }
         pendingCoreOps.decrementPositive()
+        if (n > 0) {
+            // 插件笔画事件旁路: 每批只取最后一个采样点 (PluginStrokeEvents 内部再做 32ms 节流)
+            val strokeEvtBase = (n - 1) * STROKE_SAMPLE_STRIDE
+            com.reverie.paint.core.plugin.PluginStrokeEvents.post(
+                com.reverie.paint.core.plugin.PluginStrokeEvents.TYPE_MOVE,
+                strokeDrainCoords[strokeEvtBase],
+                strokeDrainCoords[strokeEvtBase + 1],
+                strokeDrainCoords[strokeEvtBase + 2],
+            )
+        }
         val tKritaStartNs = android.os.SystemClock.elapsedRealtimeNanos()
         val painted = n > 0 && try {
             ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, n)

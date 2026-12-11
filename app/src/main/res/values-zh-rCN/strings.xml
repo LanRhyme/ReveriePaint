@@ -5029,6 +5029,8 @@
     <string name="plugin_console_bind_none">未绑定，宿主 API 不可用</string>
     <string name="plugin_console_too_large">输入超出大小上限</string>
     <string name="plugin_host_busy">已有插件任务在运行</string>
+    <string name="plugin_perm_brush_write">新建、修改或删除笔刷预设</string>
+    <string name="plugin_perm_stylus_write">读写手写笔与数位板行为设置</string>
     <string name="plugin_default_layer_name">插件图层</string>
     <string name="plugin_default_group_name">插件图层组</string>
     <string name="plugin_default_palette_name">插件色板</string>

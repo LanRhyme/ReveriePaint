@@ -141,6 +141,7 @@ import com.reverie.paint.ui.painting.layers.FilterBottomDock
 import com.reverie.paint.model.CanvasAdjustMode
 import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.model.RotationSnap
+import com.reverie.paint.ui.painting.plugin.PluginCanvasOverlay
 import com.reverie.paint.ui.painting.canvas.CanvasAdjustOverlay
 import com.reverie.paint.ui.painting.canvas.UndoScrubBar
 import com.reverie.paint.ui.painting.panels.CanvasAdjustPanel
@@ -1051,6 +1052,18 @@ fun PaintingPage(
                     // 进入 90° 倍数吸附区: 亮出角度 HUD (触觉反馈在 CanvasTouchView 内触发)
                     flashIndicator()
                 },
+            )
+
+            // 插件画布叠加层 (只画矢量指令与像素块, 不写引擎像素/不碰前缓冲; 位于画布之上、其它浮窗之下)
+            PluginCanvasOverlay(
+                vm = vm,
+                zoom = zoomState,
+                rotation = rotationState,
+                panX = panXState,
+                panY = panYState,
+                fitScale = fitScale,
+                flipX = vm.viewFlipX,
+                flipY = vm.viewFlipY,
             )
 
             // Diffusion Animation Canvas Overlay

@@ -285,6 +285,39 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 `i18n/<locale>.json`: `{"name","description","params":{key:label},"options":{key:{value:label}},"actions":{id:label},"tools":{id:label},"panels":{id:label},"dialogs":{id:label}}`;
 按完整语言标签 → 语言前缀匹配, 无匹配回落 manifest/params 英文原文
 
+### 2.7 扩展 Host API 能力域
+
+方法注册表 (`PluginHostMethods`) 先于分发层内置 `when` 生效: 各能力域在自己的 provider 文件里声明
+`internal val pluginXxxMethods: Map<String, PluginHostHandler>`, handler 拿到只读上下文
+(`PluginHostContext`: 快照 / 参数 / 授权集) 后自行做权限门控、引擎往返与错误信封。
+**写操作必须复核权限与协同门控, 并且不得在工作线程直读 Compose 快照状态** (用 `ctx.snap` 或 `ctx.mainRead { }`)。
+
+| 域 | 方法 | 权限 | 说明 |
+|---|---|---|---|
+| 内置滤镜 | `filters.list` | `document_meta` | 36 个滤镜 (`reverie-f0..35`) 的 id / 名称 / 分类 / 每个参数槽的范围与单位 |
+| 内置滤镜 | `filter.applyType` | `layer_write` | `{indices?, type, p1..p4}` 三步协议包单步撤销 |
+| 内置滤镜 | `filter.curves` | `layer_write` | `{indices?, r, g, b}` 各 256 字节 base64 曲线 LUT |
+| 调整图层 | `adjust.create` / `adjust.get` / `adjust.set` | `layer_write` / `layer_read` / `layer_write` | 非破坏调整层; `lut` 仅接受 768B (曲线) 或 1024B (渐变映射) |
+| 笔画事件 | `stroke.latest` / `stroke.poll` | `layer_read` | 旁路环形缓冲 (零分配、32ms 节流、容量 256); 起笔/移动/抬笔; **不挂钩笔画提交热路径** |
+| 画布叠加层 | `overlay.set` / `overlay.clear` / `overlay.get` | `layer_read` | 复用控件树 `canvas` 指令协议 (≤128 条指令、像素块 ≤256×256、整包 ≤256 KiB); 文档像素坐标, 跟随视图变换, 不写引擎像素、不拦触摸 |
+| 网络 | `net.fetch` | `network` | 同步有界 (超时 ≤5s, 主线程调用直接拒绝) |
+| 网络 | `net.request` / `net.stream` / `net.result` / `net.cancel` | `network` | 异步作业: 响应体落文件, `net.result` 按 offset 分段读; 完成发 `net.done`, 流式按进度发 `net.chunk` |
+| 后台任务 | `jobs.after` / `jobs.cancel` | 无 (到点按目标方法自身门控) | `delayMs ≤ 10 分钟`, 每插件 ≤8 个; 宿主忙时有界重试 |
+| 笔刷预设 | `brush.presets.list` / `get` | `document_meta` | 含内置与用户预设 |
+| 笔刷预设 | `brush.presets.create` / `update` / `delete` / `duplicate` | `brush_write` | 只动用户笔刷库; 内置出厂预设只读 |
+| 动画 | `animation.info` / `keyframes.list` / `onionSkin.get` | `layer_read` | 全部读引擎真身 |
+| 动画 | `animation.setFps` / `setCurrentTime` / `setPlaybackRange` / `keyframe.add` / `keyframe.remove` | `layer_write` | 播放中/落笔中/分镜轨/末帧关键帧一律拒绝 |
+| 变换 | `transform.perspective` / `transform.warp` | `layer_write` | 引擎自带单步撤销; 网格点数 4..256 |
+| 选区 | `selection.color.contiguous` / `selection.color.similar` | `selection_write` | 按颜色选区 (魔棒 / 相似色), 坐标越界报错 |
+| 导出 | `export.encode` | `export` | 仅 `{format}`; 质量/循环/帧范围等参数化导出需 UI 配合, 传入会明确报错而非静默丢弃 |
+| 手写笔 | `stylus.settings.get` | `document_meta` | 压感/速度压感/预测/笔模式/光标/反馈/7 品牌侧键映射快照 |
+| 手写笔 | `stylus.setPressureCurve` / `setSpeedPressure` / `setPrediction` / `setFeedback` / `setCursor` / `setPenMode` / `setButton` | `stylus_write` | 复用设置页同一写入路径; 曲线 2..6 点、x 升序、首尾钉 0/1 |
+| 文档 | `document.list` | `document_meta` | 当前文档与最近文档 (≤50), 不返回绝对路径 |
+
+**明确不提供的能力** (查过代码确认无法安全暴露):
+`document.new` / `open` / `close` (单窗口单实例引擎, 且会丢弃未保存改动)、液化一次性接口 (交互式会话 + 独占事务)、
+洋葱皮写 (与 UI 推导状态失步)、关键帧移动/复制/剪贴板、笔型声明与笔尖校准写入、倾角全局设置、参数化导出。
+
 ## 3. 安装与安全边界
 
 - 四重解压预算: 条目 ≤512 / 单条目 ≤32 MiB / 总量 ≤64 MiB / 压缩比 ≤100 (防压缩炸弹)。
@@ -293,10 +326,11 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 - 读取预算: 脚本源码 ≤256 KiB / shader 源码 ≤256 KiB / wasm 模块 ≤16 MiB / JSON 与资源清单条目 ≤64 KiB / 图标 ≤1 MiB / 笔刷条目 ≤32 MiB; 超限读取按读取失败处理 (返回 null)。
 - Zip Slip 双防线: 条目名 `PluginPathGuard` 校验 + 落盘前 `canonicalPath` 前缀复核; 重复条目拒绝。
 - 安装不执行包内任何代码; 同 id 覆盖升级时立即销毁旧常驻沙盒与面板/工具/对话框缓存 (含 WebView 重载), 权限集变化 → 强制停用待重新确认; 卸载时同步清理 `plugin_store_<id>`、主入口与子面板/对话框/工具参数、工具栏固定项、面板位置/折叠态及插件快捷键绑定
-- 高危权限 (`layer_write`/`selection_write`/`palette_write`/`canvas_write`/`export`/`network`) 安装后默认停用, 必须经权限确认对话框显式授权。
+- 高危权限 (`layer_write`/`selection_write`/`palette_write`/`canvas_write`/`export`/`network`/`brush_write`/`stylus_write`) 安装后默认停用, 必须经权限确认对话框显式授权。
 - QuickJS: 内存上限 32 MiB / 栈 1 MiB / eval 5s / call 10s 中断超时; 不链接 quickjs-libc (无文件系统/OS 能力)。
 - WASM: 像素预算 + 内存上限; **wasm3 无指令 fuel 机制**, 死循环模块会占住其专用工作线程 (宿主 UI/引擎不受影响), Kotlin 看门狗 (4s) 超时先隔离回调防预览卡死, 泄漏线程为已文档化限制; 源位图回收排队到工作线程在途渲染之后。
-- `network` 权限为预留枚举: 当前沙盒**不提供**任何网络调用方法 (默认无网络)。
+- `network` 权限对应 `net.*` 方法族 (见 §2.7): 协议白名单仅 http/https 且每跳复检、最多 3 跳; 不带 Cookie (全局 `CookieHandler` 存在即 fail-closed); 超时 ≤30s (同步 `net.fetch` ≤5s)、响应体 ≤32 MiB、请求头 ≤32 条; 每插件在途 ≤4 / 全局 ≤12; 响应体落 `filesDir/plugin_net/<id>/<job>.bin` 不驻内存; 插件停用/卸载/换文档即取消在途作业并清理。
+- `brush_write` / `stylus_write` 分别覆盖用户笔刷库写操作与手写笔/数位板行为设置; 内置出厂笔刷一律不可改删。
 - 严禁任何插件机制挂钩笔画热路径 (`MotionEvent` 采样 / `RecordingEvents` / 8ms 提交)。
 
 ## 4. 权限枚举
@@ -312,7 +346,9 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | `palette_write` | 高 | 写入色板/渐变/图案/笔刷资源 (资源包四类导入统一复用此权限) |
 | `canvas_write` | 高 | 画布尺寸/裁剪/翻转 (resize / crop / flip 协同禁止) |
 | `export` | 高 | 发起导出 (SAF 确认) 与保存当前工程 (`document.save`) |
-| `network` | 高 | 预留, 当前无能力 |
+| `network` | 高 | `net.fetch` / `net.request` / `net.stream` / `net.result` / `net.cancel` |
+| `brush_write` | 高 | 用户笔刷预设的建/改/删/复制 (`brush.presets.*`), 内置预设只读 |
+| `stylus_write` | 高 | 手写笔与数位板行为设置 (`stylus.set*`) |
 
 ## 5. 线程与撤销模型
 
