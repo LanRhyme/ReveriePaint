@@ -17,8 +17,9 @@
  *  - 插件**不传张量**: 位图 ↔ 张量转换全在宿主; alpha 口径必须显式声明 (flatten_white / keep)。
  *  - 结果只落作业文件, 绝不直接写图层; 写回只走 model.apply 的滤镜三步协议 (单步撤销 + 失败回滚)。
  *
- * 线程: 下载与推理都跑在独立单线程执行器 (全局并发 1); model.infer / model.result / model.apply
- * 一律拒绝主线程调用 (同步等引擎 / 读盘 base64 / 删文件都会卡 UI)。
+ * 线程: 下载与推理都跑在独立单线程执行器 (全局并发 1); model.list / model.fetch / model.infer /
+ * model.result / model.apply 一律拒绝主线程调用 (同步等引擎 / 读盘 base64 / stat / 删文件都会卡 UI)。
+ * 同一模型的下载在两条执行器之间串行 (ModelDownloads 闸门 + 带 jobId 的临时文件名)。
  */
 package com.reverie.paint.core.plugin
 
@@ -34,18 +35,27 @@ import com.reverie.paint.core.engineSync
 import com.reverie.paint.core.isMemoryTight
 import com.reverie.paint.core.pluginGeometryBlockReason
 import com.reverie.paint.core.pluginSyncFailure
-import com.reverie.paint.model.MemoryBudget
+import com.reverie.paint.model.plugin.ModelHostGuard
 import com.reverie.paint.model.plugin.OnnxModelProbe
 import com.reverie.paint.model.plugin.PluginModelEntry
 import com.reverie.paint.model.plugin.PluginModelIo
 import com.reverie.paint.model.plugin.PluginModelPack
+import com.reverie.paint.model.plugin.PluginPathGuard
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.validatePluginPixelRegion
+import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
+import java.net.InetAddress
+import java.net.Proxy
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import java.nio.ByteBuffer
 import java.nio.FloatBuffer
 import java.security.MessageDigest
@@ -59,6 +69,14 @@ private const val MODEL_DIR = "plugin_models"
 
 /** 运行时硬上限: 校验要把整份模型读进内存, 再大必爆堆 (清单层上限是 128MiB) */
 private const val MODEL_RUNTIME_MAX_BYTES = 64L * 1024 * 1024
+
+/**
+ * 单份模型 Java 拷贝的堆预算 = 堆上限 / 8 (256MB 堆 → 32MB, 384MB → 48MB, 512MB → 64MB)。
+ *
+ * 旧实现用 maxHeap/4, 256MB 堆上放行 64MB 模型: 校验读一份 + 推理再读一份 + ORT native 权重副本,
+ * 峰值直接越过堆上限必 OOM。推理路径里同一时刻只保留**一份** Java 拷贝 (见 runInfer), 预算再压一档。
+ */
+private const val MODEL_HEAP_DIVISOR = 8L
 
 private const val MODEL_CONNECT_TIMEOUT_MS = 30_000
 private const val MODEL_READ_TIMEOUT_MS = 30_000
@@ -102,7 +120,7 @@ private class ModelJob(
     val id: String,
     val pluginId: String,
     val model: String,
-    val startedAt: Long = android.os.SystemClock.uptimeMillis(),
+    val startedAt: Long = System.currentTimeMillis(),
 ) {
     @Volatile var state: String = "pending"
     @Volatile var bytesDone: Long = 0L
@@ -113,6 +131,32 @@ private class ModelJob(
 
     val isActive: Boolean get() = finishedAt == 0L
 }
+
+/**
+ * 同一模型的下载串行闸门。
+ *
+ * model.fetch 与 model.infer 跑在**两条独立单线程执行器**上, 落盘目标却是同一个文件:
+ * 旧实现共用 `<name>.part` 临时名, 两条路径并发写同一个临时文件, 叠加 `dest.isFile` 的 TOCTOU,
+ * 结果是校验通过的是别人的半成品。现在临时文件名带 jobId, 并且同一个落盘目标同一时刻只允许
+ * 一个下载者 (后来者明确报错, 插件轮询已有作业即可)。
+ */
+private object ModelDownloads {
+    private val lock = Any()
+    private val active = HashSet<String>()
+
+    fun tryAcquire(path: String): Boolean = synchronized(lock) { active.add(path) }
+
+    fun release(path: String) {
+        synchronized(lock) { active.remove(path) }
+    }
+}
+
+/** 单份模型 Java 拷贝的堆预算: 堆上限的 1/8, 再与清单层 / 运行时硬上限取小 */
+private fun modelBytesCap(maxHeapBytes: Long): Long = minOf(
+    PluginModelPack.MAX_MODEL_BYTES,
+    MODEL_RUNTIME_MAX_BYTES,
+    if (maxHeapBytes > 0L) maxHeapBytes / MODEL_HEAP_DIVISOR else MODEL_RUNTIME_MAX_BYTES,
+)
 
 /** 作业表 + 单线程执行器 (全局并发 1: 模型校验与后续推理都要整份读进内存, 并发只会抬高峰值) */
 private object ModelJobs {
@@ -129,13 +173,14 @@ private object ModelJobs {
         jobs.values.count { it.pluginId == pluginId && it.isActive }
     }
 
-    fun create(pluginId: String, model: String): ModelJob = synchronized(lock) {
+    /** 返回 null 表示作业表已被在途作业占满 —— 明确拒绝, 绝不无界扩表 */
+    fun create(pluginId: String, model: String): ModelJob? = synchronized(lock) {
         sweepLocked()
         while (jobs.size >= MODEL_MAX_JOBS) {
-            val oldestFinished = jobs.entries.firstOrNull { !it.value.isActive } ?: break
+            val oldestFinished = jobs.entries.firstOrNull { !it.value.isActive } ?: return@synchronized null
             jobs.remove(oldestFinished.key)
         }
-        val id = "model-${seq.incrementAndGet()}-${android.os.SystemClock.uptimeMillis()}"
+        val id = "model-${seq.incrementAndGet()}-${System.currentTimeMillis()}"
         ModelJob(id, pluginId, model).also { jobs[id] = it }
     }
 
@@ -143,22 +188,40 @@ private object ModelJobs {
         jobs[id]?.takeIf { it.pluginId == pluginId }
     }
 
-    fun submit(job: ModelJob, work: (ModelJob) -> Unit) {
+    /** 返回 false 表示执行器已拒绝 (作业从未启动) */
+    fun submit(job: ModelJob, work: (ModelJob) -> Unit): Boolean = try {
         executor.execute { work(job) }
+        true
+    } catch (_: Throwable) {
+        false
     }
 
+    /** TTL 用墙钟: uptimeMillis 在设备休眠时不推进, 作业会"长生不老" */
     private fun sweepLocked() {
-        val now = android.os.SystemClock.uptimeMillis()
+        val now = System.currentTimeMillis()
         val stale = jobs.entries.filter { !it.value.isActive && now - it.value.finishedAt > MODEL_JOB_TTL_MS }
         for (e in stale) jobs.remove(e.key)
     }
 }
 
-/** 模型落盘路径: filesDir/plugin_models/<pluginId>/<name>; name 已由清单层保证不可能穿越目录 */
+/**
+ * 模型落盘路径: filesDir/plugin_models/<pluginId>/<name>; name 已由清单层保证不可能穿越目录。
+ *
+ * pluginId 口径与 [ModelJobRegistry.createJob] 的 [PluginPathGuard.isValidPluginId] 统一:
+ * 各入口已拒绝非法 id, 这里只做兜底 (非法 id 落到一个真实插件 id 不可能取到的目录名)。
+ */
 private fun modelFile(vm: PaintViewModel, pluginId: String, name: String): File {
-    val safeId = pluginId.replace(Regex("[^A-Za-z0-9._-]"), "_")
-    return File(File(File(vm.appContext.filesDir, MODEL_DIR), safeId), name)
+    val dirName = if (PluginPathGuard.isValidPluginId(pluginId)) pluginId else INVALID_PLUGIN_DIR
+    return File(File(File(vm.appContext.filesDir, MODEL_DIR), dirName), name)
 }
+
+/** 非法插件 id 的兜底目录名: 以 '_' 开头, isValidPluginId 不可能接受, 故不会与真实插件撞名 */
+private const val INVALID_PLUGIN_DIR = "_invalid_plugin"
+
+/** 插件 id 非法时直接回错误信封 (与 ModelJobRegistry 同一口径, 不再各自清洗) */
+private fun invalidPluginId(ctx: PluginHostContext): String? =
+    if (PluginPathGuard.isValidPluginId(ctx.pluginId)) null
+    else PluginHostBridge.error("invalid plugin id")
 
 private class ModelEntries(val entries: List<PluginModelEntry>, val error: String?)
 
@@ -194,66 +257,168 @@ private fun toHex(bytes: ByteArray): String {
     return sb.toString()
 }
 
+/** 下载闸门的结果: 成功拿到最终响应, 或一条明确的拒绝原因 (绝不静默降级) */
+private class ModelResponse(val response: Response?, val error: String?)
+
+/**
+ * 模型下载的 HTTP 闸门。
+ *
+ * 插件只凭 model_infer 一个权限就能让宿主去 GET 清单里声明的 URL, 而清单本身是插件自己写的 ⇒
+ * 不加约束就是一个 SSRF 原语 (内网 / 回环 / 云元数据 169.254.169.254)。响应虽然还要过 sha256,
+ * 但**请求已经发出去了** (内网服务被探测 / 被触发)。因此:
+ *
+ *  - 只放行 https (清单层 [PluginModelPack.isValidUrl]) —— 应用 manifest 开了 usesCleartextTraffic,
+ *    明文下载等于把模型暴露给链路中间人;
+ *  - **关掉 OkHttp 的自动跟随**, 自己逐跳跟随: 每一跳都重新过 URL 结构校验 + 地址复核
+ *    (自动跟随不会对跳转目标重新复核, `https://公网/redirect → http://127.0.0.1/` 会直接穿过去);
+ *  - 地址复核做在**解析结果**上而不是字面 host 上: [GuardedDns] 在 OkHttp 真正连接前解析域名,
+ *    任何落在私网/回环/链路本地/组播/元数据段的地址都抛 UnknownHostException ⇒ DNS 重绑定
+ *    (第一次解析返回公网 IP 骗过检查, 连接时再解析成内网) 也过不去;
+ *  - 强制直连 (Proxy.NO_PROXY): 走系统 HTTP 代理时由代理解析目标主机, 我们的地址闸门会失效。
+ */
+private object ModelHttp {
+
+    /** 重定向跳数上限 */
+    const val MAX_REDIRECTS = 5
+
+    private val client: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .proxy(Proxy.NO_PROXY)
+            .connectTimeout(MODEL_CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(MODEL_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .dns(GuardedDns)
+            .build()
+    }
+
+    /** 连接前解析 + 复核: OkHttp 对域名走 Dns, 对 IP 字面量直接 InetAddress.getByName (清单层已拒字面量) */
+    private object GuardedDns : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val addresses = Dns.SYSTEM.lookup(hostname)
+            if (addresses.isEmpty()) throw UnknownHostException("cannot resolve $hostname")
+            for (address in addresses) {
+                if (!ModelHostGuard.isPublicAddress(address)) {
+                    throw UnknownHostException("blocked non-public address for $hostname")
+                }
+            }
+            return addresses
+        }
+    }
+
+    /** 逐跳校验并拿到最终响应; 中间跳的响应一律关掉, 失败带明确原因 */
+    fun open(url: String): ModelResponse {
+        var current = url
+        var hops = 0
+        while (true) {
+            ModelHostGuard.checkUrl(current)?.let { return ModelResponse(null, it) }
+            val response = try {
+                client.newCall(Request.Builder().url(current).get().build()).execute()
+            } catch (t: Throwable) {
+                return ModelResponse(null, "download failed: ${t.message ?: t.javaClass.simpleName}")
+            }
+            val code = response.code
+            if (code !in 300..399) return ModelResponse(response, null)
+            val location = response.header("Location")
+            response.close()
+            if (location.isNullOrEmpty()) return ModelResponse(null, "redirect without Location header")
+            if (++hops > MAX_REDIRECTS) return ModelResponse(null, "too many redirects")
+            // 用 OkHttp 解析相对跳转 (java.net.URL 的双参构造在 JDK 20+ 已废弃)
+            val base = current.toHttpUrlOrNull()
+                ?: return ModelResponse(null, "redirect target is invalid")
+            current = base.resolve(location)?.toString()
+                ?: return ModelResponse(null, "redirect target is invalid")
+            // 下一轮循环的 checkUrl 会对跳转目标重新做 https + 公网地址复核
+        }
+    }
+}
+
+/**
+ * 把响应体流式写进临时文件并同时算 sha256; 返回 null 表示成功, 否则是失败原因。
+ *
+ * 独立成函数是因为取消/超限要在**嵌套 use** 里提前返回: `return@use` 只会跳出最内层 lambda,
+ * 取消标志会被吞掉 (旧实现这里是普通非局部 return, 语义正确)。
+ */
+private fun streamToTemp(
+    body: ResponseBody,
+    entry: PluginModelEntry,
+    tmp: File,
+    isCancelled: () -> Boolean,
+    onProgress: (Long) -> Unit,
+    digest: MessageDigest,
+): String? {
+    var total = 0L
+    body.byteStream().use { input ->
+        tmp.outputStream().use { out ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                if (isCancelled()) return "cancelled"
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > entry.sizeBytes) return "download exceeds declared size"
+                if (total > MODEL_RUNTIME_MAX_BYTES) return "model too large for on-device verification"
+                digest.update(buf, 0, n)
+                out.write(buf, 0, n)
+                onProgress(total)
+            }
+        }
+    }
+    if (total != entry.sizeBytes) return "size mismatch: got $total, declared ${entry.sizeBytes}"
+    if (toHex(digest.digest()) != entry.sha256) return "sha256 mismatch"
+    return null
+}
+
 /**
  * 下载 + 四道卡口校验 + 落盘; 返回 null 表示成功, 否则是可直接回给脚本的失败原因。
  *
  * 任何失败 (含取消) 都删临时文件, 不留半成品。
+ *
+ * [token] 让临时文件名唯一 (`<name>.<token>.part`): fetch 与 infer 跑在两条独立单线程执行器上,
+ * 旧实现共用 `<name>.part` 会让两条路径并发写同一个临时文件。
+ *
+ * [onVerifiedBytes] 在四道卡口全过、落盘完成之后把**刚读过的那一份**字节交给调用方 ——
+ * 推理路径直接拿它建会话, 不再二次读盘, 保证同一时刻只有一份整份 Java 拷贝。
  */
 private fun downloadAndVerify(
     entry: PluginModelEntry,
     dest: File,
+    token: String,
     isCancelled: () -> Boolean,
     onProgress: (Long) -> Unit,
+    onVerifiedBytes: ((ByteArray) -> Unit)? = null,
 ): String? {
     val parent = dest.parentFile ?: return "model directory unavailable"
     if (!parent.isDirectory && !parent.mkdirs()) return "cannot create model directory"
-    val tmp = File(parent, dest.name + ".part")
-    var conn: HttpURLConnection? = null
+    val tmp = File(parent, dest.name + "." + token + ".part")
     try {
-        conn = (URL(entry.url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = MODEL_CONNECT_TIMEOUT_MS
-            readTimeout = MODEL_READ_TIMEOUT_MS
-            instanceFollowRedirects = true
-            requestMethod = "GET"
-        }
-        val c = conn
-        c.connect()
-        val code = c.responseCode
-        if (code !in 200..299) return "download failed with HTTP $code"
-        val digest = MessageDigest.getInstance("SHA-256")
-        var total = 0L
-        c.inputStream.use { input ->
-            tmp.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    if (isCancelled()) return "cancelled"
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    total += n
-                    if (total > entry.sizeBytes) return "download exceeds declared size"
-                    if (total > MODEL_RUNTIME_MAX_BYTES) return "model too large for on-device verification"
-                    digest.update(buf, 0, n)
-                    out.write(buf, 0, n)
-                    onProgress(total)
-                }
+        val opened = ModelHttp.open(entry.url)
+        val response = opened.response ?: return opened.error ?: "download failed"
+        return response.use { res ->
+            val code = res.code
+            if (code !in 200..299) return@use "download failed with HTTP $code"
+            val body = res.body ?: return@use "download response has no body"
+            if (body.contentLength() > entry.sizeBytes) return@use "download exceeds declared size"
+            val digest = MessageDigest.getInstance("SHA-256")
+            streamToTemp(body, entry, tmp, isCancelled, onProgress, digest)?.let { return@use it }
+            // 整份读一次做 protobuf 嗅探 (OnnxModelProbe 只吃 ByteArray); 这一份同时交给调用方复用
+            val bytes = try {
+                tmp.readBytes()
+            } catch (_: Throwable) {
+                return@use "cannot read downloaded model"
             }
+            val reason = OnnxModelProbe.inspect(bytes)
+            if (reason != null) return@use reason
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true)
+                tmp.delete()
+            }
+            onVerifiedBytes?.invoke(bytes)
+            null
         }
-        if (total != entry.sizeBytes) return "size mismatch: got $total, declared ${entry.sizeBytes}"
-        if (toHex(digest.digest()) != entry.sha256) return "sha256 mismatch"
-        val reason = OnnxModelProbe.inspect(tmp.readBytes())
-        if (reason != null) return reason
-        if (!tmp.renameTo(dest)) {
-            tmp.copyTo(dest, overwrite = true)
-            tmp.delete()
-        }
-        return null
     } catch (t: Throwable) {
         return t.message ?: t.javaClass.simpleName
     } finally {
-        try {
-            conn?.disconnect()
-        } catch (_: Throwable) {
-        }
         try {
             if (tmp.exists()) tmp.delete()
         } catch (_: Throwable) {
@@ -261,11 +426,21 @@ private fun downloadAndVerify(
     }
 }
 
-/** model.fetch 的下载作业体 (状态与进度写回 ModelJob) */
+/** model.fetch 的下载作业体 (状态与进度写回 ModelJob; 结束必释放下载闸门) */
 private fun runFetch(job: ModelJob, entry: PluginModelEntry, dest: File) {
     job.state = "downloading"
     job.bytesTotal = entry.sizeBytes
-    val err = downloadAndVerify(entry, dest, { job.cancelRequested }) { done -> job.bytesDone = done }
+    val err = try {
+        downloadAndVerify(
+            entry = entry,
+            dest = dest,
+            token = job.id,
+            isCancelled = { job.cancelRequested },
+            onProgress = { done -> job.bytesDone = done },
+        )
+    } finally {
+        ModelDownloads.release(dest.absolutePath)
+    }
     when {
         err == null -> job.state = "done"
         job.cancelRequested -> {
@@ -277,11 +452,18 @@ private fun runFetch(job: ModelJob, entry: PluginModelEntry, dest: File) {
             job.error = err
         }
     }
-    job.finishedAt = android.os.SystemClock.uptimeMillis()
+    job.finishedAt = System.currentTimeMillis()
 }
 
 private fun modelList(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.MODEL_INFER)) return ctx.denied(PluginPermission.MODEL_INFER)
+    invalidPluginId(ctx)?.let { return it }
+    // 读清单 + 每条目一次 isFile() stat, 与其余 5 个方法同口径: 一律不上主线程
+    if (isMainThread()) {
+        return PluginHostBridge.error("model.list must be called off the main thread")
+    }
+    if (!ctx.vm.isAppContextReady()) return PluginHostBridge.error("no active document session")
+    ModelJobRegistry.sweepDiskIfDue(ctx.vm)
     val loaded = loadModelEntries(ctx)
     loaded.error?.let { return PluginHostBridge.error(it) }
     val arr = JSONArray()
@@ -303,34 +485,66 @@ private fun modelList(ctx: PluginHostContext): String {
 
 private fun modelFetch(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.MODEL_INFER)) return ctx.denied(PluginPermission.MODEL_INFER)
+    invalidPluginId(ctx)?.let { return it }
     if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
         return PluginHostBridge.error("model.fetch must not be called on the main thread")
     }
+    val vm = ctx.vm
+    if (!vm.isAppContextReady()) return PluginHostBridge.error("no active document session")
+    // 与 model.infer 同一道低内存门: 校验要把整份模型读进堆, 低内存设备上直接吃掉堆上限
+    if (modelLowRam(vm.appContext)) {
+        return PluginHostBridge.error("model download is unavailable on low-memory devices")
+    }
+    if (vm.isMemoryTight()) return PluginHostBridge.error("memory is tight; retry later")
+    ModelJobRegistry.sweepDiskIfDue(vm)
     val name = ctx.args.optString("model", "").trim()
     if (name.isEmpty()) return PluginHostBridge.error("model required")
     val loaded = loadModelEntries(ctx)
     loaded.error?.let { return PluginHostBridge.error(it) }
     val entry = loaded.entries.firstOrNull { it.name == name }
         ?: return PluginHostBridge.error("unknown model: $name")
-    if (entry.sizeBytes > MODEL_RUNTIME_MAX_BYTES) {
-        return PluginHostBridge.error("model too large for on-device verification (max $MODEL_RUNTIME_MAX_BYTES bytes)")
+    val bytesCap = modelBytesCap(Runtime.getRuntime().maxMemory())
+    if (entry.sizeBytes > bytesCap) {
+        return PluginHostBridge.error("model too large for this device (max $bytesCap bytes)")
     }
-    val dest = modelFile(ctx.vm, ctx.pluginId, entry.name)
-    if (dest.isFile) {
-        return PluginHostBridge.ok(JSONObject().put("jobId", JSONObject.NULL).put("state", "done").put("cached", true))
+    val dest = modelFile(vm, ctx.pluginId, entry.name)
+    val cached = {
+        PluginHostBridge.ok(JSONObject().put("jobId", JSONObject.NULL).put("state", "done").put("cached", true))
     }
-    if (ModelJobs.activeFor(ctx.pluginId) >= MODEL_MAX_ACTIVE_PER_PLUGIN) {
-        return PluginHostBridge.error("too many model jobs in flight")
+    if (dest.isFile) return cached()
+    // 同一落盘目标同一时刻只允许一个下载者 (fetch 与 infer 两条执行器共用同一个 dest)
+    val key = dest.absolutePath
+    if (!ModelDownloads.tryAcquire(key)) {
+        return PluginHostBridge.error("model download already in progress")
     }
-    val job = ModelJobs.create(ctx.pluginId, entry.name)
-    ModelJobs.submit(job) { runFetch(job, entry, dest) }
-    return PluginHostBridge.ok(JSONObject().put("jobId", job.id).put("state", job.state).put("cached", false))
+    var started = false
+    try {
+        // 拿到闸门后复核: 上一位下载者可能刚好落盘 (TOCTOU)
+        if (dest.isFile) return cached()
+        if (ModelJobs.activeFor(ctx.pluginId) >= MODEL_MAX_ACTIVE_PER_PLUGIN) {
+            return PluginHostBridge.error("too many model jobs in flight")
+        }
+        val job = ModelJobs.create(ctx.pluginId, entry.name)
+            ?: return PluginHostBridge.error("too many model jobs (job table is full)")
+        started = ModelJobs.submit(job) { runFetch(job, entry, dest) }
+        if (!started) {
+            job.state = "failed"
+            job.error = "cannot start download"
+            job.finishedAt = System.currentTimeMillis()
+            return PluginHostBridge.error("cannot start model download")
+        }
+        return PluginHostBridge.ok(JSONObject().put("jobId", job.id).put("state", job.state).put("cached", false))
+    } finally {
+        if (!started) ModelDownloads.release(key)
+    }
 }
 
 private fun modelResult(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.MODEL_INFER)) return ctx.denied(PluginPermission.MODEL_INFER)
+    invalidPluginId(ctx)?.let { return it }
     val id = ctx.args.optString("jobId", "").trim()
     if (id.isEmpty()) return PluginHostBridge.error("jobId required")
+    if (ctx.vm.isAppContextReady()) ModelJobRegistry.sweepDiskIfDue(ctx.vm)
     // 推理作业: 读盘 + base64 (1MiB → 1.4MB 字符串) 绝不能上主线程
     val inferJob = ModelJobRegistry.find(id, ctx.pluginId)
     if (inferJob != null) {
@@ -358,9 +572,14 @@ private fun modelResult(ctx: PluginHostContext): String {
 
 /** 推理作业的分段读回 (只读本插件自己的作业) */
 private fun inferResultJson(ctx: PluginHostContext, job: ModelInferJob): String {
-    val offset = ctx.args.optLong("offset", 0L).coerceAtLeast(0L)
-    val maxBytes = ctx.args.optLong("maxBytes", MODEL_RESULT_DEFAULT_BYTES.toLong())
-        .coerceIn(1L, MODEL_RESULT_MAX_BYTES.toLong())
+    // 越界一律报错: 静默夹取会让插件拿到一个"看起来合法"的 offset/maxBytes 而读到错位数据
+    val offset = ctx.args.optLong("offset", 0L)
+    if (offset < 0L) return PluginHostBridge.error("offset must be >= 0")
+    val rawMax = ctx.args.optLong("maxBytes", MODEL_RESULT_DEFAULT_BYTES.toLong())
+    if (rawMax < 1L || rawMax > MODEL_RESULT_MAX_BYTES.toLong()) {
+        return PluginHostBridge.error("maxBytes must be 1..$MODEL_RESULT_MAX_BYTES")
+    }
+    val maxBytes = rawMax.toInt()
     val out = JSONObject()
         .put("jobId", job.jobId)
         .put("model", job.modelName)
@@ -381,10 +600,13 @@ private fun inferResultJson(ctx: PluginHostContext, job: ModelInferJob): String 
             .put("eof", job.state != ModelJobRegistry.STATE_RUNNING)
         return PluginHostBridge.ok(out)
     }
-    val data = ModelJobRegistry.readResult(job, offset, maxBytes.toInt())
+    if (offset > job.bytes) {
+        return PluginHostBridge.error("offset out of range (result has ${job.bytes} bytes)")
+    }
+    val data = ModelJobRegistry.readResult(job, offset, maxBytes)
     if (data == null) {
-        out.put("data", JSONObject.NULL).put("nextOffset", offset).put("eof", true)
-        return PluginHostBridge.ok(out)
+        // 文件没了 (被清理/取消回收) ≠ 读完了: 必须报错, 否则插件分不清 eof 与产物丢失
+        return PluginHostBridge.error("inference result file is no longer available")
     }
     val next = offset + data.size
     out.put("data", Base64.encodeToString(data, Base64.NO_WRAP))
@@ -395,9 +617,10 @@ private fun inferResultJson(ctx: PluginHostContext, job: ModelInferJob): String 
 
 private fun modelCancel(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.MODEL_INFER)) return ctx.denied(PluginPermission.MODEL_INFER)
+    invalidPluginId(ctx)?.let { return it }
     val id = ctx.args.optString("jobId", "").trim()
     if (id.isEmpty()) return PluginHostBridge.error("jobId required")
-    // 推理作业: 置取消标志 (瓦片边界生效) + 删结果文件; 主线程安全 (删文件走 runIoCleanup)
+    // 推理作业: 置取消标志 (瓦片边界生效) + 作业体终止后删结果文件; 主线程安全 (删文件走 runIoCleanup)
     if (ModelJobRegistry.find(id, ctx.pluginId) != null) {
         return PluginHostBridge.ok(ModelJobRegistry.cancelJob(ctx.vm, ctx.pluginId, id))
     }
@@ -632,6 +855,46 @@ private fun encodeResult(
 }
 
 /**
+ * 取模型会话租约。
+ *
+ * [preloaded] 是刚下载校验过的那一份字节 (避免二次读盘); 为 null 时才从 [dest] 读。
+ * 整个函数自成帧: 返回后字节数组只剩调用方手里的引用, 调用方置空即可让 GC 立刻回收 ——
+ * **同一时刻只存在一份整份 Java 拷贝** (旧实现是下载校验一份 + 推理再读一份)。
+ *
+ * 一律 `createSession(byte[])`: 走路径加载会让 external-data 模型读写任意文件,
+ * 字节数组路径拿不到外部数据文件 ⇒ 天然拒绝。
+ */
+private fun acquireModelSession(
+    dest: File,
+    cacheKey: String,
+    lowRam: Boolean,
+    maxHeap: Long,
+    preloaded: ByteArray?,
+): ModelSessionLease {
+    val bytes = preloaded ?: dest.readBytes()
+    return ModelSessionCache.acquire(
+        key = cacheKey,
+        weightBytes = bytes.size.toLong(),
+        lowRam = lowRam,
+    ) {
+        val reason = OnnxModelProbe.inspect(bytes)
+        if (reason != null) throw IllegalStateException(reason)
+        val env = OrtEnvironment.getEnvironment()
+        val opts = OrtSession.SessionOptions()
+        try {
+            // 只用 CPU: 移动端 delegate 缺驱动/缺算子时直接 abort 进程
+            opts.setIntraOpNumThreads(modelIntraOpThreads(lowRam, maxHeap))
+            env.createSession(bytes, opts)
+        } finally {
+            try {
+                opts.close()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+}
+
+/**
  * 推理作业体 (跑在 ModelJobRegistry 的单线程执行器上)。
  *
  * 全程不抛未捕获异常 (工作线程的未捕获异常会杀进程); 任何失败都收敛成 job 终态。
@@ -644,12 +907,34 @@ private fun runInfer(vm: PaintViewModel, job: ModelInferJob, plan: InferPlan) {
             ModelJobRegistry.finish(job, "plugin session ended", cancelled = true)
             return
         }
-        // 1) 模型就位: 未下载则内部下载 + 四道卡口校验
+        // 1) 模型就位: 未下载则内部下载 + 四道卡口校验 (与 model.fetch 共用同一个落盘目标 ⇒ 必须串行)
         val dest = modelFile(vm, job.pluginId, plan.entry.name)
+        val destKey = dest.absolutePath
+        var verifiedBytes: ByteArray? = null
         if (!dest.isFile) {
             job.tilesTotal = 0
-            val err = downloadAndVerify(plan.entry, dest, { job.cancel.get() }) { done ->
-                job.progress = (done.toDouble() / plan.entry.sizeBytes.toDouble()).coerceIn(0.0, 1.0)
+            if (!ModelDownloads.tryAcquire(destKey)) {
+                ModelJobRegistry.finish(job, "model download already in progress", cancelled = false)
+                return
+            }
+            val err = try {
+                // 拿到闸门后复核: model.fetch 可能刚好落盘 (TOCTOU)
+                if (dest.isFile) {
+                    null
+                } else {
+                    downloadAndVerify(
+                        plan.entry,
+                        dest,
+                        job.jobId,
+                        { job.cancel.get() },
+                        { done ->
+                            job.progress = (done.toDouble() / plan.entry.sizeBytes.toDouble()).coerceIn(0.0, 1.0)
+                        },
+                        { bytes -> verifiedBytes = bytes },
+                    )
+                }
+            } finally {
+                ModelDownloads.release(destKey)
             }
             if (err != null) {
                 if (job.cancel.get()) {
@@ -660,45 +945,28 @@ private fun runInfer(vm: PaintViewModel, job: ModelInferJob, plan: InferPlan) {
                 return
             }
         }
-        // 2) 读模型字节 (走字节数组创建会话 ⇒ external-data 模型天然加载失败)
-        val maxHeap = Runtime.getRuntime().maxMemory()
-        val modelBytes = try {
-            dest.readBytes()
-        } catch (_: Throwable) {
-            ModelJobRegistry.finish(job, "cannot read model file", cancelled = false)
-            return
-        }
-        if (modelBytes.size.toLong() != plan.entry.sizeBytes) {
+        if (dest.length() != plan.entry.sizeBytes) {
             runIoCleanup { dest.delete() }
             ModelJobRegistry.finish(job, "model file size changed since verification", cancelled = false)
             return
         }
+        // 2) 取会话 (走字节数组创建会话 ⇒ external-data 模型天然加载失败; 同一时刻只有一份 Java 拷贝)
+        val maxHeap = Runtime.getRuntime().maxMemory()
         val lowRam = modelLowRam(vm.appContext)
         val lease = try {
-            ModelSessionCache.acquire(
-                key = "model:${job.pluginId}:${plan.entry.name}:${dest.lastModified()}:${dest.length()}",
-                weightBytes = modelBytes.size.toLong(),
+            acquireModelSession(
+                dest = dest,
+                cacheKey = "model:${job.pluginId}:${plan.entry.name}:${dest.lastModified()}:${dest.length()}",
                 lowRam = lowRam,
-            ) {
-                val reason = OnnxModelProbe.inspect(modelBytes)
-                if (reason != null) throw IllegalStateException(reason)
-                val env = OrtEnvironment.getEnvironment()
-                val opts = OrtSession.SessionOptions()
-                try {
-                    // 只用 CPU: 移动端 delegate 缺驱动/缺算子时直接 abort 进程
-                    opts.setIntraOpNumThreads(modelIntraOpThreads(lowRam, maxHeap))
-                    env.createSession(modelBytes, opts)
-                } finally {
-                    try {
-                        opts.close()
-                    } catch (_: Throwable) {
-                    }
-                }
-            }
+                maxHeap = maxHeap,
+                preloaded = verifiedBytes,
+            )
         } catch (t: Throwable) {
             ModelJobRegistry.finish(job, "cannot load model: ${t.message ?: t.javaClass.simpleName}", cancelled = false)
             return
         }
+        // ORT 已在 native 侧持有权重副本: 尽早放掉 Java 侧那一份
+        verifiedBytes = null
 
         lease.use outer@{ sess ->
             val shapeResult = inspectSessionShape(sess.session)
@@ -964,6 +1232,7 @@ private fun runInfer(vm: PaintViewModel, job: ModelInferJob, plan: InferPlan) {
  */
 private fun modelInfer(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.MODEL_INFER)) return ctx.denied(PluginPermission.MODEL_INFER)
+    invalidPluginId(ctx)?.let { return it }
     if (isMainThread()) {
         return PluginHostBridge.error("model.infer must be called off the main thread")
     }
@@ -1021,12 +1290,8 @@ private fun modelInfer(ctx: PluginHostContext): String {
         return PluginHostBridge.error("tile.overlap must be 0..$maxOverlap")
     }
 
-    val maxHeap = Runtime.getRuntime().maxMemory()
-    val bytesCap = minOf(
-        PluginModelPack.MAX_MODEL_BYTES,
-        MODEL_RUNTIME_MAX_BYTES,
-        MemoryBudget.decodeBudgetBytes(maxHeap),
-    )
+    // 单份 Java 拷贝的堆预算 (堆上限/8): 256MB 堆上 64MB 的模型必 OOM, 直接拒绝
+    val bytesCap = modelBytesCap(Runtime.getRuntime().maxMemory())
     if (entry.sizeBytes > bytesCap) {
         return PluginHostBridge.error("model too large for this device (max $bytesCap bytes)")
     }
@@ -1129,11 +1394,13 @@ private fun applyPatchToLayer(
  */
 private fun modelApply(ctx: PluginHostContext): String {
     if (!ctx.requirePerm(PluginPermission.MODEL_INFER)) return ctx.denied(PluginPermission.MODEL_INFER)
+    invalidPluginId(ctx)?.let { return it }
     if (isMainThread()) {
         return PluginHostBridge.error("model.apply must be called off the main thread")
     }
     val vm = ctx.vm
     if (!vm.isAppContextReady()) return PluginHostBridge.error("no active document session")
+    ModelJobRegistry.sweepDiskIfDue(vm)
     val jobId = ctx.args.optString("jobId", "").trim()
     if (jobId.isEmpty()) return PluginHostBridge.error("jobId required")
     val job = ModelJobRegistry.find(jobId, ctx.pluginId) ?: return PluginHostBridge.error("unknown job")
@@ -1147,6 +1414,10 @@ private fun modelApply(ctx: PluginHostContext): String {
 
     val index = ctx.args.optInt("index", ctx.snap.currentLayerIndex)
     if (index < 0) return PluginHostBridge.error("index must be >= 0")
+    // 越界必须自己报清楚: 落到引擎里只会得到一句误导性的 "cannot read layer pixels"
+    val layerCount = vm.engineSync(timeoutMs = MODEL_OP_TIMEOUT_MS) { ReverieCoreBridge.layerCount() }
+        ?: return vm.pluginSyncFailure("engine timeout")
+    if (index >= layerCount) return PluginHostBridge.error("layer index out of range")
     if (!ctx.layerEditable(index)) return ctx.notEditable()
 
     val x = ctx.args.optInt("x", 0)

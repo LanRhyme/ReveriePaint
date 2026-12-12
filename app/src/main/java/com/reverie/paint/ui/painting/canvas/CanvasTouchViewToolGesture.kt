@@ -62,6 +62,9 @@ private fun pluginStrokeLayerId(v: PaintViewModel): Long =
  * 落笔: 分配笔画号并立刻发 START (单点)。
  *
  * [sessionReady] 为 false 时 (插件不可用 / 会话已因连续失败断开) 只落笔不回调 —— 落笔本身不受影响。
+ *
+ * START 只有在**被会话受理**后才把本笔标记成"回调中": 未受理时 (沙盒还在建 / 已断开 / 轨迹含非有限值)
+ * 这一笔整体不回调, 后续 MOVE / END 一律不喂 —— 否则 JS 会收到一段没有起笔的轨迹, 上下文与引擎对不上。
  */
 private fun CanvasTouchView.pluginStrokePostStart(
     v: PaintViewModel,
@@ -78,8 +81,10 @@ private fun CanvasTouchView.pluginStrokePostStart(
     val st = pluginStroke
     st.started = false
     st.batch.clear()
+    // 上一笔遗留的断开闩锁一律作废: 起笔这一刻还不存在"会话断开", 之后任何取消都按用户主动处理
+    // (否则一个抬笔后才到达的断开通知会让下一笔的取消走错路径)
+    PluginStrokeSession.consumeDisconnectLatch()
     if (!sessionReady) return
-    st.started = true
     st.strokeSeq++
     st.intervalMs = declaredIntervalMs.coerceIn(
         PluginManifest.MIN_STROKE_INTERVAL_MS,
@@ -92,16 +97,21 @@ private fun CanvasTouchView.pluginStrokePostStart(
     b.layerIndex = v.currentLayerIndex
     b.isStylus = isStylus
     b.add(docX, docY, pressure, tiltX, tiltY, timeMs)
-    st.lastMoveSubmitMs = SystemClock.uptimeMillis()
-    if (PluginStrokeSession.submit(b)) PluginStrokeParamApply.requestApply(v)
+    val accepted = PluginStrokeSession.submit(b)
     b.clear()
+    if (!accepted) return
+    st.started = true
+    st.lastMoveSubmitMs = SystemClock.uptimeMillis()
+    // 落笔前快照笔刷参数: 补丁只写不回滚会把插件值写进用户笔刷记忆并落盘 (见 PluginStrokeParamApply)
+    PluginStrokeParamApply.beginStroke(v)
+    PluginStrokeParamApply.requestApply(v)
 }
 
 /**
  * 运笔: 攒点, 攒满或距上次提交已满 [PluginStrokeGestureState.intervalMs] 就整批提交 (永不阻塞)。
  *
  * 会话侧对连续 move 只保留最新一份, 因此这里只需要保证"每个节流窗口把窗口内的点整批交出去";
- * 缓冲写满时立刻提交一次再继续攒, 绝不静默截断轨迹。
+ * 提交被拒时整批保留到下一个窗口重试 (见 [pluginStrokeFlushMove]), 缓冲写满时按显式降级丢最旧的一半。
  */
 private fun CanvasTouchView.pluginStrokeFeedMove(
     v: PaintViewModel,
@@ -118,6 +128,7 @@ private fun CanvasTouchView.pluginStrokeFeedMove(
     val b = st.batch
     if (!b.add(docX, docY, pressure, tiltX, tiltY, timeMs)) {
         pluginStrokeFlushMove(v, isStylus)
+        // flush 要么被受理清空缓冲, 要么按显式降级腾出半块空间, 这里必然写得进去
         b.add(docX, docY, pressure, tiltX, tiltY, timeMs)
     }
     if (SystemClock.uptimeMillis() - st.lastMoveSubmitMs >= st.intervalMs) {
@@ -125,7 +136,13 @@ private fun CanvasTouchView.pluginStrokeFeedMove(
     }
 }
 
-/** 把攒下的点作为一次 MOVE 提交 (空批直接跳过) */
+/**
+ * 把攒下的点作为一次 MOVE 提交 (空批直接跳过)。
+ *
+ * **未受理时不丢轨迹**: 会话返回 false (未就绪 / 节流 / 队列满 / 含非有限值) 时整批原样留着, 下一个
+ * 窗口重试; 只有缓冲已写满又仍被拒时才按 [PluginStrokeBatch.dropOldestHalf] 显式丢掉最旧的一半,
+ * 保证新点永远写得进去 (注释与实现一致: 绝不静默截断, 但也不让一条坏批把整笔堵死)。
+ */
 private fun CanvasTouchView.pluginStrokeFlushMove(v: PaintViewModel, isStylus: Boolean) {
     val st = pluginStroke
     val b = st.batch
@@ -134,9 +151,11 @@ private fun CanvasTouchView.pluginStrokeFlushMove(v: PaintViewModel, isStylus: B
     b.isStylus = isStylus
     if (PluginStrokeSession.submit(b)) {
         st.lastMoveSubmitMs = SystemClock.uptimeMillis()
+        b.clear()
         PluginStrokeParamApply.requestApply(v)
+        return
     }
-    b.clear()
+    if (b.count >= b.capacity) b.dropOldestHalf()
 }
 
 /**
@@ -163,12 +182,16 @@ private fun CanvasTouchView.pluginStrokePostEnd(
     if (docX.isFinite() && docY.isFinite()) {
         b.add(docX, docY, pressure, tiltX, tiltY, timeMs)
     }
-    if (PluginStrokeSession.submit(b)) PluginStrokeParamApply.requestApply(v)
+    // END 不节流、也绝不能因队列满被丢 (会话侧已保证); 抬笔后再没有 submit, 故由 requestFinalApply
+    // 在有界窗口内保证 onEnd 的补丁最终被应用一次
+    if (PluginStrokeSession.submit(b)) PluginStrokeParamApply.requestFinalApply(v)
     b.clear()
+    // 还原落笔前的笔刷参数 (主线程): 插件调制的值不得留在用户笔刷上
+    PluginStrokeParamApply.endStroke(v)
 }
 
 /**
- * 取消路径: 给会话一个空轨迹 END (不留 start 悬空) 并清空攒点。
+ * 取消路径 (用户主动): 给会话一个空轨迹 END (不留 start 悬空) 并清空攒点, 同时还原笔刷参数快照。
  *
  * 引擎侧的回滚由 `v.touchCancel()` 负责 (它照旧在同一个 runCore 里发 PluginStrokeEvents.postEnd);
  * 这里只补落笔回调会话这一侧的收尾。
@@ -182,6 +205,38 @@ internal fun CanvasTouchView.pluginStrokeAbort(v: PaintViewModel) {
     b.phase = PluginStrokePhase.END
     if (PluginStrokeSession.submit(b)) PluginStrokeParamApply.requestApply(v)
     b.clear()
+    PluginStrokeParamApply.endStroke(v)
+}
+
+/**
+ * 会话断开 (连续回调失败达到上限 → 宿主退出插件工具) 时的收笔: **正常收笔, 已落的墨必须保留**。
+ *
+ * 与 [pluginStrokeAbort] 是两条不同的路径: 后者配 `v.touchCancel()` 整笔回滚 (用户主动取消);
+ * 这里走 `v.touchEnd()` 提交 —— 断开工具绝不能 touchCancel (那条路径会让用户已落的墨整笔消失)。
+ * 落笔回调会话这一侧照旧补一个空轨迹 END 并复位状态, 笔刷参数回落笔前快照。
+ */
+internal fun CanvasTouchView.pluginStrokeFinishOnDisconnect(v: PaintViewModel) {
+    pluginStrokeAbort(v)
+    if (strokeStarted) {
+        v.touchEnd(tailTiltX = strokeTiltX, tailTiltY = strokeTiltY)
+        strokeStarted = false
+    }
+    // 本手势剩余的移动 / 抬笔不得再迟到起笔 (工具已经在切走)
+    toolBlockedUntilUp = true
+    strokeAbortedUntilUp = true
+    currentStrokeDocPos = Offset.Zero
+    clearPredictionState(triggerInvalidate = true)
+}
+
+/**
+ * 任何路径打断在途笔画 (多指手势接管 / 长按打断 / 禁用画布触控 / 视图卸载) 之前调用:
+ * 插件落笔工具必须给回调会话补一个空轨迹 END 并还原笔刷参数快照, 否则会话停在 start 态、
+ * 插件调制的值会留在用户笔刷上。非插件工具在第一行就早退 (热路径零额外开销)。
+ */
+internal fun CanvasTouchView.abortPluginStrokeIfNeeded() {
+    if (strokeTool != Tool.PLUGIN) return
+    val v = vm ?: return
+    pluginStrokeAbort(v)
 }
 
 private fun clampTransformScale(v: Float): Float =
@@ -289,7 +344,7 @@ internal fun CanvasTouchView.handleToolDown(
         v.showActionToast(context.getString(R.string.canvas_toast_layer_hidden), R.drawable.ic_eye_off)
         return
     }
-    if (v.collab.isActive && com.reverie.paint.model.CollabToolSupportPolicy.requiresLayerWritePermission(t)) {
+    if (v.collab.isActive && com.reverie.paint.model.CollabToolSupportPolicy.requiresLayerWritePermission(t, isPluginInking)) {
         val editable = if (t == Tool.TRANSFORM || t == Tool.LIQUIFY) {
             v.ensureCollabEditTargetsEditable()
         } else {

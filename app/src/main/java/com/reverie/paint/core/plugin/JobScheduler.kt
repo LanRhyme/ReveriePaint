@@ -38,9 +38,14 @@ internal object JobScheduler {
     /**
      * 禁排方法: 到点派发会长时间占住单线程 job dispatch 队列 (jobDispatchLock + NetExecutors.dispatch),
      * 排一个"长时间阻塞调用线程"的方法等于让后续定时任务全部排队空转。
+     *
+     * model.infer 与 net.fetch 同量级: 内含 engineSync(timeoutMs=8000) + runOnMain 往返,
+     * 一次就能把 dispatch 线程占住 8 秒。正确用法是在脚本里直接调 model.infer 拿 jobId,
+     * 再用 jobs.after 排 **model.result** 轮询 (轮询本身不阻塞, 必须保持可排)。
      */
     private val UNSCHEDULABLE_METHODS = mapOf(
         "net.fetch" to "blocks the dispatch thread for up to 5s+2s (use net.request from jobs.after)",
+        "model.infer" to "blocks the dispatch thread for up to 8s (engine round-trip); call model.infer from the script and poll model.result from jobs.after",
         "model.apply" to "writes inference output into the layer (bounded engine write), use model.infer + model.result polling instead",
     )
 

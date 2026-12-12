@@ -23,6 +23,8 @@ import com.reverie.paint.core.plugin.ModelJobRegistry
 import com.reverie.paint.core.plugin.NetJobRegistry
 import com.reverie.paint.core.plugin.PluginOverlayState
 import com.reverie.paint.core.plugin.PluginStrokeEvents
+import com.reverie.paint.core.plugin.PluginStrokeParamApply
+import com.reverie.paint.core.plugin.PluginStrokeSession
 import com.reverie.paint.core.plugin.PluginInstallErrorCode
 import com.reverie.paint.core.plugin.PluginInstallResult
 import com.reverie.paint.core.plugin.PluginLocalization
@@ -926,6 +928,13 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     closePluginDialog()
     clearAllPendingSurfaceActions()
     PluginSurfaceSandbox.destroyAll()
+    // 落笔回调 (A1) 的常驻会话同样跨文档: 不作废会让新文档的笔画继续喂上一个文档的脚本与回调名,
+    // 且 spec.isStillValid 之外的沙盒内存 (16MiB) 会一直挂着
+    PluginStrokeSession.destroy()
+    // 落笔前快照的笔刷参数不得跨文档残留 (插件调制的值不能落进新文档的用户笔刷)
+    PluginStrokeParamApply.endStroke(this)
+    // 协同门控镜像随文档重置刷新 (工具表/选中态在换文档后可能已失效)
+    refreshPluginStrokeCapability()
     ModelJobRegistry.cancelAll(this, "plugin runtime reset")
     resetPluginScriptState()
     teardownPluginRuntimes()
@@ -938,6 +947,8 @@ internal fun PaintViewModel.onPluginEnabledChanged(id: String, enabled: Boolean)
 
 internal fun PaintViewModel.onPluginUninstalled(id: String) {
     PluginDiagnostics.log("vm.uninstalled", "id" to id)
+    // 卸载即作废该插件的落笔回调常驻会话 (脚本与回调名已随包消失, 继续派发只会失败到断开)
+    PluginStrokeSession.destroyByPlugin(id)
     NetJobRegistry.cancelPlugin(this, id, "plugin uninstalled")
     JobScheduler.cancelPlugin(id, "plugin uninstalled")
     PluginOverlayState.clearIfOwnedBy(id)

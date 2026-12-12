@@ -433,11 +433,14 @@ Java_com_reverie_paint_core_ReverieCoreBridge_pluginStrokeDab(
     JNIEnv *env, jobject, jfloatArray coords, jint count)
 {
     if (!coords || count <= 0) {
+        // 参数非法也必须回滚会话 (core 侧同样的失败分支都回滚), 否则会话停在半开
+        core()->pluginStrokeCancel();
         return ReverieCore::kPluginStrokeErrBadArgs;
     }
     const jsize len = env->GetArrayLength(coords);
     jfloat *c = env->GetFloatArrayElements(coords, nullptr);
     if (!c) {
+        core()->pluginStrokeCancel();
         return ReverieCore::kPluginStrokeErrBadArgs;
     }
     const int painted = core()->pluginStrokeDab(c, int(len), int(count));

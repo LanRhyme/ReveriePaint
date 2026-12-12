@@ -561,8 +561,84 @@ internal fun PaintViewModel.clearTemporaryToolHold() {
     holdTemporaryBaseToolId = null
     holdTemporaryKey = null
     holdTemporaryStartMs = 0L
-    isRotateHolding = false
-    isSpacePanning = false
+    // 按键丢失 / 切后台 / 离开绘画页: 保持态的所有来源一并复位, 且**必须通知视图侧**收尾
+    // (只清 VM 标志会让视图卡在 gestureRotateHoldActive + isInteracting, 之后每个手势都被判成"视图忙")
+    resetViewHolds()
+    notifyViewEndGestureHold()
+}
+
+// ---------------------------------------------------------------- 视图保持态的来源位 (B1/B2)
+
+/**
+ * 视图保持态 (按住旋转 / 抓手平移) 的**来源位**。
+ *
+ * 三个来源可以同时存在 (键盘 R/空格按住、单指长按手势、插件 view.holdRotate/holdPan), 谁也不能抢走谁:
+ * 以前 `endGestureRotateHold()` 无条件写 `isRotateHolding = false`, 于是"手势抬笔把键盘按住杀掉"、
+ * "键盘松开把手势保持态杀掉"两个方向都会互相打断; 现在标志 = 位掩码非空, 每个来源只清自己的位。
+ */
+internal object ViewHoldSource {
+    const val KEYBOARD = 1
+    const val GESTURE = 2
+    const val PLUGIN = 4
+    const val ALL = KEYBOARD or GESTURE or PLUGIN
+}
+
+/**
+ * 来源位记账 (单 VM 实例假设, 与 PluginRunGuards 同一口径)。
+ *
+ * 位与 Compose 状态必须同步: 只允许通过 [setRotateHoldSource] / [setPanHoldSource] / [resetViewHolds]
+ * 改写, 不再有任何地方直接写 `isRotateHolding` / `isSpacePanning`。
+ */
+internal object ViewHoldBits {
+    @Volatile var rotate: Int = 0
+    @Volatile var pan: Int = 0
+
+    fun clearAll() {
+        rotate = 0
+        pan = 0
+    }
+}
+
+/** 置/清某个来源的旋转保持位; 返回写入后的**实际**状态 (仍有其它来源按住时保持 true) */
+internal fun PaintViewModel.setRotateHoldSource(source: Int, active: Boolean): Boolean {
+    val before = ViewHoldBits.rotate
+    val after = if (active) before or source else before and source.inv()
+    ViewHoldBits.rotate = after
+    val now = after != 0
+    if (isRotateHolding != now) isRotateHolding = now
+    return now
+}
+
+/** 置/清某个来源的抓手平移保持位; 返回写入后的**实际**状态 */
+internal fun PaintViewModel.setPanHoldSource(source: Int, active: Boolean): Boolean {
+    val before = ViewHoldBits.pan
+    val after = if (active) before or source else before and source.inv()
+    ViewHoldBits.pan = after
+    val now = after != 0
+    if (isSpacePanning != now) isSpacePanning = now
+    return now
+}
+
+/** 当前旋转保持态的来源位 (0 = 没有任何来源按住) */
+internal fun rotateHoldSources(): Int = ViewHoldBits.rotate
+
+/** 当前抓手平移保持态的来源位 (0 = 没有任何来源按住) */
+internal fun panHoldSources(): Int = ViewHoldBits.pan
+
+/** 视图卸载 / 切后台 / 离开绘画页: 所有来源的保持态一并复位 (B2) */
+internal fun PaintViewModel.resetViewHolds() {
+    ViewHoldBits.clearAll()
+    if (isRotateHolding) isRotateHolding = false
+    if (isSpacePanning) isSpacePanning = false
+}
+
+/**
+ * 让触摸视图收掉它自己的手势保持态 (gestureRotateHoldActive / isInteracting)。
+ *
+ * core 不得反向依赖 ui 层, 故这里用全限定引用 (与 PluginHostView 读 activeTouchView 同一做法)。
+ */
+internal fun notifyViewEndGestureHold() {
+    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.endGestureRotateHold()
 }
 
 private fun PaintViewModel.findShortcutDefinitionForKey(keyStr: String): ShortcutDefinition? =
@@ -592,13 +668,10 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
     //    按键层实现（需要 KeyDown/KeyUp 成对语义），不进入可重绑目录。
     if (event.key == Key.Spacebar) {
         if (event.type == KeyEventType.KeyDown) {
-            if (!isSpacePanning) {
-                isSpacePanning = true
-            }
+            setPanHoldSource(ViewHoldSource.KEYBOARD, true)
         } else if (event.type == KeyEventType.KeyUp) {
-            if (isSpacePanning) {
-                isSpacePanning = false
-            }
+            // 只清键盘自己的位: 手势 / 插件按住的平移保持态不能被一次按键松开抢走
+            setPanHoldSource(ViewHoldSource.KEYBOARD, false)
         }
         return true
     }
@@ -606,13 +679,9 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
     // 1.1 R 键按住临时旋转画布 (Hold-to-Rotate)
     if (event.key == Key.R && !event.isCtrlPressed && !event.isAltPressed && !event.isShiftPressed && !event.nativeKeyEvent.isMetaPressed) {
         if (event.type == KeyEventType.KeyDown) {
-            if (!isRotateHolding) {
-                isRotateHolding = true
-            }
+            setRotateHoldSource(ViewHoldSource.KEYBOARD, true)
         } else if (event.type == KeyEventType.KeyUp) {
-            if (isRotateHolding) {
-                isRotateHolding = false
-            }
+            setRotateHoldSource(ViewHoldSource.KEYBOARD, false)
         }
         return true
     }
@@ -669,13 +738,9 @@ internal fun PaintViewModel.handleNativeKeyEvent(event: android.view.KeyEvent): 
     // 空格键长按平移：必须同时拦截 ACTION_DOWN 与 ACTION_UP
     if (event.keyCode == android.view.KeyEvent.KEYCODE_SPACE) {
         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-            if (!isSpacePanning) {
-                isSpacePanning = true
-            }
+            setPanHoldSource(ViewHoldSource.KEYBOARD, true)
         } else if (event.action == android.view.KeyEvent.ACTION_UP) {
-            if (isSpacePanning) {
-                isSpacePanning = false
-            }
+            setPanHoldSource(ViewHoldSource.KEYBOARD, false)
         }
         return true
     }
@@ -685,13 +750,9 @@ internal fun PaintViewModel.handleNativeKeyEvent(event: android.view.KeyEvent): 
         !event.isCtrlPressed && !event.isAltPressed && !event.isShiftPressed && !event.isMetaPressed
     ) {
         if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-            if (!isRotateHolding) {
-                isRotateHolding = true
-            }
+            setRotateHoldSource(ViewHoldSource.KEYBOARD, true)
         } else if (event.action == android.view.KeyEvent.ACTION_UP) {
-            if (isRotateHolding) {
-                isRotateHolding = false
-            }
+            setRotateHoldSource(ViewHoldSource.KEYBOARD, false)
         }
         return true
     }

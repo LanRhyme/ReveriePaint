@@ -490,6 +490,8 @@ internal fun PaintViewModel.resetPluginScriptState() {
     pluginScriptDocGen = -1
     // 事件下限同步抬到最新: 免得跨文档残留的旧下限让下一次运行看到上一个文档的事件
     pluginScriptEventFloor = PluginEvents.latestSeq()
+    // 脚本会话结束/重置: 插件置位的视图保持态 (view.holdRotate / view.holdPan) 一并收回
+    resetPluginViewHolds()
 }
 
 // ---------------------------------------------------------------- 快捷动作挂载
@@ -1351,14 +1353,21 @@ internal fun PaintViewModel.dispatchPluginHostApi(
             if (!x.isFinite() || !y.isFinite()) {
                 return PluginHostBridge.error("x and y must be finite numbers (document pixels)")
             }
-            // 允许把视口中心移到画布外一整幅以内, 再远就是纯空白画布, 没有意义
+            // 允许把视口中心移到画布外一整幅以内, 再远就是纯空白画布, 没有意义。
+            // 越界一律**报错**而不是静默夹取: 静默夹取会让插件以为"已经对准 (x, y)", 实际视口停在别处,
+            // 之后一切按文档坐标的点击/取色/绘制全部错位, 且插件无从察觉。
             val w = snap.docWidth.coerceAtLeast(1).toDouble()
             val h = snap.docHeight.coerceAtLeast(1).toDouble()
+            if (x < -w || x > 2.0 * w || y < -h || y > 2.0 * h) {
+                return PluginHostBridge.error(
+                    "x must be in [-docWidth, 2*docWidth] and y in [-docHeight, 2*docHeight] (document pixels)",
+                )
+            }
             val err = applyPluginViewport(
                 zoom = null,
                 rotationDeg = null,
-                panDocX = x.coerceIn(-w, 2.0 * w),
-                panDocY = y.coerceIn(-h, 2.0 * h),
+                panDocX = x,
+                panDocY = y,
             )
             if (err != null) return PluginHostBridge.error(err)
             PluginHostBridge.ok(true)

@@ -336,6 +336,22 @@ data class GestureConfig(
             ),
         )
 
+        /**
+         * 保持态动作只认单指长按: 绑定到任何别的触发器上都是**静默空操作**
+         * (手势层只在长按分支里认 ROTATE_HOLD, 且只有 BRUSH/ERASER/SMUDGE/LIQUIFY 会走那条分支)。
+         *
+         * 手改 prefs / 旧版本残留的非法绑定在这里统一回落成该触发器的默认动作, 免得用户"绑了却没反应"
+         * 且无从排查。默认绑定不受影响 (默认单指长按仍是吸色, ROTATE_HOLD 默认不绑)。
+         */
+        private fun sanitizeHoldMappings(map: MutableMap<GestureTrigger, GestureAction>) {
+            val illegal = map.entries
+                .filter { it.value == GestureAction.ROTATE_HOLD && it.key != GestureTrigger.SINGLE_FINGER_LONG_PRESS }
+                .map { it.key }
+            for (trigger in illegal) {
+                map[trigger] = DEFAULT_TRIGGER_MAPPINGS[trigger] ?: GestureAction.NONE
+            }
+        }
+
         fun fromActionMap(actionMap: Map<GestureAction, GestureTrigger>): GestureConfig {
             val map = DEFAULT_TRIGGER_MAPPINGS.toMutableMap()
             actionMap.forEach { (action, trigger) ->
@@ -343,6 +359,7 @@ data class GestureConfig(
                     map[trigger] = action
                 }
             }
+            sanitizeHoldMappings(map)
             return GestureConfig(map)
         }
 
@@ -369,6 +386,7 @@ data class GestureConfig(
                     }
                 }
             }
+            sanitizeHoldMappings(map)
             return GestureConfig(map)
         }
     }

@@ -165,6 +165,8 @@ class CanvasTouchView(context: Context) : View(context) {
                 }
                 // 12 条强制复位路径之一：切换工具。
                 vm?.let { clearAllEvasionState(it) }
+                // 工具切换必须刷新协同门控镜像: applyTool 切走/切回 PLUGIN 时 core 的标志可能还没跟上
+                vm?.refreshPluginStrokeCapability()
             }
         }
     var tfState: TransformState? = null
@@ -809,6 +811,9 @@ class CanvasTouchView(context: Context) : View(context) {
         // 旋转分支会整段消费事件并回写画布变换: 期间禁止 CanvasView 把视口状态推回旧值
         isInteracting = true
         cancelCanvasTransformAnimators()
+        // 先置宿主来源位再置视图侧标记: 重组只会读到已生效的状态, 不会把保持态误判成已结束。
+        // 只置 GESTURE 这一位 —— 键盘 / 插件按住的保持态不受影响, 也不会被这次触发顶掉。
+        vm?.setRotateHoldSource(ViewHoldSource.GESTURE, true)
         invalidate()
     }
 
@@ -826,14 +831,29 @@ class CanvasTouchView(context: Context) : View(context) {
         isInteracting = true
     }
 
-    /** 手势旋转保持态收尾: 抬笔 / 取消 / 多指介入; 只复位自己置的标志, 不影响键盘按住的旋转 */
+    /**
+     * 手势旋转保持态收尾: 抬笔 / 取消 / 多指介入 / 视图卸载。
+     *
+     * **只清手势自己的来源位**: 键盘 R 按住 / 插件 view.holdRotate 置的保持态不能被一次抬笔抢走
+     * (旧实现无条件写 `isRotateHolding = false`, 键盘按住会被手指抬笔杀掉)。
+     */
     internal fun endGestureRotateHold() {
-        if (!gestureRotateHoldActive) return
+        if (!gestureRotateHoldActive) {
+            // 视图侧标记已不在, 来源位仍要清 (防漏: 否则标志会永久停在 true)
+            vm?.setRotateHoldSource(ViewHoldSource.GESTURE, false)
+            return
+        }
         gestureRotateHoldActive = false
         isRotateHoldingDragging = false
         isInteracting = false
-        vm?.isRotateHolding = false
+        vm?.setRotateHoldSource(ViewHoldSource.GESTURE, false)
         invalidate()
+    }
+
+    /** 视图卸载 / 切后台 / 离开绘画页: 手势保持态与 VM 侧所有来源的保持位一并复位 (B2) */
+    private fun resetViewHoldStates() {
+        endGestureRotateHold()
+        vm?.resetViewHolds()
     }
 
     // 缩放工具手势状态 (Tool.ZOOM)
@@ -881,6 +901,37 @@ class CanvasTouchView(context: Context) : View(context) {
         return nextPanX to nextPanY
     }
 
+    /**
+     * 插件 `view.get` 用的视图几何快照 (纯基本类型数组, 避免 core 反向依赖 ui 的数据类)。
+     *
+     * 下标: 0 zoom / 1 fitScale / 2 docToScreenScale (= zoom × fitScale) / 3 rotationDeg /
+     * 4 panX / 5 panY (屏幕空间平移量, 屏幕像素) / 6 viewportWidth / 7 viewportHeight /
+     * 8 docWidth / 9 docHeight / 10 viewportCenterDocX / 11 viewportCenterDocY /
+     * 12 flipX (1|0) / 13 flipY (1|0)。
+     *
+     * 只读快照、非热路径 (允许分配); 与绘制/命中判定共用 [ensureViewTransform] 同一套公式。
+     */
+    internal fun viewGeometrySnapshot(): DoubleArray {
+        ensureViewTransform()
+        val center = screenToDoc(Offset(viewW / 2f, viewH / 2f))
+        return doubleArrayOf(
+            canvasZoom.toDouble(),
+            canvasFitScale.toDouble(),
+            (canvasZoom * canvasFitScale).toDouble(),
+            canvasRotation.toDouble(),
+            canvasPanX.toDouble(),
+            canvasPanY.toDouble(),
+            viewW.toDouble(),
+            viewH.toDouble(),
+            (vm?.docWidth ?: 0).toDouble(),
+            (vm?.docHeight ?: 0).toDouble(),
+            center.x.toDouble(),
+            center.y.toDouble(),
+            if (canvasFlipX) 1.0 else 0.0,
+            if (canvasFlipY) 1.0 else 0.0,
+        )
+    }
+
     fun setSpacePanning(active: Boolean) {
         if (!active) {
             isSpaceDragging = false
@@ -903,7 +954,10 @@ class CanvasTouchView(context: Context) : View(context) {
 
     fun setRotateHolding(active: Boolean) {
         if (!active) {
+            // VM 侧已无任何来源按住: 视图侧的手势保持态必须一起收掉, 否则 gestureRotateHoldActive /
+            // isInteracting 会永久停在 true (之后每个手势都被判成"视图忙", 键盘点按复位也被禁用)
             isRotateHoldingDragging = false
+            gestureRotateHoldActive = false
             isInteracting = false
         }
         invalidate()
@@ -931,6 +985,7 @@ class CanvasTouchView(context: Context) : View(context) {
             // 12 条强制复位路径之一：长按吸色打断笔画。
             clearAllEvasionState(v)
             if (strokeStarted) {
+                abortPluginStrokeIfNeeded()
                 abortAndClearRealInk()
                 v.touchCancel()
                 strokeStarted = false
@@ -954,8 +1009,7 @@ class CanvasTouchView(context: Context) : View(context) {
                 // 之后的事件由 CanvasTouchViewTouchDispatch 的旋转分支整段消费 (全程不落墨)。
                 // 抬笔 / 取消 / 多指介入的收尾在 endGestureRotateHold。
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                // 先置宿主标志再置视图侧标记: 重组只会读到已生效的 true, 不会把保持态误判成已结束
-                v.isRotateHolding = true
+                // 宿主来源位与视图侧标记在 beginGestureRotateHold 里一起置 (只置手势这一位)
                 beginGestureRotateHold()
             } else if (configuredAction != com.reverie.paint.model.GestureAction.NONE) {
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
@@ -1392,6 +1446,9 @@ class CanvasTouchView(context: Context) : View(context) {
             applyHighRefreshRateAndUnbuffered()
             checkAndRestoreHighRefreshRate()
             markInteractionFrameRate()
+        } else {
+            // 切后台: 按键松开事件收不到, 手势保持态也会被系统打断 —— 一并复位 (B2)
+            resetViewHoldStates()
         }
     }
 
@@ -1425,10 +1482,15 @@ class CanvasTouchView(context: Context) : View(context) {
         abortAndClearRealInk()
         vm?.let { if (it.realInkSink === realInk) it.realInkSink = null }
         if (strokeStarted) {
+            // 插件落笔工具: 回调会话补空轨迹 END + 还原笔刷参数快照 (否则会话停在 start 态, 插件值留在笔刷上)
+            if (strokeTool == Tool.PLUGIN) vm?.let { pluginStrokeAbort(it) }
             abortAndClearRealInk()
             vm?.touchCancel()
             strokeStarted = false
         }
+        // 视图卸载 / 离开绘画页: 保持态的**所有来源**一并复位, 不给下一个 CanvasTouchView 留下
+        // isRotateHolding=true (那会让新视图的每一笔都在旋转)
+        resetViewHoldStates()
         // 离开绘画页: 喷枪是挂在渲染线程上的自续定时链, 不停掉会让页面之外
         // 仍周期渲染并保持笔画事务开启; 未投递的笔画样本与起笔 kick 一并丢弃
         vm?.stopAirbrush()
@@ -2042,11 +2104,12 @@ class CanvasTouchView(context: Context) : View(context) {
      * s13-C5: 顶栏撤销/重做在笔画进行中被点下 (UI 线程)。按"取消当前笔画"收掉这一笔 (主笔与
      * 镜像同时回滚, 关对称撤销宏), 与双指撤销手势在笔画中的处理一致; 之后调用方照常执行撤销/重做。
      * 返回是否真的中止了一笔。液化等非画笔工具不处理 (保持原行为)。
+     * 插件落笔工具 (Tool.PLUGIN) 与画笔同口径: 回滚引擎笔画 + 给落笔回调会话补空轨迹 END。
      */
     internal fun abortActiveStrokeForHistory(): Boolean {
         if (!strokeStarted) return false
         when (strokeTool) {
-            Tool.BRUSH, Tool.ERASER, Tool.SMUDGE -> Unit
+            Tool.BRUSH, Tool.ERASER, Tool.SMUDGE, Tool.PLUGIN -> Unit
             else -> return false
         }
         val v = vm ?: return false
@@ -2057,6 +2120,8 @@ class CanvasTouchView(context: Context) : View(context) {
         cachedDriver?.feedbackManager?.stopStrokeSound()
         v.quickShapeCapture = null
         quickShapeCandidate = null
+        // 插件落笔工具: 回调会话侧补一个空轨迹 END + 还原笔刷参数快照 (与画笔同口径回滚引擎笔画)
+        if (strokeTool == Tool.PLUGIN) pluginStrokeAbort(v)
         v.touchCancel()
         abortAndClearRealInk()
         clearAllEvasionState(v)
@@ -2107,12 +2172,18 @@ class CanvasTouchView(context: Context) : View(context) {
                 strokeStarted = false
             }
             Tool.PLUGIN -> {
-                // 插件落笔工具: 与画笔同口径回滚引擎笔画 (touchCancel 内部照旧在同一个 runCore 里
-                // 发 PluginStrokeEvents.postEnd), 并给落笔回调会话一个空轨迹 END ——
-                // 否则会话永远停在 start 状态, 下一笔的 MOVE 会挂在上一笔的上下文上。
-                pluginStrokeAbort(v)
-                v.touchCancel()
-                strokeStarted = false
+                // 两条取消路径必须分开:
+                //  - 会话断开 (连续回调失败 → 宿主 exitPluginTool 切走工具): 只收尾回调会话并**正常收笔**,
+                //    已落的墨必须保留 —— 绝不能 touchCancel (那会把用户已画的整笔回滚掉)
+                //  - 用户主动切走工具 / 撤销: 与画笔同口径回滚引擎笔画 (touchCancel 内部照旧在同一个
+                //    runCore 里发 PluginStrokeEvents.postEnd), 并给落笔回调会话一个空轨迹 END
+                if (com.reverie.paint.core.plugin.PluginStrokeSession.consumeDisconnectLatch()) {
+                    pluginStrokeFinishOnDisconnect(v)
+                } else {
+                    pluginStrokeAbort(v)
+                    v.touchCancel()
+                    strokeStarted = false
+                }
             }
             else -> {
                 strokeStarted = false

@@ -20,6 +20,7 @@ import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginStrokePatch
 import com.reverie.paint.core.plugin.PluginStrokeSession
 import com.reverie.paint.core.plugin.PluginStrokeSpec
+import com.reverie.paint.core.plugin.resetPluginViewHolds
 import com.reverie.paint.model.CollabToolSupportPolicy
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.plugin.PluginPermission
@@ -91,6 +92,9 @@ internal fun PaintViewModel.exitPluginTool() {
     // 落笔回调会话随工具一起走: 保留它只会白占 16MiB 沙盒并让上一个工具的补丁漏到下一个工具
     PluginStrokeSession.destroy()
     refreshPluginStrokeCapability()
+    // 插件置位的视图保持态 (view.holdRotate / view.holdPan) 是粘性的: 工具退出必须一并收回,
+    // 否则下一个工具的每一笔都在旋转/平移 (键盘与手势按住的保持态不受影响, 只清插件位)
+    resetPluginViewHolds()
     if (pluginFormDialogId == null) closePluginForm()
     if (currentToolId == Tool.PLUGIN.id) {
         applyTool(lastToolId.takeIf { it != Tool.PLUGIN.id } ?: Tool.BRUSH.id)
@@ -188,6 +192,8 @@ internal fun PaintViewModel.selectPluginToolKey(key: String) {
     // 换工具: 上一个工具的常驻沙盒与参数补丁一律作废
     PluginStrokeSession.destroy()
     refreshPluginStrokeCapability()
+    // 上一个插件工具置位的视图保持态不得带进新工具 (粘性保持态的唯一复位点之一)
+    resetPluginViewHolds()
     openPluginFormForTool(tool)
 }
 
@@ -211,9 +217,10 @@ internal val PaintViewModel.activePluginToolDraws: Boolean
 
 /**
  * 把"当前插件工具是否落笔"同步给 model 层的协同策略 ([CollabToolSupportPolicy] 只能读这个标志,
- * model 不能反向依赖 core)。工具选中 / 重建 / 退出三条路径都要刷新, 免得协同门控读到过期值。
+ * model 不能反向依赖 core)。工具选中 / 重建 / 退出 / 运行时状态复位 / 视图侧工具切换都要刷新,
+ * 免得协同门控读到过期值 (手势层落笔前另有一份主线程新鲜值, 见 requiresLayerWritePermission 的重载)。
  */
-private fun PaintViewModel.refreshPluginStrokeCapability() {
+internal fun PaintViewModel.refreshPluginStrokeCapability() {
     CollabToolSupportPolicy.activePluginToolDraws = activePluginToolStroke() != null
 }
 

@@ -10,7 +10,11 @@
  * - 与用户笔迹互斥且**用户优先**: touchStrokeStart 会先干净回滚插件会话; begin 遇到用户笔画在途
  *   一律拒绝 (-2), 宿主绝不打断用户笔画。
  * - 一笔 = 一个 KisTransaction, **不包 beginUndoMacro/endUndoMacro** (空宏会往 KUndo2QStack 塞空撤销步)。
- * - cancel 无残留像素; 零 dab 会话不留空撤销步; pluginStrokeDab 返回负数时引擎已干净回滚整个会话。
+ * - cancel 无残留像素; 零 dab 会话不留空撤销步; pluginStrokeDab 返回负数时引擎**多数路径**已干净回滚整个会话
+ *   (validate / ensureSession / op 为空这三条会自己调 pluginStrokeCancel; -9 早退路径不会, 所以宿主仍补一次幂等回滚)。
+ * - pluginStrokeBegin 开头若发现上一个会话没关干净会先自己 pluginStrokeCancel —— 宿主侧的孤儿引擎会话
+ *   最迟在下一次 begin 被清掉, 但期间它持有瓦片快照, 所以任何超时/丢弃路径都要当场 best-effort 回滚。
+ * - pluginStrokeCancel 在引擎侧无会话时返回 -8 (kPluginStrokeErrNotOpen), 且**只回滚插件事务**, 绝不碰用户笔画。
  * - pluginStrokeDab 的 stride 由**数组长度**推导: arrayLen >= count*6 走 stride 6, 否则 stride 3。
  *   因此宿主必须传长度恰为 count*6 的缓冲 —— 本域内部环恒为 stride 6, 排空缓冲固定 64*6 个 float,
  *   count<=64 时引擎恒判 stride 6, 不会误判成 stride 3。
@@ -21,7 +25,8 @@
  * - add **不做引擎往返**: 只把点拷进预分配 FloatArray 环形缓冲就返回 (host.invoke 阻塞期间 QuickJS
  *   deadline 不生效, 所以 add 必须短); 排空由本文件自己的后台泵线程经 engineSync 投到渲染线程,
  *   每个 op 最多 64 点 / 8ms 预算, 分批调 pluginStrokeDab。
- * - end / cancel / path 走 engineSync; end 先把环里剩余的点排空完再 pluginStrokeEnd()。
+ * - end / cancel / path 走 engineSync; end 先把环里剩余的点**跨多个 op** 分批排空完再 pluginStrokeEnd()
+ *   (绝不把最多 20000 点 / 313 次 dab 挤进一个渲染 op —— 那会必超 8s 预算并长占渲染线程)。
  * - **取消路径 (会话超时 / 授权纪元变化 / 文档代际变化) 禁止 mainRead / mainSync** —— 主线程自锁是已记录的
  *   缺陷类; 看门狗只跑在泵线程上, 只用 engineSync + @Volatile 守卫值。
  *
@@ -30,7 +35,6 @@
 package com.reverie.paint.core.plugin
 
 import android.os.SystemClock
-import android.util.Base64
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.ReverieCoreBridge
 import com.reverie.paint.core.currentPluginAuthEpoch
@@ -62,17 +66,17 @@ import kotlin.concurrent.withLock
 /** begin / cancel 的引擎往返预算 (纯校验 + 开会话, 无像素) */
 private const val STROKE_DRAW_OP_TIMEOUT_MS = 4_000L
 
-/** end / path 的引擎往返预算 (要把环里剩余点全部排空, 最坏 20000 点) */
+/** end / path 的引擎往返预算 (分批排空 + 抬笔, 最坏 20000 点) */
 private const val STROKE_DRAW_END_TIMEOUT_MS = 8_000L
 
-/** 泵线程单次排空 op 的等待预算 (超时即放弃本次, 下一轮再投) */
+/** 泵线程 / 分批排空单次 op 的等待预算 (超时即放弃本次, 下一轮再投) */
 private const val STROKE_DRAW_DRAIN_TIMEOUT_MS = 2_000L
+
+/** best-effort 引擎回滚 (pluginStrokeCancel, 无像素) 的等待预算 */
+private const val STROKE_DRAW_ROLLBACK_TIMEOUT_MS = 2_000L
 
 /** 落笔门主线程往返预算 */
 private const val STROKE_DRAW_GATE_TIMEOUT_MS = 500L
-
-/** add 抢锁预算: 抢不到直接报错, 绝不把 JS 线程拖住 */
-private const val STROKE_DRAW_ADD_LOCK_TIMEOUT_MS = 50L
 
 /** 泵线程空闲轮询间隔 (看门狗最坏延迟 = 该值) */
 private const val STROKE_DRAW_PUMP_IDLE_MS = 25L
@@ -97,6 +101,9 @@ private const val STROKE_DRAW_SESSION_MAX_MS = 10_000L
 
 /** base64 字符数上限: 1024 点 * stride 6 * 4 字节, 先于解码拦超大输入 */
 private const val STROKE_DRAW_MAX_BASE64_CHARS = (STROKE_DRAW_MAX_ADD_POINTS * STROKE_DRAW_STRIDE * 4 + 2) / 3 * 4 + 64
+
+/** kPluginStrokeErrNotOpen: 引擎侧本来就没有插件会话 (回滚幂等, 按成功处理) */
+private const val STROKE_RC_NOT_OPEN = -8
 
 private const val STROKE_OPEN = 0
 private const val STROKE_CLOSING = 1
@@ -129,6 +136,10 @@ private fun pluginStrokeError(rc: Int): String = when (rc) {
  * [ring] 预分配 capacity*6 个 float, head/tail/count 由 [StrokeDrawHost.lock] 保护:
  * - 生产者 = 调用 add 的 JS 工作线程 (只做拷贝, 不做引擎往返);
  * - 消费者 = 渲染线程 (在 engineSync op 内分批弹出 → pluginStrokeDab), 因此只有一个消费者线程。
+ *
+ * [decodeBuf] / [addReply] 是 add 热路径的会话级复用对象 (零分配铁律):
+ * - base64 解码直接写进 [decodeBuf], 不再每次 add 新建最大 24KB 的 ByteArray;
+ * - add 的返回信封复用 [addReply], 并**在持锁期间**完成序列化 (否则两条并发 add 会抢同一份字段)。
  */
 private class StrokeDrawSession(
     val id: Long,
@@ -142,8 +153,15 @@ private class StrokeDrawSession(
     var boundsCheck: Boolean,
     var undoBefore: Int,
     val startedAtMs: Long,
+    decodeCapBytes: Int,
 ) {
     val ring = FloatArray(capacity * STROKE_DRAW_STRIDE)
+
+    /** base64 解码复用缓冲 (字节数上界由调用方给; 0 = 本会话只走 JSON 数组) */
+    val decodeBuf = ByteArray(decodeCapBytes)
+
+    /** add 返回信封复用对象: 只在持锁期间改字段 + 序列化 */
+    val addReply = JSONObject()
 
     /** 下一个写入槽 / 下一个读取槽 (单位: 点) */
     var head = 0
@@ -157,8 +175,22 @@ private class StrokeDrawSession(
     var fed = 0
     var dabs = 0
 
+    /** 最近一次成功入环的点数 (add 的 accepted 字段) */
+    var lastPush = 0
+
+    @Volatile
     var state = STROKE_OPEN
+
+    @Volatile
     var failure: String? = null
+
+    /** 引擎侧会话确认已关 (抬笔 / 回滚成功); false 时 end / cancel 仍会补一次幂等回滚 */
+    @Volatile
+    var engineSettled = false
+
+    /** 引擎在 dab 失败时已自行 pluginStrokeCancel (只有 -9 早退路径不会) */
+    @Volatile
+    var engineSelfRolledBack = false
 }
 
 private object StrokeDrawHost {
@@ -169,6 +201,12 @@ private object StrokeDrawHost {
     val wake = lock.newCondition()
 
     var session: StrokeDrawSession? = null
+
+    /**
+     * 最近一次被清掉的宿主会话。泵线程落墨失败 / 看门狗 / 收尾超时把会话判死并清槽之后,
+     * 没有它 end / cancel 就只会看到 "no active stroke session", 引擎侧的残留会话也没人收。
+     */
+    var lastClosed: StrokeDrawSession? = null
 
     var nextId = 0L
 
@@ -268,6 +306,7 @@ private fun commitPush(session: StrokeDrawSession, count: Int) {
     session.head = h
     session.count += count
     session.accepted += count
+    session.lastPush = count
 }
 
 /** JSON 扁平数组 → 环 (全有或全无; 调用方必须已持锁)。返回 null = 成功 */
@@ -369,14 +408,154 @@ private fun floatAtLe(b: ByteArray, o: Int): Float {
     return java.lang.Float.intBitsToFloat(bits)
 }
 
+// ---------------------------------------------------------------- base64 零分配解码
+
+private const val B64_WHITESPACE = -1
+private const val B64_PADDING = -2
+private const val B64_ILLEGAL = -3
+
+private const val B64_DECODE_INVALID = -1
+private const val B64_DECODE_OVERFLOW = -2
+
+private fun b64Value(c: Char): Int {
+    if (c in 'A'..'Z') return c.code - 'A'.code
+    if (c in 'a'..'z') return c.code - 'a'.code + 26
+    if (c in '0'..'9') return c.code - '0'.code + 52
+    if (c == '+') return 62
+    if (c == '/') return 63
+    if (c == '=') return B64_PADDING
+    if (c == '\n' || c == '\r' || c == ' ' || c == '\t') return B64_WHITESPACE
+    return B64_ILLEGAL
+}
+
+/** base64 字符数 → 解码后字节数上界 (含填充与尾部空白的一格余量) */
+private fun base64DecodeCap(encodedLen: Int): Int = (encodedLen / 4 + 1) * 3
+
+/**
+ * base64 → [dst] 零分配解码 (替代 `Base64.decode`, 那每次 add 都会新建最大 24KB 的 ByteArray)。
+ *
+ * 语义与 `Base64.DEFAULT` 对齐的部分: 标准字母表、允许 `=` 填充、允许换行/空格/制表符。
+ * 更严格的部分: 非法字符直接判失败 (Base64 的宽松跳过会让坐标静默错位, 画错比报错更糟)。
+ *
+ * @return 解码后的字节数; [B64_DECODE_INVALID] = 非法 base64, [B64_DECODE_OVERFLOW] = 超出 [dst] 容量
+ */
+private fun decodeBase64Into(dst: ByteArray, src: String): Int {
+    val cap = dst.size
+    val n = src.length
+    var written = 0
+    var acc = 0
+    var bits = 0
+    var padded = false
+    var i = 0
+    while (i < n) {
+        val v = b64Value(src[i])
+        i++
+        if (v == B64_WHITESPACE) continue
+        if (v == B64_ILLEGAL) return B64_DECODE_INVALID
+        if (v == B64_PADDING) {
+            padded = true
+            continue
+        }
+        if (padded) return B64_DECODE_INVALID
+        acc = (acc shl 6) or v
+        bits += 6
+        if (bits >= 8) {
+            bits -= 8
+            if (written >= cap) return B64_DECODE_OVERFLOW
+            dst[written++] = ((acc shr bits) and 0xFF).toByte()
+        }
+    }
+    // 末尾只剩 1 个 base64 字符 (6 bit, 凑不出任何字节) 视为非法
+    if (bits >= 6) return B64_DECODE_INVALID
+    return written
+}
+
+// ---------------------------------------------------------------- 点来源解析与入环
+
+private class PointSource(
+    val arr: JSONArray?,
+    val encoded: String?,
+    val stride: Int,
+    /** JSON 数组: 精确点数; base64: 解码前的点数上界 (解码后以精确值复核) */
+    val countHint: Int,
+    val error: String?,
+)
+
+/** 解出本次 add / path 的点来源 (不做引擎往返, **不解码**: 解码要写会话级复用缓冲, 必须在持锁后做) */
+private fun readPointSource(args: JSONObject): PointSource {
+    val stride = strideArg(args)
+        ?: return PointSource(null, null, 0, 0, "stride must be 3 or 6")
+    val hasData = args.has("data") && !args.isNull("data")
+    if (hasData) {
+        val encoded = args.opt("data") as? String
+            ?: return PointSource(null, null, stride, 0, "data must be a base64 string")
+        if (encoded.isEmpty()) return PointSource(null, null, stride, 0, "data must not be empty")
+        if (encoded.length > STROKE_DRAW_MAX_BASE64_CHARS) {
+            return PointSource(
+                null, null, stride, 0,
+                "data too large (at most $STROKE_DRAW_MAX_ADD_POINTS points per call)",
+            )
+        }
+        val hint = base64DecodeCap(encoded.length) / (stride * 4)
+        if (hint > STROKE_DRAW_MAX_ADD_POINTS) {
+            return PointSource(
+                null, null, stride, 0,
+                "at most $STROKE_DRAW_MAX_ADD_POINTS points per call (got $hint)",
+            )
+        }
+        return PointSource(null, encoded, stride, hint, null)
+    }
+    val arr = args.optJSONArray("points")
+        ?: return PointSource(null, null, stride, 0, "points (flat array) or data (base64 float32 LE) required")
+    val len = arr.length()
+    if (len == 0 || len % stride != 0) {
+        return PointSource(null, null, stride, 0, "points length must be a non-zero multiple of stride")
+    }
+    val count = len / stride
+    if (count > STROKE_DRAW_MAX_ADD_POINTS) {
+        return PointSource(
+            null, null, stride, 0,
+            "at most $STROKE_DRAW_MAX_ADD_POINTS points per call (got $count)",
+        )
+    }
+    return PointSource(arr, null, stride, count, null)
+}
+
+/**
+ * 解码 (base64 → 会话级复用缓冲) 并把点写进环; 全有或全无。**调用方必须已持锁**。
+ * 成功时点数写进 session.lastPush, 返回 null = 成功。
+ */
+private fun pushSourceInto(session: StrokeDrawSession, source: PointSource): String? {
+    val room = session.capacity - session.accepted
+    if (source.encoded != null) {
+        val n = decodeBase64Into(session.decodeBuf, source.encoded)
+        // 解码缓冲按 capacity*stride6*4 分配, 溢出即意味着点数已超本会话剩余容量
+        if (n == B64_DECODE_OVERFLOW) return "stroke session buffer full (remaining $room)"
+        if (n < 0) return "data is not valid base64"
+        val per = source.stride * 4
+        if (n == 0 || n % per != 0) {
+            return "data length must be a non-zero multiple of stride * 4"
+        }
+        val count = n / per
+        if (count > STROKE_DRAW_MAX_ADD_POINTS) {
+            return "at most $STROKE_DRAW_MAX_ADD_POINTS points per call (got $count)"
+        }
+        if (count > room) return "stroke session buffer full (remaining $room)"
+        return pushBase64Points(session, session.decodeBuf, source.stride, count)
+    }
+    val arr = source.arr ?: return "points (flat array) or data (base64 float32 LE) required"
+    if (source.countHint > room) return "stroke session buffer full (remaining $room)"
+    return pushJsonPoints(session, arr, source.stride, source.countHint)
+}
+
 // ---------------------------------------------------------------- 排空 (渲染线程)
 
 /**
  * 在渲染线程把环里的点分批交给 pluginStrokeDab。
  *
  * [requireHost] / [requireOpen] 控制会话守卫: 泵线程要求"仍是当前会话且 OPEN";
- * end / path 的 op 自己负责收尾, 只要求会话对象匹配。
- * 返回 false = 引擎返回失败码 (会话已被引擎干净回滚), 失败串写进 session.failure。
+ * end / path 的 op 自己负责收尾, 只要求会话对象匹配 (但 CLOSED 一律收手, 让中止路径的回滚不被迟到 op 搅黄)。
+ * 返回 false = 引擎返回失败码 (会话已被引擎回滚), 失败串写进 session.failure。
  */
 private fun drainIntoEngine(
     session: StrokeDrawSession,
@@ -391,6 +570,7 @@ private fun drainIntoEngine(
     var fed = 0
     while (fed < maxPoints) {
         val take = lock.withLock {
+            if (session.state == STROKE_CLOSED) return@withLock -1
             if (requireHost && StrokeDrawHost.session !== session) return@withLock -1
             if (requireOpen && session.state != STROKE_OPEN) return@withLock -1
             val want = minOf(STROKE_DRAW_DRAIN_BATCH, session.count, maxPoints - fed)
@@ -408,7 +588,11 @@ private fun drainIntoEngine(
         if (rc < 0) {
             lock.withLock {
                 session.failure = pluginStrokeError(rc)
+                // 置 CLOSED = 判死: add 立刻拒绝, end / cancel / 泵线程据此走幂等回滚 + 清宿主。
+                // **这里不能直接清宿主槽**: 清早了泵线程的回滚就可能打到下一个刚开的会话上。
                 session.state = STROKE_CLOSED
+                session.engineSettled = false
+                session.engineSelfRolledBack = true
             }
             return false
         }
@@ -422,6 +606,126 @@ private fun drainIntoEngine(
     return true
 }
 
+/**
+ * 跨多个渲染 op 把环排空: 每个 op 最多 [STROKE_DRAW_DRAIN_BATCH] 点 / [STROKE_DRAW_DRAIN_BUDGET_NS] 墙钟。
+ *
+ * 绝不把最多 20000 点 (313 次 pluginStrokeDab) 塞进一个 op —— 那在低端机必超 8s 预算, 既长占渲染线程
+ * (UI 卡顿) 又让插件拿到错误而墨已落下。每个 op 之间重新投 FIFO, 渲染线程有机会处理别的活。
+ *
+ * @return null = 环已排空; 非空 = 失败原因 (调用方必须中止并回滚引擎会话)
+ */
+private fun drainAcrossOps(
+    session: StrokeDrawSession,
+    deadlineMs: Long,
+    requireHost: Boolean,
+): String? {
+    val lock = StrokeDrawHost.lock
+    while (true) {
+        val pending = lock.withLock {
+            if (session.state == STROKE_CLOSED) return@withLock -1
+            if (requireHost && StrokeDrawHost.session !== session) return@withLock -1
+            session.count
+        }
+        if (pending < 0) return session.failure ?: "stroke session is no longer active"
+        if (pending == 0) return null
+        val drained = try {
+            session.vm.engineSync(timeoutMs = STROKE_DRAW_DRAIN_TIMEOUT_MS) {
+                drainIntoEngine(
+                    session = session,
+                    maxPoints = STROKE_DRAW_DRAIN_BATCH,
+                    budgetNs = STROKE_DRAW_DRAIN_BUDGET_NS,
+                    requireHost = requireHost,
+                    requireOpen = false,
+                )
+            }
+        } catch (_: Throwable) {
+            null
+        }
+        if (drained == null) return "engine timeout while draining $pending points"
+        if (drained == false) return session.failure ?: "stroke dab failed"
+        if (SystemClock.uptimeMillis() >= deadlineMs) {
+            return "draining $pending more points exceeded the ${STROKE_DRAW_END_TIMEOUT_MS}ms budget"
+        }
+    }
+}
+
+// ---------------------------------------------------------------- 引擎回滚 (幂等)
+
+private const val ROLLBACK_UNCONFIRMED = 0
+private const val ROLLBACK_REVERTED = 1
+private const val ROLLBACK_NOTHING_OPEN = 2
+private const val ROLLBACK_FAILED = 3
+
+/**
+ * 引擎会话的 best-effort 回滚: 只经 engineSync (绝不用 mainRead / mainSync)。
+ *
+ * 调用前提: 宿主侧已经认为会话不可用 (超时 / 被守卫丢弃 / 泵线程判死), **并且仍占着宿主会话槽或
+ * `starting` 闸** —— 否则回滚可能打到另一个刚开的会话上。pluginStrokeCancel 在引擎侧无会话时返回 -8,
+ * 且只回滚插件事务, 所以重复调用是幂等且安全的。
+ */
+private fun rollbackEngineSession(
+    vm: PaintViewModel,
+    pluginId: String,
+    sessionId: Long,
+    why: String,
+): Int {
+    val rc = try {
+        vm.engineSync(timeoutMs = STROKE_DRAW_ROLLBACK_TIMEOUT_MS) {
+            ReverieCoreBridge.pluginStrokeCancel()
+        }
+    } catch (_: Throwable) {
+        null
+    }
+    return when {
+        rc == null -> {
+            PluginDiagnostics.log(
+                "stroke.draw.orphan",
+                "plugin" to pluginId,
+                "session" to sessionId,
+                "why" to why,
+                "note" to "engine rollback not confirmed (timeout or dropped by run guards)",
+            )
+            ROLLBACK_UNCONFIRMED
+        }
+        rc == 0 -> {
+            PluginDiagnostics.log("stroke.draw.rollback", "plugin" to pluginId, "session" to sessionId, "why" to why)
+            ROLLBACK_REVERTED
+        }
+        rc == STROKE_RC_NOT_OPEN -> {
+            PluginDiagnostics.log(
+                "stroke.draw.rollback",
+                "plugin" to pluginId,
+                "session" to sessionId,
+                "why" to why,
+                "note" to "engine session already closed",
+            )
+            ROLLBACK_NOTHING_OPEN
+        }
+        else -> {
+            PluginDiagnostics.log(
+                "stroke.draw.rollbackFailed",
+                "plugin" to pluginId,
+                "session" to sessionId,
+                "why" to why,
+                "rc" to rc,
+                "msg" to pluginStrokeError(rc),
+            )
+            ROLLBACK_FAILED
+        }
+    }
+}
+
+private fun rollbackSettled(status: Int): Boolean =
+    status == ROLLBACK_REVERTED || status == ROLLBACK_NOTHING_OPEN
+
+/** 回滚结论的人读后缀: 必须让插件分得清"墨没留下"和"墨可能已经落下" */
+private fun rollbackNote(status: Int): String = when (status) {
+    ROLLBACK_REVERTED -> "the stroke was rolled back, no ink was kept"
+    ROLLBACK_NOTHING_OPEN -> "the engine session was already closed, the stroke may already be committed"
+    ROLLBACK_FAILED -> "engine rollback failed, the stroke may already be committed"
+    else -> "engine rollback was not confirmed, the stroke may already be committed"
+}
+
 // ---------------------------------------------------------------- 看门狗 / 泵线程
 
 /** 只读 @Volatile 守卫值, 不碰主线程: 会话是否已过期 / 文档已切 / 授权已变 */
@@ -432,64 +736,107 @@ private fun staleReason(session: StrokeDrawSession, nowMs: Long): String? = when
     else -> null
 }
 
+/**
+ * 清宿主会话 (调用方必须已持锁)。幂等: 重复调用无副作用。
+ * 只有宿主会话才会写 [StrokeDrawHost.lastClosed]; path 的局部会话不进宿主槽, 不能被 end / cancel 认领。
+ * 统一把状态归一成 CLOSED (包括 CLOSING 收尾走完的), 这样 lastClosed 残骸才能被 end / cancel 幂等认领。
+ */
 private fun clearSessionLocked(session: StrokeDrawSession) {
-    if (StrokeDrawHost.session === session) StrokeDrawHost.session = null
-    if (session.state == STROKE_OPEN) session.state = STROKE_CLOSED
+    if (StrokeDrawHost.session === session) {
+        StrokeDrawHost.session = null
+        StrokeDrawHost.lastClosed = session
+    }
+    session.state = STROKE_CLOSED
     StrokeDrawHost.wake.signalAll()
 }
 
-/** 看门狗强制取消: 只经 engineSync, 绝不用 mainRead / mainSync */
-private fun cancelStaleSession(session: StrokeDrawSession, reason: String) {
+/**
+ * 强制收尾: 只经 engineSync, 绝不用 mainRead / mainSync。
+ *
+ * 认领 OPEN (看门狗判定过期) 与 CLOSED (泵线程落墨失败 / 收尾超时遗留) 两种宿主会话; CLOSING 说明
+ * end / cancel / 另一条收尾在途, 让给它们。回滚必须在清宿主槽**之前**做完: 槽还占着, 别人就开不了新会话,
+ * 回滚不可能打到别人的引擎会话上。
+ */
+private fun forceCloseSession(session: StrokeDrawSession, reason: String) {
     val claimed = StrokeDrawHost.lock.withLock {
-        if (StrokeDrawHost.session !== session || session.state != STROKE_OPEN) {
+        val cur = StrokeDrawHost.session
+        if (cur !== session || session.state == STROKE_CLOSING) {
             false
         } else {
-            session.state = STROKE_CLOSING
-            session.failure = reason
+            if (session.state == STROKE_OPEN) session.state = STROKE_CLOSING
+            if (session.failure == null) session.failure = reason
             true
         }
     }
     if (!claimed) return
     PluginDiagnostics.log(
-        "stroke.draw.watchdog",
+        "stroke.draw.forceClose",
         "plugin" to session.pluginId,
         "session" to session.id,
         "reason" to reason,
     )
-    try {
+    val rc = try {
         session.vm.engineSync(
             notify = true,
             timeoutMs = STROKE_DRAW_DRAIN_TIMEOUT_MS,
             afterMain = { runCatching { session.vm.scheduleRender(immediate = true) } },
         ) {
             ReverieCoreBridge.pluginStrokeCancel()
-            true
         }
     } catch (_: Throwable) {
         // 引擎桥异常不得让泵线程死掉
+        null
     }
-    StrokeDrawHost.lock.withLock { clearSessionLocked(session) }
+    // 超时 / 被守卫丢弃 (触发原因恰恰就是代际或授权变化, 回滚本身也可能被同一个守卫丢掉):
+    // 再补一次并如实记 orphan —— 宿主会话照样必须清, 否则 API 永久不可用。
+    val status = when {
+        rc == 0 -> ROLLBACK_REVERTED
+        rc == STROKE_RC_NOT_OPEN -> ROLLBACK_NOTHING_OPEN
+        rc != null -> ROLLBACK_FAILED
+        else -> rollbackEngineSession(session.vm, session.pluginId, session.id, "forceClose: $reason")
+    }
+    StrokeDrawHost.lock.withLock {
+        session.engineSettled = rollbackSettled(status)
+        clearSessionLocked(session)
+    }
 }
+
+private const val PUMP_DRAIN = 0
+private const val PUMP_FORCE_CLOSE = 1
 
 private fun pumpLoop() {
     val lock = StrokeDrawHost.lock
     try {
         while (true) {
             var target: StrokeDrawSession? = null
+            var action = PUMP_DRAIN
             var reason: String? = null
             lock.withLock {
                 while (true) {
                     val cur = StrokeDrawHost.session
-                    if (cur == null || cur.state != STROKE_OPEN) {
-                        // 无会话 / 正在收尾 (end / cancel 自己排空): 泵线程退出, 下次 begin 再起
+                    if (cur == null) {
                         StrokeDrawHost.pump = null
                         return
                     }
                     val stale = staleReason(cur, SystemClock.uptimeMillis())
                     if (stale != null) {
                         target = cur
+                        action = PUMP_FORCE_CLOSE
                         reason = stale
                         return@withLock
+                    }
+                    if (cur.state == STROKE_CLOSED) {
+                        // 泵线程自己落墨失败 / 收尾 op 超时后判死的会话: 必须由泵线程回滚 + 清槽,
+                        // 没人收的话 stroke.draw.* 会在进程内永久不可用
+                        target = cur
+                        action = PUMP_FORCE_CLOSE
+                        reason = cur.failure ?: "stroke session is no longer open"
+                        return@withLock
+                    }
+                    if (cur.state != STROKE_OPEN) {
+                        // CLOSING: end / cancel / 看门狗自己收尾, 泵线程退出, 下次 begin 再起
+                        StrokeDrawHost.pump = null
+                        return
                     }
                     if (cur.count > 0) {
                         target = cur
@@ -499,9 +846,8 @@ private fun pumpLoop() {
                 }
             }
             val session = target ?: continue
-            val stale = reason
-            if (stale != null) {
-                cancelStaleSession(session, stale)
+            if (action == PUMP_FORCE_CLOSE) {
+                forceCloseSession(session, reason ?: "stroke session is no longer usable")
                 continue
             }
             try {
@@ -515,11 +861,19 @@ private fun pumpLoop() {
                     )
                 }
             } catch (_: Throwable) {
-                // 超时 / 桥异常: 下一轮重投即可
+                // 超时 / 桥异常: 下一轮重投即可 (若 op 其实已把会话判死, 下一轮走 PUMP_FORCE_CLOSE)
             }
         }
     } catch (_: InterruptedException) {
         Thread.currentThread().interrupt()
+    } catch (t: Throwable) {
+        // 泵线程意外死掉: 会话就没人排空也没人看门狗了, 当场强制收尾, 否则 stroke.draw.* 永久不可用
+        PluginDiagnostics.log(
+            "stroke.draw.pumpCrashed",
+            "msg" to (t.message ?: t.javaClass.simpleName),
+        )
+        val cur = lock.withLock { StrokeDrawHost.session }
+        if (cur != null) runCatching { forceCloseSession(cur, "stroke drain thread crashed") }
     } finally {
         lock.withLock { if (StrokeDrawHost.pump === Thread.currentThread()) StrokeDrawHost.pump = null }
     }
@@ -619,59 +973,6 @@ private fun sessionIdArg(args: JSONObject): Long? {
     return d.toLong()
 }
 
-private class PointSource(val arr: JSONArray?, val bytes: ByteArray?, val stride: Int, val count: Int, val error: String?)
-
-/** 解出本次 add / path 的点来源 (不做引擎往返); base64 优先于 points */
-private fun readPointSource(args: JSONObject): PointSource {
-    val stride = strideArg(args)
-        ?: return PointSource(null, null, 0, 0, "stride must be 3 or 6")
-    val hasData = args.has("data") && !args.isNull("data")
-    if (hasData) {
-        val encoded = args.opt("data") as? String
-            ?: return PointSource(null, null, stride, 0, "data must be a base64 string")
-        if (encoded.isEmpty()) return PointSource(null, null, stride, 0, "data must not be empty")
-        if (encoded.length > STROKE_DRAW_MAX_BASE64_CHARS) {
-            return PointSource(
-                null, null, stride, 0,
-                "data too large (at most $STROKE_DRAW_MAX_ADD_POINTS points per call)",
-            )
-        }
-        val bytes = try {
-            Base64.decode(encoded, Base64.DEFAULT)
-        } catch (_: IllegalArgumentException) {
-            return PointSource(null, null, stride, 0, "data is not valid base64")
-        } catch (_: OutOfMemoryError) {
-            return PointSource(null, null, stride, 0, "out of memory")
-        }
-        val per = stride * 4
-        if (bytes.isEmpty() || bytes.size % per != 0) {
-            return PointSource(null, null, stride, 0, "data length must be a non-zero multiple of stride * 4")
-        }
-        val count = bytes.size / per
-        if (count > STROKE_DRAW_MAX_ADD_POINTS) {
-            return PointSource(
-                null, null, stride, 0,
-                "at most $STROKE_DRAW_MAX_ADD_POINTS points per call (got $count)",
-            )
-        }
-        return PointSource(null, bytes, stride, count, null)
-    }
-    val arr = args.optJSONArray("points")
-        ?: return PointSource(null, null, stride, 0, "points (flat array) or data (base64 float32 LE) required")
-    val len = arr.length()
-    if (len == 0 || len % stride != 0) {
-        return PointSource(null, null, stride, 0, "points length must be a non-zero multiple of stride")
-    }
-    val count = len / stride
-    if (count > STROKE_DRAW_MAX_ADD_POINTS) {
-        return PointSource(
-            null, null, stride, 0,
-            "at most $STROKE_DRAW_MAX_ADD_POINTS points per call (got $count)",
-        )
-    }
-    return PointSource(arr, null, stride, count, null)
-}
-
 /** 收笔后的镜像刷新 (照用户抬笔路径: 重绘 + 当前层缩略图 + 延时摄影 + 撤销计数) */
 private fun refreshAfterStroke(vm: PaintViewModel) {
     vm.scheduleRender(immediate = true)
@@ -702,7 +1003,58 @@ private fun beginPreGate(ctx: PluginHostContext): String? {
     return null
 }
 
+// ---------------------------------------------------------------- end / cancel 的会话认领
+
+private class CloseClaim(val session: StrokeDrawSession?, val error: String?, val alreadyClosed: Boolean)
+
+/**
+ * end / cancel 的会话认领 (幂等, 调用方必须已持锁语义之外只读宿主槽):
+ * - OPEN → 置 CLOSING, 调用方负责收尾;
+ * - CLOSED (泵线程落墨失败 / 看门狗 / 超时已判死) → 仍然返回会话, 调用方补一次幂等回滚并清宿主。
+ *   **不能早退**: 早退就是"宿主会话永不为 null + 引擎会话没人收"那类永久卡死的来源;
+ * - CLOSING → 另一个收尾者 (看门狗 / 另一条 end) 在途, 早退等它清;
+ * - 宿主槽已空但 [StrokeDrawHost.lastClosed] 是本插件未收尾的残骸 → 同样走幂等清理。
+ */
+private fun claimSessionForClose(ctx: PluginHostContext, wanted: Long?): CloseClaim =
+    StrokeDrawHost.lock.withLock {
+        val cur = StrokeDrawHost.session
+        val target = when {
+            cur != null -> if (cur.pluginId == ctx.pluginId) cur else null
+            else -> StrokeDrawHost.lastClosed?.takeIf {
+                it.pluginId == ctx.pluginId && it.state == STROKE_CLOSED && !it.engineSettled
+            }
+        }
+        if (target == null) return@withLock CloseClaim(null, "no active stroke session", false)
+        if (wanted != null && wanted != target.id) return@withLock CloseClaim(null, "stroke session mismatch", false)
+        when (target.state) {
+            STROKE_CLOSING -> CloseClaim(null, target.failure ?: "stroke session is closing", false)
+            STROKE_CLOSED -> CloseClaim(target, null, true)
+            else -> {
+                target.state = STROKE_CLOSING
+                CloseClaim(target, null, false)
+            }
+        }
+    }
+
 // ---------------------------------------------------------------- 方法实现
+
+/**
+ * 宿主槽里躺着一条已判死 (CLOSED) 却还没人收的会话时, 先回滚 + 清槽再让 begin / path 进。
+ * 兜底"泵线程恰好不在 / 收尾 op 一直超时"这类没人收尾的情况, 保证 stroke.draw.* 不会永久不可用。
+ */
+private fun reclaimDeadSlot(ctx: PluginHostContext) {
+    val dead = StrokeDrawHost.lock.withLock {
+        val cur = StrokeDrawHost.session ?: return@withLock null
+        if (cur.state != STROKE_CLOSED) return@withLock null
+        cur.state = STROKE_CLOSING
+        cur
+    } ?: return
+    val status = rollbackEngineSession(ctx.vm, dead.pluginId, dead.id, "reclaim dead session slot")
+    StrokeDrawHost.lock.withLock {
+        dead.engineSettled = rollbackSettled(status)
+        clearSessionLocked(dead)
+    }
+}
 
 /**
  * stroke.draw.begin — 打开一次插件 dab 级笔迹会话。
@@ -722,27 +1074,38 @@ private fun strokeDrawBegin(ctx: PluginHostContext): String {
         return PluginHostBridge.error("another stroke session is starting")
     }
     try {
+        reclaimDeadSlot(ctx)
         if (StrokeDrawHost.lock.withLock { StrokeDrawHost.session != null }) {
             return PluginHostBridge.error("another plugin stroke session is already open")
         }
         var failure: String? = null
         var undoBefore = 0
         var boundsCheck = true
-        val opened = ctx.vm.engineSync(timeoutMs = STROKE_DRAW_OP_TIMEOUT_MS) {
-            val reason = engineBeginGate(index, targetId)
-            if (reason != null) {
-                failure = reason
-                return@engineSync false
+        val opened = try {
+            ctx.vm.engineSync(timeoutMs = STROKE_DRAW_OP_TIMEOUT_MS) {
+                val reason = engineBeginGate(index, targetId)
+                if (reason != null) {
+                    failure = reason
+                    return@engineSync false
+                }
+                undoBefore = ReverieCoreBridge.undoCount()
+                boundsCheck = !ReverieCoreBridge.isInfiniteCanvas()
+                val rc = ReverieCoreBridge.pluginStrokeBegin()
+                if (rc != 0) {
+                    failure = pluginStrokeError(rc)
+                    return@engineSync false
+                }
+                true
             }
-            undoBefore = ReverieCoreBridge.undoCount()
-            boundsCheck = !ReverieCoreBridge.isInfiniteCanvas()
-            val rc = ReverieCoreBridge.pluginStrokeBegin()
-            if (rc != 0) {
-                failure = pluginStrokeError(rc)
-                return@engineSync false
-            }
-            true
-        } ?: return ctx.vm.pluginSyncFailure("engine timeout")
+        } catch (_: Throwable) {
+            null
+        }
+        if (opened == null) {
+            // 超时 / 被守卫丢弃: op 可能已经在渲染线程跑完 pluginStrokeBegin, 引擎会话成孤儿 →
+            // 趁 starting 闸还握在手里补一次幂等回滚 (不会打到别人的会话上)
+            rollbackEngineSession(ctx.vm, ctx.pluginId, 0L, "begin engine timeout")
+            return ctx.vm.pluginSyncFailure("engine timeout")
+        }
         if (!opened) return PluginHostBridge.error(failure ?: "cannot open stroke session")
 
         var conflict = false
@@ -764,15 +1127,28 @@ private fun strokeDrawBegin(ctx: PluginHostContext): String {
                     boundsCheck = boundsCheck,
                     undoBefore = undoBefore,
                     startedAtMs = SystemClock.uptimeMillis(),
+                    // add 的 base64 解码缓冲: 会话级一次分配, 之后每次 add 零分配
+                    decodeCapBytes = minOf(maxPoints, STROKE_DRAW_MAX_ADD_POINTS) * STROKE_DRAW_STRIDE * 4,
                 )
                 ensurePumpLocked()
                 StrokeDrawHost.wake.signalAll()
             }
         }
         if (conflict) {
-            ctx.vm.engineSync(timeoutMs = STROKE_DRAW_OP_TIMEOUT_MS) {
-                ReverieCoreBridge.pluginStrokeCancel()
-                true
+            val rc = try {
+                ctx.vm.engineSync(timeoutMs = STROKE_DRAW_OP_TIMEOUT_MS) {
+                    ReverieCoreBridge.pluginStrokeCancel()
+                }
+            } catch (_: Throwable) {
+                null
+            }
+            if (rc != 0 && rc != STROKE_RC_NOT_OPEN) {
+                PluginDiagnostics.log(
+                    "stroke.draw.rollbackFailed",
+                    "plugin" to ctx.pluginId,
+                    "why" to "begin conflict",
+                    "rc" to (rc ?: "timeout"),
+                )
             }
             return PluginHostBridge.error("another plugin stroke session is already open")
         }
@@ -804,17 +1180,11 @@ private fun strokeDrawAdd(ctx: PluginHostContext): String {
     val source = readPointSource(ctx.args)
     source.error?.let { return PluginHostBridge.error(it) }
 
-    val lock = StrokeDrawHost.lock
-    val locked = try {
-        lock.tryLock(STROKE_DRAW_ADD_LOCK_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-    } catch (_: InterruptedException) {
-        Thread.currentThread().interrupt()
-        false
-    }
-    if (!locked) return PluginHostBridge.error("stroke session busy")
+    // 零等待抢锁: 泵线程在 popInto 内紧凑持锁, ReentrantLock 非公平时 50ms 等待可能连续抢不到,
+    // 把 JS 线程拖在 host.invoke 里 (QuickJS deadline 期间不生效) → 宁可报 busy 让插件自减速
+    if (!StrokeDrawHost.lock.tryLock()) return PluginHostBridge.error("stroke session busy")
     var failure: String? = null
-    var accepted = 0
-    var remaining = 0
+    var reply: String? = null
     try {
         val session = StrokeDrawHost.session
         when {
@@ -826,28 +1196,25 @@ private fun strokeDrawAdd(ctx: PluginHostContext): String {
                 failure = session.failure ?: "stroke session is closing"
             SystemClock.uptimeMillis() - session.startedAtMs > STROKE_DRAW_SESSION_MAX_MS ->
                 failure = "stroke session timed out"
-            source.count > session.capacity - session.accepted ->
-                failure = "stroke session buffer full (remaining ${session.capacity - session.accepted})"
             else -> {
-                val pushError = if (source.bytes != null) {
-                    pushBase64Points(session, source.bytes, source.stride, source.count)
-                } else {
-                    pushJsonPoints(session, source.arr!!, source.stride, source.count)
-                }
+                val pushError = pushSourceInto(session, source)
                 if (pushError != null) {
                     failure = pushError
                 } else {
-                    accepted = source.count
-                    remaining = session.capacity - session.accepted
                     StrokeDrawHost.wake.signalAll()
+                    // 信封对象复用, 且**在锁内**完成序列化: 两条并发 add 不能抢同一份字段
+                    val value = session.addReply
+                    value.put("accepted", session.lastPush)
+                    value.put("remaining", session.capacity - session.accepted)
+                    reply = PluginHostBridge.ok(value)
                 }
             }
         }
     } finally {
-        lock.unlock()
+        StrokeDrawHost.lock.unlock()
     }
     failure?.let { return PluginHostBridge.error(it) }
-    return PluginHostBridge.ok(JSONObject().put("accepted", accepted).put("remaining", remaining))
+    return reply ?: PluginHostBridge.error("stroke session busy")
 }
 
 /**
@@ -863,47 +1230,89 @@ private fun strokeDrawEnd(ctx: PluginHostContext): String {
     val wanted = sessionIdArg(ctx.args)
     if (wanted == Long.MIN_VALUE) return PluginHostBridge.error("sessionId must be an integer")
 
-    val session = StrokeDrawHost.lock.withLock {
-        val cur = StrokeDrawHost.session
-        if (cur == null || cur.pluginId != ctx.pluginId) return PluginHostBridge.error("no active stroke session")
-        if (wanted != null && wanted != cur.id) return PluginHostBridge.error("stroke session mismatch")
-        if (cur.state != STROKE_OPEN) {
-            return PluginHostBridge.error(cur.failure ?: "stroke session is closing")
+    val claim = claimSessionForClose(ctx, wanted)
+    claim.error?.let { return PluginHostBridge.error(it) }
+    val session = claim.session!!
+    val lock = StrokeDrawHost.lock
+
+    if (claim.alreadyClosed) {
+        // 会话已被判死 (泵线程落墨失败 / 看门狗 / 上一条 end 超时): 绝不再抬笔,
+        // 只补一次幂等回滚 + 清宿主, 然后把死因如实报给插件
+        val status = rollbackEngineSession(ctx.vm, ctx.pluginId, session.id, "end on an already closed session")
+        lock.withLock {
+            session.engineSettled = rollbackSettled(status)
+            clearSessionLocked(session)
         }
-        cur.state = STROKE_CLOSING
-        cur
+        return PluginHostBridge.error(session.failure ?: "stroke session is closing")
+    }
+
+    // 环里剩余的点必须先全部排空再抬笔 —— 分批跨 op, 每 op 最多 64 点 / 8ms
+    val deadlineMs = SystemClock.uptimeMillis() + STROKE_DRAW_END_TIMEOUT_MS
+    val drainError = drainAcrossOps(session, deadlineMs, requireHost = true)
+    if (drainError != null) {
+        val fed = lock.withLock {
+            session.state = STROKE_CLOSED
+            session.failure = session.failure ?: drainError
+            session.fed
+        }
+        // 回滚必须在清宿主之前做: 宿主槽还占着, 别人开不了新会话, 回滚打不到别人的引擎会话上
+        val status = rollbackEngineSession(ctx.vm, ctx.pluginId, session.id, "end drain: $drainError")
+        lock.withLock {
+            session.engineSettled = rollbackSettled(status)
+            clearSessionLocked(session)
+        }
+        val note = if (session.engineSelfRolledBack) {
+            "the engine rolled back the stroke, no ink was kept"
+        } else {
+            rollbackNote(status)
+        }
+        return PluginHostBridge.error("stroke.draw.end failed after $fed points: $drainError; $note")
     }
 
     var failure: String? = null
     var points = 0
     var dabs = 0
     var undoDelta = 0
-    val committed = ctx.vm.engineSync(
-        notify = true,
-        timeoutMs = STROKE_DRAW_END_TIMEOUT_MS,
-        afterMain = ctx.guardedAfterMain("stroke.draw.end") { refreshAfterStroke(ctx.vm) },
-    ) {
-        if (session.failure != null) {
-            failure = session.failure
-            return@engineSync false
+    val committed = try {
+        ctx.vm.engineSync(
+            notify = true,
+            timeoutMs = STROKE_DRAW_END_TIMEOUT_MS,
+            afterMain = ctx.guardedAfterMain("stroke.draw.end") { refreshAfterStroke(ctx.vm) },
+        ) {
+            if (session.failure != null) {
+                failure = session.failure
+                return@engineSync false
+            }
+            val rc = ReverieCoreBridge.pluginStrokeEnd()
+            if (rc != 0) {
+                failure = pluginStrokeError(rc)
+                return@engineSync false
+            }
+            undoDelta = ReverieCoreBridge.undoCount() - session.undoBefore
+            points = session.fed
+            dabs = session.dabs
+            true
         }
-        // 环里剩余的点必须先全部排空, 再抬笔
-        if (!drainIntoEngine(session, Int.MAX_VALUE, Long.MAX_VALUE, requireHost = true, requireOpen = false)) {
-            failure = session.failure ?: "stroke dab failed"
-            return@engineSync false
-        }
-        val rc = ReverieCoreBridge.pluginStrokeEnd()
-        if (rc != 0) {
-            failure = pluginStrokeError(rc)
-            return@engineSync false
-        }
-        undoDelta = ReverieCoreBridge.undoCount() - session.undoBefore
-        points = session.fed
-        dabs = session.dabs
-        true
+    } catch (_: Throwable) {
+        null
     }
-    StrokeDrawHost.lock.withLock { clearSessionLocked(session) }
-    if (committed == null) return ctx.vm.pluginSyncFailure("engine timeout")
+    val rollbackStatus = if (committed == true) null else rollbackEngineSession(
+        ctx.vm,
+        ctx.pluginId,
+        session.id,
+        if (committed == null) "end timed out" else "end rejected: $failure",
+    )
+    lock.withLock {
+        session.engineSettled = committed != null || rollbackSettled(rollbackStatus ?: ROLLBACK_UNCONFIRMED)
+        clearSessionLocked(session)
+    }
+    if (committed == null) {
+        val fed = lock.withLock { session.fed }
+        return PluginHostBridge.error(
+            "stroke.draw.end timed out after $fed points: " +
+                rollbackNote(rollbackStatus ?: ROLLBACK_UNCONFIRMED),
+        )
+    }
     if (!committed) return PluginHostBridge.error(failure ?: "cannot commit stroke session")
     PluginDiagnostics.log(
         "stroke.draw.end",
@@ -934,43 +1343,48 @@ private fun strokeDrawCancel(ctx: PluginHostContext): String {
     val wanted = sessionIdArg(ctx.args)
     if (wanted == Long.MIN_VALUE) return PluginHostBridge.error("sessionId must be an integer")
 
-    val session = StrokeDrawHost.lock.withLock {
-        val cur = StrokeDrawHost.session
-        if (cur == null || cur.pluginId != ctx.pluginId) return PluginHostBridge.error("no active stroke session")
-        if (wanted != null && wanted != cur.id) return PluginHostBridge.error("stroke session mismatch")
-        if (cur.state != STROKE_OPEN) {
-            return PluginHostBridge.error(cur.failure ?: "stroke session is closing")
-        }
-        cur.state = STROKE_CLOSING
-        cur
-    }
+    val claim = claimSessionForClose(ctx, wanted)
+    claim.error?.let { return PluginHostBridge.error(it) }
+    val session = claim.session!!
 
-    var failure: String? = null
-    val cancelled = ctx.vm.engineSync(
-        notify = true,
-        timeoutMs = STROKE_DRAW_OP_TIMEOUT_MS,
-        afterMain = ctx.guardedAfterMain("stroke.draw.cancel") {
-            ctx.vm.scheduleRender(immediate = true)
-            ctx.vm.refreshLayerThumbs()
-        },
-    ) {
-        val rc = ReverieCoreBridge.pluginStrokeCancel()
-        // -8 = 引擎侧会话已被用户落笔顶掉: 本来就没有可回滚的东西, 按成功处理
-        if (rc != 0 && rc != -8) {
-            failure = pluginStrokeError(rc)
-            return@engineSync false
+    // alreadyClosed 也照走一遍: pluginStrokeCancel 在引擎无会话时返回 -8, 幂等, 顺带兜住"宿主已死但引擎还开着"
+    val rc = try {
+        ctx.vm.engineSync(
+            notify = true,
+            timeoutMs = STROKE_DRAW_OP_TIMEOUT_MS,
+            afterMain = ctx.guardedAfterMain("stroke.draw.cancel") {
+                ctx.vm.scheduleRender(immediate = true)
+                ctx.vm.refreshLayerThumbs()
+            },
+        ) {
+            ReverieCoreBridge.pluginStrokeCancel()
         }
-        true
+    } catch (_: Throwable) {
+        null
     }
-    StrokeDrawHost.lock.withLock { clearSessionLocked(session) }
-    if (cancelled == null) return ctx.vm.pluginSyncFailure("engine timeout")
-    if (!cancelled) return PluginHostBridge.error(failure ?: "cannot cancel stroke session")
+    val status = if (rc == null) {
+        rollbackEngineSession(ctx.vm, ctx.pluginId, session.id, "cancel timed out")
+    } else {
+        null
+    }
+    StrokeDrawHost.lock.withLock {
+        session.engineSettled = rc != null || rollbackSettled(status ?: ROLLBACK_UNCONFIRMED)
+        clearSessionLocked(session)
+    }
+    if (rc == null) return ctx.vm.pluginSyncFailure("engine timeout")
+    // -8 = 引擎侧会话已被用户落笔顶掉 / 本来就没有可回滚的东西: 按成功处理
+    if (rc != 0 && rc != STROKE_RC_NOT_OPEN) {
+        return PluginHostBridge.error(pluginStrokeError(rc))
+    }
     PluginDiagnostics.log("stroke.draw.cancel", "plugin" to ctx.pluginId, "session" to session.id)
     return PluginHostBridge.ok(JSONObject())
 }
 
 /**
- * stroke.draw.path — begin + add + end 一次调用 (覆盖 80% 场景), 单个引擎 op 内完成。
+ * stroke.draw.path — begin + add + end 一次调用 (覆盖 80% 场景)。
+ *
+ * 拆成 "开会话 op → 分批排空 op → 抬笔 op": 绝不把全部点塞进一个渲染 op, 也绝不在超时后
+ * 悄悄留下已落的墨 —— 中止时一律先回滚再如实告知插件墨是否已经留下。
  *
  * 参数: { points:[x,y,p,...] | data:<base64 float32 LE>, stride?(3|6, 缺省 6), maxPoints? }
  * 返回: { points, undoDelta, dabs }
@@ -983,7 +1397,7 @@ private fun strokeDrawPath(ctx: PluginHostContext): String {
         ?: return PluginHostBridge.error("maxPoints must be an integer in 1..$STROKE_DRAW_MAX_POINTS")
     val source = readPointSource(ctx.args)
     source.error?.let { return PluginHostBridge.error(it) }
-    if (source.count > maxPoints) {
+    if (source.countHint > maxPoints) {
         return PluginHostBridge.error("points exceed maxPoints ($maxPoints)")
     }
     val index = ctx.snap.currentLayerIndex
@@ -992,6 +1406,7 @@ private fun strokeDrawPath(ctx: PluginHostContext): String {
         return PluginHostBridge.error("another stroke session is starting")
     }
     try {
+        reclaimDeadSlot(ctx)
         if (StrokeDrawHost.lock.withLock { StrokeDrawHost.session != null }) {
             return PluginHostBridge.error("another plugin stroke session is already open")
         }
@@ -1000,7 +1415,7 @@ private fun strokeDrawPath(ctx: PluginHostContext): String {
             id = 0L,
             pluginId = ctx.pluginId,
             vm = ctx.vm,
-            capacity = source.count,
+            capacity = maxOf(1, minOf(maxPoints, source.countHint)),
             docGen = ctx.vm.pluginDocGeneration,
             authEpoch = currentPluginAuthEpoch(),
             docWidth = ctx.snap.docWidth,
@@ -1008,57 +1423,102 @@ private fun strokeDrawPath(ctx: PluginHostContext): String {
             boundsCheck = true,
             undoBefore = 0,
             startedAtMs = SystemClock.uptimeMillis(),
+            decodeCapBytes = source.encoded?.let { base64DecodeCap(it.length) } ?: 0,
         )
         var failure: String? = null
+        val opened = try {
+            ctx.vm.engineSync(timeoutMs = STROKE_DRAW_OP_TIMEOUT_MS) {
+                val reason = engineBeginGate(index, targetId)
+                if (reason != null) {
+                    failure = reason
+                    return@engineSync false
+                }
+                // 无限画布没有文档边界可越界: 用引擎真值覆盖快照口径
+                session.boundsCheck = !ReverieCoreBridge.isInfiniteCanvas()
+                session.undoBefore = ReverieCoreBridge.undoCount()
+                val rc = ReverieCoreBridge.pluginStrokeBegin()
+                if (rc != 0) {
+                    failure = pluginStrokeError(rc)
+                    return@engineSync false
+                }
+                true
+            }
+        } catch (_: Throwable) {
+            null
+        }
+        if (opened == null) {
+            val status = rollbackEngineSession(ctx.vm, ctx.pluginId, 0L, "path begin engine timeout")
+            return PluginHostBridge.error("stroke.draw.path timed out before any ink: ${rollbackNote(status)}")
+        }
+        if (!opened) return PluginHostBridge.error(failure ?: "cannot draw stroke path")
+
+        // 入环是纯宿主内存操作, 不占渲染线程
+        var pushError: String? = null
+        StrokeDrawHost.lock.withLock { pushError = pushSourceInto(session, source) }
+        if (pushError != null) {
+            StrokeDrawHost.lock.withLock { session.state = STROKE_CLOSED }
+            val status = rollbackEngineSession(ctx.vm, ctx.pluginId, 0L, "path push: $pushError")
+            return PluginHostBridge.error("$pushError; ${rollbackNote(status)}")
+        }
+
+        val deadlineMs = SystemClock.uptimeMillis() + STROKE_DRAW_END_TIMEOUT_MS
+        val drainError = drainAcrossOps(session, deadlineMs, requireHost = false)
+        if (drainError != null) {
+            val fed = StrokeDrawHost.lock.withLock {
+                // 置 CLOSED: 排队中的排空 op 与迟到的 op 一律收手, 不再往引擎里送墨
+                session.state = STROKE_CLOSED
+                session.failure = session.failure ?: drainError
+                session.fed
+            }
+            val status = rollbackEngineSession(ctx.vm, ctx.pluginId, 0L, "path drain: $drainError")
+            val note = if (session.engineSelfRolledBack) {
+                "the engine rolled back the stroke, no ink was kept"
+            } else {
+                rollbackNote(status)
+            }
+            return PluginHostBridge.error("stroke.draw.path aborted after $fed points: $drainError; $note")
+        }
+
         var points = 0
         var dabs = 0
         var undoDelta = 0
-        val committed = ctx.vm.engineSync(
-            notify = true,
-            timeoutMs = STROKE_DRAW_END_TIMEOUT_MS,
-            afterMain = ctx.guardedAfterMain("stroke.draw.path") { refreshAfterStroke(ctx.vm) },
-        ) {
-            val reason = engineBeginGate(index, targetId)
-            if (reason != null) {
-                failure = reason
-                return@engineSync false
-            }
-            // 无限画布没有文档边界可越界: 用引擎真值覆盖快照口径
-            session.boundsCheck = !ReverieCoreBridge.isInfiniteCanvas()
-            session.undoBefore = ReverieCoreBridge.undoCount()
-            val rc = ReverieCoreBridge.pluginStrokeBegin()
-            if (rc != 0) {
-                failure = pluginStrokeError(rc)
-                return@engineSync false
-            }
-            val pushError = StrokeDrawHost.lock.withLock {
-                if (source.bytes != null) {
-                    pushBase64Points(session, source.bytes, source.stride, source.count)
-                } else {
-                    pushJsonPoints(session, source.arr!!, source.stride, source.count)
+        val committed = try {
+            ctx.vm.engineSync(
+                notify = true,
+                timeoutMs = STROKE_DRAW_END_TIMEOUT_MS,
+                afterMain = ctx.guardedAfterMain("stroke.draw.path") { refreshAfterStroke(ctx.vm) },
+            ) {
+                val endRc = ReverieCoreBridge.pluginStrokeEnd()
+                if (endRc != 0) {
+                    failure = pluginStrokeError(endRc)
+                    return@engineSync false
                 }
+                undoDelta = ReverieCoreBridge.undoCount() - session.undoBefore
+                points = session.fed
+                dabs = session.dabs
+                true
             }
-            if (pushError != null) {
-                failure = pushError
-                ReverieCoreBridge.pluginStrokeCancel()
-                return@engineSync false
-            }
-            if (!drainIntoEngine(session, Int.MAX_VALUE, Long.MAX_VALUE, requireHost = false, requireOpen = false)) {
-                failure = session.failure ?: "stroke dab failed"
-                return@engineSync false
-            }
-            val endRc = ReverieCoreBridge.pluginStrokeEnd()
-            if (endRc != 0) {
-                failure = pluginStrokeError(endRc)
-                return@engineSync false
-            }
-            undoDelta = ReverieCoreBridge.undoCount() - session.undoBefore
-            points = session.fed
-            dabs = session.dabs
-            true
+        } catch (_: Throwable) {
+            null
         }
-        if (committed == null) return ctx.vm.pluginSyncFailure("engine timeout")
-        if (!committed) return PluginHostBridge.error(failure ?: "cannot draw stroke path")
+        if (committed != true) {
+            // 抬笔 op 超时 / 被丢弃: 墨可能已经提交, 补一次幂等回滚并如实告知
+            StrokeDrawHost.lock.withLock { session.state = STROKE_CLOSED }
+            val status = rollbackEngineSession(
+                ctx.vm,
+                ctx.pluginId,
+                0L,
+                if (committed == null) "path end timed out" else "path end rejected: $failure",
+            )
+            val fed = StrokeDrawHost.lock.withLock { session.fed }
+            return if (committed == null) {
+                PluginHostBridge.error(
+                    "stroke.draw.path timed out after $fed points: ${rollbackNote(status)}",
+                )
+            } else {
+                PluginHostBridge.error(failure ?: "cannot draw stroke path")
+            }
+        }
         PluginDiagnostics.log(
             "stroke.draw.path",
             "plugin" to ctx.pluginId,

@@ -1039,13 +1039,23 @@ public:
     //   - 反向: 插件会话开着时用户起笔, touchStrokeStart 会先干净回滚插件会话。
     // 撤销: 一笔 = 一个 KisTransaction (不包 beginUndoMacro/endUndoMacro, 空宏会往
     // KUndo2QStack 塞空撤销步)。取消: revert 事务 + 重合成, 无残留像素。
+    //
+    // 准入校验 (pluginStrokeValidate) 在 begin、**每一次** dab 与 **end** 都重跑一遍:
+    // 目标层设备**身份** (会话锁定的是 begin 时的设备, 中途切层/删层必须拒绝, 否则墨
+    // 落进旧层而脏区/缩略图/撤销步按新层记账)、协同房间、用户笔画在途、预设能力。
+    //
+    // 已知差异 (非增量/间接绘制预设): 用户笔迹对这类预设会 setTemporaryTarget 把墨
+    // 累积进临时目标, 抬笔时按 indirectPaintingCompositeOp + temporaryOpacity 合并一次;
+    // **插件会话不建临时目标**, 每个 dab 直接用 effectivePaintOpCompositeOp 逐点合成进
+    // 图层设备 —— 所以这类预设下插件笔迹没有"整笔累积后一次合并"的间接绘制语义。
+    // 放行是为了让默认笔刷 (默认 paintbrush 就是非增量) 上 B1 可用。
     enum PluginStrokeResult {
         kPluginStrokeOk = 0,
         kPluginStrokeErrNotReady = -1,             // 无文档 / 无图层 / 引擎未就绪
         kPluginStrokeErrBusy = -2,                 // 用户笔画在途 (拒绝, 不打断用户)
         kPluginStrokeErrLayerNotPaintable = -3,    // currentPaintDevice() 为空 (组/背景/锁定/调整层/选区蒙版/变换蒙版)
         kPluginStrokeErrNoBrush = -4,              // 未加载笔刷预设 / paintop 创建失败
-        kPluginStrokeErrUnsupportedPreset = -5,    // 双笔刷蒙版 / 非增量(间接绘制) 预设 v1 不支持
+        kPluginStrokeErrUnsupportedPreset = -5,    // 双笔刷蒙版预设 v1 不支持 (非增量/间接绘制预设已放行, 见 pluginStrokeValidate)
         kPluginStrokeErrSelectionUnsupported = -6, // 有选区且引擎绕过 painter 选区裁剪
         kPluginStrokeErrCollab = -7,               // 协同房间内 v1 不支持 (对端看不到 dab 级墨)
         kPluginStrokeErrNotOpen = -8,              // 会话未打开 (dab/end/cancel)
@@ -1058,10 +1068,12 @@ public:
     int pluginStrokeBegin();
     /// 批量落墨。coords 布局与 touchStrokeMoveBatch 一致: 每点 [x, y, pressure, tiltX,
     /// tiltY, rotation] (stride 6) 或 [x, y, pressure] (stride 3), 坐标为**文档像素**,
-    /// arrayLen 必须 >= count * stride。返回本批实际落墨的 dab 数 (>= 0) 或负数失败码
-    /// (失败时会话已被干净回滚, 不会停在半开)。
+    /// arrayLen 必须 >= count * stride (比较用 64 位, 不受 count * 6 整数溢出影响)。
+    /// 返回本批实际落墨的 dab 数 (>= 0) 或负数失败码 (失败时会话已被干净回滚, 不会
+    /// 停在半开 —— 参数非法 BadArgs 也一样回滚)。
     int pluginStrokeDab(const float *coords, int arrayLen, int count);
-    /// 提交会话 (一笔 = 一个撤销步)。0 = 成功; 负数 = 失败码。
+    /// 提交会话 (一笔 = 一个撤销步)。入口先重跑一遍 validate: 失败 (协同开启 / 目标层
+    /// 被切走删除加锁 / 用户笔画在途) 一律走 cancel 回滚, 不提交。0 = 成功; 负数 = 失败码。
     int pluginStrokeEnd();
     /// 回滚会话 (revert 事务 + 重合成, 无残留像素)。0 = 成功; 负数 = 失败码。
     int pluginStrokeCancel();
@@ -1385,8 +1397,8 @@ private:
                             qreal timeSeconds = -1.0, bool allowTimeFlush = true);
     void endStrokeBatch(bool keepStrokeState = false);
     // ---- 插件 dab 会话内部实现 (定义见 ReverieCoreStroke.cpp) ----
-    // 准入校验: begin 与**每一次** dab 都重跑一遍, 不信上层快照 (目标层复核必须在
-    // 同一个引擎 op 内做)。返回 0 或 PluginStrokeResult 失败码。
+    // 准入校验: begin、**每一次** dab 与 **end** 都重跑一遍, 不信上层快照 (目标层设备
+    // 身份复核必须在同一个引擎 op 内做)。返回 0 或 PluginStrokeResult 失败码。
     int pluginStrokeValidate();
     // 惰性建立 painter / paintop / 撤销事务 (第一个 dab 触发; 零 dab 会话零分配零撤销步)。
     int pluginStrokeEnsureSession();
@@ -1720,12 +1732,17 @@ private:
     bool m_mirrorLiveStarted = false;
     bool m_mirrorDropLogged = false;
     void releaseMirrorBranchOps();
-    KisPaintOpSP createStrokePaintOp(KisPainter *painter, KisImageSP image, int layerIndex, bool *fellBack);
+    KisPaintOpSP createStrokePaintOp(KisPainter *painter, KisImageSP image, int layerIndex, bool *fellBack,
+                                     ParallelStrokeJobsExecutor *executor = nullptr);
 
     // ---- 插件 dab 级笔迹会话状态 (与用户笔迹的 m_stroke* 完全隔离, 互不干扰) ----
     // painter / paintop / distance / 随机源都只属于本会话: 复用会让任何一条用户笔画
     // 路径 (airbrush tick / 镜像批 / stash) 有机会拆掉插件会话正在用的对象。
-    // 只有 m_fakeExecutor (job 队列) 是共用的 —— 会话互斥, 同一时刻只有一方在投递。
+    // job 队列也独占: m_pluginExecutor 只由本会话投递 / 排空 / 清空。m_fakeExecutor 是
+    // 用户笔迹 / 试画板 (scratchpadStroke*) / drawShape / drawPolygon 共用的, 那些路径的
+    // flushPendingJobs 与 clearPendingJobs 不能碰到插件的待处理 dab, 反之亦然
+    // (KisBrushOp 构造时就捕获 painter 的 runnable 接口, 建 op 之前必须挂对队列)。
+    ParallelStrokeJobsExecutor m_pluginExecutor;
     bool m_pluginStrokeOpen = false;
     // painter / paintop / 事务是否已经建好 (零 dab 会话保持 false, end/cancel 时直接关闭)
     bool m_pluginSessionReady = false;

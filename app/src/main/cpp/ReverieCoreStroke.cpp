@@ -404,7 +404,8 @@ void ReverieCore::setMirrorStrokeSeq(int strokeSeq)
     m_mirrorStrokeSeq = strokeSeq > 0 ? strokeSeq : 0;
 }
 
-KisPaintOpSP ReverieCore::createStrokePaintOp(KisPainter *painter, KisImageSP image, int layerIndex, bool *fellBack)
+KisPaintOpSP ReverieCore::createStrokePaintOp(KisPainter *painter, KisImageSP image, int layerIndex, bool *fellBack,
+                                              ParallelStrokeJobsExecutor *executor)
 {
     if (fellBack) {
         *fellBack = false;
@@ -416,7 +417,10 @@ KisPaintOpSP ReverieCore::createStrokePaintOp(KisPainter *painter, KisImageSP im
         (m_brushPreset->paintOp().id() == QStringLiteral("colorsmudge"));
     KisPaintOpFactory *smudgeFactory =
         isColorSmudge ? KisPaintOpRegistry::instance()->value(QStringLiteral("colorsmudge")) : nullptr;
-    painter->setRunnableStrokeJobsInterface(&m_fakeExecutor);
+    // job 队列必须在建 op **之前**挂好: KisBrushOp 构造时就 painter->runnableStrokeJobsInterface()
+    // 捕获指针传给 KisDabRenderingExecutor, 建完再换队列对已建的 op 无效。
+    // 插件会话传自己的 m_pluginExecutor, 与用户笔迹 / 试画板 / drawShape 的 m_fakeExecutor 隔离。
+    painter->setRunnableStrokeJobsInterface(executor ? executor : &m_fakeExecutor);
     KisPaintOpSP op;
     if (smudgeFactory) {
         op = smudgeFactory->createOp(m_brushPreset->settings(), painter,
@@ -2666,8 +2670,19 @@ int ReverieCore::pluginStrokeValidate()
     }
     // 目标层复核: currentPaintDevice() 对 group / background / locked / 调整层 /
     // 选区蒙版 / 变换蒙版一律返回空 —— 静默不出墨, 这里必须显式失败而不是假成功。
-    if (!currentPaintDevice()) {
+    KisPaintDeviceSP validateTarget = currentPaintDevice();
+    if (!validateTarget) {
         return kPluginStrokeErrLayerNotPaintable;
+    }
+    // 目标层**身份**复核 (每次 dab 与 end 都必须做, 不能只在建会话时做一次):
+    // 会话锁定的是 begin 时的设备, m_pluginTarget 强引用保活它。中途切层 / 删层后
+    // currentPaintDevice() 换成另一个设备而旧设备仍然活着 —— 不复核的话墨继续落进
+    // 旧层, 脏区 / bumpLayerThumbGen / markStrokeDirty 却全按**新层**记账 (旧层墨不
+    // 刷新; 旧层已删时事务还会提交在孤儿设备上, 撤销步变空操作)。
+    // begin 时 m_pluginStrokeOpen 仍是 false (目标尚未锁定), 不参与比对。
+    if (m_pluginStrokeOpen && m_pluginTargetRaw &&
+        (void *)validateTarget.data() != m_pluginTargetRaw) {
+        return kPluginStrokeErrStateChanged;
     }
     const QString paintOpId = (m_toolMode == ToolSmudge)
         ? QStringLiteral("colorsmudge")
@@ -2680,8 +2695,18 @@ int ReverieCore::pluginStrokeValidate()
         // dab 级会话用的是普通 painter, 画出来的墨与主笔不一致 —— v1 明确拒绝, 不画错。
         return kPluginStrokeErrUnsupportedPreset;
     }
-    // 非增量(间接绘制)预设不再拒绝: op 自己画进临时目标并在会话结束时合并, 逐点落墨语义仍然成立,
-    // 而 Krita 里"非增量"是很常见的默认值 (默认 paintbrush 就是), 拒掉等于 dab 级笔迹基本不可用。
+    // 非增量(间接绘制)预设不再拒绝: Krita 里"非增量"是很常见的默认值 (默认 paintbrush
+    // 就是), 拒掉等于 dab 级笔迹基本不可用。
+    // 已知差异 (不要写成"与主笔一致"): 用户笔迹对这类预设会 setTemporaryTarget 把墨
+    // 累积进临时目标, 抬笔时按 indirectPaintingCompositeOp + temporaryOpacity 合并一次;
+    // **插件会话不建临时目标**, 每个 dab 直接用 effectivePaintOpCompositeOp 合成进图层
+    // 设备。所以非增量预设下插件笔迹的叠加观感与用户笔迹不同 (没有"整笔累积后一次
+    // 合并"的间接绘制语义), 这是 v1 明确接受的取舍。
+    // 隐藏层: currentPaintDevice() 仍然返回设备 (只是不进投影), 落墨会写进看不见的层。
+    // 主笔靠宿主侧"隐藏"门拦, 插件会话没有那层门, 这里显式拒绝而不是静默出墨。
+    if (!layerVisible(currentLayerIndex())) {
+        return kPluginStrokeErrLayerNotPaintable;
+    }
     const QByteArray idBytes = paintOpId.toLatin1();
     if (m_selection && !reverie::PaintOpTraits::honorsPainterSelection(opView(idBytes))) {
         // 这些引擎不读 painter 的选区裁剪, 主笔靠"整批读回 + 按选区蒙版写回"补裁剪;
@@ -2693,8 +2718,11 @@ int ReverieCore::pluginStrokeValidate()
 
 void ReverieCore::pluginStrokeReleaseSession()
 {
-    // paintop 持有 painter 的裸指针: 先放 op 再删 painter (同 endStrokeBatch 的顺序)
-    m_fakeExecutor.clearPendingJobs();
+    // paintop 持有 painter 的裸指针: 先放 op 再删 painter (同 endStrokeBatch 的顺序)。
+    // job 队列是本会话**独占**的 m_pluginExecutor (不与用户笔迹 / 试画板 / drawShape 共用),
+    // 所以这里清队列不会丢别人的待处理 dab, 别人的 flushPendingJobs 也不会把本会话的
+    // job 提前刷进错误的 painter。
+    m_pluginExecutor.clearPendingJobs();
     m_pluginOp = nullptr;
     delete m_pluginDistance;
     m_pluginDistance = nullptr;
@@ -2716,9 +2744,9 @@ void ReverieCore::pluginStrokeReleaseSession()
 
 int ReverieCore::pluginStrokeEnsureSession()
 {
-    if (m_pluginSessionReady) {
-        return kPluginStrokeOk;
-    }
+    // 目标层身份复核必须在 m_pluginSessionReady 早退**之前**: 会话出墨后用户切层 /
+    // 删层 / 加锁, 早退会让墨继续落进 m_pluginTarget (旧层设备, 强引用保活), 而脏区 /
+    // 缩略图 / 撤销步全按新层记账。pluginStrokeValidate() 已经查过一遍, 这里是最后一道闸。
     if (!m_document) {
         return kPluginStrokeErrNotReady;
     }
@@ -2729,6 +2757,9 @@ int ReverieCore::pluginStrokeEnsureSession()
     if (m_pluginTargetRaw && (void *)target.data() != m_pluginTargetRaw) {
         // 会话中途被切层 / 删层: 目标设备变了, 拒绝继续 (不能画到别的层上)
         return kPluginStrokeErrStateChanged;
+    }
+    if (m_pluginSessionReady) {
+        return kPluginStrokeOk;
     }
 
     const int layerIndex = qBound(0, m_currentLayer, m_layers.size() - 1);
@@ -2765,6 +2796,13 @@ int ReverieCore::pluginStrokeEnsureSession()
 
     // 撤销事务: 一笔 = 一个 KisTransaction。先建事务再动设备 (湿笔的 interstroke data
     // 命令也要落在事务窗口里, 与主笔 flushStrokeBatch 的顺序一致)。
+    // invalidateRedoState 必须留在**建事务之前**, 不能推迟到 end 提交时: 引擎侧
+    // KisMementoManager::getMemento() 在建事务那一刻就 m_cancelledRevisions.clear()
+    // (重做信息当场没了), 而 KUndo2QStack 的重做区还留着命令; 之后 revert() 会把
+    // 本笔 memento 压进 cancelled 队首, 两边错位 = 「笔仙」+ UAF
+    // (docs/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md §3.2: 每一个暂定事务创建点前都要 purge)。
+    // 代价: 只要出过一个 dab, 被取消的这一笔会让用户重做历史失效 —— 引擎侧重做信息
+    // 在建事务时已经不可恢复, 保留 UI 重做区只会得到"按钮亮着但 redo 是空操作"的错位。
     if (m_pluginTxnPending && m_undoCaptureEnabled && m_document->undoAdapter()) {
         invalidateRedoState("plugin-stroke-begin");
         KisInterstrokeDataFactory *interstrokeDataFactory = nullptr;
@@ -2829,7 +2867,9 @@ int ReverieCore::pluginStrokeEnsureSession()
     painter->setChannelFlags(strokeChannelLockFlags(curNode));
 
     bool engineFellBack = false;
-    KisPaintOpSP op = createStrokePaintOp(painter, m_document, layerIndex, &engineFellBack);
+    // 独立 job 队列: KisBrushOp 构造时捕获 painter 的 runnable 接口, 必须在建 op 之前
+    // 由 createStrokePaintOp 挂上 m_pluginExecutor (见该函数注释)。
+    KisPaintOpSP op = createStrokePaintOp(painter, m_document, layerIndex, &engineFellBack, &m_pluginExecutor);
     if (!op) {
         delete painter;
         return kPluginStrokeErrNoBrush;
@@ -2899,12 +2939,19 @@ int ReverieCore::pluginStrokeDab(const float *coords, int arrayLen, int count)
         return kPluginStrokeErrNotOpen;
     }
     if (!coords || count <= 0 || arrayLen <= 0) {
+        // 参数非法也要干净回滚: 头文件与 Kotlin 文档都承诺"失败时会话已被干净回滚,
+        // 不会停在半开", 裸 return 会让会话停在半开 (后续 add 继续入环却无引擎会话对应)。
+        pluginStrokeCancel();
         return kPluginStrokeErrBadArgs;
     }
     // 布局与 touchStrokeMoveBatch 一致: stride 6 [x,y,pressure,tiltX,tiltY,rotation]
     // 或 stride 3 [x,y,pressure], 坐标为文档像素。
-    const int stride = (arrayLen >= count * 6) ? 6 : 3;
-    if (arrayLen < count * stride) {
+    // count 直取 jint (JNI 侧不夹取), count * 6 用 int 会溢出成负数并误判成 stride 6 →
+    // 越界读。这里用 64 位比较, 不依赖"宿主恒 <= 64"的假设。
+    const qint64 need6 = qint64(count) * 6;
+    const int stride = (qint64(arrayLen) >= need6) ? 6 : 3;
+    if (qint64(arrayLen) < qint64(count) * qint64(stride)) {
+        pluginStrokeCancel();
         return kPluginStrokeErrBadArgs;
     }
 
@@ -2989,8 +3036,9 @@ int ReverieCore::pluginStrokeDab(const float *coords, int arrayLen, int count)
     }
     m_pluginDabCount += painted;
 
-    // 批末统一排空并发 job 并落盘 (与 flushStrokeBatch 同构)
-    pluginDrainStrokeJobs(m_fakeExecutor, op, m_brushSize);
+    // 批末统一排空并发 job 并落盘 (与 flushStrokeBatch 同构)。排的是本会话独占的
+    // m_pluginExecutor: 试画板 / drawShape 的 flushPendingJobs 碰不到插件的 job。
+    pluginDrainStrokeJobs(m_pluginExecutor, op, m_brushSize);
 
     // 脏区: 引擎精确回报优先; 路径引擎 / 不回报 / 低报时按逐 dab 矩形兜底 (同主笔规则)。
     // 兜底矩形走第二遍遍历, 不为它额外缓存坐标 (热路径零分配)。
@@ -3051,6 +3099,17 @@ int ReverieCore::pluginStrokeEnd()
     if (!m_pluginStrokeOpen) {
         return kPluginStrokeErrNotOpen;
     }
+    // 收笔前必须重新校验一遍 (dab 之后状态可能已经变了):
+    //   - 协同房间在最后一批准 dab 与 end 之间开启 (begin 时不在协同) → 提交会发生在
+    //     协同房间内: 墨不进 m_collabPendingSamples, 撤销步不广播, 对端看不到;
+    //   - 目标层在最后一批准 dab 与 end 之间被切走 / 删除 / 加锁 → 事务会提交在
+    //     孤儿设备上, 撤销步变空操作。
+    // 失败一律走 cancel 回滚, 绝不提交 —— 半支持比不支持更危险。
+    const int vrc = pluginStrokeValidate();
+    if (vrc != kPluginStrokeOk) {
+        pluginStrokeCancel();
+        return vrc;
+    }
     if (!m_pluginSessionReady) {
         // 零 dab 的空会话: 没建过 painter / 事务, 直接关闭 (不留空撤销步)。
         // 兜底: EnsureSession 中途失败可能已经建了事务却没置 ready, 这里一并丢弃。
@@ -3077,8 +3136,8 @@ int ReverieCore::pluginStrokeEnd()
         return kPluginStrokeErrStateChanged;
     }
 
-    // 收尾: 排空残余 job
-    pluginDrainStrokeJobs(m_fakeExecutor, m_pluginOp.data(), m_brushSize);
+    // 收尾: 排空残余 job (本会话独占的 m_pluginExecutor)
+    pluginDrainStrokeJobs(m_pluginExecutor, m_pluginOp.data(), m_brushSize);
     if (m_pluginPainter) {
         const QVector<QRect> tail = m_pluginPainter->takeDirtyRegion();
         for (const QRect &r : tail) {

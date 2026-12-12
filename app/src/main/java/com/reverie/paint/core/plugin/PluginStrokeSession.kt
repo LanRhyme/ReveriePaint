@@ -90,6 +90,28 @@ internal class PluginStrokeBatch(capacity: Int = DEFAULT_CAPACITY) {
         return true
     }
 
+    /**
+     * 显式降级: 丢掉最旧的一半点, 保留最新点 (调用方在"这一批没被会话受理"且缓冲已满时调用,
+     * 保证随后还能写入新点而不必静默截断)。
+     *
+     * 这不是"静默截断轨迹": 只在提交被拒 (未就绪 / 已断开 / 队列满) 且缓冲写满时发生,
+     * 丢弃的永远是**最旧**的点, 最新轨迹始终保真; 起笔/抬笔批从不走这里。
+     */
+    fun dropOldestHalf() {
+        val keep = count / 2
+        val drop = count - keep
+        if (drop <= 0) return
+        if (keep > 0) {
+            System.arraycopy(x, drop, x, 0, keep)
+            System.arraycopy(y, drop, y, 0, keep)
+            System.arraycopy(pressure, drop, pressure, 0, keep)
+            System.arraycopy(tiltX, drop, tiltX, 0, keep)
+            System.arraycopy(tiltY, drop, tiltY, 0, keep)
+            System.arraycopy(time, drop, time, 0, keep)
+        }
+        count = keep
+    }
+
     /** 整批拷贝 (基本类型数组 arraycopy, 零对象分配) */
     fun copyFrom(src: PluginStrokeBatch, submitTimeMs: Long) {
         phase = src.phase
@@ -176,6 +198,14 @@ internal object PluginStrokeSession {
     /** 待派发队列容量 (满了先丢最旧的 move, 起笔/抬笔永不丢) */
     private const val PENDING_CAP = 8
 
+    /**
+     * 起笔/抬笔的硬上限: 队列里只剩 START/END 时**绝不因容量丢弃本次提交** (丢了 END, JS 会永远
+     * 停在 start 态, 下一笔的 MOVE 挂在上一个笔画上)。它们每个笔画只有各一个且按序消费, 正常不会
+     * 堆积; 只有派发线程长时间卡住时才会临时超限, 故给一个兜底上限: 到了它就丢**最旧**的一条
+     * (必然是上一笔的 START —— 少一次起笔远好过丢 END 卡死状态机)。
+     */
+    private const val PENDING_HARD_CAP = PENDING_CAP + 8
+
     /** 批缓冲复用池上限 */
     private const val POOL_CAP = 4
 
@@ -222,6 +252,16 @@ internal object PluginStrokeSession {
     @Volatile
     private var failureCount: Int = 0
 
+    /**
+     * 断开闩锁: 连续失败达到上限时置位, 供宿主**区分两条取消路径** ——
+     * 用户主动取消 (手势层取消/撤销) 与会话断开 (工具被宿主退出)。
+     * 断开路径**绝不能 touchCancel** (已落的墨要保留), 故这个标志必须活得比 [destroy] 久
+     * (宿主 `exitPluginTool()` 是先 destroy 再切工具, 视图侧的工具 setter 稍后才跑)。
+     * 只在 [ensureReady] 真正重新武装会话时清除, [consumeDisconnectLatch] 读后即清。
+     */
+    @Volatile
+    private var disconnectLatched: Boolean = false
+
     /** 连续失败达到上限时在派发线程回调一次 (宿主负责跳主线程 exitPluginTool; 会话自己不碰 UI) */
     @Volatile
     var disconnectListener: ((String) -> Unit)? = null
@@ -234,6 +274,19 @@ internal object PluginStrokeSession {
 
     /** 是否已因连续失败断开 (断开后不再受理提交, 直到 [destroy] 复位) */
     val isDisconnected: Boolean get() = disconnected
+
+    /**
+     * 读并清断开闩锁: true = "这次取消是会话断开造成的", 调用方必须按**保留墨迹**收尾
+     * (只发 END / 复位会话状态, 正常收笔), 不得 touchCancel。
+     */
+    fun consumeDisconnectLatch(): Boolean {
+        if (!disconnectLatched) return false
+        disconnectLatched = false
+        return true
+    }
+
+    /** 当前是否挂着断开闩锁 (只读探测, 不消费) */
+    fun disconnectLatched(): Boolean = disconnectLatched
 
     /** 会话沙盒是否已建好可用 */
     val isReady: Boolean get() = lock.withLock { session != null }
@@ -250,6 +303,8 @@ internal object PluginStrokeSession {
         var victim: Live? = null
         lock.withLock {
             if (disconnected) return false
+            // 重新武装 = 新的一笔: 之前的断开闩锁作废 (此后任何取消都按"用户主动"处理)
+            disconnectLatched = false
             val cur = session
             if (cur != null && cur.spec.matches(spec) && cur.runtime.isAlive) return true
             val pending = pendingSpec
@@ -332,8 +387,13 @@ internal object PluginStrokeSession {
         }
         while (queue.size >= PENDING_CAP) {
             val idx = queue.indexOfFirst { it.phase == PluginStrokePhase.MOVE }
-            // 只剩起笔/抬笔时不得丢弃: 丢弃本次 (宿主按"本次回调丢失"处理, 不算失败)
-            if (idx < 0) return false
+            // 只剩起笔/抬笔: 这两类是会话状态机的一部分, **不得因容量丢弃本次提交**
+            // (丢了 END, JS 会停在 start 态, 下一笔的 MOVE 挂在上一个笔画上)。
+            // 允许队列为它们临时超限; 到了硬上限才丢最旧的一条 (必然是上一笔的 START)。
+            if (idx < 0) {
+                if (queue.size >= PENDING_HARD_CAP) recycleLocked(queue.removeFirst())
+                break
+            }
             recycleLocked(queue.removeAt(idx))
         }
 
@@ -512,6 +572,7 @@ internal object PluginStrokeSession {
                 }
                 if (reachedLimit) {
                     disconnected = true
+                    disconnectLatched = true
                     notify = parsed.error ?: "stroke callback failed"
                 }
             }
@@ -533,6 +594,7 @@ internal object PluginStrokeSession {
             failureCount = failures
             if (failures >= MAX_CONSECUTIVE_FAILURES) {
                 disconnected = true
+                disconnectLatched = true
                 workAvailable.signalAll()
                 notify = reason
             }

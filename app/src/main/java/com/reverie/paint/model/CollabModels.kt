@@ -814,7 +814,17 @@ object CollabToolSupportPolicy {
     var activePluginToolDraws: Boolean = false
 
     /** 仅会改写当前图层像素的工具需要通过 Magma 图层所有权/锁定校验 */
-    fun requiresLayerWritePermission(tool: Tool): Boolean = when (tool) {
+    fun requiresLayerWritePermission(tool: Tool): Boolean =
+        requiresLayerWritePermission(tool, activePluginToolDraws)
+
+    /**
+     * 同上, 但由调用方显式给出"当前插件工具是否落笔"。
+     *
+     * [activePluginToolDraws] 只是 core 在工具选中 / 重建 / 退出时写进来的镜像, 存在"applyTool 把工具
+     * 切走 / 切回 PLUGIN 但镜像还没刷新"的窗口。调用方若刚在主线程算过真实值 (手势层落笔前那一行
+     * `isPluginInking`), 直接把新鲜值传进来即可, 不必依赖镜像的刷新时机。
+     */
+    fun requiresLayerWritePermission(tool: Tool, pluginToolDraws: Boolean): Boolean = when (tool) {
         Tool.BRUSH,
         Tool.ERASER,
         Tool.SMUDGE,
@@ -826,7 +836,7 @@ object CollabToolSupportPolicy {
         Tool.TRANSFORM,
         Tool.TEXT -> true
         // 插件工具: 只有声明了落笔回调的那个才真的会改像素
-        Tool.PLUGIN -> activePluginToolDraws
+        Tool.PLUGIN -> pluginToolDraws
         else -> false
     }
 }

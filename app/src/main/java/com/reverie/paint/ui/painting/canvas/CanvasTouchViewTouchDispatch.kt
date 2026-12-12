@@ -92,9 +92,9 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     if (v.isRotateHolding) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // 新一轮接触: 手势保持态的标记作废 (它只能由长按触发, 不会跨手势存活),
-                // 免得上一次遗留的标记把键盘按住 (R) 的保持态在抬笔时误收掉
-                gestureRotateHoldActive = false
+                // 新一轮接触: 手势保持态的标记与**来源位**一起作废 (它只能由长按触发, 不会跨手势存活),
+                // 免得上一次遗留的手势位让保持态在抬笔后卡死, 也免得它误收掉键盘按住 (R) 的保持态
+                endGestureRotateHold()
                 cancelCanvasTransformAnimators()
                 rotateHoldStartPos = Offset(event.x, event.y)
                 rotateHoldStartDownTime = android.os.SystemClock.uptimeMillis()
@@ -233,6 +233,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             if (strokeStarted) {
                 cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
                 cachedDriver?.feedbackManager?.stopStrokeSound()
+                abortPluginStrokeIfNeeded()
                 abortAndClearRealInk()
                 v.touchCancel()
                 strokeStarted = false
@@ -914,6 +915,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         // 12 条强制复位路径之一：三指编辑菜单/三指轻点重做接管。
         clearAllEvasionState(v)
         if (strokeStarted) {
+            abortPluginStrokeIfNeeded()
             abortAndClearRealInk()
             v.touchCancel()
             strokeStarted = false
@@ -1110,6 +1112,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         if (strokeStarted) {
             cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
             cachedDriver?.feedbackManager?.stopStrokeSound()
+            abortPluginStrokeIfNeeded()
             abortAndClearRealInk()
             v.touchCancel()
             strokeStarted = false
@@ -1516,6 +1519,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 if (strokeStarted) {
                     cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
                     cachedDriver?.feedbackManager?.stopStrokeSound()
+                    abortPluginStrokeIfNeeded()
                     abortAndClearRealInk()
                     clearAllEvasionState(v)
                     v.touchCancel()
