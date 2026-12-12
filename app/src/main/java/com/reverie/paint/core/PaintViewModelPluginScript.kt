@@ -87,9 +87,10 @@ internal fun bumpPluginAuthEpoch() {
     // 插件启停/授权/安装/卸载任一变化: 插件置位的视图保持态 (旋转/抓手) 必须一并收回,
     // 否则停用后画布会卡在旋转态 (见 PluginHostView.kt)
     resetPluginViewHolds()
-    // 同一批变化也必须清掉插件登记的手势屏蔽 (gesture.suppress): 停用/卸载/覆盖升级后
-    // 旧插件的屏蔽不得继续替用户吞掉长按吸色 (见 PluginHostGesture.kt)
-    resetPluginGestureSuppressions()
+    // 手势屏蔽是**声明式**的 (例如"橡皮/液化下不吸色"), 不是会话状态: 这里**不能**清。
+    // 插件列表刷新 (打开插件管理页) 也会 bump 授权纪元, 清掉会让屏蔽在用户只是打开管理页时
+    // 静默失效; 而且插件没有"列表刷新"事件, 没法自己补回来。
+    // 真正的清理点挂在停用 / 卸载 / 覆盖升级三处, 且只清那一个插件 (见 PluginHostGesture.kt)。
 }
 
 /** 文档代际: 每次文档切换/新建/回主页递增, 用于拦截跨文档的脚本异步写操作 */
@@ -99,8 +100,8 @@ internal var PaintViewModel.pluginDocGeneration: Int
         PluginRunGuards.docGeneration = value
         // 换文档后上一个会话的保持态不得带进新文档
         resetPluginViewHolds()
-        // 换文档后上一个会话的手势屏蔽同样不得带进新文档
-        resetPluginGestureSuppressions()
+        // 手势屏蔽与文档无关 (它是输入行为偏好), 换文档**不清**: 插件没有文档切换事件,
+        // 清了就等于静默失效且无法自愈。
     }
 
 private var PaintViewModel.pluginScriptDocGen: Int

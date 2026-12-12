@@ -95,6 +95,14 @@ internal object PluginGestureSuppressions {
         }
     }
 
+    /** 只清某一个插件的屏蔽 (停用 / 卸载 / 覆盖升级); 其它插件的声明必须继续生效 */
+    fun clearPlugin(pluginId: String) {
+        synchronized(lock) {
+            if (!byPlugin.containsKey(pluginId)) return
+            publish(byPlugin - pluginId)
+        }
+    }
+
     /** 在锁内重建并发布两张表 (调用方已持锁) */
     private fun publish(next: Map<String, Map<String, Set<String>>>) {
         val merged = LinkedHashMap<String, MutableSet<String>>()
@@ -218,6 +226,11 @@ internal val pluginGestureMethods: Map<String, PluginHostHandler> = mapOf(
  */
 internal fun resetPluginGestureSuppressions() {
     PluginGestureSuppressions.clearAll()
+}
+
+/** 只清某一个插件登记的手势屏蔽 (停用 / 卸载 / 覆盖升级时调用) */
+internal fun resetPluginGestureSuppressions(pluginId: String) {
+    PluginGestureSuppressions.clearPlugin(pluginId)
 }
 
 private val toolChangeLock = Any()

@@ -21,6 +21,7 @@ import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.JobScheduler
 import com.reverie.paint.core.plugin.ModelJobRegistry
 import com.reverie.paint.core.plugin.NetJobRegistry
+import com.reverie.paint.core.plugin.resetPluginGestureSuppressions
 import com.reverie.paint.core.plugin.PluginOverlayState
 import com.reverie.paint.core.plugin.PluginStrokeEvents
 import com.reverie.paint.core.plugin.PluginStrokeParamApply
@@ -203,6 +204,10 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             }
             installedPlugins = list
             bumpPluginAuthEpoch()
+            // 覆盖升级后旧版本登记的手势屏蔽不得继续生效 (新版本可能改主意)
+            if (result is PluginInstallResult.Success) {
+                resetPluginGestureSuppressions(result.plugin.id)
+            }
             // 覆盖升级后旧作业不得继续写回: 授权纪元已变, 在途网络/定时任务一并取消
             NetJobRegistry.cancelAll(this@importPluginFromUri, "plugin upgraded")
             JobScheduler.cancelAll("plugin upgraded")
@@ -265,6 +270,8 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         ModelJobRegistry.cancelPlugin(this, id, "plugin disabled")
         JobScheduler.cancelPlugin(id, "plugin disabled")
         PluginOverlayState.clearIfOwnedBy(id)
+        // 停用后该插件登记的手势屏蔽不得继续替用户吞掉长按吸色 (只清它自己的)
+        resetPluginGestureSuppressions(id)
     }
     syncAllPluginRegistries()
     onPluginEnabledChanged(id, enabled)
@@ -299,6 +306,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     if (activePluginToolId == id) activePluginToolId = null
     PluginSurfaceSandbox.destroyByPlugin(id)
     ModelJobRegistry.cancelPlugin(this, id, "plugin uninstalled")
+    resetPluginGestureSuppressions(id)
     clearPendingSurfaceActionsByPlugin(id)
     invalidatePluginPanelParams(id)
     val panelPrefix = "panel:$id:"
