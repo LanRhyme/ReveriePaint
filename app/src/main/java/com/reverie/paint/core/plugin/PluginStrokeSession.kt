@@ -21,6 +21,17 @@
  *     (信封 `script run superseded`), 一次主线程/引擎线程往返都不会发生, 读写方法一律不可达。
  *     代价: 回调里也拿不到只读查询 (stroke.latest / layers.list 等同样被拒)。
  *
+ *  4. **ctx.snapshot 由会话直接注入** (仍然不走 host.invoke, 因此既不阻塞也没有新权限): 宿主在**提交那一刻**
+ *     (落笔线程, 实际是主线程) 把文档尺寸 / 视图态 / 笔刷 / 选区读进 [PluginStrokeBatch.snapshot] 这个
+ *     复用实例, 会话只在派发线程把这份**基本类型副本**序列化进 ctx —— 派发线程永远不碰 Compose 快照状态,
+ *     落笔线程也不会为取快照等任何人。取不到的分组**整组缺席** (键不存在 = 未知, 绝不填假值)。
+ *
+ *  5. **回调图形输出 overlay**: 返回值白名单的第 5 个键 (与 size/opacity/flow/secondaryColor 并列)。
+ *     派发线程解析并把图元**一次编译**成 [PluginOverlayItem], 写进一个 @Volatile 单槽
+ *     ([peekPendingOverlay] / [takePendingOverlay]); **主线程**由 [PluginStrokeParamApply] 按 pluginId
+ *     限频 install 到**回调专用层** (与既有 overlay.set 的宿主层分属两层, 互不覆盖), 权限口径同为
+ *     LAYER_READ; 抬笔 / 断开 / 工具退出由 endStroke 同一条路径清空, 不留悬空图形。
+ *
  * 失败降级: 单次超时/异常/非法返回 → 丢弃本次参数、保留上一次成功补丁, 宿主无感;
  * 连续失败 ≥ [MAX_CONSECUTIVE_FAILURES] → 标记 [isDisconnected]、销毁常驻沙盒并通知宿主
  * (由 [disconnectListener] 在主线程上 exitPluginTool()), 但**绝不 touchCancel** —— 已落的墨要保留。
@@ -32,13 +43,96 @@
 package com.reverie.paint.core.plugin
 
 import android.os.SystemClock
+import androidx.compose.ui.graphics.Path
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.math.abs
 
 /** 落笔回调阶段 */
 internal enum class PluginStrokePhase { START, MOVE, END }
+
+/**
+ * 回调 ctx.snapshot 的一份**主线程**只读快照 (基本类型 + 分组位掩码; 整笔复用同一个实例, 零分配)。
+ *
+ * 由宿主在**提交那一刻**填好 (见 CanvasTouchViewToolGesture 的 capturePluginStrokeSnapshot), 会话在
+ * [PluginStrokeSession.submit] 内随轨迹一起拷走, 派发线程只把它序列化进 ctx JSON —— 派发线程
+ * **永不**读 Compose 快照状态, 落笔线程也**永不**为取快照阻塞。
+ *
+ * 缺失语义: [known] 的每一位代表"这一帧宿主确实取到了真值"; 没取到的分组在 ctx 里**整组缺席**
+ * (键不存在 = 未知), 绝不用 0 / false 之类的假值顶替。
+ */
+internal class PluginStrokeSnapshot {
+
+    companion object {
+        /** doc: {width, height} (文档像素) */
+        const val KNOWN_DOC = 1
+
+        /** view: {zoom, rotationDeg, docToScreenScale, viewportWidth, viewportHeight, panX, panY, flipX, flipY} */
+        const val KNOWN_VIEW = 2
+
+        /** brush: {size, opacity, flow, color} (与参数补丁同一口径) */
+        const val KNOWN_BRUSH = 4
+
+        /** selection: {active} */
+        const val KNOWN_SELECTION = 8
+    }
+
+    /** 已知分组位掩码; 0 = 这一帧什么都没取到 (ctx 里整个 snapshot 缺席) */
+    var known: Int = 0
+
+    var docWidth: Int = 0
+    var docHeight: Int = 0
+
+    var zoom: Float = 0f
+    var rotationDeg: Float = 0f
+    var docToScreenScale: Float = 0f
+    var viewportWidth: Float = 0f
+    var viewportHeight: Float = 0f
+    var panX: Float = 0f
+    var panY: Float = 0f
+    var flipX: Boolean = false
+    var flipY: Boolean = false
+
+    var snapSize: Double = 0.0
+    var snapOpacity: Double = 0.0
+    var snapFlow: Double = 0.0
+
+    /** 宿主当前前景色字面量 (#RRGGBB / #AARRGGBB); 只有通过十六进制校验才会置 KNOWN_BRUSH */
+    var snapColor: String = ""
+
+    var selectionActive: Boolean = false
+
+    /** 复用前复位: 只清"已知"位即可, 数值字段在重新置位时才写 */
+    fun reset() {
+        known = 0
+        snapColor = ""
+    }
+
+    /** 整份拷贝 (全基本类型 + 一个 String 引用, 零对象分配) */
+    fun copyFrom(src: PluginStrokeSnapshot) {
+        known = src.known
+        docWidth = src.docWidth
+        docHeight = src.docHeight
+        zoom = src.zoom
+        rotationDeg = src.rotationDeg
+        docToScreenScale = src.docToScreenScale
+        viewportWidth = src.viewportWidth
+        viewportHeight = src.viewportHeight
+        panX = src.panX
+        panY = src.panY
+        flipX = src.flipX
+        flipY = src.flipY
+        snapSize = src.snapSize
+        snapOpacity = src.snapOpacity
+        snapFlow = src.snapFlow
+        snapColor = src.snapColor
+        selectionActive = src.selectionActive
+    }
+}
 
 /**
  * 一次回调的轨迹批 (调用方整笔复用一个实例, 会话只读不持有)。
@@ -73,8 +167,12 @@ internal class PluginStrokeBatch(capacity: Int = DEFAULT_CAPACITY) {
     val tiltY = FloatArray(capacity)
     val time = LongArray(capacity)
 
+    /** 本批提交时刻的主线程只读快照 (调用方在 submit 前填好; 会话随轨迹一起拷走) */
+    val snapshot = PluginStrokeSnapshot()
+
     fun clear() {
         count = 0
+        snapshot.reset()
     }
 
     fun add(x: Float, y: Float, pressure: Float, tiltX: Float, tiltY: Float, timeMs: Long): Boolean {
@@ -129,14 +227,32 @@ internal class PluginStrokeBatch(capacity: Int = DEFAULT_CAPACITY) {
             System.arraycopy(src.tiltY, 0, tiltY, 0, n)
             System.arraycopy(src.time, 0, time, 0, n)
         }
+        snapshot.copyFrom(src.snapshot)
         t = submitTimeMs
     }
 }
 
 /**
+ * 一次回调产出的图形输出 (派发线程解析并**预编译**成绘制图元; 主线程 install 到回调专用层)。
+ *
+ * - 图元种类只有 rect / line / path 三种, 单次回调 ≤ [PluginStrokeSession] 里的 32 条上限;
+ * - [clear] = 先清空该插件的回调专用层; [items] 为空且 [clear] 为真 = 一次纯清空;
+ * - 坐标系与既有 overlay.set 完全一致: 所有几何量都是**文档像素**;
+ * - 未知图元类型 / 未知字段 / 非法数值一律在解析期**整体拒绝** (不静默丢弃, 也不部分生效)。
+ */
+internal class PluginStrokeOverlayRequest(
+    val pluginId: String,
+    val strokeSeq: Long,
+    val clear: Boolean,
+    val items: List<PluginOverlayItem>,
+    val commandCount: Int,
+)
+
+/**
  * 一次成功回调产出的参数补丁 (不可变; null 字段 = 不改该项)。
  *
  * [seq] 单调递增, 宿主用它判断"这一帧的补丁是不是新的"; 失败时宿主继续沿用上一份补丁。
+ * [overlay] 是与参数并列的图形输出通道 (null = 本次不改回调专用层)。
  */
 internal class PluginStrokePatch(
     val seq: Long,
@@ -144,9 +260,13 @@ internal class PluginStrokePatch(
     val opacity: Float?,
     val flow: Float?,
     val secondaryColor: String?,
+    val overlay: PluginStrokeOverlayRequest? = null,
 ) {
     val isEmpty: Boolean
         get() = size == null && opacity == null && flow == null && secondaryColor == null
+
+    /** 本补丁是否带图形输出 (图形走主线程 install, 不经过渲染线程的笔刷通道) */
+    val hasOverlay: Boolean get() = overlay != null
 }
 
 /**
@@ -218,12 +338,41 @@ internal object PluginStrokeSession {
     /** JS 回调没有返回值时 C++ 拼出的信封原文 (不是合法 JSON, 需单独识别 = "不改参数") */
     private const val UNDEFINED_VALUE_ENVELOPE = "{\"ok\":true,\"value\":undefined}"
 
-    private val ALLOWED_PATCH_KEYS = setOf("size", "opacity", "flow", "secondaryColor")
+    private val ALLOWED_PATCH_KEYS = setOf("size", "opacity", "flow", "secondaryColor", "overlay")
     private val HEX_COLOR = Regex("^#[0-9a-fA-F]{6}$")
+
+    // ---------------------------------------------------------------- 回调图形输出 (overlay) 上限
+
+    /** 单次回调最多多少条图元 (与既有 overlay.set 的 128 条不同: 回调是每帧热路径, 给更紧的上限) */
+    private const val OVERLAY_MAX_COMMANDS = 32
+
+    /** 单条 path 的点数上限 (与控件树 canvas 解析器同口径) */
+    private const val OVERLAY_MAX_PATH_POINTS = 64
+
+    /** 线宽范围 (文档像素; 与控件树 canvas 解析器同口径, 细于 1 屏幕像素由最小线宽档位表兜底) */
+    private const val OVERLAY_MIN_STROKE_WIDTH = 0.25f
+    private const val OVERLAY_MAX_STROKE_WIDTH = 32f
+    private const val OVERLAY_DEFAULT_STROKE_WIDTH = 1.5f
+
+    /** 坐标绝对值上限 (文档像素): 有限且不过分离谱, 防止 NaN / Infinity / 天文数字进绘制 */
+    private const val OVERLAY_MAX_ABS_COORD = 1.0e7f
+
+    /** overlay 对象自身只收这两个键 */
+    private val OVERLAY_KEYS = setOf("commands", "clear")
+
+    /** 各图元类型允许的字段 (未知字段一律拒绝, 不静默忽略) */
+    private val RECT_KEYS = setOf("type", "x", "y", "w", "h", "color", "fill", "strokeWidth", "radius")
+    private val LINE_KEYS = setOf("type", "x1", "y1", "x2", "y2", "color", "strokeWidth")
+    private val PATH_KEYS = setOf("type", "points", "color", "closed", "fill", "strokeWidth")
+
+    /** 颜色字面量: #RRGGBB 或 #AARRGGBB (与既有 overlay 同口径) */
+    private val OVERLAY_COLOR = Regex("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")
 
     private class Live(val spec: PluginStrokeSpec, val runtime: PluginScriptRuntime)
 
     private class Parsed(val ok: Boolean, val patch: PluginStrokePatch?, val error: String?, val fatal: Boolean)
+
+    private class OverlayParsed(val request: PluginStrokeOverlayRequest?, val error: String?)
 
     private val lock = ReentrantLock()
     private val workAvailable = lock.newCondition()
@@ -245,6 +394,26 @@ internal object PluginStrokeSession {
 
     @Volatile
     private var latestPatch: PluginStrokePatch? = null
+
+    /**
+     * 回调图形输出的单槽 (派发线程写, 主线程取; 原子引用, 永不阻塞任何一方)。
+     *
+     * 主线程由 [PluginStrokeParamApply] 在每次被会话受理的提交后 pump 一次: 先 [peekPendingOverlay]
+     * 判断是否要装 (限频 / 归属 / 权限), 再 [takePendingOverlay] 取走。抬笔后 [dropPendingOverlay]
+     * 与 endStroke 的清空同一条路径, 迟到的图形不会留在画布上。
+     */
+    private val pendingOverlay = AtomicReference<PluginStrokeOverlayRequest?>(null)
+
+    /** 主线程: 看一眼待装的图形输出 (不消费; 限频未放行时保留它等下一次 pump) */
+    fun peekPendingOverlay(): PluginStrokeOverlayRequest? = pendingOverlay.get()
+
+    /** 主线程: 取走待装的图形输出 (取走即作废, 不会重复 install) */
+    fun takePendingOverlay(): PluginStrokeOverlayRequest? = pendingOverlay.getAndSet(null)
+
+    /** 主线程 / 会话作废路径: 丢弃在途图形输出 (已 install 的内容由调用方清层) */
+    fun dropPendingOverlay() {
+        pendingOverlay.set(null)
+    }
 
     @Volatile
     private var disconnected: Boolean = false
@@ -543,7 +712,7 @@ internal object PluginStrokeSession {
                 "err" to t.javaClass.simpleName,
             )
         }
-        val parsed = parseEnvelope(envelope)
+        val parsed = parseEnvelope(envelope, spec.pluginId, batch.strokeSeq)
         var victim: Live? = null
         var notify: String? = null
         lock.withLock {
@@ -554,6 +723,9 @@ internal object PluginStrokeSession {
                 failures = 0
                 failureCount = 0
                 parsed.patch?.let { latestPatch = it }
+                // 图形输出与参数补丁同一条降级口径: 只有成功解析才发布; 失败时单槽保持上一份,
+                // 宿主那边已 install 的回调层也原样保留 (这一笔照常画完)。
+                parsed.patch?.overlay?.let { pendingOverlay.set(it) }
             } else {
                 PluginDiagnostics.log(
                     "stroke.callbackFail",
@@ -607,9 +779,15 @@ internal object PluginStrokeSession {
 
     // ---------------------------------------------------------------- 结果解析
 
-    /** ctx JSON: {strokeSeq, layerId, layerIndex, t, isStylus, points:[{x,y,pressure,tiltX,tiltY,t}]} */
+    /**
+     * ctx JSON:
+     * `{strokeSeq, layerId, layerIndex, t, isStylus, points:[{x,y,pressure,tiltX,tiltY,t}], snapshot:{...}}`
+     *
+     * `snapshot` 由宿主在提交那一刻取好的 [PluginStrokeSnapshot] 直接序列化而来 (不走 host.invoke):
+     * 只有 [PluginStrokeSnapshot.known] 里置位的分组才会出现, 取不到的分组**整组缺席** = 未知。
+     */
     private fun buildCtxJson(b: PluginStrokeBatch): String {
-        val sb = StringBuilder(96 + b.count * 96)
+        val sb = StringBuilder(320 + b.count * 96)
         sb.append("{\"strokeSeq\":").append(b.strokeSeq)
             .append(",\"layerId\":").append(b.layerId)
             .append(",\"layerIndex\":").append(b.layerIndex)
@@ -626,18 +804,63 @@ internal object PluginStrokeSession {
                 .append(",\"t\":").append(b.time[i])
                 .append('}')
         }
-        sb.append("]}")
+        sb.append(']')
+        appendSnapshotJson(sb, b.snapshot)
+        sb.append('}')
         return sb.toString()
+    }
+
+    /** 序列化只读快照; 已知分组才写, 全部未知时整个 snapshot 键缺席 (绝不填假值) */
+    private fun appendSnapshotJson(sb: StringBuilder, s: PluginStrokeSnapshot) {
+        if (s.known == 0) return
+        sb.append(",\"snapshot\":{")
+        var needComma = false
+        if (s.known and PluginStrokeSnapshot.KNOWN_DOC != 0) {
+            sb.append("\"doc\":{\"width\":").append(s.docWidth)
+                .append(",\"height\":").append(s.docHeight)
+                .append('}')
+            needComma = true
+        }
+        if (s.known and PluginStrokeSnapshot.KNOWN_VIEW != 0) {
+            if (needComma) sb.append(',')
+            sb.append("\"view\":{\"zoom\":").append(s.zoom)
+                .append(",\"rotationDeg\":").append(s.rotationDeg)
+                .append(",\"docToScreenScale\":").append(s.docToScreenScale)
+                .append(",\"viewportWidth\":").append(s.viewportWidth)
+                .append(",\"viewportHeight\":").append(s.viewportHeight)
+                .append(",\"panX\":").append(s.panX)
+                .append(",\"panY\":").append(s.panY)
+                .append(",\"flipX\":").append(s.flipX)
+                .append(",\"flipY\":").append(s.flipY)
+                .append('}')
+            needComma = true
+        }
+        if (s.known and PluginStrokeSnapshot.KNOWN_BRUSH != 0) {
+            if (needComma) sb.append(',')
+            // snapColor 只在通过十六进制校验后才置位, 因此这里不需要 JSON 转义
+            sb.append("\"brush\":{\"size\":").append(s.snapSize)
+                .append(",\"opacity\":").append(s.snapOpacity)
+                .append(",\"flow\":").append(s.snapFlow)
+                .append(",\"color\":\"").append(s.snapColor)
+                .append("\"}")
+            needComma = true
+        }
+        if (s.known and PluginStrokeSnapshot.KNOWN_SELECTION != 0) {
+            if (needComma) sb.append(',')
+            sb.append("\"selection\":{\"active\":").append(s.selectionActive)
+                .append('}')
+        }
+        sb.append('}')
     }
 
     /**
      * 信封 → 补丁。
      *
-     * - 传输失败 / 非 ok 信封 / 超时 / 沙盒已死 → 失败 (失败时宿主保留上一份补丁)
+     * - 传输失败 / 非 ok 信封 / 超时 / 沙盒已死 → 失败 (失败时宿主保留上一份补丁与上一份图形)
      * - `value` 为 undefined 或 null → 成功且**不改参数** (不发布新补丁)
      * - `value` 为对象 → 逐键校验; **未知键 / 非法值一律整体拒绝** (不静默丢弃, 也不部分生效)
      */
-    private fun parseEnvelope(envelope: String?): Parsed {
+    private fun parseEnvelope(envelope: String?, pluginId: String, strokeSeq: Long): Parsed {
         if (envelope == null) return Parsed(false, null, "callback transport failed", fatal = false)
         // JS 回调没有返回值时 C++ 拼出的 value 字面量是 undefined (不是合法 JSON), 单独识别
         if (envelope.trim() == UNDEFINED_VALUE_ENVELOPE) return Parsed(true, null, null, fatal = false)
@@ -653,10 +876,10 @@ internal object PluginStrokeSession {
         if (!obj.has("value") || obj.isNull("value")) return Parsed(true, null, null, fatal = false)
         val patchObj = obj.opt("value") as? JSONObject
             ?: return Parsed(false, null, "callback must return an object or nothing", fatal = false)
-        return parsePatch(patchObj)
+        return parsePatch(patchObj, pluginId, strokeSeq)
     }
 
-    private fun parsePatch(obj: JSONObject): Parsed {
+    private fun parsePatch(obj: JSONObject, pluginId: String, strokeSeq: Long): Parsed {
         val keys = obj.keys()
         while (keys.hasNext()) {
             val key = keys.next()
@@ -691,8 +914,170 @@ internal object PluginStrokeSession {
             }
             secondaryColor = raw
         }
+        // 图形输出与参数并列: 解析失败同样**整体拒绝** (宿主保留上一份补丁与上一份图形, 这一笔照常画完)
+        var overlay: PluginStrokeOverlayRequest? = null
+        if (obj.has("overlay") && !obj.isNull("overlay")) {
+            val raw = obj.opt("overlay")
+            if (raw !is JSONObject) return Parsed(false, null, "overlay must be an object", fatal = false)
+            val parsed = parseOverlay(raw, pluginId, strokeSeq)
+            val err = parsed.error
+            if (err != null) return Parsed(false, null, "overlay: $err", fatal = false)
+            overlay = parsed.request
+        }
         val seq = lock.withLock { ++patchSeq }
-        return Parsed(true, PluginStrokePatch(seq, size, opacity, flow, secondaryColor), null, fatal = false)
+        return Parsed(true, PluginStrokePatch(seq, size, opacity, flow, secondaryColor, overlay), null, fatal = false)
+    }
+
+    // ---------------------------------------------------------------- 回调图形输出解析
+
+    /**
+     * `overlay: { commands: [ ≤32 条 rect/line/path ], clear: Boolean }`
+     *
+     * 严格口径: overlay 自身只收 commands / clear 两个键; 每条图元只收白名单字段; 未知图元类型、
+     * 未知字段、非法数值一律**整体拒绝** (返回 error), 绝不静默丢图元或部分生效。
+     */
+    private fun parseOverlay(obj: JSONObject, pluginId: String, strokeSeq: Long): OverlayParsed {
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key !in OVERLAY_KEYS) return OverlayParsed(null, "unknown key: $key")
+        }
+        val clear = if (obj.has("clear") && !obj.isNull("clear")) {
+            obj.opt("clear") as? Boolean ?: return OverlayParsed(null, "clear must be a boolean")
+        } else {
+            false
+        }
+
+        var items: List<PluginOverlayItem> = emptyList()
+        var count = 0
+        if (obj.has("commands") && !obj.isNull("commands")) {
+            val arr = obj.opt("commands")
+            if (arr !is JSONArray) return OverlayParsed(null, "commands must be an array")
+            if (arr.length() > OVERLAY_MAX_COMMANDS) {
+                return OverlayParsed(null, "commands exceeds $OVERLAY_MAX_COMMANDS")
+            }
+            val out = ArrayList<PluginOverlayItem>(arr.length())
+            for (i in 0 until arr.length()) {
+                val raw = arr.opt(i)
+                if (raw !is JSONObject) return OverlayParsed(null, "commands[$i] must be an object")
+                val err = appendOverlayCommand(raw, out)
+                if (err != null) return OverlayParsed(null, "commands[$i]: $err")
+            }
+            items = out
+            count = arr.length()
+        }
+        if (items.isEmpty() && !clear) {
+            return OverlayParsed(null, "requires commands or clear:true")
+        }
+        return OverlayParsed(PluginStrokeOverlayRequest(pluginId, strokeSeq, clear, items, count), null)
+    }
+
+    /** 解析一条图元并追加到 [out]; 返回 null = 成功, 否则是拒绝原因 (图元类型只有 rect / line / path) */
+    private fun appendOverlayCommand(raw: JSONObject, out: MutableList<PluginOverlayItem>): String? {
+        val type = raw.opt("type") as? String ?: return "type must be a string"
+        val allowed = when (type) {
+            "rect" -> RECT_KEYS
+            "line" -> LINE_KEYS
+            "path" -> PATH_KEYS
+            else -> return "unknown command type: $type"
+        }
+        val keys = raw.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            if (key !in allowed) return "unknown $type field: $key"
+        }
+        val colorHex = raw.opt("color") as? String ?: return "color must be #RRGGBB or #AARRGGBB"
+        if (!OVERLAY_COLOR.matches(colorHex)) return "color must be #RRGGBB or #AARRGGBB"
+        val color = overlayColor(colorHex) ?: return "color must be #RRGGBB or #AARRGGBB"
+        return when (type) {
+            "rect" -> {
+                val x = readCoord(raw, "x") ?: return "x must be a finite number"
+                val y = readCoord(raw, "y") ?: return "y must be a finite number"
+                val w = readCoord(raw, "w") ?: return "w must be a finite number"
+                val h = readCoord(raw, "h") ?: return "h must be a finite number"
+                if (w < 0f || h < 0f) return "w/h must be >= 0"
+                val fill = readBool(raw, "fill", true) ?: return "fill must be a boolean"
+                val sw = readStrokeWidth(raw) ?: return strokeWidthError()
+                val radius = readRadius(raw) ?: return "radius must be >= 0"
+                out.add(PluginOverlayItem.Rect(x, y, w, h, color, fill, sw, radius))
+                null
+            }
+
+            "line" -> {
+                val x1 = readCoord(raw, "x1") ?: return "x1 must be a finite number"
+                val y1 = readCoord(raw, "y1") ?: return "y1 must be a finite number"
+                val x2 = readCoord(raw, "x2") ?: return "x2 must be a finite number"
+                val y2 = readCoord(raw, "y2") ?: return "y2 must be a finite number"
+                val sw = readStrokeWidth(raw) ?: return strokeWidthError()
+                out.add(PluginOverlayItem.Line(x1, y1, x2, y2, color, sw))
+                null
+            }
+
+            "path" -> {
+                val ptsRaw = raw.opt("points")
+                if (ptsRaw !is JSONArray) return "points must be an array of [x, y]"
+                val n = ptsRaw.length()
+                if (n < 2 || n > OVERLAY_MAX_PATH_POINTS) {
+                    return "points must have 2..$OVERLAY_MAX_PATH_POINTS points"
+                }
+                val path = Path()
+                for (i in 0 until n) {
+                    val p = ptsRaw.opt(i)
+                    if (p !is JSONArray || p.length() != 2) return "points[$i] must be [x, y]"
+                    val px = (p.opt(0) as? Number)?.toFloat()
+                    val py = (p.opt(1) as? Number)?.toFloat()
+                    if (px == null || py == null || !px.isFinite() || !py.isFinite() ||
+                        abs(px) > OVERLAY_MAX_ABS_COORD || abs(py) > OVERLAY_MAX_ABS_COORD
+                    ) {
+                        return "points[$i] coords must be finite numbers"
+                    }
+                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                }
+                val fill = readBool(raw, "fill", false) ?: return "fill must be a boolean"
+                val closed = readBool(raw, "closed", false) ?: return "closed must be a boolean"
+                if (closed) path.close()
+                val sw = readStrokeWidth(raw) ?: return strokeWidthError()
+                out.add(PluginOverlayItem.PathShape(path, color, fill, sw))
+                null
+            }
+
+            else -> "unknown command type: $type"
+        }
+    }
+
+    private fun strokeWidthError(): String =
+        "strokeWidth must be within $OVERLAY_MIN_STROKE_WIDTH..$OVERLAY_MAX_STROKE_WIDTH"
+
+    /** 必填坐标: 有限且 |v| ≤ 上限 */
+    private fun readCoord(obj: JSONObject, key: String): Float? {
+        val v = obj.opt(key) as? Number ?: return null
+        val f = v.toFloat()
+        if (!f.isFinite() || abs(f) > OVERLAY_MAX_ABS_COORD) return null
+        return f
+    }
+
+    /** 可选布尔: 缺省给 [default]; 给了但不是布尔 = null (拒绝) */
+    private fun readBool(obj: JSONObject, key: String, default: Boolean): Boolean? {
+        if (!obj.has(key) || obj.isNull(key)) return default
+        return obj.opt(key) as? Boolean
+    }
+
+    /** 可选线宽 (文档像素); 缺省 [OVERLAY_DEFAULT_STROKE_WIDTH]; 越界 / 非数字 = null (拒绝) */
+    private fun readStrokeWidth(obj: JSONObject): Float? {
+        if (!obj.has("strokeWidth") || obj.isNull("strokeWidth")) return OVERLAY_DEFAULT_STROKE_WIDTH
+        val v = obj.opt("strokeWidth") as? Number ?: return null
+        val f = v.toFloat()
+        if (!f.isFinite() || f < OVERLAY_MIN_STROKE_WIDTH || f > OVERLAY_MAX_STROKE_WIDTH) return null
+        return f
+    }
+
+    /** 可选圆角; 缺省 0; 负数 / 非数字 = null (拒绝) */
+    private fun readRadius(obj: JSONObject): Float? {
+        if (!obj.has("radius") || obj.isNull("radius")) return 0f
+        val v = obj.opt("radius") as? Number ?: return null
+        val f = v.toFloat()
+        if (!f.isFinite() || f < 0f || f > OVERLAY_MAX_ABS_COORD) return null
+        return f
     }
 
     /** 读 0..1 的有限数值; 非法返回 null */
@@ -725,6 +1110,8 @@ internal object PluginStrokeSession {
         session = null
         pendingSpec = null
         recycleAllLocked()
+        // 会话作废: 在途图形输出不得再 install (换工具 / 换文档 / 致命错误重建)
+        pendingOverlay.set(null)
         if (resetState) {
             lastMoveSubmitMs = 0L
             latestPatch = null

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -59,7 +60,9 @@ import com.reverie.paint.model.plugin.PluginWidgetColor
 import com.reverie.paint.model.plugin.PluginWidgetColumn
 import com.reverie.paint.model.plugin.PluginWidgetDivider
 import com.reverie.paint.model.plugin.PluginWidgetGrid
+import com.reverie.paint.model.plugin.PluginWidgetImage
 import com.reverie.paint.model.plugin.PluginWidgetInput
+import com.reverie.paint.model.plugin.PluginWidgetList
 import com.reverie.paint.model.plugin.PluginWidgetNode
 import com.reverie.paint.model.plugin.PluginWidgetProgress
 import com.reverie.paint.model.plugin.PluginWidgetRow
@@ -93,6 +96,7 @@ internal fun PluginWidgetTreeView(
     modifier: Modifier = Modifier,
     vm: PaintViewModel? = null,
     hostTitle: String? = null,
+    pluginId: String? = null,
 ) {
     var colorPickerNode by remember { mutableStateOf<PluginWidgetColor?>(null) }
 
@@ -118,6 +122,7 @@ internal fun PluginWidgetTreeView(
                         onAction(colorNode.id, colorNode.value)
                     }
                 },
+                pluginId = pluginId,
             )
         }
     }
@@ -147,6 +152,7 @@ private fun PluginWidgetNodeView(
     onAction: PluginWidgetAction,
     onPickColor: (PluginWidgetColor) -> Unit,
     modifier: Modifier = Modifier,
+    pluginId: String? = null,
 ) {
     val colors = Theme.current
     when (node) {
@@ -166,6 +172,7 @@ private fun PluginWidgetNodeView(
                         vm = vm,
                         onAction = onAction,
                         onPickColor = onPickColor,
+                        pluginId = pluginId,
                     )
                 }
             }
@@ -186,6 +193,7 @@ private fun PluginWidgetNodeView(
                             onAction = onAction,
                             onPickColor = onPickColor,
                             modifier = Modifier.fillMaxWidth(),
+                            pluginId = pluginId,
                         )
                     }
                 }
@@ -204,6 +212,7 @@ private fun PluginWidgetNodeView(
                         vm = vm,
                         onAction = onAction,
                         onPickColor = onPickColor,
+                        pluginId = pluginId,
                     )
                 }
             }
@@ -229,6 +238,7 @@ private fun PluginWidgetNodeView(
                                     onAction = onAction,
                                     onPickColor = onPickColor,
                                     modifier = Modifier.fillMaxWidth(),
+                                    pluginId = pluginId,
                                 )
                             }
                         }
@@ -266,6 +276,7 @@ private fun PluginWidgetNodeView(
                         vm = vm,
                         onAction = onAction,
                         onPickColor = onPickColor,
+                        pluginId = pluginId,
                     )
                 }
             }
@@ -629,6 +640,80 @@ private fun PluginWidgetNodeView(
                 onAction = onAction,
                 modifier = modifier,
             )
+        }
+
+        is PluginWidgetImage -> {
+            PluginWidgetImageView(
+                node = node,
+                vm = vm,
+                pluginId = pluginId,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetList -> {
+            PluginWidgetListView(
+                node = node,
+                enabled = enabled,
+                vm = vm,
+                onAction = onAction,
+                onPickColor = onPickColor,
+                pluginId = pluginId,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+/**
+ * 可伸缩列表: 宿主侧 LazyColumn 虚拟化, 只有视口内的项会被组合。
+ *
+ * 列表项 key 稳定 (插件给的 key, 缺省按序号), 重入时同 key 的项复用组合槽位;
+ * 协议本身仍是无状态重入 —— 宿主不保存任何滚动位置或项状态, 每次都按新树重画。
+ */
+@Composable
+private fun PluginWidgetListView(
+    node: PluginWidgetList,
+    enabled: Boolean,
+    vm: PaintViewModel?,
+    onAction: PluginWidgetAction,
+    onPickColor: (PluginWidgetColor) -> Unit,
+    pluginId: String?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Theme.current
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        node.label?.let { label ->
+            Text(text = label, color = colors.text, fontSize = 12.sp)
+        }
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(node.height.dp),
+            verticalArrangement = Arrangement.spacedBy(node.gap.dp),
+        ) {
+            items(
+                count = node.items.size,
+                // 插件 key 解析期已保证列表内唯一; 缺省 key 用 "#序号" (与合法 key 字符集不相交, 不会撞)
+                key = { index -> node.items[index].key ?: "#$index" },
+            ) { index ->
+                val item = node.items[index]
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    item.nodes.forEach { child ->
+                        PluginWidgetNodeView(
+                            node = child,
+                            enabled = enabled,
+                            vm = vm,
+                            onAction = onAction,
+                            onPickColor = onPickColor,
+                            pluginId = pluginId,
+                        )
+                    }
+                }
+            }
         }
     }
 }

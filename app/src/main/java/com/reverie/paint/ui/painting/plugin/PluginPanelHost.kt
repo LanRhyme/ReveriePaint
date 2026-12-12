@@ -425,6 +425,8 @@ private fun PluginPanelWindow(
                                     },
                                     vm = vm,
                                     hostTitle = entry.name,
+                                    // image 节点只能解析本插件命名空间 (workspace / 包内) 的字节
+                                    pluginId = entry.pluginId,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .heightIn(max = (entry.height ?: 260).coerceIn(120, maxPanelContentHeightDp).dp)

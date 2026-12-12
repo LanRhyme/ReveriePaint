@@ -194,17 +194,30 @@ function strokeToolMain() {
 
 function onStrokeStart(ctx) {
   var pts = ctx.points || [];
+  var s = ctx.snapshot || {};
   log("stroke start seq=" + ctx.strokeSeq + " layer=" + ctx.layerIndex +
       " stylus=" + ctx.isStylus + " pts=" + pts.length);
-  return { size: 40 };
+  log("snapshot keys=" + Object.keys(s).join(",") +
+      " doc=" + JSON.stringify(s.doc || null) +
+      " view=" + JSON.stringify(s.view || null) +
+      " brush=" + JSON.stringify(s.brush || null) +
+      " sel=" + JSON.stringify(s.selection || null));
+  return { size: 40, overlay: { clear: true, commands: [
+    { type: "rect", x: 40, y: 40, w: 240, h: 160, color: "#FF3366", fill: false, strokeWidth: 2 }
+  ] } };
 }
 
 function onStrokeMove(ctx) {
   var pts = ctx.points || [];
   var p = pts.length ? pts[pts.length - 1].pressure : 1;
   log("stroke move n=" + pts.length + " lastPressure=" + p.toFixed(3));
-  // 压感越大笔越粗越实: 验证补丁确实被宿主施加
-  return { size: 10 + p * 120, opacity: 0.4 + p * 0.6 };
+  var last = pts.length ? pts[pts.length - 1] : null;
+  var cmds = [];
+  if (last) {
+    cmds.push({ type: "line", x1: last.x - 40, y1: last.y - 40, x2: last.x + 40, y2: last.y + 40, color: "#33AAFF", strokeWidth: 2 });
+  }
+  // 压感越大笔越粗越实: 验证补丁确实被宿主施加; overlay 验证回调图形输出
+  return { size: 10 + p * 120, opacity: 0.4 + p * 0.6, overlay: { clear: true, commands: cmds } };
 }
 
 function onStrokeEnd(ctx) {
@@ -343,7 +356,13 @@ function surfaceTree(ctx, title) {
         { type: "text", label: "交互次数", value: String(hits) },
         { type: "button", id: "ping", label: "点我 +1" },
         { type: "toggle", id: "flag", label: "开关", value: !!st.flag },
-        { type: "slider", id: "amt", label: "数值", value: typeof st.amt === "number" ? st.amt : 0.5, min: 0.0, max: 1.0, step: 0.05 }
+        { type: "slider", id: "amt", label: "数值", value: typeof st.amt === "number" ? st.amt : 0.5, min: 0.0, max: 1.0, step: 0.05 },
+        { type: "image", id: "probe", height: 48, fit: "contain", src: { kind: "inline", data: "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAEUlEQVR4nGP4b5yGFTEMLQkAAWBmAaog36kAAAAASUVORK5CYII=" } },
+        { type: "list", id: "probeList", height: 120, items: [
+            { key: "a", nodes: [{ type: "text", label: "列表项 A", value: "A" }] },
+            { key: "b", nodes: [{ type: "text", label: "列表项 B", value: "B" }] },
+            { key: "c", nodes: [{ type: "text", label: "列表项 C", value: "C" }] }
+        ] }
       ]
     },
     state: { hits: hits, flag: st.flag, amt: st.amt }

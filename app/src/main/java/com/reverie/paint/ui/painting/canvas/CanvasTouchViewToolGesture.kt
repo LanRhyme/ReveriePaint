@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.canvas
 
+import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
@@ -15,6 +16,7 @@ import com.reverie.paint.core.plugin.PluginStrokeBatch
 import com.reverie.paint.core.plugin.PluginStrokeParamApply
 import com.reverie.paint.core.plugin.PluginStrokePhase
 import com.reverie.paint.core.plugin.PluginStrokeSession
+import com.reverie.paint.core.plugin.PluginStrokeSnapshot
 import com.reverie.paint.core.stylus.FrontBufferProbe
 import com.reverie.paint.core.stylus.UniversalKalmanPredictor
 import com.reverie.paint.model.*
@@ -59,6 +61,85 @@ private fun pluginStrokeLayerId(v: PaintViewModel): Long =
     v.layers.firstOrNull { it.index == v.currentLayerIndex }?.id ?: 0L
 
 /**
+ * 零分配的十六进制颜色校验 (#RRGGBB / #AARRGGBB)。
+ *
+ * 不用 Regex: `matches` 每次都要 new 一个 Matcher, 落笔热路径上不能有这种分配。
+ */
+private fun isSnapshotHexColor(s: String): Boolean {
+    if (s.length != 7 && s.length != 9) return false
+    if (s[0] != '#') return false
+    for (i in 1 until s.length) {
+        val c = s[i]
+        val ok = (c in '0'..'9') || (c in 'a'..'f') || (c in 'A'..'F')
+        if (!ok) return false
+    }
+    return true
+}
+
+/**
+ * 填回调 ctx.snapshot 用的主线程只读快照 (**提交那一刻**取, 写进调用方复用的实例, 零分配)。
+ *
+ * 硬约束:
+ * - 只在**主线程**读 Compose 快照状态 (文档尺寸 / 笔刷镜像 / 选区镜像) 与视图字段; 派发线程永远只序列化
+ *   这份基本类型副本, 落笔线程也不会为取快照等任何人 (会话在 submit 内随轨迹一起拷走);
+ * - 非主线程调用 (防御: 合成事件万一从别的线程进来) 时整份置为未知, **绝不**跨线程读快照状态;
+ * - 取不到的分组**整组缺席** (键不存在 = 未知), 绝不填假值: 尺寸非正、视图未布局、颜色不是十六进制
+ *   字面量时对应分组一律不置位。
+ *
+ * 取值来源: doc = `vm.docWidth/docHeight`; view = CanvasTouchView 的 `canvasZoom / canvasRotation /
+ * canvasFitScale / canvasPanX / canvasPanY / viewW / viewH / canvasFlipX / canvasFlipY`
+ * (docToScreenScale = zoom × fitScale, 与绘制同一套字段); brush = `vm.brushParams.size/opacity/flow`
+ * + `vm.brushColor` (与参数补丁同一口径); selection = `vm.hasSelection` 镜像。
+ */
+private fun CanvasTouchView.capturePluginStrokeSnapshot(v: PaintViewModel, snap: PluginStrokeSnapshot) {
+    snap.reset()
+    if (Looper.myLooper() != Looper.getMainLooper()) return
+
+    val docW = v.docWidth
+    val docH = v.docHeight
+    if (docW > 0 && docH > 0) {
+        snap.docWidth = docW
+        snap.docHeight = docH
+        snap.known = snap.known or PluginStrokeSnapshot.KNOWN_DOC
+    }
+
+    val zoom = canvasZoom
+    val rot = canvasRotation
+    val panX = canvasPanX
+    val panY = canvasPanY
+    val scale = zoom * canvasFitScale
+    if (viewW > 0 && viewH > 0 && zoom.isFinite() && rot.isFinite() && panX.isFinite() && panY.isFinite() &&
+        scale.isFinite()
+    ) {
+        snap.zoom = zoom
+        snap.rotationDeg = rot
+        snap.docToScreenScale = scale
+        snap.viewportWidth = viewW.toFloat()
+        snap.viewportHeight = viewH.toFloat()
+        snap.panX = panX
+        snap.panY = panY
+        snap.flipX = canvasFlipX
+        snap.flipY = canvasFlipY
+        snap.known = snap.known or PluginStrokeSnapshot.KNOWN_VIEW
+    }
+
+    val params = v.brushParams
+    val color = v.brushColor
+    if (isSnapshotHexColor(color) && params.size.isFinite() && params.opacity.isFinite() &&
+        params.flow.isFinite()
+    ) {
+        snap.snapSize = params.size
+        snap.snapOpacity = params.opacity
+        snap.snapFlow = params.flow
+        snap.snapColor = color
+        snap.known = snap.known or PluginStrokeSnapshot.KNOWN_BRUSH
+    }
+
+    snap.selectionActive = v.hasSelection
+    snap.known = snap.known or PluginStrokeSnapshot.KNOWN_SELECTION
+}
+
+/**
  * 落笔: 分配笔画号并立刻发 START (单点)。
  *
  * [sessionReady] 为 false 时 (插件不可用 / 会话已因连续失败断开) 只落笔不回调 —— 落笔本身不受影响。
@@ -97,13 +178,16 @@ private fun CanvasTouchView.pluginStrokePostStart(
     b.layerIndex = v.currentLayerIndex
     b.isStylus = isStylus
     b.add(docX, docY, pressure, tiltX, tiltY, timeMs)
+    // ctx.snapshot 在提交那一刻取好 (主线程, 零分配), 会话随轨迹一起拷走
+    capturePluginStrokeSnapshot(v, b.snapshot)
     val accepted = PluginStrokeSession.submit(b)
     b.clear()
     if (!accepted) return
     st.started = true
     st.lastMoveSubmitMs = SystemClock.uptimeMillis()
-    // 落笔前快照笔刷参数: 补丁只写不回滚会把插件值写进用户笔刷记忆并落盘 (见 PluginStrokeParamApply)
-    PluginStrokeParamApply.beginStroke(v)
+    // 落笔前快照笔刷参数: 补丁只写不回滚会把插件值写进用户笔刷记忆并落盘 (见 PluginStrokeParamApply);
+    // 同时打开本笔的回调图形输出窗口 (只装 strokeSeq == 本笔的图形)
+    PluginStrokeParamApply.beginStroke(v, st.strokeSeq)
     PluginStrokeParamApply.requestApply(v)
 }
 
@@ -149,6 +233,8 @@ private fun CanvasTouchView.pluginStrokeFlushMove(v: PaintViewModel, isStylus: B
     if (b.count == 0) return
     b.phase = PluginStrokePhase.MOVE
     b.isStylus = isStylus
+    // ctx.snapshot 取本批提交时刻的主线程快照 (零分配)
+    capturePluginStrokeSnapshot(v, b.snapshot)
     if (PluginStrokeSession.submit(b)) {
         st.lastMoveSubmitMs = SystemClock.uptimeMillis()
         b.clear()
@@ -182,11 +268,13 @@ private fun CanvasTouchView.pluginStrokePostEnd(
     if (docX.isFinite() && docY.isFinite()) {
         b.add(docX, docY, pressure, tiltX, tiltY, timeMs)
     }
+    capturePluginStrokeSnapshot(v, b.snapshot)
     // END 不节流、也绝不能因队列满被丢 (会话侧已保证); 抬笔后再没有 submit, 故由 requestFinalApply
     // 在有界窗口内保证 onEnd 的补丁最终被应用一次
     if (PluginStrokeSession.submit(b)) PluginStrokeParamApply.requestFinalApply(v)
     b.clear()
-    // 还原落笔前的笔刷参数 (主线程): 插件调制的值不得留在用户笔刷上
+    // 还原落笔前的笔刷参数 (主线程): 插件调制的值不得留在用户笔刷上;
+    // 同一条路径一并清空回调专用层与在途图形 (抬笔后不留悬空图形)
     PluginStrokeParamApply.endStroke(v)
 }
 
@@ -203,8 +291,10 @@ internal fun CanvasTouchView.pluginStrokeAbort(v: PaintViewModel) {
     val b = st.batch
     b.clear()
     b.phase = PluginStrokePhase.END
+    capturePluginStrokeSnapshot(v, b.snapshot)
     if (PluginStrokeSession.submit(b)) PluginStrokeParamApply.requestApply(v)
     b.clear()
+    // 取消 / 断开 / 工具退出 / 视图卸载: 笔刷参数回落笔前快照, 回调专用层与在途图形同一条路径清空
     PluginStrokeParamApply.endStroke(v)
 }
 

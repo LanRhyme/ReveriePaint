@@ -3,10 +3,11 @@
  * PluginWidgetTree.kt - 插件自建面板/对话框的受限控件树协议与纯 Kotlin 校验器 (无 Android 依赖, 可 JVM 单测)
  *
  * 脚本返回的 JSON:
- * {"title":"可选标题","width":240,"items":[ ...19 种节点... ]}
+ * {"title":"可选标题","width":240,"items":[ ...21 种节点... ]}
  *
  * 支持 8 种基础组件 + 4 种布局容器 (row/column/grid/card) + 6 种扩展组件
- * (divider/input/progress/badge/tabs/swatches) + 1 种矢量/像素自绘交互组件 (canvas)。
+ * (divider/input/progress/badge/tabs/swatches) + 1 种矢量/像素自绘交互组件 (canvas)
+ * + 2 种通用原语: image (位图显示, 引用优先) 与 list (宿主虚拟化的可伸缩列表)。
  * 宿主只按本模型渲染; 任何违规一律报错, 不做隐式修正 (slider 值不钳制, 缺失 label 不回落)
  */
 package com.reverie.paint.model.plugin
@@ -39,6 +40,8 @@ enum class PluginWidgetType(val wireName: String) {
     TABS("tabs"),
     SWATCHES("swatches"),
     CANVAS("canvas"),
+    IMAGE("image"),
+    LIST("list"),
     ;
 
     companion object {
@@ -298,6 +301,67 @@ data class PluginWidgetCanvas(
 }
 
 /**
+ * 位图来源: **只允许插件自己的命名空间** —— 工作区条目 / 包内相对路径 / 小图内联兜底。
+ * 绝不接受任意文件系统路径或 URI; 解析期就按各自白名单校验, 解析失败一律走错误路径。
+ */
+sealed interface PluginImageSource {
+    /**
+     * 插件私有工作区条目 (workspace.* 落盘的大块字节)。
+     *
+     * [rev] 是缓存代号: 同一 key 的字节被覆盖后必须换 rev, 否则宿主继续复用旧位图。
+     */
+    data class Workspace(val key: String, val rev: String?) : PluginImageSource
+
+    /** 插件包内相对路径 (经 [PluginPathGuard] 校验, 禁止绝对路径 / .. / 隐藏段) */
+    data class Package(val path: String, val rev: String?) : PluginImageSource
+
+    /** 内联 base64 小图兜底 (解码后 ≤ [PluginWidgetTreeParser.MAX_IMAGE_INLINE_BYTES]) */
+    data class Inline(val dataBase64: String) : PluginImageSource
+}
+
+/**
+ * 位图显示 (只读, 无交互)。
+ *
+ * 引用优先: 512KB 的树 JSON 只塞得下一张满规格位图, 所以大图必须走 workspace / package 引用。
+ * [fit] ∈ contain / cover / fill; [width] 缺省时铺满可用宽度; [radius] 为圆角 (dp)。
+ */
+data class PluginWidgetImage(
+    val label: String?,
+    val width: Int?,
+    val height: Int,
+    val fit: String,
+    val radius: Int,
+    val source: PluginImageSource,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.IMAGE
+}
+
+/**
+ * 列表项: [key] 可选 (缺省按序号生成), 同一列表内 key 必须唯一; [nodes] 必须非空。
+ *
+ * 列表项内容仍有独立节点预算与深度约束 (深度从项根重新计 1), 且不允许再嵌 list。
+ */
+data class PluginWidgetListItem(
+    val key: String?,
+    val nodes: List<PluginWidgetNode>,
+)
+
+/**
+ * 可伸缩列表 (宿主侧 LazyColumn 虚拟化, 只有视口内的项会被组合)。
+ *
+ * 列表项**不计入整树 MAX_NODES**, 改用独立预算: 单项 ≤ MAX_LIST_ITEM_NODES、
+ * 单列表 ≤ MAX_LIST_ITEMS、整树所有列表项合计 ≤ MAX_LIST_TOTAL_NODES。
+ */
+data class PluginWidgetList(
+    val label: String?,
+    val height: Int,
+    val gap: Int,
+    val items: List<PluginWidgetListItem>,
+) : PluginWidgetNode {
+    override val type get() = PluginWidgetType.LIST
+}
+
+/**
  * 控件树 (顶层 title / width 可选, items 允许为空数组)
  */
 data class PluginWidgetTree(
@@ -324,6 +388,8 @@ enum class PluginWidgetTreeError {
     BAD_SECTION,
     BAD_LAYOUT,
     BAD_CANVAS,
+    BAD_IMAGE,
+    BAD_LIST,
 }
 
 sealed interface PluginWidgetTreeResult {
@@ -369,11 +435,59 @@ object PluginWidgetTreeParser {
     const val MAX_PATH_POINTS = 64
     const val MAX_CANVAS_TEXT_LENGTH = 64
 
+    // ---- image 节点 ----
+
+    /** 显示边长范围 (dp) */
+    const val MIN_IMAGE_EDGE = 16
+    const val MAX_IMAGE_EDGE = 360
+
+    /** 圆角上限 (dp) */
+    const val MAX_IMAGE_RADIUS = 24
+
+    /** 内联 base64 解码后字节上限 (只作小图兜底; 再大就必须走 workspace / package 引用) */
+    const val MAX_IMAGE_INLINE_BYTES = 64 * 1024
+
+    /** 引用来源 (workspace 条目 / 包内文件) 单次读取的字节上限 */
+    const val MAX_IMAGE_SOURCE_BYTES = 4L * 1024 * 1024
+
+    /** 引用来源的像素总量上限 (只读边界, 不整体解码; 超出即报错) */
+    const val MAX_IMAGE_SOURCE_PIXELS = 4096L * 4096L
+
+    /** 解码后位图像素上限 (按显示尺寸降采样后仍超限即报错) */
+    const val MAX_IMAGE_PIXELS = 1024L * 1024L
+
+    /** 引用身份 (workspace key / 包内路径) 长度上限 */
+    const val MAX_IMAGE_REF_LENGTH = 128
+
+    /** 缓存代号长度上限 */
+    const val MAX_IMAGE_REV_LENGTH = 64
+
+    // ---- list 节点 ----
+
+    /** 列表视口高度范围 (dp) */
+    const val MIN_LIST_HEIGHT = 60
+    const val MAX_LIST_HEIGHT = 480
+
+    /** 单个列表的项数上限 */
+    const val MAX_LIST_ITEMS = 200
+
+    /** 单个列表项内的节点数上限 */
+    const val MAX_LIST_ITEM_NODES = 12
+
+    /** 整棵树所有列表项的节点合计上限 (防"多列表 × 多项"把解析与组合拖垮) */
+    const val MAX_LIST_TOTAL_NODES = 1600
+
+    /** 列表项 key 长度上限 */
+    const val MAX_LIST_KEY_LENGTH = 64
+
     private val COLOR_RGB_PATTERN = Regex("^#[0-9a-fA-F]{6}$")
     private val COLOR_HEX_PATTERN = Regex("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
     private val BUTTON_STYLES = setOf("default", "primary", "danger")
     private val BADGE_TONES = setOf("neutral", "accent", "warning", "error")
     private val TEXT_ALIGNS = setOf("left", "center", "right")
+    private val IMAGE_FITS = setOf("contain", "cover", "fill")
+    private val IMAGE_REV_PATTERN = Regex("^[A-Za-z0-9._-]{1,$MAX_IMAGE_REV_LENGTH}$")
+    private val LIST_KEY_PATTERN = Regex("^[A-Za-z0-9._:-]{1,$MAX_LIST_KEY_LENGTH}$")
 
     fun parse(json: String): PluginWidgetTreeResult {
         if (json.length > MAX_TREE_JSON_BYTES) {
@@ -416,6 +530,13 @@ object PluginWidgetTreeParser {
     /** 解析期共享状态: 节点计数与 id 去重 */
     private class Context {
         var nodeCount = 0
+
+        /** 当前列表项已用节点数 (每项开始前清零) */
+        var itemNodes = 0
+
+        /** 整棵树所有列表项的节点合计 */
+        var listItemNodes = 0
+
         val ids = HashSet<String>()
     }
 
@@ -548,33 +669,58 @@ object PluginWidgetTreeParser {
         ctx: Context,
         code: PluginWidgetTreeError,
         allowEmpty: Boolean,
+        inItem: Boolean = false,
     ): List<PluginWidgetNode> {
         val raw = field(obj, name) ?: throw Reject(code, "$path is missing")
         if (raw !is JSONArray) throw Reject(code, "$path must be an array")
         if (raw.length() == 0 && !allowEmpty) throw Reject(code, "$path must not be empty")
         val out = ArrayList<PluginWidgetNode>(raw.length())
         for (i in 0 until raw.length()) {
-            out.add(readNode(raw.opt(i), "$path[$i]", depth, ctx))
+            out.add(readNode(raw.opt(i), "$path[$i]", depth, ctx, inItem))
         }
         return out
     }
 
-    private fun readNode(raw: Any?, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+    private fun readNode(
+        raw: Any?,
+        path: String,
+        depth: Int,
+        ctx: Context,
+        inItem: Boolean = false,
+    ): PluginWidgetNode {
         if (raw !is JSONObject) {
             throw Reject(PluginWidgetTreeError.BAD_NODE, "$path must be a JSON object")
         }
         if (depth > MAX_DEPTH) {
             throw Reject(PluginWidgetTreeError.TOO_DEEP, "$path exceeds max depth $MAX_DEPTH")
         }
-        ctx.nodeCount++
-        if (ctx.nodeCount > MAX_NODES) {
-            throw Reject(PluginWidgetTreeError.TOO_MANY_NODES, "more than $MAX_NODES nodes")
+        if (inItem) {
+            // 列表项走独立预算, 不占用整树 MAX_NODES
+            ctx.itemNodes++
+            ctx.listItemNodes++
+            if (ctx.itemNodes > MAX_LIST_ITEM_NODES) {
+                throw Reject(
+                    PluginWidgetTreeError.TOO_MANY_NODES,
+                    "$path exceeds $MAX_LIST_ITEM_NODES nodes per list item",
+                )
+            }
+            if (ctx.listItemNodes > MAX_LIST_TOTAL_NODES) {
+                throw Reject(
+                    PluginWidgetTreeError.TOO_MANY_NODES,
+                    "more than $MAX_LIST_TOTAL_NODES list item nodes",
+                )
+            }
+        } else {
+            ctx.nodeCount++
+            if (ctx.nodeCount > MAX_NODES) {
+                throw Reject(PluginWidgetTreeError.TOO_MANY_NODES, "more than $MAX_NODES nodes")
+            }
         }
         val typeRaw = field(raw, "type")
         val type = (typeRaw as? String)?.let { PluginWidgetType.fromWire(it) }
             ?: throw Reject(PluginWidgetTreeError.UNKNOWN_TYPE, "$path.type is unknown")
         return when (type) {
-            PluginWidgetType.SECTION -> readSection(raw, path, depth, ctx)
+            PluginWidgetType.SECTION -> readSection(raw, path, depth, ctx, inItem)
             PluginWidgetType.TEXT -> readText(raw, path)
             PluginWidgetType.BUTTON -> readButton(raw, path, ctx)
             PluginWidgetType.SLIDER -> readSlider(raw, path, ctx)
@@ -582,10 +728,10 @@ object PluginWidgetTreeParser {
             PluginWidgetType.SELECT -> readSelect(raw, path, ctx)
             PluginWidgetType.COLOR -> readColor(raw, path, ctx)
             PluginWidgetType.SPACER -> readNoArgNode(raw, path, PluginWidgetSpacer)
-            PluginWidgetType.ROW -> readRow(raw, path, depth, ctx)
-            PluginWidgetType.COLUMN -> readColumn(raw, path, depth, ctx)
-            PluginWidgetType.GRID -> readGrid(raw, path, depth, ctx)
-            PluginWidgetType.CARD -> readCard(raw, path, depth, ctx)
+            PluginWidgetType.ROW -> readRow(raw, path, depth, ctx, inItem)
+            PluginWidgetType.COLUMN -> readColumn(raw, path, depth, ctx, inItem)
+            PluginWidgetType.GRID -> readGrid(raw, path, depth, ctx, inItem)
+            PluginWidgetType.CARD -> readCard(raw, path, depth, ctx, inItem)
             PluginWidgetType.DIVIDER -> readNoArgNode(raw, path, PluginWidgetDivider)
             PluginWidgetType.INPUT -> readInput(raw, path, ctx)
             PluginWidgetType.PROGRESS -> readProgress(raw, path)
@@ -593,6 +739,8 @@ object PluginWidgetTreeParser {
             PluginWidgetType.TABS -> readTabs(raw, path, ctx)
             PluginWidgetType.SWATCHES -> readSwatches(raw, path, ctx)
             PluginWidgetType.CANVAS -> readCanvas(raw, path, ctx)
+            PluginWidgetType.IMAGE -> readImage(raw, path)
+            PluginWidgetType.LIST -> readList(raw, path, ctx, inItem)
         }
     }
 
@@ -635,7 +783,13 @@ object PluginWidgetTreeParser {
         return id
     }
 
-    private fun readSection(obj: JSONObject, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+    private fun readSection(
+        obj: JSONObject,
+        path: String,
+        depth: Int,
+        ctx: Context,
+        inItem: Boolean,
+    ): PluginWidgetNode {
         val label = readLabel(obj, path)
         val items = readNodeArray(
             obj = obj,
@@ -645,11 +799,18 @@ object PluginWidgetTreeParser {
             ctx = ctx,
             code = PluginWidgetTreeError.BAD_SECTION,
             allowEmpty = false,
+            inItem = inItem,
         )
         return PluginWidgetSection(label, items)
     }
 
-    private fun readRow(obj: JSONObject, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+    private fun readRow(
+        obj: JSONObject,
+        path: String,
+        depth: Int,
+        ctx: Context,
+        inItem: Boolean,
+    ): PluginWidgetNode {
         val gap = readOptionalIntRange(obj, "gap", "$path.gap", 0, 24, PluginWidgetTreeError.BAD_LAYOUT) ?: 6
         val equal = optionalBoolean(obj, "equal", path, true, PluginWidgetTreeError.BAD_LAYOUT)
         val items = readNodeArray(
@@ -660,11 +821,18 @@ object PluginWidgetTreeParser {
             ctx = ctx,
             code = PluginWidgetTreeError.BAD_LAYOUT,
             allowEmpty = false,
+            inItem = inItem,
         )
         return PluginWidgetRow(items, gap, equal)
     }
 
-    private fun readColumn(obj: JSONObject, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+    private fun readColumn(
+        obj: JSONObject,
+        path: String,
+        depth: Int,
+        ctx: Context,
+        inItem: Boolean,
+    ): PluginWidgetNode {
         val gap = readOptionalIntRange(obj, "gap", "$path.gap", 0, 24, PluginWidgetTreeError.BAD_LAYOUT) ?: 6
         val items = readNodeArray(
             obj = obj,
@@ -674,11 +842,18 @@ object PluginWidgetTreeParser {
             ctx = ctx,
             code = PluginWidgetTreeError.BAD_LAYOUT,
             allowEmpty = false,
+            inItem = inItem,
         )
         return PluginWidgetColumn(items, gap)
     }
 
-    private fun readGrid(obj: JSONObject, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+    private fun readGrid(
+        obj: JSONObject,
+        path: String,
+        depth: Int,
+        ctx: Context,
+        inItem: Boolean,
+    ): PluginWidgetNode {
         val columns = readIntRange(obj, "columns", path, 2, 6, PluginWidgetTreeError.BAD_LAYOUT)
         val gap = readOptionalIntRange(obj, "gap", "$path.gap", 0, 24, PluginWidgetTreeError.BAD_LAYOUT) ?: 6
         val items = readNodeArray(
@@ -689,11 +864,18 @@ object PluginWidgetTreeParser {
             ctx = ctx,
             code = PluginWidgetTreeError.BAD_LAYOUT,
             allowEmpty = false,
+            inItem = inItem,
         )
         return PluginWidgetGrid(columns, items, gap)
     }
 
-    private fun readCard(obj: JSONObject, path: String, depth: Int, ctx: Context): PluginWidgetNode {
+    private fun readCard(
+        obj: JSONObject,
+        path: String,
+        depth: Int,
+        ctx: Context,
+        inItem: Boolean,
+    ): PluginWidgetNode {
         val title = readTitle(obj, "title", PluginWidgetTreeError.BAD_TITLE)
         val items = readNodeArray(
             obj = obj,
@@ -703,6 +885,7 @@ object PluginWidgetTreeParser {
             ctx = ctx,
             code = PluginWidgetTreeError.BAD_LAYOUT,
             allowEmpty = false,
+            inItem = inItem,
         )
         return PluginWidgetCard(title, items)
     }
@@ -964,6 +1147,191 @@ object PluginWidgetTreeParser {
             pixelsBase64 = pixelsBase64,
             liveDrag = liveDrag,
         )
+    }
+
+    /**
+     * image 节点: 引用优先 (workspace / package), 内联只作小图兜底。
+     *
+     * wire: {"type":"image","label":"可选","width":120,"height":90,"fit":"contain","radius":6,
+     *        "src":{"kind":"workspace","key":"previews/a.png","rev":"v3"}}
+     * src.kind ∈ workspace(key) / package(path) / inline(data)
+     */
+    private fun readImage(obj: JSONObject, path: String): PluginWidgetNode {
+        val label = readOptionalLabel(obj, path)
+        val width = readOptionalIntRange(
+            obj = obj,
+            name = "width",
+            path = "$path.width",
+            min = MIN_IMAGE_EDGE,
+            max = MAX_IMAGE_EDGE,
+            code = PluginWidgetTreeError.BAD_IMAGE,
+        )
+        val height = readIntRange(
+            obj = obj,
+            name = "height",
+            path = path,
+            min = MIN_IMAGE_EDGE,
+            max = MAX_IMAGE_EDGE,
+            code = PluginWidgetTreeError.BAD_IMAGE,
+        )
+        val fit = optionalString(obj, "fit", path, PluginWidgetTreeError.BAD_IMAGE) ?: "contain"
+        if (fit !in IMAGE_FITS) {
+            throw Reject(PluginWidgetTreeError.BAD_IMAGE, "$path.fit must be contain, cover, or fill")
+        }
+        val radius = readOptionalIntRange(
+            obj = obj,
+            name = "radius",
+            path = "$path.radius",
+            min = 0,
+            max = MAX_IMAGE_RADIUS,
+            code = PluginWidgetTreeError.BAD_IMAGE,
+        ) ?: 0
+
+        val srcRaw = field(obj, "src") ?: throw Reject(PluginWidgetTreeError.BAD_IMAGE, "$path.src is missing")
+        if (srcRaw !is JSONObject) {
+            throw Reject(PluginWidgetTreeError.BAD_IMAGE, "$path.src must be a JSON object")
+        }
+        val srcPath = "$path.src"
+        val kind = requireString(srcRaw, "kind", srcPath, PluginWidgetTreeError.BAD_IMAGE)
+        val rev = optionalString(srcRaw, "rev", srcPath, PluginWidgetTreeError.BAD_IMAGE)?.also {
+            if (!IMAGE_REV_PATTERN.matches(it)) {
+                throw Reject(
+                    PluginWidgetTreeError.BAD_IMAGE,
+                    "$srcPath.rev must be 1..$MAX_IMAGE_REV_LENGTH chars of [A-Za-z0-9._-]",
+                )
+            }
+        }
+        val source = when (kind) {
+            "workspace" -> {
+                val key = requireString(srcRaw, "key", srcPath, PluginWidgetTreeError.BAD_IMAGE)
+                if (!isValidWorkspaceImageKey(key)) {
+                    throw Reject(PluginWidgetTreeError.BAD_IMAGE, "$srcPath.key is not a valid workspace key")
+                }
+                PluginImageSource.Workspace(key, rev)
+            }
+
+            "package" -> {
+                val entry = requireString(srcRaw, "path", srcPath, PluginWidgetTreeError.BAD_IMAGE)
+                if (!PluginPathGuard.isSafeRelativePath(entry)) {
+                    throw Reject(PluginWidgetTreeError.BAD_IMAGE, "$srcPath.path is not a safe package-relative path")
+                }
+                PluginImageSource.Package(entry, rev)
+            }
+
+            "inline" -> {
+                if (rev != null) {
+                    throw Reject(PluginWidgetTreeError.BAD_IMAGE, "$srcPath.rev is not allowed for inline images")
+                }
+                val data = requireString(srcRaw, "data", srcPath, PluginWidgetTreeError.BAD_IMAGE)
+                val decoded = measureBase64ByteLength(data)
+                if (decoded < 0) {
+                    throw Reject(PluginWidgetTreeError.BAD_IMAGE, "$srcPath.data must be standard base64")
+                }
+                if (decoded > MAX_IMAGE_INLINE_BYTES) {
+                    throw Reject(
+                        PluginWidgetTreeError.BAD_IMAGE,
+                        "$srcPath.data exceeds $MAX_IMAGE_INLINE_BYTES bytes; use a workspace or package reference",
+                    )
+                }
+                PluginImageSource.Inline(data)
+            }
+
+            else -> throw Reject(PluginWidgetTreeError.BAD_IMAGE, "$srcPath.kind '$kind' unknown")
+        }
+        return PluginWidgetImage(label, width, height, fit, radius, source)
+    }
+
+    /**
+     * 工作区 key 白名单 (与 core 侧 workspace.* 的 key 规则同口径的纯 Kotlin 镜像)。
+     *
+     * 宿主解析时仍按 sha256(key) 定位落盘文件, key 本身不参与路径拼接; 这里只是协议期先拦掉非法 key,
+     * 避免"解析通过但读取必然失败"的半合法节点。
+     */
+    private fun isValidWorkspaceImageKey(key: String): Boolean {
+        if (key.isEmpty() || key.length > MAX_IMAGE_REF_LENGTH) return false
+        if (key.contains("..")) return false
+        if (key.startsWith("/") || key.endsWith("/")) return false
+        for (ch in key) {
+            val ok = ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' ||
+                ch == '.' || ch == '_' || ch == '-' || ch == '/'
+            if (!ok) return false
+        }
+        for (seg in key.split('/')) {
+            if (seg.isEmpty() || seg == "." || seg == "..") return false
+            if (seg.startsWith(".") || seg.endsWith(".")) return false
+        }
+        return true
+    }
+
+    /**
+     * list 节点: 宿主侧虚拟化渲染, 列表项有独立节点预算。
+     *
+     * wire: {"type":"list","label":"可选","height":240,"gap":6,
+     *        "items":[{"key":"brush-12","nodes":[ ...节点... ]}, ...]}
+     * 列表项内容深度从项根重新计 1 (仍受 MAX_DEPTH 约束), 且项内禁止再嵌 list。
+     */
+    private fun readList(
+        obj: JSONObject,
+        path: String,
+        ctx: Context,
+        inItem: Boolean,
+    ): PluginWidgetNode {
+        if (inItem) {
+            throw Reject(PluginWidgetTreeError.BAD_LIST, "$path must not appear inside a list item")
+        }
+        val label = readOptionalLabel(obj, path)
+        val height = readOptionalIntRange(
+            obj = obj,
+            name = "height",
+            path = "$path.height",
+            min = MIN_LIST_HEIGHT,
+            max = MAX_LIST_HEIGHT,
+            code = PluginWidgetTreeError.BAD_LIST,
+        ) ?: 240
+        val gap = readOptionalIntRange(obj, "gap", "$path.gap", 0, 24, PluginWidgetTreeError.BAD_LIST) ?: 6
+
+        val raw = field(obj, "items") ?: throw Reject(PluginWidgetTreeError.BAD_LIST, "$path.items is missing")
+        if (raw !is JSONArray) throw Reject(PluginWidgetTreeError.BAD_LIST, "$path.items must be an array")
+        if (raw.length() == 0) throw Reject(PluginWidgetTreeError.BAD_LIST, "$path.items must not be empty")
+        if (raw.length() > MAX_LIST_ITEMS) {
+            throw Reject(
+                PluginWidgetTreeError.TOO_MANY_NODES,
+                "$path.items exceeds $MAX_LIST_ITEMS entries",
+            )
+        }
+        val keys = HashSet<String>()
+        val items = ArrayList<PluginWidgetListItem>(raw.length())
+        for (i in 0 until raw.length()) {
+            val itemPath = "$path.items[$i]"
+            val itemRaw = raw.opt(i)
+            if (itemRaw !is JSONObject) {
+                throw Reject(PluginWidgetTreeError.BAD_LIST, "$itemPath must be a JSON object")
+            }
+            val key = optionalString(itemRaw, "key", itemPath, PluginWidgetTreeError.BAD_LIST)?.also {
+                if (!LIST_KEY_PATTERN.matches(it)) {
+                    throw Reject(
+                        PluginWidgetTreeError.BAD_LIST,
+                        "$itemPath.key must be 1..$MAX_LIST_KEY_LENGTH chars of [A-Za-z0-9._:-]",
+                    )
+                }
+                if (!keys.add(it)) {
+                    throw Reject(PluginWidgetTreeError.BAD_LIST, "$itemPath.key '$it' is used more than once")
+                }
+            }
+            ctx.itemNodes = 0
+            val nodes = readNodeArray(
+                obj = itemRaw,
+                name = "nodes",
+                path = "$itemPath.nodes",
+                depth = 1,
+                ctx = ctx,
+                code = PluginWidgetTreeError.BAD_LIST,
+                allowEmpty = false,
+                inItem = true,
+            )
+            items.add(PluginWidgetListItem(key, nodes))
+        }
+        return PluginWidgetList(label, height, gap, items)
     }
 
     private fun readDrawCommand(raw: Any?, path: String): PluginDrawCommand {

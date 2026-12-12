@@ -226,7 +226,7 @@ class PluginWidgetTreeTest {
 
     @Test
     fun `unknown or missing type is rejected`() {
-        assertEquals(PluginWidgetTreeError.UNKNOWN_TYPE, errCode("""{"items":[{"type":"image","label":"l"}]}"""))
+        assertEquals(PluginWidgetTreeError.UNKNOWN_TYPE, errCode("""{"items":[{"type":"video","label":"l"}]}"""))
         assertEquals(PluginWidgetTreeError.UNKNOWN_TYPE, errCode("""{"items":[{"label":"l"}]}"""))
         assertEquals(PluginWidgetTreeError.UNKNOWN_TYPE, errCode("""{"items":[{"type":7,"label":"l"}]}"""))
         assertEquals(PluginWidgetTreeError.UNKNOWN_TYPE, errCode("""{"items":[{"type":"Slider","id":"a","label":"l"}]}"""))

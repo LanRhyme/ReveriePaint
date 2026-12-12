@@ -213,6 +213,8 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                     onAction = { id, value -> vm.dispatchPluginDialogAction(id, value) },
                     vm = vm,
                     hostTitle = session.name,
+                    // image 节点只能解析本插件命名空间 (workspace / 包内) 的字节
+                    pluginId = session.pluginId,
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = dialogScrollMaxHeight)
