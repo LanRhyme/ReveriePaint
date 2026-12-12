@@ -78,6 +78,15 @@ enum class PluginPermission(
 
     /** 插件私有的应用级 blob 工作区 (workspace.*): 暂存 / 缓存 / 中间产物, 与文档无关, 插件之间互相不可见 */
     WORKSPACE("workspace", PluginPermissionRisk.LOW),
+
+    /**
+     * 跨插件消息总线 (bus.emit / bus.poll)。
+     *
+     * 高危: 这是插件之间**唯一的共享通道** —— 一条消息发出去, 任何声明订阅该主题的插件都能读到字节。
+     * 宿主只做"投递字节 + 订阅主题", 不理解也不校验内容语义; 主题还必须在 manifest 的
+     * bus.publish / bus.subscribe 里显式声明 (权限与主题声明两者都要), 未声明的一律拒绝。
+     */
+    PLUGIN_BUS("plugin_bus", PluginPermissionRisk.HIGH),
     ;
 
     val isHighRisk: Boolean get() = risk == PluginPermissionRisk.HIGH

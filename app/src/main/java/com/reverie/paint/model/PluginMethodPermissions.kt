@@ -182,6 +182,8 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     // 定时重入/取消本插件自己的任务: 到点仍按目标方法自身的权限与协同门控校验
     "jobs.after" to null,
     "jobs.cancel" to null,
+    // 定时重入插件**自己的脚本入口** (新沙盒执行 manifest 已声明的入口); 入口内 host.invoke 仍按各方法自身门控
+    "jobs.afterScript" to PluginPermission.DOCUMENT_META,
 
     // ---------------------------------------------------------------- provider: 手写笔设置 (PluginHostStylus*.kt)
     "stylus.settings.get" to PluginPermission.DOCUMENT_META,
@@ -301,6 +303,12 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "brush.resource.list" to PluginPermission.DOCUMENT_META,
     "brush.preset.import" to PluginPermission.BRUSH_WRITE,
     "brush.preset.export" to PluginPermission.DOCUMENT_META,
+
+    // ---------------------------------------------------------------- provider: 跨插件消息总线 (PluginHostBus.kt)
+    // 只投递字节 + 订阅主题, 不理解内容语义; 主题必须在 manifest 的 bus.publish / bus.subscribe 里
+    // 显式声明, 未声明一律拒绝; from 恒为宿主认定的 pluginId, 插件无法伪造发送方
+    "bus.emit" to PluginPermission.PLUGIN_BUS,
+    "bus.poll" to PluginPermission.PLUGIN_BUS,
 )
 
 /**

@@ -22,14 +22,18 @@ import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginRunContext
 import com.reverie.paint.core.plugin.PluginScriptRuntime
 import com.reverie.paint.core.plugin.InstalledPlugin
+import com.reverie.paint.core.plugin.JobScheduler
+import com.reverie.paint.core.plugin.netFingerprintOf
 import com.reverie.paint.core.plugin.resetPluginGestureSuppressions
 import com.reverie.paint.core.plugin.resetPluginViewHolds
 import com.reverie.paint.model.CollabToolSupportPolicy
 import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.QuickActionCatalog
 import com.reverie.paint.model.Tool
+import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginParamValueCodec
+import com.reverie.paint.model.plugin.PluginPathGuard
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
 import kotlinx.coroutines.Dispatchers
@@ -481,6 +485,117 @@ internal fun PaintViewModel.runPluginScript(
             drainNextPendingSurfaceAction()
         }
     }
+}
+
+/**
+ * 定时任务 (jobs.afterScript) 的入口白名单: **只认该插件 manifest 已声明的入口函数名**。
+ *
+ * 白名单 = 主脚本入口 (DEFAULT_SCRIPT_ENTRY) ∪ actions/tools/panels/dialogs 各自声明的 entry。
+ * 插件**没有**任何按路径或任意函数名指定入口的手段: 请求串先过 [PluginPathGuard.isValidParamKey]
+ * (ASCII 标识符, ≤64 字符) 再查集合, 声明式面板/对话框在 html 模式下 entry 为空串, 一律不入集合。
+ * 落笔回调 (tools[].stroke.onStart/onMove/onEnd) 属于落笔生命周期, 刻意**不**进白名单。
+ */
+private fun isDeclaredPluginScriptEntry(manifest: PluginManifest, entry: String): Boolean {
+    if (!PluginPathGuard.isValidParamKey(entry)) return false
+    if (manifest.type != PluginType.SCRIPT_JS || manifest.scriptPath.isNullOrEmpty()) return false
+    if (entry == PluginManifest.DEFAULT_SCRIPT_ENTRY) return true
+    return manifest.actions.any { it.entry == entry } ||
+        manifest.tools.any { it.entry == entry } ||
+        manifest.panels.any { it.entry == entry } ||
+        manifest.dialogs.any { it.entry == entry }
+}
+
+/**
+ * 定时任务 (jobs.afterScript) 到点: 用**新沙盒**执行插件 manifest 已声明的入口函数。
+ *
+ * 必须在主线程调用 (JobScheduler 的到点回调跑在 mainHandler 上): 入口只做复核 + 置忙碌位 + 起 IO 协程,
+ * 立即返回, 不阻塞 UI, 更不碰落笔线程。
+ *
+ * 并发语义 (与在途宏的关系):
+ * - 起跑前要求宿主空闲: 脚本/控制台/控件树运行与 WebView 桥、定时派发**全部不在途**才起跑,
+ *   否则本次不派发 (返回 "host busy")。宿主不做重试: 脚本一次运行窗口可达 eval 5s + call 10s,
+ *   300ms 级重试等不到空闲; 插件在自己的入口里用 jobs.afterScript 重排即可。
+ * - 起跑即 [beginPluginRun]: 推进 runSeq 并对齐代际守卫与事件下限。此刻没有任何在途宏可被误杀;
+ *   反之本次运行期间任何新起的脚本/控制台运行都会顶掉它 (其 host.invoke 立刻得到 script run superseded)。
+ * - 忙碌位复用 [pluginScriptBusy]: 定时运行期间用户点插件动作与 jobs.after 派发一律按既有 "host busy" 让路。
+ * - 事件下限取**登记时刻**的 [eventFloor] (与 jobs.after 同口径): 定时入口能拉到"排定时器到起跑之间"发生的事件,
+ *   但看不到更早的会话历史; 文档代际未变是前提, 故不会跨文档泄漏。
+ * - 后台路径绝不弹 UI: 不弹 toast、不弹授权弹窗 (高危权限未确认直接不派发), 结果只进诊断日志。
+ *
+ * 返回本次起跑结果的一句话原因 ("started" / "host busy" / "entry not declared" ...), 供 JobScheduler 记诊断。
+ */
+internal fun PaintViewModel.startPluginJobScript(
+    pluginId: String,
+    docGen: Int,
+    authEpoch: Int,
+    entry: String,
+    argsJson: String,
+    eventFloor: Long = 0L,
+): String {
+    if (!isAppContextReady()) return "app not ready"
+    if (docGen != pluginDocGeneration) return "document changed"
+    if (authEpoch >= 0 && authEpoch != currentPluginAuthEpoch()) return "auth epoch changed"
+    val plugin = installedPlugins.find { it.id == pluginId } ?: return "unknown plugin"
+    if (!plugin.enabled || plugin.isBroken) return "plugin disabled"
+    val manifest = plugin.manifest ?: return "plugin broken"
+    val scriptPath = manifest.scriptPath ?: return "no script entry file"
+    // 到点复核入口白名单: 覆盖升级可能已把该入口从 manifest 里删掉
+    if (!isDeclaredPluginScriptEntry(manifest, entry)) return "entry not declared"
+    if (plugin.needsPermissionConfirm) return "permission not confirmed"
+    if (pluginScriptBusy || pluginConsoleBusy || webViewCallActive.get() || jobCallActive.get()) {
+        return "host busy"
+    }
+    pluginScriptBusy = true
+    val token = beginPluginRun()
+    // beginPluginRun 把事件下限抬到了"此刻"; 定时入口要能拉到登记之后发生的事件, 故回落到登记时刻的下限。
+    // 此刻宿主空闲 (上面刚复核过), 不会有人在途读这个共享下限。
+    if (eventFloor > 0L && eventFloor < PluginEvents.latestSeq()) {
+        pluginScriptEventFloor = eventFloor
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+        val envelope: String = try {
+            val source = PluginRepository.readEntryText(plugin, scriptPath, 256L * 1024)
+            if (source == null) {
+                PluginHostBridge.error("cannot read script source")
+            } else {
+                val runtime = PluginScriptRuntime(pluginId)
+                runtime.runToken = token
+                try {
+                    if (!runtime.start(SCRIPT_MEMORY_LIMIT, SCRIPT_STACK_LIMIT)) {
+                        PluginHostBridge.error("cannot create script sandbox")
+                    } else {
+                        val evalError = runtime.evalBlocking(source, scriptPath, SCRIPT_EVAL_TIMEOUT_MS)
+                        if (evalError != null) {
+                            PluginHostBridge.error(evalError)
+                        } else {
+                            runtime.callBlocking(entry, argsJson, SCRIPT_CALL_TIMEOUT_MS)
+                        }
+                    }
+                } finally {
+                    runtime.destroy()
+                }
+            }
+        } catch (t: Throwable) {
+            // 读包/解析参数等异常不得让忙碌位永久置位 (协程取消由 onCleared 的会话重置兜底, 照常上抛)
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            PluginDiagnostics.log("jobs.scriptException", "plugin" to pluginId, "msg" to t.javaClass.simpleName)
+            PluginHostBridge.error("script run failed: ${t.javaClass.simpleName}")
+        }
+        PluginDiagnostics.log(
+            "jobs.scriptRun",
+            "plugin" to pluginId,
+            "entry" to entry,
+            "result" to envelope.take(200),
+        )
+        withContext(Dispatchers.Main) {
+            // 已被文档重置或新运行取代: 不得清掉新运行的忙碌位
+            if (token != pluginScriptRunSeq) return@withContext
+            pluginScriptBusy = false
+            // 脚本里打开的面板/对话框在运行期间只能入队, 收尾时排空一次 (与普通脚本运行同口径)
+            drainNextPendingSurfaceAction()
+        }
+    }
+    return "started"
 }
 
 /** 文档切换/退出时清理脚本会话态 (运行时随执行结束即销毁, 此处清镜像) */
@@ -1528,6 +1643,44 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         "events.latest" -> {
             if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
             PluginHostBridge.ok(JSONObject().put("seq", PluginEvents.latestSeq()))
+        }
+
+        // ---- 定时重入插件**自己的脚本入口** (jobs.afterScript): 到点用新沙盒执行 manifest 已声明的入口 ----
+        // 入口内部调用的 host.invoke 仍按各方法自身的权限与协同门控校验; 插件已停用/卸载/授权纪元变化则不派发
+        "jobs.afterScript" -> {
+            if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
+            if (!isAppContextReady()) return PluginHostBridge.error("no active document session")
+            val delayMs = args.optLong("delayMs", 0L)
+            if (delayMs < 0L || delayMs > JobScheduler.MAX_DELAY_MS) {
+                return PluginHostBridge.error("delayMs must be 0..${JobScheduler.MAX_DELAY_MS}")
+            }
+            val entry = args.optString("entry", "").trim()
+            if (entry.isEmpty() || entry.length > JobScheduler.MAX_ENTRY_CHARS) {
+                return PluginHostBridge.error("entry required (<= ${JobScheduler.MAX_ENTRY_CHARS} chars)")
+            }
+            val manifest = plugin.manifest ?: return PluginHostBridge.error("plugin broken")
+            // 只认 manifest 已声明的入口: 任意路径 / 任意函数名一律拒绝
+            if (!isDeclaredPluginScriptEntry(manifest, entry)) {
+                return PluginHostBridge.error("entry not declared in manifest: $entry")
+            }
+            val entryArgs = args.optJSONObject("args") ?: JSONObject()
+            val entryArgsJson = entryArgs.toString()
+            if (entryArgsJson.length > JobScheduler.MAX_ARGS_CHARS) {
+                return PluginHostBridge.error("args too large (<= ${JobScheduler.MAX_ARGS_CHARS} chars)")
+            }
+            JobScheduler.sweep(this)
+            val jobId = JobScheduler.schedule(
+                vm = this,
+                pluginId = pluginId,
+                delayMs = delayMs,
+                method = "",
+                argsJson = entryArgsJson,
+                fingerprint = netFingerprintOf(plugin),
+                scriptEntry = entry,
+            ) ?: return PluginHostBridge.error(
+                "too many scheduled jobs (max ${JobScheduler.MAX_TIMERS_PER_PLUGIN})",
+            )
+            PluginHostBridge.ok(JSONObject().put("jobId", jobId))
         }
         else -> PluginHostBridge.error("unknown method: $method")
     }

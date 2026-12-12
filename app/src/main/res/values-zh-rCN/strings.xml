@@ -5037,6 +5037,7 @@
     <string name="plugin_perm_model_infer">下载模型并对图层像素做推理</string>
     <string name="plugin_perm_file_io">让你选择与保存文件</string>
     <string name="plugin_perm_workspace">存放它自己的工作文件</string>
+    <string name="plugin_perm_plugin_bus">与其它插件收发消息</string>
     <string name="plugin_default_layer_name">插件图层</string>
     <string name="plugin_default_group_name">插件图层组</string>
     <string name="plugin_default_palette_name">插件色板</string>

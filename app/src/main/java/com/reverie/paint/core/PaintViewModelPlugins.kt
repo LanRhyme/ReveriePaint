@@ -23,6 +23,7 @@ import com.reverie.paint.core.plugin.ModelJobRegistry
 import com.reverie.paint.core.plugin.NetJobRegistry
 import com.reverie.paint.core.plugin.PluginFileJobs
 import com.reverie.paint.core.plugin.PluginWorkspace
+import com.reverie.paint.core.plugin.resetPluginBus
 import com.reverie.paint.core.plugin.resetPluginGestureSuppressions
 import com.reverie.paint.core.plugin.PluginOverlayState
 import com.reverie.paint.core.plugin.PluginStrokeEvents
@@ -209,6 +210,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             // 覆盖升级后旧版本登记的手势屏蔽不得继续生效 (新版本可能改主意)
             if (result is PluginInstallResult.Success) {
                 resetPluginGestureSuppressions(result.plugin.id)
+                resetPluginBus(result.plugin.id)
             }
             // 覆盖升级后旧作业不得继续写回: 授权纪元已变, 在途网络/定时任务一并取消
             NetJobRegistry.cancelAll(this@importPluginFromUri, "plugin upgraded")
@@ -280,6 +282,8 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         PluginOverlayState.clearIfOwnedBy(id)
         // 停用后该插件登记的手势屏蔽不得继续替用户吞掉长按吸色 (只清它自己的)
         resetPluginGestureSuppressions(id)
+    resetPluginBus(id)
+        resetPluginBus(id)
     }
     syncAllPluginRegistries()
     onPluginEnabledChanged(id, enabled)

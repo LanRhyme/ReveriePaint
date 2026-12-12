@@ -534,6 +534,16 @@ function selftestPrimitives() {
     }
     if (builtin) call("brush.preset.export", { id: builtin.id });
   }
+  // ---- 跨插件总线: 未声明主题必须被拒 ----
+  call("bus.emit", { topic: "selftest.ping", data: "hello-bus" });
+  call("bus.poll", {});
+  call("bus.emit", { topic: "undeclared.topic", data: "x" });
+  call("bus.poll", { topic: "undeclared.topic" });
+
+  // ---- 定时重入脚本入口: 未声明入口必须被拒 ----
+  call("jobs.afterScript", { delayMs: 600, entry: "selftestModel" });
+  call("jobs.afterScript", { delayMs: 600, entry: "notDeclaredEntry" });
+
   log("=== primitives end ===");
   return { ok: true };
 }

@@ -93,6 +93,7 @@ internal object PluginHostMethods {
             putAll(pluginWorkspaceMethods)
             putAll(pluginFileMethods)
             putAll(pluginBrushImportMethods)
+            putAll(pluginBusMethods)
             putAll(pluginGestureMethods)
         }
     }

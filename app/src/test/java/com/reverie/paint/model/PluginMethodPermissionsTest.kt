@@ -302,8 +302,20 @@ class PluginMethodPermissionsTest {
     @Test
     fun `jobs methods stay unschedulable and delegate to the target gate`() {
         val jobs = PLUGIN_METHOD_PERMISSIONS.filterKeys { it.startsWith("jobs.") }
-        assertEquals("jobs.* 方法集合漂移", setOf("jobs.after", "jobs.cancel"), jobs.keys)
-        assertTrue("jobs.* 不应自带权限 (到点重入时按目标方法自身门控): $jobs", jobs.values.all { it == null })
+        assertEquals(
+            "jobs.* 方法集合漂移",
+            setOf("jobs.after", "jobs.cancel", "jobs.afterScript"),
+            jobs.keys,
+        )
+        // after / cancel 是纯转发 (到点仍按目标方法自身门控); afterScript 自身要求 document_meta,
+        // 因为"后台自动执行插件代码"不该是零权限插件默认可用的隐式通道
+        assertEquals("jobs.after 应无自身权限", null, jobs["jobs.after"])
+        assertEquals("jobs.cancel 应无自身权限", null, jobs["jobs.cancel"])
+        assertEquals(
+            "jobs.afterScript 应要求 document_meta",
+            PluginPermission.DOCUMENT_META,
+            jobs["jobs.afterScript"],
+        )
         val scheduler = sourceFile(jobSchedulerRel).text
         assertTrue("JobScheduler 必须禁排 jobs. 前缀", scheduler.contains("\"jobs.\""))
         assertTrue("JobScheduler 必须禁排 __ 前缀", scheduler.contains("\"__\""))
@@ -332,6 +344,7 @@ class PluginMethodPermissionsTest {
             PluginPermission.STYLUS_WRITE,
             PluginPermission.MODEL_INFER,
             PluginPermission.FILE_IO,
+            PluginPermission.PLUGIN_BUS,
         )
         assertEquals(
             "高危权限集合与 PluginPermission.isHighRisk 不一致",

@@ -11,8 +11,14 @@
  * "缩得很小时线宽不足 1 屏幕像素要补足" 需要的最小线宽样式同样在 set 期预建 ([PluginMinStrokeStyles]),
  * 绘制期只查表, 不 new Stroke。
  *
- * 本文件同时持有**两层**内容: 宿主层 (overlay.set/get/clear) 与落笔回调专用层 (按 pluginId),
- * 绘制侧读到的 [PluginOverlayState.content] 是两层的合并视图 (见该 object 的 KDoc)。
+ * 本文件按**插件命名空间**各存一份, 互不覆盖:
+ * - **宿主层** (hostLayers): `overlay.set` / `overlay.get` / `overlay.clear`, 每个 pluginId 一份,
+ *   写入只替换调用方自己那一份;
+ * - **回调专用层** (callbackLayers): 落笔期回调的 `overlay` 返回值, 同样每个 pluginId 一份,
+ *   只能由 [PluginOverlayState.installCallbackLayer] / [clearCallbackLayer] / [clearCallbackLayers] 动。
+ *
+ * 绘制侧读到的 [PluginOverlayState.content] 是按固定顺序合并好的不可变快照 (宿主层在下、回调层在上,
+ * 各自按 pluginId 字典序); 合并只在 install / 清空时重算一次 (set 期分配), 绘制期按下标只读。
  */
 package com.reverie.paint.core.plugin
 
@@ -33,6 +39,7 @@ import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.reverie.paint.model.plugin.PluginDrawCommand
+import java.util.TreeMap
 import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.abs
@@ -178,7 +185,7 @@ internal object PluginMinStrokeStyles {
 }
 
 /**
- * 叠加层内容快照 (不可变; 用普通类而非 data class, 保证每次 install 都触发重绘)
+ * 单个插件的一层叠加内容快照 (不可变; 宿主层与回调专用层共用同一个类型)
  */
 internal class PluginOverlayContent(
     val ownerPluginId: String,
@@ -190,44 +197,89 @@ internal class PluginOverlayContent(
 ) {
     val isEmpty: Boolean get() = items.isEmpty() && pixels == null
 
+    /** 该层像素块解码后占的原生字节 (ARGB_8888 = w×h×4; 无像素块为 0) —— 合计预算用 */
+    val pixelBytes: Long
+        get() = if (pixels == null) 0L else pixelWidth.toLong() * pixelHeight.toLong() * 4L
+
     companion object {
         val EMPTY = PluginOverlayContent("", emptyList(), 0, null, 0, 0)
     }
 }
 
 /**
+ * 绘制侧只读的合并快照 (不可变; 用普通类而非 data class, 保证每次 install 都触发重绘)。
+ *
+ * [layers] 在 install / 清空时一次性排好: 宿主层按 pluginId 字典序在下, 回调专用层按 pluginId 字典序在上;
+ * 空层不入列。绘制期只按下标读 [layers] 与各层的 items, 不分配、不排序。
+ */
+internal class PluginOverlayFrame(
+    val layers: Array<PluginOverlayContent>,
+    val commandCount: Int,
+    /** 当前有内容的 pluginId (升序去重) —— 生命周期清扫用, 绘制期不读 */
+    val ownerPluginIds: List<String>,
+) {
+    val isEmpty: Boolean get() = layers.isEmpty()
+
+    companion object {
+        val EMPTY = PluginOverlayFrame(emptyArray(), 0, emptyList())
+    }
+}
+
+/** overlay.set 写入结果: [error] 为 null 即成功; 非 null 是给插件的错误信封文案 (此时状态一个字没动) */
+internal class PluginOverlayWriteResult(val error: String?)
+
+/**
+ * 宿主层最多多少个插件各占一层: 防止几十个插件各挂一层把每帧绘制拖慢 (层数直接乘进绘制热路径)。
+ */
+private const val OVERLAY_MAX_PLUGIN_LAYERS = 8
+
+/**
+ * 回调专用层最多多少个插件同时挂着 (防御性上限): 回调层只在落笔期存在, 抬笔即清; 超出时静默不装
+ * (该入口无法回错误信封), 只记一条诊断。
+ */
+private const val OVERLAY_MAX_CALLBACK_LAYERS = 8
+
+/**
+ * 所有插件宿主层**合计**的像素块字节上限: 2 MiB = 8 个满规格 256×256 RGBA 像素块, 与层数上限对齐。
+ *
+ * 单插件口径一字未改 (解析器仍按 ≤256×256 且 ≤65536 像素把关, 单份解码后 ≤256 KiB); 这里只防
+ * "多个插件各自满规格" 把常驻解码位图堆到无上限 —— 位图是这层里唯一真正占原生内存的东西。
+ */
+private const val OVERLAY_TOTAL_MAX_PIXEL_BYTES = 2L * 1024 * 1024
+
+/** 像素解码缓存条目上限: 超限时整体清空 (最坏只是各插件多解码一次) */
+private const val OVERLAY_PIXEL_CACHE_MAX = 16
+
+/**
  * 插件画布叠加层状态 (应用级单例, 与单实例引擎假设一致)
  *
- * 两层内容, 各自 install / 各自清空, **互不覆盖**:
- * - **宿主层** ([hostContent]): `overlay.set` / `overlay.clear` / `overlay.get` 的唯一数据源, 语义一字未改
- *   (全局单份 + 归属校验);
- * - **回调专用层** ([callbackLayers]): 落笔期回调的 `overlay` 返回值, 按 pluginId 各存一份,
- *   只能由 [installCallbackLayer] / [clearCallbackLayer] / [clearCallbackLayers] 动,
- *   抬笔 / 断开 / 工具退出由 [PluginStrokeParamApply.endStroke] 同一条路径清空。
+ * 内容按 pluginId **命名空间化**: 宿主层 ([hostLayers]) 与回调专用层 ([callbackLayers]) 各是一张
+ * pluginId → [PluginOverlayContent] 的表, 各自 install / 各自清空, **互不覆盖**:
+ * - `overlay.set` 只替换调用方自己那一份宿主层, 别的插件的层与全部回调层一个字不动;
+ * - `overlay.get` 只回自己那份摘要; `overlay.clear` 只清自己那份宿主层 (没有层不是错误);
+ * - 落笔期回调的图形输出只动自己那一份回调层, 抬笔 / 断开 / 工具退出由
+ *   [PluginStrokeParamApply.endStroke] 同一条路径清空。
  *
- * 绘制侧 ([PluginCanvasOverlay]) 只读合并视图 [content] (宿主层在下, 回调层在上); 合并只在 install /
- * 清空时重算一次 (set 期分配), 绘制期只读这份不可变快照 —— 绘制热路径零分配。
+ * 绘制侧 ([PluginCanvasOverlay]) 只读合并快照 [content]: 宿主层在下、回调层在上, 各自按 pluginId
+ * 字典序; 合并只在 install / 清空时重算一次 (set 期分配), 绘制期按下标只读 —— 绘制热路径零分配。
  *
  * 线程约定:
- * - [content] / [hostContent] / [callbackLayers] 是主线程状态, **只能在主线程写/读**;
+ * - [content] / [hostLayers] / [callbackLayers] 是主线程状态, **只能在主线程写/读**;
  *   工作线程要读写一律经 PaintViewModel.mainRead
- * - [pixelsFor] 是给工作线程用的纯解码入口 (位图构建不需要主线程), 只碰 @Volatile 普通字段
+ * - [pixelsFor] 是给工作线程用的纯解码入口 (位图构建不需要主线程), 内部有锁, 不碰主线程状态
  */
 internal object PluginOverlayState {
 
-    /** 宿主层内容 (overlay.set 写入的那一份; 主线程读写) */
-    private var hostContent: PluginOverlayContent by mutableStateOf(PluginOverlayContent.EMPTY)
+    /** 宿主层: pluginId → overlay.set 写入的那一份 (主线程读写; TreeMap = 固定字典序) */
+    private val hostLayers = TreeMap<String, PluginOverlayContent>()
 
     /** 回调专用层: pluginId → 该插件最近一次回调图形输出 (主线程读写; 落笔期专用) */
-    private val callbackLayers = LinkedHashMap<String, PluginOverlayContent>()
+    private val callbackLayers = TreeMap<String, PluginOverlayContent>()
 
     /**
-     * 绘制侧读取的合并视图 (宿主层 + 回调专用层, 回调层画在上层); EMPTY = 无内容。
-     *
-     * [ownerPluginId] 沿用宿主层归属; 宿主层为空时取第一个回调层的 pluginId, 便于绘制侧的
-     * "归属插件被停用/卸载 → 清空" 兜底逻辑仍然有意义。
+     * 绘制侧读取的合并快照 (宿主层在下、回调专用层在上, 各自按 pluginId 字典序); EMPTY = 无内容。
      */
-    var content: PluginOverlayContent by mutableStateOf(PluginOverlayContent.EMPTY)
+    var content: PluginOverlayFrame by mutableStateOf(PluginOverlayFrame.EMPTY)
         private set
 
     /**
@@ -244,24 +296,41 @@ internal object PluginOverlayState {
         userVisible = !userVisible
     }
 
-    // 像素块缓存: 内容未变时复用已解码位图, 不重建 (绘制侧拿到的永远是现成 ImageBitmap)
-    @Volatile private var lastPixelsBase64: String? = null
-    @Volatile private var lastPixels: ImageBitmap? = null
-    @Volatile private var lastPixelEdge: Int = 0
+    // 像素块缓存: 同一插件内容未变时复用已解码位图, 不重建 (绘制侧拿到的永远是现成 ImageBitmap)。
+    // 命名空间化后按 pluginId 各存一份, 免得别的插件一次 set 把这份缓存冲掉。
+    private val pixelCacheLock = Any()
+    private val pixelCache = HashMap<String, PixelCacheEntry>()
+
+    private class PixelCacheEntry(val base64: String, val edge: Int, val image: ImageBitmap?)
 
     /**
-     * 工作线程: 取与给定 base64 对应的位图; 内容与上次一致时直接复用, 否则重新解码。
+     * 工作线程: 取与给定 base64 对应的位图; 该插件上次内容与本次一致时直接复用, 否则重新解码。
      * 解码失败返回 null (调用方回错误信封)。
      */
-    fun pixelsFor(base64: String?, width: Int?, height: Int?): ImageBitmap? {
+    fun pixelsFor(pluginId: String, base64: String?, width: Int?, height: Int?): ImageBitmap? {
         if (base64 == null || width == null || height == null) return null
         if (width <= 0 || height <= 0) return null
         val edge = (width shl 16) or height
-        if (base64 == lastPixelsBase64 && edge == lastPixelEdge) return lastPixels
-        return decodeOverlayPixels(base64, width, height)
+        synchronized(pixelCacheLock) {
+            val hit = pixelCache[pluginId]
+            if (hit != null && hit.base64 == base64 && hit.edge == edge) return hit.image
+        }
+        val decoded = decodeOverlayPixels(base64, width, height)
+        synchronized(pixelCacheLock) {
+            if (!pixelCache.containsKey(pluginId) && pixelCache.size >= OVERLAY_PIXEL_CACHE_MAX) {
+                pixelCache.clear()
+            }
+            pixelCache[pluginId] = PixelCacheEntry(base64, edge, decoded)
+        }
+        return decoded
     }
 
-    /** 主线程: 整体替换叠加层 (内容与归属一起换) —— 只动宿主层 */
+    /**
+     * 主线程: 整体替换**调用方自己**那一份宿主层 (别的插件的层与全部回调层一个字不动)。
+     *
+     * 替换即"先清空再写" (clear:true 因此被整份替换覆盖, 不会残留上一批图元)。
+     * 超限 (层数 / 合计像素字节) 时返回错误文案且**状态一个字不动** (不出现半更新)。
+     */
     fun install(
         ownerPluginId: String,
         items: List<PluginOverlayItem>,
@@ -269,14 +338,11 @@ internal object PluginOverlayState {
         pixels: ImageBitmap?,
         pixelWidth: Int,
         pixelHeight: Int,
-        pixelsBase64: String?,
-    ) {
+    ): PluginOverlayWriteResult {
+        if (ownerPluginId.isEmpty()) return PluginOverlayWriteResult("overlay layer requires a plugin id")
         // 最小线宽档位表在 set 期预建, 绘制期只查表不分配
         PluginMinStrokeStyles.warm()
-        lastPixels = pixels
-        lastPixelsBase64 = pixelsBase64
-        lastPixelEdge = (pixelWidth shl 16) or pixelHeight
-        hostContent = PluginOverlayContent(
+        val next = PluginOverlayContent(
             ownerPluginId = ownerPluginId,
             items = items,
             commandCount = commandCount,
@@ -284,31 +350,63 @@ internal object PluginOverlayState {
             pixelWidth = pixelWidth,
             pixelHeight = pixelHeight,
         )
+        if (!hostLayers.containsKey(ownerPluginId) && hostLayers.size >= OVERLAY_MAX_PLUGIN_LAYERS) {
+            return PluginOverlayWriteResult(
+                "overlay layer limit reached (max $OVERLAY_MAX_PLUGIN_LAYERS plugins)",
+            )
+        }
+        // 合计预算: 自己原来那份先扣掉再算 (替换自己不算新增占用)
+        var total = next.pixelBytes
+        for ((id, layer) in hostLayers) {
+            if (id != ownerPluginId) total += layer.pixelBytes
+        }
+        if (total > OVERLAY_TOTAL_MAX_PIXEL_BYTES) {
+            return PluginOverlayWriteResult(
+                "overlay total pixel budget exceeded (max $OVERLAY_TOTAL_MAX_PIXEL_BYTES bytes)",
+            )
+        }
+        hostLayers[ownerPluginId] = next
         rebuildMerged()
+        return PluginOverlayWriteResult(null)
     }
 
-    /** 主线程: 无条件清空 (宿主层 + 回调专用层; 换文档 / 离开绘画页 / 运行时复位) */
+    /** 主线程: 无条件清空 (宿主层 + 回调专用层 + 像素缓存; 换文档 / 离开绘画页 / 运行时复位) */
     fun clear() {
-        lastPixels = null
-        lastPixelsBase64 = null
-        lastPixelEdge = 0
-        hostContent = PluginOverlayContent.EMPTY
+        hostLayers.clear()
         callbackLayers.clear()
+        synchronized(pixelCacheLock) { pixelCache.clear() }
         rebuildMerged()
     }
 
-    /** 主线程: 仅当**宿主层**归属该插件时清空; 返回 false 表示当前内容属于别的插件 */
-    fun clearIfOwnedBy(pluginId: String): Boolean {
-        val cur = hostContent
-        if (cur.isEmpty) return true
-        if (cur.ownerPluginId != pluginId) return false
-        clearHostLayer()
+    /**
+     * 主线程: 清掉该插件**自己**的宿主层 —— overlay.clear / overlay.set{clear:true} 用。
+     *
+     * 命名空间化后不再有"别人写的一律拒": 没有层不是错误, 恒返回 true (返回类型沿用既有调用方)。
+     */
+    fun clearHostLayer(pluginId: String): Boolean {
+        if (hostLayers.remove(pluginId) != null) {
+            dropPixelCache(pluginId)
+            rebuildMerged()
+        }
         return true
     }
 
-    /** 主线程: 宿主层摘要 (指令数 / 是否带像素块) —— 只统计宿主层, 语义不变 */
-    fun summary(): JSONObject {
-        val cur = hostContent
+    /**
+     * 主线程: 清掉该插件的**全部**覆盖层 (宿主层 + 回调专用层)。
+     *
+     * 名字与返回类型沿用既有挂接点 (停用 / 卸载 / 绘制侧兜底清扫); 命名空间化后恒返回 true。
+     */
+    fun clearIfOwnedBy(pluginId: String): Boolean {
+        val hadHost = hostLayers.remove(pluginId)
+        val hadCallback = callbackLayers.remove(pluginId)
+        if (hadHost != null) dropPixelCache(pluginId)
+        if (hadHost != null || hadCallback != null) rebuildMerged()
+        return true
+    }
+
+    /** 主线程: 该插件自己那份宿主层的摘要 (指令数 / 是否带像素块) —— 只统计自己那份 */
+    fun summary(pluginId: String): JSONObject {
+        val cur = hostLayers[pluginId] ?: PluginOverlayContent.EMPTY
         return JSONObject()
             .put("commands", cur.commandCount)
             .put("hasPixels", cur.pixels != null)
@@ -326,6 +424,15 @@ internal object PluginOverlayState {
      */
     fun installCallbackLayer(pluginId: String, items: List<PluginOverlayItem>, commandCount: Int) {
         if (pluginId.isEmpty()) return
+        if (!callbackLayers.containsKey(pluginId) && callbackLayers.size >= OVERLAY_MAX_CALLBACK_LAYERS) {
+            // 防御性上限: 该入口没有返回值, 只能静默不装 (状态保持一致, 不半更新)
+            PluginDiagnostics.log(
+                "overlay.callbackLayerDropped",
+                "id" to pluginId,
+                "max" to OVERLAY_MAX_CALLBACK_LAYERS,
+            )
+            return
+        }
         // 最小线宽档位表同样在 install 期预建
         PluginMinStrokeStyles.warm()
         callbackLayers[pluginId] = PluginOverlayContent(pluginId, items, commandCount, null, 0, 0)
@@ -357,47 +464,41 @@ internal object PluginOverlayState {
 
     // ---------------------------------------------------------------- 内部
 
-    /** 主线程: 只清宿主层 (回调专用层原样保留) */
-    private fun clearHostLayer() {
-        lastPixels = null
-        lastPixelsBase64 = null
-        lastPixelEdge = 0
-        hostContent = PluginOverlayContent.EMPTY
-        rebuildMerged()
+    /** 主线程: 丢掉某插件的像素解码缓存 (层没了就不该再握着那份位图) */
+    private fun dropPixelCache(pluginId: String) {
+        synchronized(pixelCacheLock) { pixelCache.remove(pluginId) }
     }
 
     /**
-     * 主线程: 重算绘制侧合并视图 (宿主层在下, 回调专用层在上)。
+     * 主线程: 重算绘制侧合并快照 (宿主层在下、回调专用层在上, 各自按 pluginId 字典序)。
      *
-     * 只在 install / 清空时调用 (set 期分配一次列表), 绘制期只读这份不可变快照。
+     * 只在 install / 清空时调用 (set 期分配一次数组与列表), 绘制期只读这份不可变快照。
      */
     private fun rebuildMerged() {
-        val host = hostContent
-        if (callbackLayers.isEmpty()) {
-            content = host
+        if (hostLayers.isEmpty() && callbackLayers.isEmpty()) {
+            content = PluginOverlayFrame.EMPTY
             return
         }
-        var owner = host.ownerPluginId
-        var commands = host.commandCount
-        var merged: ArrayList<PluginOverlayItem>? = null
-        for ((pluginId, layer) in callbackLayers) {
-            if (owner.isEmpty()) owner = pluginId
+        val layers = ArrayList<PluginOverlayContent>(hostLayers.size + callbackLayers.size)
+        val owners = ArrayList<String>(hostLayers.size + callbackLayers.size)
+        var commands = 0
+        for (layer in hostLayers.values) {
+            if (layer.isEmpty) continue
+            layers.add(layer)
             commands += layer.commandCount
-            if (layer.items.isEmpty()) continue
-            val acc = merged ?: ArrayList<PluginOverlayItem>(host.items.size + layer.items.size).apply {
-                addAll(host.items)
-            }
-            acc.addAll(layer.items)
-            merged = acc
+            if (!owners.contains(layer.ownerPluginId)) owners.add(layer.ownerPluginId)
         }
-        content = PluginOverlayContent(
-            ownerPluginId = owner,
-            items = merged ?: host.items,
-            commandCount = commands,
-            pixels = host.pixels,
-            pixelWidth = host.pixelWidth,
-            pixelHeight = host.pixelHeight,
-        )
+        for (layer in callbackLayers.values) {
+            if (layer.isEmpty) continue
+            layers.add(layer)
+            commands += layer.commandCount
+            if (!owners.contains(layer.ownerPluginId)) owners.add(layer.ownerPluginId)
+        }
+        if (layers.isEmpty()) {
+            content = PluginOverlayFrame.EMPTY
+            return
+        }
+        content = PluginOverlayFrame(layers.toTypedArray(), commands, owners)
     }
 }
 

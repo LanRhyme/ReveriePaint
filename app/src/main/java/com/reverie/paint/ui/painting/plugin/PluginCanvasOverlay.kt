@@ -36,16 +36,21 @@ import androidx.compose.ui.unit.IntSize
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.plugin.PluginMinStrokeStyles
-import com.reverie.paint.core.plugin.PluginOverlayContent
+import com.reverie.paint.core.plugin.PluginOverlayFrame
 import com.reverie.paint.core.plugin.PluginOverlayItem
 import com.reverie.paint.core.plugin.PluginOverlayState
+import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.ui.painting.canvas.CanvasTouchView
 
 /**
  * 插件叠加层。坐标系: 图元一律文档像素, 经与 CanvasTouchView.drawCanvas / imageToWidget 同一套
  * 变换 (视口中心 + 平移 → 旋转 → 缩放 → 视图翻转 → 视口位图居中 → 文档→位图) 落到屏幕。
  *
- * 清理挂点: 归属插件被停用/卸载 (installedPlugins 变化) 时立刻清空; 本层离开组合 (退出绘画页) 也清空。
+ * 多插件共存: 内容按 pluginId 各存一份, [PluginOverlayState.content] 是 install / 清空时排好序的
+ * 不可变合并快照 (宿主层在下、回调层在上, 各自按 pluginId 字典序); 本层只按下标逐层读, 不分配。
+ *
+ * 清理挂点: 归属插件被停用/卸载/损坏/收回 LAYER_READ/覆盖升级 (installedPlugins 变化) 时立刻清掉
+ * **它自己**那一层; 本层离开组合 (退出绘画页) 也清空。
  *
  * 可见性: 用户可在「全部工具」面板关掉叠加层 (PluginOverlayState.userVisible); 关闭时本层不读 content
  * (不订阅叠加层内容、不挂 Canvas)。关闭期间的停用/卸载/换文档清理由 ViewModel 侧钩子 (clearIfOwnedBy / clear)
@@ -66,14 +71,28 @@ internal fun PluginCanvasOverlay(
     // 用户在「全部工具 → 插件叠加层」里关掉可见性时, **不读** content:
     // 不订阅叠加层内容, 插件 overlay.set 不会白白触发本层重组, 画布也什么都不画。
     val userVisible = PluginOverlayState.userVisible
-    val content = if (userVisible) PluginOverlayState.content else PluginOverlayContent.EMPTY
+    val content = if (userVisible) PluginOverlayState.content else PluginOverlayFrame.EMPTY
 
-    // 归属插件被停用/卸载/损坏 → 立刻清空叠加层 (不需要改 ViewModel 侧的钩子)
+    // 归属插件被停用/卸载/损坏/收回授权/覆盖升级 → 立刻清掉它那一层 (不需要改 ViewModel 侧的钩子)。
+    // 逐个 pluginId 判定: 只清失效的那几个, 别的插件的层照旧留着。
     val installed = vm.installedPlugins
-    val owner = content.ownerPluginId
-    LaunchedEffect(installed, owner) {
-        if (owner.isNotEmpty() && installed.none { it.id == owner && it.enabled && !it.isBroken }) {
-            PluginOverlayState.clearIfOwnedBy(owner)
+    val owners = content.ownerPluginIds
+    val layerTokens = remember { mutableMapOf<String, String>() }
+    LaunchedEffect(installed, owners) {
+        // 已经没有层的 pluginId 不留旧令牌: 否则它升级后重新写层会被误判成"升级前的层"
+        layerTokens.keys.retainAll(owners)
+        for (id in owners) {
+            val plugin = installed.firstOrNull { it.id == id }
+            val valid = plugin != null && plugin.enabled && !plugin.isBroken &&
+                PluginPermission.LAYER_READ in plugin.granted
+            val token = if (plugin == null) "" else "${plugin.storedVersion}@${plugin.installedAt}"
+            val seen = layerTokens[id]
+            if (!valid || (seen != null && seen != token)) {
+                layerTokens.remove(id)
+                PluginOverlayState.clearIfOwnedBy(id)
+            } else {
+                layerTokens[id] = token
+            }
         }
     }
     // 离开绘画页 (文档会话结束) 时清空, 不把上一个文档的叠加层带到下一个文档
@@ -143,95 +162,105 @@ internal fun PluginCanvasOverlay(
                 translate(-sceneW / 2f, -sceneH / 2f)
                 scale(docToBmpX, docToBmpY, pivot = Offset.Zero)
             }) {
-                val pixels = content.pixels
-                if (pixels != null) {
-                    // 像素块按 1:1 文档像素铺在文档原点; 放大时用最近邻, 不把像素块抹糊
-                    drawImage(
-                        image = pixels,
-                        dstOffset = IntOffset.Zero,
-                        dstSize = IntSize(content.pixelWidth, content.pixelHeight),
-                        filterQuality = FilterQuality.None,
-                    )
-                }
+                // 逐层绘制: 每层先铺自己的像素块再画自己的图元 (层内顺序与单插件时一字不差),
+                // 层间顺序由 install 期排好的合并快照决定 —— 绘制期只按下标读, 不分配、不排序。
+                val layers = content.layers
+                for (li in 0 until layers.size) {
+                    val layer = layers[li]
+                    val pixels = layer.pixels
+                    if (pixels != null) {
+                        // 像素块按 1:1 文档像素铺在文档原点; 放大时用最近邻, 不把像素块抹糊
+                        drawImage(
+                            image = pixels,
+                            dstOffset = IntOffset.Zero,
+                            dstSize = IntSize(layer.pixelWidth, layer.pixelHeight),
+                            filterQuality = FilterQuality.None,
+                        )
+                    }
 
-                val items = content.items
-                for (i in 0 until items.size) {
-                    when (val item = items[i]) {
-                        is PluginOverlayItem.Rect -> {
-                            val style = strokeStyleOf(item, minStrokeDoc)
-                            val topLeft = Offset(item.x, item.y)
-                            val sz = Size(item.w, item.h)
-                            if (item.radius > 0f) {
-                                drawRoundRect(
+                    val items = layer.items
+                    for (i in 0 until items.size) {
+                        when (val item = items[i]) {
+                            is PluginOverlayItem.Rect -> {
+                                val style = strokeStyleOf(item, minStrokeDoc)
+                                val topLeft = Offset(item.x, item.y)
+                                val sz = Size(item.w, item.h)
+                                if (item.radius > 0f) {
+                                    drawRoundRect(
+                                        color = item.color,
+                                        topLeft = topLeft,
+                                        size = sz,
+                                        cornerRadius = CornerRadius(item.radius, item.radius),
+                                        style = style,
+                                    )
+                                } else {
+                                    drawRect(color = item.color, topLeft = topLeft, size = sz, style = style)
+                                }
+                            }
+
+                            is PluginOverlayItem.Circle -> {
+                                drawCircle(
                                     color = item.color,
-                                    topLeft = topLeft,
-                                    size = sz,
-                                    cornerRadius = CornerRadius(item.radius, item.radius),
-                                    style = style,
+                                    radius = item.r,
+                                    center = Offset(item.cx, item.cy),
+                                    style = strokeStyleOf(item, minStrokeDoc),
                                 )
-                            } else {
-                                drawRect(color = item.color, topLeft = topLeft, size = sz, style = style)
                             }
-                        }
 
-                        is PluginOverlayItem.Circle -> {
-                            drawCircle(
-                                color = item.color,
-                                radius = item.r,
-                                center = Offset(item.cx, item.cy),
-                                style = strokeStyleOf(item, minStrokeDoc),
-                            )
-                        }
-
-                        is PluginOverlayItem.Line -> {
-                            drawLine(
-                                color = item.color,
-                                start = Offset(item.x1, item.y1),
-                                end = Offset(item.x2, item.y2),
-                                strokeWidth = maxOf(item.strokeDoc, minStrokeDoc),
-                                cap = StrokeCap.Round,
-                            )
-                        }
-
-                        is PluginOverlayItem.PathShape -> {
-                            drawPath(path = item.path, color = item.color, style = strokeStyleOf(item, minStrokeDoc))
-                        }
-
-                        is PluginOverlayItem.Arc -> {
-                            val r = item.r
-                            drawArc(
-                                color = item.color,
-                                startAngle = item.startAngle,
-                                sweepAngle = item.sweepAngle,
-                                useCenter = item.strokeDoc <= 0f,
-                                topLeft = Offset(item.cx - r, item.cy - r),
-                                size = Size(r * 2f, r * 2f),
-                                style = strokeStyleOf(item, minStrokeDoc),
-                            )
-                        }
-
-                        is PluginOverlayItem.GradientRect -> {
-                            val topLeft = Offset(item.x, item.y)
-                            val sz = Size(item.w, item.h)
-                            if (item.radius > 0f) {
-                                drawRoundRect(
-                                    brush = item.brush,
-                                    topLeft = topLeft,
-                                    size = sz,
-                                    cornerRadius = CornerRadius(item.radius, item.radius),
+                            is PluginOverlayItem.Line -> {
+                                drawLine(
+                                    color = item.color,
+                                    start = Offset(item.x1, item.y1),
+                                    end = Offset(item.x2, item.y2),
+                                    strokeWidth = maxOf(item.strokeDoc, minStrokeDoc),
+                                    cap = StrokeCap.Round,
                                 )
-                            } else {
-                                drawRect(brush = item.brush, topLeft = topLeft, size = sz)
                             }
-                        }
 
-                        is PluginOverlayItem.Text -> {
-                            // 字号按 dp 解释: 抵消视图缩放, 屏幕上恒定大小; 位置与朝向仍跟随视图变换
-                            textPaint.color = item.color.toArgb()
-                            textPaint.textSize = item.sizeDp * dpToDoc
-                            textPaint.textAlign = item.align
-                            drawIntoCanvas { canvas ->
-                                canvas.nativeCanvas.drawText(item.text, item.x, item.y, textPaint)
+                            is PluginOverlayItem.PathShape -> {
+                                drawPath(
+                                    path = item.path,
+                                    color = item.color,
+                                    style = strokeStyleOf(item, minStrokeDoc),
+                                )
+                            }
+
+                            is PluginOverlayItem.Arc -> {
+                                val r = item.r
+                                drawArc(
+                                    color = item.color,
+                                    startAngle = item.startAngle,
+                                    sweepAngle = item.sweepAngle,
+                                    useCenter = item.strokeDoc <= 0f,
+                                    topLeft = Offset(item.cx - r, item.cy - r),
+                                    size = Size(r * 2f, r * 2f),
+                                    style = strokeStyleOf(item, minStrokeDoc),
+                                )
+                            }
+
+                            is PluginOverlayItem.GradientRect -> {
+                                val topLeft = Offset(item.x, item.y)
+                                val sz = Size(item.w, item.h)
+                                if (item.radius > 0f) {
+                                    drawRoundRect(
+                                        brush = item.brush,
+                                        topLeft = topLeft,
+                                        size = sz,
+                                        cornerRadius = CornerRadius(item.radius, item.radius),
+                                    )
+                                } else {
+                                    drawRect(brush = item.brush, topLeft = topLeft, size = sz)
+                                }
+                            }
+
+                            is PluginOverlayItem.Text -> {
+                                // 字号按 dp 解释: 抵消视图缩放, 屏幕上恒定大小; 位置与朝向仍跟随视图变换
+                                textPaint.color = item.color.toArgb()
+                                textPaint.textSize = item.sizeDp * dpToDoc
+                                textPaint.textAlign = item.align
+                                drawIntoCanvas { canvas ->
+                                    canvas.nativeCanvas.drawText(item.text, item.x, item.y, textPaint)
+                                }
                             }
                         }
                     }

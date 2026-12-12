@@ -178,6 +178,14 @@ data class PluginManifest(
     val apiVersion: Int = CURRENT_API_VERSION,
     /** 可选 Markdown 说明文档相对路径 (如 README.md) */
     val readmePath: String? = null,
+    /**
+     * 跨插件消息总线允许**发布**的主题 (manifest `bus.publish`); 未声明即空集, bus.emit 一律拒绝
+     *
+     * 与 [busSubscribe] 各自独立: 发布要声明、订阅也要声明, 两者不可互相推导 (fail-closed)
+     */
+    val busPublish: Set<String> = emptySet(),
+    /** 跨插件消息总线允许**订阅**的主题 (manifest `bus.subscribe`); 未声明即空集, bus.poll 一律拒绝 */
+    val busSubscribe: Set<String> = emptySet(),
 ) {
     val highRiskPermissions: Set<PluginPermission>
         get() = permissions.filterTo(linkedSetOf()) { it.isHighRisk }
@@ -245,6 +253,28 @@ data class PluginManifest(
 
         /** 资源包可导入的笔刷扩展名 (小写比较) */
         val BRUSH_EXTENSIONS = setOf("kpp", "abr")
+
+        /** 单插件 bus.publish / bus.subscribe 各自的主题数上限 */
+        const val MAX_BUS_TOPICS = 32
+
+        /** 总线主题名长度上限 */
+        const val MAX_BUS_TOPIC_LENGTH = 64
+
+        /**
+         * 总线主题名白名单: 小写字母开头, 至少两个点分段, 段内只允许 [a-z0-9_]。
+         *
+         * 不接受通配符 (`*`)、大写、空白、斜杠 —— 主题是跨插件共享命名空间, 模糊匹配等于越权。
+         */
+        private val BUS_TOPIC_REGEX = Regex("""^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$""")
+
+        /** `bus` 对象允许出现的全部键 (未知键一律 fail-closed: 拼错的字段名绝不能被静默忽略成"没声明") */
+        private val BUS_KEYS = setOf("publish", "subscribe")
+
+        /**
+         * 总线主题名是否合法 (manifest 解析与宿主运行时共用同一口径, 不做 trim)。
+         */
+        fun isValidBusTopic(raw: String): Boolean =
+            raw.length <= MAX_BUS_TOPIC_LENGTH && BUS_TOPIC_REGEX.matches(raw)
 
         private val VERSION_REGEX = Regex("""^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$""")
         private val LOCALE_REGEX = Regex("""^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8})*$""")
@@ -339,6 +369,9 @@ data class PluginManifest(
 
             val permissions = parsePermissions(root)
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.UNKNOWN_PERMISSION)
+
+            val bus = parseBus(root, permissions)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_BUS)
 
             val paths = HashMap<String, String?>()
             for (field in PATH_FIELDS) {
@@ -445,6 +478,8 @@ data class PluginManifest(
                 maxAppVersion = maxAppVersion,
                 apiVersion = apiVersion,
                 readmePath = paths["readme"],
+                busPublish = bus.first,
+                busSubscribe = bus.second,
             )
             if (manifest.primaryEntryPath() == null) {
                 val field = when (type) {
@@ -751,6 +786,46 @@ data class PluginManifest(
             }
             return result
         }
+
+        /**
+         * 可选 `bus: { publish: [...], subscribe: [...] }` 跨插件消息总线主题声明。
+         *
+         * 规则 (fail-closed, 任何一条不合法 → null → **整份 manifest 拒绝**, 与既有解析器同一风格):
+         * - 未给出 `bus` / 显式 null → 两个集合都为空 (运行时任何 emit / poll 一律拒绝)
+         * - `bus` 不是对象, 或含 [BUS_KEYS] 之外的未知键 → 拒绝
+         * - 声明了 `bus` 却没声明 `plugin_bus` 权限 → 拒绝 (权限与主题声明两者都要, 缺一永远不可用)
+         * - publish / subscribe 给出时必须是字符串数组, 元素必须是非空字符串 (不做 optString 兜底)
+         * - 每个主题必须过 [isValidBusTopic] (小写点分段白名单, ≤[MAX_BUS_TOPIC_LENGTH], 无通配符);
+         *   **不做 trim** —— 主题名里的空白一律拒绝, 避免"清单里写的"与"运行时传的"不是同一个值
+         * - 同一列表内不允许重复; 每条列表 ≤[MAX_BUS_TOPICS]
+         */
+        private fun parseBus(
+            root: JSONObject,
+            permissions: Set<PluginPermission>,
+        ): Pair<Set<String>, Set<String>>? {
+            if (!root.has("bus") || root.isNull("bus")) return emptySet<String>() to emptySet()
+            val obj = root.opt("bus") as? JSONObject ?: return null
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                if (keys.next() !in BUS_KEYS) return null
+            }
+            if (PluginPermission.PLUGIN_BUS !in permissions) return null
+            val publish = parseBusTopics(obj, "publish") ?: return null
+            val subscribe = parseBusTopics(obj, "subscribe") ?: return null
+            return publish to subscribe
+        }
+
+        private fun parseBusTopics(bus: JSONObject, field: String): Set<String>? {
+            if (!bus.has(field) || bus.isNull(field)) return emptySet()
+            val arr = bus.optJSONArray(field) ?: return null
+            if (arr.length() > MAX_BUS_TOPICS) return null
+            val result = LinkedHashSet<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val raw = arr.opt(i) as? String ?: return null
+                if (!isValidBusTopic(raw) || !result.add(raw)) return null
+            }
+            return result
+        }
     }
 }
 
@@ -773,6 +848,7 @@ enum class PluginManifestErrorCode {
     INVALID_TOOLS,
     INVALID_PANELS,
     INVALID_DIALOGS,
+    INVALID_BUS,
 }
 
 sealed class PluginManifestResult {

@@ -1020,5 +1020,6 @@ internal fun pluginPermissionLabel(perm: PluginPermission): String = stringResou
         PluginPermission.MODEL_INFER -> R.string.plugin_perm_model_infer
         PluginPermission.FILE_IO -> R.string.plugin_perm_file_io
         PluginPermission.WORKSPACE -> R.string.plugin_perm_workspace
+        PluginPermission.PLUGIN_BUS -> R.string.plugin_perm_plugin_bus
     }
 )

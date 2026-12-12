@@ -11,12 +11,19 @@
  *   排 engineSync 类方法 (5~8s) 时用户点插件面板不再被挡成 "host busy"
  *
  * 取消时机: 到点复核 (插件停用/卸载/覆盖升级/文档切换一律不派发), 以及 cancelPlugin/cancelAll/sweep 显式取消。
+ *
+ * 两类定时器共用同一张表 / 同一套配额 / 同一套取消与清扫:
+ * - jobs.after      → 到点由后台单线程重入**宿主方法** (invokePluginHostFromJob)
+ * - jobs.afterScript → 到点用**新沙盒**重入**插件自己的脚本入口** (startPluginJobScript, 只认 manifest 已声明的入口)
+ *   后者额外复核授权纪元: 启停/授权/安装/卸载任一变化即不派发 (脚本入口的执行面远大于单个宿主方法)
  */
 package com.reverie.paint.core.plugin
 
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.currentPluginAuthEpoch
 import com.reverie.paint.core.invokePluginHostFromJob
 import com.reverie.paint.core.pluginDocGeneration
+import com.reverie.paint.core.startPluginJobScript
 
 internal object JobScheduler {
 
@@ -27,6 +34,8 @@ internal object JobScheduler {
     const val MAX_DELAY_MS = 600_000L
 
     const val MAX_METHOD_CHARS = 64
+    /** jobs.afterScript 的入口函数名上限 (与 manifest 入口名校验 isValidParamKey 同口径) */
+    const val MAX_ENTRY_CHARS = 64
     /** 到点时宿主忙 (脚本在跑) 的有界重试: 最多 3 次 × 300ms, 避免定时任务静默空转 */
     private const val JOBS_BUSY_RETRIES = 3
     private const val JOBS_BUSY_RETRY_MS = 300L
@@ -63,6 +72,10 @@ internal object JobScheduler {
         val eventFloor: Long,
         val fireAt: Long,
         val fingerprint: NetPluginFingerprint?,
+        /** 非 null = 定时重入插件**自己的脚本入口** (jobs.afterScript); null = 定时重入宿主方法 (jobs.after) */
+        val scriptEntry: String? = null,
+        /** 登记时的授权纪元; 仅脚本入口定时器复核 (jobs.after 保持既有语义不变) */
+        val authEpoch: Int = -1,
     ) {
         lateinit var runnable: Runnable
     }
@@ -84,9 +97,11 @@ internal object JobScheduler {
         method: String,
         argsJson: String,
         fingerprint: NetPluginFingerprint? = null,
+        scriptEntry: String? = null,
     ): String? {
         val docGen = vm.pluginDocGeneration
         val eventFloor = PluginEvents.latestSeq()
+        val authEpoch = currentPluginAuthEpoch()
         val created = synchronized(lock) {
             var mine = 0
             for (t in timers.values) if (t.pluginId == pluginId) mine++
@@ -105,6 +120,8 @@ internal object JobScheduler {
                 eventFloor = eventFloor,
                 fireAt = System.currentTimeMillis() + delayMs,
                 fingerprint = fingerprint,
+                scriptEntry = scriptEntry,
+                authEpoch = authEpoch,
             )
             // 到点回调跑在主线程 Looper: 任何漏网异常都必须吞掉, 否则直接崩主线程
             t.runnable = Runnable {
@@ -130,13 +147,23 @@ internal object JobScheduler {
             }
             t
         } ?: return null
-        PluginDiagnostics.log(
-            "jobs.scheduled",
-            "plugin" to pluginId,
-            "job" to created.jobId,
-            "method" to method,
-            "delayMs" to delayMs,
-        )
+        if (scriptEntry != null) {
+            PluginDiagnostics.log(
+                "jobs.scriptScheduled",
+                "plugin" to pluginId,
+                "job" to created.jobId,
+                "entry" to scriptEntry,
+                "delayMs" to delayMs,
+            )
+        } else {
+            PluginDiagnostics.log(
+                "jobs.scheduled",
+                "plugin" to pluginId,
+                "job" to created.jobId,
+                "method" to method,
+                "delayMs" to delayMs,
+            )
+        }
         return created.jobId
     }
 
@@ -146,6 +173,11 @@ internal object JobScheduler {
         // 插件停用/卸载/覆盖升级 (指纹变)/文档切换一律不派发
         if (!pluginSessionAlive(t.vm, t.pluginId, t.docGen, t.fingerprint)) {
             PluginDiagnostics.log("jobs.skipped", "plugin" to t.pluginId, "job" to t.jobId, "reason" to "session ended")
+            return
+        }
+        val entry = t.scriptEntry
+        if (entry != null) {
+            fireScript(t, entry)
             return
         }
         PluginEvents.post("jobs.fired", t.jobId)
@@ -192,6 +224,54 @@ internal object JobScheduler {
         } catch (e: Throwable) {
             PluginDiagnostics.log("jobs.execFail", "plugin" to t.pluginId, "msg" to e.javaClass.simpleName)
         }
+    }
+
+    /**
+     * 脚本入口定时器到点 (主线程): 授权纪元复核通过后, 交给 [PaintViewModel.startPluginJobScript] 起新沙盒。
+     *
+     * 与宿主方法定时器的两点差异:
+     * - 不进 NetExecutors.dispatch: 脚本一次运行窗口可达 eval 5s + call 10s, 占住单线程派发队列
+     *   会让后续定时任务全部排队空转; 沙盒自己跑在 viewModelScope 的 IO 协程上, 本函数立即返回
+     * - 不做 host busy 重试: 脚本运行窗口远大于 300ms, 重试等不到空闲; 忙碌时本次不派发,
+     *   插件在自己的入口里用 jobs.afterScript 重排即可 (宿主不做任务编排/重试)
+     */
+    private fun fireScript(t: Timer, entry: String) {
+        // 授权纪元变化 (启停/授权/安装/卸载/列表刷新) 一律不派发: 脚本入口的执行面远大于单个宿主方法
+        if (t.authEpoch >= 0 && t.authEpoch != currentPluginAuthEpoch()) {
+            PluginDiagnostics.log(
+                "jobs.skipped",
+                "plugin" to t.pluginId,
+                "job" to t.jobId,
+                "reason" to "auth epoch changed",
+            )
+            return
+        }
+        PluginEvents.post("jobs.fired", t.jobId)
+        val started = try {
+            t.vm.startPluginJobScript(
+                pluginId = t.pluginId,
+                docGen = t.docGen,
+                authEpoch = t.authEpoch,
+                entry = entry,
+                argsJson = t.argsJson,
+                eventFloor = t.eventFloor,
+            )
+        } catch (e: Throwable) {
+            PluginDiagnostics.log(
+                "jobs.scriptFail",
+                "plugin" to t.pluginId,
+                "job" to t.jobId,
+                "msg" to e.javaClass.simpleName,
+            )
+            return
+        }
+        PluginDiagnostics.log(
+            "jobs.scriptStart",
+            "plugin" to t.pluginId,
+            "job" to t.jobId,
+            "entry" to entry,
+            "result" to started,
+        )
     }
 
     fun cancelJob(pluginId: String, jobId: String): Boolean {
@@ -241,13 +321,17 @@ internal object JobScheduler {
         val snapshot = synchronized(lock) { timers.values.toList() }
         if (snapshot.isEmpty()) return
         val docGen = vm.pluginDocGeneration
+        val authEpoch = currentPluginAuthEpoch()
         // 读不到主线程状态时本次不清扫 (到点 fire 里还有严格复核兜底)
         val alive = enabledPluginMap(vm) ?: return
         for (t in snapshot) {
             val plugin = alive[t.pluginId]
+            // 脚本入口定时器额外要求授权纪元未变 (与 fireScript 同口径)
+            val authChanged = t.scriptEntry != null && t.authEpoch >= 0 && t.authEpoch != authEpoch
             if (t.docGen != docGen ||
                 plugin == null ||
-                (t.fingerprint != null && !t.fingerprint.matches(plugin))
+                (t.fingerprint != null && !t.fingerprint.matches(plugin)) ||
+                authChanged
             ) {
                 synchronized(lock) { timers.remove(t.jobId) }
                 try {

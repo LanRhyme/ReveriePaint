@@ -17,14 +17,19 @@
  * - 像素块按 1:1 文档像素铺在文档原点 (0,0), 即 pixelWidth×pixelHeight 的文档矩形;
  * - text.size 仍按 dp 解释 (屏幕上恒定字号, 位置跟随视图变换)。
  *
- * 归属: 叠加层是全局单份, 记录写入者 pluginId; overlay.clear 只能清自己写的那份。
+ * 归属: 叠加层按**插件命名空间**各存一份 (pluginId → 一层), 写入只替换调用方自己那一份,
+ * 别的插件的层一个字不动; overlay.clear 只能清自己写的那份 (没有层不是错误), overlay.get 只回自己那份。
  *
- * overlay.set 的 clear:true = **先清空再写本次内容** (与 overlay.clear 同一套归属校验: 别的插件
- * 写的内容一律不动, 直接回错误信封), 因此"清空 + 追加"是一条原子操作, 不会残留上一批图元。
+ * overlay.set 的 clear:true = **先清空再写本次内容**: 命名空间化后与"整份替换自己那一层"等价
+ * (同一个主线程任务里原子完成, 不会残留上一批图元, 也不需要再问归属)。
  *
  * 频率: overlay.set 每次都要重序列化 JSON + base64 解码 + 位图分配, 因此有最小间隔限制
  * (见 OVERLAY_SET_MIN_INTERVAL_MS), 超频直接回错误信封, 不做任何解析与主线程投递。
  * 限频**按插件**计时: 一个高频脚本不会挤掉其它插件的叠加层更新。
+ *
+ * 上限: 单插件口径一字未改 (解析器 ≤128 条指令 / 像素块 ≤256×256 且 ≤65536 像素 / 整包 ≤512 KiB);
+ * 命名空间化后另加两道**跨插件**闸门 —— 最多 8 个插件各占一层、所有插件合计像素块 ≤2 MiB,
+ * 超限回错误信封且状态一个字不动 (见 PluginOverlayState)。
  */
 package com.reverie.paint.core.plugin
 
@@ -54,7 +59,7 @@ private const val OVERLAY_SET_MIN_INTERVAL_MS = 33L
 
 /**
  * overlay.set 节流锁: 限频**按插件** (每个 pluginId 一份独立时间戳), 避免一个高频脚本把其它插件的
- * 叠加层更新挤掉; 叠加层内容本身仍是全局单份 (归属校验见 PluginOverlayState)。
+ * 叠加层更新挤掉; 叠加层内容本身也按 pluginId 各存一份 (见 PluginOverlayState)。
  */
 private val overlaySetLock = Any()
 
@@ -140,15 +145,17 @@ internal val pluginOverlayMethods: Map<String, PluginHostHandler> = mapOf(
         }
 
         if (!hasContent) {
-            val cleared = ctx.vm.mainRead { PluginOverlayState.clearIfOwnedBy(ctx.pluginId) }
+            // 纯清空: 只清自己那份宿主层 (没有层不是错误)
+            val cleared = ctx.vm.mainRead { PluginOverlayState.clearHostLayer(ctx.pluginId) }
                 ?: return@to ctx.vm.pluginSyncFailure("main thread timeout")
-            if (!cleared) return@to PluginHostBridge.error("overlay is owned by another plugin")
+            if (!cleared) return@to PluginHostBridge.error("overlay clear failed")
             return@to PluginHostBridge.ok(true)
         }
 
         // 图元与位图都在工作线程预构建 (绘制热路径只读不分配), 主线程只做状态赋值
         val items = buildOverlayItems(canvas.commands)
         val image = PluginOverlayState.pixelsFor(
+            pluginId = ctx.pluginId,
             base64 = canvas.pixelsBase64,
             width = canvas.pixelWidth,
             height = canvas.pixelHeight,
@@ -156,10 +163,9 @@ internal val pluginOverlayMethods: Map<String, PluginHostHandler> = mapOf(
         if (canvas.pixelsBase64 != null && image == null) {
             return@to PluginHostBridge.error("cannot decode overlay pixel buffer")
         }
-        // clear:true 与本次内容在同一个主线程任务里完成: 先按归属清空 (别人的内容一律不动), 再整体替换。
-        // 返回 null = 主线程超时; false = 当前叠加层属于别的插件, 本次调用不生效。
-        val done = ctx.vm.mainRead {
-            if (wantsClear && !PluginOverlayState.clearIfOwnedBy(ctx.pluginId)) return@mainRead false
+        // 整份替换**自己**那一层 (clear:true 已被替换覆盖, 同一个主线程任务里原子完成)。
+        // 返回 null = 主线程超时; 非 null 时 error 非空 = 层数 / 合计像素字节超限, 本次调用不生效。
+        val outcome = ctx.vm.mainRead {
             PluginOverlayState.install(
                 ownerPluginId = ctx.pluginId,
                 items = items,
@@ -167,28 +173,26 @@ internal val pluginOverlayMethods: Map<String, PluginHostHandler> = mapOf(
                 pixels = image,
                 pixelWidth = canvas.pixelWidth ?: 0,
                 pixelHeight = canvas.pixelHeight ?: 0,
-                pixelsBase64 = canvas.pixelsBase64,
             )
-            true
         }
-        if (done == null) return@to ctx.vm.pluginSyncFailure("main thread timeout")
-        if (done != true) return@to PluginHostBridge.error("overlay is owned by another plugin")
+        if (outcome == null) return@to ctx.vm.pluginSyncFailure("main thread timeout")
+        outcome.error?.let { return@to PluginHostBridge.error(it) }
         PluginHostBridge.ok(true)
     },
 
-    // 清空叠加层 (只能清自己写的那份)
+    // 清空叠加层 (只能清自己写的那份; 没有层不是错误)
     "overlay.clear" to { ctx ->
         if (!ctx.requirePerm(PluginPermission.LAYER_READ)) return@to ctx.denied(PluginPermission.LAYER_READ)
-        val cleared = ctx.vm.mainRead { PluginOverlayState.clearIfOwnedBy(ctx.pluginId) }
+        val cleared = ctx.vm.mainRead { PluginOverlayState.clearHostLayer(ctx.pluginId) }
             ?: return@to ctx.vm.pluginSyncFailure("main thread timeout")
-        if (!cleared) return@to PluginHostBridge.error("overlay is owned by another plugin")
+        if (!cleared) return@to PluginHostBridge.error("overlay clear failed")
         PluginHostBridge.ok(true)
     },
 
-    // 当前叠加层摘要 (指令数 / 是否带像素块)
+    // 当前叠加层摘要 (指令数 / 是否带像素块) —— 只回自己那份
     "overlay.get" to { ctx ->
         if (!ctx.requirePerm(PluginPermission.LAYER_READ)) return@to ctx.denied(PluginPermission.LAYER_READ)
-        val summary = ctx.vm.mainRead { PluginOverlayState.summary() }
+        val summary = ctx.vm.mainRead { PluginOverlayState.summary(ctx.pluginId) }
             ?: return@to ctx.vm.pluginSyncFailure("main thread timeout")
         PluginHostBridge.ok(summary)
     },

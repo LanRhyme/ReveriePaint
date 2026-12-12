@@ -23,7 +23,8 @@
     "collab_read",
     "model_infer",
     "file_io",
-    "workspace"
+    "workspace",
+    "plugin_bus"
   ],
   "script": "scripts/main.js",
   "actions": [
@@ -115,5 +116,13 @@
       "width": 320,
       "height": 260
     }
-  ]
+  ],
+  "bus": {
+    "publish": [
+      "selftest.ping"
+    ],
+    "subscribe": [
+      "selftest.ping"
+    ]
+  }
 }
