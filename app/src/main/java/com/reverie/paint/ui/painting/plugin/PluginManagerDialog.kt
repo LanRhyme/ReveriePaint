@@ -1017,5 +1017,6 @@ internal fun pluginPermissionLabel(perm: PluginPermission): String = stringResou
         PluginPermission.COLLAB_READ -> R.string.plugin_perm_collab_read
         PluginPermission.BRUSH_WRITE -> R.string.plugin_perm_brush_write
         PluginPermission.STYLUS_WRITE -> R.string.plugin_perm_stylus_write
+        PluginPermission.MODEL_INFER -> R.string.plugin_perm_model_infer
     }
 )

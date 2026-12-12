@@ -330,6 +330,7 @@ class PluginMethodPermissionsTest {
             PluginPermission.NETWORK,
             PluginPermission.BRUSH_WRITE,
             PluginPermission.STYLUS_WRITE,
+            PluginPermission.MODEL_INFER,
         )
         assertEquals(
             "高危权限集合与 PluginPermission.isHighRisk 不一致",

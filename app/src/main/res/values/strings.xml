@@ -4333,6 +4333,8 @@
     <string name="gesture_action_lock_view_desc">Lock or unlock canvas panning, zooming, and rotation</string>
     <string name="gesture_action_brush_slide_adjust">Adjust Brush Size &amp; Opacity</string>
     <string name="gesture_action_brush_slide_adjust_desc">Slide horizontally to adjust opacity and vertically for size</string>
+    <string name="gesture_action_rotate_hold">Hold to Rotate Canvas</string>
+    <string name="gesture_action_rotate_hold_desc">Long press then slide to rotate the canvas until the pen lifts</string>
     <string name="gesture_action_none">Disabled</string>
 
     <string name="gesture_trigger_three_finger_slide">Three-finger Slide</string>
@@ -5033,6 +5035,7 @@
     <string name="plugin_host_busy">Another plugin task is running</string>
     <string name="plugin_perm_brush_write">Create, modify or delete brush presets</string>
     <string name="plugin_perm_stylus_write">Read and change stylus and tablet behaviour</string>
+    <string name="plugin_perm_model_infer">Download and run AI models on layer pixels</string>
     <string name="plugin_default_layer_name">Plugin Layer</string>
     <string name="plugin_default_group_name">Plugin Group</string>
     <string name="plugin_default_palette_name">Plugin Palette</string>

@@ -15,8 +15,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.core.plugin.InstalledPlugin
+import com.reverie.paint.core.plugin.PluginDiagnostics
+import com.reverie.paint.core.plugin.PluginRepository
+import com.reverie.paint.core.plugin.PluginStrokePatch
+import com.reverie.paint.core.plugin.PluginStrokeSession
+import com.reverie.paint.core.plugin.PluginStrokeSpec
+import com.reverie.paint.model.CollabToolSupportPolicy
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.plugin.PluginPermission
+import com.reverie.paint.model.plugin.PluginToolStrokeDef
 import com.reverie.paint.model.plugin.PluginType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,6 +38,8 @@ internal data class PluginToolEntry(
     val entry: String,
     val iconPath: String?,
     val paramsPath: String? = null,
+    /** manifest tools[].stroke 声明; null = 该工具没有落笔能力 (宏工具, 触摸什么都不做) */
+    val stroke: PluginToolStrokeDef? = null,
 )
 
 internal fun pluginToolKey(pluginId: String, toolId: String): String = "plugin:$pluginId:$toolId"
@@ -79,6 +88,9 @@ internal fun PaintViewModel.savePinnedPluginEntries(keys: List<String>) {
 internal fun PaintViewModel.exitPluginTool() {
     activePluginToolKey = null
     activePluginToolId = null
+    // 落笔回调会话随工具一起走: 保留它只会白占 16MiB 沙盒并让上一个工具的补丁漏到下一个工具
+    PluginStrokeSession.destroy()
+    refreshPluginStrokeCapability()
     if (pluginFormDialogId == null) closePluginForm()
     if (currentToolId == Tool.PLUGIN.id) {
         applyTool(lastToolId.takeIf { it != Tool.PLUGIN.id } ?: Tool.BRUSH.id)
@@ -109,6 +121,7 @@ internal fun PaintViewModel.syncPluginTools() {
                     entry = t.entry,
                     iconPath = t.iconPath,
                     paramsPath = t.paramsPath,
+                    stroke = t.stroke,
                 ),
             )
         }
@@ -145,6 +158,10 @@ internal fun PaintViewModel.syncPluginTools() {
     } else if (active == null && currentToolId == Tool.PLUGIN.id) {
         exitPluginTool()
     }
+    // 安装/启停/授权/卸载/覆盖升级都会走到这里: 落笔回调会话必须立刻作废
+    // (脚本与回调名可能已随覆盖升级换掉, 常驻沙盒里的旧脚本不能继续给新声明服务)
+    PluginStrokeSession.destroy()
+    refreshPluginStrokeCapability()
 }
 
 internal fun PaintViewModel.activePluginTool(): PluginToolEntry? =
@@ -168,5 +185,75 @@ internal fun PaintViewModel.selectPluginToolKey(key: String) {
     if (currentToolId != Tool.PLUGIN.id) return
     activePluginToolKey = key
     activePluginToolId = tool.pluginId
+    // 换工具: 上一个工具的常驻沙盒与参数补丁一律作废
+    PluginStrokeSession.destroy()
+    refreshPluginStrokeCapability()
     openPluginFormForTool(tool)
 }
+
+// ---------------------------------------------------------------- 落笔回调 (stroke) 能力
+
+/**
+ * 当前选中的插件工具声明的落笔回调 (manifest `tools[].stroke`); null = 没有落笔能力。
+ *
+ * 未选中插件工具 / 未声明 stroke / 声明了但 enabled:false 一律返回 null —— 这些工具必须保持现状
+ * (宏工具, 触摸什么都不做), 只有声明了 stroke 的工具才走落笔路径与落笔前的各道门。
+ * 只能在主线程调用 (读 Compose 快照状态)。
+ */
+internal fun PaintViewModel.activePluginToolStroke(): PluginToolStrokeDef? {
+    if (currentToolId != Tool.PLUGIN.id) return null
+    return activePluginTool()?.stroke
+}
+
+/** 当前选中的插件工具是否是一个"会落笔"的工具 (手势层据此决定要不要走落笔路径与落笔前的各道门) */
+internal val PaintViewModel.activePluginToolDraws: Boolean
+    get() = activePluginToolStroke() != null
+
+/**
+ * 把"当前插件工具是否落笔"同步给 model 层的协同策略 ([CollabToolSupportPolicy] 只能读这个标志,
+ * model 不能反向依赖 core)。工具选中 / 重建 / 退出三条路径都要刷新, 免得协同门控读到过期值。
+ */
+private fun PaintViewModel.refreshPluginStrokeCapability() {
+    CollabToolSupportPolicy.activePluginToolDraws = activePluginToolStroke() != null
+}
+
+/**
+ * 落笔前确保常驻回调沙盒就绪 (**不阻塞**: 建沙盒与求值脚本都在会话自己的派发线程完成)。
+ *
+ * 返回 false = 该工具没有落笔能力 / 插件不可用 / 会话已因连续失败断开 (调用方按"本次不回调"处理,
+ * 落笔本身不受影响)。只能在主线程调用。
+ */
+internal fun PaintViewModel.ensurePluginStrokeSession(): Boolean {
+    val tool = activePluginTool() ?: return false
+    if (currentToolId != Tool.PLUGIN.id) return false
+    val stroke = tool.stroke ?: return false
+    val plugin = installedPlugins.firstOrNull { it.id == tool.pluginId } ?: return false
+    if (plugin.isBroken || !plugin.enabled) return false
+    val scriptPath = plugin.manifest?.scriptPath ?: return false
+
+    // 会话有效性: 文档代际 + 授权纪元 (都是 @Volatile 普通字段, 任意线程可读, 不碰 Compose 快照)
+    val docGen = pluginDocGeneration
+    val authEpoch = currentPluginAuthEpoch()
+    val spec = PluginStrokeSpec(
+        pluginId = plugin.id,
+        toolKey = tool.key,
+        scriptPath = scriptPath,
+        onStart = stroke.onStart,
+        onMove = stroke.onMove,
+        onEnd = stroke.onEnd,
+        intervalMs = stroke.intervalMs,
+        sourceProvider = { PluginRepository.readEntryText(plugin, scriptPath, 256L * 1024) },
+        isStillValid = { pluginDocGeneration == docGen && currentPluginAuthEpoch() == authEpoch },
+    )
+    // 连续失败断开后由这里通知宿主退出工具 (已落的墨保留, 会话绝不 touchCancel)
+    PluginStrokeSession.disconnectListener = { reason ->
+        viewModelScope.launch(Dispatchers.Main) {
+            PluginDiagnostics.log("stroke.toolDisconnected", "plugin" to plugin.id, "reason" to reason.take(200))
+            if (currentToolId == Tool.PLUGIN.id && activePluginToolKey == tool.key) exitPluginTool()
+        }
+    }
+    return PluginStrokeSession.ensureReady(spec)
+}
+
+/** 最近一次成功回调产出的参数补丁 (线程安全; 渲染线程直接取用, 失败时沿用上一份) */
+internal fun pluginStrokeLatestPatch(): PluginStrokePatch? = PluginStrokeSession.latestPatch()

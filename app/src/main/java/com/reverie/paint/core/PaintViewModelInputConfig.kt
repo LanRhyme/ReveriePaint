@@ -199,6 +199,8 @@ internal fun PaintViewModel.dispatchGestureAction(
         com.reverie.paint.model.GestureAction.NEW_LAYER -> addLayer()
         com.reverie.paint.model.GestureAction.LOCK_VIEW -> toggleViewTransformLocked()
         com.reverie.paint.model.GestureAction.BRUSH_SLIDE_ADJUST -> Unit
+        // 保持态动作由画布触摸层自己消费 (长按触发时直接进旋转保持态), 走到这里说明触发器不是单指长按
+        com.reverie.paint.model.GestureAction.ROTATE_HOLD -> Unit
         com.reverie.paint.model.GestureAction.NONE -> Unit
     }
 }

@@ -758,6 +758,26 @@ object ReverieCoreBridge {
 
     external fun touchStrokeCancel()
 
+    // ---- 插件 dab 级笔迹会话 ----
+    // 插件给出每一个墨点的文档像素坐标, 宿主用当前笔刷引擎逐点落墨 (不走预设 spacing 插值)。
+    // 返回码: 0 = 成功, 负数 = 失败码
+    //   -1 引擎未就绪   -2 用户笔画在途 (拒绝, 不打断用户)   -3 当前层不可画
+    //   -4 未加载笔刷   -5 蒙版/非增量预设暂不支持            -6 选区 + 引擎绕过选区裁剪
+    //   -7 协同房间内   -8 会话未打开                         -9 参数非法
+    //   -10 目标层中途被切换/删除/文档被关                    -11 内部错误
+    // 会话与用户笔迹互斥; 一笔 = 一个撤销步; cancel 无残留像素。
+
+    external fun pluginStrokeBegin(): Int
+
+    /** 批量落墨。[coords] 每点 [x, y, pressure, tiltX, tiltY, rotation] (stride 6)
+     *  或 [x, y, pressure] (stride 3), 坐标为文档像素, 长度须 >= [count] * stride。
+     *  返回本批实际落墨的 dab 数 (>= 0) 或负数失败码 (失败时会话已被干净回滚)。 */
+    external fun pluginStrokeDab(coords: FloatArray, count: Int): Int
+
+    external fun pluginStrokeEnd(): Int
+
+    external fun pluginStrokeCancel(): Int
+
     external fun setStrokeReplayClock(pixelsPerSecond: Double)
     external fun setStrokeReplaySeed(seed: Int)
     external fun currentStrokeSeed(): Int

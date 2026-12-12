@@ -20,7 +20,8 @@
     "network",
     "brush_write",
     "stylus_write",
-    "collab_read"
+    "collab_read",
+    "model_infer"
   ],
   "script": "scripts/main.js",
   "actions": [
@@ -33,6 +34,21 @@
       "id": "selftestGroup1",
       "name": "自检·第一组API",
       "entry": "selftestGroup1"
+    },
+    {
+      "id": "selftestDraw",
+      "name": "自检·插件笔迹",
+      "entry": "selftestDraw"
+    },
+    {
+      "id": "selftestView",
+      "name": "自检·画布操控",
+      "entry": "selftestView"
+    },
+    {
+      "id": "selftestModel",
+      "name": "自检·模型接口",
+      "entry": "selftestModel"
     }
   ],
   "tools": [
@@ -40,6 +56,18 @@
       "id": "selftest",
       "name": "自检",
       "entry": "selftest"
+    },
+    {
+      "id": "strokeTool",
+      "name": "落笔回调自检",
+      "entry": "strokeToolMain",
+      "stroke": {
+        "enabled": true,
+        "onStart": "onStrokeStart",
+        "onMove": "onStrokeMove",
+        "onEnd": "onStrokeEnd",
+        "intervalMs": 32
+      }
     }
   ],
   "panels": [

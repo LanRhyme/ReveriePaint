@@ -186,6 +186,76 @@ function main() {
 }
 
 
+// ---- A1: 落笔期回调 (工具声明 stroke 后, 宿主在落笔开始/进行/结束时回调) ----
+function strokeToolMain() {
+  log("strokeToolMain (macro entry)");
+  return { ok: true };
+}
+
+function onStrokeStart(ctx) {
+  var pts = ctx.points || [];
+  log("stroke start seq=" + ctx.strokeSeq + " layer=" + ctx.layerIndex +
+      " stylus=" + ctx.isStylus + " pts=" + pts.length);
+  return { size: 40 };
+}
+
+function onStrokeMove(ctx) {
+  var pts = ctx.points || [];
+  var p = pts.length ? pts[pts.length - 1].pressure : 1;
+  log("stroke move n=" + pts.length + " lastPressure=" + p.toFixed(3));
+  // 压感越大笔越粗越实: 验证补丁确实被宿主施加
+  return { size: 10 + p * 120, opacity: 0.4 + p * 0.6 };
+}
+
+function onStrokeEnd(ctx) {
+  log("stroke end seq=" + ctx.strokeSeq);
+  // 不返回 = 不改参数
+}
+
+
+// ---- B1: 插件驱动 dab 级笔迹 (插件给每个墨点坐标, 宿主笔刷引擎逐点落墨) ----
+function selftestDraw() {
+  log("=== draw start ===");
+  var pts = [];
+  for (var i = 0; i < 40; i++) {
+    pts.push(400 + i * 8);
+    pts.push(400 + Math.sin(i / 4) * 60);
+    pts.push(0.6);
+  }
+  // 参数非法必须报错而不是夹取
+  call("stroke.draw.path", { points: [1, 2], stride: 3 });
+  var r = call("stroke.draw.path", { points: pts, stride: 3 });
+  if (r && r.ok) {
+    log("draw ok " + JSON.stringify(r.value));
+    call("undo");
+  }
+  log("=== draw end ===");
+  return { ok: true };
+}
+
+
+// ---- 画布操控: 视图保持态 + 视图态快照 + 平移写入口 ----
+function selftestView() {
+  log("=== view start ===");
+  var before = call("view.get", {});
+  call("view.holdRotate", { active: true });
+  call("view.holdRotate", { active: false });
+  call("view.holdPan", { active: true });
+  call("view.holdPan", { active: false });
+  call("view.holdRotate", {});
+  // 非法参数必须报错
+  call("canvas.setPan", { x: "abc", y: 1 });
+  var info = call("document.info", {});
+  if (info && info.ok && info.value) {
+    // 把视口中心放回文档中心 (与默认适配一致), 不留可见位移
+    call("canvas.setPan", { x: info.value.width / 2, y: info.value.height / 2 });
+  }
+  call("view.get", {});
+  log("=== view end ===");
+  return { ok: true };
+}
+
+
 // ---- 第一组 Host API (蒙版 / 图层补充 / 资产 / 渐变填充 / 笔刷引擎 / 文本 / 协同 / 动画补全) ----
 // 写操作全部带回滚: 只在对应写调用返回 ok 时才 undo, 避免误撤用户已有历史
 function selftestGroup1() {
@@ -302,4 +372,18 @@ function panelSlow2(ctx) {
   var t0 = Date.now();
   while (Date.now() - t0 < 9000) { /* busy wait */ }
   return surfaceTree(ctx, "慢面板2");
+}
+
+
+// ---- O1: 模型接口 (只读; 不下载、不写文档) ----
+function selftestModel() {
+  log("=== model start ===");
+  // 插件没带 models.json: 必须明确报"未声明清单", 而不是回落内置模型
+  call("model.list", {});
+  // 未知模型名必须报错, 不会触发任何下载
+  call("model.fetch", { model: "nope" });
+  call("model.infer", { model: "nope", alpha: "keep" });
+  call("model.result", { jobId: "nope" });
+  log("=== model end ===");
+  return { ok: true };
 }

@@ -192,6 +192,12 @@ void ReverieCore::touchStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX
     if (std::isnan(tiltX) || !std::isfinite(tiltX)) tiltX = 0.0;
     if (std::isnan(tiltY) || !std::isfinite(tiltY)) tiltY = 0.0;
     if (std::isnan(rotation) || !std::isfinite(rotation)) rotation = 0.0;
+    // 插件 dab 会话与用户笔迹互斥: 引擎只有一份笔画状态机, 下面的 endStrokeBatch() 会
+    // 无条件拆掉 m_strokePainter / m_strokeOp, 插件会话正在用的对象不能被它拆。这里先
+    // 干净回滚插件会话 (revert 事务 + 释放), 再走既有的起笔清理。
+    if (m_pluginStrokeOpen) {
+        pluginStrokeCancel();
+    }
     // Safety cleanup: if a previous stroke was left uncommitted or unclosed, finish it now
     if (m_strokeBatchOpen) {
         touchStrokeEnd();
@@ -2009,6 +2015,9 @@ QString ReverieCore::redoText() const
 
 void ReverieCore::prepareHistoryReplay()
 {
+    if (m_pluginStrokeOpen) {
+        pluginStrokeCancel();
+    }
     if (m_strokeBatchOpen) {
         touchStrokeCancel();
     }
@@ -2595,4 +2604,560 @@ void ReverieCore::discardStashedStrokePatch()
 
 // Fast ARM NEON SIMD blitter to convert Krita's native BGRA/ARGB32 projection bytes
 // to Android Bitmap RGBA_8888 byte format with hardware vector acceleration.
+
+// ---------------------------------------------------------------------------
+// 插件 dab 级笔迹会话 (pluginStrokeBegin / Dab / End / Cancel)
+//
+// 为什么单独一条链路: 采样级入口 touchStrokeMoveBatch 的样本要先过
+// appendStrokeSample 的间距门 (1.5px / clamp(0.75, size*0.01, 2.5)), 出墨再由
+// m_strokeOp->paintLine(..., m_strokeDistance) 按**预设自身 spacing** 插值 —— 插件
+// 只能控制路径与压力, 控制不了墨点位置与密度。这里每个 dab 直接走
+// KisPaintOp::paintAt(info, distance): 它调受保护的单 dab 虚函数 paintAt(pi) 后
+// registerPaintedDab, **一次调用恰好一个墨点, 不做任何 spacing 插值**。
+//
+// 与用户笔迹互斥: 引擎只有一份笔画状态机 (m_drawing / m_strokeBatchOpen /
+// m_strokeSamples / m_strokePainter / m_strokeTxn), 且 touchStrokeStart 开头会强行
+// touchStrokeEnd() 掉未关的笔画。所以 begin 遇到用户笔画在途一律**拒绝** (绝不打断
+// 用户笔画), 反向由 touchStrokeStart / prepareHistoryReplay 先干净回滚插件会话。
+//
+// 撤销: 一笔 = 一个 KisTransaction, **不包 beginUndoMacro/endUndoMacro** —— 外包空宏
+// 会往 KUndo2QStack 塞空撤销步 (ReverieCoreUndoStore.cpp 有兜底但仍不该包)。
+// ---------------------------------------------------------------------------
+
+namespace {
+
+// 把一批 paintAt 产生的异步 job 排空并落盘 (与 flushStrokeBatch / strokeAirbrushTick 同构)
+void pluginDrainStrokeJobs(ReverieCore::ParallelStrokeJobsExecutor &executor,
+                           KisPaintOp *op, qreal brushSize)
+{
+    if (!op) {
+        executor.clearPendingJobs();
+        return;
+    }
+    executor.flushPendingJobs(brushSize);
+    while (true) {
+        QVector<KisRunnableStrokeJobData *> jobs;
+        auto result = op->doAsynchronousUpdate(jobs);
+        runStrokeJobsBatch(jobs, brushSize);
+        if (jobs.isEmpty() || !result.second) {
+            break;
+        }
+    }
+}
+
+} // namespace
+
+int ReverieCore::pluginStrokeValidate()
+{
+    if (!m_document || m_layers.isEmpty()) {
+        return kPluginStrokeErrNotReady;
+    }
+    // 用户笔画在途 (或遗留未提交的笔画事务): 拒绝, 绝不强行结束用户笔画
+    if (m_drawing || m_strokeBatchOpen || m_strokeTxn || m_strokeTxnActive) {
+        return kPluginStrokeErrBusy;
+    }
+    // v1: 协同房间内直接拒绝。dab 级笔迹不进 m_collabPendingSamples (那是采样级广播
+    // 队列), 对端看不到墨; 且协同走另一套撤销/像素广播路径, 半支持比不支持更危险。
+    if (m_collabActive) {
+        return kPluginStrokeErrCollab;
+    }
+    if (!m_brushPreset || !m_brushPreset->settings()) {
+        return kPluginStrokeErrNoBrush;
+    }
+    // 目标层复核: currentPaintDevice() 对 group / background / locked / 调整层 /
+    // 选区蒙版 / 变换蒙版一律返回空 —— 静默不出墨, 这里必须显式失败而不是假成功。
+    if (!currentPaintDevice()) {
+        return kPluginStrokeErrLayerNotPaintable;
+    }
+    const QString paintOpId = (m_toolMode == ToolSmudge)
+        ? QStringLiteral("colorsmudge")
+        : m_brushPreset->paintOp().id();
+    const bool isSmudgeOp = (m_toolMode == ToolSmudge) ||
+        (paintOpId == QLatin1String("colorsmudge"));
+    const bool hasMasking = !isSmudgeOp && m_brushPreset->hasMaskingPreset();
+    if (hasMasking) {
+        // 双笔刷蒙版走 KisMaskedFreehandStrokePainter (与普通 painter 不同的落墨路径),
+        // dab 级会话用的是普通 painter, 画出来的墨与主笔不一致 —— v1 明确拒绝, 不画错。
+        return kPluginStrokeErrUnsupportedPreset;
+    }
+    // 非增量(间接绘制)预设不再拒绝: op 自己画进临时目标并在会话结束时合并, 逐点落墨语义仍然成立,
+    // 而 Krita 里"非增量"是很常见的默认值 (默认 paintbrush 就是), 拒掉等于 dab 级笔迹基本不可用。
+    const QByteArray idBytes = paintOpId.toLatin1();
+    if (m_selection && !reverie::PaintOpTraits::honorsPainterSelection(opView(idBytes))) {
+        // 这些引擎不读 painter 的选区裁剪, 主笔靠"整批读回 + 按选区蒙版写回"补裁剪;
+        // dab 级会话没有样本段可兜底, 拒绝而不是把墨画到选区外。
+        return kPluginStrokeErrSelectionUnsupported;
+    }
+    return kPluginStrokeOk;
+}
+
+void ReverieCore::pluginStrokeReleaseSession()
+{
+    // paintop 持有 painter 的裸指针: 先放 op 再删 painter (同 endStrokeBatch 的顺序)
+    m_fakeExecutor.clearPendingJobs();
+    m_pluginOp = nullptr;
+    delete m_pluginDistance;
+    m_pluginDistance = nullptr;
+    delete m_pluginPainter;
+    m_pluginPainter = nullptr;
+    m_pluginRandomSource.clear();
+    m_pluginPerStrokeRandomSource.clear();
+    m_pluginTarget.clear();
+    m_pluginTargetRaw = nullptr;
+    m_pluginHasLast = false;
+    m_pluginSessionReady = false;
+    m_pluginTxnPending = false;
+    m_pluginIsPathEngine = false;
+    m_pluginLastTimeSec = 0.0;
+    m_pluginBounds = QRectF();
+    m_pluginDabCount = 0;
+    m_pluginStrokeOpen = false;
+}
+
+int ReverieCore::pluginStrokeEnsureSession()
+{
+    if (m_pluginSessionReady) {
+        return kPluginStrokeOk;
+    }
+    if (!m_document) {
+        return kPluginStrokeErrNotReady;
+    }
+    KisPaintDeviceSP target = currentPaintDevice();
+    if (!target) {
+        return kPluginStrokeErrLayerNotPaintable;
+    }
+    if (m_pluginTargetRaw && (void *)target.data() != m_pluginTargetRaw) {
+        // 会话中途被切层 / 删层: 目标设备变了, 拒绝继续 (不能画到别的层上)
+        return kPluginStrokeErrStateChanged;
+    }
+
+    const int layerIndex = qBound(0, m_currentLayer, m_layers.size() - 1);
+    KisNode *curNode = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
+        ? m_layers[m_currentLayer].node : nullptr;
+
+    const QString paintOpId = (m_toolMode == ToolSmudge)
+        ? QStringLiteral("colorsmudge")
+        : m_brushPreset->paintOp().id();
+    const bool isSmudgeOp = (m_toolMode == ToolSmudge) ||
+        (paintOpId == QLatin1String("colorsmudge"));
+    const QByteArray idBytes = paintOpId.toLatin1();
+    m_pluginIsPathEngine = reverie::PaintOpTraits::isPathEngine(opView(idBytes));
+
+    // 橡皮判定 / 合成算子: 与 flushStrokeBatch 完全同源, 保证插件笔迹与用户笔迹观感一致
+    bool isEraserPreset;
+    if (m_presetIsEraserOverride >= 0) {
+        isEraserPreset = (m_presetIsEraserOverride == 1);
+    } else {
+        isEraserPreset = m_brushPreset->name().startsWith(QLatin1String("a)_Eraser"), Qt::CaseInsensitive) ||
+            m_brushPreset->name().contains(QLatin1String("Eraser"), Qt::CaseInsensitive);
+    }
+    const bool erasing = (m_toolMode == ToolEraser) || ((m_toolMode != ToolSmudge) && isEraserPreset);
+    QString effectiveOp = QStringLiteral("normal");
+    if (erasing) {
+        effectiveOp = QStringLiteral("erase");
+    } else {
+        effectiveOp = m_brushPreset->settings()->effectivePaintOpCompositeOp();
+        if (effectiveOp.isEmpty() || effectiveOp == QLatin1String("erase")) {
+            effectiveOp = QStringLiteral("normal");
+        }
+    }
+    m_brushPreset->settings()->setEraserMode(erasing);
+
+    // 撤销事务: 一笔 = 一个 KisTransaction。先建事务再动设备 (湿笔的 interstroke data
+    // 命令也要落在事务窗口里, 与主笔 flushStrokeBatch 的顺序一致)。
+    if (m_pluginTxnPending && m_undoCaptureEnabled && m_document->undoAdapter()) {
+        invalidateRedoState("plugin-stroke-begin");
+        KisInterstrokeDataFactory *interstrokeDataFactory = nullptr;
+        if (isSmudgeOp) {
+            KisPaintOpFactory *f = KisPaintOpRegistry::instance()->value(QStringLiteral("colorsmudge"));
+            if (f) {
+                interstrokeDataFactory =
+                    f->createInterstrokeDataFactory(m_brushPreset->settings(), m_brushPreset->resourcesInterface());
+            }
+        }
+        KisInterstrokeDataTransactionWrapperFactory *wrapper = nullptr;
+        if (interstrokeDataFactory) {
+            wrapper = new KisInterstrokeDataTransactionWrapperFactory(interstrokeDataFactory, true);
+        }
+        m_pluginTxn = new KisTransaction(kundo2_i18n("Stroke"), target, nullptr, -1, wrapper);
+    }
+    m_pluginTxnPending = false;
+
+    // 湿笔 (colorsmudge) 需要目标设备上挂着 interstroke data, 与主笔同构
+    {
+        std::unique_ptr<KisInterstrokeDataFactory> factory;
+        if (isSmudgeOp) {
+            KisPaintOpFactory *smudgeFactory = KisPaintOpRegistry::instance()->value(QStringLiteral("colorsmudge"));
+            if (smudgeFactory) {
+                factory.reset(smudgeFactory->createInterstrokeDataFactory(
+                    m_brushPreset->settings(), m_brushPreset->resourcesInterface()));
+            }
+        }
+        if (!factory) {
+            factory.reset(KisPaintOpRegistry::instance()->createInterstrokeDataFactory(m_brushPreset));
+        }
+        if (factory && !target->interstrokeData()) {
+            KUndo2Command *cmd = target->createChangeInterstrokeDataCommand(toQShared(factory->create(target)));
+            if (cmd) {
+                cmd->redo();
+                delete cmd;
+            }
+        }
+    }
+
+    const KoColorSpace *cs = m_document->colorSpace();
+    QColor qColor(m_brushColor);
+    if (!qColor.isValid()) {
+        qColor = Qt::black;
+    }
+    KoColor koColor(qColor, cs);
+    QColor qBgColor(m_brushSecondaryColor);
+    if (!qBgColor.isValid()) {
+        qBgColor = Qt::white;
+    }
+    KoColor koBgColor(qBgColor, cs);
+
+    KisPainter *painter = new KisPainter(target);
+    painter->setFillStyle(KisPainter::FillStyleForegroundColor);
+    painter->setStrokeStyle(KisPainter::StrokeStyleBrush);
+    painter->setCompositeOpId(effectiveOp);
+    // 墨量由引擎 OpacityValue 管, painter 恒 1.0 (消除双乘, 同主画布 / 试画板)
+    painter->setOpacityF(1.0);
+    painter->setPaintColor(koColor);
+    painter->setBackgroundColor(koBgColor);
+    painter->setSelection(m_selection ? m_selection : KisSelectionSP());
+    painter->setChannelFlags(strokeChannelLockFlags(curNode));
+
+    bool engineFellBack = false;
+    KisPaintOpSP op = createStrokePaintOp(painter, m_document, layerIndex, &engineFellBack);
+    if (!op) {
+        delete painter;
+        return kPluginStrokeErrNoBrush;
+    }
+    if (engineFellBack) {
+        RPC_LOG("RPC pluginStrokeOp UNSUPPORTED engine=%s -> fell back to KisBrushOp",
+                paintOpId.toUtf8().constData());
+    }
+
+    m_pluginPainter = painter;
+    m_pluginOp = op;
+    m_strokeCounter++;
+    const int strokeSeed = (m_replaySeed >= 0)
+        ? m_replaySeed
+        : int(quint32(m_strokeCounter) * 1664525u + 1013904223u);
+    m_pluginRandomSource = new KisRandomSource(strokeSeed);
+    m_pluginPerStrokeRandomSource = new KisPerStrokeRandomSource();
+    // 距离累加器推迟到第一个 dab: 用该 dab 的坐标做起点 (KisDistanceInformation(start, 0.0),
+    // 与 Krita 起笔 / 主笔 m_strokeDistance 同构)
+    m_pluginDistance = nullptr;
+    m_pluginSessionReady = true;
+    RPC_LOG("RPC pluginStrokeSetup op=%s layer=%d size=%.1f compOp=%s",
+            paintOpId.isEmpty() ? "none" : paintOpId.toUtf8().constData(),
+            layerIndex, (double)m_brushSize, effectiveOp.toUtf8().constData());
+    return kPluginStrokeOk;
+}
+
+int ReverieCore::pluginStrokeBegin()
+{
+    if (m_pluginStrokeOpen) {
+        // 上一个会话没关干净: 先干净回滚 (不泄漏事务), 再按新会话重新校验
+        pluginStrokeCancel();
+    }
+    const int rc = pluginStrokeValidate();
+    if (rc != kPluginStrokeOk) {
+        return rc;
+    }
+    KisPaintDeviceSP target = currentPaintDevice();
+    if (!target) {
+        return kPluginStrokeErrLayerNotPaintable;
+    }
+    m_pluginStrokeOpen = true;
+    m_pluginSessionReady = false;
+    m_pluginTxnPending = true;
+    m_pluginTarget = target;
+    m_pluginTargetRaw = (void *)target.data();
+    m_pluginHasLast = false;
+    m_pluginLastPressure = 1.0;
+    m_pluginLastTiltX = 0.0;
+    m_pluginLastTiltY = 0.0;
+    m_pluginLastRotation = 0.0;
+    m_pluginLastTimeSec = 0.0;
+    m_pluginBounds = QRectF();
+    m_pluginDabCount = 0;
+    m_pluginTimer.start();
+    // 镜像: 插件会话不产生镜像墨。m_mirrorStrokeSeq 保持 0 且本会话不置 m_drawing /
+    // m_strokeBatchOpen, paintMirrorPolyline 会直接返回 Stale, 迟到的镜像批一律丢弃 ——
+    // 插件需要镜像时自行给出镜像后的 dab 坐标即可。
+    m_mirrorStrokeSeq = 0;
+    m_mirrorLiveStarted = false;
+    return kPluginStrokeOk;
+}
+
+int ReverieCore::pluginStrokeDab(const float *coords, int arrayLen, int count)
+{
+    if (!m_pluginStrokeOpen) {
+        return kPluginStrokeErrNotOpen;
+    }
+    if (!coords || count <= 0 || arrayLen <= 0) {
+        return kPluginStrokeErrBadArgs;
+    }
+    // 布局与 touchStrokeMoveBatch 一致: stride 6 [x,y,pressure,tiltX,tiltY,rotation]
+    // 或 stride 3 [x,y,pressure], 坐标为文档像素。
+    const int stride = (arrayLen >= count * 6) ? 6 : 3;
+    if (arrayLen < count * stride) {
+        return kPluginStrokeErrBadArgs;
+    }
+
+    // 目标层 / 互斥 / 协同复核: 每次 dab 都重跑, 不信上层快照
+    const int vrc = pluginStrokeValidate();
+    if (vrc != kPluginStrokeOk) {
+        pluginStrokeCancel();
+        return vrc;
+    }
+    const int erc = pluginStrokeEnsureSession();
+    if (erc != kPluginStrokeOk) {
+        pluginStrokeCancel();
+        return erc;
+    }
+    KisPaintOp *op = m_pluginOp.data();
+    if (!op || !m_pluginPainter) {
+        pluginStrokeCancel();
+        return kPluginStrokeErrInternal;
+    }
+
+    // 每点至少相对上一 dab 推进 4ms (同试画板): 同批连调时墙钟间隔是微秒级, 不夹的话
+    // speedPxPerMs 会被 1e-4s 下限放大成速度尖峰。真实批间隔大于 4ms 时仍取墙钟。
+    constexpr qreal kMinStepSec = 0.004;
+
+    int painted = 0;
+    for (int i = 0; i < count; ++i) {
+        const float *s = coords + i * stride;
+        const qreal x = qreal(s[0]);
+        const qreal y = qreal(s[1]);
+        if (std::isnan(x) || std::isnan(y) || !std::isfinite(x) || !std::isfinite(y)) {
+            continue;
+        }
+        const qreal pressure = (std::isfinite(s[2]) && s[2] >= 0.0f)
+            ? qBound<qreal>(0.0, qreal(s[2]), 1.0)
+            : 1.0;
+        qreal tiltX = 0.0;
+        qreal tiltY = 0.0;
+        qreal rotation = 0.0;
+        if (stride == 6) {
+            tiltX = std::isfinite(s[3]) ? qreal(s[3]) : 0.0;
+            tiltY = std::isfinite(s[4]) ? qreal(s[4]) : 0.0;
+            rotation = std::isfinite(s[5]) ? qreal(s[5]) : 0.0;
+        }
+        const QPointF pos(x, y);
+        const qreal wallSec = double(m_pluginTimer.nsecsElapsed()) * 1e-9;
+        const qreal timeSec = qMax(wallSec, m_pluginLastTimeSec + kMinStepSec);
+
+        if (!m_pluginHasLast) {
+            // 首个 dab: 距离累加器以该点为起点
+            delete m_pluginDistance;
+            m_pluginDistance = new KisDistanceInformation(pos, 0.0);
+            const reverie::StrokePaintSample sample{pos, pressure, tiltX, tiltY, rotation, timeSec};
+            const KisPaintInformation info = reverie::makePaintInfo(
+                sample, 0.0, m_pluginRandomSource, m_pluginPerStrokeRandomSource);
+            op->paintAt(info, m_pluginDistance);
+        } else {
+            const reverie::StrokePaintSample lastSample{m_pluginLastPos, m_pluginLastPressure,
+                                                        m_pluginLastTiltX, m_pluginLastTiltY,
+                                                        m_pluginLastRotation, m_pluginLastTimeSec};
+            const reverie::StrokePaintSample curSample{pos, pressure, tiltX, tiltY, rotation, timeSec};
+            const qreal speed = reverie::speedBetween(lastSample, curSample);
+            const KisPaintInformation info = reverie::makePaintInfo(
+                curSample, speed, m_pluginRandomSource, m_pluginPerStrokeRandomSource);
+            // paintAt = 单 dab, 无 spacing 插值: 插件给的坐标就是墨点位置
+            op->paintAt(info, m_pluginDistance);
+        }
+
+        m_pluginHasLast = true;
+        m_pluginLastPos = pos;
+        m_pluginLastPressure = pressure;
+        m_pluginLastTiltX = tiltX;
+        m_pluginLastTiltY = tiltY;
+        m_pluginLastRotation = rotation;
+        m_pluginLastTimeSec = timeSec;
+        const QRectF pr(x, y, 1.0, 1.0);
+        m_pluginBounds = m_pluginBounds.isNull() ? pr : m_pluginBounds.united(pr);
+        ++painted;
+    }
+
+    if (painted <= 0) {
+        return 0;
+    }
+    m_pluginDabCount += painted;
+
+    // 批末统一排空并发 job 并落盘 (与 flushStrokeBatch 同构)
+    pluginDrainStrokeJobs(m_fakeExecutor, op, m_brushSize);
+
+    // 脏区: 引擎精确回报优先; 路径引擎 / 不回报 / 低报时按逐 dab 矩形兜底 (同主笔规则)。
+    // 兜底矩形走第二遍遍历, 不为它额外缓存坐标 (热路径零分配)。
+    reverie::DirtyRectList batchDirty;
+    const QVector<QRect> exactDirty = m_pluginPainter->takeDirtyRegion();
+    QRect exactUnion;
+    for (const QRect &r : exactDirty) {
+        reverie::appendOrCoalesce(batchDirty, reverie::DirtyRect{r.x(), r.y(), r.width(), r.height()});
+        if (!r.isEmpty()) {
+            exactUnion = exactUnion.isNull() ? r : exactUnion.united(r);
+        }
+    }
+    const int minExpectedSpan = qMax(4, int(m_brushSize * 0.25));
+    const bool exactUnderReported = !exactDirty.isEmpty() && m_brushSize >= 6.0 &&
+        (exactUnion.width() < minExpectedSpan || exactUnion.height() < minExpectedSpan);
+    if (m_pluginIsPathEngine || exactDirty.isEmpty() || exactUnderReported) {
+        const int w = int(m_brushSize) + 2;
+        for (int i = 0; i < count; ++i) {
+            const float *s = coords + i * stride;
+            const qreal x = qreal(s[0]);
+            const qreal y = qreal(s[1]);
+            if (std::isnan(x) || std::isnan(y) || !std::isfinite(x) || !std::isfinite(y)) {
+                continue;
+            }
+            reverie::appendOrCoalesce(batchDirty,
+                                      reverie::DirtyRect{int(x) - w, int(y) - w, 2 * w, 2 * w});
+        }
+    }
+
+    if (batchDirty.count > 0) {
+        const bool strokeLayer = m_currentLayer >= 0 && m_currentLayer < m_layers.size() &&
+                                 m_layers[m_currentLayer].isStrokeLayer;
+        const int extra = strokeLayer ? (m_layers[m_currentLayer].strokeSize + 4) : 0;
+        const QRect docRect(0, 0, m_docWidth, m_docHeight);
+        m_liquifyProjectionClean = false;
+        for (int i = 0; i < batchDirty.count; ++i) {
+            const reverie::DirtyRect &d = batchDirty.rects[i];
+            const QRect r = QRect(d.x, d.y, d.w, d.h)
+                                .adjusted(-extra, -extra, extra, extra)
+                                .intersected(docRect);
+            if (!r.isEmpty()) {
+                m_dirtyRect = m_dirtyRect.isNull() ? r : m_dirtyRect.united(r);
+                addDirtyRegion(r);
+            }
+        }
+        if (m_dirtyCb) {
+            m_dirtyCb(m_dirtyCtx);
+        }
+        if (m_currentLayer >= 0 && m_currentLayer < m_layers.size()) {
+            bumpLayerThumbGen(m_layers[m_currentLayer].node);
+        }
+    }
+    return painted;
+}
+
+int ReverieCore::pluginStrokeEnd()
+{
+    if (!m_pluginStrokeOpen) {
+        return kPluginStrokeErrNotOpen;
+    }
+    if (!m_pluginSessionReady) {
+        // 零 dab 的空会话: 没建过 painter / 事务, 直接关闭 (不留空撤销步)。
+        // 兜底: EnsureSession 中途失败可能已经建了事务却没置 ready, 这里一并丢弃。
+        if (m_pluginTxn) {
+            if (m_document) {
+                m_pluginTxn->revert();
+            } else {
+                m_pluginTxn->end();
+            }
+            delete m_pluginTxn;
+            m_pluginTxn = nullptr;
+        }
+        pluginStrokeReleaseSession();
+        return kPluginStrokeOk;
+    }
+    if (!m_document) {
+        // 文档已被关闭: 没有可提交的像素, 丢弃会话 (不回滚孤儿设备)
+        if (m_pluginTxn) {
+            m_pluginTxn->end();
+            delete m_pluginTxn;
+            m_pluginTxn = nullptr;
+        }
+        pluginStrokeReleaseSession();
+        return kPluginStrokeErrStateChanged;
+    }
+
+    // 收尾: 排空残余 job
+    pluginDrainStrokeJobs(m_fakeExecutor, m_pluginOp.data(), m_brushSize);
+    if (m_pluginPainter) {
+        const QVector<QRect> tail = m_pluginPainter->takeDirtyRegion();
+        for (const QRect &r : tail) {
+            if (!r.isEmpty()) {
+                markStrokeDirty(r);
+            }
+        }
+    }
+
+    // 画布边界裁剪 (同 touchStrokeEnd): 非无限画布时把越界瓦片裁掉, 必须在事务内做。
+    // 只处理"真的越界": 瓦片 64px 粒度对齐的外扩不算越界 (无差别 crop 会把每一笔的
+    // 撤销退化成整幅重合成, 见 issue #139)。
+    if (!m_infiniteCanvas && m_pluginTarget) {
+        const QRect canvasBounds(0, 0, m_document->width(), m_document->height());
+        const QRect ext = m_pluginTarget->extent();
+        const QRect tileSlack = canvasBounds.adjusted(-63, -63, 63, 63);
+        if (!ext.isEmpty() && !tileSlack.contains(ext)) {
+            m_pluginTarget->crop(canvasBounds);
+        }
+    }
+
+    // 提交事务: 一笔 = 一个撤销步 (不包撤销宏)
+    if (m_pluginTxn) {
+        if (m_undoCaptureEnabled && m_document->undoAdapter()) {
+            m_pluginTxn->commit(m_document->undoAdapter());
+        } else {
+            KUndo2Command *cmd = m_pluginTxn->endAndTake();
+            delete cmd;
+        }
+        m_pluginTxn = nullptr;
+        m_redoCount = 0;
+    }
+
+    // 整笔总脏区兜底 (同 touchStrokeEnd 的收笔合成路径)
+    const int margin = qMax(int(m_brushSize * 2.0), 32) + 16 + strokeLayerMargin();
+    const QRect totalDirty = m_pluginBounds.toAlignedRect()
+                                 .adjusted(-margin, -margin, margin, margin)
+                                 .intersected(QRect(0, 0, m_document->width(), m_document->height()));
+    if (!totalDirty.isEmpty()) {
+        markStrokeDirty(totalDirty);
+        if (m_staticUnderlayTop > 0 && m_currentLayer < m_staticUnderlayTop) {
+            invalidateStaticUnderlay();
+        } else {
+            invalidateStaticUnderlayRect(totalDirty);
+        }
+    }
+
+    pluginStrokeReleaseSession();
+    invalidateCurrentFrameThumbs();
+    return kPluginStrokeOk;
+}
+
+int ReverieCore::pluginStrokeCancel()
+{
+    if (!m_pluginStrokeOpen) {
+        return kPluginStrokeErrNotOpen;
+    }
+    // 顺序同 touchStrokeCancel: 先 revert 事务 (把 tile 快照写回, 抹掉已落的半截墨),
+    // 再释放 painter/op, 最后 setDirty + recompositeProjection 让投影也回到笔画前。
+    bool reverted = false;
+    if (m_pluginTxn) {
+        if (m_document) {
+            m_pluginTxn->revert();
+            reverted = true;
+        } else {
+            // 文档已关: 没有可回滚的画布, 直接杀掉事务 (不 endTransaction, 不产生撤销命令)
+            m_pluginTxn->end();
+        }
+        delete m_pluginTxn;
+        m_pluginTxn = nullptr;
+    }
+    pluginStrokeReleaseSession();
+    if (reverted && m_document) {
+        if (KisPaintDeviceSP target = currentPaintDevice()) {
+            target->setDirty();
+        }
+        recompositeProjection();
+        markDirty();
+    }
+    return kPluginStrokeOk;
+}
 

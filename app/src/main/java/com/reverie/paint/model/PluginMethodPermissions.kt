@@ -93,6 +93,7 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "canvas.zoomTo" to PluginPermission.DOCUMENT_META,
     "canvas.setRotation" to PluginPermission.DOCUMENT_META,
     "canvas.setMirror" to PluginPermission.DOCUMENT_META,
+    "canvas.setPan" to PluginPermission.DOCUMENT_META,
 
     // ---- 笔刷态 (影响后续落墨, 归 layer_write) ----
     "brush.setSize" to PluginPermission.LAYER_WRITE,
@@ -232,6 +233,30 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "asset.list" to PluginPermission.DOCUMENT_META,
     "asset.read" to PluginPermission.DOCUMENT_META,
     "asset.write" to PluginPermission.CANVAS_WRITE,
+
+    // ---------------------------------------------------------------- provider: 插件 dab 级笔迹 (PluginHostStrokeDraw.kt)
+    // 插件给出每个墨点的文档像素坐标, 引擎用当前笔刷逐点落墨; 一笔 = 一个撤销步, 与用户笔迹互斥
+    "stroke.draw.begin" to PluginPermission.LAYER_WRITE,
+    "stroke.draw.add" to PluginPermission.LAYER_WRITE,
+    "stroke.draw.end" to PluginPermission.LAYER_WRITE,
+    "stroke.draw.cancel" to PluginPermission.LAYER_WRITE,
+    "stroke.draw.path" to PluginPermission.LAYER_WRITE,
+
+    // ---------------------------------------------------------------- provider: 视图保持态与视图态快照 (PluginHostView.kt)
+    // 只写宿主既有的旋转/抓手保持态标志与只读视图态, 不碰像素/文档/撤销, 与 canvas.zoomTo 同风险归 document_meta
+    "view.holdRotate" to PluginPermission.DOCUMENT_META,
+    "view.holdPan" to PluginPermission.DOCUMENT_META,
+    "view.get" to PluginPermission.DOCUMENT_META,
+
+    // ---------------------------------------------------------------- provider: ONNX 模型管理 (PluginHostModel.kt)
+    // 模型只按插件自己 models.json 清单里的 name 下载, 插件没有任何按路径/URI 取模型的入口;
+    // 下载必须过 声明大小 / sha256 / protobuf magic + 含 graph / 不得引用 external data 四道卡口
+    "model.list" to PluginPermission.MODEL_INFER,
+    "model.fetch" to PluginPermission.MODEL_INFER,
+    "model.infer" to PluginPermission.MODEL_INFER,
+    "model.result" to PluginPermission.MODEL_INFER,
+    "model.cancel" to PluginPermission.MODEL_INFER,
+    "model.apply" to PluginPermission.MODEL_INFER,
 )
 
 /**

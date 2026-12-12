@@ -41,10 +41,29 @@ data class PluginAction(
 )
 
 /**
+ * 工具声明的落笔回调 (stroke) 能力; **null = 该工具不落笔** (宏工具, 触摸什么都不做, 行为与现状完全一致)
+ *
+ * 三个回调都是脚本内全局函数名, 宿主在独立派发线程上异步调用 (落笔线程永不等待):
+ * - [onStart] / [onEnd] 每笔必发, [onMove] 按 [intervalMs] 节流
+ * - 回调入参是一个 ctx 对象, 返回可省略 (= 不改参数) 或 `{size?, opacity?, flow?, secondaryColor?}`
+ *
+ * [intervalMs] 声明 move 回调的最小间隔, 合法范围
+ * [PluginManifest.MIN_STROKE_INTERVAL_MS]..[PluginManifest.MAX_STROKE_INTERVAL_MS],
+ * 缺省取上限 (宿主自身就是 32ms 节流, 声明更大的值没有意义, 解析期即拒绝)
+ */
+data class PluginToolStrokeDef(
+    val onStart: String,
+    val onMove: String,
+    val onEnd: String,
+    val intervalMs: Int = PluginManifest.MAX_STROKE_INTERVAL_MS,
+)
+
+/**
  * 脚本插件声明的独立工具 (宿主为每个插件注册到工具轨)
  *
  * [id] 为 ASCII 标识符 (本类内唯一), [entry] 为脚本内全局函数名 (必填),
- * [iconPath] / [paramsPath] 可选, 给出时必须是包内安全相对路径
+ * [iconPath] / [paramsPath] 可选, 给出时必须是包内安全相对路径;
+ * [stroke] 为 null 表示该工具没有落笔能力 (只有声明了 stroke 的工具才走落笔路径与落笔前的各道门)
  */
 data class PluginToolDef(
     val id: String,
@@ -54,6 +73,7 @@ data class PluginToolDef(
     val paramsPath: String? = null,
     val description: String = "",
     val shortcut: String? = null,
+    val stroke: PluginToolStrokeDef? = null,
 )
 
 /**
@@ -205,6 +225,12 @@ data class PluginManifest(
         /** 单插件独立工具声明数上限 */
         const val MAX_TOOLS = 8
 
+        /** 工具落笔回调 (stroke) 的 move 间隔上限: 宿主自身就是 32ms 节流, 声明更大的值没有意义 */
+        const val MAX_STROKE_INTERVAL_MS = 32
+
+        /** 工具落笔回调 (stroke) 的 move 间隔下限 */
+        const val MIN_STROKE_INTERVAL_MS = 1
+
         /** 单插件悬浮面板声明数上限 */
         const val MAX_PANELS = 8
 
@@ -332,19 +358,24 @@ data class PluginManifest(
             val brushes = parseBrushes(root)
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_BRUSHES)
             // 工具/面板/对话框仅 script_js 可声明, 其它类型一旦出现该字段即整份拒绝
-            val tools = parseDeclarations(root, type, "tools", MAX_TOOLS)
-                ?.map {
-                    PluginToolDef(
-                        id = it.id,
-                        name = it.name,
-                        iconPath = it.iconPath,
-                        entry = it.entry,
-                        paramsPath = it.paramsPath,
-                        description = it.description,
-                        shortcut = it.shortcut,
-                    )
-                }
+            val toolDeclarations = parseDeclarations(root, type, "tools", MAX_TOOLS)
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_TOOLS)
+            // stroke 只属于 tools: 单独一条解析分支, 不往 parseDeclarations / ParsedDeclaration 里加字段,
+            // panels 与 dialogs 的解析规则与错误码保持原样 (它们身上的 stroke 只是被忽略的未知字段)
+            val toolStrokes = parseToolStrokes(root, type, toolDeclarations.size)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_TOOLS)
+            val tools = toolDeclarations.mapIndexed { i, it ->
+                PluginToolDef(
+                    id = it.id,
+                    name = it.name,
+                    iconPath = it.iconPath,
+                    entry = it.entry,
+                    paramsPath = it.paramsPath,
+                    description = it.description,
+                    shortcut = it.shortcut,
+                    stroke = toolStrokes[i],
+                )
+            }
             val panels = parseDeclarations(
                 root, type, "panels", MAX_PANELS,
                 allowHtml = true,
@@ -588,6 +619,88 @@ data class PluginManifest(
                 )
             }
             return result
+        }
+
+        /** `stroke` 对象允许出现的全部键 (未知键一律 fail-closed: 拼错的回调名绝不能被静默忽略成"没声明") */
+        private val STROKE_KEYS = setOf("enabled", "onStart", "onMove", "onEnd", "intervalMs")
+
+        /**
+         * 可选 `tools[i].stroke` 声明: `{enabled, onStart, onMove, onEnd, intervalMs}`
+         *
+         * 与 tools/panels/dialogs 共用的 [parseDeclarations] **完全分开**: 后者不感知 stroke, 三个声明类的
+         * 校验规则/错误码保持原样; 这里只按索引与已解析出的 tools 逐条对齐 ([count] 必须等于数组长度,
+         * [parseDeclarations] 成功即保证每条都是 JSONObject 且顺序不变)。
+         *
+         * 规则 (fail-closed, 任何一条不合法 → null → **整份 manifest 拒绝**, 与既有解析器同一风格):
+         * - 未给出 `stroke` / 显式 null → 该工具无落笔能力 (行为完全不变)
+         * - `stroke` 不是对象, 或含未知键 → 拒绝
+         * - `enabled` 缺省 = false (必须显式开启才落笔), 给出时必须是布尔
+         * - `enabled:false` → 无落笔能力 (其余回调字段不再校验, 它们不会被宿主调用)
+         * - `enabled:true` → onStart / onMove / onEnd 三者都必须是非空 ASCII 标识符
+         *   ([PluginPathGuard.isValidParamKey]; 另有 C++ 侧 isSafeEntryName 二次拦截 eval/host 等内建名)
+         * - `intervalMs` 可选, 缺省 [MAX_STROKE_INTERVAL_MS]; 给出时必须是 [MIN_STROKE_INTERVAL_MS]..
+         *   [MAX_STROKE_INTERVAL_MS] 内的整数 (非数字/越界一律拒绝)
+         */
+        private fun parseToolStrokes(
+            root: JSONObject,
+            type: PluginType,
+            count: Int,
+        ): List<PluginToolStrokeDef?>? {
+            if (count == 0) return emptyList()
+            // 走到这里说明 parseDeclarations 已确认 type == SCRIPT_JS 且数组长度 = count; 仍按 fail-closed 兜底
+            if (type != PluginType.SCRIPT_JS) return null
+            val arr = root.optJSONArray("tools") ?: return null
+            if (arr.length() != count) return null
+            val result = ArrayList<PluginToolStrokeDef?>(count)
+            for (i in 0 until count) {
+                val obj = arr.optJSONObject(i) ?: return null
+                if (!obj.has("stroke") || obj.isNull("stroke")) {
+                    result.add(null)
+                    continue
+                }
+                val stroke = obj.opt("stroke") as? JSONObject ?: return null
+                val keys = stroke.keys()
+                while (keys.hasNext()) {
+                    if (keys.next() !in STROKE_KEYS) return null
+                }
+                val enabled = when {
+                    !stroke.has("enabled") || stroke.isNull("enabled") -> false
+                    stroke.opt("enabled") is Boolean -> stroke.getBoolean("enabled")
+                    else -> return null
+                }
+                if (!enabled) {
+                    result.add(null)
+                    continue
+                }
+                val onStart = parseStrokeCallbackName(stroke, "onStart") ?: return null
+                val onMove = parseStrokeCallbackName(stroke, "onMove") ?: return null
+                val onEnd = parseStrokeCallbackName(stroke, "onEnd") ?: return null
+                if (!isOptionalIntInRange(
+                        stroke,
+                        "intervalMs",
+                        MIN_STROKE_INTERVAL_MS,
+                        MAX_STROKE_INTERVAL_MS,
+                    )
+                ) {
+                    return null
+                }
+                val intervalMs = if (stroke.has("intervalMs") && !stroke.isNull("intervalMs")) {
+                    stroke.getInt("intervalMs")
+                } else {
+                    MAX_STROKE_INTERVAL_MS
+                }
+                result.add(PluginToolStrokeDef(onStart, onMove, onEnd, intervalMs))
+            }
+            return result
+        }
+
+        /** 落笔回调函数名: 必填、必须是 ASCII 标识符 (空白/非字符串/非法标识符 → null → 整份拒绝) */
+        private fun parseStrokeCallbackName(stroke: JSONObject, field: String): String? {
+            if (!stroke.has(field) || stroke.isNull(field)) return null
+            val raw = stroke.opt(field) as? String ?: return null
+            val name = raw.trim()
+            if (!PluginPathGuard.isValidParamKey(name)) return null
+            return name
         }
 
         private fun parseOptionalItemDescription(obj: JSONObject): String? {

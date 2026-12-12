@@ -432,6 +432,9 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var strokeAbortedUntilUp = false
     internal var toolBlockedUntilUp = false
 
+    /** 插件落笔回调 (A1) 的手势侧状态: 整笔复用一份批缓冲, 宿主落笔线程永不等待 JS */
+    internal val pluginStroke = PluginStrokeGestureState()
+
     internal var firstDocPos = Offset.Zero
     internal var shapeEndDocPos = Offset.Zero
     internal var tapToolDownScreenPos = Offset.Zero
@@ -789,6 +792,50 @@ class CanvasTouchView(context: Context) : View(context) {
     internal var rotateHoldSnapped = false
     internal var isRotateHoldingDragging = false
 
+    /**
+     * 手势触发的旋转保持态 (单指长按绑定 [com.reverie.paint.model.GestureAction.ROTATE_HOLD])。
+     *
+     * 与 R 键按住不同: 长按触发时手指/笔**已经落下**, ACTION_DOWN 早就被落笔路径消费掉了,
+     * 所以基准角不能在 DOWN 分支里取, 改由触发后的第一个 ACTION_MOVE 用当前触点初始化
+     * ([startRotateHoldDrag])。抬笔 / 取消 / 多指介入时由 [endGestureRotateHold] 收尾,
+     * 必须覆盖 up 与 cancel 两条路径, 否则会卡在旋转态。
+     */
+    internal var gestureRotateHoldActive = false
+
+    /** 进入手势旋转保持态: 只置位, 基准角延后到首个 MOVE (避免用落点造成的角度跳变) */
+    internal fun beginGestureRotateHold() {
+        gestureRotateHoldActive = true
+        isRotateHoldingDragging = false
+        // 旋转分支会整段消费事件并回写画布变换: 期间禁止 CanvasView 把视口状态推回旧值
+        isInteracting = true
+        cancelCanvasTransformAnimators()
+        invalidate()
+    }
+
+    /** 以当前触点为基准初始化旋转拖拽 (与 R 键按住后的 ACTION_DOWN 同口径) */
+    internal fun startRotateHoldDrag(screenX: Float, screenY: Float) {
+        cancelCanvasTransformAnimators()
+        rotateHoldStartPos = Offset(screenX, screenY)
+        rotateHoldStartDownTime = android.os.SystemClock.uptimeMillis()
+        val cx = viewW / 2f
+        val cy = viewH / 2f
+        rotateHoldPrevAngle = Math.toDegrees(kotlin.math.atan2((screenY - cy).toDouble(), (screenX - cx).toDouble())).toFloat()
+        rotateHoldCumulativeRot = canvasRotation
+        rotateHoldSnapped = false
+        isRotateHoldingDragging = true
+        isInteracting = true
+    }
+
+    /** 手势旋转保持态收尾: 抬笔 / 取消 / 多指介入; 只复位自己置的标志, 不影响键盘按住的旋转 */
+    internal fun endGestureRotateHold() {
+        if (!gestureRotateHoldActive) return
+        gestureRotateHoldActive = false
+        isRotateHoldingDragging = false
+        isInteracting = false
+        vm?.isRotateHolding = false
+        invalidate()
+    }
+
     // 缩放工具手势状态 (Tool.ZOOM)
     internal var zoomToolStartPos = Offset.Zero
     internal var zoomToolStartDownTime = 0L
@@ -811,6 +858,27 @@ class CanvasTouchView(context: Context) : View(context) {
         canvasPanY = panY
         onTransform?.invoke(canvasZoom, canvasRotation, canvasPanX, canvasPanY)
         invalidate()
+    }
+
+    /**
+     * 让文档像素 (docX, docY) 落在视口中心所需的平移量; 参数非有限时返回 null。
+     *
+     * 平移在屏幕空间是线性叠加 (centerX = viewW/2 + panX), 所以不必反解旋转/翻转/缩放:
+     * 先按当前变换算出该文档点的屏幕位置 S, 再把整个视图平移 (视口中心 - S) 即可。
+     * 走 [ensureViewTransform] + [viewTransform] 这同一套公式, 与绘制/命中判定零偏差。
+     * 供插件 `canvas.setPan` 一次性调用 (非热路径, 允许分配)。
+     */
+    internal fun panCenteringDocPoint(docX: Float, docY: Float): Pair<Float, Float>? {
+        if (!docX.isFinite() || !docY.isFinite()) return null
+        if (!canvasPanX.isFinite() || !canvasPanY.isFinite()) return null
+        ensureViewTransform()
+        val out = FloatArray(2)
+        viewTransform.docToScreen(docX, docY, out)
+        if (!out[0].isFinite() || !out[1].isFinite()) return null
+        val nextPanX = canvasPanX + (viewW / 2f - out[0])
+        val nextPanY = canvasPanY + (viewH / 2f - out[1])
+        if (!nextPanX.isFinite() || !nextPanY.isFinite()) return null
+        return nextPanX to nextPanY
     }
 
     fun setSpacePanning(active: Boolean) {
@@ -881,6 +949,14 @@ class CanvasTouchView(context: Context) : View(context) {
                 val refHex = v.brushColor
                 pickerInitialColor?.value = parseColor(refHex)
                 sampleColorAtScreenPos(pendingDownScreenPos)
+            } else if (configuredAction == com.reverie.paint.model.GestureAction.ROTATE_HOLD) {
+                // 长按 + 滑动旋转: 在途笔画已在上面统一打断, 这里只把宿主旋转保持态置起来,
+                // 之后的事件由 CanvasTouchViewTouchDispatch 的旋转分支整段消费 (全程不落墨)。
+                // 抬笔 / 取消 / 多指介入的收尾在 endGestureRotateHold。
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                // 先置宿主标志再置视图侧标记: 重组只会读到已生效的 true, 不会把保持态误判成已结束
+                v.isRotateHolding = true
+                beginGestureRotateHold()
             } else if (configuredAction != com.reverie.paint.model.GestureAction.NONE) {
                 performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
                 v.dispatchGestureAction(configuredAction, anchor = pendingDownScreenPos, docPos = screenToDoc(pendingDownScreenPos))
@@ -2028,6 +2104,14 @@ class CanvasTouchView(context: Context) : View(context) {
                     v.cancelLiveTolerancePreview()
                     liveToleranceAdjusting = false
                 }
+                strokeStarted = false
+            }
+            Tool.PLUGIN -> {
+                // 插件落笔工具: 与画笔同口径回滚引擎笔画 (touchCancel 内部照旧在同一个 runCore 里
+                // 发 PluginStrokeEvents.postEnd), 并给落笔回调会话一个空轨迹 END ——
+                // 否则会话永远停在 start 状态, 下一笔的 MOVE 会挂在上一笔的上下文上。
+                pluginStrokeAbort(v)
+                v.touchCancel()
                 strokeStarted = false
             }
             else -> {

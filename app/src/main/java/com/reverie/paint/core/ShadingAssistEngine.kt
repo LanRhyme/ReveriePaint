@@ -9,6 +9,7 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.graphics.Bitmap
 import android.util.Log
+import com.reverie.paint.core.plugin.ModelSessionCache
 import com.reverie.paint.model.CelSteps
 import com.reverie.paint.model.ShadingAssistConfig
 import com.reverie.paint.model.ShadingMode
@@ -101,10 +102,33 @@ object ShadingAssistEngine {
         if (!modelFile.exists() || modelFile.length() <= 0) return@withContext null
 
         val env = OrtEnvironment.getEnvironment()
-        val opts = OrtSession.SessionOptions()
+        // 会话走全局 LRU 缓存 (与插件 model.infer 共用预算): 旧实现每次推理都新建+关闭会话,
+        // 35MB 级模型在真机上每次要几百毫秒到秒级, 且 ORT 会把权重再拷一份到 native 堆。
+        // 缓存键带 lastModified/length ⇒ 模型文件被替换后自动换新会话; 行为与旧实现完全一致。
+        val lease = try {
+            ModelSessionCache.acquire(
+                key = "shading:${modelFile.absolutePath}:${modelFile.lastModified()}:${modelFile.length()}",
+                weightBytes = modelFile.length(),
+                lowRam = false,
+            ) {
+                val opts = OrtSession.SessionOptions()
+                try {
+                    opts.setIntraOpNumThreads(4)
+                    env.createSession(modelFile.absolutePath, opts)
+                } finally {
+                    try {
+                        opts.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "estimateRawDepth failed to load model: ${modelFile.name}", e)
+            return@withContext null
+        }
         try {
-            opts.setIntraOpNumThreads(4)
-            env.createSession(modelFile.absolutePath, opts).use { sess ->
+            lease.use { held ->
+                val sess = held.session
                 val inputInfo = sess.inputInfo
                 if (inputInfo.isEmpty()) return@withContext null
                 val inputName = inputInfo.keys.first()
@@ -241,10 +265,6 @@ object ShadingAssistEngine {
         } catch (e: Throwable) {
             Log.e(TAG, "estimateRawDepth failed with model: ${modelFile.name}", e)
             return@withContext null
-        } finally {
-            try {
-                opts.close()
-            } catch (_: Throwable) {}
         }
     }
 

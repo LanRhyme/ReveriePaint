@@ -1024,6 +1024,49 @@ public:
     void touchStrokeEnd();
     void touchStrokeCancel();
 
+    // ---- 插件 dab 级笔迹会话 (pluginStroke*) ----
+    //
+    // 插件给出**每一个墨点**的文档像素坐标与压力, 宿主用当前笔刷引擎逐点落墨:
+    // 每个 dab 走 KisPaintOp::paintAt(info, distance) —— 它直接调受保护的单 dab
+    // 虚函数 paintAt(pi), **不做预设 spacing 插值**, 所以插件给的坐标就是墨点位置
+    // (采样级入口 touchStrokeMoveBatch 做不到: 样本先过 appendStrokeSample 的间距门,
+    //  出墨再由 paintLine 按预设自身 spacing 插值)。
+    //
+    // 会话与用户笔迹 (touchStroke*) **互斥**: 引擎只有一份笔画状态机, 且
+    // touchStrokeStart 开头会强行收掉未关的笔画。所以:
+    //   - pluginStrokeBegin 发现用户笔画在途 (m_drawing / m_strokeBatchOpen) 直接**拒绝**,
+    //     绝不强行结束用户笔画;
+    //   - 反向: 插件会话开着时用户起笔, touchStrokeStart 会先干净回滚插件会话。
+    // 撤销: 一笔 = 一个 KisTransaction (不包 beginUndoMacro/endUndoMacro, 空宏会往
+    // KUndo2QStack 塞空撤销步)。取消: revert 事务 + 重合成, 无残留像素。
+    enum PluginStrokeResult {
+        kPluginStrokeOk = 0,
+        kPluginStrokeErrNotReady = -1,             // 无文档 / 无图层 / 引擎未就绪
+        kPluginStrokeErrBusy = -2,                 // 用户笔画在途 (拒绝, 不打断用户)
+        kPluginStrokeErrLayerNotPaintable = -3,    // currentPaintDevice() 为空 (组/背景/锁定/调整层/选区蒙版/变换蒙版)
+        kPluginStrokeErrNoBrush = -4,              // 未加载笔刷预设 / paintop 创建失败
+        kPluginStrokeErrUnsupportedPreset = -5,    // 双笔刷蒙版 / 非增量(间接绘制) 预设 v1 不支持
+        kPluginStrokeErrSelectionUnsupported = -6, // 有选区且引擎绕过 painter 选区裁剪
+        kPluginStrokeErrCollab = -7,               // 协同房间内 v1 不支持 (对端看不到 dab 级墨)
+        kPluginStrokeErrNotOpen = -8,              // 会话未打开 (dab/end/cancel)
+        kPluginStrokeErrBadArgs = -9,              // 参数非法 (空缓冲 / stride 不匹配 / count <= 0)
+        kPluginStrokeErrStateChanged = -10,        // 目标层在中途被切换/删除/文档被关
+        kPluginStrokeErrInternal = -11,
+    };
+
+    /// 打开插件 dab 会话。0 = 成功; 负数 = PluginStrokeResult 失败码 (此时不持有任何会话状态)。
+    int pluginStrokeBegin();
+    /// 批量落墨。coords 布局与 touchStrokeMoveBatch 一致: 每点 [x, y, pressure, tiltX,
+    /// tiltY, rotation] (stride 6) 或 [x, y, pressure] (stride 3), 坐标为**文档像素**,
+    /// arrayLen 必须 >= count * stride。返回本批实际落墨的 dab 数 (>= 0) 或负数失败码
+    /// (失败时会话已被干净回滚, 不会停在半开)。
+    int pluginStrokeDab(const float *coords, int arrayLen, int count);
+    /// 提交会话 (一笔 = 一个撤销步)。0 = 成功; 负数 = 失败码。
+    int pluginStrokeEnd();
+    /// 回滚会话 (revert 事务 + 重合成, 无残留像素)。0 = 成功; 负数 = 失败码。
+    int pluginStrokeCancel();
+    bool pluginStrokeIsOpen() const { return m_pluginStrokeOpen; }
+
     // QuickShape stroke replay and stash
     void setStrokeReplayClock(double pixelsPerSecond);
     void setStrokeReplaySeed(int seed);
@@ -1341,6 +1384,14 @@ private:
                             qreal tiltX = 0.0, qreal tiltY = 0.0, qreal rotation = 0.0,
                             qreal timeSeconds = -1.0, bool allowTimeFlush = true);
     void endStrokeBatch(bool keepStrokeState = false);
+    // ---- 插件 dab 会话内部实现 (定义见 ReverieCoreStroke.cpp) ----
+    // 准入校验: begin 与**每一次** dab 都重跑一遍, 不信上层快照 (目标层复核必须在
+    // 同一个引擎 op 内做)。返回 0 或 PluginStrokeResult 失败码。
+    int pluginStrokeValidate();
+    // 惰性建立 painter / paintop / 撤销事务 (第一个 dab 触发; 零 dab 会话零分配零撤销步)。
+    int pluginStrokeEnsureSession();
+    // 释放会话持有的 painter / paintop / distance / 随机源 / 目标设备强引用 (不动事务)。
+    void pluginStrokeReleaseSession();
     // 描边图层的外扩：strokeSize + 4。非描边图层为 0。
     int strokeLayerMargin() const;
     // experimentbrush 抬笔补最后一段扇形。必须在 endStrokeBatch 之前调用。
@@ -1670,6 +1721,36 @@ private:
     bool m_mirrorDropLogged = false;
     void releaseMirrorBranchOps();
     KisPaintOpSP createStrokePaintOp(KisPainter *painter, KisImageSP image, int layerIndex, bool *fellBack);
+
+    // ---- 插件 dab 级笔迹会话状态 (与用户笔迹的 m_stroke* 完全隔离, 互不干扰) ----
+    // painter / paintop / distance / 随机源都只属于本会话: 复用会让任何一条用户笔画
+    // 路径 (airbrush tick / 镜像批 / stash) 有机会拆掉插件会话正在用的对象。
+    // 只有 m_fakeExecutor (job 队列) 是共用的 —— 会话互斥, 同一时刻只有一方在投递。
+    bool m_pluginStrokeOpen = false;
+    // painter / paintop / 事务是否已经建好 (零 dab 会话保持 false, end/cancel 时直接关闭)
+    bool m_pluginSessionReady = false;
+    // 事务推迟到第一个 dab 才建 (空会话不留空撤销步)
+    bool m_pluginTxnPending = false;
+    KisPainter *m_pluginPainter = nullptr;
+    KisPaintOpSP m_pluginOp;
+    KisDistanceInformation *m_pluginDistance = nullptr;
+    KisRandomSourceSP m_pluginRandomSource;
+    KisPerStrokeRandomSourceSP m_pluginPerStrokeRandomSource;
+    KisTransaction *m_pluginTxn = nullptr;
+    // begin 时锁定的目标设备: 强引用防中途删层 UAF, 裸指针用于每次 dab 复核目标是否被换
+    KisPaintDeviceSP m_pluginTarget;
+    void *m_pluginTargetRaw = nullptr;
+    bool m_pluginIsPathEngine = false;
+    QElapsedTimer m_pluginTimer;
+    bool m_pluginHasLast = false;
+    QPointF m_pluginLastPos;
+    qreal m_pluginLastPressure = 1.0;
+    qreal m_pluginLastTiltX = 0.0;
+    qreal m_pluginLastTiltY = 0.0;
+    qreal m_pluginLastRotation = 0.0;
+    qreal m_pluginLastTimeSec = 0.0;
+    QRectF m_pluginBounds;
+    int m_pluginDabCount = 0;
     // Rendering: the last composited dirty region, used to copy only the
     // changed rows into the Android bitmap (m_bitmapInited gates the first
     // full copy).

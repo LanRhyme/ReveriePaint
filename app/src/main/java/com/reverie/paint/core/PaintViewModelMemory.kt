@@ -239,6 +239,7 @@ internal fun PaintViewModel.registerMemoryPressureCallbacks() {
                     val critical = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
                         level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE
                     releaseReclaimableCaches(aggressive = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+                    com.reverie.paint.core.plugin.ModelSessionCache.trim(level)
                     realInkSink?.trimMemory()
                     if (critical) {
                         triggerLowMemoryWarningIfNeeded()

@@ -59,6 +59,14 @@ enum class PluginPermission(
 
     /** 读写手写笔/数位板行为设置 (压感曲线/倾角/侧键映射等) */
     STYLUS_WRITE("stylus_write", PluginPermissionRisk.HIGH),
+
+    /**
+     * 运行 ONNX 端侧推理 (model.*)。
+     *
+     * 高危: 宿主会按插件包内 reverie-models 清单声明的 URL 下载模型到应用私有目录并在本机执行,
+     * 推理结果可经 model.apply 一次性写回图层。模型本体不进插件包, 插件传不了任意路径/张量。
+     */
+    MODEL_INFER("model_infer", PluginPermissionRisk.HIGH),
     ;
 
     val isHighRisk: Boolean get() = risk == PluginPermissionRisk.HIGH

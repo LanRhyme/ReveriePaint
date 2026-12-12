@@ -793,6 +793,21 @@ import kotlinx.coroutines.withContext
         runCore(render = false) { ReverieCoreBridge.setBrushSecondaryColor(c) }
     }
 
+    /**
+     * 次要色的**仅内存**落笔期变体 (插件落笔回调 A1 用, 见 core/plugin/PluginStrokeParamApply.kt)。
+     *
+     * 与 [updateBrushSecondaryColor] 是同一条生效路径 (引擎 `setBrushSecondaryColor`), 但有两处硬差异:
+     *  - **不落盘**: 落笔回调最高 30Hz, `prefs.apply()` 每次都写 SharedPreferences 不可接受;
+     *  - **不自己投递 runCore**: 必须在**渲染线程**直接调用 —— 它是裸 JNI, 与在途笔触共用同一条
+     *    渲染 FIFO, 主线程调它会与渲染线程在途笔触数据竞争。
+     *
+     * 不产生撤销步 (只改引擎镜像变量与 paintop settings)。
+     */
+    internal fun PaintViewModel.updateBrushSecondaryColorLive(c: String) {
+        brushSecondaryColor = c
+        ReverieCoreBridge.setBrushSecondaryColor(c)
+    }
+
 
     internal fun PaintViewModel.updateBrushOpacity(v: Double, commit: Boolean = true) {
         brushParams = brushParams.copy(opacity = v)

@@ -19,6 +19,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.JobScheduler
+import com.reverie.paint.core.plugin.ModelJobRegistry
 import com.reverie.paint.core.plugin.NetJobRegistry
 import com.reverie.paint.core.plugin.PluginOverlayState
 import com.reverie.paint.core.plugin.PluginStrokeEvents
@@ -176,6 +177,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
                 pluginUpgradeRevision++
                 val upgradedId = result.plugin.id
                 PluginSurfaceSandbox.destroyByPlugin(upgradedId)
+                ModelJobRegistry.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
                 clearPendingSurfaceActionsByPlugin(upgradedId)
                 invalidatePluginPanelParams(upgradedId)
                 val panelPrefix = "panel:$upgradedId:"
@@ -258,6 +260,7 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         clearPendingSurfaceActionsByPlugin(id)
         // 停用即收回网络与定时能力: 在途请求/定时任务不得继续写回
         NetJobRegistry.cancelPlugin(this, id, "plugin disabled")
+        ModelJobRegistry.cancelPlugin(this, id, "plugin disabled")
         JobScheduler.cancelPlugin(id, "plugin disabled")
         PluginOverlayState.clearIfOwnedBy(id)
     }
@@ -293,6 +296,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
     if (activePluginToolId == id) activePluginToolId = null
     PluginSurfaceSandbox.destroyByPlugin(id)
+    ModelJobRegistry.cancelPlugin(this, id, "plugin uninstalled")
     clearPendingSurfaceActionsByPlugin(id)
     invalidatePluginPanelParams(id)
     val panelPrefix = "panel:$id:"
@@ -922,6 +926,7 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     closePluginDialog()
     clearAllPendingSurfaceActions()
     PluginSurfaceSandbox.destroyAll()
+    ModelJobRegistry.cancelAll(this, "plugin runtime reset")
     resetPluginScriptState()
     teardownPluginRuntimes()
 }

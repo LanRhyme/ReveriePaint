@@ -4333,6 +4333,8 @@
     <string name="gesture_action_lock_view_desc">锁定或解锁画布平移、缩放与旋转</string>
     <string name="gesture_action_brush_slide_adjust">调节笔刷大小与不透明度</string>
     <string name="gesture_action_brush_slide_adjust_desc">横向滑动调节不透明度，纵向滑动调节笔刷像素大小</string>
+    <string name="gesture_action_rotate_hold">按住旋转画布</string>
+    <string name="gesture_action_rotate_hold_desc">长按后滑动即可旋转画布，抬笔结束</string>
     <string name="gesture_action_none">禁用</string>
 
     <string name="gesture_trigger_three_finger_slide">三指滑动调节</string>
@@ -5032,6 +5034,7 @@
     <string name="plugin_host_busy">已有插件任务在运行</string>
     <string name="plugin_perm_brush_write">新建、修改或删除笔刷预设</string>
     <string name="plugin_perm_stylus_write">读写手写笔与数位板行为设置</string>
+    <string name="plugin_perm_model_infer">下载模型并对图层像素做推理</string>
     <string name="plugin_default_layer_name">插件图层</string>
     <string name="plugin_default_group_name">插件图层组</string>
     <string name="plugin_default_palette_name">插件色板</string>

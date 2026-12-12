@@ -418,6 +418,45 @@ Java_com_reverie_paint_core_ReverieCoreBridge_touchStrokeCancel(JNIEnv *, jobjec
     core()->touchStrokeCancel();
 }
 
+// ---- 插件 dab 级笔迹会话 (只做参数搬运, 会话状态机在 ReverieCoreStroke.cpp) ----
+// 返回码见 ReverieCore::PluginStrokeResult: 0 = 成功, 负数 = 失败码;
+// pluginStrokeDab 返回本批实际落墨的 dab 数 (>= 0) 或负数失败码。
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginStrokeBegin(JNIEnv *, jobject)
+{
+    return core()->pluginStrokeBegin();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginStrokeDab(
+    JNIEnv *env, jobject, jfloatArray coords, jint count)
+{
+    if (!coords || count <= 0) {
+        return ReverieCore::kPluginStrokeErrBadArgs;
+    }
+    const jsize len = env->GetArrayLength(coords);
+    jfloat *c = env->GetFloatArrayElements(coords, nullptr);
+    if (!c) {
+        return ReverieCore::kPluginStrokeErrBadArgs;
+    }
+    const int painted = core()->pluginStrokeDab(c, int(len), int(count));
+    env->ReleaseFloatArrayElements(coords, c, JNI_ABORT);
+    return painted;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginStrokeEnd(JNIEnv *, jobject)
+{
+    return core()->pluginStrokeEnd();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginStrokeCancel(JNIEnv *, jobject)
+{
+    return core()->pluginStrokeCancel();
+}
+
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setStrokeReplayClock(JNIEnv *, jobject, jdouble pixelsPerSecond)
 {

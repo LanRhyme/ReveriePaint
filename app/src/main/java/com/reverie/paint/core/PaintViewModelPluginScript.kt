@@ -22,6 +22,7 @@ import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginRunContext
 import com.reverie.paint.core.plugin.PluginScriptRuntime
 import com.reverie.paint.core.plugin.InstalledPlugin
+import com.reverie.paint.core.plugin.resetPluginViewHolds
 import com.reverie.paint.model.CollabToolSupportPolicy
 import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.QuickActionCatalog
@@ -82,12 +83,19 @@ internal fun currentPluginAuthEpoch(): Int = PluginRunGuards.authEpoch
 
 internal fun bumpPluginAuthEpoch() {
     PluginRunGuards.authEpoch++
+    // 插件启停/授权/安装/卸载任一变化: 插件置位的视图保持态 (旋转/抓手) 必须一并收回,
+    // 否则停用后画布会卡在旋转态 (见 PluginHostView.kt)
+    resetPluginViewHolds()
 }
 
 /** 文档代际: 每次文档切换/新建/回主页递增, 用于拦截跨文档的脚本异步写操作 */
 internal var PaintViewModel.pluginDocGeneration: Int
     get() = PluginRunGuards.docGeneration
-    set(value) { PluginRunGuards.docGeneration = value }
+    set(value) {
+        PluginRunGuards.docGeneration = value
+        // 换文档后上一个会话的保持态不得带进新文档
+        resetPluginViewHolds()
+    }
 
 private var PaintViewModel.pluginScriptDocGen: Int
     get() = PluginRunGuards.scriptDocGen
@@ -1335,6 +1343,26 @@ internal fun PaintViewModel.dispatchPluginHostApi(
             if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
+        // 绝对平移: 让文档像素 (x, y) 落在视口中心; 缩放/旋转保持不变, 不走"ratio × 旋转矩阵"保中心补偿
+        "canvas.setPan" -> {
+            if (!require(PluginPermission.DOCUMENT_META)) return denied(PluginPermission.DOCUMENT_META)
+            val x = args.optDouble("x", Double.NaN)
+            val y = args.optDouble("y", Double.NaN)
+            if (!x.isFinite() || !y.isFinite()) {
+                return PluginHostBridge.error("x and y must be finite numbers (document pixels)")
+            }
+            // 允许把视口中心移到画布外一整幅以内, 再远就是纯空白画布, 没有意义
+            val w = snap.docWidth.coerceAtLeast(1).toDouble()
+            val h = snap.docHeight.coerceAtLeast(1).toDouble()
+            val err = applyPluginViewport(
+                zoom = null,
+                rotationDeg = null,
+                panDocX = x.coerceIn(-w, 2.0 * w),
+                panDocY = y.coerceIn(-h, 2.0 * h),
+            )
+            if (err != null) return PluginHostBridge.error(err)
+            PluginHostBridge.ok(true)
+        }
 
         // ---- 像素级读写 (≈Krita Node.pixelData / setPixelData 的区域子集) ----
         "pixels.read" -> {
@@ -1650,13 +1678,22 @@ internal fun PaintViewModel.capturePluginDispatchSnapshot(): PluginDispatchSnaps
 // ---------------------------------------------------------------- 插件视图态 / 私有 KV helpers
 
 /**
- * 插件视图态写入 (zoom/rotation): 视口状态由 PaintingPage/CanvasTouchView 持有 (VM 只发命令 token),
+ * 插件视图态写入 (zoom/rotation/绝对平移): 视口状态由 PaintingPage/CanvasTouchView 持有 (VM 只发命令 token),
  * 这里复用既有非手势入口 applyViewTransform, 门控与快捷动作视口步进完全一致
  * (视图锁定 / 绘画与多指手势进行中拒绝), 不触碰 pointerInput key 与手势采样 (AGENTS §4 铁律 5)。
  * 平移量按 CanvasViewportStep.apply 同一公式补偿, 保住视图中心内容不漂移。
+ *
+ * 传入 [panDocX] / [panDocY] (文档像素, 两者必须同时给) 时走**绝对平移**分支: 让该文档点落在视口中心,
+ * 缩放/旋转保持当前值, 不再套 "ratio × 旋转矩阵" 保中心补偿 (两者同时给时绝对平移优先);
+ * 两个参数都为 null 时行为与既有 zoom/rotation 写入完全一致。
  * 返回 null 表示已生效, 否则为错误原因。
  */
-private fun PaintViewModel.applyPluginViewport(zoom: Float?, rotationDeg: Float?): String? {
+private fun PaintViewModel.applyPluginViewport(
+    zoom: Float?,
+    rotationDeg: Float?,
+    panDocX: Double? = null,
+    panDocY: Double? = null,
+): String? {
     var reject: String? = null
     val done = mainSync {
         val view = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
@@ -1668,17 +1705,27 @@ private fun PaintViewModel.applyPluginViewport(zoom: Float?, rotationDeg: Float?
                 val curZoom = view.canvasZoom
                 val nextZoom = (zoom ?: curZoom).coerceIn(0.02f, 128f)
                 val nextRotation = rotationDeg ?: view.canvasRotation
-                val ratio = if (curZoom > 0f) nextZoom / curZoom else 1f
-                val radians = Math.toRadians((nextRotation - view.canvasRotation).toDouble())
-                val c = cos(radians).toFloat()
-                val s = sin(radians).toFloat()
-                val panX = ratio * (view.canvasPanX * c - view.canvasPanY * s)
-                val panY = ratio * (view.canvasPanX * s + view.canvasPanY * c)
-                if (!panX.isFinite() || !panY.isFinite()) {
-                    reject = "invalid viewport transform"
+                if (panDocX != null && panDocY != null) {
+                    val centered = view.panCenteringDocPoint(panDocX.toFloat(), panDocY.toFloat())
+                    if (centered == null) {
+                        reject = "invalid viewport transform"
+                    } else {
+                        // 既有入口内部取消复位/吸附动画并经 onTransform 回写 UI 视口状态
+                        view.applyViewTransform(nextZoom, nextRotation, centered.first, centered.second)
+                    }
                 } else {
-                    // 既有入口内部取消复位/吸附动画并经 onTransform 回写 UI 视口状态
-                    view.applyViewTransform(nextZoom, nextRotation, panX, panY)
+                    val ratio = if (curZoom > 0f) nextZoom / curZoom else 1f
+                    val radians = Math.toRadians((nextRotation - view.canvasRotation).toDouble())
+                    val c = cos(radians).toFloat()
+                    val s = sin(radians).toFloat()
+                    val panX = ratio * (view.canvasPanX * c - view.canvasPanY * s)
+                    val panY = ratio * (view.canvasPanX * s + view.canvasPanY * c)
+                    if (!panX.isFinite() || !panY.isFinite()) {
+                        reject = "invalid viewport transform"
+                    } else {
+                        // 既有入口内部取消复位/吸附动画并经 onTransform 回写 UI 视口状态
+                        view.applyViewTransform(nextZoom, nextRotation, panX, panY)
+                    }
                 }
             }
         }

@@ -41,6 +41,7 @@ internal object JobScheduler {
      */
     private val UNSCHEDULABLE_METHODS = mapOf(
         "net.fetch" to "blocks the dispatch thread for up to 5s+2s (use net.request from jobs.after)",
+        "model.apply" to "writes inference output into the layer (bounded engine write), use model.infer + model.result polling instead",
     )
 
     private val lock = Any()
