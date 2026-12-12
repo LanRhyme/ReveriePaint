@@ -758,6 +758,26 @@ object ReverieCoreBridge {
 
     external fun touchStrokeCancel()
 
+    // ---- 插件 dab 级笔迹会话 ----
+    // 插件给出每一个墨点的文档像素坐标, 宿主用当前笔刷引擎逐点落墨 (不走预设 spacing 插值)。
+    // 返回码: 0 = 成功, 负数 = 失败码
+    //   -1 引擎未就绪   -2 用户笔画在途 (拒绝, 不打断用户)   -3 当前层不可画
+    //   -4 未加载笔刷   -5 蒙版/非增量预设暂不支持            -6 选区 + 引擎绕过选区裁剪
+    //   -7 协同房间内   -8 会话未打开                         -9 参数非法
+    //   -10 目标层中途被切换/删除/文档被关                    -11 内部错误
+    // 会话与用户笔迹互斥; 一笔 = 一个撤销步; cancel 无残留像素。
+
+    external fun pluginStrokeBegin(): Int
+
+    /** 批量落墨。[coords] 每点 [x, y, pressure, tiltX, tiltY, rotation] (stride 6)
+     *  或 [x, y, pressure] (stride 3), 坐标为文档像素, 长度须 >= [count] * stride。
+     *  返回本批实际落墨的 dab 数 (>= 0) 或负数失败码 (失败时会话已被干净回滚)。 */
+    external fun pluginStrokeDab(coords: FloatArray, count: Int): Int
+
+    external fun pluginStrokeEnd(): Int
+
+    external fun pluginStrokeCancel(): Int
+
     external fun setStrokeReplayClock(pixelsPerSecond: Double)
     external fun setStrokeReplaySeed(seed: Int)
     external fun currentStrokeSeed(): Int
@@ -1524,6 +1544,9 @@ object ReverieCoreBridge {
     external fun beginFilterPreview(index: Int)
     external fun beginFilterPreviewMulti(indices: IntArray)
 
+    /** 滤镜备份会话是否在途 (引擎真身); 插件一次性滤镜在 op 内先查它, 避免与 UI 滤镜会话竞态 */
+    external fun filterPreviewActive(): Boolean
+
     external fun applyFilterPreview(
         index: Int,
         filterType: Int,
@@ -1578,6 +1601,35 @@ object ReverieCoreBridge {
 
     external fun cancelFilter(index: Int)
     external fun cancelFilterMulti(indices: IntArray)
+
+    // ===== 插件系统 (Phase 2: Shader 滤镜像素桥) =====
+    /** 读取滤镜备份(或当前)图层像素, 预乘 BGRA → 预乘 RGBA 写入 bitmap (须为文档尺寸) */
+    external fun pluginShaderReadSource(index: Int, bitmap: android.graphics.Bitmap): Boolean
+
+    /** 将 GL 渲染结果 (预乘 RGBA) 选区混合后写回目标图层并刷新投影 (预览, 不入撤销) */
+    external fun pluginShaderWritePreview(indices: IntArray, bitmap: android.graphics.Bitmap): Boolean
+
+    // ===== 插件系统 (Phase 3: QuickJS 脚本沙盒) =====
+    /** 创建独立 JS 运行时 (内存/栈上限字节); 返回 handle, 0 = 失败 */
+    external fun pluginJsCreate(pluginId: String, memoryLimit: Long, stackLimit: Long): Long
+
+    /** 执行全局脚本; 返回空串 = 成功, 否则错误描述 */
+    external fun pluginJsEval(handle: Long, code: String, filename: String, timeoutMs: Long): String
+
+    /** 调用全局函数; 返回 JSON 信封 {"ok":bool,"value":...|"error":...} */
+    external fun pluginJsCall(handle: Long, fnName: String, argsJson: String, timeoutMs: Long): String
+
+    external fun pluginJsDestroy(handle: Long)
+
+    // ===== 插件系统 (Phase 4: WASM 像素沙盒) =====
+    /** wasm3 原地处理 bitmap 像素 (预乘 RGBA); 返回空串 = 成功, 否则错误描述 */
+    external fun pluginWasmProcess(
+        wasmBytes: ByteArray,
+        entryFunc: String,
+        bitmap: android.graphics.Bitmap,
+        paramsJson: String,
+        maxPixels: Long,
+    ): String
 
     external fun selectionFromLayer(index: Int, mode: Int = 0): Boolean
 

@@ -74,19 +74,22 @@ import com.reverie.paint.core.findShortcutConflictsFor
 import com.reverie.paint.core.getShortcutKeys
 import com.reverie.paint.core.importShortcutScheme
 import com.reverie.paint.core.keyEventToString
+import com.reverie.paint.core.pluginShortcutsRevision
 import com.reverie.paint.core.resetShortcutBinding
 import com.reverie.paint.core.resetShortcuts
 import com.reverie.paint.core.setShortcutKeys
 import com.reverie.paint.core.unbindShortcut
 import com.reverie.paint.core.updateShortcutAutoRepeat
 import com.reverie.paint.core.updateShortcutHoldTemporaryTools
-import com.reverie.paint.model.ALL_SHORTCUT_DEFINITIONS
 import com.reverie.paint.model.MAX_SHORTCUT_KEYS_PER_ACTION
 import com.reverie.paint.model.ShortcutCategory
 import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
+import com.reverie.paint.model.allShortcutDefinitions
+import com.reverie.paint.model.dynamicShortcutDefinitions
 import com.reverie.paint.model.findConflictingShortcutIds
 import com.reverie.paint.model.findShortcutDefinition
+import com.reverie.paint.model.isPluginShortcutId
 import com.reverie.paint.model.isShortcutCustomized
 import com.reverie.paint.model.normalizeShortcut
 import com.reverie.paint.model.resolveShortcutKeys
@@ -136,24 +139,30 @@ internal fun ShortcutSettingsPage(
     if (searchFocused) TextInputGuard(vm)
 
     val bindings = vm.shortcutBindings
-    val conflictIds = remember(bindings) { findConflictingShortcutIds(bindings) }
-    val conflictCategories = remember(conflictIds) {
-        ALL_SHORTCUT_DEFINITIONS.filter { it.id in conflictIds }.map { it.category }.toSet()
+    val pluginRev = vm.pluginShortcutsRevision
+    val allDefs = remember(pluginRev) { allShortcutDefinitions() }
+    val hasPluginShortcuts = remember(pluginRev) { dynamicShortcutDefinitions().isNotEmpty() }
+    val conflictIds = remember(bindings, pluginRev) { findConflictingShortcutIds(bindings) }
+    val conflictCategories = remember(conflictIds, allDefs) {
+        allDefs.filter { it.id in conflictIds }.map { it.category }.toSet()
     }
-    val customizedCount = remember(bindings) {
-        ALL_SHORTCUT_DEFINITIONS.count { isShortcutCustomized(bindings, it) }
+    val customizedCount = remember(bindings, allDefs) {
+        allDefs.count { isShortcutCustomized(bindings, it) }
     }
-    val activePreset = remember(bindings) {
-        ShortcutPreset.entries.firstOrNull { shortcutPresetOverrides(it) == bindings }
+    val builtInBindings = remember(bindings) {
+        bindings.filterKeys { !isPluginShortcutId(it) }
+    }
+    val activePreset = remember(builtInBindings) {
+        ShortcutPreset.entries.firstOrNull { shortcutPresetOverrides(it) == builtInBindings }
     }
 
-    val visibleDefs = remember(query, activeCategory, bindings, vm) {
-        ALL_SHORTCUT_DEFINITIONS.filter { def ->
+    val visibleDefs = remember(query, activeCategory, bindings, allDefs, vm) {
+        allDefs.filter { def ->
             (activeCategory == null || def.category == activeCategory) &&
                 shortcutMatchesQuery(
                     def,
                     // 用 VM 的 Application context 取名，避免在组合期查 LocalContext 资源
-                    vm.getString(def.nameRes),
+                    def.dynamicLabel ?: vm.getString(def.nameRes),
                     resolveShortcutKeys(bindings, def),
                     query,
                 )
@@ -176,7 +185,7 @@ internal fun ShortcutSettingsPage(
             )
 
             Text(
-                text = stringResource(R.string.shortcut_total_count, ALL_SHORTCUT_DEFINITIONS.size) +
+                text = stringResource(R.string.shortcut_total_count, allDefs.size) +
                     " · " + stringResource(R.string.shortcut_custom_count, customizedCount) +
                     if (conflictIds.isEmpty()) "" else " · " + stringResource(R.string.shortcut_conflict_count, conflictIds.size),
                 color = if (conflictIds.isEmpty()) Morandi.subText else Morandi.error,
@@ -193,6 +202,7 @@ internal fun ShortcutSettingsPage(
             ShortcutCategoryBar(
                 activeCategory = activeCategory,
                 conflictCategories = conflictCategories,
+                showPluginsCategory = hasPluginShortcuts || activeCategory == ShortcutCategory.PLUGINS,
                 onSelect = { activeCategory = it },
             )
 
@@ -252,7 +262,7 @@ internal fun ShortcutSettingsPage(
                             lastCategory = def.category
                         }
                         ShortcutRow(
-                            title = stringResource(def.nameRes),
+                            title = def.dynamicLabel ?: stringResource(def.nameRes),
                             keys = resolveShortcutKeys(bindings, def),
                             customized = isShortcutCustomized(bindings, def),
                             hasConflict = def.id in conflictIds,
@@ -481,6 +491,7 @@ private fun ShortcutSearchField(
 private fun ShortcutCategoryBar(
     activeCategory: ShortcutCategory?,
     conflictCategories: Set<ShortcutCategory>,
+    showPluginsCategory: Boolean,
     onSelect: (ShortcutCategory?) -> Unit,
 ) {
     Row(
@@ -499,6 +510,7 @@ private fun ShortcutCategoryBar(
             onClick = { onSelect(null) },
         )
         ShortcutCategory.entries.forEach { category ->
+            if (category == ShortcutCategory.PLUGINS && !showPluginsCategory) return@forEach
             ShortcutChip(
                 label = stringResource(category.titleRes),
                 selected = activeCategory == category,
@@ -833,7 +845,7 @@ private fun ShortcutRecordDialog(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    stringResource(def.nameRes),
+                    def.dynamicLabel ?: stringResource(def.nameRes),
                     color = Morandi.accent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -1029,7 +1041,7 @@ private fun ShortcutConflictDialog(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            stringResource(conflicting.nameRes),
+                            conflicting.dynamicLabel ?: stringResource(conflicting.nameRes),
                             color = Morandi.text,
                             fontSize = 12.sp,
                         )

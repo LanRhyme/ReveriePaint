@@ -128,7 +128,7 @@ fun QuickActionWindow(
             actionToastIcon = toastIcon
         } else {
             val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-            actionToastText = if (titleRes != null) resources.getString(titleRes) else actionId
+            actionToastText = if (titleRes != null) resources.getString(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
             actionToastIcon = R.drawable.ic_shortcut
         }
         actionToastRevision++
@@ -694,7 +694,7 @@ private fun QuickActionButton(
     val source = remember { MutableInteractionSource() }
     val builtIn = QuickAction.fromId(actionId)
     val titleRes = QuickActionCatalog.resolveTitleRes(actionId)
-    val labelText = if (titleRes != null) stringResource(titleRes) else actionId
+    val labelText = if (titleRes != null) stringResource(titleRes) else (QuickActionCatalog.dynamicAction(actionId)?.title ?: actionId)
     val defaultIconRes = QuickActionCatalog.resolveDefaultIconRes(actionId)
     val customIcon = vm.customToolIcons[QuickActionCatalog.customIconKey(actionId)]
 

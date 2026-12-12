@@ -123,6 +123,8 @@
                 <data android:pathPattern=".*\\.abr" />
                 <data android:pathPattern=".*\\.gbr" />
                 <data android:pathPattern=".*\\.gih" />
+                <!-- 插件包: 文件管理器里直接点开即安装 (识别按文件名后缀, 不依赖 mime) -->
+                <data android:pathPattern=".*\\.revplugin" />
             </intent-filter>
 
             <!-- 三星 S Pen 隔空操作(Air Actions)协议声明。

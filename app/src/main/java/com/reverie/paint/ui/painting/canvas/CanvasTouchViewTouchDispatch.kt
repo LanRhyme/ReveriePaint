@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.core.plugin.PluginGestureSuppressions
 import com.reverie.paint.model.*
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -21,6 +22,18 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // 拆分自 CanvasTouchView.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
+
+/**
+ * 插件是否按**当前生效工具**屏蔽了某个宿主手势动作 (gesture.suppress)。
+ *
+ * 工具取 [CanvasTouchView.effTool] (侧键按住 / 物理橡皮擦末端期间的临时橡皮也算), 与长按武装判定同一个口径;
+ * 屏蔽表为空时 [PluginGestureSuppressions.active] 零分配早退 —— 没有任何插件屏蔽时, 所有武装判定与改动前逐字等价。
+ *
+ * 只在**武装阶段**查: 被屏蔽就根本不 post longPressRunnable, 长按退化成普通笔画 (不打断在途笔画、不吸色)。
+ */
+internal fun CanvasTouchView.pluginGestureSuppressedForTool(
+    action: com.reverie.paint.model.GestureAction,
+): Boolean = PluginGestureSuppressions.active() && PluginGestureSuppressions.blocks(action.id, effTool().id)
 
 internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     val v = vm ?: return superOnTouchEvent(event)
@@ -92,6 +105,9 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     if (v.isRotateHolding) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // 新一轮接触: 手势保持态的标记与**来源位**一起作废 (它只能由长按触发, 不会跨手势存活),
+                // 免得上一次遗留的手势位让保持态在抬笔后卡死, 也免得它误收掉键盘按住 (R) 的保持态
+                endGestureRotateHold()
                 cancelCanvasTransformAnimators()
                 rotateHoldStartPos = Offset(event.x, event.y)
                 rotateHoldStartDownTime = android.os.SystemClock.uptimeMillis()
@@ -103,7 +119,16 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 isRotateHoldingDragging = true
                 isInteracting = true
             }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // 多指介入: 手势触发的旋转保持态必须在这里收尾, 否则会卡在旋转态。
+                // 键盘按住 (R) 的保持态由按键层收尾, 不走这条路径。
+                endGestureRotateHold()
+            }
             MotionEvent.ACTION_MOVE -> {
+                if (gestureRotateHoldActive && !isRotateHoldingDragging) {
+                    // 长按触发时 ACTION_DOWN 早已被落笔路径消费: 基准角延后到首个 MOVE 用当前触点初始化
+                    startRotateHoldDrag(event.x, event.y)
+                }
                 if (isRotateHoldingDragging) {
                     val cx = viewW / 2f
                     val cy = viewH / 2f
@@ -146,7 +171,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     val duration = android.os.SystemClock.uptimeMillis() - rotateHoldStartDownTime
                     val dist = kotlin.math.hypot(event.x - rotateHoldStartPos.x, event.y - rotateHoldStartPos.y)
                     val slop = 8f * density
-                    if (duration < 300L && dist < slop) {
+                    // 手势触发的保持态不做"轻点复位": 长按本身已经超过 300ms, 抬笔不该把旋转清零
+                    if (duration < 300L && dist < slop && !gestureRotateHoldActive) {
                         val dRot = 0f - canvasRotation
                         if (dRot != 0f) {
                             val rad = Math.toRadians(dRot.toDouble())
@@ -164,6 +190,8 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 isInteracting = false
                 clearTouchCursor(clearHover = false)
                 invalidate()
+                // 抬笔 / 取消: 手势触发的保持态收尾 (up 与 cancel 两条路径都要覆盖)
+                endGestureRotateHold()
             }
         }
         return true
@@ -218,6 +246,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
             if (strokeStarted) {
                 cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
                 cachedDriver?.feedbackManager?.stopStrokeSound()
+                abortPluginStrokeIfNeeded()
                 abortAndClearRealInk()
                 v.touchCancel()
                 strokeStarted = false
@@ -523,7 +552,15 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
         val canEyedrop = v.longPressEyedropperEnabled &&
             v.penModeStylusEyedropperEnabled &&
-            (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY)
+            (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY) &&
+            !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.EYEDROPPER)
+        // 单指长按绑定"按住旋转"时同样要挂起长按判定: longPressEyedropperEnabled 只在绑定吸色时为真
+        val canRotateHoldLongPress = v.gestureConfig.getActionForTrigger(
+            com.reverie.paint.model.GestureTrigger.SINGLE_FINGER_LONG_PRESS,
+        ) == com.reverie.paint.model.GestureAction.ROTATE_HOLD &&
+            (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY) &&
+            !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.ROTATE_HOLD)
+        val canLongPress = canEyedrop || canRotateHoldLongPress
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
@@ -596,7 +633,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 // 真墨按住时这一笔由前缓冲呈现, 不再整屏失效主画布。
                 if (!realInk.wantsHold()) invalidate()
 
-                if (canEyedrop) {
+                if (canLongPress) {
                     isPendingLongPress = true
                     pendingLongPressPointerId = event.getPointerId(stylusPointerIndex)
                     activeLongPressToken = longPressToken
@@ -893,6 +930,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         // 12 条强制复位路径之一：三指编辑菜单/三指轻点重做接管。
         clearAllEvasionState(v)
         if (strokeStarted) {
+            abortPluginStrokeIfNeeded()
             abortAndClearRealInk()
             v.touchCancel()
             strokeStarted = false
@@ -1089,6 +1127,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         if (strokeStarted) {
             cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
             cachedDriver?.feedbackManager?.stopStrokeSound()
+            abortPluginStrokeIfNeeded()
             abortAndClearRealInk()
             v.touchCancel()
             strokeStarted = false
@@ -1495,6 +1534,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 if (strokeStarted) {
                     cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
                     cachedDriver?.feedbackManager?.stopStrokeSound()
+                    abortPluginStrokeIfNeeded()
                     abortAndClearRealInk()
                     clearAllEvasionState(v)
                     v.touchCancel()
@@ -1522,7 +1562,14 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     val isDrawingTool = effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY
     val canEyedrop = v.longPressEyedropperEnabled &&
         (v.gestureConfig.getTrigger(com.reverie.paint.model.GestureAction.EYEDROPPER) == com.reverie.paint.model.GestureTrigger.SINGLE_FINGER_LONG_PRESS) &&
-        isDrawingTool
+        isDrawingTool &&
+        !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.EYEDROPPER)
+    // 单指长按绑定"按住旋转"时同样要挂起长按判定 (否则 longPressRunnable 永远不会被 post)
+    val rotateHoldBound = v.gestureConfig.getActionForTrigger(
+        com.reverie.paint.model.GestureTrigger.SINGLE_FINGER_LONG_PRESS,
+    ) == com.reverie.paint.model.GestureAction.ROTATE_HOLD
+    val canLongPress = canEyedrop || (rotateHoldBound && isDrawingTool &&
+        !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.ROTATE_HOLD))
     val isPanTool = effTool() == Tool.PAN
     val isZoomTool = effTool() == Tool.ZOOM
     val isSinglePointerPan = isPanTool || (!isTouchSlideQuickMenu && v.penOnlyMode && v.penModeSingleFingerPanEnabled && (
@@ -1630,7 +1677,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 return true
             }
 
-            if (canEyedrop) {
+            if (canLongPress) {
                 isPendingLongPress = true
                 pendingLongPressPointerId = event.getPointerId(singleFingerIdx)
                 activeLongPressToken = longPressToken

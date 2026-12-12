@@ -191,6 +191,7 @@ art/        # 图标素材
 - 文件按域拆分: 新功能优先加到既有域文件; 只有独立域才新建 `ReverieCore<域>.cpp` 并同步更新 `ReverieCoreInternal.h`
 - 命名: 类/函数 Krita 风格 (camelCase 方法, `m_` 成员前缀); JNI 函数命名 `Java_com_reverie_paint_core_ReverieCoreBridge_<name>`
 - JNI 边界统一使用 `reverie_jni_common.h` 的工具函数做字符串/位图/异常转换; JNI 层只做参数搬运, 业务逻辑放 ReverieCore
+- JNI 字符串一律走 `reverie_jni_common.h` 的 `reverieJstringToStd` / `reverieStdToJstring` / `reverieQStringToJstring` (UTF-16 路径); **禁止** `GetStringUTFChars` / `NewStringUTF` —— 它们是 modified UTF-8, 会把补充平面字符 (emoji 等图层名/笔刷名/路径) 拆成 CESU-8 代理对而损坏
 - 内存: JNI 返回的 Bitmap 由 Kotlin 侧复用 (双缓冲), C++ 侧不长期持有 Android Bitmap 引用
 
 ### Krita 引擎源码修改与补丁管理规范

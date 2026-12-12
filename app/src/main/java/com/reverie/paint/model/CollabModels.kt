@@ -802,8 +802,29 @@ object CollabToolSupportPolicy {
     /** 协同会话期间禁止改变画布宽高，避免成员间坐标系撕裂 */
     fun canResizeOrCropCanvas(inCollab: Boolean): Boolean = !inCollab
 
+    /**
+     * 当前选中的插件工具是否声明了落笔回调 (manifest `tools[].stroke`) 能力。
+     *
+     * model 层不能反向依赖 core，故由 `core/PaintViewModelPluginTools` 在工具选中 / 重建 / 退出时写入
+     * (先写状态再写标志，标志只在本进程内用，默认 false)。
+     * 未选中插件工具、或该工具没声明 stroke 时保持 false —— 这类宏工具不落笔，触摸什么都不做，
+     * 既不该走落笔前的各道门，也不该占用协同图层所有权校验。
+     */
+    @Volatile
+    var activePluginToolDraws: Boolean = false
+
     /** 仅会改写当前图层像素的工具需要通过 Magma 图层所有权/锁定校验 */
-    fun requiresLayerWritePermission(tool: Tool): Boolean = when (tool) {
+    fun requiresLayerWritePermission(tool: Tool): Boolean =
+        requiresLayerWritePermission(tool, activePluginToolDraws)
+
+    /**
+     * 同上, 但由调用方显式给出"当前插件工具是否落笔"。
+     *
+     * [activePluginToolDraws] 只是 core 在工具选中 / 重建 / 退出时写进来的镜像, 存在"applyTool 把工具
+     * 切走 / 切回 PLUGIN 但镜像还没刷新"的窗口。调用方若刚在主线程算过真实值 (手势层落笔前那一行
+     * `isPluginInking`), 直接把新鲜值传进来即可, 不必依赖镜像的刷新时机。
+     */
+    fun requiresLayerWritePermission(tool: Tool, pluginToolDraws: Boolean): Boolean = when (tool) {
         Tool.BRUSH,
         Tool.ERASER,
         Tool.SMUDGE,
@@ -814,6 +835,8 @@ object CollabToolSupportPolicy {
         Tool.GRADIENT,
         Tool.TRANSFORM,
         Tool.TEXT -> true
+        // 插件工具: 只有声明了落笔回调的那个才真的会改像素
+        Tool.PLUGIN -> pluginToolDraws
         else -> false
     }
 }

@@ -271,6 +271,7 @@ internal fun PaintViewModel.touchStart(
         } catch (_: UnsatisfiedLinkError) {
             ReverieCoreBridge.touchStrokeStart(x.toDouble(), y.toDouble(), effPressure)
         }
+        com.reverie.paint.core.plugin.PluginStrokeEvents.postStart(x, y, effPressure.toFloat())
         // s12-F1: 引擎现在打开的就是这一笔; 镜像批带笔画号, 引擎拒绝不属于本笔的点
         ReverieCoreBridge.setMirrorStrokeSeq(mirrorSeq)
         engineMirrorSeq = mirrorSeq
@@ -617,6 +618,8 @@ internal fun PaintViewModel.touchEnd(
             drainPendingStrokeBatchOnRenderThread()
             drainMirrorBatchesOnRenderThread()
             ReverieCoreBridge.touchStrokeEnd()
+            // 插件笔画事件旁路: 必须排在渲染线程同一条 FIFO 里, 否则 UI 线程先发的 END 会早于 start/move
+            com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
             // 收尾点已全部交给引擎: 松开前缓冲, 接下来的帧照常失效主画布追平。
             realInkSink?.onStrokeCommitted(strokeSeq)
             engineMirrorSeq = 0
@@ -637,6 +640,8 @@ internal fun PaintViewModel.touchEnd(
             drainPendingStrokeBatchOnRenderThread()
             drainMirrorBatchesOnRenderThread()
             ReverieCoreBridge.touchStrokeEnd()
+            // 插件笔画事件旁路: 必须排在渲染线程同一条 FIFO 里, 否则 UI 线程先发的 END 会早于 start/move
+            com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
             // 收尾点已全部交给引擎: 松开前缓冲, 接下来的帧照常失效主画布追平。
             realInkSink?.onStrokeCommitted(strokeSeq)
             engineMirrorSeq = 0
@@ -680,6 +685,8 @@ internal fun PaintViewModel.touchCancel() {
         refreshLayerThumbs()
     }) {
         ReverieCoreBridge.touchStrokeCancel()
+        // 取消的笔画也要给插件一个结束事件, 否则插件侧永远停在 start 状态
+        com.reverie.paint.core.plugin.PluginStrokeEvents.postEnd()
         engineMirrorSeq = 0
         if (hadOverride) {
             val engineRestored = com.reverie.paint.core.brushstore.BrushApply.endOverride()

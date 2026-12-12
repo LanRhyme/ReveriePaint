@@ -1572,6 +1572,16 @@ internal fun SettingsTabPage(
                         SettingsInnerDivider()
 
                         SettingNavRow(
+                            title = stringResource(R.string.plugin_manager_entry),
+                            icon = R.drawable.ic_plugin,
+                        ) {
+                            vm.pluginManagerOpen = true
+                            onClose()
+                        }
+
+                        SettingsInnerDivider()
+
+                        SettingNavRow(
                             title = stringResource(R.string.settings_more_settings),
                             icon = R.drawable.ic_settings,
                         ) {

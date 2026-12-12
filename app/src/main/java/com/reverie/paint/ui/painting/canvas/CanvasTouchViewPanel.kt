@@ -400,10 +400,19 @@ internal fun CanvasTouchView.flushPendingEdgeFinger() {
     if (!isPendingEdgeFinger) return
     isPendingEdgeFinger = false
     val v = vm ?: return
+    val isDrawingTool = effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY
     val canEyedrop = v.longPressEyedropperEnabled &&
         (v.gestureConfig.getTrigger(com.reverie.paint.model.GestureAction.EYEDROPPER) == com.reverie.paint.model.GestureTrigger.SINGLE_FINGER_LONG_PRESS) &&
-        (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY)
-    if (canEyedrop) {
+        isDrawingTool &&
+        !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.EYEDROPPER)
+    // 单指长按绑定"按住旋转"时同样要挂起长按判定 (与 TouchDispatch 的 canLongPress 同一口径):
+    // 缺这一支, 从屏幕边缘起手的长按永远 post 不出 longPressRunnable, 手势旋转保持态根本触发不了
+    val rotateHoldBound = v.gestureConfig.getActionForTrigger(
+        com.reverie.paint.model.GestureTrigger.SINGLE_FINGER_LONG_PRESS,
+    ) == com.reverie.paint.model.GestureAction.ROTATE_HOLD
+    val canLongPress = canEyedrop || (rotateHoldBound && isDrawingTool &&
+        !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.ROTATE_HOLD))
+    if (canLongPress) {
         isPendingLongPress = true
         pendingLongPressPointerId = 0
         activeLongPressToken = longPressToken

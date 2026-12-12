@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "id": "org.reverie.sample.wasm.invert",
+  "name": "Sample WASM Invert",
+  "version": "1.0.0",
+  "minAppVersion": "1.12.0",
+  "type": "pixel_wasm",
+  "author": "ReveriePaint",
+  "description": "示例 WASM 像素算法: 反色 (保留透明度), 演示 CPU 像素沙盒协议",
+  "permissions": ["layer_read", "layer_write"],
+  "wasm": "wasm/main.wasm"
+}

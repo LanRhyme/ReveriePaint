@@ -392,8 +392,24 @@ class PaintViewModel : ViewModel() {
     var customToolIcons by mutableStateOf<Map<String, com.reverie.paint.model.CustomToolIcon>>(emptyMap())
         internal set
 
-    var currentToolId by mutableStateOf("brush")
-        internal set
+    /**
+     * 当前宿主工具 id (取值集合见 [com.reverie.paint.model.Tool]; 插件工具恒为 "plugin", 具体哪一个由
+     * activePluginToolKey 记录)。
+     *
+     * setter 是 **tool.changed 事件的唯一发出点**: 工具栏 / 快捷键 / 工具键长按临时切换与回切 / 插件工具
+     * 选中与退出 / 进入文本图层 / 粘贴后进变换 / 文档载入恢复 —— 全部 8 处直接赋值都落在这里,
+     * 改成带副作用的 setter 就不可能漏掉任何一条切工具路径 (见 core/plugin/PluginHostGesture.kt)。
+     * 写入语义与 `by mutableStateOf` 完全一致: 同值写入直接早退 (结构相等策略下本来也不会触发重组)。
+     */
+    private var currentToolIdState by mutableStateOf("brush")
+
+    var currentToolId: String
+        get() = currentToolIdState
+        internal set(value) {
+            if (currentToolIdState == value) return
+            currentToolIdState = value
+            com.reverie.paint.core.plugin.notifyPluginToolChanged(value)
+        }
 
     /** 橡皮模式 (Krita 风格): 当前笔刷不变, 仅将底层绘制模式切换为擦除 */
     var isEraserMode by mutableStateOf(false)
@@ -551,6 +567,12 @@ class PaintViewModel : ViewModel() {
     internal val referenceAnchors = QuickWindowAnchorSlots()
     internal val countdownAnchors = QuickWindowAnchorSlots()
 
+    // 插件悬浮小窗仍走横竖屏独立坐标槽位 (尚未迁移到边缘锚点)
+    internal var pluginWindowX_land: Float = -1f
+    internal var pluginWindowY_land: Float = -1f
+    internal var pluginWindowX_port: Float = -1f
+    internal var pluginWindowY_port: Float = -1f
+
     // Quick Actions Tool Window State (快捷操作浮窗)
     var quickActionWindowOpen by mutableStateOf(false)
     var quickActionWindowWasOpen = false
@@ -572,6 +594,14 @@ class PaintViewModel : ViewModel() {
     var countdownDeadlineElapsedMs by mutableLongStateOf(0L)
     var countdownRunning by mutableStateOf(false)
     internal var countdownJob: Job? = null
+
+    // Plugin floating tool window state (插件快捷悬浮小窗)
+    var pluginWindowOpen by mutableStateOf(false)
+    var pluginWindowWasOpen = false
+    var pluginWindowX by mutableFloatStateOf(-1f)
+    var pluginWindowY by mutableFloatStateOf(-1f)
+    var pluginWindowWidth by mutableFloatStateOf(0f)
+    var pluginWindowHeight by mutableFloatStateOf(0f)
 
     // Quick Brush Tool Window State (快捷笔刷浮窗)
     var quickBrushWindowOpen by mutableStateOf(false)
@@ -1595,6 +1625,7 @@ class PaintViewModel : ViewModel() {
         if (collab.isActive) {
             leaveCollabRoom(synchronousNativeStop = true)
         }
+        resetPluginRuntimeState()
         renderThread?.quitSafely()
         unregisterMemoryPressureCallbacks()
         renderThread = null
@@ -1939,6 +1970,16 @@ class PaintViewModel : ViewModel() {
             }
         }
         pendingCoreOps.decrementPositive()
+        if (n > 0) {
+            // 插件笔画事件旁路: 每批只取最后一个采样点 (PluginStrokeEvents 内部再做 32ms 节流)
+            val strokeEvtBase = (n - 1) * STROKE_SAMPLE_STRIDE
+            com.reverie.paint.core.plugin.PluginStrokeEvents.post(
+                com.reverie.paint.core.plugin.PluginStrokeEvents.TYPE_MOVE,
+                strokeDrainCoords[strokeEvtBase],
+                strokeDrainCoords[strokeEvtBase + 1],
+                strokeDrainCoords[strokeEvtBase + 2],
+            )
+        }
         val tKritaStartNs = android.os.SystemClock.elapsedRealtimeNanos()
         val painted = n > 0 && try {
             ReverieCoreBridge.touchStrokeMoveBatch(strokeDrainCoords, n)
