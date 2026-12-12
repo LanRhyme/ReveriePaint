@@ -411,3 +411,58 @@ function selftestGestureOff() {
   log("=== gesture off end ===");
   return { ok: true };
 }
+
+
+// ---- 图层只读查询 (tree / thumbnail / bounds) 与批量属性 (setProps / moveIntoGroup) ----
+function selftestLayers() {
+  log("=== layers start ===");
+  var t = call("layers.tree", {});
+  var target = null;
+  if (t && t.ok && t.value && t.value.layers) {
+    var L = t.value.layers;
+    log("tree n=" + L.length);
+    for (var i = 0; i < L.length && i < 3; i++) {
+      var e = L[i];
+      log("  [" + e.index + "] " + e.name + " type=" + e.nodeType + " depth=" + e.depth +
+          " parent=" + e.parentIndex + " children=" + JSON.stringify(e.childIndices) +
+          " vis=" + e.visible + " mask=" + e.hasMask + " text=" + e.isText +
+          " adj=" + e.isAdjustment + " group=" + e.isGroup);
+    }
+    target = L.length > 1 ? L[L.length - 1] : L[0];
+  }
+
+  // 包围盒: 缺省当前层; 空数组必须报错
+  call("layers.bounds", {});
+  call("layers.bounds", { indices: [] });
+
+  // 缩略图: 只记尺寸与数据长度, 不刷日志
+  var th = call("layers.thumbnail", { index: 1, maxSize: 64 });
+  if (th && th.ok && th.value) {
+    log("thumb " + th.value.width + "x" + th.value.height + " bytes=" + (th.value.data ? th.value.data.length : 0));
+  }
+  call("layers.thumbnail", { index: 999 });
+  call("layers.thumbnail", { index: 1, maxSize: 9999 });
+
+  // 批量属性: 硬失败必须发生在任何写入之前 (不碰文档)
+  call("layers.setProps", { index: 1, props: { nope: 1 } });
+  call("layers.setProps", { index: 1, props: { opacity: 2 } });
+  call("layers.setProps", { index: 999, props: { opacity: 0.5 } });
+  // 背景层只允许改 visible, 其它属性应被预检挡掉且不写
+  call("layers.setProps", { index: 0, props: { locked: true } });
+  // 目标不是组必须报错
+  call("layers.moveIntoGroup", { indices: [1], groupIndex: 1 });
+
+  // 真写一次并回读: 选一个一定不同的值, 成功才撤销还原 (不动用户笔画)
+  if (target && typeof target.opacity === "number") {
+    var next = target.opacity > 0.5 ? 0.25 : 0.75;
+    var sp = call("layers.setProps", { index: target.index, props: { opacity: next } });
+    if (sp && sp.ok && sp.value && sp.value.applied && sp.value.applied.length > 0) {
+      log("setProps applied=" + JSON.stringify(sp.value.applied) + " rejected=" + JSON.stringify(sp.value.rejected));
+      call("undo");
+    } else {
+      log("setProps no write: " + JSON.stringify(sp && sp.value));
+    }
+  }
+  log("=== layers end ===");
+  return { ok: true };
+}

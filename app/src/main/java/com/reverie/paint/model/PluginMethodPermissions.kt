@@ -266,6 +266,17 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "gesture.suppressed" to PluginPermission.STYLUS_WRITE,
     // 只读当前工具 id (主线程读 Compose 快照状态), 不含任何写操作
     "tool.current" to PluginPermission.DOCUMENT_META,
+
+    // ---------------------------------------------------------------- provider: 图层只读查询 (PluginHostLayerQuery.kt)
+    // 一次返回整棵图层树 (含 parent/children 与全部标志), 图层缩略图与内容包围盒
+    "layers.tree" to PluginPermission.LAYER_READ,
+    "layers.thumbnail" to PluginPermission.LAYER_READ,
+    "layers.bounds" to PluginPermission.LAYER_READ,
+
+    // ---------------------------------------------------------------- provider: 图层批量属性与入组 (PluginHostLayerBatch.kt)
+    // 每个属性写完都做引擎回读复核, 不符即回滚并进 rejected (修掉既有"void setter 无条件 ok(true)"的假成功)
+    "layers.setProps" to PluginPermission.LAYER_WRITE,
+    "layers.moveIntoGroup" to PluginPermission.LAYER_WRITE,
 )
 
 /**

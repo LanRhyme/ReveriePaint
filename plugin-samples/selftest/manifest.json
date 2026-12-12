@@ -59,6 +59,11 @@
       "id": "selftestGestureOff",
       "name": "自检·取消屏蔽",
       "entry": "selftestGestureOff"
+    },
+    {
+      "id": "selftestLayers",
+      "name": "自检·图层查询与批量属性",
+      "entry": "selftestLayers"
     }
   ],
   "tools": [
