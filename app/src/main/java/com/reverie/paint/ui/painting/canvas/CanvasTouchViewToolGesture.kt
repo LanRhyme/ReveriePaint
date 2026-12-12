@@ -165,7 +165,10 @@ private fun CanvasTouchView.pluginStrokePostStart(
     // 上一笔遗留的断开闩锁一律作废: 起笔这一刻还不存在"会话断开", 之后任何取消都按用户主动处理
     // (否则一个抬笔后才到达的断开通知会让下一笔的取消走错路径)
     PluginStrokeSession.consumeDisconnectLatch()
-    if (!sessionReady) return
+    if (!sessionReady) {
+        com.reverie.paint.core.plugin.PluginDiagnostics.log("stroke.sessionNotReady")
+        return
+    }
     st.strokeSeq++
     st.intervalMs = declaredIntervalMs.coerceIn(
         PluginManifest.MIN_STROKE_INTERVAL_MS,
@@ -182,7 +185,10 @@ private fun CanvasTouchView.pluginStrokePostStart(
     capturePluginStrokeSnapshot(v, b.snapshot)
     val accepted = PluginStrokeSession.submit(b)
     b.clear()
-    if (!accepted) return
+    if (!accepted) {
+        com.reverie.paint.core.plugin.PluginDiagnostics.log("stroke.submitRejected", "phase" to "START")
+        return
+    }
     st.started = true
     st.lastMoveSubmitMs = SystemClock.uptimeMillis()
     // 落笔前快照笔刷参数: 补丁只写不回滚会把插件值写进用户笔刷记忆并落盘 (见 PluginStrokeParamApply);
@@ -399,6 +405,20 @@ internal fun CanvasTouchView.handleToolDown(
     pluginStroke.started = false
     pluginStroke.batch.clear()
     val t = effTool()
+    // 诊断: 插件工具已激活但有效工具被侧键/笔尾橡皮覆盖 —— 落笔回调会被整条跳过 (effTool 返回 ERASER),
+    // 用户只会看到"插件工具没反应", 这里留一条痕迹
+    // 落笔回调的入口诊断: 每次落笔无条件记录实际工具态 (一画一次, 不在热路径上)。
+    // 之前只在"工具已选中但被橡皮覆盖"时记录, 结果工具条显示与视图实际工具不一致时一条痕迹都没有。
+    com.reverie.paint.core.plugin.PluginDiagnostics.log(
+        "stroke.down",
+        "viewTool" to tool.id,
+        "effTool" to t.id,
+        "currentToolId" to v.currentToolId,
+        "pluginKey" to (v.activePluginToolKey ?: "-"),
+        "draws" to v.activePluginToolDraws,
+        "tempErase" to tempEraseActive,
+        "physicalEraser" to physicalEraserActive,
+    )
     val isDrawingTool = t.group == ToolGroup.BRUSH || t.group == ToolGroup.FILL || t.group == ToolGroup.SHAPES
     // 插件工具属 ToolGroup.OTHER, 上面那组"能不能落笔"的门原本全部跳过它。但声明了 stroke
     // (落笔回调) 的插件工具是真的会改像素的绘制工具, 必须与绘制工具走**同一组门** (判定逐条对齐,
@@ -1018,6 +1038,12 @@ internal fun CanvasTouchView.handleToolDown(
             // 只有声明了 stroke (落笔回调) 的插件工具才落笔; 没声明的宏工具保持现状 (触摸什么都不做)
             val def = v.activePluginToolStroke()
             if (def == null) {
+                // 落笔回调的诊断点: 工具激活但没声明 stroke / 工具表里已不存在
+                com.reverie.paint.core.plugin.PluginDiagnostics.log(
+                    "stroke.noDef",
+                    "tool" to v.currentToolId,
+                    "activeKey" to (v.activePluginToolKey ?: "-"),
+                )
                 firstDocPos = Offset.Zero
                 shapeEndDocPos = Offset.Zero
                 return
@@ -1044,6 +1070,10 @@ internal fun CanvasTouchView.handleToolDown(
                 isStylus = isStylus,
             )
             if (!strokeStarted) {
+                com.reverie.paint.core.plugin.PluginDiagnostics.log(
+                    "stroke.touchStartFailed",
+                    "sessionReady" to sessionReady,
+                )
                 currentStrokeDocPos = Offset.Zero
                 return
             }

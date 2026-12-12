@@ -648,6 +648,12 @@ internal fun PaintViewModel.dispatchPluginHostApi(
 ): String {
     val wvCtx = webViewCallContext.get()
     val expectedDocGen = wvCtx?.docGen ?: pluginScriptDocGen
+    // 落笔回调会话用哨兵令牌 (永不等于 runSeq), 它的 host.invoke 必须全禁, 但诊断通道要放行:
+    // 否则回调里 host.log 永远没有输出, 整条链路不可观测。其它运行保持"连日志也不收"的既有语义。
+    if (method == "__log" && PluginRunContext.token.get() == com.reverie.paint.core.plugin.PluginStrokeSession.STROKE_CALLBACK_TOKEN) {
+        PluginDiagnostics.log("script.log", "id" to pluginId, "msg" to argsJson.take(500))
+        return PluginHostBridge.ok(null)
+    }
     if (!skipRunSeqCheck) {
         // 运行令牌: 过期运行 (文档已切换 / 已被新运行取代) 一律拒绝, 连日志也不收, 免得旧运行往新会话写诊断
         val token = PluginRunContext.token.get()

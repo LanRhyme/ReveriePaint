@@ -333,7 +333,12 @@ internal object PluginStrokeSession {
      * 哨兵运行令牌: 永不等于 pluginScriptRunSeq, 用来把"回调内禁止 host.invoke"落成实际限制
      * (分发层的 runSeq 校验会立刻拒绝, 一次引擎/主线程往返都不发生)。
      */
-    private const val STROKE_CALLBACK_TOKEN = Long.MIN_VALUE
+    /**
+     * 落笔回调会话的运行令牌: 永不等于 pluginScriptRunSeq, 因此回调里的 host.invoke 会被分发层
+     * 一律拒绝 (回调绝不能阻塞落笔线程去调宿主方法)。但**诊断通道必须放行** —— 否则回调里
+     * host.log 永远没有输出, 整条链路不可观测; 见 dispatchPluginHostApi 的 __log 分支。
+     */
+    internal const val STROKE_CALLBACK_TOKEN = Long.MIN_VALUE
 
     /** JS 回调没有返回值时 C++ 拼出的信封原文 (不是合法 JSON, 需单独识别 = "不改参数") */
     private const val UNDEFINED_VALUE_ENVELOPE = "{\"ok\":true,\"value\":undefined}"
@@ -380,8 +385,16 @@ internal object PluginStrokeSession {
     /** 常驻沙盒 (null = 尚未建好 / 已销毁) */
     private var session: Live? = null
 
-    /** 已交出但派发线程还没建完的规格 */
+    /** 已交出但派发线程还没开始建的规格 */
     private var pendingSpec: PluginStrokeSpec? = null
+
+    /**
+     * 派发线程**正在建**的规格 (沙盒创建 + 脚本求值最长可达数秒)。
+     *
+     * 必须与 pendingSpec 分开: 建仓期间 session 与 pendingSpec 同时为 null, 若不认这个标记,
+     * 落笔的 START 提交会被判成"无会话"直接拒收 —— 而第一笔必然落在这个窗口里。
+     */
+    private var buildingSpec: PluginStrokeSpec? = null
 
     private var worker: Thread? = null
 
@@ -475,11 +488,13 @@ internal object PluginStrokeSession {
             // 重新武装 = 新的一笔: 之前的断开闩锁作废 (此后任何取消都按"用户主动"处理)
             disconnectLatched = false
             val cur = session
-            if (cur != null && cur.spec.matches(spec) && cur.runtime.isAlive) return true
-            val pending = pendingSpec
+            // 复用前必须复核**旧会话自己的**有效性: matches() 只比 spec 字段, 不比闭包里捕获的
+            // 文档代际 / 授权纪元; 复用已过期的会话会让下一笔的 submit 复核必然失败。
+            if (cur != null && cur.spec.matches(spec) && cur.runtime.isAlive && cur.spec.isStillValid()) return true
+            val pending = pendingSpec ?: buildingSpec
             if (pending != null && pending.matches(spec)) return true
             // 换工具 / 换脚本 / 旧沙盒已死: 旧会话立刻作废 (宽限期对落笔回调没有意义, 只会白占 16MiB)
-            if (cur != null || pending != null) victim = invalidateLocked(resetState = true)
+            if (cur != null || pendingSpec != null || buildingSpec != null) victim = invalidateLocked(resetState = true)
             pendingSpec = spec
             if (worker == null) {
                 worker = Thread({ runLoop() }, "reverie-plugin-stroke-dispatch").apply {
@@ -526,15 +541,26 @@ internal object PluginStrokeSession {
         var victim: Live? = null
         var accepted = false
         lock.withLock {
-            if (disconnected) return false
-            val spec = session?.spec ?: pendingSpec ?: return false
+            if (disconnected) {
+                PluginDiagnostics.log("stroke.submit.disconnected")
+                return false
+            }
+            val spec = session?.spec ?: pendingSpec ?: buildingSpec ?: run {
+                PluginDiagnostics.log("stroke.submit.noSpec", "phase" to source.phase.name)
+                return false
+            }
             // 文档代际 / 授权纪元复核: 换文档或改授权后旧会话立刻作废, 不再往新文档派发
             if (!spec.isStillValid()) {
+                PluginDiagnostics.log("stroke.submit.stale", "phase" to source.phase.name)
                 victim = invalidateLocked(resetState = true)
                 workAvailable.signalAll()
+            } else if (!isFiniteBatch(source)) {
+                PluginDiagnostics.log("stroke.submit.nonFinite", "phase" to source.phase.name, "n" to source.count)
             } else if (acceptLocked(source, spec)) {
                 accepted = true
                 workAvailable.signalAll()
+            } else {
+                PluginDiagnostics.log("stroke.submit.throttled", "phase" to source.phase.name)
             }
         }
         victim?.runtime?.destroy()
@@ -609,6 +635,7 @@ internal object PluginStrokeSession {
                                 return
                             }
                             pendingSpec = null
+                            buildingSpec = spec
                             build = spec
                             break
                         }
@@ -680,11 +707,12 @@ internal object PluginStrokeSession {
         }
         var discarded = false
         lock.withLock {
-            if (pendingSpec != null || session != null || disconnected) {
+            if (buildingSpec !== spec || session != null || disconnected) {
                 // 建仓期间工具又被改选 / 会话已被销毁: 本次产物作废
                 discarded = true
             } else {
                 session = Live(spec, rt)
+                buildingSpec = null
                 workAvailable.signalAll()
             }
         }
@@ -759,9 +787,17 @@ internal object PluginStrokeSession {
     /** 沙盒建不起来也是一次失败 (脚本本身跑不起来, 连续多次就该断开工具) */
     private fun failOnDispatch(spec: PluginStrokeSpec, reason: String) {
         var notify: String? = null
+        // 每次失败都留痕: 之前只有连续失败到阈值才记, 于是"沙盒建不起来"在阈值前完全静默
+        PluginDiagnostics.log(
+            "stroke.buildFail",
+            "plugin" to spec.pluginId,
+            "reason" to reason.take(200),
+            "stillValid" to spec.isStillValid(),
+        )
         lock.withLock {
             // 建仓失败: 排队中的回调已经没有沙盒可送, 全部回收
             recycleAllLocked()
+            buildingSpec = null
             failures++
             failureCount = failures
             if (failures >= MAX_CONSECUTIVE_FAILURES) {
@@ -1106,9 +1142,18 @@ internal object PluginStrokeSession {
      * false 时只拆沙盒与队列, 保留上一次成功补丁与失败计数 (单次致命错误后的重建)。
      */
     private fun invalidateLocked(resetState: Boolean): Live? {
+        PluginDiagnostics.log(
+            "stroke.invalidate",
+            "hadSession" to (session != null),
+            "hadPending" to (pendingSpec != null),
+            "hadBuilding" to (buildingSpec != null),
+            "droppedBatches" to queue.size,
+            "reset" to resetState,
+        )
         val victim = session
         session = null
         pendingSpec = null
+        buildingSpec = null
         recycleAllLocked()
         // 会话作废: 在途图形输出不得再 install (换工具 / 换文档 / 致命错误重建)
         pendingOverlay.set(null)
