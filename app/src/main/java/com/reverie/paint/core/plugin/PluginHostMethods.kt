@@ -88,6 +88,7 @@ internal object PluginHostMethods {
             putAll(pluginStrokeDrawMethods)
             putAll(pluginViewMethods)
             putAll(pluginModelMethods)
+            putAll(pluginGestureMethods)
         }
     }
 

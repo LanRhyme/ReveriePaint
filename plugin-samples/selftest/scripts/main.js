@@ -387,3 +387,27 @@ function selftestModel() {
   log("=== model end ===");
   return { ok: true };
 }
+
+
+// ---- 按工具屏蔽宿主手势 (gesture.suppress) ----
+// 屏蔽后保持生效, 用来手动验证"橡皮/液化长按不再吸色"; 停用或卸载插件时宿主会自动清掉。
+function selftestGesture() {
+  log("=== gesture start ===");
+  call("tool.current", {});
+  // 未知 action / 未知工具 / 空数组都必须报错
+  call("gesture.suppress", { action: "nope", tools: ["eraser"] });
+  call("gesture.suppress", { action: "eyedropper", tools: ["nope"] });
+  call("gesture.suppress", { action: "eyedropper", tools: [] });
+  call("gesture.suppress", { action: "eyedropper", tools: ["eraser", "liquify"] });
+  call("gesture.suppressed", {});
+  log("=== gesture end (suppression left active) ===");
+  return { ok: true };
+}
+
+function selftestGestureOff() {
+  log("=== gesture off ===");
+  call("gesture.unsuppress", { action: "eyedropper" });
+  call("gesture.suppressed", {});
+  log("=== gesture off end ===");
+  return { ok: true };
+}

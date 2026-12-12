@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.core.plugin.PluginGestureSuppressions
 import com.reverie.paint.model.*
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -21,6 +22,18 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // 拆分自 CanvasTouchView.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
+
+/**
+ * 插件是否按**当前生效工具**屏蔽了某个宿主手势动作 (gesture.suppress)。
+ *
+ * 工具取 [CanvasTouchView.effTool] (侧键按住 / 物理橡皮擦末端期间的临时橡皮也算), 与长按武装判定同一个口径;
+ * 屏蔽表为空时 [PluginGestureSuppressions.active] 零分配早退 —— 没有任何插件屏蔽时, 所有武装判定与改动前逐字等价。
+ *
+ * 只在**武装阶段**查: 被屏蔽就根本不 post longPressRunnable, 长按退化成普通笔画 (不打断在途笔画、不吸色)。
+ */
+internal fun CanvasTouchView.pluginGestureSuppressedForTool(
+    action: com.reverie.paint.model.GestureAction,
+): Boolean = PluginGestureSuppressions.active() && PluginGestureSuppressions.blocks(action.id, effTool().id)
 
 internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     val v = vm ?: return superOnTouchEvent(event)
@@ -539,12 +552,14 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
         val canEyedrop = v.longPressEyedropperEnabled &&
             v.penModeStylusEyedropperEnabled &&
-            (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY)
+            (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY) &&
+            !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.EYEDROPPER)
         // 单指长按绑定"按住旋转"时同样要挂起长按判定: longPressEyedropperEnabled 只在绑定吸色时为真
         val canRotateHoldLongPress = v.gestureConfig.getActionForTrigger(
             com.reverie.paint.model.GestureTrigger.SINGLE_FINGER_LONG_PRESS,
         ) == com.reverie.paint.model.GestureAction.ROTATE_HOLD &&
-            (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY)
+            (effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY) &&
+            !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.ROTATE_HOLD)
         val canLongPress = canEyedrop || canRotateHoldLongPress
 
         when (event.actionMasked) {
@@ -1547,12 +1562,14 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     val isDrawingTool = effTool() == Tool.BRUSH || effTool() == Tool.ERASER || effTool() == Tool.SMUDGE || effTool() == Tool.LIQUIFY
     val canEyedrop = v.longPressEyedropperEnabled &&
         (v.gestureConfig.getTrigger(com.reverie.paint.model.GestureAction.EYEDROPPER) == com.reverie.paint.model.GestureTrigger.SINGLE_FINGER_LONG_PRESS) &&
-        isDrawingTool
+        isDrawingTool &&
+        !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.EYEDROPPER)
     // 单指长按绑定"按住旋转"时同样要挂起长按判定 (否则 longPressRunnable 永远不会被 post)
     val rotateHoldBound = v.gestureConfig.getActionForTrigger(
         com.reverie.paint.model.GestureTrigger.SINGLE_FINGER_LONG_PRESS,
     ) == com.reverie.paint.model.GestureAction.ROTATE_HOLD
-    val canLongPress = canEyedrop || (rotateHoldBound && isDrawingTool)
+    val canLongPress = canEyedrop || (rotateHoldBound && isDrawingTool &&
+        !pluginGestureSuppressedForTool(com.reverie.paint.model.GestureAction.ROTATE_HOLD))
     val isPanTool = effTool() == Tool.PAN
     val isZoomTool = effTool() == Tool.ZOOM
     val isSinglePointerPan = isPanTool || (!isTouchSlideQuickMenu && v.penOnlyMode && v.penModeSingleFingerPanEnabled && (

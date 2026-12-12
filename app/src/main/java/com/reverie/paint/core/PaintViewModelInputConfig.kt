@@ -7,6 +7,7 @@ package com.reverie.paint.core
 import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.core.plugin.PluginGestureSuppressions
 import com.reverie.paint.model.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -177,6 +178,12 @@ internal fun PaintViewModel.dispatchGestureAction(
     anchor: androidx.compose.ui.geometry.Offset? = null,
     docPos: androidx.compose.ui.geometry.Offset? = null,
 ) {
+    // 插件按工具屏蔽 (gesture.suppress) 的**派发阶段**兜底: 其它触发器 (双指轻点撤销 / 三指轻点重做 /
+    // 快速捏合适配 / 单指滑动快捷菜单 / 单指双击 …) 全部在这里统一查一次, 被屏蔽则什么都不做。
+    // 表为空时 active() 零分配早退 —— 没有任何屏蔽条目时, 下面的 when 与改动前逐字等价。
+    // 长按类 (吸色 / 按住旋转) 走的是**武装阶段**的屏蔽: 被屏蔽时根本不 post longPressRunnable,
+    // 因此不会打断在途笔画 (见 ui/painting/canvas/CanvasTouchViewTouchDispatch.kt 的 canLongPress)。
+    if (PluginGestureSuppressions.active() && PluginGestureSuppressions.blocks(action.id, currentToolId)) return
     when (action) {
         com.reverie.paint.model.GestureAction.SELECT_LAYER_AT_POINT -> {
             triggerSelectLayerAtPoint(anchor, docPos)

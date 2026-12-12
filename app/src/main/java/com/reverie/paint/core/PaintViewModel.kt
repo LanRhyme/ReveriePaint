@@ -392,8 +392,24 @@ class PaintViewModel : ViewModel() {
     var customToolIcons by mutableStateOf<Map<String, com.reverie.paint.model.CustomToolIcon>>(emptyMap())
         internal set
 
-    var currentToolId by mutableStateOf("brush")
-        internal set
+    /**
+     * 当前宿主工具 id (取值集合见 [com.reverie.paint.model.Tool]; 插件工具恒为 "plugin", 具体哪一个由
+     * activePluginToolKey 记录)。
+     *
+     * setter 是 **tool.changed 事件的唯一发出点**: 工具栏 / 快捷键 / 工具键长按临时切换与回切 / 插件工具
+     * 选中与退出 / 进入文本图层 / 粘贴后进变换 / 文档载入恢复 —— 全部 8 处直接赋值都落在这里,
+     * 改成带副作用的 setter 就不可能漏掉任何一条切工具路径 (见 core/plugin/PluginHostGesture.kt)。
+     * 写入语义与 `by mutableStateOf` 完全一致: 同值写入直接早退 (结构相等策略下本来也不会触发重组)。
+     */
+    private var currentToolIdState by mutableStateOf("brush")
+
+    var currentToolId: String
+        get() = currentToolIdState
+        internal set(value) {
+            if (currentToolIdState == value) return
+            currentToolIdState = value
+            com.reverie.paint.core.plugin.notifyPluginToolChanged(value)
+        }
 
     /** 橡皮模式 (Krita 风格): 当前笔刷不变, 仅将底层绘制模式切换为擦除 */
     var isEraserMode by mutableStateOf(false)

@@ -49,6 +49,16 @@
       "id": "selftestModel",
       "name": "自检·模型接口",
       "entry": "selftestModel"
+    },
+    {
+      "id": "selftestGesture",
+      "name": "自检·屏蔽橡皮/液化吸色",
+      "entry": "selftestGesture"
+    },
+    {
+      "id": "selftestGestureOff",
+      "name": "自检·取消屏蔽",
+      "entry": "selftestGestureOff"
     }
   ],
   "tools": [

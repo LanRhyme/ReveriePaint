@@ -257,6 +257,15 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "model.result" to PluginPermission.MODEL_INFER,
     "model.cancel" to PluginPermission.MODEL_INFER,
     "model.apply" to PluginPermission.MODEL_INFER,
+
+    // ---------------------------------------------------------------- provider: 手势屏蔽与当前工具 (PluginHostGesture.kt)
+    // 屏蔽只在**武装阶段**生效 (长按根本不 post longPressRunnable, 不打断在途笔画), 派发阶段只兜底其它触发器;
+    // 不改默认绑定、不加任何设置项, 表为空时读路径零分配早退。条目按 pluginId 记账, 插件互相不可见
+    "gesture.suppress" to PluginPermission.STYLUS_WRITE,
+    "gesture.unsuppress" to PluginPermission.STYLUS_WRITE,
+    "gesture.suppressed" to PluginPermission.STYLUS_WRITE,
+    // 只读当前工具 id (主线程读 Compose 快照状态), 不含任何写操作
+    "tool.current" to PluginPermission.DOCUMENT_META,
 )
 
 /**
