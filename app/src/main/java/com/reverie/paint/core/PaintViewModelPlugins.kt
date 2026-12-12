@@ -21,6 +21,8 @@ import com.reverie.paint.core.plugin.PluginDiagnostics
 import com.reverie.paint.core.plugin.JobScheduler
 import com.reverie.paint.core.plugin.ModelJobRegistry
 import com.reverie.paint.core.plugin.NetJobRegistry
+import com.reverie.paint.core.plugin.PluginFileJobs
+import com.reverie.paint.core.plugin.PluginWorkspace
 import com.reverie.paint.core.plugin.resetPluginGestureSuppressions
 import com.reverie.paint.core.plugin.PluginOverlayState
 import com.reverie.paint.core.plugin.PluginStrokeEvents
@@ -210,6 +212,10 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             }
             // 覆盖升级后旧作业不得继续写回: 授权纪元已变, 在途网络/定时任务一并取消
             NetJobRegistry.cancelAll(this@importPluginFromUri, "plugin upgraded")
+            if (result is PluginInstallResult.Success) {
+                PluginWorkspace.clearPlugin(this@importPluginFromUri, result.plugin.id, "plugin upgraded")
+                PluginFileJobs.cancelPlugin(this@importPluginFromUri, result.plugin.id, "plugin upgraded")
+            }
             JobScheduler.cancelAll("plugin upgraded")
             pluginIcons = icons
             pluginTexts = texts
@@ -268,6 +274,8 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         // 停用即收回网络与定时能力: 在途请求/定时任务不得继续写回
         NetJobRegistry.cancelPlugin(this, id, "plugin disabled")
         ModelJobRegistry.cancelPlugin(this, id, "plugin disabled")
+        PluginWorkspace.clearPlugin(this, id, "plugin disabled")
+        PluginFileJobs.cancelPlugin(this, id, "plugin disabled")
         JobScheduler.cancelPlugin(id, "plugin disabled")
         PluginOverlayState.clearIfOwnedBy(id)
         // 停用后该插件登记的手势屏蔽不得继续替用户吞掉长按吸色 (只清它自己的)
@@ -306,6 +314,8 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     if (activePluginToolId == id) activePluginToolId = null
     PluginSurfaceSandbox.destroyByPlugin(id)
     ModelJobRegistry.cancelPlugin(this, id, "plugin uninstalled")
+    PluginWorkspace.clearPlugin(this, id, "plugin uninstalled")
+    PluginFileJobs.cancelPlugin(this, id, "plugin uninstalled")
     resetPluginGestureSuppressions(id)
     clearPendingSurfaceActionsByPlugin(id)
     invalidatePluginPanelParams(id)
@@ -944,6 +954,7 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     // 协同门控镜像随文档重置刷新 (工具表/选中态在换文档后可能已失效)
     refreshPluginStrokeCapability()
     ModelJobRegistry.cancelAll(this, "plugin runtime reset")
+    PluginFileJobs.cancelAll(this, "plugin runtime reset")
     resetPluginScriptState()
     teardownPluginRuntimes()
 }

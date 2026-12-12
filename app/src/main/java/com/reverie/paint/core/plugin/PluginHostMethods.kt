@@ -90,6 +90,9 @@ internal object PluginHostMethods {
             putAll(pluginModelMethods)
             putAll(pluginLayerQueryMethods)
             putAll(pluginLayerBatchMethods)
+            putAll(pluginWorkspaceMethods)
+            putAll(pluginFileMethods)
+            putAll(pluginBrushImportMethods)
             putAll(pluginGestureMethods)
         }
     }

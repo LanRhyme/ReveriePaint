@@ -67,6 +67,17 @@ enum class PluginPermission(
      * 推理结果可经 model.apply 一次性写回图层。模型本体不进插件包, 插件传不了任意路径/张量。
      */
     MODEL_INFER("model_infer", PluginPermissionRisk.HIGH),
+
+    /**
+     * 让用户用系统文件选择器选文件 / 选保存位置, 并读写这些字节 (file.*)。
+     *
+     * 高危: 目标位置永远由用户在 SAF 确认; 插件拿不到 URI, 也拿不到任何文件系统能力。
+     * 它是"字节进 / 字节出"的通用通道 —— 解析什么格式、怎么转换全在插件侧。
+     */
+    FILE_IO("file_io", PluginPermissionRisk.HIGH),
+
+    /** 插件私有的应用级 blob 工作区 (workspace.*): 暂存 / 缓存 / 中间产物, 与文档无关, 插件之间互相不可见 */
+    WORKSPACE("workspace", PluginPermissionRisk.LOW),
     ;
 
     val isHighRisk: Boolean get() = risk == PluginPermissionRisk.HIGH

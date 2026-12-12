@@ -277,6 +277,30 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     // 每个属性写完都做引擎回读复核, 不符即回滚并进 rejected (修掉既有"void setter 无条件 ok(true)"的假成功)
     "layers.setProps" to PluginPermission.LAYER_WRITE,
     "layers.moveIntoGroup" to PluginPermission.LAYER_WRITE,
+
+    // ---------------------------------------------------------------- provider: 插件私有工作区 (PluginHostWorkspace.kt)
+    // 应用级 blob 存储, 与文档无关; key 过 sha256 才落盘, 插件参数影响不到路径; 插件之间互相不可见
+    "workspace.put" to PluginPermission.WORKSPACE,
+    "workspace.get" to PluginPermission.WORKSPACE,
+    "workspace.list" to PluginPermission.WORKSPACE,
+    "workspace.delete" to PluginPermission.WORKSPACE,
+
+    // ---------------------------------------------------------------- provider: 通用文件字节通道 (PluginHostFile.kt)
+    // 目标位置永远由用户在 SAF 确认; 插件拿不到 URI / 路径 / 持久权限, 只拿到宿主中转的字节。
+    // 宿主不关心格式 —— 解析与转换全在插件侧。
+    "file.pick" to PluginPermission.FILE_IO,
+    "file.read" to PluginPermission.FILE_IO,
+    "file.save" to PluginPermission.FILE_IO,
+    "file.cancel" to PluginPermission.FILE_IO,
+
+    // ---------------------------------------------------------------- provider: 笔刷资源与预设字节原语 (PluginHostBrushImport.kt)
+    // 资源只经内容寻址 ref 绑定 (brush.resource.register -> ResourceStore.register), 插件没有传
+    // "笔尖文件名"的入口; 批量一次 commit + 一次 reload + 一次 identity 扫描; 畸形 kpp 在
+    // materialize 后回读复核不过即整条回滚 (引擎本身对内容不做校验, 畸形 kpp 会静默退化成 1px 废笔)
+    "brush.resource.register" to PluginPermission.BRUSH_WRITE,
+    "brush.resource.list" to PluginPermission.DOCUMENT_META,
+    "brush.preset.import" to PluginPermission.BRUSH_WRITE,
+    "brush.preset.export" to PluginPermission.DOCUMENT_META,
 )
 
 /**

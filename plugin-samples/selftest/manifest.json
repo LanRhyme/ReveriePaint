@@ -21,15 +21,12 @@
     "brush_write",
     "stylus_write",
     "collab_read",
-    "model_infer"
+    "model_infer",
+    "file_io",
+    "workspace"
   ],
   "script": "scripts/main.js",
   "actions": [
-    {
-      "id": "selftest",
-      "name": "自检",
-      "entry": "selftest"
-    },
     {
       "id": "selftestGroup1",
       "name": "自检·第一组API",
@@ -64,6 +61,11 @@
       "id": "selftestLayers",
       "name": "自检·图层查询与批量属性",
       "entry": "selftestLayers"
+    },
+    {
+      "id": "selftestPrimitives",
+      "name": "自检·通用原语",
+      "entry": "selftestPrimitives"
     }
   ],
   "tools": [

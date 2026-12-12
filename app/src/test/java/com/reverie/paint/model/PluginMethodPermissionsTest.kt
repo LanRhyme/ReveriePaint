@@ -331,6 +331,7 @@ class PluginMethodPermissionsTest {
             PluginPermission.BRUSH_WRITE,
             PluginPermission.STYLUS_WRITE,
             PluginPermission.MODEL_INFER,
+            PluginPermission.FILE_IO,
         )
         assertEquals(
             "高危权限集合与 PluginPermission.isHighRisk 不一致",

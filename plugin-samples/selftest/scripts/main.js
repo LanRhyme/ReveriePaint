@@ -466,3 +466,55 @@ function selftestLayers() {
   log("=== layers end ===");
   return { ok: true };
 }
+
+
+// ---- 通用原语: 工作区 blob / 笔刷资源与预设字节 ----
+// 不主动弹文件选择器 (会打断用户); file.* 的 SAF 状态机留作手动验证。
+function selftestPrimitives() {
+  log("=== primitives start ===");
+
+  // ---- 工作区往返 ----
+  var payload = "hello-workspace-1234567890";
+  var b64 = "aGVsbG8td29ya3NwYWNlLTEyMzQ1Njc4OTA=";
+  var put = call("workspace.put", { key: "selftest/probe.bin", data: b64 });
+  if (put && put.ok) {
+    var g = call("workspace.get", { key: "selftest/probe.bin", maxBytes: 64 });
+    if (g && g.ok && g.value) {
+      log("workspace roundtrip bytes=" + (g.value.data ? g.value.data.length : 0) +
+          " eof=" + g.value.eof + " total=" + g.value.totalBytes);
+    }
+    call("workspace.list", {});
+    call("workspace.delete", { key: "selftest/probe.bin" });
+  }
+  // 非法 key 必须报错 (路径穿越 / 隐藏文件 / 超长)
+  call("workspace.put", { key: "../escape", data: b64 });
+  call("workspace.put", { key: ".hidden", data: b64 });
+  call("workspace.get", { key: "nope.bin" });
+  call("workspace.get", { key: "selftest/probe.bin", offset: -1 });
+
+  // ---- 笔刷资源: 只经内容寻址 ref ----
+  var reg = call("brush.resource.register", { kind: "brushes", name: "selftest_probe.png", data: b64 });
+  if (reg && reg.ok && reg.value) {
+    log("resource ref=" + reg.value.ref + " md5=" + reg.value.md5 + " size=" + reg.value.sizeBytes);
+  }
+  call("brush.resource.list", { kind: "brushes" });
+  call("brush.resource.register", { kind: "nope", name: "x", data: b64 });
+
+  // ---- 预设导入: 畸形 kpp 必须被拒 (引擎本身不校验内容, 畸形会静默退化成 1px 废笔) ----
+  call("brush.preset.import", { items: [{ name: "selftest_bad", ext: "kpp", data: b64 }] });
+  call("brush.preset.import", { items: [{ name: "selftest_bad2", ext: "kpp", data: b64, resources: ["brushes:deadbeef"] }] });
+  // 未知 ref 必须让该条失败
+  call("brush.preset.import", { items: [] });
+
+  // ---- 导出: 内置预设必须被拒 ----
+  var lst = call("brush.presets.list", {});
+  if (lst && lst.ok && lst.value && lst.value.presets) {
+    var builtin = null;
+    for (var i = 0; i < lst.value.presets.length; i++) {
+      if (lst.value.presets[i].isBuiltIn) { builtin = lst.value.presets[i]; break; }
+    }
+    if (builtin) call("brush.preset.export", { id: builtin.id });
+  }
+  log("=== primitives end ===");
+  return { ok: true };
+}

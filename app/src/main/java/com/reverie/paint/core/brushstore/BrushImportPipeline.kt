@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core.brushstore
 
+import com.reverie.paint.core.BrushParams
 import com.reverie.paint.core.KppHelper
 import com.reverie.paint.core.PngChunks
 import org.json.JSONObject
@@ -825,5 +826,367 @@ object BrushImportPipeline {
         BrushIdentity.remove(e.id)
         PresetSnapshotStore.removeImported(e.id)
         BrushDiagnostics.log("forget", "name" to e.name, "id" to e.id)
+    }
+
+    // ------------------------------------------------------------------ 插件批量导入（只增不改既有语义）
+
+    /** 插件导入的来源标记（与 import / abr / create 区分，只用于溯源与诊断） */
+    const val PROVENANCE_PLUGIN = "plugin"
+
+    /** 插件给的预设名上限（超长直接拒绝，不静默截断——截断后撞名规则会给出一个插件认不出的名字） */
+    private const val PLUGIN_NAME_MAX = 96
+
+    /**
+     * 插件批量导入的单条预设。
+     *
+     * 资源**只能**经 [ResourceStore.Ref] 绑定（由 `brush.resource.register` 内容寻址产生），
+     * 这里没有任何接受“笔尖文件名 / 纹理名”字符串的字段：插件传字符串当笔尖名的路径不存在。
+     */
+    data class PluginIncoming(
+        val wantedName: String,
+        val ext: String,
+        val bytes: ByteArray,
+        val pack: String,
+        val tipRefs: List<ResourceStore.Ref> = emptyList(),
+        val patternRefs: List<ResourceStore.Ref> = emptyList(),
+    )
+
+    /** 单条结果：[id] 非空 = 已入库；[reason] 非空 = 该条**整体回滚**，不留半提交状态 */
+    data class PluginOutcome(
+        val index: Int,
+        val id: String?,
+        val name: String?,
+        val renamed: Boolean,
+        val reason: String?,
+    )
+
+    /**
+     * 插件批量导入入口（不依赖 baseId，与既有 [commit] / [importFile] / [importAbr] 并列）。
+     *
+     * - 整批共用**一次** [takenNames]（一次 identity 扫描 + 一次目录列举）与同一份撞名集合，
+     *   调用方在整批结束后**只重载一次**预设表（既有单条入口每条 reload 一次，N 支笔是 O(N²)）。
+     * - 覆盖防护完全沿用既有那套：[takenNames] + [BrushIdentity.uniqueDisplayName]（撞名加包名与序号，
+     *   从不覆盖已有文件 / 内置预设）。
+     * - 每条三段式：纯校验（不写任何东西）→ 提交（快照 + identity + rawKeys + materialize）
+     *   → **materialize 后回读复核**；复核不过的条目整体回滚（删有效文件 / identity / 快照 / 覆盖 / 缩略图），
+     *   只把该条记进 [PluginOutcome.reason]，不影响同批其它条目。
+     */
+    fun commitPluginBatch(
+        items: List<PluginIncoming>,
+        presetDir: File,
+        store: ResourceStore,
+    ): List<PluginOutcome> {
+        if (BrushStoreBootstrap.readOnly) {
+            return items.mapIndexed { i, _ -> PluginOutcome(i, null, null, false, "brush store is read-only") }
+        }
+        presetDir.mkdirs()
+        val taken = takenNames(presetDir)
+        return items.mapIndexed { index, item -> commitPluginItem(index, item, presetDir, store, taken) }
+    }
+
+    private fun commitPluginItem(
+        index: Int,
+        item: PluginIncoming,
+        presetDir: File,
+        store: ResourceStore,
+        taken: MutableSet<String>,
+    ): PluginOutcome {
+        // ---- 阶段 1：纯校验，任何一项不过都不写盘
+        val problem = validatePluginItem(item, store)
+        if (problem != null) {
+            BrushDiagnostics.log(
+                "plugin_import_rejected",
+                "index" to index,
+                "name" to item.wantedName,
+                "reason" to problem,
+            )
+            return PluginOutcome(index, null, null, false, problem)
+        }
+
+        val ext = item.ext.lowercase()
+        val isKpp = ext == "kpp"
+        val xml = if (isKpp) KppHelper.readPresetXml(item.bytes, stripEmbeddedResources = true) else null
+        val renames = if (isKpp) installPluginEmbedded(item.bytes, presetDir, item.pack) else emptyMap()
+        val raw = if (xml != null) pluginRawKeys(item, xml, renames) else emptyMap()
+        val name = BrushIdentity.uniqueDisplayName(item.wantedName, item.pack, taken)
+        val id = BrushIdentity.newImportedId()
+
+        // ---- 阶段 2：提交
+        return try {
+            val snapshotBytes = if (isKpp) KppHelper.stripKpp(item.bytes) else item.bytes
+            PresetSnapshotStore.putImported(
+                id,
+                ext,
+                snapshotBytes,
+                JSONObject()
+                    .put("provenance", PROVENANCE_PLUGIN)
+                    .put("pack", item.pack)
+                    .put("file", "${item.wantedName}.$ext")
+                    .put("md5", BrushDiagnostics.md5(snapshotBytes)),
+            )
+            BrushIdentity.register(BrushIdentity.Entry(id, name, ext, BrushIdentity.Kind.IMPORTED, item.pack))
+            if (raw.isNotEmpty()) BrushOverrideStore.replace(id, BrushOverrideStore.Overrides(rawKeys = raw))
+            val res = EffectivePresetBuilder.materialize(id, presetDir, store)
+                ?: return rollbackPluginItem(index, id, name, ext, presetDir, "preset could not be materialized")
+            // ---- 阶段 3：materialize 后回读复核（畸形 kpp 引擎不报错，只会静默退化成 1px 废笔）
+            val effective = runCatching { if (res.file.isFile) res.file.readBytes() else null }.getOrNull()
+                ?: return rollbackPluginItem(index, id, name, ext, presetDir, "materialized preset file is missing")
+            val verify = verifyPluginEffective(ext, effective, store)
+            if (verify != null) return rollbackPluginItem(index, id, name, ext, presetDir, verify)
+            taken += name
+            BrushDiagnostics.log(
+                "plugin_import",
+                "index" to index,
+                "id" to id,
+                "name" to name,
+                "wanted" to item.wantedName,
+                "renamed" to (name != item.wantedName),
+                "rawKeys" to raw.size,
+            )
+            PluginOutcome(index, id, name, name != item.wantedName, null)
+        } catch (t: Throwable) {
+            rollbackPluginItem(index, id, name, ext, presetDir, "import failed: ${t.javaClass.simpleName}")
+        }
+    }
+
+    /** 单条整体回滚：有效文件 / 旧缩略图 / 覆盖 / 缩略图 / identity / 快照一并清掉（不留半提交状态） */
+    private fun rollbackPluginItem(
+        index: Int,
+        id: String,
+        name: String,
+        ext: String,
+        presetDir: File,
+        reason: String,
+    ): PluginOutcome {
+        runCatching {
+            File(presetDir, "$name.$ext").delete()
+            File(presetDir, "${name}_prev.png").delete()
+            BrushOverrideStore.clear(id)
+            BrushThumbStore.delete(id)
+            BrushIdentity.remove(id)
+            PresetSnapshotStore.removeImported(id)
+        }.onFailure {
+            BrushDiagnostics.log("plugin_import_rollback_failed", "id" to id, "err" to it.javaClass.simpleName)
+        }
+        BrushDiagnostics.log("plugin_import_failed", "index" to index, "name" to name, "reason" to reason)
+        return PluginOutcome(index, null, null, false, reason)
+    }
+
+    /** 纯校验：名字 / 扩展名 / 可读性 / paintopid / 资源 ref 是否仍在内容寻址索引里且文件在盘 */
+    private fun validatePluginItem(item: PluginIncoming, store: ResourceStore): String? {
+        val name = item.wantedName
+        if (name.isBlank()) return "name required"
+        if (name.length > PLUGIN_NAME_MAX) return "name too long (max $PLUGIN_NAME_MAX)"
+        if (name.any { it == '/' || it == '\\' || it.code < 0x20 || it.code == 0x7f }) {
+            return "name contains illegal characters"
+        }
+        if (!PRESET_EXTS.any { it.equals(item.ext, ignoreCase = true) }) {
+            return "unsupported ext: ${item.ext} (kpp / myb only)"
+        }
+        if (item.bytes.isEmpty()) return "preset bytes are empty"
+        // 宿主侧唯一的畸形门：kpp 必须能读出 preset 文本块、myb 必须是 JSON
+        if (!isReadablePreset(item.ext, item.bytes)) {
+            return "preset bytes are not readable (kpp needs a preset text chunk, myb must be JSON)"
+        }
+        if (!item.ext.equals("kpp", ignoreCase = true)) {
+            return if (item.tipRefs.isEmpty() && item.patternRefs.isEmpty()) {
+                null
+            } else {
+                "myb presets cannot bind resources"
+            }
+        }
+        val xml = KppHelper.readPresetXml(item.bytes, stripEmbeddedResources = true)
+            ?: return "preset has no preset text chunk"
+        // paintopid 缺失 → KisPaintOpPreset::load 查不到工厂直接 setValid(false)，导入成功但笔是废的
+        if (KppXml.paintOpId(xml).isNullOrBlank()) return "preset has no paintopid"
+        if (item.tipRefs.size > 2) return "at most two tip refs (main brush + masking brush)"
+        if (item.patternRefs.size > 1) return "at most one pattern ref"
+        if (item.tipRefs.size == 2 && KppXml.get(xml, KppXml.MASK_BRUSH_DEF) == null) {
+            return "second tip ref needs a masking brush in the preset"
+        }
+        for (ref in item.tipRefs) pluginRefProblem(ref, ResourceStore.Kind.TIP, store)?.let { return it }
+        for (ref in item.patternRefs) pluginRefProblem(ref, ResourceStore.Kind.PATTERN, store)?.let { return it }
+        return null
+    }
+
+    /** ref 必须是内容寻址索引里**当前**那条，且磁盘文件在；插件伪造的任意文件名在这里一律被拒 */
+    private fun pluginRefProblem(ref: ResourceStore.Ref, kind: ResourceStore.Kind, store: ResourceStore): String? {
+        if (ref.kind != kind) return "resource kind mismatch (expected ${kind.dirName})"
+        val live = store.resolve(ref.md5, kind) ?: return "resource is not registered: ${ref.md5}"
+        if (live.file != ref.file) return "resource was renamed on disk: ${ref.md5}"
+        val f = store.fileFor(live)
+        if (!f.isFile || f.length() <= 0L) return "resource file is missing: ${live.file}"
+        return null
+    }
+
+    /** kpp 内嵌 `<resources>` 走既有 [installResources]（内容寻址 + 撞名改名），失败只记日志不炸整条 */
+    private fun installPluginEmbedded(bytes: ByteArray, presetDir: File, pack: String): Map<String, String> {
+        val embedded = runCatching { parseEmbeddedResources(bytes) }
+            .getOrElse {
+                BrushDiagnostics.log("plugin_import_embedded_parse_failed", "err" to it.javaClass.simpleName)
+                emptyList()
+            }
+        if (embedded.isEmpty()) return emptyMap()
+        val filesDir = presetDir.parentFile ?: presetDir
+        return runCatching {
+            installResources(embedded, ResourceDirs.tips(filesDir), ResourceDirs.patterns(filesDir), pack)
+        }.getOrElse {
+            BrushDiagnostics.log("plugin_import_embedded_install_failed", "err" to it.javaClass.simpleName)
+            emptyMap()
+        }
+    }
+
+    /** rawKeys：内嵌资源改名（既有 [rewriteRefs]）+ 显式 ref 绑定（后写，插件明确绑定的资源优先） */
+    private fun pluginRawKeys(
+        item: PluginIncoming,
+        xml: String,
+        renames: Map<String, String>,
+    ): Map<String, String> {
+        val raw = LinkedHashMap<String, String>()
+        if (renames.isNotEmpty()) raw.putAll(rewriteRefs(xml, renames))
+        if (item.tipRefs.isEmpty() && item.patternRefs.isEmpty()) return raw
+        val eff = PresetPropertyMap.readParams(xml)
+        item.tipRefs.firstOrNull()?.let { raw.putAll(pluginTipRawKeys(xml, it, eff)) }
+        item.tipRefs.getOrNull(1)?.let { raw.putAll(pluginMaskTipRawKeys(xml, it)) }
+        item.patternRefs.firstOrNull()?.let { ref ->
+            val bound = PresetPropertyMap.writeTexturePattern(xml, ref)
+            for ((k, v) in PresetPropertyMap.patternRefKeys(ref)) {
+                if (KppXml.get(bound, k) != null) raw[k] = v
+            }
+        }
+        return raw
+    }
+
+    /**
+     * 主笔尖绑定到已登记 ref：文件名**与 md5sum 一起写**（Krita `KisPredefinedBrushFactory` 用
+     * `bestMatch(md5sum, filename)` 找资源，只写 filename 会退化成 1px 默认笔尖）。
+     * 原定义已是文件笔尖时只改 filename/md5sum（其余属性逐字保留）；原定义是自动笔尖时走既有
+     * [PresetPropertyMap.writeTipAsset]（它负责 type/scale/width/height/spacing），再补 md5sum。
+     */
+    private fun pluginTipRawKeys(xml: String, ref: ResourceStore.Ref, eff: BrushParams): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val old = KppXml.brushAttr(xml, "filename").orEmpty()
+        val oldBare = old.substringAfterLast('/').substringAfterLast('\\')
+        val type = KppXml.brushAttr(xml, "type")
+        val bound = if (KppXml.mainBrushDef(xml) != null && !type.isNullOrBlank() && type != "auto_brush") {
+            var x = KppXml.setBrushAttr(xml, "filename", ref.file)
+            x = KppXml.setBrushAttr(x, "md5sum", ref.md5)
+            val req = KppXml.get(x, "requiredBrushFile")
+            if (req != null && (req == old || (oldBare.isNotEmpty() && req == oldBare))) {
+                x = KppXml.set(x, "requiredBrushFile", ref.file)
+            }
+            val list = KppXml.get(x, "requiredBrushFilesList")
+            if (list != null) {
+                var next = replaceListToken(list, old, ref.file) ?: list
+                if (oldBare.isNotEmpty() && oldBare != old) {
+                    next = replaceListToken(next, oldBare, ref.file) ?: next
+                }
+                if (next != list) x = KppXml.set(x, "requiredBrushFilesList", next)
+            }
+            x
+        } else {
+            var x = PresetPropertyMap.writeTipAsset(xml, ref.file, eff)
+            x = KppXml.setBrushAttr(x, "md5sum", ref.md5)
+            x
+        }
+        KppXml.mainBrushDef(bound)?.let { out[KppXml.BRUSH_DEF] = it }
+        KppXml.get(bound, "requiredBrushFile")?.let { out["requiredBrushFile"] = it }
+        KppXml.get(bound, "requiredBrushFilesList")?.let { out["requiredBrushFilesList"] = it }
+        return out
+    }
+
+    /** 副（遮罩）笔尖绑定：只改 Brush 元素的 filename + md5sum */
+    private fun pluginMaskTipRawKeys(xml: String, ref: ResourceStore.Ref): Map<String, String> {
+        val def = KppXml.get(xml, KppXml.MASK_BRUSH_DEF) ?: return emptyMap()
+        var d = KppXml.setTagAttr(def, "Brush", "filename", ref.file)
+        d = KppXml.setTagAttr(d, "Brush", "md5sum", ref.md5)
+        return mapOf(KppXml.MASK_BRUSH_DEF to d)
+    }
+
+    /** 逗号/分号分隔列表里把整项等于 [old] 的那一项换成 [newName]（分隔符与空白保留）；没有命中返回 null */
+    private fun replaceListToken(list: String, old: String, newName: String): String? {
+        if (old.isBlank()) return null
+        var hit = false
+        val out = StringBuilder(list.length + newName.length)
+        var i = 0
+        while (i < list.length) {
+            val start = i
+            while (i < list.length && list[i] != ',' && list[i] != ';') i++
+            val token = list.substring(start, i)
+            if (token.trim() == old) {
+                hit = true
+                val lead = token.takeWhile { it.isWhitespace() }
+                val trail = token.takeLastWhile { it.isWhitespace() }.let { if (it.length == token.length) "" else it }
+                out.append(lead).append(newName).append(trail)
+            } else {
+                out.append(token)
+            }
+            if (i < list.length) {
+                out.append(list[i])
+                i++
+            }
+        }
+        return if (hit) out.toString() else null
+    }
+
+    /**
+     * materialize 之后的回读复核：有效文件必须仍然可读，且**引用的笔尖 / 纹理真的在盘上**
+     * （引擎 `loadBrushPresetsFromDir` 只按文件名枚举、不看内容，缺资源不报错只会静默退化成 1px 废笔）。
+     */
+    private fun verifyPluginEffective(ext: String, bytes: ByteArray, store: ResourceStore): String? {
+        if (bytes.isEmpty()) return "materialized preset is empty"
+        if (!isReadablePreset(ext, bytes)) return "materialized preset is unreadable"
+        if (!ext.equals("kpp", ignoreCase = true)) return null
+        val xml = KppHelper.readPresetXml(bytes, stripEmbeddedResources = true)
+            ?: return "materialized preset has no preset text chunk"
+        if (KppXml.paintOpId(xml).isNullOrBlank()) return "materialized preset has no paintopid"
+        val type = KppXml.brushAttr(xml, "type")
+        if (KppXml.mainBrushDef(xml) != null && !type.isNullOrBlank() && type != "auto_brush") {
+            val fn = KppXml.brushAttr(xml, "filename")
+            if (fn.isNullOrBlank()) return "brush tip filename is missing"
+            pluginTipProblem(fn, KppXml.brushAttr(xml, "md5sum"), store)?.let { return it }
+        }
+        val maskDef = KppXml.get(xml, KppXml.MASK_BRUSH_DEF)
+        if (maskDef != null) {
+            val maskType = KppXml.tagAttr(maskDef, "Brush", "type")
+            if (!maskType.isNullOrBlank() && maskType != "auto_brush") {
+                val fn = KppXml.tagAttr(maskDef, "Brush", "filename")
+                if (fn.isNullOrBlank()) return "masking brush tip filename is missing"
+                pluginTipProblem(fn, KppXml.tagAttr(maskDef, "Brush", "md5sum"), store)?.let { return it }
+            }
+        }
+        val pattern = KppXml.get(xml, "Texture/Pattern/PatternFileName")
+        if (!pattern.isNullOrBlank()) {
+            pluginPatternProblem(pattern, KppXml.get(xml, "Texture/Pattern/PatternMD5Sum"), store)?.let { return it }
+        }
+        return null
+    }
+
+    private fun pluginTipProblem(filename: String, md5: String?, store: ResourceStore): String? {
+        val bare = filename.substringAfterLast('/').substringAfterLast('\\').trim()
+        if (bare.isEmpty()) return "brush tip filename is invalid"
+        if (File(store.dirFor(ResourceStore.Kind.TIP), bare).isFile) {
+            val ref = store.resolveByName(bare, ResourceStore.Kind.TIP)
+            if (ref != null && !md5.isNullOrBlank() && !ref.md5.equals(md5, ignoreCase = true)) {
+                return "brush tip md5 does not match the registered resource: $bare"
+            }
+            return null
+        }
+        if (!md5.isNullOrBlank()) {
+            val ref = store.resolve(md5, ResourceStore.Kind.TIP)
+            if (ref != null && store.fileFor(ref).isFile) return null
+        }
+        return "brush tip file not found: $bare"
+    }
+
+    private fun pluginPatternProblem(filename: String, md5: String?, store: ResourceStore): String? {
+        val bare = filename.substringAfterLast('/').substringAfterLast('\\').trim()
+        if (bare.isEmpty()) return "texture pattern filename is invalid"
+        if (File(store.dirFor(ResourceStore.Kind.PATTERN), bare).isFile) return null
+        if (!md5.isNullOrBlank()) {
+            val ref = store.resolve(md5, ResourceStore.Kind.PATTERN)
+            if (ref != null && store.fileFor(ref).isFile) return null
+        }
+        return "texture pattern file not found: $bare"
     }
 }
