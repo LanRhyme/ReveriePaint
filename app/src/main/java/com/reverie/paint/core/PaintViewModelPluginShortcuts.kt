@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.reverie.paint.R
+import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.model.ALL_SHORTCUT_DEFINITIONS
 import com.reverie.paint.model.PLUGIN_SHORTCUT_ID_PREFIX
 import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_ACTION
@@ -21,6 +22,7 @@ import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_TOOL
 import com.reverie.paint.model.ShortcutCategory
 import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutSection
+import com.reverie.paint.model.dynamicShortcutDefinitions
 import com.reverie.paint.model.parsePluginShortcutId
 import com.reverie.paint.model.pluginShortcutBelongsToPlugin
 import com.reverie.paint.model.pluginShortcutId
@@ -257,4 +259,66 @@ internal fun PaintViewModel.cleanupUninstalledPluginShortcuts(pluginId: String) 
         shortcutBindings = remaining
         saveShortcuts()
     }
+}
+
+/** 按新清单声明集计算该插件应保留的动态快捷键 id (停用/待授权期间升级用, 避免误删仍存在的绑定) */
+private fun declaredPluginShortcutIds(plugin: InstalledPlugin): Set<String> {
+    if (plugin.isBroken) return emptySet()
+    val manifest = plugin.manifest ?: return emptySet()
+    val ids = LinkedHashSet<String>()
+    when (manifest.type) {
+        PluginType.SCRIPT_JS -> {
+            ids.add(pluginShortcutId(PLUGIN_SHORTCUT_KIND_ACTION, plugin.id))
+            for (action in manifest.actions) {
+                ids.add(pluginShortcutId(PLUGIN_SHORTCUT_KIND_ACTION, plugin.id, action.id))
+            }
+            if (PluginPermission.LAYER_WRITE in manifest.permissions) {
+                for (tool in manifest.tools) {
+                    ids.add(pluginShortcutId(PLUGIN_SHORTCUT_KIND_TOOL, plugin.id, tool.id))
+                }
+            }
+            for (panel in manifest.panels) {
+                ids.add(pluginShortcutId(PLUGIN_SHORTCUT_KIND_PANEL, plugin.id, panel.id))
+            }
+            for (dialog in manifest.dialogs) {
+                ids.add(pluginShortcutId(PLUGIN_SHORTCUT_KIND_DIALOG, plugin.id, dialog.id))
+            }
+        }
+
+        PluginType.FILTER_SHADER, PluginType.PIXEL_WASM -> {
+            if (PluginPermission.LAYER_WRITE in manifest.permissions) {
+                ids.add(pluginShortcutId(PLUGIN_SHORTCUT_KIND_FILTER, plugin.id))
+            }
+        }
+
+        PluginType.RESOURCE_PACK -> Unit
+    }
+    return ids
+}
+
+/**
+ * 覆盖升级后清理该插件已移除/改名条目的快捷键绑定 (`plugin_sc:*:<pluginId>[:<itemId>]`)。
+ * 其他插件及升级后仍存在的条目全部保留; 返回是否有绑定被移除。
+ */
+internal fun PaintViewModel.pruneUpgradedPluginShortcuts(plugin: InstalledPlugin): Boolean {
+    val pluginId = plugin.id
+    if (pluginId.isBlank()) return false
+    val validIds: Set<String> = if (plugin.enabled && !plugin.isBroken) {
+        dynamicShortcutDefinitions()
+            .asSequence()
+            .map { it.id }
+            .filter { pluginShortcutBelongsToPlugin(it, pluginId) }
+            .toSet()
+    } else {
+        declaredPluginShortcutIds(plugin)
+    }
+    val remaining = shortcutBindings.filterKeys { key ->
+        !pluginShortcutBelongsToPlugin(key, pluginId) || key in validIds
+    }
+    if (remaining.size != shortcutBindings.size) {
+        shortcutBindings = remaining
+        saveShortcuts()
+        return true
+    }
+    return false
 }

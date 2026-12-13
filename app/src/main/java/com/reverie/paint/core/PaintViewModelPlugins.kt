@@ -22,6 +22,7 @@ import com.reverie.paint.core.plugin.JobScheduler
 import com.reverie.paint.core.plugin.ModelJobRegistry
 import com.reverie.paint.core.plugin.NetJobRegistry
 import com.reverie.paint.core.plugin.PluginFileJobs
+import com.reverie.paint.core.plugin.PluginHostModel
 import com.reverie.paint.core.plugin.PluginWorkspace
 import com.reverie.paint.core.plugin.resetPluginBus
 import com.reverie.paint.core.plugin.resetPluginGestureSuppressions
@@ -236,6 +237,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
             pluginTexts = texts
             syncAllPluginRegistries()
             if (result is PluginInstallResult.Success) {
+                pruneUpgradedPluginEntries(result.plugin)
                 val upgradedId = result.plugin.id
                 val panelPrefix = "panel:$upgradedId:"
                 openPluginPanelKeys.filter { it.startsWith(panelPrefix) }.forEach { key ->
@@ -378,6 +380,9 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     if (pluginDialogSession?.pluginId == id) {
         closePluginDialog()
     }
+    if (pluginDetailId == id) {
+        closePluginDetail()
+    }
     onPluginUninstalled(id)
     viewModelScope.launch(Dispatchers.IO) {
         PluginRepository.uninstall(appContext, prefs, id)
@@ -391,8 +396,9 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
             pluginIcons = icons
             pluginTexts = texts
             val toolPrefix = "plugin:$id:"
+            val mainActionId = QuickActionCatalog.pluginQuickActionId(id)
             val cleanedPinned = pinnedPluginEntries.filterNot {
-                it.startsWith(toolPrefix) || it.startsWith(panelPrefix)
+                it == mainActionId || it.startsWith(toolPrefix) || it.startsWith(panelPrefix)
             }
             if (cleanedPinned.size != pinnedPluginEntries.size) {
                 savePinnedPluginEntries(cleanedPinned)
@@ -1026,9 +1032,101 @@ internal fun PaintViewModel.onPluginUninstalled(id: String) {
     NetJobRegistry.cancelPlugin(this, id, "plugin uninstalled")
     JobScheduler.cancelPlugin(id, "plugin uninstalled")
     PluginOverlayState.clearIfOwnedBy(id)
-    // 响应体落在 filesDir/plugin_net/<id>/, 注册表清理不会删它
+    // 响应体落在 filesDir/plugin_net/<id>/, 注册表清理不会删它; 下载的 ONNX 模型落在 filesDir/plugin_models/<id>/
     if (isAppContextReady()) {
         runCatching { java.io.File(appContext.filesDir, "plugin_net/$id").deleteRecursively() }
+        PluginHostModel.clearPlugin(appContext, id)
+    }
+}
+
+/** 覆盖升级后清理被移除/改名条目的置顶、面板位置/折叠态及快捷键绑定 (保留仍存在的条目与其他插件数据) */
+private fun PaintViewModel.pruneUpgradedPluginEntries(plugin: InstalledPlugin) {
+    val upgradedId = plugin.id
+    val manifest = plugin.manifest
+    val mainId = QuickActionCatalog.pluginQuickActionId(upgradedId)
+    val pluginPrefix = "plugin:$upgradedId:"
+    val panelPrefix = "panel:$upgradedId:"
+
+    val validPinned = HashSet<String>()
+    val validPanelKeys = HashSet<String>()
+    if (manifest != null && !plugin.isBroken) {
+        when (manifest.type) {
+            PluginType.SCRIPT_JS -> {
+                validPinned.add(mainId)
+                manifest.actions.forEach { action ->
+                    validPinned.add(QuickActionCatalog.pluginQuickActionId(upgradedId, action.id))
+                }
+                if (PluginPermission.LAYER_WRITE in manifest.permissions) {
+                    manifest.tools.forEach { tool ->
+                        validPinned.add(pluginToolKey(upgradedId, tool.id))
+                        validPinned.add(
+                            QuickActionCatalog.pluginQuickActionId(
+                                upgradedId,
+                                "$PLUGIN_SHORTCUT_KIND_TOOL:${tool.id}",
+                            ),
+                        )
+                    }
+                }
+                manifest.panels.forEach { panel ->
+                    val panelKey = pluginPanelKey(upgradedId, panel.id)
+                    validPanelKeys.add(panelKey)
+                    validPinned.add(panelKey)
+                    validPinned.add(
+                        QuickActionCatalog.pluginQuickActionId(
+                            upgradedId,
+                            "$PLUGIN_SHORTCUT_KIND_PANEL:${panel.id}",
+                        ),
+                    )
+                }
+                manifest.dialogs.forEach { dialog ->
+                    validPinned.add(
+                        QuickActionCatalog.pluginQuickActionId(
+                            upgradedId,
+                            "$PLUGIN_SHORTCUT_KIND_DIALOG:${dialog.id}",
+                        ),
+                    )
+                }
+            }
+
+            PluginType.FILTER_SHADER, PluginType.PIXEL_WASM -> {
+                if (PluginPermission.LAYER_WRITE in manifest.permissions) {
+                    validPinned.add(mainId)
+                }
+            }
+
+            PluginType.RESOURCE_PACK -> Unit
+        }
+    }
+    val cleanedPinned = pinnedPluginEntries.filter { key ->
+        val belongs = key == mainId || key.startsWith(pluginPrefix) || key.startsWith(panelPrefix)
+        !belongs || key in validPinned
+    }
+    if (cleanedPinned.size != pinnedPluginEntries.size) {
+        savePinnedPluginEntries(cleanedPinned)
+    }
+
+    if (pluginPanelPositions.isEmpty() && pluginPanelCollapsed.isEmpty()) {
+        loadPluginPanelState()
+    }
+    val activePanelKeys = if (plugin.enabled && !plugin.isBroken) {
+        pluginPanels.asSequence().filter { it.pluginId == upgradedId }.map { it.key }.toSet()
+    } else {
+        validPanelKeys
+    }
+    val cleanedPositions = pluginPanelPositions.filterKeys { k ->
+        !k.startsWith(panelPrefix) || k in activePanelKeys
+    }
+    val cleanedCollapsed = pluginPanelCollapsed.filterTo(HashSet()) { k ->
+        !k.startsWith(panelPrefix) || k in activePanelKeys
+    }
+    if (cleanedPositions.size != pluginPanelPositions.size || cleanedCollapsed.size != pluginPanelCollapsed.size) {
+        pluginPanelPositions = cleanedPositions
+        pluginPanelCollapsed = cleanedCollapsed
+        persistPluginPanelState()
+    }
+
+    if (pruneUpgradedPluginShortcuts(plugin)) {
+        syncPluginShortcuts()
     }
 }
 

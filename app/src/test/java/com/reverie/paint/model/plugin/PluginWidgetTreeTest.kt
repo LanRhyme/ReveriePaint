@@ -601,6 +601,10 @@ class PluginWidgetTreeTest {
 
     @Test
     fun `rejects invalid layout width grid columns and canvas bounds`() {
+        assertEquals(160, ok("""{"width":160,"items":[]}""").width)
+        assertEquals(420, ok("""{"width":420,"items":[]}""").width)
+        assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"width":159,"items":[]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"width":421,"items":[]}"""))
         assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"width":100,"items":[]}"""))
         assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"width":180.5,"items":[]}"""))
         assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"items":[{"type":"grid","columns":1,"items":[{"type":"spacer"}]}]}"""))

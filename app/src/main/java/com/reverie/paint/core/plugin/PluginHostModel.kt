@@ -27,6 +27,7 @@ import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import ai.onnxruntime.TensorInfo
+import android.content.Context
 import android.graphics.Bitmap
 import android.util.Base64
 import com.reverie.paint.core.PaintViewModel
@@ -186,6 +187,16 @@ private object ModelJobs {
 
     fun find(pluginId: String, id: String): ModelJob? = synchronized(lock) {
         jobs[id]?.takeIf { it.pluginId == pluginId }
+    }
+
+    fun cancelPlugin(pluginId: String) {
+        synchronized(lock) {
+            for (job in jobs.values) {
+                if (job.pluginId == pluginId && job.isActive) {
+                    job.cancelRequested = true
+                }
+            }
+        }
     }
 
     /** 返回 false 表示执行器已拒绝 (作业从未启动) */
@@ -409,6 +420,7 @@ private fun downloadAndVerify(
             }
             val reason = OnnxModelProbe.inspect(bytes)
             if (reason != null) return@use reason
+            if (isCancelled()) return@use "cancelled"
             if (!tmp.renameTo(dest)) {
                 tmp.copyTo(dest, overwrite = true)
                 tmp.delete()
@@ -1439,6 +1451,25 @@ private fun modelApply(ctx: PluginHostContext): String {
     val out = applyPatchToLayer(vm, index, x, y, job.width, job.height, docW, docH, patch, MODEL_APPLY_LABEL)
     PluginDiagnostics.log("model.apply", "plugin" to ctx.pluginId, "job" to job.jobId, "index" to index)
     return out
+}
+
+internal object PluginHostModel {
+    /**
+     * 卸载清理: 取消该插件在途 model.fetch 下载作业并递归删除 `filesDir/plugin_models/<pluginId>`。
+     * 主线程安全: 通过 [runIoCleanup] 投递到后台单线程清理, 不阻塞 UI。
+     */
+    fun clearPlugin(context: Context, pluginId: String) {
+        if (!PluginPathGuard.isValidPluginId(pluginId)) return
+        ModelJobs.cancelPlugin(pluginId)
+        val dir = File(File(context.filesDir, MODEL_DIR), pluginId)
+        runIoCleanup {
+            try {
+                dir.deleteRecursively()
+            } catch (_: Throwable) {
+            }
+        }
+        PluginDiagnostics.log("model.clearPlugin", "plugin" to pluginId)
+    }
 }
 
 internal val pluginModelMethods: Map<String, PluginHostHandler> = mapOf(

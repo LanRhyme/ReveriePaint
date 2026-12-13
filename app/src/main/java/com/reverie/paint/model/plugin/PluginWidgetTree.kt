@@ -412,7 +412,7 @@ object PluginWidgetTreeParser {
     const val MAX_DEPTH = 4
 
     const val MIN_TREE_WIDTH = 160
-    const val MAX_TREE_WIDTH = 360
+    const val MAX_TREE_WIDTH = 420
 
     const val MAX_TITLE_LENGTH = 60
     const val MAX_ID_LENGTH = 64
