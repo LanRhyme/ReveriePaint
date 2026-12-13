@@ -73,7 +73,7 @@
 
 | 文件 | 改了什么 | 冲突策略 |
 |---|---|---|
-`libs/image/tiles3/kis_memento_manager.cc` | `rollforward()` / `rollback()` 增加 memento 身份校验（`reverieFindCancelledRevision()`）：身份不符时保持现状而不是盲目 `takeFirst()/takeLast()`；`purgeHistory()` 顺手摘掉 `m_cancelledRevisions` 里指向该 memento 的条目 | 保留本地。少了这段，「本地事务 revert 后重做」会重新变成瓦片装错帧（笔仙）+ 对已释放 `KisMemento` 做 `delete[]` 的 SIGABRT；详见应用仓库 `docs/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md` |
+`libs/image/tiles3/kis_memento_manager.cc` | `rollforward()` / `rollback()` 增加 memento 身份校验（`reverieFindCancelledRevision()`）：身份不符时保持现状而不是盲目 `takeFirst()/takeLast()`；`purgeHistory()` 顺手摘掉 `m_cancelledRevisions` 里指向该 memento 的条目 | 保留本地。少了这段，「本地事务 revert 后重做」会重新变成瓦片装错帧（笔仙）+ 对已释放 `KisMemento` 做 `delete[]` 的 SIGABRT；详见应用仓库 `docs/incidents/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md` |
 
 ## 4. 上游的「热点」：每次同步必查
 

@@ -35,9 +35,14 @@ internal fun PaintViewModel.removeColorFromPalette(paletteId: String, index: Int
     persistUserPalettes()
 }
 
+/** 进程内自增序号: 同毫秒批量建色板 (插件资源包一次导入 16 个) 也不会撞 id, 撞 id 会让改名/删除串台 */
+private val paletteIdSeq = java.util.concurrent.atomic.AtomicLong(0)
+
+private fun nextPaletteId(): String = "palette_${System.currentTimeMillis()}_${paletteIdSeq.incrementAndGet()}"
+
 internal fun PaintViewModel.createNewPalette(name: String, initialColors: List<String> = emptyList()) {
     val newPal = ColorPaletteItem(
-        id = "palette_${System.currentTimeMillis()}",
+        id = nextPaletteId(),
         name = name.ifBlank { "新建色卡" },
         colors = initialColors
     )
@@ -48,7 +53,7 @@ internal fun PaintViewModel.createNewPalette(name: String, initialColors: List<S
 internal fun PaintViewModel.duplicatePalette(paletteId: String) {
     val src = allPalettes.firstOrNull { it.id == paletteId } ?: return
     val newPal = ColorPaletteItem(
-        id = "palette_${System.currentTimeMillis()}",
+        id = nextPaletteId(),
         name = "${src.name} (副本)",
         colors = src.colors.toList()
     )

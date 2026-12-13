@@ -110,6 +110,8 @@ ReverieCore::~ReverieCore()
 {
     puppetWarpClear();
     collabStopSession();
+    // 插件 dab 会话持有事务与 painter, 必须先于文档释放
+    pluginStrokeCancel();
     if (m_sigImageUpdatedConn) {
         QObject::disconnect(m_sigImageUpdatedConn);
     }
@@ -132,6 +134,9 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
     }
 
     m_infiniteCanvas = infiniteCanvas;
+
+    // 插件 dab 会话的事务绑定旧图像, 先回滚再换文档
+    pluginStrokeCancel();
 
     // Release any previous document. KisImage destructor frees its owned undo store,
     // so m_undoStore must be reset to nullptr to prevent dangling pointer access.
@@ -270,6 +275,8 @@ void ReverieCore::closeDocument()
     // Liquify owns transactions, tile snapshots and raw layer pointers. Release
     // them while their document is still alive, including an interrupted gesture.
     liquifyCancel();
+    // 插件 dab 会话同理: 事务绑定旧图像, 必须在文档销毁前回滚
+    pluginStrokeCancel();
     cancelFillPreview();
     cancelSelectionPreview();
     m_selModBaselineValid = false;

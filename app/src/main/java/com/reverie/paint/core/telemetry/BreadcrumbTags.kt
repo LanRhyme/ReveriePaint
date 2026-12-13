@@ -16,7 +16,7 @@ package com.reverie.paint.core.telemetry
  *  - native 新: `- [14:20:30] Brush: Load preset [3]: <笔刷名>`
  *  - native 旧(1.6.x): `- Brush: Load preset [3]: <笔刷名>`(无时间戳)
  *
- * 契约见 docs/TELEMETRY.md §5.4。
+ * 契约见 docs/architecture/TELEMETRY.md §5.4。
  */
 object BreadcrumbTags {
 

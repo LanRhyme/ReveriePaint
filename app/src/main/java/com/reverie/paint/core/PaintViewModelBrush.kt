@@ -348,15 +348,19 @@ import kotlinx.coroutines.withContext
 
     internal fun PaintViewModel.loadPinnedTools() {
         try {
-            val pinned = prefs().getString("pinned_tools", null) ?: return
-            val ids = pinned.split(",").filter { it.isNotEmpty() }
-            val loaded = ids.mapNotNull { id ->
-                when (id) {
-                    "symmetry", "perspective", "drawing_guide" -> com.reverie.paint.model.Tool.DRAWING_GUIDE
-                    else -> com.reverie.paint.model.Tool.fromIdOrNull(id)
-                }
-            }.distinct()
-            if (loaded.isNotEmpty()) pinnedTools = loaded
+            val pinned = prefs().getString("pinned_tools", null)
+            if (pinned != null) {
+                val ids = pinned.split(",").filter { it.isNotEmpty() }
+                val loaded = ids.mapNotNull { id ->
+                    when (id) {
+                        "symmetry", "perspective", "drawing_guide" -> com.reverie.paint.model.Tool.DRAWING_GUIDE
+                        "plugin" -> null // 废弃的统一 Tool.PLUGIN 入口, 清理旧持久化残留
+                        else -> com.reverie.paint.model.Tool.fromIdOrNull(id)
+                    }
+                }.distinct()
+                if (loaded.isNotEmpty()) pinnedTools = loaded
+            }
+            loadPinnedPluginEntries()
         } catch (_: Exception) {
         }
     }
@@ -545,7 +549,9 @@ import kotlinx.coroutines.withContext
     }
 
     /** Share a brush preset (.kpp or .bundle if it has custom tip) via system share sheet */
-    internal fun PaintViewModel.fetchBrushOutlinePolygons() {
+    internal fun PaintViewModel.fetchBrushOutlinePolygons(
+        deliver: ((List<FloatArray>?) -> Unit)? = null,
+    ) {
         // 原生 currentBrushOutline 与 loadBrushPreset 没有共用的锁，预设在渲染线程上整体换掉：
         // 轮廓查询也只能在渲染线程（同一个单线程队列，和加载天然串行）。结果再回主线程。
         val render = renderHandler
@@ -555,7 +561,10 @@ import kotlinx.coroutines.withContext
             postRender = postRender,
             postMain = { op -> mainHandler.post { op() } },
             query = { ReverieCoreBridge.getCurrentBrushOutline() },
-            apply = { brushOutlinePolygons = it },
+            apply = { polys ->
+                brushOutlinePolygons = polys
+                deliver?.invoke(polys)
+            },
         )
     }
 
@@ -570,6 +579,7 @@ import kotlinx.coroutines.withContext
         recordToToolState: Boolean = true,
         immediate: Boolean = false,
     ) {
+        val wasEraser = isEraserMode
         if (isEraserMode) {
             setEraserModeInternal(false, showToast = false)
         }
@@ -577,6 +587,7 @@ import kotlinx.coroutines.withContext
         // preset table (filename-sorted). Resolve by BrushPresetInfo.index,
         // never by list position: the Compose list may be reordered by the
         // user's brushOrder and diverge from native indices.
+        val prevPresetIndex = brushPresetIndex
         val preset = brushPresets.firstOrNull { it.index == index }
         if (preset != null) {
             recordRecentBrush(preset.id)
@@ -593,6 +604,9 @@ import kotlinx.coroutines.withContext
         if (recordToToolState) updateCurrentToolBrushState { it.copy(presetIndex = index) }
 
         if (preset == null) return
+        if (prevPresetIndex != index || wasEraser) {
+            com.reverie.paint.core.plugin.PluginEvents.post("brush.changed", preset.name)
+        }
 
         // 防抖与互斥队列: 用户快速连续切笔时, 防抖拦截中间高频点击;
         // 若底层已在加载预设, 则将最新的预设索引排入互斥队列, 避免并发重叠调用 native loadBrushPreset 导致 Qt/Krita 崩溃
@@ -748,6 +762,7 @@ import kotlinx.coroutines.withContext
     internal fun PaintViewModel.updateBrushColor(c: String, commitBaseline: Boolean = true) {
         // 蒙版编辑态: 笔刷色约束为灰度 (Procreate 行为)。引擎对 alpha8 蒙版按
         // gray*alpha 写色, 这里同步把 UI 色值去饱和, 让色板/画笔预览与实际落笔一致。
+        val prev = brushColor
         val effective = if (currentLayerIsTransparencyMask()) desaturateHexForMask(c) else c
         brushColor = effective
         if (commitBaseline) {
@@ -764,6 +779,9 @@ import kotlinx.coroutines.withContext
             prefs
                 .edit().putString("brushColor", effective).apply()
         }
+        if (effective != prev) {
+            com.reverie.paint.core.plugin.PluginEvents.post("color.changed", effective)
+        }
     }
 
     internal fun PaintViewModel.updateBrushSecondaryColor(c: String) {
@@ -773,6 +791,21 @@ import kotlinx.coroutines.withContext
                 .edit().putString("brushSecondaryColor", c).apply()
         }
         runCore(render = false) { ReverieCoreBridge.setBrushSecondaryColor(c) }
+    }
+
+    /**
+     * 次要色的**仅内存**落笔期变体 (插件落笔回调 A1 用, 见 core/plugin/PluginStrokeParamApply.kt)。
+     *
+     * 与 [updateBrushSecondaryColor] 是同一条生效路径 (引擎 `setBrushSecondaryColor`), 但有两处硬差异:
+     *  - **不落盘**: 落笔回调最高 30Hz, `prefs.apply()` 每次都写 SharedPreferences 不可接受;
+     *  - **不自己投递 runCore**: 必须在**渲染线程**直接调用 —— 它是裸 JNI, 与在途笔触共用同一条
+     *    渲染 FIFO, 主线程调它会与渲染线程在途笔触数据竞争。
+     *
+     * 不产生撤销步 (只改引擎镜像变量与 paintop settings)。
+     */
+    internal fun PaintViewModel.updateBrushSecondaryColorLive(c: String) {
+        brushSecondaryColor = c
+        ReverieCoreBridge.setBrushSecondaryColor(c)
     }
 
 
@@ -834,7 +867,12 @@ import kotlinx.coroutines.withContext
     }
 
     /** 复制指定笔刷 (复制出的笔刷不受内置作者锁定及不可删除限制) */
-    internal fun PaintViewModel.duplicateBrushPreset(presetIndex: Int, newName: String? = null): Boolean {
+    internal fun PaintViewModel.duplicateBrushPreset(
+        presetIndex: Int,
+        newName: String? = null,
+        // 复制后是否把新笔设为活动笔; 插件只想建一支笔时传 false, 不动用户正在用的笔
+        select: Boolean = true,
+    ): Boolean {
         if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) return false
         // Native-table index (BrushPresetInfo.index), not list position.
         val src = brushPresets.firstOrNull { it.index == presetIndex } ?: return false
@@ -861,7 +899,7 @@ import kotlinx.coroutines.withContext
         // 避免用户给副本改名（newName）后按名字推断落到别的分组
         userBrushGroups = userBrushGroups + (newId to (userBrushGroups[src.id] ?: src.group))
         saveBrushGroups()
-        reloadBrushPresets(selectName = cleanName)
+        reloadBrushPresets(selectName = if (select) cleanName else null)
         return true
     }
 
@@ -1056,6 +1094,8 @@ import kotlinx.coroutines.withContext
         authorLocked: Boolean = false,
         // 导入口自己统一重载一次；这里再重载会让同一支笔连载两次（v53）
         reload: Boolean = true,
+        // 新建后是否把新笔设为活动笔; 插件路径传 false, 不动用户正在用的笔
+        select: Boolean = true,
         spacing: Double? = null,
     ): Boolean {
         val dir = ResourceDirs.presets(appContext.filesDir)
@@ -1085,7 +1125,7 @@ import kotlinx.coroutines.withContext
             customBrushGroups = customBrushGroups + group
         }
         saveBrushGroups()
-        if (reload) reloadBrushPresets(selectName = cleanName)
+        if (reload) reloadBrushPresets(selectName = if (select) cleanName else null)
         return true
     }
 

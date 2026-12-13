@@ -2,7 +2,7 @@
 
 基于 Cloudflare Workers + SQLite Durable Objects (WebSocket Hibernation API), 仅负责房间码匹配, 入房校验与 WebRTC SDP/ICE 交换, 不转发任何画布像素或笔画流量
 
-设计文档见 [COLLAB-PAINTING-PLAN.md](../../docs/COLLAB-PAINTING-PLAN.md)
+设计文档见 [COLLAB-PAINTING-PLAN.md](../../docs/collab-sync/COLLAB-PAINTING-PLAN.md)
 
 ## 部署
 
@@ -65,4 +65,4 @@ npx wrangler deploy --var TURN_URLS:"turn:turn.lanrhyme.top:3478?transport=udp"
 
 ## 自建与社区 EasyTier 中继节点
 
-如需部署专属或社区贡献的 EasyTier 中继节点并通过 `RELAY_PEERS` 热下发给全部客户端, 请参阅 [docs/COLLAB-RELAY-CONTRIBUTE.md](../../docs/COLLAB-RELAY-CONTRIBUTE.md)
+如需部署专属或社区贡献的 EasyTier 中继节点并通过 `RELAY_PEERS` 热下发给全部客户端, 请参阅 [docs/community/COLLAB-RELAY-CONTRIBUTE.md](../../docs/community/COLLAB-RELAY-CONTRIBUTE.md)

@@ -48,9 +48,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_gradientFillV3(
     jfloat opacity, jstring jBlendMode, jboolean dither,
     jfloatArray jStopPositions, jintArray jStopColors)
 {
-    const char *bmChars = jBlendMode ? env->GetStringUTFChars(jBlendMode, nullptr) : nullptr;
-    QString blendMode = bmChars ? QString::fromUtf8(bmChars) : QString();
-    if (bmChars) env->ReleaseStringUTFChars(jBlendMode, bmChars);
+    const std::string bmUtf8 = reverieJstringToStd(env, jBlendMode);
+    QString blendMode = jBlendMode ? QString::fromUtf8(bmUtf8.data(), static_cast<int>(bmUtf8.size())) : QString();
 
     QVector<QPair<qreal, QColor>> stops;
     if (jStopPositions && jStopColors) {
@@ -369,7 +368,7 @@ JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_pickColorAt(JNIEnv *env, jobject, jint x, jint y, jboolean currentLayerOnly)
 {
     const QString c = core()->pickColorAt(x, y, currentLayerOnly);
-    return c.isEmpty() ? nullptr : env->NewStringUTF(c.toUtf8().constData());
+    return c.isEmpty() ? nullptr : reverieQStringToJstring(env, c);
 }
 
 JNIEXPORT void JNICALL
@@ -674,9 +673,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setLiquifyBrushSize(JNIEnv *, jobj
 extern "C" JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_drawText(JNIEnv *env, jobject, jint x, jint y, jstring text, jdouble fontSize)
 {
-    const char *c = env->GetStringUTFChars(text, nullptr);
-    core()->drawText(x, y, QString::fromUtf8(c), fontSize);
-    env->ReleaseStringUTFChars(text, c);
+    const std::string utf8 = reverieJstringToStd(env, text);
+    core()->drawText(x, y, QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())), fontSize);
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -864,10 +862,10 @@ Java_com_reverie_paint_core_ReverieCoreBridge_floodFillPatternAt(
     QByteArray png(length, Qt::Uninitialized);
     env->GetByteArrayRegion(data, 0, length, reinterpret_cast<jbyte *>(png.data()));
     if (env->ExceptionCheck()) return JNI_FALSE;
-    const char *chars = env->GetStringUTFChars(operation, nullptr);
-    if (!chars) return JNI_FALSE;
-    const QString op = QString::fromUtf8(chars);
-    env->ReleaseStringUTFChars(operation, chars);
+    std::string opUtf8;
+    // 取字符失败 (OOM) 时早退, 与原先 `if (!chars) return JNI_FALSE` 一致
+    if (!reverieJstringToStdChecked(env, operation, opUtf8)) return JNI_FALSE;
+    const QString op = QString::fromUtf8(opUtf8.data(), static_cast<int>(opUtf8.size()));
     return core()->floodFillPatternAt(x, y, tolerance, sampleMerged, expand, feather, closeGap,
                                      opacity, op, png) ? JNI_TRUE : JNI_FALSE;
 }
@@ -883,10 +881,10 @@ Java_com_reverie_paint_core_ReverieCoreBridge_beginPatternFillPreview(
     QByteArray png(length, Qt::Uninitialized);
     env->GetByteArrayRegion(data, 0, length, reinterpret_cast<jbyte *>(png.data()));
     if (env->ExceptionCheck()) return JNI_FALSE;
-    const char *chars = env->GetStringUTFChars(operation, nullptr);
-    if (!chars) return JNI_FALSE;
-    const QString op = QString::fromUtf8(chars);
-    env->ReleaseStringUTFChars(operation, chars);
+    std::string opUtf8;
+    // 取字符失败 (OOM) 时早退, 与原先 `if (!chars) return JNI_FALSE` 一致
+    if (!reverieJstringToStdChecked(env, operation, opUtf8)) return JNI_FALSE;
+    const QString op = QString::fromUtf8(opUtf8.data(), static_cast<int>(opUtf8.size()));
     return core()->beginPatternFillPreview(x, y, tolerance, sampleMerged, expand, feather, closeGap,
                                            opacity, op, png) ? JNI_TRUE : JNI_FALSE;
 }

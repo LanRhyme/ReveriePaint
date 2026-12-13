@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.canvas
 
+import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
@@ -11,9 +12,15 @@ import androidx.compose.ui.geometry.Rect
 import com.reverie.paint.BuildConfig
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.core.plugin.PluginStrokeBatch
+import com.reverie.paint.core.plugin.PluginStrokeParamApply
+import com.reverie.paint.core.plugin.PluginStrokePhase
+import com.reverie.paint.core.plugin.PluginStrokeSession
+import com.reverie.paint.core.plugin.PluginStrokeSnapshot
 import com.reverie.paint.core.stylus.FrontBufferProbe
 import com.reverie.paint.core.stylus.UniversalKalmanPredictor
 import com.reverie.paint.model.*
+import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.ui.theme.parseColor
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -23,6 +30,310 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // 拆分自 CanvasTouchView.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
+
+// ---------------------------------------------------------------- 插件落笔回调 (A1) 手势侧
+
+/**
+ * 插件落笔回调 (A1) 的手势侧状态 (挂在 [CanvasTouchView] 上, 单实例)。
+ *
+ * 宿主落笔线程只做「攒点 → 按声明间隔节流打包 → [PluginStrokeSession.submit]」, **永不等待 JS**;
+ * 参数补丁的读取与应用一律由 [PluginStrokeParamApply] 投递到渲染线程 (见该文件头注释的线程契约)。
+ */
+internal class PluginStrokeGestureState {
+    /** 本笔是否已经发过 START (END 必发; 未发过 START 时 MOVE / END 一律不喂, 免得会话与引擎对不上) */
+    var started = false
+
+    /** 本笔的 ctx.strokeSeq (每次落笔 +1) */
+    var strokeSeq = 0L
+
+    /** 本笔声明的 move 最小间隔 (ms); 解析期已夹在 MIN..MAX, 这里再夹一次防越界声明 */
+    var intervalMs: Int = PluginManifest.MAX_STROKE_INTERVAL_MS
+
+    /** 上一次成功提交 MOVE 的时刻 (uptimeMillis); START 也用它初始化, 避免起笔后立刻又发 MOVE */
+    var lastMoveSubmitMs = 0L
+
+    /** 整笔复用的批缓冲: 会话在 submit 内同步拷走一份, 提交后即可 clear 复用 (零分配) */
+    val batch = PluginStrokeBatch(PluginStrokeBatch.DEFAULT_CAPACITY)
+}
+
+/** 当前层的引擎 id (ctx.layerId); 取不到时按 0 传给会话 (会话只读, 不影响落笔) */
+private fun pluginStrokeLayerId(v: PaintViewModel): Long =
+    v.layers.firstOrNull { it.index == v.currentLayerIndex }?.id ?: 0L
+
+/**
+ * 零分配的十六进制颜色校验 (#RRGGBB / #AARRGGBB)。
+ *
+ * 不用 Regex: `matches` 每次都要 new 一个 Matcher, 落笔热路径上不能有这种分配。
+ */
+private fun isSnapshotHexColor(s: String): Boolean {
+    if (s.length != 7 && s.length != 9) return false
+    if (s[0] != '#') return false
+    for (i in 1 until s.length) {
+        val c = s[i]
+        val ok = (c in '0'..'9') || (c in 'a'..'f') || (c in 'A'..'F')
+        if (!ok) return false
+    }
+    return true
+}
+
+/**
+ * 填回调 ctx.snapshot 用的主线程只读快照 (**提交那一刻**取, 写进调用方复用的实例, 零分配)。
+ *
+ * 硬约束:
+ * - 只在**主线程**读 Compose 快照状态 (文档尺寸 / 笔刷镜像 / 选区镜像) 与视图字段; 派发线程永远只序列化
+ *   这份基本类型副本, 落笔线程也不会为取快照等任何人 (会话在 submit 内随轨迹一起拷走);
+ * - 非主线程调用 (防御: 合成事件万一从别的线程进来) 时整份置为未知, **绝不**跨线程读快照状态;
+ * - 取不到的分组**整组缺席** (键不存在 = 未知), 绝不填假值: 尺寸非正、视图未布局、颜色不是十六进制
+ *   字面量时对应分组一律不置位。
+ *
+ * 取值来源: doc = `vm.docWidth/docHeight`; view = CanvasTouchView 的 `canvasZoom / canvasRotation /
+ * canvasFitScale / canvasPanX / canvasPanY / viewW / viewH / canvasFlipX / canvasFlipY`
+ * (docToScreenScale = zoom × fitScale, 与绘制同一套字段); brush = `vm.brushParams.size/opacity/flow`
+ * + `vm.brushColor` (与参数补丁同一口径); selection = `vm.hasSelection` 镜像。
+ */
+private fun CanvasTouchView.capturePluginStrokeSnapshot(v: PaintViewModel, snap: PluginStrokeSnapshot) {
+    snap.reset()
+    if (Looper.myLooper() != Looper.getMainLooper()) return
+
+    val docW = v.docWidth
+    val docH = v.docHeight
+    if (docW > 0 && docH > 0) {
+        snap.docWidth = docW
+        snap.docHeight = docH
+        snap.known = snap.known or PluginStrokeSnapshot.KNOWN_DOC
+    }
+
+    val zoom = canvasZoom
+    val rot = canvasRotation
+    val panX = canvasPanX
+    val panY = canvasPanY
+    val scale = zoom * canvasFitScale
+    if (viewW > 0 && viewH > 0 && zoom.isFinite() && rot.isFinite() && panX.isFinite() && panY.isFinite() &&
+        scale.isFinite()
+    ) {
+        snap.zoom = zoom
+        snap.rotationDeg = rot
+        snap.docToScreenScale = scale
+        snap.viewportWidth = viewW.toFloat()
+        snap.viewportHeight = viewH.toFloat()
+        snap.panX = panX
+        snap.panY = panY
+        snap.flipX = canvasFlipX
+        snap.flipY = canvasFlipY
+        snap.known = snap.known or PluginStrokeSnapshot.KNOWN_VIEW
+    }
+
+    val params = v.brushParams
+    val color = v.brushColor
+    if (isSnapshotHexColor(color) && params.size.isFinite() && params.opacity.isFinite() &&
+        params.flow.isFinite()
+    ) {
+        snap.snapSize = params.size
+        snap.snapOpacity = params.opacity
+        snap.snapFlow = params.flow
+        snap.snapColor = color
+        snap.known = snap.known or PluginStrokeSnapshot.KNOWN_BRUSH
+    }
+
+    snap.selectionActive = v.hasSelection
+    snap.known = snap.known or PluginStrokeSnapshot.KNOWN_SELECTION
+}
+
+/**
+ * 落笔: 分配笔画号并立刻发 START (单点)。
+ *
+ * [sessionReady] 为 false 时 (插件不可用 / 会话已因连续失败断开) 只落笔不回调 —— 落笔本身不受影响。
+ *
+ * START 只有在**被会话受理**后才把本笔标记成"回调中": 未受理时 (沙盒还在建 / 已断开 / 轨迹含非有限值)
+ * 这一笔整体不回调, 后续 MOVE / END 一律不喂 —— 否则 JS 会收到一段没有起笔的轨迹, 上下文与引擎对不上。
+ */
+private fun CanvasTouchView.pluginStrokePostStart(
+    v: PaintViewModel,
+    sessionReady: Boolean,
+    declaredIntervalMs: Int,
+    docX: Float,
+    docY: Float,
+    pressure: Float,
+    tiltX: Float,
+    tiltY: Float,
+    timeMs: Long,
+    isStylus: Boolean,
+) {
+    val st = pluginStroke
+    st.started = false
+    st.batch.clear()
+    // 上一笔遗留的断开闩锁一律作废: 起笔这一刻还不存在"会话断开", 之后任何取消都按用户主动处理
+    // (否则一个抬笔后才到达的断开通知会让下一笔的取消走错路径)
+    PluginStrokeSession.consumeDisconnectLatch()
+    if (!sessionReady) {
+        com.reverie.paint.core.plugin.PluginDiagnostics.log("stroke.sessionNotReady")
+        return
+    }
+    st.strokeSeq++
+    st.intervalMs = declaredIntervalMs.coerceIn(
+        PluginManifest.MIN_STROKE_INTERVAL_MS,
+        PluginManifest.MAX_STROKE_INTERVAL_MS,
+    )
+    val b = st.batch
+    b.phase = PluginStrokePhase.START
+    b.strokeSeq = st.strokeSeq
+    b.layerId = pluginStrokeLayerId(v)
+    b.layerIndex = v.currentLayerIndex
+    b.isStylus = isStylus
+    b.add(docX, docY, pressure, tiltX, tiltY, timeMs)
+    // ctx.snapshot 在提交那一刻取好 (主线程, 零分配), 会话随轨迹一起拷走
+    capturePluginStrokeSnapshot(v, b.snapshot)
+    val accepted = PluginStrokeSession.submit(b)
+    b.clear()
+    if (!accepted) {
+        com.reverie.paint.core.plugin.PluginDiagnostics.log("stroke.submitRejected", "phase" to "START")
+        return
+    }
+    st.started = true
+    st.lastMoveSubmitMs = SystemClock.uptimeMillis()
+    // 落笔前快照笔刷参数: 补丁只写不回滚会把插件值写进用户笔刷记忆并落盘 (见 PluginStrokeParamApply);
+    // 同时打开本笔的回调图形输出窗口 (只装 strokeSeq == 本笔的图形)
+    PluginStrokeParamApply.beginStroke(v, st.strokeSeq)
+    PluginStrokeParamApply.requestApply(v)
+}
+
+/**
+ * 运笔: 攒点, 攒满或距上次提交已满 [PluginStrokeGestureState.intervalMs] 就整批提交 (永不阻塞)。
+ *
+ * 会话侧对连续 move 只保留最新一份, 因此这里只需要保证"每个节流窗口把窗口内的点整批交出去";
+ * 提交被拒时整批保留到下一个窗口重试 (见 [pluginStrokeFlushMove]), 缓冲写满时按显式降级丢最旧的一半。
+ */
+private fun CanvasTouchView.pluginStrokeFeedMove(
+    v: PaintViewModel,
+    docX: Float,
+    docY: Float,
+    pressure: Float,
+    tiltX: Float,
+    tiltY: Float,
+    timeMs: Long,
+    isStylus: Boolean,
+) {
+    val st = pluginStroke
+    if (!st.started) return
+    val b = st.batch
+    if (!b.add(docX, docY, pressure, tiltX, tiltY, timeMs)) {
+        pluginStrokeFlushMove(v, isStylus)
+        // flush 要么被受理清空缓冲, 要么按显式降级腾出半块空间, 这里必然写得进去
+        b.add(docX, docY, pressure, tiltX, tiltY, timeMs)
+    }
+    if (SystemClock.uptimeMillis() - st.lastMoveSubmitMs >= st.intervalMs) {
+        pluginStrokeFlushMove(v, isStylus)
+    }
+}
+
+/**
+ * 把攒下的点作为一次 MOVE 提交 (空批直接跳过)。
+ *
+ * **未受理时不丢轨迹**: 会话返回 false (未就绪 / 节流 / 队列满 / 含非有限值) 时整批原样留着, 下一个
+ * 窗口重试; 只有缓冲已写满又仍被拒时才按 [PluginStrokeBatch.dropOldestHalf] 显式丢掉最旧的一半,
+ * 保证新点永远写得进去 (注释与实现一致: 绝不静默截断, 但也不让一条坏批把整笔堵死)。
+ */
+private fun CanvasTouchView.pluginStrokeFlushMove(v: PaintViewModel, isStylus: Boolean) {
+    val st = pluginStroke
+    val b = st.batch
+    if (b.count == 0) return
+    b.phase = PluginStrokePhase.MOVE
+    b.isStylus = isStylus
+    // ctx.snapshot 取本批提交时刻的主线程快照 (零分配)
+    capturePluginStrokeSnapshot(v, b.snapshot)
+    if (PluginStrokeSession.submit(b)) {
+        st.lastMoveSubmitMs = SystemClock.uptimeMillis()
+        b.clear()
+        PluginStrokeParamApply.requestApply(v)
+        return
+    }
+    if (b.count >= b.capacity) b.dropOldestHalf()
+}
+
+/**
+ * 抬笔: 发 END (携带抬笔点)。攒着还没提交的 move 点直接丢弃 —— 会话侧本就只保留最新一份 move,
+ * END 是不节流的独立回调, 不会因为丢掉几个尾点而漏掉收尾事件。
+ */
+private fun CanvasTouchView.pluginStrokePostEnd(
+    v: PaintViewModel,
+    isStylus: Boolean,
+    docX: Float,
+    docY: Float,
+    pressure: Float,
+    tiltX: Float,
+    tiltY: Float,
+    timeMs: Long,
+) {
+    val st = pluginStroke
+    if (!st.started) return
+    st.started = false
+    val b = st.batch
+    b.clear()
+    b.phase = PluginStrokePhase.END
+    b.isStylus = isStylus
+    if (docX.isFinite() && docY.isFinite()) {
+        b.add(docX, docY, pressure, tiltX, tiltY, timeMs)
+    }
+    capturePluginStrokeSnapshot(v, b.snapshot)
+    // END 不节流、也绝不能因队列满被丢 (会话侧已保证); 抬笔后再没有 submit, 故由 requestFinalApply
+    // 在有界窗口内保证 onEnd 的补丁最终被应用一次
+    if (PluginStrokeSession.submit(b)) PluginStrokeParamApply.requestFinalApply(v)
+    b.clear()
+    // 还原落笔前的笔刷参数 (主线程): 插件调制的值不得留在用户笔刷上;
+    // 同一条路径一并清空回调专用层与在途图形 (抬笔后不留悬空图形)
+    PluginStrokeParamApply.endStroke(v)
+}
+
+/**
+ * 取消路径 (用户主动): 给会话一个空轨迹 END (不留 start 悬空) 并清空攒点, 同时还原笔刷参数快照。
+ *
+ * 引擎侧的回滚由 `v.touchCancel()` 负责 (它照旧在同一个 runCore 里发 PluginStrokeEvents.postEnd);
+ * 这里只补落笔回调会话这一侧的收尾。
+ */
+internal fun CanvasTouchView.pluginStrokeAbort(v: PaintViewModel) {
+    val st = pluginStroke
+    if (!st.started) return
+    st.started = false
+    val b = st.batch
+    b.clear()
+    b.phase = PluginStrokePhase.END
+    capturePluginStrokeSnapshot(v, b.snapshot)
+    if (PluginStrokeSession.submit(b)) PluginStrokeParamApply.requestApply(v)
+    b.clear()
+    // 取消 / 断开 / 工具退出 / 视图卸载: 笔刷参数回落笔前快照, 回调专用层与在途图形同一条路径清空
+    PluginStrokeParamApply.endStroke(v)
+}
+
+/**
+ * 会话断开 (连续回调失败达到上限 → 宿主退出插件工具) 时的收笔: **正常收笔, 已落的墨必须保留**。
+ *
+ * 与 [pluginStrokeAbort] 是两条不同的路径: 后者配 `v.touchCancel()` 整笔回滚 (用户主动取消);
+ * 这里走 `v.touchEnd()` 提交 —— 断开工具绝不能 touchCancel (那条路径会让用户已落的墨整笔消失)。
+ * 落笔回调会话这一侧照旧补一个空轨迹 END 并复位状态, 笔刷参数回落笔前快照。
+ */
+internal fun CanvasTouchView.pluginStrokeFinishOnDisconnect(v: PaintViewModel) {
+    pluginStrokeAbort(v)
+    if (strokeStarted) {
+        v.touchEnd(tailTiltX = strokeTiltX, tailTiltY = strokeTiltY)
+        strokeStarted = false
+    }
+    // 本手势剩余的移动 / 抬笔不得再迟到起笔 (工具已经在切走)
+    toolBlockedUntilUp = true
+    strokeAbortedUntilUp = true
+    currentStrokeDocPos = Offset.Zero
+    clearPredictionState(triggerInvalidate = true)
+}
+
+/**
+ * 任何路径打断在途笔画 (多指手势接管 / 长按打断 / 禁用画布触控 / 视图卸载) 之前调用:
+ * 插件落笔工具必须给回调会话补一个空轨迹 END 并还原笔刷参数快照, 否则会话停在 start 态、
+ * 插件调制的值会留在用户笔刷上。非插件工具在第一行就早退 (热路径零额外开销)。
+ */
+internal fun CanvasTouchView.abortPluginStrokeIfNeeded() {
+    if (strokeTool != Tool.PLUGIN) return
+    val v = vm ?: return
+    pluginStrokeAbort(v)
+}
 
 private fun clampTransformScale(v: Float): Float =
     if (abs(v) < 0.02f) (if (v < 0f) -0.02f else 0.02f) else v
@@ -89,38 +400,61 @@ internal fun CanvasTouchView.handleToolDown(
     removeCallbacks(quickShapeHold)
     quickShapeCandidate = null
     v.quickShapeCapture = null
+    // 新一次落笔: 作废上一笔插件落笔回调可能残留的会话状态 (上一笔若走了没补 END 的早退路径,
+    // 绝不能把它的上下文带进这一笔)
+    pluginStroke.started = false
+    pluginStroke.batch.clear()
     val t = effTool()
+    // 诊断: 插件工具已激活但有效工具被侧键/笔尾橡皮覆盖 —— 落笔回调会被整条跳过 (effTool 返回 ERASER),
+    // 用户只会看到"插件工具没反应", 这里留一条痕迹
+    // 落笔回调的入口诊断: 每次落笔无条件记录实际工具态 (一画一次, 不在热路径上)。
+    // 之前只在"工具已选中但被橡皮覆盖"时记录, 结果工具条显示与视图实际工具不一致时一条痕迹都没有。
+    com.reverie.paint.core.plugin.PluginDiagnostics.log(
+        "stroke.down",
+        "viewTool" to tool.id,
+        "effTool" to t.id,
+        "currentToolId" to v.currentToolId,
+        "pluginKey" to (v.activePluginToolKey ?: "-"),
+        "draws" to v.activePluginToolDraws,
+        "tempErase" to tempEraseActive,
+        "physicalEraser" to physicalEraserActive,
+    )
     val isDrawingTool = t.group == ToolGroup.BRUSH || t.group == ToolGroup.FILL || t.group == ToolGroup.SHAPES
-    if (v.isLayerBackendBusy() && (isDrawingTool || tool == Tool.LIQUIFY)) {
+    // 插件工具属 ToolGroup.OTHER, 上面那组"能不能落笔"的门原本全部跳过它。但声明了 stroke
+    // (落笔回调) 的插件工具是真的会改像素的绘制工具, 必须与绘制工具走**同一组门** (判定逐条对齐,
+    // 不新增任何判定); 没声明 stroke 的宏工具保持现状 (触摸什么都不做, 一道门都不该拦它)。
+    val isPluginInking = t == Tool.PLUGIN && v.activePluginToolDraws
+    val isInkingTool = isDrawingTool || isPluginInking
+    if (v.isLayerBackendBusy() && (isInkingTool || tool == Tool.LIQUIFY)) {
         return
     }
     // 拆分等结构操作可能把当前层留在隐藏的分格蒙版/边框上，先改回内容层再落笔
-    if (isDrawingTool || tool == Tool.LIQUIFY) {
+    if (isInkingTool || tool == Tool.LIQUIFY) {
         v.retargetOffPanelAuxLayer()
     }
     val activeLayer = v.layers.firstOrNull { it.index == v.currentLayerIndex }
 
-    if (activeLayer?.isGroup == true && isDrawingTool) {
+    if (activeLayer?.isGroup == true && isInkingTool) {
         v.showActionToast(context.getString(R.string.canvas_toast_group_not_drawable), R.drawable.ic_folder)
         return
     }
-    if ((activeLayer?.nodeType == 3) && isDrawingTool) {
+    if ((activeLayer?.nodeType == 3) && isInkingTool) {
         v.showActionToast(context.getString(R.string.canvas_toast_filter_not_drawable), R.drawable.ic_image_adjust)
         return
     }
-    if ((activeLayer?.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK) && isDrawingTool) {
+    if ((activeLayer?.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK) && isInkingTool) {
         v.showActionToast(context.getString(R.string.canvas_toast_selection_mask_not_drawable), R.drawable.ic_select)
         return
     }
-    if (activeLayer?.locked == true && (isDrawingTool || tool == Tool.LIQUIFY)) {
+    if (activeLayer?.locked == true && (isInkingTool || tool == Tool.LIQUIFY)) {
         v.showActionToast(context.getString(R.string.canvas_toast_layer_locked), R.drawable.ic_lock)
         return
     }
-    if (v.isLayerEffectivelyHidden(v.currentLayerIndex) && (isDrawingTool || tool == Tool.LIQUIFY)) {
+    if (v.isLayerEffectivelyHidden(v.currentLayerIndex) && (isInkingTool || tool == Tool.LIQUIFY)) {
         v.showActionToast(context.getString(R.string.canvas_toast_layer_hidden), R.drawable.ic_eye_off)
         return
     }
-    if (v.collab.isActive && com.reverie.paint.model.CollabToolSupportPolicy.requiresLayerWritePermission(t)) {
+    if (v.collab.isActive && com.reverie.paint.model.CollabToolSupportPolicy.requiresLayerWritePermission(t, isPluginInking)) {
         val editable = if (t == Tool.TRANSFORM || t == Tool.LIQUIFY) {
             v.ensureCollabEditTargetsEditable()
         } else {
@@ -699,6 +1033,62 @@ internal fun CanvasTouchView.handleToolDown(
                 panelDragMode = PANEL_DRAG_CREATE
                 st.createRect = PanelBounds(docPos.x, docPos.y, docPos.x, docPos.y)
             }
+        }
+        Tool.PLUGIN -> {
+            // 只有声明了 stroke (落笔回调) 的插件工具才落笔; 没声明的宏工具保持现状 (触摸什么都不做)
+            val def = v.activePluginToolStroke()
+            if (def == null) {
+                // 落笔回调的诊断点: 工具激活但没声明 stroke / 工具表里已不存在
+                com.reverie.paint.core.plugin.PluginDiagnostics.log(
+                    "stroke.noDef",
+                    "tool" to v.currentToolId,
+                    "activeKey" to (v.activePluginToolKey ?: "-"),
+                )
+                firstDocPos = Offset.Zero
+                shapeEndDocPos = Offset.Zero
+                return
+            }
+            // 落笔回调会话 (非阻塞: 建沙盒 + 求值脚本都在会话自己的派发线程完成);
+            // false = 本次不回调 (插件不可用 / 已因连续失败断开), 落笔本身不受影响
+            val sessionReady = v.ensurePluginStrokeSession()
+            resetAssistState()
+            strokeAbortedUntilUp = false
+            smoothedPressure = pressure
+            currentStrokeDocPos = docPos
+            lastStrokeRawPressure = pressure
+            beginStrokeTilt(tiltX, tiltY, docPos.x, docPos.y)
+            // quickShapeCapture 保持 null (上方已统一清空): 图形识别不得吞掉插件笔迹
+            strokeStarted = v.touchStart(
+                docPos.x,
+                docPos.y,
+                pressure.toDouble(),
+                strokeTiltX,
+                strokeTiltY,
+                rotation,
+                toolOverride = null,
+                inputEventTimeMs = eventTimeMs,
+                isStylus = isStylus,
+            )
+            if (!strokeStarted) {
+                com.reverie.paint.core.plugin.PluginDiagnostics.log(
+                    "stroke.touchStartFailed",
+                    "sessionReady" to sessionReady,
+                )
+                currentStrokeDocPos = Offset.Zero
+                return
+            }
+            pluginStrokePostStart(
+                v = v,
+                sessionReady = sessionReady,
+                declaredIntervalMs = def.intervalMs,
+                docX = docPos.x,
+                docY = docPos.y,
+                pressure = pressure,
+                tiltX = strokeTiltX.toFloat(),
+                tiltY = strokeTiltY.toFloat(),
+                timeMs = if (eventTimeMs > 0L) eventTimeMs else SystemClock.uptimeMillis(),
+                isStylus = isStylus,
+            )
         }
         else -> Unit
     }
@@ -1594,6 +1984,59 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 }
             }
         }
+        Tool.PLUGIN -> {
+            // 落笔路径只在 strokeStarted 之后生效; 首帧被历史点吞掉时**不做迟到起笔** ——
+            // 迟到的起笔没有 START 回调, 会让会话与引擎对不上 (START 必发, MOVE/END 才有上下文)
+            if (!strokeStarted) return
+            val docToDpScale = ((canvasZoom * canvasFitScale) / density.coerceAtLeast(0.5f)).coerceAtLeast(0.0005f)
+            // 历史点 (coalesced) 必须与当帧最终点一起消费, 否则手快时一次事件跨几十像素会断线
+            for (i in 0 until event.historySize) {
+                val hDoc = screenToDoc(
+                    Offset(event.getHistoricalX(pointerIndex, i), event.getHistoricalY(pointerIndex, i)),
+                )
+                val hP = if (isStylus) {
+                    val hp = event.getHistoricalPressure(pointerIndex, i)
+                    if (hp.isNaN()) 1f else hp.coerceIn(0f, 1f)
+                } else 1f
+                val hTime = event.getHistoricalEventTime(i)
+                updateStylusSensors(event, pointerIndex, isStylus, historyPos = i)
+                resolveStrokeTilt(touchTiltX, touchTiltY, hDoc.x, hDoc.y)
+                v.touchMove(
+                    hDoc.x,
+                    hDoc.y,
+                    hP.toDouble(),
+                    hTime,
+                    strokeTiltX,
+                    strokeTiltY,
+                    touchRotation,
+                    isStylus = isStylus,
+                    docToDpScale = docToDpScale,
+                )
+                pluginStrokeFeedMove(
+                    v, hDoc.x, hDoc.y, hP, strokeTiltX.toFloat(), strokeTiltY.toFloat(), hTime, isStylus,
+                )
+            }
+            updateStylusSensors(event, pointerIndex, isStylus, historyPos = -1)
+            currentStrokeDocPos = docPos
+            lastStrokeRawPressure = pressure
+            resolveStrokeTilt(touchTiltX, touchTiltY, docPos.x, docPos.y)
+            v.touchMove(
+                docPos.x,
+                docPos.y,
+                pressure.toDouble(),
+                event.eventTime,
+                strokeTiltX,
+                strokeTiltY,
+                touchRotation,
+                isStylus = isStylus,
+                docToDpScale = docToDpScale,
+            )
+            pluginStrokeFeedMove(
+                v, docPos.x, docPos.y, pressure, strokeTiltX.toFloat(), strokeTiltY.toFloat(), event.eventTime, isStylus,
+            )
+            // 插件工具不吃预测尾线: 上一笔遗留的预测点必须清掉, 否则会被画成悬空墨线
+            clearPredictedScreenPoint()
+        }
         else -> Unit
     }
 }
@@ -2130,6 +2573,26 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                     v.selectSimilar(firstDocPos.x.toInt(), firstDocPos.y.toInt())
                 }
             }
+        }
+        Tool.PLUGIN -> {
+            if (strokeStarted) {
+                // 先给落笔回调会话发 END (宿主落笔线程永不等待 JS; END 不节流, 必发)
+                pluginStrokePostEnd(
+                    v = v,
+                    isStylus = isStylus,
+                    docX = docPos.x,
+                    docY = docPos.y,
+                    pressure = if (lastStrokeRawPressure.isFinite()) lastStrokeRawPressure else 1f,
+                    tiltX = strokeTiltX.toFloat(),
+                    tiltY = strokeTiltY.toFloat(),
+                    timeMs = event.eventTime,
+                )
+                // 收尾照旧走 touchEnd: drainPendingStrokeBatchOnRenderThread → touchStrokeEnd →
+                // PluginStrokeEvents.postEnd 全部在同一个 runCore FIFO 里 (不得拆开)
+                v.touchEnd(tailTiltX = strokeTiltX, tailTiltY = strokeTiltY)
+                strokeStarted = false
+            }
+            currentStrokeDocPos = Offset.Zero
         }
         else -> Unit
     }

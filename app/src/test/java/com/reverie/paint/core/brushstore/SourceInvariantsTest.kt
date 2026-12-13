@@ -141,7 +141,7 @@ class SourceInvariantsTest {
         assertEquals(1, calls.size)
         assertTrue(calls.single(), calls.single().startsWith("PaintViewModelBrush.kt:"))
         val vm = File(mainRoot, "com/reverie/paint/core/PaintViewModelBrush.kt").readText()
-        val body = vm.substringAfter("fun PaintViewModel.fetchBrushOutlinePolygons()").substringBefore("internal fun resolvePresetSize")
+        val body = vm.substringAfter("fun PaintViewModel.fetchBrushOutlinePolygons(").substringBefore("internal fun resolvePresetSize")
         assertTrue(body.contains("BrushOutlineFetch.fetch("))
         assertTrue(body.indexOf("BrushOutlineFetch.fetch(") < body.indexOf("getCurrentBrushOutline()"))
     }

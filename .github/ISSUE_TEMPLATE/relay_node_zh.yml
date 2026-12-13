@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        感谢为 ReveriePaint 多人茶绘贡献 EasyTier 社区中继节点！部署与自测方法请先参阅 [docs/COLLAB-RELAY-CONTRIBUTE.md](https://github.com/LanRhyme/ReveriePaint/blob/main/docs/COLLAB-RELAY-CONTRIBUTE.md)
+        感谢为 ReveriePaint 多人茶绘贡献 EasyTier 社区中继节点！部署与自测方法请先参阅 [docs/community/COLLAB-RELAY-CONTRIBUTE.md](https://github.com/LanRhyme/ReveriePaint/blob/main/docs/community/COLLAB-RELAY-CONTRIBUTE.md)
 
   - type: textarea
     id: node_uris
@@ -68,7 +68,7 @@ body:
     attributes:
       label: 自测与安全确认 (Checklist)
       options:
-        - label: 我已按 docs/COLLAB-RELAY-CONTRIBUTE.md 完成部署并在 App 内通过「自定义 EasyTier 中继节点」验证连通性
+        - label: 我已按 docs/community/COLLAB-RELAY-CONTRIBUTE.md 完成部署并在 App 内通过「自定义 EasyTier 中继节点」验证连通性
           required: true
         - label: 我已确认提交内容中不包含任何服务器 SSH 账号、密码、私钥或后台管理面板地址
           required: true

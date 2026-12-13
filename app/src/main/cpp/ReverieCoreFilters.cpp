@@ -139,6 +139,11 @@ void ReverieCore::applyFilter(int index, int filterId)
     applyFilterMulti(QVector<int>{index}, filterId);
 }
 
+bool ReverieCore::filterPreviewActive() const
+{
+    return !m_filterBackups.isEmpty();
+}
+
 void ReverieCore::beginFilterPreviewMulti(const QVector<int> &indices)
 {
     m_filterBackups.clear();

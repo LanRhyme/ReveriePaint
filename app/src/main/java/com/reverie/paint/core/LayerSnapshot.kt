@@ -56,11 +56,15 @@ internal object LayerSnapshotProbe {
     /**
      * 复用的直接缓冲: allocateDirect 本身成本不低(每次几十 µs), 图层同步在滑动笔刷
      * 参数时会被反复触发, 因此按容量缓存一块, 只在不够大时重新分配。
+     *
+     * 这块缓冲与 `scratch` 引用一起被主线程 (syncLayersFromNative) 与引擎线程 (面板扫描 op)
+     * 共享, 因此整段读取必须持锁串行, 否则并发 clear/重分配/parse 会互相踩数据。
      */
     private var scratch: ByteBuffer? = null
+    private val scratchLock = Any()
 
     fun read(): SnapshotPage? = try {
-        readFromNative()
+        synchronized(scratchLock) { readFromNative() }
     } catch (e: LinkageError) {
         // .so 与 APP 版本不匹配 (预编译库落后 / 该 ABI 未编进新 JNI):
         // 这是安装包问题而非文档问题, 绝不能让它变成主线程 FATAL —— 保持上次镜像。

@@ -170,6 +170,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         com.reverie.paint.core.stylus.FrontBufferProbe.warmUpPreservedContentCheck(appContext)
         // Toolbar choices must restore even when no brush parameter cache has been saved yet.
         loadPinnedTools()
+        refreshInstalledPlugins()
         loadCustomToolIcons()
         anim.manualKeyframes = prefs.getBoolean(ANIMATION_MANUAL_KEYFRAMES_PREF, false)
         // 性能标尺: 设置项(仅 debug 构建有该入口, 见 PerfHud)或 setprop 任一为真即为开。
@@ -655,7 +656,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         val actionIds = if (!actionsRaw.isNullOrBlank()) {
             actionsRaw.split(",")
                 .map { it.trim() }
-                .filter { it.isNotEmpty() && com.reverie.paint.model.QuickActionCatalog.isSupportedActionId(it) }
+                .filter { it.isNotEmpty() && com.reverie.paint.model.QuickActionCatalog.isPersistedActionIdAllowed(it) }
                 .distinct()
         } else {
             defaultActionIds
@@ -766,6 +767,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         initAnchorSlotActive(quickLayerAnchors, isLand, quickLayerWindowX, quickLayerWindowY)
         quickLayerCollapsed = prefs.getBoolean("quick_layer_collapsed", false)
         quickLayerPinned = prefs.getBoolean("quick_layer_pinned", true)
+
+        // 插件快捷悬浮小窗持久化恢复 (方向标记 isLandscapeMode 已在上方确定)
+        restorePluginWindowState()
 
         loadToolOptions()
         applyCurrentTheme()

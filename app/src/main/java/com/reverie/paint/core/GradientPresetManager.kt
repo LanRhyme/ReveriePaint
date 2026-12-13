@@ -106,7 +106,16 @@ object GradientPresetManager {
         ),
     )
 
-    fun loadUserPresets(context: Context): List<GradientPreset> {
+    fun loadUserPresets(context: Context): List<GradientPreset> = loadUserPresetsInternal(context) ?: emptyList()
+
+    /**
+     * 严格版: 任一条目解析失败即返回 null (而不是"已解析的部分")。
+     *
+     * 准备整表回写的调用方必须用它: 用部分结果回写会把损坏条目之后的用户渐变直接删掉。
+     */
+    fun loadUserPresetsStrict(context: Context): List<GradientPreset>? = loadUserPresetsInternal(context)
+
+    private fun loadUserPresetsInternal(context: Context): List<GradientPreset>? {
         val prefs = context.getSharedPreferences("paint_prefs", Context.MODE_PRIVATE)
         val jsonStr = prefs.getString(PREFS_KEY_USER_PRESETS, null) ?: return emptyList()
         val result = mutableListOf<GradientPreset>()
@@ -129,7 +138,9 @@ object GradientPresetManager {
                 }
                 result.add(GradientPreset(id = id, nameStr = name, stops = stops, isBuiltIn = false))
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+            return null
+        }
         return result
     }
 

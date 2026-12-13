@@ -721,6 +721,13 @@ internal fun PaintViewModel.publishRenderDirtySnapshot() {
  * 与对应的 JNI 已退役; 快照取不到时保持上一次的镜像并限流告警, 不会清空面板。
  */
 internal fun PaintViewModel.syncLayersFromNative() {
+    if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+        // 引擎线程调用既会写 Compose 快照状态, 又会与主线程争用 LayerSnapshotProbe 的共享缓冲:
+        // 直接忽略并留痕, 镜像同步一律由 runCore/runLayerCore 的 after 或 notifyLayerChanged 在主线程完成
+        android.util.Log.w("ReverieCore", "syncLayersFromNative called off main thread, ignored")
+        Breadcrumbs.record("Layer", "syncLayersFromNative off main thread, ignored")
+        return
+    }
     val page = LayerSnapshotProbe.read()
     if (page != null) {
         if (page.layers.isEmpty() && currentPage == Page.PAINTING && layers.isNotEmpty()) {

@@ -71,6 +71,7 @@ enum class Tool(
     PERSPECTIVE("perspective", "透视", ToolGroup.OTHER),
     SHADING_ASSIST("shading_assist", "智能阴影 (Beta)", ToolGroup.OTHER),
     PANEL("panel", "分格", ToolGroup.OTHER),
+    PLUGIN("plugin", "插件工具", ToolGroup.OTHER),
     ;
 
     companion object {

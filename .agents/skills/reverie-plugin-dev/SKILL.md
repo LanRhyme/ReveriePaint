@@ -1,0 +1,138 @@
+---
+name: reverie-plugin-dev
+description: 设计、脚手架生成、校验并打包 ReveriePaint `.revplugin` 插件（支持 QuickJS 脚本宏/工具/悬浮面板/对话框/WebView HTML、GLES Fragment Shader 滤镜、WASM 像素处理与色板/渐变/图案/笔刷资源包）
+---
+
+# ReveriePaint 插件开发指南
+
+当需要为 ReveriePaint 新建、修改、校验或打包 `.revplugin` 插件时，遵循本 Skill 流程
+
+## 1. 先查权威文档与范例（按需读取）
+
+在设计或编码前，按插件形态查阅 [docs/plugin/](../../../docs/plugin/README.md):
+
+- **总览与架构约束**: [docs/plugin/README.md](../../../docs/plugin/README.md)
+- **包规范、Manifest 与 `params.json` 字段**: [docs/plugin/MANIFEST-AND-PACKAGING.md](../../../docs/plugin/MANIFEST-AND-PACKAGING.md)
+- **全量 Host API 方法与权限表**: [docs/plugin/HOST-API-REFERENCE.md](../../../docs/plugin/HOST-API-REFERENCE.md)
+- **QuickJS 脚本、21 种控件树、WebView HTML、落笔回调、总线与定时任务**: [docs/plugin/SCRIPT-AND-UI-GUIDE.md](../../../docs/plugin/SCRIPT-AND-UI-GUIDE.md)
+- **Shader、WASM、资源包规范与测试**: [docs/plugin/SHADER-WASM-AND-ASSETS.md](../../../docs/plugin/SHADER-WASM-AND-ASSETS.md)
+- **可直接参考的官方示例**: [plugin-samples/](../../../plugin-samples/)（含 `selftest` 全能力自测插件）
+
+---
+
+## 2. 技术选型与权限最小化
+
+| 需求场景 | 推荐 `type` | UI / 入口形态 |
+|---|---|---|
+| 图层/选区/笔刷/导出/动画自动化、文件交互、网络或 AI 推理 | `script_js` | 主入口 / `actions[]` 多动作 / `tools[]` 工具 / `panels[]` 面板 / `dialogs[]` 对话框 |
+| 实时 GPU 图像滤镜（调色、卷积、光学特效） | `filter_shader` | `shaders/main.frag` + `params.json` |
+| CPU 密集像素算法（C/C++/Rust/Zig 编译产物） | `pixel_wasm` | `wasm/main.wasm` + `params.json` |
+| 色板、渐变、图案、`.kpp`/`.abr` 笔刷合集分发 | `resource_pack` | `palette` / `gradient` / `pattern` / `brushes` + `palette_write` 权限 |
+
+交互 UI 形态优先级（仅 `script_js` 支持）:
+1. 仅参数滑杆/选色/点选 → 用声明式 `params.json`（零代码自动匹配莫兰迪风格）
+2. 需要实时状态反馈、列表、缩略图、自绘交互画布 → 用 **扩展控件树 DSL**
+3. 需要复杂排布、HTML Canvas2D 或自定义视图 → 用 **沙盒 WebView HTML**（自动注入 `--rv-*` CSS 变量与 `window.reverie` 桥）
+
+**最小权限原则**: 仅声明实际用到的方法所对应的 `permissions`；避免无谓申请 `HIGH` 风险权限导致用户弹窗警觉
+
+---
+
+## 3. 独立插件仓库规范（Submodule 标准布局）与初始化 / 校验 / 打包
+
+### 3.1 仓库布局铁律（必读）
+
+- **禁止在 ReveriePaint 客户端源码仓库内直接新建第三方插件**: `plugin-samples/` 仅用于官方内置样例
+- **标准独立插件仓库结构**: 新建独立目录并 `git init`，将 ReveriePaint 官方仓库以**浅克隆 + 稀疏检出 Git Submodule** 挂载到 `vendor/reverie-paint/`，插件本体源码放在 `plugin/` 子目录，`pack.sh` 只打包 `plugin/`，彻底杜绝子模块与工程文件被误打进 `.revplugin`：
+
+```text
+my-reverie-plugin/
+├─ .gitmodules                    # -> vendor/reverie-paint
+├─ .gitignore                     # 忽略 dist/、*.revplugin、.DS_Store
+├─ README.md                      # 仓库说明与子模块拉取步骤
+├─ pack.sh                        # 调用 vendor/reverie-paint 内的 pack_plugin.py 打包 plugin/
+├─ vendor/reverie-paint/          # git submodule（浅克隆 + 稀疏检出，仅数 MB）
+├─ rust/ | zig/                   # (可选) pixel_wasm --lang rust/zig 的源码工程（不打入包）
+├─ plugin/                        # 真正打入 .revplugin 根目录的源码
+│  ├─ manifest.json
+│  ├─ params.json                 # (可选)
+│  ├─ i18n/zh-CN.json
+│  ├─ README.md
+│  └─ scripts/ | shaders/ | wasm/ | ui/ | palettes/
+└─ dist/                          # 打包输出目录（不入 git）
+```
+
+### 3.2 创建独立插件仓库与初始化脚手架
+
+```bash
+mkdir -p my-reverie-plugin && cd my-reverie-plugin && git init
+
+# 1. 添加官方仓库为浅克隆子模块（若主干暂未合并插件 Skill，自动切至 feat/plugin-system）
+git submodule add --depth 1 https://github.com/LanRhyme/ReveriePaint.git vendor/reverie-paint
+if [ ! -f vendor/reverie-paint/.agents/skills/reverie-plugin-dev/SKILL.md ]; then
+  git -C vendor/reverie-paint fetch --depth 1 origin feat/plugin-system
+  git -C vendor/reverie-paint checkout -B feat/plugin-system origin/feat/plugin-system
+fi
+
+# 2. 开启稀疏检出，仅拉取 Skill、文档、官方样例与 model/plugin 契约（跳过 264MB 原生 .so）
+git -C vendor/reverie-paint sparse-checkout set --no-cone \
+  .agents/skills docs/plugin plugin-samples app/src/main/java/com/reverie/paint/model/plugin
+
+# 3. 使用 Skill 脚本初始化统一项目布局（plugin/ + pack.sh + .gitignore + README.md）
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+  --init . \
+  --type script_js \
+  --id org.example.myplugin \
+  --name "My Plugin"
+```
+
+可选 `--type`: `script_js`、`filter_shader`、`pixel_wasm`、`resource_pack`；如需裸包目录可传 `--layout raw`
+
+当 `--type pixel_wasm` 时可通过 `--lang {c,rust,zig}`（默认 `c`）选择语言骨架，其它类型会忽略该参数:
+
+```bash
+# C（默认）：生成 plugin/wasm/main.c，pack.sh 自动检测 clang 编译
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+  --init . --type pixel_wasm --lang c --id org.example.wasmc --name "Wasm C"
+
+# Rust：生成 rust/ (no_std cdylib)，pack.sh 自动编译 wasm32-unknown-unknown 并拷贝至 plugin/wasm/main.wasm
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+  --init . --type pixel_wasm --lang rust --id org.example.wasmrs --name "Wasm Rust"
+
+# Zig：生成 zig/ (build.zig + main.zig)，pack.sh 自动调用 zig build-exe 输出 plugin/wasm/main.wasm
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+  --init . --type pixel_wasm --lang zig --id org.example.wasmzig --name "Wasm Zig"
+```
+
+### 3.3 静态校验与打包 `.revplugin`
+```bash
+# 从项目根目录自动识别 plugin/ 并静态校验
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py --check .
+
+# 校验并打包至 ./dist/<plugin_id>.revplugin（或直接运行 ./pack.sh）
+./pack.sh
+```
+
+---
+
+## 4. 开发期必避陷阱（高频 Bug 清单）
+
+1. **Shader 预乘 Alpha**: `uInput` 与 `gl_FragColor` 均为**预乘** RGBA（`rgb <= a`），调色/反相须先 `rgb / max(a, 1e-5)` 还原，算完乘回 `a`，否则半透明边缘出现白/黑亮边
+2. **Shader 坐标系**: `vTexCoord` 与 `point2d` 参数均为**顶向下**，不要重复上下翻转；参数 Uniform 名为 `u<key>`
+3. **WASM 地址 `0` 优化消除**: 宿主将像素写在线性内存偏移 `0`，C 编译器会把对地址 `0` 的普通解引用优化掉，必须用 `volatile uint8_t *` 读写像素
+4. **QuickJS `host.invoke` 解析与参数**: 返回值是 JSON **字符串**，脚本内必须 `JSON.parse(host.invoke(...))`；传入 `BigInt` 或循环引用对象会抛出 JS 异常
+5. **工具落笔回调 (`tools[].stroke`) 禁 `host.invoke`**: 落笔回调运行在哨兵令牌下，任何 `host.invoke` 都会立即被拒返回 `script run superseded`；文档/视图/笔刷态只读 `ctx.snapshot`，辅助图形直接返回 `overlay` 字段
+6. **控件树与 `params.json` 差异**:
+   - `params.json` 中 `select` 最多 `64` 项，选项为 `{value, label}` 对象
+   - 控件树 DSL 中 `select` 最多 `16` 项，选项为字符串数组，`value` 是整数下标；数值超 `[min, max]` 或缺失必填 `label` 会触发整树拒绝，不做隐式修正
+   - 大图走 `image` 节点时优先使用 `workspace` / `package` 引用而非 `inline`（`inline` 上限 `64 KiB`），且更新同 key 位图时必须变更 `rev` 刷新缓存
+7. **文本与路径规范**: 包内所有路径禁止 `..`、`.`、反斜杠、空格结尾或超 `256` 字符；`i18n/<locale>.json` 随包翻译名称、参数与菜单项
+
+---
+
+## 5. 宿主与真机验证清单
+
+- 若插件需随仓库内测或验证模型兼容，运行纯 Kotlin 单测确认无回归:
+  `./gradlew :app:testDebugUnitTest --tests "com.reverie.paint.model.Plugin*" --tests "com.reverie.paint.model.plugin.*"`
+- 安装测试: 把生成的 `.revplugin` 导入 ReveriePaint「插件管理」，若插件含高危权限记得点同意授权并启用
+- 调试排障: 利用「脚本控制台」绑定插件验证单条 `host.invoke` 调用，并在管理页「运行日志」查看 `PluginDiagnostics` 输出

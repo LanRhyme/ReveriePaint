@@ -15,7 +15,7 @@ import com.reverie.paint.core.DiagnosticsManager
  *  3. 文件名收敛成 `*.<ext>` —— 这一条针对异常 message 与 logcat 里最常见的泄漏形态:
  *     `.revp` 工程名、导出图文件名、参考图路径
  *
- * 契约见 docs/TELEMETRY.md §4 禁止清单。
+ * 契约见 docs/architecture/TELEMETRY.md §4 禁止清单。
  */
 object TelemetryScrubber {
 

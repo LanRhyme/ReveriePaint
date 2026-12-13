@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <style>
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--rv-text);
+    }
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--rv-panel-hi);
+      border: 1px solid var(--rv-hairline);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 11px;
+      color: var(--rv-sub-text);
+    }
+    .meta strong {
+      color: var(--rv-text);
+      font-weight: 600;
+    }
+    canvas {
+      width: 100%;
+      height: 150px;
+      border-radius: 10px;
+      border: 1px solid var(--rv-hairline);
+      display: block;
+      touch-action: none;
+    }
+    .actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .preview {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      border: 1px solid var(--rv-hairline);
+      flex-shrink: 0;
+    }
+    button {
+      flex: 1;
+      height: 28px;
+      border: none;
+      border-radius: 8px;
+      background: var(--rv-accent);
+      color: var(--rv-on-accent);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:active { opacity: 0.85; }
+    .status {
+      font-size: 11px;
+      color: var(--rv-sub-text);
+      min-height: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="meta">
+    <span id="docInfo">画布读取中…</span>
+    <strong id="hexText">#78909C</strong>
+  </div>
+  <canvas id="pad" width="208" height="150"></canvas>
+  <div class="actions">
+    <div id="swatch" class="preview"></div>
+    <button id="createBtn">按当前色建层</button>
+  </div>
+  <div id="status" class="status">拖动色盘选色 · 莫兰迪主题自动联动</div>
+
+  <script>
+    const pad = document.getElementById("pad");
+    const ctx = pad.getContext("2d");
+    const docInfo = document.getElementById("docInfo");
+    const hexText = document.getElementById("hexText");
+    const swatch = document.getElementById("swatch");
+    const statusEl = document.getElementById("status");
+    let hue = 200;
+    let sat = 0.25;
+    let val = 0.65;
+    let currentHex = "#78909C";
+
+    function hsvToHex(h, s, v) {
+      const c = v * s;
+      const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      const m = v - c;
+      let r = 0, g = 0, b = 0;
+      if (h < 60) { r = c; g = x; }
+      else if (h < 120) { r = x; g = c; }
+      else if (h < 180) { g = c; b = x; }
+      else if (h < 240) { g = x; b = c; }
+      else if (h < 300) { r = x; b = c; }
+      else { r = c; b = x; }
+      const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, "0").toUpperCase();
+      return "#" + toHex(r) + toHex(g) + toHex(b);
+    }
+
+    function renderPad() {
+      const w = pad.width, h = pad.height;
+      const gradH = ctx.createLinearGradient(0, 0, w, 0);
+      gradH.addColorStop(0.00, "#ff5555");
+      gradH.addColorStop(0.17, "#ffff55");
+      gradH.addColorStop(0.33, "#55ff55");
+      gradH.addColorStop(0.50, "#55ffff");
+      gradH.addColorStop(0.67, "#5555ff");
+      gradH.addColorStop(0.83, "#ff55ff");
+      gradH.addColorStop(1.00, "#ff5555");
+      ctx.fillStyle = gradH;
+      ctx.fillRect(0, 0, w, h);
+
+      const gradV = ctx.createLinearGradient(0, 0, 0, h);
+      gradV.addColorStop(0, "rgba(255,255,255,0.45)");
+      gradV.addColorStop(0.5, "rgba(128,128,128,0)");
+      gradV.addColorStop(1, "rgba(16,18,22,0.85)");
+      ctx.fillStyle = gradV;
+      ctx.fillRect(0, 0, w, h);
+
+      const cx = (hue / 360) * w;
+      const cy = (1 - val) * h;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 7, 0, Math.PI * 2);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      currentHex = hsvToHex(hue, sat, val);
+      hexText.textContent = currentHex;
+      swatch.style.background = currentHex;
+    }
+
+    function pickAt(clientX, clientY) {
+      const rect = pad.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      const ny = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+      hue = nx * 360;
+      val = 1 - ny;
+      sat = 0.35 + (1 - ny) * 0.45;
+      renderPad();
+    }
+
+    let dragging = false;
+    pad.addEventListener("pointerdown", (e) => {
+      dragging = true;
+      pad.setPointerCapture(e.pointerId);
+      pickAt(e.clientX, e.clientY);
+    });
+    pad.addEventListener("pointermove", (e) => { if (dragging) pickAt(e.clientX, e.clientY); });
+    pad.addEventListener("pointerup", () => { dragging = false; });
+    pad.addEventListener("pointercancel", () => { dragging = false; });
+
+    document.getElementById("createBtn").addEventListener("click", async () => {
+      const res = await window.reverie.invokeAsync("layers.create", { name: "HTML " + currentHex });
+      if (res && res.ok) {
+        statusEl.textContent = "已创建图层 #" + res.value.index + " (" + currentHex + ")";
+        window.reverie.log("htmlPad created layer", res.value.index);
+      } else {
+        statusEl.textContent = "创建失败: " + (res && res.error ? res.error : "unknown");
+      }
+    });
+
+    renderPad();
+    window.reverie.invokeAsync("document.info", {}).then((res) => {
+      if (res && res.ok) {
+        docInfo.textContent = res.value.width + "×" + res.value.height;
+      } else {
+        docInfo.textContent = "无文档权限";
+      }
+    });
+  </script>
+</body>
+</html>

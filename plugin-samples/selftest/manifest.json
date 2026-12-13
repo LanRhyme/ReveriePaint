@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "id": "org.reverie.selftest",
+  "name": "ReveriePaint 自检",
+  "version": "1.0.0",
+  "minAppVersion": "1.12.0",
+  "type": "script_js",
+  "author": "ReveriePaint",
+  "description": "逐个调用新增 Host API 并把结果写进诊断日志 (真机自检用)",
+  "permissions": [
+    "document_meta",
+    "layer_read",
+    "layer_write",
+    "selection_read",
+    "selection_write",
+    "palette_read",
+    "palette_write",
+    "canvas_write",
+    "export",
+    "network",
+    "brush_write",
+    "stylus_write",
+    "collab_read",
+    "model_infer",
+    "file_io",
+    "workspace",
+    "plugin_bus"
+  ],
+  "script": "scripts/main.js",
+  "actions": [
+    {
+      "id": "selftestGroup1",
+      "name": "自检·第一组API",
+      "entry": "selftestGroup1"
+    },
+    {
+      "id": "selftestDraw",
+      "name": "自检·插件笔迹",
+      "entry": "selftestDraw"
+    },
+    {
+      "id": "selftestView",
+      "name": "自检·画布操控",
+      "entry": "selftestView"
+    },
+    {
+      "id": "selftestModel",
+      "name": "自检·模型接口",
+      "entry": "selftestModel"
+    },
+    {
+      "id": "selftestGesture",
+      "name": "自检·屏蔽橡皮/液化吸色",
+      "entry": "selftestGesture"
+    },
+    {
+      "id": "selftestGestureOff",
+      "name": "自检·取消屏蔽",
+      "entry": "selftestGestureOff"
+    },
+    {
+      "id": "selftestLayers",
+      "name": "自检·图层查询与批量属性",
+      "entry": "selftestLayers"
+    },
+    {
+      "id": "selftestPrimitives",
+      "name": "自检·通用原语",
+      "entry": "selftestPrimitives"
+    }
+  ],
+  "tools": [
+    {
+      "id": "selftest",
+      "name": "自检",
+      "entry": "selftest"
+    },
+    {
+      "id": "strokeTool",
+      "name": "落笔回调自检",
+      "entry": "strokeToolMain",
+      "stroke": {
+        "enabled": true,
+        "onStart": "onStrokeStart",
+        "onMove": "onStrokeMove",
+        "onEnd": "onStrokeEnd",
+        "intervalMs": 32
+      }
+    }
+  ],
+  "panels": [
+    {
+      "id": "selftestPanel",
+      "name": "自检面板",
+      "entry": "panelSelftest",
+      "width": 240
+    },
+    {
+      "id": "slowPanel",
+      "name": "慢面板(超时测试)",
+      "entry": "panelSlow",
+      "width": 240
+    },
+    {
+      "id": "slowPanel2",
+      "name": "慢面板2(超时)",
+      "entry": "panelSlow2",
+      "width": 240
+    }
+  ],
+  "dialogs": [
+    {
+      "id": "selftestDialog",
+      "name": "自检对话框",
+      "entry": "dialogSelftest",
+      "width": 320,
+      "height": 260
+    }
+  ],
+  "bus": {
+    "publish": [
+      "selftest.ping"
+    ],
+    "subscribe": [
+      "selftest.ping"
+    ]
+  }
+}

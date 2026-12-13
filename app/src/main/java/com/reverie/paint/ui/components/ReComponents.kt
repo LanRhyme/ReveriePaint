@@ -1552,6 +1552,7 @@ fun ReSwitch(
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                 if (!change.pressed) {
                                     if (!scrollingVertically) {
+                                        change.consume()
                                         val nextChecked = if (dragging) {
                                             (dragProgress ?: startProgress) >= 0.5f
                                         } else {
@@ -1863,10 +1864,10 @@ fun ReTextButton(
     fontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
     fontWeight: FontWeight? = FontWeight.Medium,
     enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(Theme.corners.card),
 ) {
     val colors = Theme.current
     val interaction = remember { MutableInteractionSource() }
-    val shape = RoundedCornerShape(Theme.corners.card)
     val bg = when {
         containerColor != null -> containerColor
         primary -> colors.accent

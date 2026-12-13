@@ -141,6 +141,7 @@ import com.reverie.paint.ui.painting.layers.FilterBottomDock
 import com.reverie.paint.model.CanvasAdjustMode
 import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.model.RotationSnap
+import com.reverie.paint.ui.painting.plugin.PluginCanvasOverlay
 import com.reverie.paint.ui.painting.canvas.CanvasAdjustOverlay
 import com.reverie.paint.ui.painting.canvas.UndoScrubBar
 import com.reverie.paint.ui.painting.panels.CanvasAdjustPanel
@@ -1040,6 +1041,7 @@ fun PaintingPage(
                         vm.showLowStorageDialog || vm.showLowMemoryDialog ||
                         vm.showToolbarSqueezedDialog ||
                         canvasEditMenuCustomizeOpen || vm.shadingAssistDialogOpen ||
+                        vm.pluginManagerOpen || vm.pluginConsoleOpen ||
                         vm.activeLayerDrag != null,
                 ),
                 drawingGuidePanelOpen = drawingGuidePanelOpen,
@@ -1050,6 +1052,18 @@ fun PaintingPage(
                     // 进入 90° 倍数吸附区: 亮出角度 HUD (触觉反馈在 CanvasTouchView 内触发)
                     flashIndicator()
                 },
+            )
+
+            // 插件画布叠加层 (只画矢量指令与像素块, 不写引擎像素/不碰前缓冲; 位于画布之上、其它浮窗之下)
+            PluginCanvasOverlay(
+                vm = vm,
+                zoom = zoomState,
+                rotation = rotationState,
+                panX = panXState,
+                panY = panYState,
+                fitScale = fitScale,
+                flipX = vm.viewFlipX,
+                flipY = vm.viewFlipY,
             )
 
             // Diffusion Animation Canvas Overlay
@@ -1970,6 +1984,54 @@ fun PaintingPage(
                 hazeState = filterHaze,
                 opacity = vm.popupPanelOpacity,
             )
+        }
+
+        // ---- Plugin shader filter session panel (Phase 2) ----
+        androidx.compose.animation.AnimatedVisibility(
+            visible = vm.pluginFilterSession != null && chromeEntered,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomDockPadding)
+                    .zIndex(31f),
+            enter =
+                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
+                    androidx.compose.animation.slideInVertically(
+                        Motion.enterSpring(),
+                        initialOffsetY = { it / 2 },
+                    ),
+            exit =
+                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
+                    androidx.compose.animation.slideOutVertically(
+                        Motion.exitTween(180),
+                        targetOffsetY = { it / 2 },
+                    ),
+        ) {
+            com.reverie.paint.ui.painting.plugin.PluginFilterPanel(vm = vm, hazeState = hazeState)
+        }
+
+        // ---- Plugin tool options panel (Tool.PLUGIN, 宏工具不落笔) ----
+        androidx.compose.animation.AnimatedVisibility(
+            visible = tool == Tool.PLUGIN && vm.activePluginTool() != null && chromeEntered,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = bottomDockPadding)
+                    .zIndex(31f),
+            enter =
+                androidx.compose.animation.fadeIn(Motion.enterSpring()) +
+                    androidx.compose.animation.slideInVertically(
+                        Motion.enterSpring(),
+                        initialOffsetY = { it / 2 },
+                    ),
+            exit =
+                androidx.compose.animation.fadeOut(Motion.exitTween(180)) +
+                    androidx.compose.animation.slideOutVertically(
+                        Motion.exitTween(180),
+                        targetOffsetY = { it / 2 },
+                    ),
+        ) {
+            com.reverie.paint.ui.painting.plugin.PluginToolPanel(vm = vm, hazeState = hazeState)
         }
 
         // ---- Transform tool options panel ----

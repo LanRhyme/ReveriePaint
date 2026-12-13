@@ -32,6 +32,7 @@ enum class ShortcutCategory(
     FILTERS("filters", R.string.shortcut_cat_filters, R.drawable.ic_magicwand),
     PANELS("panels", R.string.shortcut_cat_panels, R.drawable.ic_menu),
     ANIMATION("animation", R.string.shortcut_cat_animation, R.drawable.ic_clock),
+    PLUGINS("plugins", R.string.shortcut_cat_plugins, R.drawable.ic_plugin),
     ;
 
     companion object {
@@ -82,6 +83,12 @@ enum class ShortcutSection(
 
     ANIM_PLAY("anim_play", ShortcutCategory.ANIMATION, R.string.shortcut_section_anim_play),
     ANIM_FRAME("anim_frame", ShortcutCategory.ANIMATION, R.string.shortcut_section_anim_frame),
+
+    PLUGIN_ACTIONS("plugin_actions", ShortcutCategory.PLUGINS, R.string.shortcut_section_plugin_actions),
+    PLUGIN_TOOLS("plugin_tools", ShortcutCategory.PLUGINS, R.string.shortcut_section_plugin_tools),
+    PLUGIN_PANELS("plugin_panels", ShortcutCategory.PLUGINS, R.string.shortcut_section_plugin_panels),
+    PLUGIN_DIALOGS("plugin_dialogs", ShortcutCategory.PLUGINS, R.string.shortcut_section_plugin_dialogs),
+    PLUGIN_FILTERS("plugin_filters", ShortcutCategory.PLUGINS, R.string.shortcut_section_plugin_filters),
     ;
 
     companion object {
@@ -116,6 +123,8 @@ data class ShortcutDefinition(
      * 工具不开临时模式。
      */
     val holdTemporary: Boolean = false,
+    /** 动态条目显示名 (插件快捷键等没有静态字符串资源时覆盖 [nameRes]) */
+    val dynamicLabel: String? = null,
 ) {
     /** 主按键（第一条），用于只关心一个按键的旧调用点与展示。 */
     val defaultKey: String get() = defaultKeys.firstOrNull() ?: NO_BINDING
@@ -148,6 +157,7 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.ERASER -> R.string.tool_eraser
     Tool.SMUDGE -> R.string.tool_smudge
     Tool.FILL -> R.string.tool_fill
+    Tool.PLUGIN -> R.string.plugin_tool_title
     Tool.ENCLOSE_FILL -> R.string.tool_enclose_fill
     Tool.GRADIENT -> R.string.tool_gradient
     Tool.SHAPES -> R.string.tool_shapes
@@ -534,7 +544,107 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
 private val SHORTCUT_BY_ID: Map<String, ShortcutDefinition> =
     ALL_SHORTCUT_DEFINITIONS.associateBy { it.id }
 
-fun findShortcutDefinition(id: String?): ShortcutDefinition? = id?.let { SHORTCUT_BY_ID[it] }
+// ============================================================================
+// 动态插件快捷键注册表 (线程安全快照, 读路径零分配)
+// ============================================================================
+
+/** 插件动态快捷键 id 前缀: `plugin_sc:<kind>:<pluginId>[:<itemId>]` */
+const val PLUGIN_SHORTCUT_ID_PREFIX = "plugin_sc:"
+
+const val PLUGIN_SHORTCUT_KIND_ACTION = "action"
+const val PLUGIN_SHORTCUT_KIND_TOOL = "tool"
+const val PLUGIN_SHORTCUT_KIND_PANEL = "panel"
+const val PLUGIN_SHORTCUT_KIND_DIALOG = "dialog"
+const val PLUGIN_SHORTCUT_KIND_FILTER = "filter"
+
+/** 判断快捷键 id 是否属于插件动态快捷键命名空间 */
+fun isPluginShortcutId(id: String): Boolean =
+    id.startsWith(PLUGIN_SHORTCUT_ID_PREFIX) && id.length > PLUGIN_SHORTCUT_ID_PREFIX.length
+
+/** 解析后的插件快捷键引用 */
+data class PluginShortcutRef(
+    val kind: String,
+    val pluginId: String,
+    val itemId: String?,
+)
+
+/** 组装插件快捷键 id */
+fun pluginShortcutId(kind: String, pluginId: String, itemId: String? = null): String =
+    if (itemId.isNullOrEmpty()) {
+        "$PLUGIN_SHORTCUT_ID_PREFIX$kind:$pluginId"
+    } else {
+        "$PLUGIN_SHORTCUT_ID_PREFIX$kind:$pluginId:$itemId"
+    }
+
+/**
+ * 解析 `plugin_sc:<kind>:<pluginId>[:<itemId>]`；非插件 id 或畸形段返回 null。
+ * 插件 id 与条目 id 均不含冒号，按 `:` 切分无歧义。
+ */
+fun parsePluginShortcutId(id: String): PluginShortcutRef? {
+    if (!isPluginShortcutId(id)) return null
+    val rest = id.substring(PLUGIN_SHORTCUT_ID_PREFIX.length)
+    val parts = rest.split(':')
+    if (parts.size != 2 && parts.size != 3) return null
+    val kind = parts[0]
+    val pluginId = parts[1]
+    val itemId = parts.getOrNull(2)
+    if (kind.isEmpty() || pluginId.isEmpty()) return null
+    if (itemId != null && itemId.isEmpty()) return null
+    return PluginShortcutRef(kind, pluginId, itemId)
+}
+
+/** 判断某条快捷键 id 是否归属指定插件 (精确段匹配，避免前缀撞名) */
+fun pluginShortcutBelongsToPlugin(shortcutId: String, pluginId: String): Boolean {
+    if (pluginId.isEmpty()) return false
+    return parsePluginShortcutId(shortcutId)?.pluginId == pluginId
+}
+
+private class DynamicShortcutSnapshot(
+    val dynamic: List<ShortcutDefinition>,
+    val byId: Map<String, ShortcutDefinition>,
+    val all: List<ShortcutDefinition>,
+)
+
+private val dynamicShortcutLock = Any()
+
+@Volatile
+private var dynamicShortcutSnapshot = DynamicShortcutSnapshot(
+    dynamic = emptyList(),
+    byId = emptyMap(),
+    all = ALL_SHORTCUT_DEFINITIONS,
+)
+
+/** 替换动态插件快捷键表：只接受以 [PLUGIN_SHORTCUT_ID_PREFIX] 开头的 id，按 id 保序去重 */
+fun setDynamicShortcutDefinitions(defs: List<ShortcutDefinition>) {
+    synchronized(dynamicShortcutLock) {
+        val deduped = ArrayList<ShortcutDefinition>(defs.size)
+        val byId = LinkedHashMap<String, ShortcutDefinition>(defs.size)
+        for (def in defs) {
+            if (!isPluginShortcutId(def.id)) continue
+            if (byId.containsKey(def.id)) continue
+            byId[def.id] = def
+            deduped.add(def)
+        }
+        val immutableDynamic = deduped.toList()
+        val all = if (immutableDynamic.isEmpty()) {
+            ALL_SHORTCUT_DEFINITIONS
+        } else {
+            ALL_SHORTCUT_DEFINITIONS + immutableDynamic
+        }
+        dynamicShortcutSnapshot = DynamicShortcutSnapshot(
+            dynamic = immutableDynamic,
+            byId = byId.toMap(),
+            all = all,
+        )
+    }
+}
+
+fun dynamicShortcutDefinitions(): List<ShortcutDefinition> = dynamicShortcutSnapshot.dynamic
+
+fun allShortcutDefinitions(): List<ShortcutDefinition> = dynamicShortcutSnapshot.all
+
+fun findShortcutDefinition(id: String?): ShortcutDefinition? =
+    id?.let { SHORTCUT_BY_ID[it] ?: dynamicShortcutSnapshot.byId[it] }
 
 // ============================================================================
 // 工具键长按临时切换 (transient tool)
@@ -649,6 +759,80 @@ fun isShortcutCustomized(bindings: Map<String, List<String>>, definition: Shortc
     return current.indices.any { !isShortcutMatch(current[it], definition.defaultKeys[it]) }
 }
 
+private val SHORTCUT_MODIFIER_TOKENS: Set<String> = setOf(
+    "ctrl", "leftctrl", "rightctrl", "control", "meta", "leftmeta", "rightmeta", "command", "win",
+    "alt", "leftalt", "rightalt", "option",
+    "shift", "leftshift", "rightshift",
+)
+
+/**
+ * 校验并采纳插件声明的推荐默认快捷键：
+ * 仅当格式合法 (含单一主键、无控制字符、非 Space/按住式保留键) 且不与任何内置默认快捷键
+ * 或 [occupiedKeys] 重叠时返回单元素列表，否则返回空列表 (内置与用户绑定始终优先)。
+ */
+fun resolvePluginDefaultKeys(
+    suggested: String?,
+    occupiedKeys: Set<String>,
+): List<String> {
+    val candidate = suggested?.trim().orEmpty()
+    if (candidate.isEmpty() || candidate.length > 64 || isNoBinding(candidate)) return emptyList()
+    if (candidate.any { it.code < 0x20 || it.code == 0x7f }) return emptyList()
+    if (isHoldBinding(candidate) || isShortcutMatch(candidate, "Space")) return emptyList()
+
+    val rawTokens = candidate.split("+")
+    if (rawTokens.any { it.trim().isEmpty() }) return emptyList()
+    var mainKeyCount = 0
+    for (rawToken in rawTokens) {
+        if (rawToken.trim().lowercase() !in SHORTCUT_MODIFIER_TOKENS) {
+            mainKeyCount++
+        }
+    }
+    if (mainKeyCount != 1) return emptyList()
+    if (normalizeShortcut(candidate).isEmpty()) return emptyList()
+
+    val hitsBuiltIn = ALL_SHORTCUT_DEFINITIONS.any { def ->
+        def.defaultKeys.any { shortcutKeysOverlap(it, candidate) }
+    }
+    if (hitsBuiltIn) return emptyList()
+    if (occupiedKeys.any { shortcutKeysOverlap(it, candidate) }) return emptyList()
+    return listOf(candidate)
+}
+
+/**
+ * 按 4 级优先级找出命中某次按键的动作定义：
+ * 1. 内置动作的用户自定义绑定
+ * 2. 动态插件动作的用户自定义绑定
+ * 3. 内置动作的出厂默认 (未在 [bindings] 中被覆盖或显式解绑)
+ * 4. 动态插件动作的默认绑定 (未在 [bindings] 中被覆盖或显式解绑)
+ */
+fun findShortcutDefinitionForKey(
+    bindings: Map<String, List<String>>,
+    keyStr: String,
+): ShortcutDefinition? {
+    if (keyStr.isBlank()) return null
+    val dynamicDefs = dynamicShortcutDefinitions()
+    // 1. 内置自定义
+    ALL_SHORTCUT_DEFINITIONS.firstOrNull { def ->
+        val bound = bindings[def.id] ?: return@firstOrNull false
+        bound.any { shortcutBindingMatchesKey(it, keyStr) }
+    }?.let { return it }
+    // 2. 动态插件自定义
+    dynamicDefs.firstOrNull { def ->
+        val bound = bindings[def.id] ?: return@firstOrNull false
+        bound.any { shortcutBindingMatchesKey(it, keyStr) }
+    }?.let { return it }
+    // 3. 内置默认
+    ALL_SHORTCUT_DEFINITIONS.firstOrNull { def ->
+        if (bindings.containsKey(def.id)) return@firstOrNull false
+        def.defaultKeys.any { shortcutBindingMatchesKey(it, keyStr) }
+    }?.let { return it }
+    // 4. 动态插件默认
+    return dynamicDefs.firstOrNull { def ->
+        if (bindings.containsKey(def.id)) return@firstOrNull false
+        def.defaultKeys.any { shortcutBindingMatchesKey(it, keyStr) }
+    }
+}
+
 /** 与目标按键冲突的其他动作。 */
 fun findShortcutConflicts(
     bindings: Map<String, List<String>>,
@@ -657,7 +841,7 @@ fun findShortcutConflicts(
 ): List<ShortcutDefinition> {
     val cleanKeys = keys.filter { !isNoBinding(it) }
     if (cleanKeys.isEmpty()) return emptyList()
-    return ALL_SHORTCUT_DEFINITIONS.filter { other ->
+    return allShortcutDefinitions().filter { other ->
         other.id != id && resolveShortcutKeys(bindings, other).any { bound ->
             cleanKeys.any { shortcutKeysOverlap(bound, it) }
         }
@@ -666,7 +850,7 @@ fun findShortcutConflicts(
 
 /** 当前绑定表里所有互相冲突的动作 id。 */
 fun findConflictingShortcutIds(bindings: Map<String, List<String>>): Set<String> {
-    val assigned = ALL_SHORTCUT_DEFINITIONS.flatMap { def ->
+    val assigned = allShortcutDefinitions().flatMap { def ->
         resolveShortcutKeys(bindings, def).filter { !isNoBinding(it) }.map { def.id to it }
     }
     val conflicting = mutableSetOf<String>()
@@ -722,8 +906,8 @@ fun encodeShortcutBindings(bindings: Map<String, List<String>>): String {
 }
 
 /**
- * 解析绑定文本。[bindings] 中只保留当前版本认识的 id（跨版本容错），
- * 单行动作内按键去重并丢弃占位符。
+ * 解析绑定文本。[bindings] 中保留当前版本认识的 id 以及 `plugin_sc:` 插件绑定
+ * (冷启动插件异步扫描完成前不得丢弃用户的插件快捷键)，单行动作内按键去重并丢弃占位符。
  */
 fun decodeShortcutBindings(text: String?): Map<String, List<String>> {
     if (text.isNullOrBlank()) return emptyMap()
@@ -733,7 +917,8 @@ fun decodeShortcutBindings(text: String?): Map<String, List<String>> {
         if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
         val cells = trimmed.split('\t')
         val id = cells.firstOrNull()?.trim().orEmpty()
-        if (id.isEmpty() || findShortcutDefinition(id) == null) continue
+        if (id.isEmpty()) continue
+        if (findShortcutDefinition(id) == null && !isPluginShortcutId(id)) continue
         val keys = cells.drop(1)
             .map { it.trim() }
             .filter { !isNoBinding(it) }
@@ -844,6 +1029,21 @@ fun shortcutPresetOverrides(preset: ShortcutPreset): Map<String, List<String>> {
             if (result.containsKey(definition.id)) continue
             val kept = definition.defaultKeys.filterNot { normalizeShortcut(it).startsWith("CTRL") }
             if (kept.size != definition.defaultKeys.size) result[definition.id] = kept
+        }
+    }
+    return result
+}
+
+/** 切换内置方案预设时保留用户的 `plugin_sc:` 自定义绑定 (仅重置全部时才一并清空)。 */
+fun applyShortcutPresetPreservingPlugins(
+    currentBindings: Map<String, List<String>>,
+    preset: ShortcutPreset,
+): Map<String, List<String>> {
+    val result = LinkedHashMap<String, List<String>>()
+    result.putAll(shortcutPresetOverrides(preset))
+    for ((id, keys) in currentBindings) {
+        if (isPluginShortcutId(id)) {
+            result[id] = keys
         }
     }
     return result

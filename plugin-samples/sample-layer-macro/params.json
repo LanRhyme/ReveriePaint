@@ -1,0 +1,24 @@
+{
+  "params": [
+    {
+      "key": "layerName",
+      "type": "select",
+      "label": "New layer name",
+      "default": "Sketch",
+      "options": [
+        { "value": "Sketch", "label": "Sketch" },
+        { "value": "Draft", "label": "Draft" },
+        { "value": "Notes", "label": "Notes" }
+      ]
+    },
+    {
+      "key": "opacity",
+      "type": "int",
+      "label": "Layer opacity",
+      "default": 100,
+      "min": 10,
+      "max": 100,
+      "step": 5
+    }
+  ]
+}

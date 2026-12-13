@@ -174,7 +174,7 @@ internal object PerfHud {
         canvas.restoreToCount(save)
     }
 
-    // ---- 液化网格可视化 (Phase 2 自检用, 见 docs/RENDER-OPTIMIZATION.md §9.1) ----
+    // ---- 液化网格可视化 (Phase 2 自检用, 见 docs/architecture/RENDER-OPTIMIZATION.md §9.1) ----
     /** 是否把当前液化网格叠加到画布上: `setprop debug.reverie.lqgrid 1` */
     val gridOverlayEnabled: Boolean get() = enabled && PerfTrace.gridOverlayByProp
 

@@ -58,7 +58,7 @@ PaintViewModelProjects.kt:184 (saveProject) / :265 (autoSaveProject) / :329 (eme
 - PNG 条目关闭容器压缩：`:375`；已压缩资产直存：`isPrecompressedAsset`（`:389`）
 - 校验 + fsync + 原子 rename：`:511-559`
 - 异步保存：`:810`
-- `PaintRecorder.serialize()` 零拷贝：`docs/RENDER-OPTIMIZATION.md §3.5`
+- `PaintRecorder.serialize()` 零拷贝：`docs/architecture/RENDER-OPTIMIZATION.md §3.5`
 
 **仍存在的可优化浪费（逐条已核对源码）**
 
@@ -160,7 +160,7 @@ PaintViewModelProjects.kt:184 (saveProject) / :265 (autoSaveProject) / :329 (eme
 原计划先以默认 0 上线、跑完 §2.9 全矩阵后再改默认 1。**实际执行**：2026-10-26 已在真机覆盖
 笔画/橡皮/填充/变换/液化/撤销 + 图层增删改序可见性 + 保存重开 + 1.6.0 产物往返回环（均 `saveverify` 0 不一致）后，
 按维护者指示改为**默认开启**；`debug.reverie.saveincr 0` 保留为整轮回退开关。未覆盖路径清单见
-`docs/RENDER-OPTIMIZATION.md` §12「默认开启的覆盖面」。
+`docs/architecture/RENDER-OPTIMIZATION.md` §12「默认开启的覆盖面」。
 
 #### 2.8 安全网 `debug.reverie.saveverify`
 开启后对每个"被复用"的条目，用当前设备重新转换成 QImage 与旧 PNG 解码后的像素逐字节比对，不一致即 logcat 报错并强制该次保存重编码（release 保留代码，仅由 prop 开启，平时零开销）。
@@ -246,7 +246,7 @@ adb logcat -s RP_IO Ravenna                      # 看保存 profile
 
 ## 7. 文档与提交
 
-- `docs/RENDER-OPTIMIZATION.md` 新增一节「保存性能（.revp）」：现状链路、Phase 0 读数、每项改动的依据与实测、增量保存的判据与回退、`saveverify` 用法、以及"不得回退的既有优化"清单（防后人改回去）。
+- `docs/architecture/RENDER-OPTIMIZATION.md` 新增一节「保存性能（.revp）」：现状链路、Phase 0 读数、每项改动的依据与实测、增量保存的判据与回退、`saveverify` 用法、以及"不得回退的既有优化"清单（防后人改回去）。
 - `docs/PROGRESS.md` 勾选里程碑。
 - 提交（Conventional Commits，中文，body 写根因 + 真机验证结果 + 回退开关）：
   1. `perf(io): 保存阶段细分埋点并修正 revpSaveStats 数组越界`

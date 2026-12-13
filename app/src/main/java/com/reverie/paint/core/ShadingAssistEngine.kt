@@ -9,6 +9,9 @@ import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import android.graphics.Bitmap
 import android.util.Log
+import com.reverie.paint.core.plugin.ModelSessionCache
+import com.reverie.paint.core.plugin.modelIntraOpThreads
+import com.reverie.paint.core.plugin.modelLowRam
 import com.reverie.paint.model.CelSteps
 import com.reverie.paint.model.ShadingAssistConfig
 import com.reverie.paint.model.ShadingMode
@@ -101,10 +104,38 @@ object ShadingAssistEngine {
         if (!modelFile.exists() || modelFile.length() <= 0) return@withContext null
 
         val env = OrtEnvironment.getEnvironment()
-        val opts = OrtSession.SessionOptions()
+        // 会话**用完即弃** (noCache): 智能阴影只是偶发功能, 常驻一份 35MB+ 的 native 权重会把
+        // isMemoryTight() 顶上去 —— 而那正是插件 model.infer 的拒绝门, 等于用过一次智能阴影
+        // 就把插件推理永久拒掉。旧实现每次新建+关闭会话, 行为与内存口径都回到那个样子。
+        // 缓存键仍带 lastModified/length ⇒ 模型文件被替换后自动换新会话。
+        val ctx = PaintViewModel.currentInstance?.takeIf { it.isAppContextReady() }?.appContext
+        val lowRam = if (ctx != null) modelLowRam(ctx) else false
+        val maxHeap = Runtime.getRuntime().maxMemory()
+        val lease = try {
+            ModelSessionCache.acquire(
+                key = "shading:${modelFile.absolutePath}:${modelFile.lastModified()}:${modelFile.length()}",
+                weightBytes = modelFile.length(),
+                lowRam = lowRam,
+                noCache = true,
+            ) {
+                val opts = OrtSession.SessionOptions()
+                try {
+                    opts.setIntraOpNumThreads(modelIntraOpThreads(lowRam, maxHeap))
+                    env.createSession(modelFile.absolutePath, opts)
+                } finally {
+                    try {
+                        opts.close()
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        } catch (e: Throwable) {
+            Log.e(TAG, "estimateRawDepth failed to load model: ${modelFile.name}", e)
+            return@withContext null
+        }
         try {
-            opts.setIntraOpNumThreads(4)
-            env.createSession(modelFile.absolutePath, opts).use { sess ->
+            lease.use { held ->
+                val sess = held.session
                 val inputInfo = sess.inputInfo
                 if (inputInfo.isEmpty()) return@withContext null
                 val inputName = inputInfo.keys.first()
@@ -241,10 +272,6 @@ object ShadingAssistEngine {
         } catch (e: Throwable) {
             Log.e(TAG, "estimateRawDepth failed with model: ${modelFile.name}", e)
             return@withContext null
-        } finally {
-            try {
-                opts.close()
-            } catch (_: Throwable) {}
         }
     }
 

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.components
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -33,13 +34,14 @@ import com.reverie.paint.model.InlinePart
 import com.reverie.paint.model.InlineStyleType
 import com.reverie.paint.model.MarkdownBlock
 import com.reverie.paint.model.MarkdownParser
-import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
+import java.util.Locale
 
 @Composable
 fun MarkdownView(
     markdown: String,
     modifier: Modifier = Modifier,
+    allowedLinkSchemes: Set<String>? = null,
 ) {
     val colors = Theme.current
     val blocks = remember(markdown) { MarkdownParser.parse(markdown) }
@@ -54,10 +56,10 @@ fun MarkdownView(
                     MarkdownHeader(block)
                 }
                 is MarkdownBlock.ListItem -> {
-                    MarkdownListItem(block)
+                    MarkdownListItem(block, allowedLinkSchemes = allowedLinkSchemes)
                 }
                 is MarkdownBlock.BlockQuote -> {
-                    MarkdownBlockQuote(block)
+                    MarkdownBlockQuote(block, allowedLinkSchemes = allowedLinkSchemes)
                 }
                 is MarkdownBlock.CodeBlock -> {
                     MarkdownCodeBlock(block)
@@ -65,7 +67,7 @@ fun MarkdownView(
                 is MarkdownBlock.HorizontalRule -> {
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 4.dp),
-                        color = Morandi.subText.copy(alpha = 0.2f),
+                        color = colors.subText.copy(alpha = 0.2f),
                         thickness = 1.dp,
                     )
                 }
@@ -73,6 +75,7 @@ fun MarkdownView(
                     MarkdownRichText(
                         text = block.text,
                         modifier = Modifier.fillMaxWidth(),
+                        allowedLinkSchemes = allowedLinkSchemes,
                     )
                 }
             }
@@ -103,12 +106,12 @@ private fun MarkdownHeader(block: MarkdownBlock.Header) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(Theme.corners.xs))
-                        .background(Morandi.accent.copy(alpha = 0.16f))
+                        .background(colors.accent.copy(alpha = 0.16f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         text = block.text,
-                        color = Morandi.accent,
+                        color = colors.accent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -128,7 +131,7 @@ private fun MarkdownHeader(block: MarkdownBlock.Header) {
                         .width(3.dp)
                         .height(13.dp)
                         .clip(RoundedCornerShape(Theme.corners.xs))
-                        .background(Morandi.accent),
+                        .background(colors.accent),
                 )
                 Text(
                     text = block.text,
@@ -151,7 +154,11 @@ private fun MarkdownHeader(block: MarkdownBlock.Header) {
 }
 
 @Composable
-private fun MarkdownListItem(block: MarkdownBlock.ListItem) {
+private fun MarkdownListItem(
+    block: MarkdownBlock.ListItem,
+    allowedLinkSchemes: Set<String>? = null,
+) {
+    val colors = Theme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -161,7 +168,7 @@ private fun MarkdownListItem(block: MarkdownBlock.ListItem) {
         if (block.ordered) {
             Text(
                 text = "${block.number ?: 1}.",
-                color = Morandi.subText,
+                color = colors.subText,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier
@@ -174,19 +181,24 @@ private fun MarkdownListItem(block: MarkdownBlock.ListItem) {
                     .padding(top = 6.5.dp, end = 8.dp)
                     .size(5.dp)
                     .clip(CircleShape)
-                    .background(Morandi.accent),
+                    .background(colors.accent),
             )
         }
 
         MarkdownRichText(
             text = block.text,
             modifier = Modifier.weight(1f, fill = false),
+            allowedLinkSchemes = allowedLinkSchemes,
         )
     }
 }
 
 @Composable
-private fun MarkdownBlockQuote(block: MarkdownBlock.BlockQuote) {
+private fun MarkdownBlockQuote(
+    block: MarkdownBlock.BlockQuote,
+    allowedLinkSchemes: Set<String>? = null,
+) {
+    val colors = Theme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -198,13 +210,14 @@ private fun MarkdownBlockQuote(block: MarkdownBlock.BlockQuote) {
                 .width(3.dp)
                 .height(18.dp)
                 .clip(RoundedCornerShape(Theme.corners.xs))
-                .background(Morandi.subText.copy(alpha = 0.45f)),
+                .background(colors.subText.copy(alpha = 0.45f)),
         )
         Spacer(Modifier.width(8.dp))
         MarkdownRichText(
             text = block.text,
             fontStyle = FontStyle.Italic,
             modifier = Modifier.fillMaxWidth(),
+            allowedLinkSchemes = allowedLinkSchemes,
         )
     }
 }
@@ -217,7 +230,7 @@ private fun MarkdownCodeBlock(block: MarkdownBlock.CodeBlock) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(Theme.corners.sm))
-            .background(Morandi.panel.copy(alpha = 0.7f))
+            .background(colors.panel.copy(alpha = 0.7f))
             .padding(8.dp),
     ) {
         Text(
@@ -231,26 +244,35 @@ private fun MarkdownCodeBlock(block: MarkdownBlock.CodeBlock) {
     }
 }
 
+private fun isLinkAllowed(url: String?, allowedLinkSchemes: Set<String>?): Boolean {
+    val raw = url?.trim()
+    if (raw.isNullOrEmpty()) return false
+    if (allowedLinkSchemes == null) return true
+    val scheme = Uri.parse(raw).scheme?.lowercase(Locale.ROOT) ?: return false
+    return allowedLinkSchemes.any { it.equals(scheme, ignoreCase = true) }
+}
+
 @Composable
 private fun MarkdownRichText(
     text: String,
     modifier: Modifier = Modifier,
     fontStyle: FontStyle = FontStyle.Normal,
+    allowedLinkSchemes: Set<String>? = null,
 ) {
     val colors = Theme.current
     val parts = remember(text) { MarkdownParser.parseInline(text) }
 
-    val linkStyles = remember {
+    val linkStyles = remember(colors) {
         TextLinkStyles(
             style = SpanStyle(
-                color = Morandi.accent,
+                color = colors.accent,
                 textDecoration = TextDecoration.Underline,
                 fontWeight = FontWeight.Medium,
             )
         )
     }
 
-    val annotatedString = remember(parts, colors) {
+    val annotatedString = remember(parts, colors, allowedLinkSchemes) {
         buildAnnotatedString {
             parts.forEach { part ->
                 when (part.type) {
@@ -279,8 +301,8 @@ private fun MarkdownRichText(
                         withStyle(
                             SpanStyle(
                                 fontFamily = FontFamily.Monospace,
-                                color = Morandi.accent,
-                                background = Morandi.panel.copy(alpha = 0.8f),
+                                color = colors.accent,
+                                background = colors.panel.copy(alpha = 0.8f),
                                 fontSize = 11.sp,
                             )
                         ) {
@@ -291,15 +313,15 @@ private fun MarkdownRichText(
                         withStyle(
                             SpanStyle(
                                 textDecoration = TextDecoration.LineThrough,
-                                color = Morandi.subText,
+                                color = colors.subText,
                             )
                         ) {
                             append(part.text)
                         }
                     }
                     InlineStyleType.LINK -> {
-                        if (!part.linkUrl.isNullOrBlank()) {
-                            withLink(LinkAnnotation.Url(url = part.linkUrl, styles = linkStyles)) {
+                        if (isLinkAllowed(part.linkUrl, allowedLinkSchemes)) {
+                            withLink(LinkAnnotation.Url(url = part.linkUrl!!.trim(), styles = linkStyles)) {
                                 append(part.text)
                             }
                         } else {

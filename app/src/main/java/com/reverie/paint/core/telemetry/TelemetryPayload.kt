@@ -13,7 +13,7 @@ import java.util.TimeZone
  * 上报体的组装与解析。纯 Kotlin、不依赖 Android(不用 org.json), 便于 JVM 单测。
  *
  * 输入是 [com.reverie.paint.core.CrashHandler] 与 [com.reverie.paint.cpp.ReverieCrashHandler]
- * 早就写到本地的那些报告, 输出是 docs/TELEMETRY.md §5 的契约 JSON。
+ * 早就写到本地的那些报告, 输出是 docs/architecture/TELEMETRY.md §5 的契约 JSON。
  * 这里只做"搬运 + 规约", 不新增任何采集点 —— 采集层已经有 100 条面包屑与完整现场。
  */
 object TelemetryPayload {
@@ -453,7 +453,7 @@ object TelemetryPayload {
         val entries = lines.mapNotNull { BreadcrumbTags.parseLine(it.removePrefix("- ").trim()) }
             .takeLast(MAX_CRUMBS)
         if (entries.isEmpty()) return emptyList()
-        // 旧格式(docs/TELEMETRY.md §2.1)没有时间戳, 此时无法算真偏移, 统一给 0
+        // 旧格式(docs/architecture/TELEMETRY.md §2.1)没有时间戳, 此时无法算真偏移, 统一给 0
         if (entries.any { it.atMsOfDay <= 0L }) {
             return entries.map { TelemetryCrumb(0L, it.category, it.tag) }
         }

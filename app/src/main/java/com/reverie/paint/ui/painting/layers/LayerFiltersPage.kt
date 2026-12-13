@@ -237,6 +237,7 @@ internal fun FiltersPage(
     onBack: () -> Unit,
     onSelectFilter: (Int, String) -> Unit,
     initialCategoryId: String? = null,
+    onClosePanel: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val categories = FILTER_CATEGORY_DEFS
@@ -245,6 +246,7 @@ internal fun FiltersPage(
     var selectedCategory by remember(initialCategoryId) {
         mutableStateOf(initialCategoryId?.let { id -> categories.firstOrNull { it.id == id } })
     }
+    var showPluginPicker by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // Top Header
@@ -338,6 +340,55 @@ internal fun FiltersPage(
                             )
                         }
                     }
+
+                    // 插件滤镜入口 (Phase 2): 列出已启用且授权的 Shader 滤镜插件
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .noRippleClickable { showPluginPicker = true }
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(Theme.cornerShape(8.dp))
+                                    .background(Morandi.accent.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_plugin),
+                                    contentDescription = null,
+                                    tint = Morandi.accent,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Column {
+                                Text(
+                                    stringResource(R.string.plugin_filters_entry),
+                                    color = Morandi.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    stringResource(R.string.plugin_manager_entry_desc),
+                                    color = Morandi.subText,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                        Icon(
+                            painterResource(R.drawable.ic_chevron),
+                            contentDescription = null,
+                            tint = Morandi.subText.copy(alpha = 0.5f),
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             } else {
                 // Category Filters (Level 2)
@@ -374,6 +425,18 @@ internal fun FiltersPage(
                 }
             }
         }
+    }
+
+    if (showPluginPicker) {
+        com.reverie.paint.ui.painting.plugin.PluginFilterPickerDialog(
+            vm = vm,
+            indices = indices,
+            onDismiss = { showPluginPicker = false },
+            onStarted = {
+                showPluginPicker = false
+                onClosePanel?.invoke()
+            },
+        )
     }
 }
 

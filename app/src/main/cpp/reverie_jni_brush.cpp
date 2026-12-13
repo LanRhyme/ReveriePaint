@@ -24,11 +24,11 @@ extern "C" {
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushSecondaryColor(JNIEnv *env, jobject, jstring color)
 {
-    const char *c = env->GetStringUTFChars(color, nullptr);
-    if (c) {
-        core()->setBrushSecondaryColor(QColor(QString::fromUtf8(c)));
-        env->ReleaseStringUTFChars(color, c);
-    }
+    if (!color) return;
+    std::string utf8;
+    // 取字符失败 (OOM) 时跳过, 与原先 `if (c)` 一致
+    if (!reverieJstringToStdChecked(env, color, utf8)) return;
+    core()->setBrushSecondaryColor(QColor(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()))));
 }
 
 JNIEXPORT void JNICALL
@@ -46,18 +46,16 @@ Java_com_reverie_paint_core_ReverieCoreBridge_brushPressureFraction(JNIEnv *, jo
 JNIEXPORT jint JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadBrushPresetsFromDir(JNIEnv *env, jobject, jstring dirPath)
 {
-    const char *p = env->GetStringUTFChars(dirPath, nullptr);
-    const int n = core()->loadBrushPresetsFromDir(QString::fromUtf8(p));
-    env->ReleaseStringUTFChars(dirPath, p);
+    const std::string utf8 = reverieJstringToStd(env, dirPath);
+    const int n = core()->loadBrushPresetsFromDir(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return n;
 }
 
 JNIEXPORT jint JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadBrushResources(JNIEnv *env, jobject, jstring dirPath)
 {
-    const char *p = env->GetStringUTFChars(dirPath, nullptr);
-    const int n = core()->loadBrushResources(QString::fromUtf8(p));
-    env->ReleaseStringUTFChars(dirPath, p);
+    const std::string utf8 = reverieJstringToStd(env, dirPath);
+    const int n = core()->loadBrushResources(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return n;
 }
 
@@ -65,9 +63,8 @@ JNIEXPORT jint JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadPatternResources(JNIEnv *env, jobject, jstring dirPath)
 {
     if (!dirPath) return 0;
-    const char *p = env->GetStringUTFChars(dirPath, nullptr);
-    const int n = core()->loadPatternResources(QString::fromUtf8(p));
-    env->ReleaseStringUTFChars(dirPath, p);
+    const std::string utf8 = reverieJstringToStd(env, dirPath);
+    const int n = core()->loadPatternResources(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return n;
 }
 
@@ -81,9 +78,8 @@ JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadBrushPresetFile(JNIEnv *env, jobject, jstring path)
 {
     if (!path) return JNI_FALSE;
-    const char *p = env->GetStringUTFChars(path, nullptr);
-    const bool ok = core()->loadBrushPresetFile(QString::fromUtf8(p));
-    env->ReleaseStringUTFChars(path, p);
+    const std::string utf8 = reverieJstringToStd(env, path);
+    const bool ok = core()->loadBrushPresetFile(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -125,14 +121,14 @@ JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetName(JNIEnv *env, jobject, jint index)
 {
     const QString name = core()->brushPresetName(index);
-    return env->NewStringUTF(name.toUtf8().constData());
+    return reverieQStringToJstring(env, name);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetPath(JNIEnv *env, jobject, jint index)
 {
     const QString path = core()->brushPresetPath(index);
-    return env->NewStringUTF(path.toUtf8().constData());
+    return reverieQStringToJstring(env, path);
 }
 
 JNIEXPORT void JNICALL
@@ -145,28 +141,28 @@ JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetPaintOpId(JNIEnv *env, jobject, jint index)
 {
     const QString id = core()->brushPresetPaintOpId(index);
-    return env->NewStringUTF(id.toUtf8().constData());
+    return reverieQStringToJstring(env, id);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetCompositeOp(JNIEnv *env, jobject, jint index)
 {
     const QString op = core()->brushPresetCompositeOp(index);
-    return env->NewStringUTF(op.toUtf8().constData());
+    return reverieQStringToJstring(env, op);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_currentBrushPaintOpId(JNIEnv *env, jobject)
 {
     const QString id = core()->currentBrushPaintOpId();
-    return env->NewStringUTF(id.toUtf8().constData());
+    return reverieQStringToJstring(env, id);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_brushPresetTipFilename(JNIEnv *env, jobject, jint index)
 {
     const QString tip = core()->brushPresetTipFilename(index);
-    return env->NewStringUTF(tip.toUtf8().constData());
+    return reverieQStringToJstring(env, tip);
 }
 
 JNIEXPORT jbyteArray JNICALL
@@ -284,9 +280,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setPresetIsEraser(JNIEnv *, jobjec
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushCompositeOp(JNIEnv *env, jobject, jstring op)
 {
-    const char *o = env->GetStringUTFChars(op, nullptr);
-    core()->setBrushCompositeOp(QString::fromUtf8(o));
-    env->ReleaseStringUTFChars(op, o);
+    const std::string utf8 = reverieJstringToStd(env, op);
+    core()->setBrushCompositeOp(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
 }
 
 JNIEXPORT void JNICALL
@@ -304,9 +299,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setMinDabStepEnabled(JNIEnv *, job
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushColor(JNIEnv *env, jobject, jstring color)
 {
-    const char *c = env->GetStringUTFChars(color, nullptr);
-    core()->setBrushColorName(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(color, c);
+    const std::string utf8 = reverieJstringToStd(env, color);
+    core()->setBrushColorName(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
 }
 
 JNIEXPORT void JNICALL
@@ -422,6 +416,48 @@ JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_touchStrokeCancel(JNIEnv *, jobject)
 {
     core()->touchStrokeCancel();
+}
+
+// ---- 插件 dab 级笔迹会话 (只做参数搬运, 会话状态机在 ReverieCoreStroke.cpp) ----
+// 返回码见 ReverieCore::PluginStrokeResult: 0 = 成功, 负数 = 失败码;
+// pluginStrokeDab 返回本批实际落墨的 dab 数 (>= 0) 或负数失败码。
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginStrokeBegin(JNIEnv *, jobject)
+{
+    return core()->pluginStrokeBegin();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginStrokeDab(
+    JNIEnv *env, jobject, jfloatArray coords, jint count)
+{
+    if (!coords || count <= 0) {
+        // 参数非法也必须回滚会话 (core 侧同样的失败分支都回滚), 否则会话停在半开
+        core()->pluginStrokeCancel();
+        return ReverieCore::kPluginStrokeErrBadArgs;
+    }
+    const jsize len = env->GetArrayLength(coords);
+    jfloat *c = env->GetFloatArrayElements(coords, nullptr);
+    if (!c) {
+        core()->pluginStrokeCancel();
+        return ReverieCore::kPluginStrokeErrBadArgs;
+    }
+    const int painted = core()->pluginStrokeDab(c, int(len), int(count));
+    env->ReleaseFloatArrayElements(coords, c, JNI_ABORT);
+    return painted;
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginStrokeEnd(JNIEnv *, jobject)
+{
+    return core()->pluginStrokeEnd();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginStrokeCancel(JNIEnv *, jobject)
+{
+    return core()->pluginStrokeCancel();
 }
 
 JNIEXPORT void JNICALL

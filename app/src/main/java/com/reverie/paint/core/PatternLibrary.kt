@@ -63,12 +63,12 @@ internal object PatternLibrary {
         }
     }
 
-    fun import(context: Context, uri: Uri): FillPattern {
+    fun import(context: Context, uri: Uri, preferredName: String = "pattern.png"): FillPattern {
         val pattern = decode(context, uri, "")
         val storeRoot = com.reverie.paint.core.brushstore.BrushStoreBootstrap.storeRoot(context.filesDir)
         val rStore = com.reverie.paint.core.brushstore.BrushStoreBootstrap.resourceStore
             ?: com.reverie.paint.core.brushstore.ResourceStore(storeRoot)
-        val ref = rStore.register(pattern.png, com.reverie.paint.core.brushstore.ResourceStore.Kind.PATTERN, "pattern.png")
+        val ref = rStore.register(pattern.png, com.reverie.paint.core.brushstore.ResourceStore.Kind.PATTERN, preferredName)
         return pattern.copy(name = ref.file.removeSuffix(".png").take(12))
     }
 

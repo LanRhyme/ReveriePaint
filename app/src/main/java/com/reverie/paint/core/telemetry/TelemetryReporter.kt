@@ -27,7 +27,7 @@ import java.util.zip.GZIPOutputStream
 /**
  * 崩溃现场的上报通路。
  *
- * 设计原则(见 docs/TELEMETRY.md):
+ * 设计原则(见 docs/architecture/TELEMETRY.md):
  *  - 只在后台线程跑, 一律 daemon; 启动后延迟 30s 触发, 不参与首帧
  *  - 端点为空(未注入 BuildConfig)时整条链路编译期短路成 no-op
  *  - 任何异常都不允许冒泡到调用方; 上报失败永不删除用户的本地日志

@@ -1,0 +1,22 @@
+{
+  "name": "示例色调",
+  "description": "示例 Shader 滤镜：色调叠加 + 亮度/对比度 + 暗角",
+  "params": {
+    "tint": "色调颜色",
+    "amount": "色调强度",
+    "brightness": "亮度",
+    "contrast": "对比度",
+    "vignette": "暗角强度",
+    "preserveAlpha": "保留透明度",
+    "blendMode": "混合模式",
+    "center": "暗角中心"
+  },
+  "options": {
+    "blendMode": {
+      "normal": "正常",
+      "multiply": "正片叠底",
+      "screen": "滤色",
+      "overlay": "叠加"
+    }
+  }
+}

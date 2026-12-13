@@ -57,7 +57,7 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 - **事件流回放与安全保存**: 二进制轻量笔迹录制, 支持倍速延时回放与后台定时自动保存机制
 - **多人茶绘联机**: 基于 EasyTier 的实时协同绘画, 支持房间加密隔离、P2P 直连打洞与受限网络自动中继
 
-更多功能细节与开发文档可参阅 [官方使用指南](https://reveriepaint.lanrhyme.top/docs/)、[AGENTS.md](AGENTS.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)
+更多功能细节与开发文档可参阅 [官方使用指南](https://reveriepaint.lanrhyme.top/docs/)、[文档中心](docs/README.md)、[插件系统文档](docs/plugin/README.md)（含配套插件制作 Skill [.agents/skills/reverie-plugin-dev/SKILL.md](.agents/skills/reverie-plugin-dev/SKILL.md)）、[AGENTS.md](AGENTS.md) 与 [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ---
 
@@ -76,7 +76,7 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 官方构建默认开启崩溃报告自动上报，用于定位闪退，上报内容只有崩溃堆栈、设备型号、系统版本与当前页面/工具标签，
 **不含任何画作内容、文件名、账号凭据，也不含广告标识或位置信息**，可在「设置 → 隐私与诊断」随时关闭，关闭会同时清除本地安装标识
 
-完整字段清单与保留期见 [docs/PRIVACY.md](docs/PRIVACY.md)，若你自行编译，可用 `-Ptelemetry=false`
+完整字段清单与保留期见 [docs/community/PRIVACY.md](docs/community/PRIVACY.md)，若你自行编译，可用 `-Ptelemetry=false`
 （或不注入 `TELEMETRY_ENDPOINT`）得到完全不联网上报的构建
 
 ---
@@ -97,7 +97,7 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 
 ReveriePaint 多人茶绘基于 EasyTier 实现 P2P 联机, 当双方处于受限 NAT 网络无法直连时, 将自动通过中继节点转发加密数据包
 
-欢迎拥有闲置服务器的开发者参考 [docs/COLLAB-RELAY-CONTRIBUTE.md](docs/COLLAB-RELAY-CONTRIBUTE.md) 部署节点, 并通过 [中继节点贡献 Issue 模板](https://github.com/LanRhyme/ReveriePaint/issues/new?template=relay_node_zh.yml) 提交接入, 信令服务支持热更新, 无需客户端发版即可生效
+欢迎拥有闲置服务器的开发者参考 [docs/community/COLLAB-RELAY-CONTRIBUTE.md](docs/community/COLLAB-RELAY-CONTRIBUTE.md) 部署节点, 并通过 [中继节点贡献 Issue 模板](https://github.com/LanRhyme/ReveriePaint/issues/new?template=relay_node_zh.yml) 提交接入, 信令服务支持热更新, 无需客户端发版即可生效
 
 ---
 

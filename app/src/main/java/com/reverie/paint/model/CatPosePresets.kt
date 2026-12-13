@@ -7,7 +7,7 @@ package com.reverie.paint.model
 /**
  * 猫猫骨架的姿态角度表 (骨骼名 -> [pitch, yaw, roll], 角度制)
  *
- * 骨架: UniRig 自动绑定 + 本地增补关节 (43 关节, 见 docs/3D-SKELETON.md)
+ * 骨架: UniRig 自动绑定 + 本地增补关节 (43 关节, 见 docs/architecture/3D-SKELETON.md)
  *   root + spine_01..06 + head, 双耳各 2 段, 尾 8 段
  *   lumbar: spine_01 与 spine_02 之间 (腰背, 让背线连续弯曲)
  *   thigh_mid_L/R: knee 与 hock 之间 (股骨中段, 分摊后腿大折角)

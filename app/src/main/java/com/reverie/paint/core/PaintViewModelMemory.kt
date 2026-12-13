@@ -195,6 +195,8 @@ internal fun PaintViewModel.manualReleaseCaches(
             displayBitmap = null
         }
         runCatching { ReverieCoreBridge.trimNativeMemory(true) }
+        // 用户主动释放: 空闲 ONNX 会话一并摘掉 (close 走后台线程, 不占引擎线程)
+        com.reverie.paint.core.plugin.ModelSessionCache.evictIdle()
         System.gc()
 
         val afterStats = runCatching { ReverieCoreBridge.nativeMemoryStats() }.getOrNull()
@@ -239,6 +241,9 @@ internal fun PaintViewModel.registerMemoryPressureCallbacks() {
                     val critical = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
                         level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE
                     releaseReclaimableCaches(aggressive = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+                    // 主线程安全: trim 锁内只摘空闲条目, 会话 close 走后台单线程;
+                    // 会话创建也已移出缓存锁, 主线程不会再排队等一次秒级 createSession
+                    com.reverie.paint.core.plugin.ModelSessionCache.trim(level)
                     realInkSink?.trimMemory()
                     if (critical) {
                         triggerLowMemoryWarningIfNeeded()
@@ -248,6 +253,8 @@ internal fun PaintViewModel.registerMemoryPressureCallbacks() {
 
             override fun onLowMemory() {
                 releaseReclaimableCaches(aggressive = true)
+                // ONNX 会话: 锁内只摘条目, 真正的 close 交后台线程, 主线程不等
+                com.reverie.paint.core.plugin.ModelSessionCache.evictIdle()
                 realInkSink?.trimMemory()
                 triggerLowMemoryWarningIfNeeded()
             }

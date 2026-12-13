@@ -276,6 +276,7 @@ internal fun PaintViewModel.notifyLayerChanged(
     contentChanged: Boolean = true,
 ) {
     if (contentChanged) {
+        com.reverie.paint.core.plugin.PluginEvents.post("layers.changed")
         isModified = true
         hasPendingMajorOp = true
         triggerTimelapseCapture(isChanged = true)
@@ -625,7 +626,10 @@ internal fun PaintViewModel.setCurrentLayer(i: Int) {
     }
     // 选中索引会写进工程 (selectedLayerIndex), 所以记一笔"只差它没落盘": 不触发自动保存,
     // 但软件切后台时的静默保存会顺带存上。同一个图层重复点击不算变化。
-    if (changed) selectionDirty = true
+    if (changed) {
+        selectionDirty = true
+        com.reverie.paint.core.plugin.PluginEvents.post("layer.activeChanged", i.toString())
+    }
 
     val newLayer = layers.getOrNull(i)
 
@@ -1605,6 +1609,7 @@ internal fun PaintViewModel.selectionFromLayer(i: Int, mode: Int = 0) {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = has && ov != null
+        com.reverie.paint.core.plugin.PluginEvents.post("selection.changed")
         notifyLayerChanged()
         if (hasSelection) {
             val msgRes = when (mode) {
@@ -1630,7 +1635,10 @@ internal fun PaintViewModel.clearSelection() {
     hasSelection = false
     selectionOverlayBitmap = null
     selectionOutlinePath = null
-    runCore(render = false, after = ::notifyLayerChanged) {
+    runCore(render = false, after = {
+        com.reverie.paint.core.plugin.PluginEvents.post("selection.changed")
+        notifyLayerChanged()
+    }) {
         ReverieCoreBridge.clearSelection()
     }
 }

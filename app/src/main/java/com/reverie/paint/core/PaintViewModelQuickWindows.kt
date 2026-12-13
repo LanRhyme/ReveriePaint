@@ -748,6 +748,24 @@ private fun PaintViewModel.applyOrientationAndResolveWindows(
         // 3. 更新方向状态
         isLandscapeMode = newIsLandscape
 
+        // 插件悬浮小窗仍走横竖屏独立坐标槽位 (尚未迁移到边缘锚点)
+        if (isFloatingWindowPositioned(pluginWindowX, pluginWindowY)) {
+            if (oldLand) {
+                pluginWindowX_land = pluginWindowX
+                pluginWindowY_land = pluginWindowY
+            } else {
+                pluginWindowX_port = pluginWindowX
+                pluginWindowY_port = pluginWindowY
+            }
+        }
+        val pluginSlotX = if (newIsLandscape) pluginWindowX_land else pluginWindowX_port
+        val pluginSlotY = if (newIsLandscape) pluginWindowY_land else pluginWindowY_port
+        if (isFloatingWindowPositioned(pluginSlotX, pluginSlotY)) {
+            pluginWindowX = pluginSlotX
+            pluginWindowY = pluginSlotY
+        }
+        persistPluginWindowState()
+
         // 4. 切换各常驻浮窗到目标方向的独立槽位；目标方向从未定制过时仅将另一方向锚点挂到 active，
         //    保持跟随而不覆写新方向的持久槽位
         fun switchSlot(
@@ -934,6 +952,19 @@ private fun PaintViewModel.applyOrientationAndResolveWindows(
         persistPromoted = { persistCountdownWindowState(updateAnchor = false) },
     )
 
+    // 插件悬浮小窗: 整窗夹取 (无边缘锚点), 未定位哨兵不夹
+    if (isFloatingWindowPositioned(pluginWindowX, pluginWindowY)) {
+        val pluginW = if (pluginWindowWidth > 0f) pluginWindowWidth else 240f * density
+        val pluginH = if (pluginWindowHeight > 0f) pluginWindowHeight else 160f * density
+        val nextX = pluginWindowX.coerceIn(0f, (viewportW - pluginW).coerceAtLeast(0f))
+        val nextY = pluginWindowY.coerceIn(0f, (viewportH - pluginH).coerceAtLeast(0f))
+        if (nextX != pluginWindowX || nextY != pluginWindowY) {
+            pluginWindowX = nextX
+            pluginWindowY = nextY
+            persistPluginWindowState()
+        }
+    }
+
     if (isExactHostMeasure) {
         lastFloatingViewportW = viewportW
         lastFloatingViewportH = viewportH
@@ -1088,6 +1119,21 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
             if (persist) persistCountdownWindowState()
         }
     }
+
+    // 插件悬浮小窗: 整窗夹取 (同倒计时窗), 未定位哨兵不夹
+    if (isFloatingWindowPositioned(pluginWindowX, pluginWindowY)) {
+        val width = if (pluginWindowWidth > 0f) pluginWindowWidth else 240f * density
+        val height = if (pluginWindowHeight > 0f) pluginWindowHeight else 160f * density
+        val maxX = (parentW - width).coerceAtLeast(0f)
+        val maxY = (parentH - height).coerceAtLeast(0f)
+        val nextX = pluginWindowX.coerceIn(0f, maxX)
+        val nextY = pluginWindowY.coerceIn(0f, maxY)
+        if (nextX != pluginWindowX || nextY != pluginWindowY) {
+            pluginWindowX = nextX
+            pluginWindowY = nextY
+            if (persist) persistPluginWindowState()
+        }
+    }
 }
 
 internal fun PaintViewModel.getOrderedFavoriteBrushes(): List<BrushPresetInfo> {
@@ -1098,6 +1144,14 @@ internal fun PaintViewModel.getOrderedFavoriteBrushes(): List<BrushPresetInfo> {
 }
 
 internal fun PaintViewModel.executeQuickActionById(actionId: String) {
+    if (actionId.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) {
+        executePluginShortcutAction(actionId)
+        return
+    }
+    if (actionId.startsWith(com.reverie.paint.model.QuickActionCatalog.PLUGIN_ID_PREFIX)) {
+        executePluginQuickAction(actionId)
+        return
+    }
     val builtIn = com.reverie.paint.model.QuickAction.fromId(actionId)
     if (builtIn != null) {
         executeQuickAction(builtIn)
@@ -1105,6 +1159,68 @@ internal fun PaintViewModel.executeQuickActionById(actionId: String) {
     }
     if (com.reverie.paint.model.QuickActionCatalog.resolveShortcut(actionId) != null) {
         executeShortcutAction(actionId)
+    }
+}
+
+/**
+ * 插件动态快捷动作分派 (≈Krita Extension.createAction 的动作集合)
+ *
+ * - `plugin:<id>` → 脚本插件走主入口 (main), 滤镜插件打开当前层滤镜会话
+ * - `plugin:<id>:<actionId>` → 按 manifest.actions 执行指定入口
+ * - `plugin:<id>:tool:<toolId>` / `plugin:<id>:panel:<panelId>` / `plugin:<id>:dialog:<dialogId>` → 工具/面板/对话框分派
+ *   (必须带 `plugin:` 前缀; `panel:<pluginId>:<panelId>` 是面板 key/prefs 命名空间, 不是快捷动作 id)
+ * 动作 id 已失效 (插件升级/声明删除) 时不执行, 避免误跑成另一个动作
+ */
+private fun PaintViewModel.executePluginQuickAction(actionId: String) {
+    val ref = com.reverie.paint.model.QuickActionCatalog.parsePluginQuickActionId(actionId) ?: return
+    val plugin = installedPlugins.find { it.id == ref.pluginId } ?: return
+    if (plugin.isBroken || !plugin.enabled) return
+    val manifest = plugin.manifest ?: return
+    val subId = ref.actionId
+    if (subId == null) {
+        when (manifest.type) {
+            com.reverie.paint.model.plugin.PluginType.SCRIPT_JS -> {
+                pluginScriptEntry = null
+                executePluginScript(ref.pluginId)
+            }
+            com.reverie.paint.model.plugin.PluginType.FILTER_SHADER,
+            com.reverie.paint.model.plugin.PluginType.PIXEL_WASM,
+            -> {
+                if (currentLayerIndex >= 0) {
+                    beginPluginFilter(ref.pluginId, intArrayOf(currentLayerIndex))
+                }
+            }
+            else -> Unit
+        }
+        return
+    }
+    val actionEntry = manifest.actions.firstOrNull { it.id == subId }?.entry
+    if (actionEntry != null) {
+        pluginScriptEntry = actionEntry
+        executePluginScript(ref.pluginId)
+        return
+    }
+    val sep = subId.indexOf(':')
+    if (sep > 0 && sep < subId.lastIndex) {
+        val kind = subId.substring(0, sep)
+        val itemId = subId.substring(sep + 1)
+        when (kind) {
+            PLUGIN_SHORTCUT_KIND_TOOL -> {
+                if (manifest.tools.any { it.id == itemId }) {
+                    selectPluginToolKey(pluginToolKey(ref.pluginId, itemId))
+                }
+            }
+            PLUGIN_SHORTCUT_KIND_PANEL -> {
+                if (manifest.panels.any { it.id == itemId }) {
+                    togglePluginPanel(pluginPanelKey(ref.pluginId, itemId))
+                }
+            }
+            PLUGIN_SHORTCUT_KIND_DIALOG -> {
+                if (manifest.dialogs.any { it.id == itemId }) {
+                    openPluginDialog(pluginDialogKey(ref.pluginId, itemId))
+                }
+            }
+        }
     }
 }
 
@@ -1206,6 +1322,9 @@ internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.Q
             } else {
                 applyTool("pan")
             }
+        }
+        com.reverie.paint.model.QuickAction.PLUGIN_WINDOW -> {
+            togglePluginWindow()
         }
     }
 }

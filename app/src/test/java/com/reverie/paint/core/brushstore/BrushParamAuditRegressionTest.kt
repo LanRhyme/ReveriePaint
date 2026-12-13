@@ -12,7 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 2026-11-16 工坊参数审计的回归测试（见 docs/BRUSH-STUDIO-AUDIT.md）。
+ * 2026-11-16 工坊参数审计的回归测试（见 docs/canvas/BRUSH-STUDIO-AUDIT.md）。
  * 这里只钉"引擎语义方向"已确认的几条，避免以后又把反语义写回去。
  */
 class BrushParamAuditRegressionTest {

@@ -345,7 +345,7 @@ class Model3DTest {
             // 猫猫骨骼契约: 姿态面板/预设依赖这些关节名 (缺一个就是资产被换坏了)
             val catJoints = skinnedCat.skeleton!!.joints.map { it.name }.toSet()
             for (required in listOf(
-                // UniRig 自动绑定的 40 关节骨架 (见 docs/3D-SKELETON.md)
+                // UniRig 自动绑定的 40 关节骨架 (见 docs/architecture/3D-SKELETON.md)
                 "root", "spine_01", "spine_02", "spine_03", "spine_04", "spine_05", "spine_06", "head",
                 // 本地增补关节: 腰背 (root->spine_01) + 前肢肘部 (shoulder->elbow)
                 "lumbar", "forearm_L", "forearm_R",

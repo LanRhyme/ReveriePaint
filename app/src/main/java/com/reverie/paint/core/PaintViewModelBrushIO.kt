@@ -240,8 +240,17 @@ import kotlinx.coroutines.withContext
         }
     }
 
-    /** 重命名笔刷 (内置笔刷固定禁止重命名) */
-    internal fun PaintViewModel.renameBrushPreset(presetIndex: Int, newName: String): Boolean {
+    /**
+     * 重命名笔刷 (内置笔刷固定禁止重命名)
+     *
+     * [select] = 改名后是否把该笔设为活动笔 (默认保持既有 UI 行为); 插件路径传 false,
+     * 只改名字, 不把用户正在用的笔切走 (改名后 id 不变, 活动笔仍按 id 找回)。
+     */
+    internal fun PaintViewModel.renameBrushPreset(
+        presetIndex: Int,
+        newName: String,
+        select: Boolean = true,
+    ): Boolean {
         if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) return false
         // Native-table index (BrushPresetInfo.index), not list position.
         val preset = brushPresets.firstOrNull { it.index == presetIndex } ?: return false
@@ -254,7 +263,7 @@ import kotlinx.coroutines.withContext
         // W-08：不允许改成已有预设名（任意扩展名）；.kpp / .myb 同一条路
         if (!com.reverie.paint.core.brushstore.BrushImportPipeline.rename(preset.id, clean, dir)) return false
         // 偏好按 id 存：id 在改名后不变，分组 / 排序 / 常用 / 最近 / 快捷栏都不需要跟着改
-        reloadBrushPresets(selectName = clean)
+        reloadBrushPresets(selectName = if (select) clean else null)
         return true
     }
 

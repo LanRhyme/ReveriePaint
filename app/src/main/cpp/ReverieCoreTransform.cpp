@@ -169,7 +169,8 @@ bool ReverieCore::applyPerspectiveTransformLayers(
         return commitClipboardTransformDevice(tmp);
     }
     if (tf.isIdentity()) {
-        return true;
+        // 恒等变换不写像素也不推撤销: 必须报"没写出", 否则调用方会误标脏文档
+        return false;
     }
 
     const bool activeSel = hasSelection();

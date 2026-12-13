@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  body {
+    font-size: 12px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card {
+    background: var(--rv-panel-hi);
+    border: 1px solid var(--rv-hairline);
+    border-radius: var(--rv-radius-card, 10px);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  input {
+    flex: 1;
+    min-width: 0;
+    background: var(--rv-panel);
+    color: var(--rv-text);
+    border: 1px solid var(--rv-hairline);
+    border-radius: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+  button {
+    background: var(--rv-accent);
+    color: var(--rv-on-accent);
+    border: 0;
+    border-radius: 999px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .meta {
+    color: var(--rv-sub-text);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div id="docInfo" class="meta">Loading document info...</div>
+    <div class="row">
+      <input id="layerName" type="text" placeholder="Web Layer Name" value="Web Studio Layer">
+      <button id="createBtn">Create</button>
+    </div>
+  </div>
+  <div class="card">
+    <div id="eventsBox" class="meta">Waiting for events...</div>
+    <button id="pollBtn">Poll Events</button>
+  </div>
+<script>
+  var sinceSeq = 0;
+  async function refreshDoc() {
+    var res = await window.reverie.invokeAsync("document.info", {});
+    var el = document.getElementById("docInfo");
+    if (res.ok && res.value) {
+      el.textContent = res.value.width + "x" + res.value.height + " · Layers: " + res.value.layerCount;
+    } else {
+      el.textContent = "Error: " + (res.error || "unknown");
+    }
+  }
+  async function pollEvents() {
+    var res = await window.reverie.invokeAsync("events.poll", { since: sinceSeq });
+    var el = document.getElementById("eventsBox");
+    if (res.ok && res.value) {
+      sinceSeq = res.value.seq || sinceSeq;
+      var evs = res.value.events || [];
+      el.textContent = evs.length ? evs.map(function (e) { return "#" + e.seq + " " + e.type; }).join(" | ") : "No new events (seq " + sinceSeq + ")";
+    } else {
+      el.textContent = "Poll error: " + (res.error || "unknown");
+    }
+  }
+  document.getElementById("createBtn").addEventListener("click", async function () {
+    var name = document.getElementById("layerName").value || "Web Studio Layer";
+    await window.reverie.invokeAsync("layers.create", { name: name });
+    await refreshDoc();
+    await pollEvents();
+  });
+  document.getElementById("pollBtn").addEventListener("click", pollEvents);
+  refreshDoc();
+</script>
+</body>
+</html>

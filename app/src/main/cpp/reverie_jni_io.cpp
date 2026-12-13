@@ -24,35 +24,32 @@ extern "C" {
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_savePng(JNIEnv *env, jobject, jstring path)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const bool ok = core()->savePng(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(path, c);
+    const std::string utf8 = reverieJstringToStd(env, path);
+    const bool ok = core()->savePng(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_exportJpg(JNIEnv *env, jobject, jstring path, jint quality)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const bool ok = core()->exportJpg(QString::fromUtf8(c), quality);
-    env->ReleaseStringUTFChars(path, c);
+    const std::string utf8 = reverieJstringToStd(env, path);
+    const bool ok = core()->exportJpg(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())), quality);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_exportPsd(JNIEnv *env, jobject, jstring path)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const bool ok = core()->exportPsd(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(path, c);
+    const std::string utf8 = reverieJstringToStd(env, path);
+    const bool ok = core()->exportPsd(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_saveRevp(JNIEnv *env, jobject, jstring path, jstring extraMetaJson, jbyteArray recordingBlob)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const char *metaStr = extraMetaJson ? env->GetStringUTFChars(extraMetaJson, nullptr) : nullptr;
+    const std::string pathUtf8 = reverieJstringToStd(env, path);
+    const std::string metaUtf8 = reverieJstringToStd(env, extraMetaJson);
     QByteArray rec;
     if (recordingBlob) {
         const jsize len = env->GetArrayLength(recordingBlob);
@@ -62,17 +59,16 @@ Java_com_reverie_paint_core_ReverieCoreBridge_saveRevp(JNIEnv *env, jobject, jst
             env->ReleaseByteArrayElements(recordingBlob, bytes, JNI_ABORT);
         }
     }
-    const bool ok = core()->saveRevp(QString::fromUtf8(c), metaStr ? QString::fromUtf8(metaStr) : QString(), rec);
-    if (metaStr) env->ReleaseStringUTFChars(extraMetaJson, metaStr);
-    env->ReleaseStringUTFChars(path, c);
+    const bool ok = core()->saveRevp(QString::fromUtf8(pathUtf8.data(), static_cast<int>(pathUtf8.size())),
+                                     QString::fromUtf8(metaUtf8.data(), static_cast<int>(metaUtf8.size())), rec);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_saveRevpDetailed(JNIEnv *env, jobject, jstring path, jstring extraMetaJson, jbyteArray recordingBlob)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const char *metaStr = extraMetaJson ? env->GetStringUTFChars(extraMetaJson, nullptr) : nullptr;
+    const std::string pathUtf8 = reverieJstringToStd(env, path);
+    const std::string metaUtf8 = reverieJstringToStd(env, extraMetaJson);
     QByteArray rec;
     if (recordingBlob) {
         const jsize len = env->GetArrayLength(recordingBlob);
@@ -82,25 +78,24 @@ Java_com_reverie_paint_core_ReverieCoreBridge_saveRevpDetailed(JNIEnv *env, jobj
             env->ReleaseByteArrayElements(recordingBlob, bytes, JNI_ABORT);
         }
     }
-    core()->saveRevp(QString::fromUtf8(c), metaStr ? QString::fromUtf8(metaStr) : QString(), rec);
+    core()->saveRevp(QString::fromUtf8(pathUtf8.data(), static_cast<int>(pathUtf8.size())),
+                     QString::fromUtf8(metaUtf8.data(), static_cast<int>(metaUtf8.size())), rec);
     const QString errJson = core()->lastSaveErrorJson();
-    if (metaStr) env->ReleaseStringUTFChars(extraMetaJson, metaStr);
-    env->ReleaseStringUTFChars(path, c);
-    return env->NewStringUTF(errJson.toUtf8().constData());
+    return reverieQStringToJstring(env, errJson);
 }
 
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_getLastSaveError(JNIEnv *env, jobject)
 {
     const QString errJson = core()->lastSaveErrorJson();
-    return env->NewStringUTF(errJson.toUtf8().constData());
+    return reverieQStringToJstring(env, errJson);
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_saveRevpAsync(JNIEnv *env, jobject, jstring path, jstring extraMetaJson, jbyteArray recordingBlob)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const char *metaStr = extraMetaJson ? env->GetStringUTFChars(extraMetaJson, nullptr) : nullptr;
+    const std::string pathUtf8 = reverieJstringToStd(env, path);
+    const std::string metaUtf8 = reverieJstringToStd(env, extraMetaJson);
     QByteArray rec;
     if (recordingBlob) {
         const jsize len = env->GetArrayLength(recordingBlob);
@@ -110,9 +105,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_saveRevpAsync(JNIEnv *env, jobject
             env->ReleaseByteArrayElements(recordingBlob, bytes, JNI_ABORT);
         }
     }
-    const bool ok = core()->saveRevpAsync(QString::fromUtf8(c), metaStr ? QString::fromUtf8(metaStr) : QString(), rec);
-    if (metaStr) env->ReleaseStringUTFChars(extraMetaJson, metaStr);
-    env->ReleaseStringUTFChars(path, c);
+    const bool ok = core()->saveRevpAsync(QString::fromUtf8(pathUtf8.data(), static_cast<int>(pathUtf8.size())),
+                                          QString::fromUtf8(metaUtf8.data(), static_cast<int>(metaUtf8.size())), rec);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -131,9 +125,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_revpSaveStats(JNIEnv *env, jobject
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadRevp(JNIEnv *env, jobject, jstring path)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const bool ok = core()->loadRevp(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(path, c);
+    const std::string utf8 = reverieJstringToStd(env, path);
+    const bool ok = core()->loadRevp(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -146,27 +139,24 @@ Java_com_reverie_paint_core_ReverieCoreBridge_isLastLoadHealed(JNIEnv *, jobject
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadPsd(JNIEnv *env, jobject, jstring path)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const bool ok = core()->loadPsd(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(path, c);
+    const std::string utf8 = reverieJstringToStd(env, path);
+    const bool ok = core()->loadPsd(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_saveKra(JNIEnv *env, jobject, jstring path)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const bool ok = core()->saveKra(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(path, c);
+    const std::string utf8 = reverieJstringToStd(env, path);
+    const bool ok = core()->saveKra(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_loadPng(JNIEnv *env, jobject, jstring path)
 {
-    const char *c = env->GetStringUTFChars(path, nullptr);
-    const bool ok = core()->loadPng(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(path, c);
+    const std::string utf8 = reverieJstringToStd(env, path);
+    const bool ok = core()->loadPng(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -177,9 +167,8 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setAuthorProfile(JNIEnv *env, jobj
         core()->setAuthorProfile(QString());
         return JNI_TRUE;
     }
-    const char *c = env->GetStringUTFChars(json, nullptr);
-    core()->setAuthorProfile(QString::fromUtf8(c));
-    env->ReleaseStringUTFChars(json, c);
+    const std::string utf8 = reverieJstringToStd(env, json);
+    core()->setAuthorProfile(QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size())));
     return JNI_TRUE;
 }
 

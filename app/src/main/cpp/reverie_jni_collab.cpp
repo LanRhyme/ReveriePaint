@@ -16,16 +16,13 @@ namespace {
 QString jstrToQString(JNIEnv *env, jstring s)
 {
     if (!s) return QString();
-    const char *c = env->GetStringUTFChars(s, nullptr);
-    const QString out = c ? QString::fromUtf8(c) : QString();
-    if (c) env->ReleaseStringUTFChars(s, c);
-    return out;
+    const std::string utf8 = reverieJstringToStd(env, s);
+    return QString::fromUtf8(utf8.data(), static_cast<int>(utf8.size()));
 }
 
 jstring qStringToJstr(JNIEnv *env, const QString &s)
 {
-    const QByteArray utf8 = s.toUtf8();
-    return env->NewStringUTF(utf8.constData());
+    return reverieQStringToJstring(env, s);
 }
 
 } // namespace

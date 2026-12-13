@@ -1,0 +1,19 @@
+{
+  "params": [
+    {
+      "key": "opacity",
+      "type": "int",
+      "label": "Layer Opacity (%)",
+      "default": 80,
+      "min": 10,
+      "max": 100,
+      "step": 5
+    },
+    {
+      "key": "tint",
+      "type": "color",
+      "label": "Accent Color",
+      "default": "#6D8A96"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "format": "reverie-gradients",
+  "gradients": [
+    {
+      "name": "Morandi Dawn",
+      "stops": [
+        { "pos": 0.0, "color": "#8FA3BF" },
+        { "pos": 0.5, "color": "#C9D6C5" },
+        { "pos": 1.0, "color": "#D8CFC4" }
+      ]
+    },
+    {
+      "name": "Morandi Dusk",
+      "stops": [
+        { "pos": 0.0, "color": "#4A225D" },
+        { "pos": 0.45, "color": "#9C7C7C" },
+        { "pos": 1.0, "color": "#D9D2E9" }
+      ]
+    }
+  ]
+}

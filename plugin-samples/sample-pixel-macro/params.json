@@ -1,0 +1,19 @@
+{
+  "params": [
+    {
+      "key": "size",
+      "type": "int",
+      "label": "Region size",
+      "default": 64,
+      "min": 8,
+      "max": 512,
+      "step": 8
+    },
+    {
+      "key": "forceOpaque",
+      "type": "toggle",
+      "label": "Force opaque",
+      "default": false
+    }
+  ]
+}

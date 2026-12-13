@@ -72,20 +72,55 @@ import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.roundToInt
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.style.TextOverflow
 import com.reverie.paint.ui.painting.panels.ToolIconGlyph
 import com.reverie.paint.ui.painting.panels.displayName
 
 private val rowHeight = 48.dp
+
+private data class CustomizePluginEntry(
+    val key: String,
+    val name: String,
+    val isPanel: Boolean,
+    val icon: android.graphics.Bitmap?,
+)
 
 @Composable
 fun ToolbarCustomizeDialog(
     vm: PaintViewModel,
     onClose: () -> Unit
 ) {
-    val initialPinned = remember(vm.pinnedTools) { vm.pinnedTools.distinct().filter { it != Tool.SYMMETRY && it != Tool.PERSPECTIVE } }
-    val initialRest = remember(initialPinned) { Tool.entries.filter { it !in initialPinned && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE } }
+    val initialPinned = remember(vm.pinnedTools) {
+        vm.pinnedTools.distinct().filter { it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN }
+    }
+    val initialRest = remember(initialPinned) {
+        Tool.entries.filter { it !in initialPinned && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN }
+    }
     val orderedTools = remember { mutableStateListOf(*(initialPinned + initialRest).distinctBy { it.id }.toTypedArray()) }
     var enabledTools by remember { mutableStateOf(initialPinned.toSet()) }
+
+    val pluginEntries = remember(vm.pluginTools, vm.pluginPanels, vm.pluginToolIcons, vm.pluginPanelIcons) {
+        vm.pluginTools.map {
+            CustomizePluginEntry(it.key, it.name, isPanel = false, icon = vm.pluginToolIcons[it.key])
+        } + vm.pluginPanels.map {
+            CustomizePluginEntry(it.key, it.name, isPanel = true, icon = vm.pluginPanelIcons[it.key])
+        }
+    }
+    var enabledPluginKeys by remember(vm.pinnedPluginEntries) {
+        mutableStateOf(vm.pinnedPluginEntries.toSet())
+    }
+
+    fun saveAndClose() {
+        val newPinned = orderedTools.filter { it in enabledTools }
+        vm.savePinnedTools(newPinned)
+        val catalogKeys = pluginEntries.map { it.key }
+        val orderedPlugins = vm.pinnedPluginEntries.filter { it in enabledPluginKeys } +
+            catalogKeys.filter { it in enabledPluginKeys && it !in vm.pinnedPluginEntries }
+        vm.savePinnedPluginEntries(orderedPlugins)
+        onClose()
+    }
 
     var draggingToolId by remember { mutableStateOf<String?>(null) }
     var floatingItemTop by remember { mutableFloatStateOf(0f) }
@@ -146,11 +181,7 @@ fun ToolbarCustomizeDialog(
     }
 
     Dialog(
-        onDismissRequest = {
-            val newPinned = orderedTools.filter { it in enabledTools }
-            vm.savePinnedTools(newPinned)
-            onClose()
-        },
+        onDismissRequest = { saveAndClose() },
         properties = DialogProperties(
             usePlatformDefaultWidth = false
         )
@@ -161,11 +192,7 @@ fun ToolbarCustomizeDialog(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.5f))
                 .systemHoverIcon(context)
-                .clickable {
-                    val newPinned = orderedTools.filter { it in enabledTools }
-                    vm.savePinnedTools(newPinned)
-                    onClose()
-                },
+                .clickable { saveAndClose() },
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -200,11 +227,7 @@ fun ToolbarCustomizeDialog(
                             modifier = Modifier
                                 .size(32.dp)
                                 .clip(Theme.cornerShape(8.dp))
-                                .noRippleClickable {
-                                    val newPinned = orderedTools.filter { it in enabledTools }
-                                    vm.savePinnedTools(newPinned)
-                                    onClose()
-                                },
+                                .noRippleClickable { saveAndClose() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -225,11 +248,16 @@ fun ToolbarCustomizeDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         QuickActionPill(stringResource(R.string.tool_customize_reset_default)) {
-                            val defaultList = PaintViewModel.DEFAULT_PINNED_TOOLS.filter { it != Tool.SYMMETRY && it != Tool.PERSPECTIVE }
-                            val rest = Tool.entries.filter { it !in defaultList && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE }
+                            val defaultList = PaintViewModel.DEFAULT_PINNED_TOOLS.filter {
+                                it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
+                            }
+                            val rest = Tool.entries.filter {
+                                it !in defaultList && it != Tool.SYMMETRY && it != Tool.PERSPECTIVE && it != Tool.PLUGIN
+                            }
                             orderedTools.clear()
                             orderedTools.addAll(defaultList + rest)
                             enabledTools = defaultList.toSet()
+                            enabledPluginKeys = emptySet()
                         }
                         if (vm.customToolIcons.isNotEmpty()) {
                             QuickActionPill(stringResource(R.string.tool_customize_reset_icons)) {
@@ -238,13 +266,16 @@ fun ToolbarCustomizeDialog(
                         }
                         QuickActionPill(stringResource(R.string.tool_customize_enable_all)) {
                             enabledTools = orderedTools.toSet()
+                            enabledPluginKeys = pluginEntries.map { it.key }.toSet()
                         }
                         QuickActionPill(stringResource(R.string.tool_customize_disable_all)) {
                             enabledTools = emptySet()
+                            enabledPluginKeys = emptySet()
                         }
                         Spacer(Modifier.weight(1f))
+                        val enabledPluginCount = pluginEntries.count { it.key in enabledPluginKeys }
                         Text(
-                            text = "${enabledTools.size}/${orderedTools.size}",
+                            text = "${enabledTools.size + enabledPluginCount}/${orderedTools.size + pluginEntries.size}",
                             color = Morandi.subText,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
@@ -348,6 +379,31 @@ fun ToolbarCustomizeDialog(
                                         .padding(horizontal = 14.dp)
                                 )
                             }
+                            if (pluginEntries.isNotEmpty()) {
+                                item(key = "plugin_entries_header") {
+                                    Text(
+                                        text = stringResource(R.string.plugin_tools_section),
+                                        color = Morandi.subText,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp),
+                                    )
+                                }
+                                items(pluginEntries, key = { it.key }) { entry ->
+                                    val isEnabled = entry.key in enabledPluginKeys
+                                    PluginEntryRow(
+                                        entry = entry,
+                                        isEnabled = isEnabled,
+                                        onToggle = { checked ->
+                                            enabledPluginKeys = if (checked) {
+                                                enabledPluginKeys + entry.key
+                                            } else {
+                                                enabledPluginKeys - entry.key
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                         }
 
                         // Floating overlay row following the finger directly
@@ -397,11 +453,7 @@ fun ToolbarCustomizeDialog(
                             modifier = Modifier
                                 .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.accent)
-                                .clickable {
-                                    val newPinned = orderedTools.filter { it in enabledTools }
-                                    vm.savePinnedTools(newPinned)
-                                    onClose()
-                                }
+                                .clickable { saveAndClose() }
                                 .padding(horizontal = 24.dp, vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -509,6 +561,82 @@ private fun ToolRowContent(
         }
 
         // Switch
+        ReSwitch(
+            checked = isEnabled,
+            onChecked = onToggle,
+            modifier = Modifier.scale(0.85f),
+        )
+    }
+}
+
+@Composable
+private fun PluginEntryRow(
+    entry: CustomizePluginEntry,
+    isEnabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+) {
+    val badgeShape = Theme.cornerShape(9.dp)
+    val rowBg by animateColorAsState(
+        targetValue = if (isEnabled) Morandi.panel.copy(alpha = 0.35f) else Color.Transparent,
+        animationSpec = tween(150),
+        label = "plugin_row_bg",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(rowHeight)
+            .background(rowBg)
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Spacer(Modifier.width(36.dp))
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(badgeShape)
+                .background(Morandi.panelHi.copy(alpha = 0.7f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (entry.icon != null) {
+                Image(
+                    bitmap = entry.icon.asImageBitmap(),
+                    contentDescription = entry.name,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.ic_plugin),
+                    contentDescription = entry.name,
+                    tint = if (isEnabled) Morandi.accent else Morandi.icon,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .noRippleClickable { onToggle(!isEnabled) },
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = entry.name,
+                color = if (isEnabled) Morandi.text else Morandi.subText,
+                fontSize = 14.sp,
+                fontWeight = if (isEnabled) FontWeight.Medium else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(
+                    if (entry.isPanel) R.string.plugin_panels_section else R.string.plugin_tools_section,
+                ),
+                color = Morandi.subText.copy(alpha = 0.75f),
+                fontSize = 10.5.sp,
+                maxLines = 1,
+            )
+        }
         ReSwitch(
             checked = isEnabled,
             onChecked = onToggle,

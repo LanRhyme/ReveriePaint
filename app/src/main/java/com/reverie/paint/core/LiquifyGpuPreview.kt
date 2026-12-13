@@ -69,7 +69,7 @@ internal object LiquifyGpuPreview {
      * 构建期注入的实验档位(`-PlqTestProfile=<n>`, 见 `app/build.gradle.kts`):
      * 0 = 不改默认行为; 1 = 默认 AGSL 预览 + latest-state-wins; 2 = 默认 CPU 预览 + latest-state-wins;
      * 3 = 默认 AGSL 预览但不做 latest-state-wins。**只改默认值**, 任一 property 仍可覆盖。
-     * 存在的意义: 没有数据线时也能直接装包对照(见 docs/RENDER-OPTIMIZATION.md §4.11)。
+     * 存在的意义: 没有数据线时也能直接装包对照(见 docs/architecture/RENDER-OPTIMIZATION.md §4.11)。
      */
     private val testProfile = BuildConfig.LQ_TEST_PROFILE
 

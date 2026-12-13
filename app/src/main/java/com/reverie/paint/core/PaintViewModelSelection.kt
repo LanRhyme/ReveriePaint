@@ -11,6 +11,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import androidx.compose.ui.geometry.Offset
 import com.reverie.paint.R
+import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.model.*
 import java.util.ArrayList
 
@@ -28,6 +29,7 @@ internal fun PaintViewModel.featherSelection(radius: Int) {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.featherSelection(radius)
         ov = buildSelectionOverlayLocked()
@@ -40,6 +42,7 @@ internal fun PaintViewModel.expandSelection(px: Int) {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.expandSelection(px)
         ov = buildSelectionOverlayLocked()
@@ -52,6 +55,7 @@ internal fun PaintViewModel.contractSelection(px: Int) {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.contractSelection(px)
         ov = buildSelectionOverlayLocked()
@@ -73,6 +77,7 @@ internal fun PaintViewModel.applySelectionModifiers(
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
         refreshUndoCounts()
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.applySelectionModifiers(expand, smooth, feather)
         ov = buildSelectionOverlayLocked()
@@ -85,6 +90,7 @@ internal fun PaintViewModel.smoothSelection(radius: Int) {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.smoothSelection(radius)
         ov = buildSelectionOverlayLocked()
@@ -216,6 +222,7 @@ internal fun PaintViewModel.clearSelectionAction() {
         hasSelection = false
         selectionOverlayBitmap = null
         selectionOutlinePath = null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.clearSelection()
         refreshDisplay()
@@ -230,6 +237,7 @@ internal fun PaintViewModel.selectAllAction() {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectionFromLayer(layerIdx)
         ov = buildSelectionOverlayLocked()
@@ -244,6 +252,7 @@ internal fun PaintViewModel.selectAllCanvasAction() {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectAll()
         ov = buildSelectionOverlayLocked()
@@ -257,6 +266,7 @@ internal fun PaintViewModel.invertSelectionAction() {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.invertSelection()
         ov = buildSelectionOverlayLocked()
@@ -340,6 +350,7 @@ internal fun PaintViewModel.lassoSelect(points: List<Pair<Int, Int>>) {
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath ?: (if (ov != null) fallbackPath else null)
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.lassoSelect(xs, ys, points.size)
         ov = buildSelectionOverlayLocked()
@@ -615,6 +626,7 @@ internal fun PaintViewModel.selectContiguous(
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap, smooth)
         ov = buildSelectionOverlayLocked()
@@ -641,6 +653,7 @@ internal fun PaintViewModel.selectSimilar(
         selectionOverlayBitmap = ov
         selectionOutlinePath = pendingSelectionOutlinePath
         hasSelection = ov != null
+        PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectSimilarAt(x, y, tol, sampleMerged, expand, feather, smooth)
         ov = buildSelectionOverlayLocked()
@@ -928,6 +941,7 @@ internal fun PaintViewModel.commitLiveTolerancePreview(tool: Tool, finalToleranc
             selectionOutlinePath = pendingSelectionOutlinePath
             hasSelection = ov != null
             refreshUndoCounts()
+            PluginEvents.post("selection.changed")
         }
     }) {
         if (isFill) {
@@ -1229,6 +1243,7 @@ internal fun PaintViewModel.loadStoredSelectionAction(index: Int, mode: Int = 0)
             hasSelection = true
             selectionOverlayBitmap = ov
             selectionOutlinePath = pendingSelectionOutlinePath
+            PluginEvents.post("selection.changed")
             val msgRes = when (mode) {
                 1 -> R.string.selection_toast_added
                 2 -> R.string.selection_toast_subtracted

@@ -23,6 +23,12 @@ enum class GestureAction(val id: String) {
     NEW_LAYER("new_layer"),
     LOCK_VIEW("lock_view"),
     BRUSH_SLIDE_ADJUST("brush_slide_adjust"),
+    /**
+     * 长按触发后进入"按住旋转"保持态: 之后笔/手指滑动即绕视口中心旋转画布, 抬笔/取消/多指介入时收尾。
+     * 只在 [GestureTrigger.SINGLE_FINGER_LONG_PRESS] 上有意义 (长按触发器已在落笔后挂起判定),
+     * 语义与 R 键按住旋转同源, 复用宿主的旋转保持态而非插件自绘判定。
+     */
+    ROTATE_HOLD("rotate_hold"),
     NONE("none");
 
     companion object {
@@ -204,6 +210,7 @@ data class GestureConfig(
                 GestureAction.EYEDROPPER,
                 GestureAction.QUICK_MENU,
                 GestureAction.SELECT_LAYER_AT_POINT,
+                GestureAction.ROTATE_HOLD,
                 GestureAction.NONE,
             ),
             GestureTrigger.SINGLE_FINGER_DOUBLE_TAP to listOf(
@@ -231,6 +238,7 @@ data class GestureConfig(
             GestureAction.SELECT_LAYER_AT_POINT,
             GestureAction.FULLSCREEN,
             GestureAction.LOCK_VIEW,
+            GestureAction.ROTATE_HOLD,
         )
 
         val DEFAULT_TRIGGER_MAPPINGS: Map<GestureTrigger, GestureAction> = mapOf(
@@ -263,6 +271,8 @@ data class GestureConfig(
             GestureAction.NEW_LAYER to GestureTrigger.NONE,
             GestureAction.LOCK_VIEW to GestureTrigger.NONE,
             GestureAction.BRUSH_SLIDE_ADJUST to GestureTrigger.THREE_FINGER_SLIDE,
+            // 保持态动作默认不绑定任何触发器: 默认长按仍是吸色, 用户在手势设置里显式改绑
+            GestureAction.ROTATE_HOLD to GestureTrigger.NONE,
         )
 
         val SUPPORTED_TRIGGERS: Map<GestureAction, List<GestureTrigger>> = mapOf(
@@ -319,7 +329,28 @@ data class GestureConfig(
                 GestureTrigger.THREE_FINGER_DOUBLE_TAP,
                 GestureTrigger.NONE,
             ),
+            // 保持态动作只在单指长按上成立 (长按触发器在落笔后挂起判定, 触发即打断在途笔画)
+            GestureAction.ROTATE_HOLD to listOf(
+                GestureTrigger.SINGLE_FINGER_LONG_PRESS,
+                GestureTrigger.NONE,
+            ),
         )
+
+        /**
+         * 保持态动作只认单指长按: 绑定到任何别的触发器上都是**静默空操作**
+         * (手势层只在长按分支里认 ROTATE_HOLD, 且只有 BRUSH/ERASER/SMUDGE/LIQUIFY 会走那条分支)。
+         *
+         * 手改 prefs / 旧版本残留的非法绑定在这里统一回落成该触发器的默认动作, 免得用户"绑了却没反应"
+         * 且无从排查。默认绑定不受影响 (默认单指长按仍是吸色, ROTATE_HOLD 默认不绑)。
+         */
+        private fun sanitizeHoldMappings(map: MutableMap<GestureTrigger, GestureAction>) {
+            val illegal = map.entries
+                .filter { it.value == GestureAction.ROTATE_HOLD && it.key != GestureTrigger.SINGLE_FINGER_LONG_PRESS }
+                .map { it.key }
+            for (trigger in illegal) {
+                map[trigger] = DEFAULT_TRIGGER_MAPPINGS[trigger] ?: GestureAction.NONE
+            }
+        }
 
         fun fromActionMap(actionMap: Map<GestureAction, GestureTrigger>): GestureConfig {
             val map = DEFAULT_TRIGGER_MAPPINGS.toMutableMap()
@@ -328,6 +359,7 @@ data class GestureConfig(
                     map[trigger] = action
                 }
             }
+            sanitizeHoldMappings(map)
             return GestureConfig(map)
         }
 
@@ -354,6 +386,7 @@ data class GestureConfig(
                     }
                 }
             }
+            sanitizeHoldMappings(map)
             return GestureConfig(map)
         }
     }
@@ -375,6 +408,7 @@ fun GestureAction.labelRes(): Int = when (this) {
     GestureAction.NEW_LAYER -> com.reverie.paint.R.string.gesture_action_new_layer
     GestureAction.LOCK_VIEW -> com.reverie.paint.R.string.gesture_action_lock_view
     GestureAction.BRUSH_SLIDE_ADJUST -> com.reverie.paint.R.string.gesture_action_brush_slide_adjust
+    GestureAction.ROTATE_HOLD -> com.reverie.paint.R.string.gesture_action_rotate_hold
     GestureAction.NONE -> com.reverie.paint.R.string.gesture_action_none
 }
 
@@ -394,6 +428,7 @@ fun GestureAction.descRes(): Int = when (this) {
     GestureAction.NEW_LAYER -> com.reverie.paint.R.string.gesture_action_new_layer_desc
     GestureAction.LOCK_VIEW -> com.reverie.paint.R.string.gesture_action_lock_view_desc
     GestureAction.BRUSH_SLIDE_ADJUST -> com.reverie.paint.R.string.gesture_action_brush_slide_adjust_desc
+    GestureAction.ROTATE_HOLD -> com.reverie.paint.R.string.gesture_action_rotate_hold_desc
     GestureAction.NONE -> com.reverie.paint.R.string.gesture_action_none
 }
 
@@ -413,6 +448,7 @@ fun GestureAction.iconRes(): Int = when (this) {
     GestureAction.NEW_LAYER -> com.reverie.paint.R.drawable.ic_plus
     GestureAction.LOCK_VIEW -> com.reverie.paint.R.drawable.ic_lock
     GestureAction.BRUSH_SLIDE_ADJUST -> com.reverie.paint.R.drawable.ic_sliders
+    GestureAction.ROTATE_HOLD -> com.reverie.paint.R.drawable.ic_rotate_cw
     GestureAction.NONE -> com.reverie.paint.R.drawable.ic_x
 }
 
