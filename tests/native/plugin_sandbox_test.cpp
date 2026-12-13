@@ -205,9 +205,14 @@ static void testWasmBufProtocolAndHostImports()
 
 static void testJsCallAndHost()
 {
+    std::vector<std::string> jsLogs;
     reverie_plugin::jsSetHostInvoker(
-        [](const std::string &pluginId, const std::string &method, const std::string &args) {
+        [&jsLogs](const std::string &pluginId, const std::string &method, const std::string &args) {
             if (pluginId != "test.plugin") return std::string("{\"ok\":false,\"error\":\"bad id\"}");
+            if (method == "__log") {
+                jsLogs.push_back(args);
+                return std::string("{\"ok\":true,\"value\":null}");
+            }
             if (method == "echo") return "{\"ok\":true,\"value\":" + args + "}";
             return std::string("{\"ok\":false,\"error\":\"unknown\"}");
         });
@@ -216,6 +221,7 @@ static void testJsCallAndHost()
     std::string err = reverie_plugin::jsEval(
         h,
         "function main(p) { const e = JSON.parse(host.invoke('echo', {n: p.a + p.b}));"
+        "  console.log('hello', p.a); console.info('i'); console.warn('w'); console.error('e');"
         "  return {sum: p.a + p.b, echoed: e.value.n}; }",
         "test.js", 2000);
     CHECK(err.empty(), ("js eval: " + err).c_str());
@@ -223,6 +229,9 @@ static void testJsCallAndHost()
     CHECK(result.find("\"ok\":true") != std::string::npos, "js call ok");
     CHECK(result.find("\"sum\":3") != std::string::npos, "js sum");
     CHECK(result.find("\"echoed\":3") != std::string::npos, "host bridge roundtrip");
+    CHECK(jsLogs.size() == 4 && jsLogs[0] == "hello 1" && jsLogs[1] == "i" &&
+              jsLogs[2] == "w" && jsLogs[3] == "e",
+          "console.{log,info,warn,error} routed to __log");
     const std::string missing = reverie_plugin::jsCall(h, "nope", "{}", 2000);
     CHECK(missing.find("\"ok\":false") != std::string::npos, "missing fn envelope");
 

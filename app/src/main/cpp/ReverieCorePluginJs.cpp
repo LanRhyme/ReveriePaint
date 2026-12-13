@@ -186,6 +186,15 @@ void jsInstallHostObject(JSContext *ctx)
     JS_SetPropertyStr(ctx, host, "invoke", JS_NewCFunction(ctx, jsHostInvoke, "invoke", 2));
     JS_SetPropertyStr(ctx, host, "log", JS_NewCFunction(ctx, jsHostLog, "log", 1));
     JS_SetPropertyStr(ctx, global, "host", host);
+
+    // 提供标准 console.{log,info,warn,error} 全局对象, 复用宿主 __log 通道
+    JSValue console = JS_NewObject(ctx);
+    static const char *kConsoleMethods[] = {"log", "info", "warn", "error"};
+    for (const char *name : kConsoleMethods) {
+        JS_SetPropertyStr(ctx, console, name, JS_NewCFunction(ctx, jsHostLog, name, 1));
+    }
+    JS_SetPropertyStr(ctx, global, "console", console);
+
     JS_FreeValue(ctx, global);
 }
 

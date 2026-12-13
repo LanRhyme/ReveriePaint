@@ -295,7 +295,11 @@ class PluginMethodPermissionsTest {
     @Test
     fun `only delegating methods have no own permission`() {
         val nulls = PLUGIN_METHOD_PERMISSIONS.filterValues { it == null }.keys
-        val expected = setOf("panel.open", "dialog.open", "store.get", "store.set", "jobs.after", "jobs.cancel")
+        val expected = setOf(
+            "panel.open", "dialog.open",
+            "store.get", "store.set", "store.delete", "store.keys", "store.clear",
+            "jobs.after", "jobs.cancel",
+        )
         assertEquals("无自身权限的方法集合漂移", expected, nulls)
     }
 

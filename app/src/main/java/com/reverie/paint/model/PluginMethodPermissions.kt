@@ -111,6 +111,9 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "dialog.open" to null,
     "store.get" to null,
     "store.set" to null,
+    "store.delete" to null,
+    "store.keys" to null,
+    "store.clear" to null,
 
     // ---------------------------------------------------------------- provider: 调整层与内置滤镜 (PluginHostAdjustment.kt)
     "filters.list" to PluginPermission.DOCUMENT_META,

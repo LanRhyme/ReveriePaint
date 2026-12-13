@@ -973,7 +973,7 @@ private fun formatConsoleEnvelope(envelope: String): String = try {
     envelope
 }
 
-private fun PaintViewModel.appendPluginConsoleOutput(text: String) {
+internal fun PaintViewModel.appendPluginConsoleOutput(text: String) {
     val next = if (pluginConsoleOutput.isEmpty()) text else pluginConsoleOutput + "\n" + text
     pluginConsoleOutput = if (next.length > CONSOLE_OUTPUT_CAP) next.takeLast(CONSOLE_OUTPUT_CAP) else next
 }

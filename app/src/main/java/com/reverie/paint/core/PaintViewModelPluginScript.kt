@@ -682,6 +682,13 @@ internal fun PaintViewModel.dispatchPluginHostApi(
     }
     if (method == "__log") {
         PluginDiagnostics.log("script.log", "id" to pluginId, "msg" to argsJson.take(500))
+        val runToken = PluginRunContext.token.get()
+        // 控制台运行期将 host.log / console.* 实时回显到脚本控制台 (Compose 状态必须在主线程读写)
+        mainHandler.post {
+            if (pluginConsoleBusy && (skipRunSeqCheck || runToken == pluginScriptRunSeq)) {
+                appendPluginConsoleOutput("[log] $argsJson")
+            }
+        }
         return PluginHostBridge.ok(null)
     }
     // 镜像读取一律走主线程快照: 分发层在 JS/IO 工作线程, 不得直接读 Compose 快照状态
@@ -1611,10 +1618,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         }
         "store.get" -> {
             if (!isAppContextReady()) return PluginHostBridge.error("no active document session")
-            val key = args.optString("key", "")
-            if (key.isBlank() || key.length > PLUGIN_STORE_KEY_MAX) {
-                return PluginHostBridge.error("key required (<= $PLUGIN_STORE_KEY_MAX chars)")
-            }
+            val key = validatePluginStoreKey(args)
+                ?: return PluginHostBridge.error("key required (<= $PLUGIN_STORE_KEY_MAX chars)")
             var value: String? = null
             // 值只存字符串: opt 取原始对象再安全转型, 键不存在/非字符串一律回落 null
             val done = mainSync { value = readPluginStore(prefs, pluginId).opt(key) as? String }
@@ -1623,10 +1628,8 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         }
         "store.set" -> {
             if (!isAppContextReady()) return PluginHostBridge.error("no active document session")
-            val key = args.optString("key", "")
-            if (key.isBlank() || key.length > PLUGIN_STORE_KEY_MAX) {
-                return PluginHostBridge.error("key required (<= $PLUGIN_STORE_KEY_MAX chars)")
-            }
+            val key = validatePluginStoreKey(args)
+                ?: return PluginHostBridge.error("key required (<= $PLUGIN_STORE_KEY_MAX chars)")
             if (!args.has("value") || args.isNull("value")) return PluginHostBridge.error("value required")
             val value = args.optString("value", "")
             if (value.toByteArray(Charsets.UTF_8).size > PLUGIN_STORE_VALUE_MAX_BYTES) {
@@ -1648,6 +1651,57 @@ internal fun PaintViewModel.dispatchPluginHostApi(
             val err = quotaError
             if (err != null) return PluginHostBridge.error(err)
             PluginHostBridge.ok(true)
+        }
+        "store.delete" -> {
+            if (!isAppContextReady()) return PluginHostBridge.error("no active document session")
+            val key = validatePluginStoreKey(args)
+                ?: return PluginHostBridge.error("key required (<= $PLUGIN_STORE_KEY_MAX chars)")
+            var deleted = false
+            val done = mainSync {
+                val obj = readPluginStore(prefs, pluginId)
+                deleted = obj.has(key)
+                if (deleted) {
+                    obj.remove(key)
+                    val editor = prefs.edit()
+                    val prefKey = PLUGIN_STORE_KEY_PREFIX + pluginId
+                    if (obj.length() == 0) {
+                        editor.remove(prefKey)
+                    } else {
+                        editor.putString(prefKey, obj.toString())
+                    }
+                    editor.apply()
+                }
+            }
+            if (!done) return pluginSyncFailure("main thread timeout")
+            PluginHostBridge.ok(JSONObject().put("deleted", deleted))
+        }
+        "store.keys" -> {
+            if (!isAppContextReady()) return PluginHostBridge.error("no active document session")
+            val keys = ArrayList<String>()
+            val done = mainSync {
+                val obj = readPluginStore(prefs, pluginId)
+                val it = obj.keys()
+                while (it.hasNext()) keys.add(it.next())
+            }
+            if (!done) return pluginSyncFailure("main thread timeout")
+            keys.sort()
+            val arr = JSONArray()
+            for (k in keys) arr.put(k)
+            PluginHostBridge.ok(JSONObject().put("keys", arr))
+        }
+        "store.clear" -> {
+            if (!isAppContextReady()) return PluginHostBridge.error("no active document session")
+            var cleared = 0
+            val done = mainSync {
+                val prefKey = PLUGIN_STORE_KEY_PREFIX + pluginId
+                val obj = readPluginStore(prefs, pluginId)
+                cleared = obj.length()
+                if (cleared > 0 || prefs.contains(prefKey)) {
+                    prefs.edit().remove(prefKey).apply()
+                }
+            }
+            if (!done) return pluginSyncFailure("main thread timeout")
+            PluginHostBridge.ok(JSONObject().put("cleared", cleared))
         }
 
         // ---- 事件拉取 (≈Krita Notifier 的 pull 子集; 只读粗粒度事件, 归 document_meta) ----
@@ -1928,6 +1982,12 @@ private fun PaintViewModel.applyPluginViewport(
     }
     if (!done) return "main thread timeout"
     return reject
+}
+
+/** 校验插件私有 KV 键名 (非空且不超过长度上限) */
+private fun validatePluginStoreKey(args: JSONObject): String? {
+    val key = args.optString("key", "")
+    return if (key.isBlank() || key.length > PLUGIN_STORE_KEY_MAX) null else key
 }
 
 /** 读插件私有 KV (缺失/损坏回落空对象); 与写入同在主线程, 读-改-写串行 */
