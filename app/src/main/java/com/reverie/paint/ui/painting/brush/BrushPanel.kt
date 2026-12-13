@@ -684,7 +684,8 @@ fun BrushPanel(
                                         preset.name,
                                         preset.group,
                                         searchQuery,
-                                        brushCategoryDisplayName(context, preset.group)
+                                        brushCategoryDisplayName(context, preset.group),
+                                        BrushPresetTranslations.translation(context, preset.name),
                                     )
                                 }
                             }
@@ -890,7 +891,8 @@ fun BrushPanel(
                                                     preset.name,
                                                     preset.group,
                                                     searchQuery,
-                                                    brushCategoryDisplayName(context, preset.group)
+                                                    brushCategoryDisplayName(context, preset.group),
+                                                    BrushPresetTranslations.translation(context, preset.name),
                                                 )
                                             }
                                         }

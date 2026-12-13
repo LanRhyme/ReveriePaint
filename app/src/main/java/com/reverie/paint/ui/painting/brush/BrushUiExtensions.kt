@@ -57,13 +57,13 @@ fun matchesBrushQuery(
     presetName: String,
     presetGroup: String,
     query: String,
-    groupDisplayName: String = presetGroup
+    groupDisplayName: String = presetGroup,
+    translatedName: String? = null,
 ): Boolean {
     val q = query.trim()
     if (q.isEmpty()) return true
-    val translation = BrushPresetTranslations.getChineseTranslation(presetName)
     return presetName.contains(q, ignoreCase = true) ||
-        (translation != null && translation.contains(q, ignoreCase = true)) ||
+        (translatedName != null && translatedName.contains(q, ignoreCase = true)) ||
         presetGroup.contains(q, ignoreCase = true) ||
         groupDisplayName.contains(q, ignoreCase = true)
 }

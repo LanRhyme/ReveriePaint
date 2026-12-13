@@ -7,6 +7,7 @@ package com.reverie.paint.model
 import com.reverie.paint.core.sensorEnabledFromXml
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.pow
@@ -202,35 +203,48 @@ class BrushAndCurveLogicTest {
         val matchTranslation = com.reverie.paint.ui.painting.brush.matchesBrushQuery(
             presetName = "b)_Basic-2_Opacity",
             presetGroup = "基础",
-            query = "不透明度"
+            query = "不透明度",
+            translatedName = "b) 基本-2 不透明度",
         )
         assertTrue("Query '不透明度' should match translation of 'b)_Basic-2_Opacity'", matchTranslation)
 
         val matchAirbrush = com.reverie.paint.ui.painting.brush.matchesBrushQuery(
             presetName = "Airbrush_linear",
             presetGroup = "基础",
-            query = "线性"
+            query = "线性",
+            translatedName = "喷枪 线性",
         )
         assertTrue("Query '线性' should match translation of 'Airbrush_linear'", matchAirbrush)
     }
 
     @Test
-    fun `brush preset translations dictionary contains expected official Krita translations`() {
+    fun `brush name translation table parses assets json and keeps custom names untouched`() {
+        val json = """
+            {"locale":"zh-rCN","names":{
+              "b)_Basic-2_Opacity":"b) 基本-2 不透明度",
+              "Airbrush_linear":"喷枪 线性",
+              "Blender_Blur":"混合 模糊"
+            }}
+        """.trimIndent()
+        val table = com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.parse(json)
+        assertEquals(3, table.size)
         assertEquals(
             "b) 基本-2 不透明度",
-            com.reverie.paint.ui.painting.brush.BrushPresetTranslations.getChineseTranslation("b)_Basic-2_Opacity")
+            com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.lookup(table, "b)_Basic-2_Opacity"),
         )
         assertEquals(
             "喷枪 线性",
-            com.reverie.paint.ui.painting.brush.BrushPresetTranslations.getChineseTranslation("Airbrush_linear")
+            com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.lookup(table, "Airbrush linear"),
         )
-        assertEquals(
-            "混合 模糊",
-            com.reverie.paint.ui.painting.brush.BrushPresetTranslations.getChineseTranslation("Blender_Blur")
+        assertNull(
+            com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.lookup(table, "Custom_Brush_NonExistent"),
         )
-        assertEquals(
-            null,
-            com.reverie.paint.ui.painting.brush.BrushPresetTranslations.getChineseTranslation("Custom_Brush_NonExistent")
+        // 语言文件名映射：zh-TW 回退 zh-rCN，未知语言回退 en
+        val candidatesTw = com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.candidates("zh-rTW")
+        assertTrue("zh-rTW".equals(candidatesTw.first(), ignoreCase = true))
+        assertTrue(candidatesTw.any { it == "zh-rCN" })
+        assertTrue(
+            com.reverie.paint.ui.painting.brush.BrushNameTranslationTable.candidates("fr").contains("en"),
         )
     }
 
