@@ -297,9 +297,8 @@ internal fun NewBrushPresetDialog(
     onCreate: (String, String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    val defaultCustomGroupName = stringResource(R.string.brush_studio_custom_brush)
-    val selectedGroup = remember(groups, defaultCustomGroupName) {
-        groups.firstOrNull() ?: defaultCustomGroupName
+    val selectedGroup = remember(groups) {
+        groups.firstOrNull() ?: BrushGroupIds.CUSTOM
     }
     ReDialogSurface(
         onDismissRequest = onDismiss,
@@ -380,7 +379,8 @@ internal fun NewBrushGroupDialog(
 ) {
     var name by remember { mutableStateOf("") }
     val trimmed = name.trim()
-    val alreadyExists = existing.contains(trimmed)
+    val canonical = canonicalBrushGroupId(trimmed)
+    val alreadyExists = canonical.isNotEmpty() && (canonical in existing || canonical in BrushGroupIds.BUILT_IN)
     ReDialogSurface(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 360.dp),

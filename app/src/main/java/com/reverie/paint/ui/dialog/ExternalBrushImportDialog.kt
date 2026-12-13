@@ -50,11 +50,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
+import com.reverie.paint.core.BrushGroupIds
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.canonicalBrushGroupId
 import com.reverie.paint.core.importBrushesFromUris
 import com.reverie.paint.core.queryFileName
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
@@ -80,9 +83,9 @@ fun ExternalBrushImportDialog(
         }
     }
 
-    val defaultImportGroup = stringResource(R.string.brush_import_dialog_default_group)
+    val defaultImportGroup = BrushGroupIds.IMPORTED
 
-    val recommendedGroup = remember(fileNames, defaultImportGroup) {
+    val recommendedGroup = remember(fileNames) {
         if (isSingle) {
             val name = fileNames.first()
             if (name.endsWith(".bundle", ignoreCase = true) || name.endsWith(".zip", ignoreCase = true)) {
@@ -90,7 +93,7 @@ fun ExternalBrushImportDialog(
                     .removeSuffix(".bundle")
                     .removeSuffix(".zip")
                     .trim()
-                    .ifBlank { defaultImportGroup }
+                    .let { if (it.isBlank()) defaultImportGroup else canonicalBrushGroupId(it) }
             } else {
                 defaultImportGroup
             }
@@ -103,18 +106,17 @@ fun ExternalBrushImportDialog(
     val tabFav = stringResource(R.string.brush_tab_fav)
     val tabRecent = stringResource(R.string.brush_tab_recent)
     val excludedGroups = remember(tabAll, tabFav, tabRecent) {
-        // 兼容核心层内建虚拟分组键名及当前语言展示标签
-        setOf("\u5168\u90E8", "\u5E38\u7528", "\u6700\u8FD1", tabAll, tabFav, tabRecent)
+        BrushGroupIds.PINNED + setOf(tabAll, tabFav, tabRecent)
     }
 
-    val existingGroups = remember(vm.brushPresets, vm.customBrushGroups, recommendedGroup, defaultImportGroup, excludedGroups) {
+    val existingGroups = remember(vm.brushPresets, vm.customBrushGroups, recommendedGroup, excludedGroups) {
         val list = mutableListOf<String>()
-        if (recommendedGroup.isNotBlank()) list.add(recommendedGroup)
+        if (recommendedGroup.isNotBlank() && recommendedGroup !in excludedGroups) list.add(recommendedGroup)
         if (defaultImportGroup !in list) list.add(defaultImportGroup)
 
         val userGroups = vm.customBrushGroups + vm.brushPresets.map { it.group }
         for (g in userGroups) {
-            val trimmed = g.trim()
+            val trimmed = canonicalBrushGroupId(g.trim())
             if (trimmed.isNotEmpty() && trimmed !in excludedGroups && trimmed !in list) {
                 list.add(trimmed)
             }
@@ -262,7 +264,7 @@ fun ExternalBrushImportDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = group,
+                                text = brushCategoryDisplayName(group),
                                 color = if (isSelected) Morandi.onAccent else Morandi.text,
                                 fontSize = 12.sp,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
