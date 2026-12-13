@@ -54,6 +54,7 @@ import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.systemHoverIcon
 import com.reverie.paint.ui.painting.ToolbarCustomizeDialog
+import com.reverie.paint.core.BrushGroupIds
 
 private sealed interface AllToolItem {
     data class Regular(val tool: Tool) : AllToolItem
@@ -453,8 +454,8 @@ private fun AllToolCell(
                         } else if (t == tool && t.group == ToolGroup.BRUSH) {
                             vm.updateBrushPanelCategory(
                                 when (t) {
-                                    Tool.ERASER -> "橡皮擦"
-                                    Tool.SMUDGE -> "混合"
+                                    Tool.ERASER -> BrushGroupIds.ERASER
+                                    Tool.SMUDGE -> BrushGroupIds.BLEND
                                     else -> vm.brushPanelSelectedCategory
                                 }
                             )

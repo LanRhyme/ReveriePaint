@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.system.Os
 import com.reverie.paint.core.brushstore.AtomicFiles
+import com.reverie.paint.core.brushstore.BrushGroupIdMigration
 import com.reverie.paint.core.brushstore.BrushOverrideStore
 import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.model.BackupPreferenceKeys
@@ -1347,7 +1348,12 @@ object LocalBackupEngine {
                 "float" -> out[key] = item.getDouble("v").toFloat()
                 "str" -> out[key] = item.getString("v").let { v ->
                     // 常用/最近/快捷栏（按 id）并集而不是覆盖，免得冲掉本机刚整理的
-                    if (BrushBackupMerge.isMainIdKey(key)) BrushBackupMerge.mergeIdsValue(key, existingString(key), v) else v
+                    if (BrushBackupMerge.isMainIdKey(key)) {
+                        BrushBackupMerge.mergeIdsValue(key, existingString(key), v)
+                    } else {
+                        // 旧备份里的分类选择可能还是中文显示名
+                        BrushGroupIdMigration.canonicalizeMainValue(key, v)
+                    }
                 }
             }
         }

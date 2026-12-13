@@ -70,10 +70,10 @@ class BrushPredictionTierTest {
     @Test
     fun `hard excluded groups and names return NONE`() {
         // Groups
-        assertEquals(PaintViewModel.PredictionFidelityTier.NONE, resolve(presetGroup = "印章与喷溅"))
-        assertEquals(PaintViewModel.PredictionFidelityTier.NONE, resolve(presetGroup = "特效与滤镜"))
-        assertEquals(PaintViewModel.PredictionFidelityTier.NONE, resolve(presetGroup = "形状"))
-        assertEquals(PaintViewModel.PredictionFidelityTier.NONE, resolve(presetGroup = "混合"))
+        assertEquals(PaintViewModel.PredictionFidelityTier.NONE, resolve(presetGroup = BrushGroupIds.STAMP))
+        assertEquals(PaintViewModel.PredictionFidelityTier.NONE, resolve(presetGroup = BrushGroupIds.FX))
+        assertEquals(PaintViewModel.PredictionFidelityTier.NONE, resolve(presetGroup = BrushGroupIds.SHAPE))
+        assertEquals(PaintViewModel.PredictionFidelityTier.NONE, resolve(presetGroup = BrushGroupIds.BLEND))
 
         // Names
         assertEquals(PaintViewModel.PredictionFidelityTier.NONE, resolve(presetName = "Ink_Stamp_Grunge"))
@@ -90,7 +90,7 @@ class BrushPredictionTierTest {
         // STAMP 盖印真实 tip (形状颜色一致, 仅湿润累积近似), 故升级放行。
         assertEquals(
             PaintViewModel.PredictionFidelityTier.STAMP,
-            resolve(presetGroup = "水彩", presetName = "i)_Wet_Bleed")
+            resolve(presetGroup = BrushGroupIds.WATERCOLOR, presetName = "i)_Wet_Bleed")
         )
         assertEquals(
             PaintViewModel.PredictionFidelityTier.STAMP,
@@ -103,7 +103,7 @@ class BrushPredictionTierTest {
         // 橡皮擦不参与 STAMP (挖除语义无法用叠加表达): 保持旧行为 NONE
         assertEquals(
             PaintViewModel.PredictionFidelityTier.NONE,
-            resolve(toolId = "eraser", presetGroup = "水彩", presetName = "i)_Wet_Bleed")
+            resolve(toolId = "eraser", presetGroup = BrushGroupIds.WATERCOLOR, presetName = "i)_Wet_Bleed")
         )
         // 点刷家族优先于 Wet: Splat_Wet 仍为 NONE
         assertEquals(
@@ -147,11 +147,11 @@ class BrushPredictionTierTest {
     fun `pencil and sketch brushes stay at TIER_2 hairline`() {
         assertEquals(
             PaintViewModel.PredictionFidelityTier.TIER_2,
-            resolve(presetGroup = "铅笔", presetName = "c)_Pencil-2B")
+            resolve(presetGroup = BrushGroupIds.PENCIL, presetName = "c)_Pencil-2B")
         )
         assertEquals(
             PaintViewModel.PredictionFidelityTier.TIER_2,
-            resolve(presetGroup = "速写", presetName = "v)_Sketching_Rough")
+            resolve(presetGroup = BrushGroupIds.SKETCH, presetName = "v)_Sketching_Rough")
         )
         assertEquals(
             PaintViewModel.PredictionFidelityTier.TIER_2,
@@ -164,11 +164,11 @@ class BrushPredictionTierTest {
         // 真实 tip 戳印比发丝线更接近真墨 (形状/颗粒), 故从 TIER_2 升级
         assertEquals(
             PaintViewModel.PredictionFidelityTier.STAMP,
-            resolve(presetGroup = "纹理与排线", presetName = "w)_Texture_Hatch")
+            resolve(presetGroup = BrushGroupIds.TEXTURE, presetName = "w)_Texture_Hatch")
         )
         assertEquals(
             PaintViewModel.PredictionFidelityTier.STAMP,
-            resolve(presetGroup = "绘画", presetName = "f)_Oils_Bristle")
+            resolve(presetGroup = BrushGroupIds.PAINT, presetName = "f)_Oils_Bristle")
         )
     }
 
@@ -180,7 +180,7 @@ class BrushPredictionTierTest {
         )
         assertEquals(
             PaintViewModel.PredictionFidelityTier.TIER_2,
-            resolve(presetGroup = "导入", presetName = "Photoshop_Import_12")
+            resolve(presetGroup = BrushGroupIds.IMPORTED, presetName = "Photoshop_Import_12")
         )
     }
 
@@ -188,15 +188,15 @@ class BrushPredictionTierTest {
     fun `standard solid inking brushes evaluate to TIER_1 for full backfill`() {
         assertEquals(
             PaintViewModel.PredictionFidelityTier.TIER_1,
-            resolve(presetGroup = "基础", presetName = "b)_Basic-1")
+            resolve(presetGroup = BrushGroupIds.BASIC, presetName = "b)_Basic-1")
         )
         assertEquals(
             PaintViewModel.PredictionFidelityTier.TIER_1,
-            resolve(presetGroup = "勾线", presetName = "d)_Ink-Gpen")
+            resolve(presetGroup = BrushGroupIds.INK, presetName = "d)_Ink-Gpen")
         )
         assertEquals(
             PaintViewModel.PredictionFidelityTier.TIER_1,
-            resolve(presetGroup = "马克笔", presetName = "e)_Marker_Chisel")
+            resolve(presetGroup = BrushGroupIds.MARKER, presetName = "e)_Marker_Chisel")
         )
     }
 }

@@ -52,7 +52,7 @@ import kotlinx.coroutines.withContext
             if (tip != null || patterns.isNotEmpty()) {
                 val group = userBrushGroups[presetId]
                     ?: brushPresets.firstOrNull { it.id == presetId }?.group?.takeIf { it.isNotBlank() }
-                    ?: "导入"
+                    ?: BrushGroupIds.IMPORTED
                 val bundleFile = KritaBundleManager.exportBundle(
                     context = context,
                     bundleName = presetName,
@@ -93,7 +93,7 @@ import kotlinx.coroutines.withContext
 
     /** Export an entire brush group as a standard Krita .bundle file */
     internal fun PaintViewModel.exportBrushGroup(context: android.content.Context, groupName: String) {
-        val targetPresets = if (groupName == "全部") {
+        val targetPresets = if (groupName == BrushGroupIds.ALL) {
             brushPresets
         } else {
             brushPresets.filter { it.group == groupName }

@@ -8,27 +8,34 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
+import com.reverie.paint.core.BrushGroupIds
+import com.reverie.paint.core.canonicalBrushGroupId
 
+/**
+ * 笔刷分组 id → 显示文案。持久化里只存 ASCII id（[BrushGroupIds]），
+ * 用户自定义分组名（映射表里没有的字符串）原样显示。
+ */
 @StringRes
-fun brushCategoryResOf(category: String): Int? = when (category) {
-    "全部" -> R.string.brush_tab_all
-    "常用" -> R.string.brush_tab_fav
-    "最近" -> R.string.brush_tab_recent
-    "基础" -> R.string.brush_cat_basic
-    "铅笔" -> R.string.brush_cat_pencil
-    "勾线" -> R.string.brush_cat_inking
-    "马克笔" -> R.string.brush_cat_marker
-    "绘画" -> R.string.brush_cat_paint
-    "水彩" -> R.string.brush_cat_watercolor
-    "混合" -> R.string.brush_cat_blender
-    "速写" -> R.string.brush_cat_sketch
-    "形状" -> R.string.brush_cat_shapes
-    "特效与滤镜" -> R.string.brush_cat_fx
-    "纹理与排线" -> R.string.brush_cat_texture
-    "印章与喷溅" -> R.string.brush_cat_stamp
-    "像素画" -> R.string.brush_cat_pixel
-    "橡皮擦" -> R.string.brush_cat_eraser
-    "导入" -> R.string.brush_cat_import
+fun brushCategoryResOf(category: String): Int? = when (canonicalBrushGroupId(category)) {
+    BrushGroupIds.ALL -> R.string.brush_tab_all
+    BrushGroupIds.FAVORITE -> R.string.brush_tab_fav
+    BrushGroupIds.RECENT -> R.string.brush_tab_recent
+    BrushGroupIds.IMPORTED -> R.string.brush_cat_import
+    BrushGroupIds.CUSTOM -> R.string.brush_cat_custom
+    BrushGroupIds.ERASER -> R.string.brush_cat_eraser
+    BrushGroupIds.MARKER -> R.string.brush_cat_marker
+    BrushGroupIds.SHAPE -> R.string.brush_cat_shapes
+    BrushGroupIds.PIXEL -> R.string.brush_cat_pixel
+    BrushGroupIds.FX -> R.string.brush_cat_fx
+    BrushGroupIds.INK -> R.string.brush_cat_inking
+    BrushGroupIds.PENCIL -> R.string.brush_cat_pencil
+    BrushGroupIds.WATERCOLOR -> R.string.brush_cat_watercolor
+    BrushGroupIds.BLEND -> R.string.brush_cat_blender
+    BrushGroupIds.BASIC -> R.string.brush_cat_basic
+    BrushGroupIds.SKETCH -> R.string.brush_cat_sketch
+    BrushGroupIds.PAINT -> R.string.brush_cat_paint
+    BrushGroupIds.TEXTURE -> R.string.brush_cat_texture
+    BrushGroupIds.STAMP -> R.string.brush_cat_stamp
     else -> null
 }
 

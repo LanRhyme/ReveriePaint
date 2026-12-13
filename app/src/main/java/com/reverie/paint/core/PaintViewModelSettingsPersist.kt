@@ -530,7 +530,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         colorHarmonySubTab = prefs.getInt("colorHarmonySubTab", 0)
 
         // 笔刷面板持久化恢复
-        brushPanelSelectedCategory = prefs.getString("brush_panel_category", "全部") ?: "全部"
+        brushPanelSelectedCategory = canonicalBrushGroupId(
+            prefs.getString("brush_panel_category", BrushGroupIds.ALL) ?: BrushGroupIds.ALL,
+        )
         brushCategoryScrollIndex = prefs.getInt("brush_cat_scroll_idx", 0)
         brushCategoryScrollOffset = prefs.getInt("brush_cat_scroll_offset", 0)
         brushPresetScrollIndex = prefs.getInt("brush_preset_scroll_idx", 0)
@@ -544,9 +546,10 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
                 val map = mutableMapOf<String, Pair<Int, Int>>()
                 val keys = catScrollJson.keys()
                 while (keys.hasNext()) {
-                    val key = keys.next()
-                    val arr = catScrollJson.getJSONArray(key)
-                    map[key] = Pair(arr.getInt(0), arr.getInt(1))
+                    val rawKey = keys.next()
+                    val key = canonicalBrushGroupId(rawKey)
+                    val arr = catScrollJson.getJSONArray(rawKey)
+                    if (!map.containsKey(key)) map[key] = Pair(arr.getInt(0), arr.getInt(1))
                 }
                 categoryPresetScrollMap = map
             } catch (_: Exception) {}

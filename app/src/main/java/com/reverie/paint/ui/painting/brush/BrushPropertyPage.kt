@@ -210,7 +210,8 @@ fun BrushPropertyPage(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        val grp = preset?.group?.let { brushCategoryDisplayName(it) } ?: "常用"
+                        val grp = preset?.group?.let { brushCategoryDisplayName(it) }
+                            ?: stringResource(R.string.brush_tab_fav)
                         Box(
                             modifier = Modifier
                                 .clip(Theme.cornerShape(4.dp))

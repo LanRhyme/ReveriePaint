@@ -75,25 +75,37 @@ class ImportCollisionRenameTest {
         boot(stems)
         for (s in stems) {
             val r = BrushImportPipeline.importFile("$s.kpp", KppFixtures.bytes(s), presetDir).imported.single()
-            assertEquals("$s (导入)", r.name)
+            assertEquals("$s (${BrushImportPipeline.SINGLE_FILE_PACK})", r.name)
             assertNotNull(r.id)
         }
         for (s in stems) {
             assertArrayEquals("内置被覆盖: $s", KppFixtures.bytes(s), File(presetDir, "$s.kpp").readBytes())
-            val e = BrushIdentity.entryForName("$s (导入)")!!
+            val e = BrushIdentity.entryForName("$s (${BrushImportPipeline.SINGLE_FILE_PACK})")!!
             assertEquals(BrushIdentity.Kind.IMPORTED, e.kind)
-            assertArrayEquals(KppFixtures.bytes(s), File(presetDir, "$s (导入).kpp").readBytes())
+            assertArrayEquals(
+                KppFixtures.bytes(s),
+                File(presetDir, "$s (${BrushImportPipeline.SINGLE_FILE_PACK}).kpp").readBytes(),
+            )
             assertArrayEquals(KppFixtures.bytes(s), PresetSnapshotStore.read(e.id))
             assertEquals("import", PresetSnapshotStore.source(e.id)!!.getString("provenance"))
             BrushEditSession.reset(e.id, presetDir)
-            assertArrayEquals(KppFixtures.bytes(s), File(presetDir, "$s (导入).kpp").readBytes())
+            assertArrayEquals(
+                KppFixtures.bytes(s),
+                File(presetDir, "$s (${BrushImportPipeline.SINGLE_FILE_PACK}).kpp").readBytes(),
+            )
         }
         // 第二次导入同名
         val s = stems.first()
-        assertEquals("$s (导入) 2", BrushImportPipeline.importFile("$s.kpp", KppFixtures.bytes(s), presetDir).imported.single().name)
+        assertEquals(
+            "$s (${BrushImportPipeline.SINGLE_FILE_PACK}) 2",
+            BrushImportPipeline.importFile("$s.kpp", KppFixtures.bytes(s), presetDir).imported.single().name,
+        )
         // 重启后 identity 保留、materialize 不改字节
         boot(stems)
-        assertArrayEquals(KppFixtures.bytes(s), File(presetDir, "$s (导入) 2.kpp").readBytes())
+        assertArrayEquals(
+            KppFixtures.bytes(s),
+            File(presetDir, "$s (${BrushImportPipeline.SINGLE_FILE_PACK}) 2.kpp").readBytes(),
+        )
         assertEquals(268 * 2 + 1, BrushIdentity.all().size)
     }
 

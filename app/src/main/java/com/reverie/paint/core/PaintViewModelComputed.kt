@@ -370,7 +370,11 @@ internal val PaintViewModel.isCurrentBrushPredictionEligible: Boolean
         // 4. 笔刷预设与分组检查：排除天然带纹理、特殊印章或水彩混合类材质笔刷
         val preset = brushPresets.firstOrNull { it.index == brushPresetIndex }
         val grp = preset?.group?.ifEmpty { null } ?: inferBrushGroup(preset?.name ?: "")
-        val excludedGroups = setOf("铅笔", "水彩", "混合", "绘画", "纹理与排线", "印章与喷溅", "特效与滤镜", "速写", "形状")
+        val excludedGroups = setOf(
+            BrushGroupIds.PENCIL, BrushGroupIds.WATERCOLOR, BrushGroupIds.BLEND,
+            BrushGroupIds.PAINT, BrushGroupIds.TEXTURE, BrushGroupIds.STAMP,
+            BrushGroupIds.FX, BrushGroupIds.SKETCH, BrushGroupIds.SHAPE,
+        )
         if (excludedGroups.contains(grp)) return false
 
         val name = preset?.name ?: ""

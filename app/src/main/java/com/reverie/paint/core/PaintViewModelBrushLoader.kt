@@ -482,7 +482,7 @@ internal fun PaintViewModel.scanNativePresets(
             id = id,
             name = nm,
             filePath = ReverieCoreBridge.brushPresetPath(i),
-            group = groups[id] ?: if (isBuiltIn) inferBrushGroup(nm) else "导入",
+            group = groups[id] ?: if (isBuiltIn) inferBrushGroup(nm) else BrushGroupIds.IMPORTED,
             isBuiltIn = isBuiltIn,
         )
     }

@@ -5,6 +5,7 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.core.brushstore.BrushDiagnostics
+import com.reverie.paint.core.brushstore.BrushGroupIdMigration
 import com.reverie.paint.core.brushstore.BrushIdPrefs
 import com.reverie.paint.core.brushstore.BrushIdentity
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
@@ -90,8 +91,11 @@ import kotlinx.coroutines.withContext
 
     internal fun PaintViewModel.loadBrushIdPrefs() {
         migrateBrushPrefsToIds()
+        migrateBrushGroupIds()
         val s = BrushIdPrefs.load(brushIdKvGroups(), brushIdKvMain())
-        userBrushGroups = s.groups
+        // 备份恢复/旧数据兜底：读到内存的组值一律归一成稳定 id（未知自定义名原样保留）
+        userBrushGroups = s.groups.mapValues { canonicalBrushGroupId(it.value) }
+            .filterValues { it.isNotBlank() && it !in BrushGroupIds.PINNED }
         brushOrder = s.order
         favoriteBrushIds = s.favorites
         recentBrushIds = s.recents
@@ -99,14 +103,25 @@ import kotlinx.coroutines.withContext
         brushIdPrefsLoaded = true
     }
 
+    /** 旧中文分组键 → 稳定 ASCII id 的一次性迁移（幂等，带版本号）。 */
+    internal fun PaintViewModel.migrateBrushGroupIds() {
+        if (!appContextReady) return
+        val groupsKv = brushIdKvGroups()
+        if (!BrushGroupIdMigration.needsMigration(groupsKv)) return
+        BrushGroupIdMigration.migrate(
+            groupsKv = groupsKv,
+            mainKv = BrushIdPrefs.SharedPrefsKv(prefs),
+        )
+    }
+
     internal fun PaintViewModel.loadBrushGroups() {
         val customsJson = prefs().getString("custom_groups", null)
         customBrushGroups = if (customsJson != null) {
             runCatching {
                 val arr = org.json.JSONArray(customsJson)
-                (0 until arr.length()).map { arr.getString(it) }.filter {
-                    it.isNotBlank() && it !in listOf("默认", "Default", "default", "全部", "常用", "最近")
-                }
+                (0 until arr.length()).map { canonicalBrushGroupId(arr.getString(it)) }.filter {
+                    it.isNotBlank() && !isGenericBrushGroupName(it) && it !in BrushGroupIds.BUILT_IN
+                }.distinct()
             }.getOrDefault(emptyList())
         } else emptyList()
     }
@@ -114,9 +129,12 @@ import kotlinx.coroutines.withContext
     internal fun PaintViewModel.saveBrushGroups() {
         try {
             val cust = org.json.JSONArray()
-            for (g in customBrushGroups) cust.put(g)
+            for (g in customBrushGroups) cust.put(canonicalBrushGroupId(g))
             prefs().edit()
-                .putString(BrushIdPrefs.GROUPS_IDS, BrushIdPrefs.encodeGroups(userBrushGroups))
+                .putString(
+                    BrushIdPrefs.GROUPS_IDS,
+                    BrushIdPrefs.encodeGroups(userBrushGroups.mapValues { canonicalBrushGroupId(it.value) }),
+                )
                 .putString("custom_groups", cust.toString())
                 .apply()
         } catch (e: Exception) {
@@ -129,9 +147,10 @@ import kotlinx.coroutines.withContext
 
     /** Create a new user brush group. Returns false if the name exists. */
     internal fun PaintViewModel.createBrushGroup(name: String): Boolean {
-        val n = name.trim()
+        val n = canonicalBrushGroupId(name.trim())
         if (n.isEmpty()) return false
-        if (customBrushGroups.contains(n) || n == "全部") return false
+        // 内置分类的 id 与历史显示名都不允许再被创建成用户分组（否则 id 语义会冲突）
+        if (customBrushGroups.contains(n) || n in BrushGroupIds.BUILT_IN) return false
         customBrushGroups = customBrushGroups + n
         saveBrushGroups()
         return true
@@ -140,11 +159,13 @@ import kotlinx.coroutines.withContext
     /** Move a preset into a group (or back to its inferred group). */
     internal fun PaintViewModel.moveBrushToGroup(presetName: String, group: String) {
         val id = presetIdOf(presetName) ?: return
-        userBrushGroups = userBrushGroups + (id to group)
+        val target = canonicalBrushGroupId(group.trim())
+        if (target.isBlank() || target in BrushGroupIds.PINNED) return
+        userBrushGroups = userBrushGroups + (id to target)
         saveBrushGroups()
         // Refresh the displayed group of this preset
         brushPresets = brushPresets.map {
-            if (it.id == id) it.copy(group = group) else it
+            if (it.id == id) it.copy(group = target) else it
         }
     }
 
@@ -234,7 +255,10 @@ import kotlinx.coroutines.withContext
         try {
             val raw = prefs().getString("category_order", null) ?: return
             val arr = org.json.JSONArray(raw)
-            categoryOrder = (0 until arr.length()).map { arr.getString(it) }
+            categoryOrder = (0 until arr.length())
+                .map { canonicalBrushGroupId(arr.getString(it)) }
+                .filter { it !in BrushGroupIds.PINNED }
+                .distinct()
         } catch (e: Exception) {
         }
     }
@@ -244,46 +268,41 @@ import kotlinx.coroutines.withContext
         if (from == to || from !in list.indices || to !in list.indices) return
         val item = list.removeAt(from)
         list.add(to, item)
-        val pinned = listOf("全部", "常用", "最近")
-        categoryOrder = list.filter { it !in pinned }
+        categoryOrder = list.filter { it !in BrushGroupIds.PINNED }
         saveCategoryOrder()
     }
 
     internal fun PaintViewModel.reorderCategoryByName(fromCat: String, toCat: String, allCategories: List<String>) {
         if (fromCat == toCat) return
-        val pinned = listOf("全部", "常用", "最近")
-        if (fromCat in pinned || toCat in pinned) return
+        if (fromCat in BrushGroupIds.PINNED || toCat in BrushGroupIds.PINNED) return
         val list = allCategories.toMutableList()
         val fromIdx = list.indexOf(fromCat)
         val toIdx = list.indexOf(toCat)
         if (fromIdx < 0 || toIdx < 0) return
         val item = list.removeAt(fromIdx)
         list.add(toIdx, item)
-        categoryOrder = list.filter { it !in pinned }
+        categoryOrder = list.filter { it !in BrushGroupIds.PINNED }
         saveCategoryOrder()
     }
 
     internal fun PaintViewModel.commitCategoryOrder(allCategories: List<String>) {
-        val pinned = listOf("全部", "常用", "最近")
-        val newOrder = allCategories.filter { it !in pinned }
+        val newOrder = allCategories.filter { it !in BrushGroupIds.PINNED }
         if (newOrder == categoryOrder) return
         categoryOrder = newOrder
         saveCategoryOrder()
     }
 
     internal fun PaintViewModel.moveCategoryUp(cat: String, allCategories: List<String>) {
-        val pinned = listOf("全部", "常用", "最近")
-        if (cat in pinned) return
+        if (cat in BrushGroupIds.PINNED) return
         val idx = allCategories.indexOf(cat)
-        val minIdx = allCategories.indexOfFirst { it !in pinned }
+        val minIdx = allCategories.indexOfFirst { it !in BrushGroupIds.PINNED }
         if (idx > minIdx && minIdx >= 0) {
             reorderCategory(idx, idx - 1, allCategories)
         }
     }
 
     internal fun PaintViewModel.moveCategoryDown(cat: String, allCategories: List<String>) {
-        val pinned = listOf("全部", "常用", "最近")
-        if (cat in pinned) return
+        if (cat in BrushGroupIds.PINNED) return
         val idx = allCategories.indexOf(cat)
         if (idx >= 0 && idx < allCategories.size - 1) {
             reorderCategory(idx, idx + 1, allCategories)
@@ -293,6 +312,7 @@ import kotlinx.coroutines.withContext
     internal fun PaintViewModel.renameBrushGroup(oldName: String, newName: String): Boolean {
         if (isBuiltInGroup(oldName)) return false
         val clean = newName.trim().ifEmpty { return false }
+        if (canonicalBrushGroupId(clean) in BrushGroupIds.BUILT_IN) return false
         if (clean == oldName) return true
         if (customBrushGroups.contains(oldName)) {
             customBrushGroups = customBrushGroups.map { if (it == oldName) clean else it }
@@ -443,7 +463,7 @@ import kotlinx.coroutines.withContext
                 map[o.getString("id")] = PaintViewModel.ToolBrushState(
                     presetIndex = o.optInt("pi", -1),
                     presetId = pid,
-                    category = o.optString("c", "全部"),
+                    category = canonicalBrushGroupId(o.optString("c", BrushGroupIds.ALL)),
                     categoryScrollIndex = o.optInt("csi", 0),
                     categoryScrollOffset = o.optInt("cso", 0),
                     presetScrollIndex = o.optInt("psi", 0),
@@ -720,8 +740,9 @@ import kotlinx.coroutines.withContext
     }
 
     internal fun PaintViewModel.updateBrushPanelCategory(cat: String) {
-        brushPanelSelectedCategory = cat
-        updateCurrentToolBrushState { it.copy(category = cat) }
+        val canonical = canonicalBrushGroupId(cat)
+        brushPanelSelectedCategory = canonical
+        updateCurrentToolBrushState { it.copy(category = canonical) }
         persistBrushPanelState()
     }
 
@@ -1068,15 +1089,15 @@ import kotlinx.coroutines.withContext
 
     /** 批量移动笔刷到指定分组 */
     internal fun PaintViewModel.moveBrushPresetsBatch(presetNames: List<String>, targetGroup: String) {
-        val cleanGroup = targetGroup.trim()
-        if (presetNames.isEmpty() || cleanGroup.isBlank()) return
+        val cleanGroup = canonicalBrushGroupId(targetGroup.trim())
+        if (presetNames.isEmpty() || cleanGroup.isBlank() || cleanGroup in BrushGroupIds.PINNED) return
         var updated = userBrushGroups
         for (name in presetNames) {
             val id = presetIdOf(name) ?: continue
             updated = updated + (id to cleanGroup)
         }
         userBrushGroups = updated
-        if (!customBrushGroups.contains(cleanGroup) && !BUILT_IN_BRUSH_GROUPS.contains(cleanGroup)) {
+        if (!customBrushGroups.contains(cleanGroup) && cleanGroup !in BUILT_IN_BRUSH_GROUPS) {
             customBrushGroups = customBrushGroups + cleanGroup
         }
         saveBrushGroups()
@@ -1086,7 +1107,7 @@ import kotlinx.coroutines.withContext
     /** 创建全新自定义笔刷 (默认基于 b)_Basic-5_Size_default) */
     internal fun PaintViewModel.createNewBrushPreset(
         name: String,
-        group: String = "自定义",
+        group: String = BrushGroupIds.CUSTOM,
         basePresetIndex: Int = -1,
         tipAsset: String = "",
         paintOpId: String = "defaultpaintop",
@@ -1120,9 +1141,12 @@ import kotlinx.coroutines.withContext
             baseId, cleanName, dir, tipAsset, paintOpId, author, authorLocked, spacing,
         ) ?: return false
 
-        userBrushGroups = userBrushGroups + (newId to group)
-        if (!customBrushGroups.contains(group) && group != "全部") {
-            customBrushGroups = customBrushGroups + group
+        val targetGroup = canonicalBrushGroupId(group.trim()).ifBlank { BrushGroupIds.CUSTOM }
+        userBrushGroups = userBrushGroups + (newId to targetGroup)
+        if (!customBrushGroups.contains(targetGroup) && targetGroup !in BrushGroupIds.BUILT_IN &&
+            targetGroup !in BrushGroupIds.PINNED
+        ) {
+            customBrushGroups = customBrushGroups + targetGroup
         }
         saveBrushGroups()
         if (reload) reloadBrushPresets(selectName = if (select) cleanName else null)
@@ -1322,10 +1346,12 @@ import kotlinx.coroutines.withContext
                     .importFile(filename, bytes, presetDir)
                     .imported.firstOrNull() ?: return BrushImportResult(success = false)
                 val presetName = imported.name
-                val group = chosenGroup ?: "导入"
+                val group = canonicalBrushGroupId(chosenGroup ?: BrushGroupIds.IMPORTED)
                 withContext(Dispatchers.Main) {
                     imported.id?.let { userBrushGroups = userBrushGroups + (it to group) }
-                    if (!customBrushGroups.contains(group) && group !in listOf("全部", "常用", "最近")) {
+                    if (!customBrushGroups.contains(group) && group !in BrushGroupIds.BUILT_IN &&
+                        group !in BrushGroupIds.PINNED
+                    ) {
                         customBrushGroups = customBrushGroups + group
                     }
                     saveBrushGroups()
@@ -1333,7 +1359,7 @@ import kotlinx.coroutines.withContext
                 BrushImportResult(success = true, presetName = presetName, groupName = group)
             } else if (filename.endsWith(".abr", ignoreCase = true)) {
                 val packBaseName = filename.substringBeforeLast(".").trim().ifBlank { "ABR" }
-                val targetGroupName = chosenGroup ?: packBaseName
+                val targetGroupName = canonicalBrushGroupId(chosenGroup ?: packBaseName)
 
                 val safeGroupPrefix = packBaseName.replace(Regex("""[^\w\u4e00-\u9fa5]"""), "_")
                 val tipFileNameMap = mutableMapOf<Int, String>()
@@ -1471,7 +1497,9 @@ import kotlinx.coroutines.withContext
 
                 // 3. Update groups and state
                 var newCustomGroups = customBrushGroups
-                if (!newCustomGroups.contains(targetGroupName) && targetGroupName != "全部") {
+                if (!newCustomGroups.contains(targetGroupName) && targetGroupName !in BrushGroupIds.BUILT_IN &&
+                    targetGroupName !in BrushGroupIds.PINNED
+                ) {
                     newCustomGroups = newCustomGroups + targetGroupName
                 }
                 var newUserGroups = userBrushGroups
@@ -1506,7 +1534,7 @@ import kotlinx.coroutines.withContext
                     filename.substringBeforeLast(".").trim().ifEmpty { "导入笔刷" },
                     com.reverie.paint.core.brushstore.BrushImportPipeline.takenNames(presetDir),
                 )
-                val group = chosenGroup ?: "导入"
+                val group = canonicalBrushGroupId(chosenGroup ?: BrushGroupIds.IMPORTED)
                 val created = withContext(Dispatchers.Main) {
                     createNewBrushPreset(
                         name = presetName,
@@ -1525,7 +1553,7 @@ import kotlinx.coroutines.withContext
                     .removeSuffix(".bundle")
                     .removeSuffix(".zip")
                     .trim()
-                    .ifBlank { "导入" }
+                    .ifBlank { BrushGroupIds.IMPORTED }
 
                 // 统一管线：manifest 标签、paintoppresets/ 与根目录的 .kpp/.myb、嵌套 bundle 都在 BrushImportPipeline 里解析；
                 // 预设撞名改名、资源同名异内容改名并改写引用，绝不覆盖已有文件
@@ -1554,15 +1582,16 @@ import kotlinx.coroutines.withContext
                 if (importedPresets.isNotEmpty()) {
                     var newCustomGroups = customBrushGroups
                     var newUserGroups = userBrushGroups
-                    var targetFinalGroup = defaultGroupName
+                    var targetFinalGroup = canonicalBrushGroupId(defaultGroupName)
 
                     for (preset in importedPresets) {
                         val rawTag = presetToTagMap[preset]?.trim()
-                        val validTag = rawTag?.takeIf {
-                            it.isNotBlank() && it !in listOf("默认", "Default", "default", "全部", "All", "all", "常用", "Favorites", "favorites", "最近")
-                        }
-                        val tag = chosenGroup ?: validTag ?: defaultGroupName
-                        if (!newCustomGroups.contains(tag) && tag !in listOf("全部", "常用", "最近")) {
+                        val validTag = rawTag?.takeIf { !isGenericBrushGroupName(it) }
+                            ?.let { canonicalBrushGroupId(it) }
+                        val tag = canonicalBrushGroupId(chosenGroup ?: validTag ?: defaultGroupName)
+                        if (!newCustomGroups.contains(tag) && tag !in BrushGroupIds.BUILT_IN &&
+                            tag !in BrushGroupIds.PINNED
+                        ) {
                             newCustomGroups = newCustomGroups + tag
                         }
                         presetToIdMap[preset]?.let { newUserGroups = newUserGroups + (it to tag) }

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core.backup
 
+import com.reverie.paint.core.brushstore.BrushGroupIdMigration
 import com.reverie.paint.core.brushstore.BrushIdPrefs
 import com.reverie.paint.core.brushstore.BrushIdentity
 import com.reverie.paint.core.brushstore.BrushOverrideStore
@@ -194,7 +195,8 @@ object BrushBackupMerge {
      * brush_groups：[incomingJson] 是 `{键: 字符串值}`；返回要写进 brush_groups 的键值（只含白名单键，只含有变化的需要写的）。
      */
     fun mergeGroupsPrefs(existing: (String) -> String?, incomingJson: String): Map<String, String> {
-        val inc = JSONObject(incomingJson)
+        // 旧备份里的分组值可能还是中文显示名：先归一到稳定 ASCII id 再合并
+        val inc = JSONObject(BrushGroupIdMigration.canonicalizeGroupsJson(incomingJson))
         val puts = LinkedHashMap<String, String>()
         for (key in GROUPS_KEYS) {
             val v = inc.optString(key, "")

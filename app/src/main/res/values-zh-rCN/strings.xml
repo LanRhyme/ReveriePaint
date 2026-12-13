@@ -1878,6 +1878,7 @@
     <string name="brush_cat_pixel">像素画</string>
     <string name="brush_cat_eraser">橡皮擦</string>
     <string name="brush_cat_import">导入</string>
+    <string name="brush_cat_custom">自定义</string>
     <string name="brush_library_title">笔刷库</string>
     <string name="brush_presets_count">%d 预设</string>
     <string name="brush_presets_loading">正在载入笔刷库...</string>

@@ -59,6 +59,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.BrushPresetInfo
+import com.reverie.paint.core.BrushGroupIds
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.getOrderedFavoriteBrushes
 import com.reverie.paint.core.persistQuickBrushState
@@ -68,6 +69,7 @@ import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.brush.rememberPresetThumb
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
+import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
 
 /**
  * 快捷笔刷设置与排序对话框 (QuickBrushManageDialog)
@@ -658,7 +660,9 @@ private fun QuickBrushFavoritesSection(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = preset.group.ifBlank { "常用" },
+                                text = brushCategoryDisplayName(
+                                    preset.group.ifBlank { BrushGroupIds.FAVORITE },
+                                ),
                                 color = colors.subText,
                                 fontSize = 10.sp,
                                 maxLines = 1,

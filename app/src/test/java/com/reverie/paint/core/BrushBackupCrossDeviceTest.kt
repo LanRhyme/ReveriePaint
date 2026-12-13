@@ -144,7 +144,8 @@ class BrushBackupCrossDeviceTest {
         assertEquals(setOf(localId, id), s.favorites)
         assertEquals(listOf(id), s.recents)
         assertEquals(listOf(id), s.quick)
-        assertEquals("水彩", s.groups[id])
+        // 旧备份里的中文分组名在合并时归一到稳定 id
+        assertEquals(BrushGroupIds.WATERCOLOR, s.groups[id])
         assertEquals("素描", s.groups[localId])
         assertEquals(listOf(id), s.order)
         assertTrue(outcome.restoredBrushGroups)

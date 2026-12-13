@@ -187,7 +187,7 @@ internal fun PaintViewModel.touchStart(
         val eraserState = toolBrushStates["eraser"]
         val defaultEraserIdx = brushPresets.firstOrNull { it.name == "a)_Eraser_Circle" }?.index
             ?: brushPresets.firstOrNull { it.name == "Eraser_circle" }?.index
-            ?: brushPresets.firstOrNull { it.group == "橡皮擦" }?.index
+            ?: brushPresets.firstOrNull { it.group == BrushGroupIds.ERASER }?.index
             ?: -1
         // #136 A / v5 S3：先按 id 解析，解析不到才退回旧名字/默认橡皮
         eraserPresetIdx = ToolPresetMemory.resolve(
@@ -202,7 +202,7 @@ internal fun PaintViewModel.touchStart(
                 put(
                     "eraser",
                     PaintViewModel.ToolBrushState(
-                        category = "橡皮擦",
+                        category = BrushGroupIds.ERASER,
                         presetIndex = eraserPresetIdx,
                         presetId = eraserId,
                     ),
@@ -1066,27 +1066,33 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
 
         val defaultBrushIdx = brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_default" }?.index
             ?: brushPresets.firstOrNull { it.name == "b)_Basic-5_Size_Opacity" }?.index
-            ?: brushPresets.firstOrNull { it.group == "基础" && !it.name.startsWith("a)_Eraser", ignoreCase = true) && !it.name.contains("Eraser", ignoreCase = true) }?.index
-            ?: brushPresets.firstOrNull { it.group != "橡皮擦" && !it.name.startsWith("a)_Eraser", ignoreCase = true) && !it.name.contains("Eraser", ignoreCase = true) }?.index
+            ?: brushPresets.firstOrNull {
+                it.group == BrushGroupIds.BASIC && !it.name.startsWith("a)_Eraser", ignoreCase = true) &&
+                    !it.name.contains("Eraser", ignoreCase = true)
+            }?.index
+            ?: brushPresets.firstOrNull {
+                it.group != BrushGroupIds.ERASER && !it.name.startsWith("a)_Eraser", ignoreCase = true) &&
+                    !it.name.contains("Eraser", ignoreCase = true)
+            }?.index
             ?: brushPresets.firstOrNull()?.index
             ?: -1
 
         val defaultEraserIdx = brushPresets.firstOrNull { it.name == "a)_Eraser_Circle" }?.index
             ?: brushPresets.firstOrNull { it.name == "Eraser_circle" }?.index
-            ?: brushPresets.firstOrNull { it.group == "橡皮擦" }?.index
+            ?: brushPresets.firstOrNull { it.group == BrushGroupIds.ERASER }?.index
             ?: brushPresets.firstOrNull()?.index
             ?: -1
 
         val defaultSmudgeIdx = brushPresets.firstOrNull { it.name == "k)_Blender_Basic" }?.index
-            ?: brushPresets.firstOrNull { it.group == "混合" }?.index
+            ?: brushPresets.firstOrNull { it.group == BrushGroupIds.BLEND }?.index
             ?: brushPresets.firstOrNull()?.index
             ?: -1
 
         if (state == null) {
             val cat = when {
-                isEraserTool -> "橡皮擦"
-                isSmudgeTool -> "混合"
-                else -> "基础"
+                isEraserTool -> BrushGroupIds.ERASER
+                isSmudgeTool -> BrushGroupIds.BLEND
+                else -> BrushGroupIds.BASIC
             }
             val defaultIdx = when {
                 isEraserTool -> defaultEraserIdx
@@ -1112,7 +1118,7 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
         var resolved = ToolPresetMemory.resolve(state.presetId, state.presetIndex, brushPresets)
         if (isBrushTool && resolved != null) {
             // Self-healing: if brush tool mistakenly inherited an eraser preset, revert to default drawing brush
-            val isEraser = resolved.group == "橡皮擦" || resolved.name.startsWith("a)_Eraser") ||
+            val isEraser = resolved.group == BrushGroupIds.ERASER || resolved.name.startsWith("a)_Eraser") ||
                 resolved.name.equals("Eraser_circle", ignoreCase = true)
             if (isEraser) {
                 // 没有可用的默认画笔时保持原样（与旧行为一致），不要解析成 null 丢掉选择

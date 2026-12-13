@@ -77,7 +77,7 @@ private val MAX_BASE64_CHARS = MAX_ENTRY_BYTES / 3 * 4 + 8
 private val REF_MD5 = Regex("^[0-9a-f]{32}$")
 
 /** 内建分组名: 插件给的 group 不应把内置分组当成自定义分组再登记一遍 */
-private val RESERVED_GROUPS = listOf("全部", "常用", "最近")
+private val RESERVED_GROUPS = com.reverie.paint.core.BrushGroupIds.PINNED
 
 // ---------------------------------------------------------------- 字节来源
 

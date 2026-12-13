@@ -30,7 +30,8 @@ import java.io.File
 internal object BrushStoreVm {
 
     fun isEraserPreset(p: BrushPresetInfo?): Boolean =
-        p?.group == "橡皮擦" || p?.name?.startsWith("a)_Eraser", ignoreCase = true) == true ||
+        canonicalBrushGroupId(p?.group ?: "") == BrushGroupIds.ERASER ||
+            p?.name?.startsWith("a)_Eraser", ignoreCase = true) == true ||
             p?.name?.contains("Eraser", ignoreCase = true) == true
 
     private fun presetDir(): File? = BrushStoreBootstrap.presetDir

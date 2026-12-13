@@ -311,7 +311,7 @@ class PaintViewModel : ViewModel() {
     var brushStudioOpen by mutableStateOf(false)
 
     // Brush panel persistence state
-    var brushPanelSelectedCategory by mutableStateOf("全部")
+    var brushPanelSelectedCategory by mutableStateOf(BrushGroupIds.ALL)
     var brushPanelDetailIndex by mutableStateOf<Int?>(null)
     var brushCategoryScrollIndex: Int = 0
     var brushCategoryScrollOffset: Int = 0
@@ -372,7 +372,7 @@ class PaintViewModel : ViewModel() {
          * 预设稳定身份 (BrushIdentity.id)。#136 A / v5 S3：工具槽以 presetId 为身份存储。
          */
         val presetId: String = "",
-        val category: String = "全部",
+        val category: String = BrushGroupIds.ALL,
         val categoryScrollIndex: Int = 0,
         val categoryScrollOffset: Int = 0,
         val presetScrollIndex: Int = 0,
@@ -1800,7 +1800,8 @@ class PaintViewModel : ViewModel() {
             // 连续盖印反而失真，走后方硬拦截。橡皮擦不参与 (挖除语义无法用叠加表达)。
             // tip 不可解码 (如 GIH 动画笔尖) 时渲染侧回落 TIER_2 发丝线。
             if (toolId == "brush" && !isDottedStampFamily(presetName) &&
-                (grp == "水彩" || grp == "纹理与排线" || grp == "绘画" ||
+                (grp == BrushGroupIds.WATERCOLOR || grp == BrushGroupIds.TEXTURE ||
+                    grp == BrushGroupIds.PAINT ||
                     presetName.contains("Water", ignoreCase = true) ||
                     presetName.contains("Wet", ignoreCase = true))
             ) {
@@ -1813,7 +1814,10 @@ class PaintViewModel : ViewModel() {
             // 水彩/湿墨类真机实测: 假线 (纯色/固定宽) 与真墨 (纹理/混色/低流量) 形状颜色流量全对不上,
             // "错误的早期反馈"比"无预览"更伤跟手感 (同 WET-INK-EXPERIMENT.md 的替换跳变教训),
             // 故恢复硬拦截, 保持纯真墨管线。保真预览需像素级湿墨方案, 不在此路径。
-            val hardExcludedGroups = setOf("印章与喷溅", "特效与滤镜", "形状", "水彩", "混合")
+            val hardExcludedGroups = setOf(
+                BrushGroupIds.STAMP, BrushGroupIds.FX, BrushGroupIds.SHAPE,
+                BrushGroupIds.WATERCOLOR, BrushGroupIds.BLEND,
+            )
             if (hardExcludedGroups.contains(grp)) return PredictionFidelityTier.NONE
 
             if (presetName.contains("Stamp", ignoreCase = true) ||
@@ -1834,11 +1838,11 @@ class PaintViewModel : ViewModel() {
             }
 
             // 4. TIER_1 严格白名单准入 (仅基础纯色勾线、圆笔、墨水、标记笔，全段空窗回填)
-            val isWhitelistedGroup = grp == "基础" || grp == "勾线" || grp == "马克笔"
+            val isWhitelistedGroup = grp == BrushGroupIds.BASIC || grp == BrushGroupIds.INK ||
+                grp == BrushGroupIds.MARKER
             val isTextureActive = textureEnabled
             val isLowFlowOrOpacity = (flow > 0.0 && flow < 0.60) || opacity < 0.60
-            val isSoftOrAirbrush = grp == "喷枪" ||
-                presetName.contains("Airbrush", ignoreCase = true) ||
+            val isSoftOrAirbrush = presetName.contains("Airbrush", ignoreCase = true) ||
                 presetName.contains("Soft", ignoreCase = true) ||
                 presetName.contains("Fuzzy", ignoreCase = true) ||
                 presetName.contains("Blur", ignoreCase = true)

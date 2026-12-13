@@ -13,30 +13,30 @@ class BrushGroupDeletionTest {
 
     @Test
     fun `BUILT_IN_BRUSH_GROUPS excludes 导入 and protects system default groups`() {
-        assertFalse(BUILT_IN_BRUSH_GROUPS.contains("导入"))
-        assertTrue(BUILT_IN_BRUSH_GROUPS.contains("全部"))
-        assertTrue(BUILT_IN_BRUSH_GROUPS.contains("常用"))
-        assertTrue(BUILT_IN_BRUSH_GROUPS.contains("最近"))
-        assertTrue(BUILT_IN_BRUSH_GROUPS.contains("基础"))
-        assertTrue(BUILT_IN_BRUSH_GROUPS.contains("铅笔"))
-        assertTrue(BUILT_IN_BRUSH_GROUPS.contains("水彩"))
+        assertFalse(BUILT_IN_BRUSH_GROUPS.contains(BrushGroupIds.IMPORTED))
+        assertTrue(BUILT_IN_BRUSH_GROUPS.contains(BrushGroupIds.ALL))
+        assertTrue(BUILT_IN_BRUSH_GROUPS.contains(BrushGroupIds.FAVORITE))
+        assertTrue(BUILT_IN_BRUSH_GROUPS.contains(BrushGroupIds.RECENT))
+        assertTrue(BUILT_IN_BRUSH_GROUPS.contains(BrushGroupIds.BASIC))
+        assertTrue(BUILT_IN_BRUSH_GROUPS.contains(BrushGroupIds.PENCIL))
+        assertTrue(BUILT_IN_BRUSH_GROUPS.contains(BrushGroupIds.WATERCOLOR))
     }
 
     @Test
     fun `isBuiltInBrushGroup allows deletion of pure custom and imported groups`() {
         val dummyPresets = listOf(
-            BrushPresetInfo(index = 0, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("b)_Basic-1") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("b)_Basic-1"), name = "b)_Basic-1", group = "基础", isBuiltIn = true),
-            BrushPresetInfo(index = 1, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("CustomPencil") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("CustomPencil"), name = "CustomPencil", group = "导入", isBuiltIn = false),
+            BrushPresetInfo(index = 0, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("b)_Basic-1") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("b)_Basic-1"), name = "b)_Basic-1", group = BrushGroupIds.BASIC, isBuiltIn = true),
+            BrushPresetInfo(index = 1, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("CustomPencil") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("CustomPencil"), name = "CustomPencil", group = BrushGroupIds.IMPORTED, isBuiltIn = false),
             BrushPresetInfo(index = 2, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("MyMarker") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("MyMarker"), name = "MyMarker", group = "我的画笔", isBuiltIn = false),
         )
 
         // System built-in group cannot be deleted
-        assertTrue(isBuiltInBrushGroup("基础", dummyPresets))
+        assertTrue(isBuiltInBrushGroup(BrushGroupIds.BASIC, dummyPresets))
         // Group containing built-in presets cannot be deleted
-        assertTrue(isBuiltInBrushGroup("全部", dummyPresets))
+        assertTrue(isBuiltInBrushGroup(BrushGroupIds.ALL, dummyPresets))
 
         // Imported group with only custom presets can be deleted
-        assertFalse(isBuiltInBrushGroup("导入", dummyPresets))
+        assertFalse(isBuiltInBrushGroup(BrushGroupIds.IMPORTED, dummyPresets))
         // Custom group with only custom presets can be deleted
         assertFalse(isBuiltInBrushGroup("我的画笔", dummyPresets))
     }
@@ -69,7 +69,7 @@ class BrushGroupDeletionTest {
     @Test
     fun `batch deletion filters out built-in presets and targets only custom ones`() {
         val presets = listOf(
-            BrushPresetInfo(index = 0, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("Basic-1") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("Basic-1"), name = "Basic-1", group = "基础", isBuiltIn = true),
+            BrushPresetInfo(index = 0, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("Basic-1") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("Basic-1"), name = "Basic-1", group = BrushGroupIds.BASIC, isBuiltIn = true),
             BrushPresetInfo(index = 1, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("Pencil-Soft") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("Pencil-Soft"), name = "Pencil-Soft", group = "铅笔", isBuiltIn = true),
             BrushPresetInfo(index = 2, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("Custom-A") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("Custom-A"), name = "Custom-A", group = "自定义", isBuiltIn = false),
             BrushPresetInfo(index = 3, id = com.reverie.paint.core.brushstore.BrushIdentity.idForName("Custom-B") ?: com.reverie.paint.core.brushstore.BrushIdentity.builtinId("Custom-B"), name = "Custom-B", group = "自定义", isBuiltIn = false),

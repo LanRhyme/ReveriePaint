@@ -251,7 +251,7 @@ internal fun PaintViewModel.persistBrushPanelState() {
     if (!isAppContextReady()) return
     try {
         val p = prefs.edit()
-        p.putString("brush_panel_category", brushPanelSelectedCategory)
+        p.putString("brush_panel_category", canonicalBrushGroupId(brushPanelSelectedCategory))
         p.putInt("brush_cat_scroll_idx", brushCategoryScrollIndex)
         p.putInt("brush_cat_scroll_offset", brushCategoryScrollOffset)
         p.putInt("brush_preset_scroll_idx", brushPresetScrollIndex)

@@ -20,6 +20,8 @@
  */
 package com.reverie.paint.core.plugin
 
+import com.reverie.paint.core.BrushGroupIds
+
 import com.reverie.paint.core.BrushStoreVm
 import com.reverie.paint.core.brushstore.BrushIdentity
 import com.reverie.paint.core.brushstore.BrushOverrideStore
@@ -265,7 +267,7 @@ internal val pluginBrushMethods: Map<String, PluginHostHandler> = mapOf(
             return@to PluginHostBridge.error(e.message ?: "invalid params")
         }
         val fromId = ctx.args.optString("fromId", "").ifBlank { null }
-        val group = ctx.args.optString("group", "").ifBlank { "自定义" }
+        val group = ctx.args.optString("group", "").ifBlank { BrushGroupIds.CUSTOM }
         var gate: BrushLookup? = null
         ctx.guardedMainRead("brush.presets.create.gate") {
             val vm = ctx.vm

@@ -27,7 +27,8 @@ import java.util.zip.ZipInputStream
 object BrushImportPipeline {
     const val PROVENANCE_IMPORT = "import"
     const val MAX_DEPTH = 2
-    const val SINGLE_FILE_PACK = "导入"
+    /** 单文件导入的包名（撞名后缀用）；稳定 ASCII，不随界面语言变化。 */
+    const val SINGLE_FILE_PACK = "Imported"
 
     /** [tag]：bundle 的 META-INF/manifest.xml 里该预设的标签（Krita bundle 的分组），无则 null */
     data class Incoming(val wantedName: String, val ext: String, val bytes: ByteArray, val pack: String, val tag: String? = null)
@@ -155,7 +156,7 @@ object BrushImportPipeline {
                 val t = tagEls.item(j) as org.w3c.dom.Element
                 if (t.tagName.substringAfterLast(':').equals("tag", true)) {
                     val raw = t.textContent?.trim()?.takeIf { it.isNotBlank() } ?: continue
-                    val isGeneric = raw in listOf("默认", "Default", "default", "全部", "All", "all", "常用", "Favorites", "favorites", "最近")
+                    val isGeneric = com.reverie.paint.core.isGenericBrushGroupName(raw)
                     if (!isGeneric) {
                         bestTag = raw
                     } else if (bestTag == null) {
