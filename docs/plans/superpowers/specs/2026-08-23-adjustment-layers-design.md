@@ -2,7 +2,7 @@
 
 日期: 2026-08-23
 状态: 已批准（用户授权自主执行）
-前置调研: docs/FILTER-LAYER-RESEARCH.md（回滚实验踩坑记录）
+前置调研: docs/canvas/FILTER-LAYER-RESEARCH.md（回滚实验踩坑记录）
 
 ## 1. 目标与范围
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // ReveriePaint 崩溃遥测接收端 (Cloudflare Worker + D1)。
-// 契约见 docs/TELEMETRY.md §7。设计要点:
+// 契约见 docs/architecture/TELEMETRY.md §7。设计要点:
 //   1. 不读 CF-Connecting-IP,不落任何 IP 或 IP 哈希
 //   2. 配额按 install 维度(5 条/天)与签名维度(3 条/天),超限仍回 200(客户端不重试)
 //   3. DISABLED=1 时全局 410,客户端收到后永久停用(kill switch,不必发版)
@@ -76,7 +76,7 @@ export default {
   },
 
   /**
-   * 每日定时清理。保留期写在 docs/PRIVACY.md 里, 这里是它的执行体 ——
+   * 每日定时清理。保留期写在 docs/community/PRIVACY.md 里, 这里是它的执行体 ——
    * 声明了"存 180 天"就必须真的有东西在删。
    */
   async scheduled(event, env) {

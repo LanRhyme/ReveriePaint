@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin + Jetpack Compose（仅开关 UI）+ android.view.PointerPredictor (API 31+) + JUnit4。
 
-**Spec:** docs/superpowers/specs/2026-08-25-wet-ink-preview-design.md
+**Spec:** docs/plans/superpowers/specs/2026-08-25-wet-ink-preview-design.md
 
 ## Global Constraints
 

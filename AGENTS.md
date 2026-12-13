@@ -49,7 +49,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 **CI 门禁顺序** (`.github/workflows/development.yml`, PR 与 main 都会跑): 拷贝原生库 → JNI 符号覆盖 → 架构门禁 → `testDebugUnitTest` → `lintDebug` → `assembleDebug`。**新增的 lint error (不在 `lint-baseline.xml`) 会直接让 CI 失败**, 所以改 UI/资源后要本地跑 `lintDebug`。
 
-**改动 Kotlin 代码后至少运行 `compileDebugKotlin`; 改动 `model/` 或纯逻辑代码后运行 `testDebugUnitTest`; 新增/删除 `ReverieCoreBridge.kt` 的 `external fun` 或改 C++ 后必须跑 `check_jni_symbols.sh` 并刷新对应 ABI 的预编译库 (否则装出来的包一调用新方法就 UnsatisfiedLinkError); 刷新/替换任何预编译 `.so` 后还必须跑 `check_native_symbols.sh`——它查的是 .so 之间的 C/C++ 依赖, 确保闭包符号完整无缺失 (见 `docs/INCIDENT-1.6.2-CRASHES.md`)**
+**改动 Kotlin 代码后至少运行 `compileDebugKotlin`; 改动 `model/` 或纯逻辑代码后运行 `testDebugUnitTest`; 新增/删除 `ReverieCoreBridge.kt` 的 `external fun` 或改 C++ 后必须跑 `check_jni_symbols.sh` 并刷新对应 ABI 的预编译库 (否则装出来的包一调用新方法就 UnsatisfiedLinkError); 刷新/替换任何预编译 `.so` 后还必须跑 `check_native_symbols.sh`——它查的是 .so 之间的 C/C++ 依赖, 确保闭包符号完整无缺失 (见 `docs/incidents/INCIDENT-1.6.2-CRASHES.md`)**
 
 ## 3. 目录结构
 
@@ -104,7 +104,7 @@ app/src/debug/              # debug 专属源集: 仅开发/量测用的代码�
                             #   java/.../perf/PerfHud.kt (性能标尺 HUD + 设置入口)
                             #   res/values{,-zh-rCN}/strings.xml (这些文案不进正式包)
 app/src/release/            # release 专属源集: 上述功能的同签名空实现 (正式包里不存在)
-                            #   见 docs/RENDER-OPTIMIZATION.md §6.2
+                            #   见 docs/architecture/RENDER-OPTIMIZATION.md §6.2
 
 app/src/main/cpp/            # C++ 引擎 (按域拆分, 与 Kotlin 一一对应)
 ├── ReverieCore.h            #   引擎主头文件 (SPDX GPL-3.0 必需)
@@ -119,7 +119,8 @@ app/src/main/cpp/            # C++ 引擎 (按域拆分, 与 Kotlin 一一对应
 └── CMakeLists.txt           #   链接 Krita/Qt/KF6
 
 其他目录:
-docs/       # 中文开发文档; PROGRESS.md 为推进日志, 完成里程碑时更新
+docs/       # 分类技术与社区文档 (总索引 docs/README.md; 插件体系 docs/plugin/)
+.agents/skills/  # 仓库内置 AI Skill (如插件制作 reverie-plugin-dev/SKILL.md)
 patches/    # Krita 补丁集 (patches/krita/*.patch 与维护说明 README.md)
 scripts/    # 构建与门禁 (build_native.sh / copy_jni_libs.sh / refresh-prebuilt-jni.sh /
             #   check_{jni_symbols,native_symbols,architecture,krita_sync}.sh / build_release_notes.sh)
@@ -239,10 +240,11 @@ Conventional Commits, **中文描述**, 格式:
 - subject 一句话说明行为结果而非过程; 修复类提交在 body 里写清根因与验证方式
 - 示例: `fix(roundmarker): 圆头笔刷边缘像素改用 COMPOSITE_OVER 混合替代裸 memcpy, 消除笔画交叉处的白边`
 
-## 11. 文档规范
+## 11. 文档与 Skill 规范
 
-- `docs/PROGRESS.md`: 完成里程碑/大特性时更新勾选项与日期
-- 研究结论、实验记录写入 `docs/<TOPIC>.md` (如 `FILTER-LAYER-RESEARCH.md`), 回滚实验时必须在文档记录发现
+- `docs/README.md` 为总索引: 新增或迁移文档需同步维护对应分类目录 (`community` / `plugin` / `architecture` / `canvas` / `animation` / `stylus` / `collab-sync` / `incidents` / `plans`)
+- 插件相关开发与打包请遵循 `docs/plugin/` 规范与仓库 Skill `.agents/skills/reverie-plugin-dev/SKILL.md`
+- 研究结论、实验记录按归属主题写入对应子目录 (如 `docs/canvas/FILTER-LAYER-RESEARCH.md`), 回滚实验时必须在文档记录发现
 - README.md 面向用户/构建者, 保持构建说明与脚本行为同步 (改了构建流程必须同步 README)
 
 ## 12. 安全与机密

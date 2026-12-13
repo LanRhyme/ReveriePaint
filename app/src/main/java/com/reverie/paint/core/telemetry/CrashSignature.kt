@@ -11,7 +11,7 @@ import java.security.MessageDigest
  * 决定修复优先级的唯一依据, 所以锚点里不能出现任何会变的东西:
  * 不要时间、不要 ASLR 后的绝对地址、不要设备型号、不要行号之外的随机量。
  *
- * 契约见 docs/TELEMETRY.md §6。
+ * 契约见 docs/architecture/TELEMETRY.md §6。
  */
 object CrashSignature {
 

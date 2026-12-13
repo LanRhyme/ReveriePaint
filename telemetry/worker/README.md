@@ -1,6 +1,6 @@
 # ReveriePaint 崩溃遥测接收端
 
-Cloudflare Worker + D1。数据契约见 [docs/TELEMETRY.md](../../docs/TELEMETRY.md) §7。
+Cloudflare Worker + D1。数据契约见 [docs/architecture/TELEMETRY.md](../../docs/architecture/TELEMETRY.md) §7。
 
 ## 本地联调(不需要 Cloudflare 账号)
 

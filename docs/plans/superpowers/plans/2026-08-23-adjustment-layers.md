@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin 2.4 + Compose / JNI / C++17 (NDK) / Krita libs (libkritaimage, KoStore) / Qt core (无 GUI)
 
-**Spec:** docs/superpowers/specs/2026-08-23-adjustment-layers-design.md
+**Spec:** docs/plans/superpowers/specs/2026-08-23-adjustment-layers-design.md
 
 ## Global Constraints
 

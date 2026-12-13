@@ -1,5 +1,5 @@
 // Sample Tint - ReveriePaint 插件 Shader 滤镜示例
-// Uniform 约定见 docs/PLUGIN-SYSTEM.md: uInput / gl_FragColor 均为**预乘** RGBA, vTexCoord 顶向下归一化
+// Uniform 约定见 docs/plugin/README.md: uInput / gl_FragColor 均为**预乘** RGBA, vTexCoord 顶向下归一化
 // 自定义 uniform 名必须严格等于 "u" + params.json 的 key (GLSL 区分大小写, 宿主按 key 原样拼名;
 // 宿主另兼容首字母大写的旧式命名, 但本示例一律用 key 原样小写开头)
 precision mediump float;

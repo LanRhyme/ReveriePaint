@@ -1228,7 +1228,7 @@ bool ReverieCore::flushStrokeBatch()
                 wrapper = new KisInterstrokeDataTransactionWrapperFactory(interstrokeDataFactory, true);
             }
             // 暂定事务: 这一笔可能被取消/被历史回放打断, 先让重做区跟着失效
-            // (docs/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md)
+            // (docs/incidents/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md)
             invalidateRedoState("stroke-begin");
             m_strokeTxn = new KisTransaction(
                 kundo2_i18n("Stroke"), target, nullptr, -1, wrapper);
@@ -2800,7 +2800,7 @@ int ReverieCore::pluginStrokeEnsureSession()
     // KisMementoManager::getMemento() 在建事务那一刻就 m_cancelledRevisions.clear()
     // (重做信息当场没了), 而 KUndo2QStack 的重做区还留着命令; 之后 revert() 会把
     // 本笔 memento 压进 cancelled 队首, 两边错位 = 「笔仙」+ UAF
-    // (docs/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md §3.2: 每一个暂定事务创建点前都要 purge)。
+    // (docs/incidents/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md §3.2: 每一个暂定事务创建点前都要 purge)。
     // 代价: 只要出过一个 dab, 被取消的这一笔会让用户重做历史失效 —— 引擎侧重做信息
     // 在建事务时已经不可恢复, 保留 UI 重做区只会得到"按钮亮着但 redo 是空操作"的错位。
     if (m_pluginTxnPending && m_undoCaptureEnabled && m_document->undoAdapter()) {

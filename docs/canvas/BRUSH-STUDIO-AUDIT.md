@@ -17,7 +17,7 @@
 | 原生矩形笔尖回读成圆形 | 读侧只认 `"rect"`，`KisAutoBrushFactory::toXML` 写的是 `"rct"` | 读侧两种都认 |
 | 拖「附加旋转偏角」把基础角度覆盖掉 | `applyLive(ROTATION)` 调的是 `setBrushAngle` | 改调 `setBrushRotation`（引擎内部合成），换笔时基础角度与偏角分别下发 |
 | 调完角度换笔再换回，值回退 | LIVE 控件只 merge 覆盖、不排 flush，有效 kpp 不重写，readback 只叠 APP_ONLY 覆盖 | LIVE 也走防抖落盘闸 |
-| 「笔身旋转」传感器恒 0 | 从未读 `AXIS_RZ`，且 ViewModel 层三处 `safeRotation = 0` | 见 `docs/STYLUS-BARREL-ROTATION.md` |
+| 「笔身旋转」传感器恒 0 | 从未读 `AXIS_RZ`，且 ViewModel 层三处 `safeRotation = 0` | 见 `docs/stylus/STYLUS-BARREL-ROTATION.md` |
 | 涂抹长度滑到 0 反而满拖动 | `PressureSmudgeRate=false` 时引擎取 `smudgeRate = 1.0`（`kis_colorsmudgeop.cpp`）；预置里恒保持勾选 | 改为恒勾选写入，0 才等于"不涂抹" |
 | 勾气笔顺手改掉笔内叠加模式 | `PaintOpAction` 是 `KisPaintingModeOptionData` 的 BUILDUP/WASH 键，与气笔无关 | 气笔只写 `PaintOpSettings/isAirbrushing|rate` |
 | 回放通道参数对未勾选预设无效 | `setBrushSoftness/Ratio/Sharpness/SmudgeLength/SmudgeRate` 只写 `<Id>Value`，而 `KisStandardOption` 未勾选一律 `return 1.0` | JNI 补 `Pressure<Id>=true`（Sharpness 另补 `Sharpness/alignoutline`） |

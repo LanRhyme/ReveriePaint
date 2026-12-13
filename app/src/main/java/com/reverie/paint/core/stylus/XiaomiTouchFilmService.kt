@@ -15,7 +15,7 @@ import android.util.Log
 
 /**
  * 通过同一连接注册 HyperOS 笔身姿态和触控手势。
- * IPencilEngine 的线协议及版本差异见 docs/XIAOMI-STYLUS.md。
+ * IPencilEngine 的线协议及版本差异见 docs/stylus/XIAOMI-STYLUS.md。
  * 服务注册后系统向当前应用投递姿态 MOVE 和手势键码 194–197。
  * 所有连接状态只在主线程读写，笔画 MotionEvent 路径不会调用这里。
  */

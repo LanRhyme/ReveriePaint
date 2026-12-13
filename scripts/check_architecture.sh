@@ -49,7 +49,7 @@ echo "[4/4] Checking banned process-aborting system APIs..."
 # MotionPredictor::initializeObjects() calls LOG_ALWAYS_FATAL_IF(!mModel) -> abort() the
 # whole process when the device ROM lacks/corrupts the prediction model, so Kotlin-side
 # try/catch cannot intercept it. This crashed v1.4.0 (commit dcb5af0a) and v1.11.4 on
-# vivo PA2473. See docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md
+# vivo PA2473. See docs/incidents/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md
 BANNED_PREDICTOR=$(grep -rnE "androidx\.input\.motionprediction|android\.view\.MotionPredictor|MotionEventPredictor" app/src/main/java/ 2>/dev/null \
     | grep -vE "^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)" || true)
 if [ -n "$BANNED_PREDICTOR" ]; then

@@ -30,7 +30,7 @@ import java.util.Locale
  * 时间窗把它取出来拼进报告。
  *
  * 只记录"应用自己的代码帧"，且只留 类名.方法名，不含文件路径/行号/任何用户内容
- * （与 docs/TELEMETRY.md §4 禁止清单一致）。
+ * （与 docs/architecture/TELEMETRY.md §4 禁止清单一致）。
  *
  * 开销：主线程每 500ms 一次空 Runnable；后台线程每 500ms 唤醒一次（正常时只读一个
  * volatile，不分配）。

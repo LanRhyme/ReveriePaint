@@ -57,7 +57,7 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 - **Event-Stream Recording & Auto-Save**: Lightweight binary stroke recording with variable-speed time-lapse playback and background auto-save
 - **P2P Collaborative Painting**: EasyTier-powered multi-user real-time canvas collaboration with encrypted P2P direct connection and automatic relay fallback
 
-For detailed technical guidelines, refer to the [User Guide](https://reveriepaint.lanrhyme.top/docs/), [AGENTS.md](AGENTS.md), and [CONTRIBUTING.md](CONTRIBUTING.md)
+For detailed technical guidelines, refer to the [User Guide](https://reveriepaint.lanrhyme.top/docs/), [Documentation Index](docs/README.md), [Plugin System Docs](docs/plugin/README.md) (with AI agent skill [.agents/skills/reverie-plugin-dev/SKILL.md](.agents/skills/reverie-plugin-dev/SKILL.md)), [AGENTS.md](AGENTS.md), and [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ---
 
@@ -76,7 +76,7 @@ For detailed technical guidelines, refer to the [User Guide](https://reveriepain
 Official builds enable automatic crash reporting by default to help diagnose crashes, uploading only the crash stack trace, device model, OS version, and current page/tool tag
 **No artwork content, filenames, account credentials, ad IDs, or location data are ever collected**, and you can disable it anytime under Settings -> Privacy & Diagnostics (which also clears the local installation ID)
 
-For the complete field list and retention policy, see [docs/PRIVACY.md](docs/PRIVACY.md), and for self-hosted builds you can pass `-Ptelemetry=false` (or omit `TELEMETRY_ENDPOINT`) for a completely offline build
+For the complete field list and retention policy, see [docs/community/PRIVACY.md](docs/community/PRIVACY.md), and for self-hosted builds you can pass `-Ptelemetry=false` (or omit `TELEMETRY_ENDPOINT`) for a completely offline build
 
 ---
 
@@ -96,7 +96,7 @@ Check out [CONTRIBUTING.md](CONTRIBUTING.md) to learn how to get involved
 
 ReveriePaint's collaborative painting uses EasyTier for P2P networking, when direct NAT traversal is restricted, encrypted traffic is forwarded through community relay nodes
 
-If you have an idle VPS and would like to contribute bandwidth to the community, please follow [docs/COLLAB-RELAY-CONTRIBUTE_EN.md](docs/COLLAB-RELAY-CONTRIBUTE_EN.md) and submit your node via the [Relay Node Issue Template](https://github.com/LanRhyme/ReveriePaint/issues/new?template=relay_node_en.yml)
+If you have an idle VPS and would like to contribute bandwidth to the community, please follow [docs/community/COLLAB-RELAY-CONTRIBUTE_EN.md](docs/community/COLLAB-RELAY-CONTRIBUTE_EN.md) and submit your node via the [Relay Node Issue Template](https://github.com/LanRhyme/ReveriePaint/issues/new?template=relay_node_en.yml)
 
 ---
 

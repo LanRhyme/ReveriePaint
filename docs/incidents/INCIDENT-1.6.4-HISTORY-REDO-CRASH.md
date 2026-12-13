@@ -52,7 +52,7 @@ Signal: SIGABRT  (abort ← libc ← commit+1120)
 
 **结论：不是并发、不是断言，是一个已经被释放的 `KisMemento` 被当成活的用了（UAF）。**
 
-> 1.6.3 的三条同栈上报（`docs/INCIDENT-1.6.3-CRASHES.md` §3）也是这个，1.6.4 加的
+> 1.6.3 的三条同栈上报（`docs/incidents/INCIDENT-1.6.3-CRASHES.md` §3）也是这个，1.6.4 加的
 > `barrierLock` / `waitForDone` 加固防的是**并发**，没有命中病因 —— 病因是**顺序**
 > （历史状态错位），不是竞态。
 

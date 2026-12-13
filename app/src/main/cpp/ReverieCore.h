@@ -1367,7 +1367,7 @@ private:
     // 瓦片被滚进文档(用户看到的"莫名其妙出现笔仙"), 并对已释放的 KisMemento 做
     // refcount, 在 commit() 的 m_currentMemento=0 处 delete[] 垃圾指针 -> SIGABRT。
     // 所以: 开暂定事务之前必须先调用这里, 让两边一起失效。
-    // 详见 docs/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md
+    // 详见 docs/incidents/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md
     void invalidateRedoState(const char *reason);
     // 宏事务打开期间 KUndo2QStack::purgeRedoState() 是 no-op, 这里补一次延后的清理。
     void flushPendingRedoPurge();

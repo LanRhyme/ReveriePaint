@@ -1036,7 +1036,7 @@ class PaintViewModel : ViewModel() {
 
     /**
      * 笔刷低延迟前向预测保真度分级 (Fidelity Tiering)
-     * 严格依据 docs/WET-INK-EXPERIMENT.md 历史教训，避免图像笔尖替换跳变与粗劣生硬假线：
+     * 严格依据 docs/canvas/WET-INK-EXPERIMENT.md 历史教训，避免图像笔尖替换跳变与粗劣生硬假线：
      * - NONE: 严禁放行 (印章/喷溅/特效/网格/形状/色彩混合等，保持纯裸管线)
      * - TIER_1: 高保真基础 (勾线/圆笔/墨水/平头/标准线稿，透明度对齐真墨全量放行)
      * - TIER_2: 精细拟合 (铅笔/速写/低流量及未知笔刷，发丝级导引线)

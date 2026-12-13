@@ -1,7 +1,7 @@
 # 崩溃遥测 (Crash Telemetry) 设计与数据契约
 
 > 状态: v1 代码完成(端点未部署) · 最后更新 2026-10-30
-> 相关文档: `docs/PRIVACY.md`(面向用户的隐私说明) · `AGENTS.md` §4(架构铁律) §12(安全与机密)
+> 相关文档: `docs/community/PRIVACY.md`(面向用户的隐私说明) · `AGENTS.md` §4(架构铁律) §12(安全与机密)
 >
 > 已完成: 客户端 `core/telemetry/` 全链路、设置开关、首启告知条、崩溃弹窗手动上报、
 > Worker + D1 + 本地 dev-server、native 帧偏移改造、20 项单测、契约端到端验证;
@@ -155,7 +155,7 @@ ANR 走另一条支路:启动时读 `ActivityManager.getHistoricalProcessExitRea
 | `tool` | 当前工具 id | 崩在哪个工具 |
 | `stylus` | 手写笔型号标识 | 手写笔适配问题归因 |
 
-> 这几项是"数值型上下文",不含任何用户内容。取舍记录: 曾考虑完全不上报数值以求最保守,但那会让绝大多数崩溃退化为"不知道在什么规模上崩的",归因效率减半,故保留并在 `docs/PRIVACY.md` 中逐条列明。
+> 这几项是"数值型上下文",不含任何用户内容。取舍记录: 曾考虑完全不上报数值以求最保守,但那会让绝大多数崩溃退化为"不知道在什么规模上崩的",归因效率减半,故保留并在 `docs/community/PRIVACY.md` 中逐条列明。
 >
 > `native_crash` 的 `doc` 现在也会带上:原生侧的状态快照不再只在启动时灌一次,而是由
 > `NativeCrashContext` 在用户操作后刷新(见 §2.1(d))。冷启动后还没打开文档就崩溃时,
@@ -337,7 +337,7 @@ Worker 不读 `CF-Connecting-IP`,不写任何 IP 或 IP 哈希。滥用防护靠
 ## 9. 用户可见的开关与告知
 
 - **默认开启**(崩溃现场是排障必需品,与 Firebase/Crashlytics 的行业惯例一致)
-- 首次启动在主页顶部显示**一次性告知条**(非模态、不阻断),点"了解详情"进 `docs/PRIVACY.md` 对应页面
+- 首次启动在主页顶部显示**一次性告知条**(非模态、不阻断),点"了解详情"进 `docs/community/PRIVACY.md` 对应页面
 - 设置 → 隐私与诊断 → "崩溃报告自动上报 `SettingSwitchGroupItem`",关闭后: 清空待上报队列、删除 installId、不再请求网络
 - 关闭状态持久化在 `SharedPreferences("reverie_telemetry")`
 - **纯净构建**: `-Ptelemetry=false` 或环境变量留空 → `BuildConfig.TELEMETRY_ENDPOINT=""`,整条链路编译期短路为 no-op(便于第三方再分发或自建渠道)
@@ -366,7 +366,7 @@ Worker 不读 `CF-Connecting-IP`,不写任何 IP 或 IP 哈希。滥用防护靠
 - **符号化的自动化**: 归档/上传已经脚本化(§11.1),但还需要发版前手动跑一次;
   官方 Release 用的仍是 `third_party` 里已 strip 的预编译库,所以符号只能来自本地构建
 - 功能采用率埋点(需要用户显式 opt-in,与崩溃遥测不是同一个开关)
-- 性能画像(帧率/笔画延迟矩阵),设计见 `docs/RENDER-OPTIMIZATION.md`,是否上报单独评审
+- 性能画像(帧率/笔画延迟矩阵),设计见 `docs/architecture/RENDER-OPTIMIZATION.md`,是否上报单独评审
 - 多维度看板(现在只有一张聚合简表)
 
 

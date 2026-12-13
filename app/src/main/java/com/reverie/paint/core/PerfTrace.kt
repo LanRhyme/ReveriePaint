@@ -39,7 +39,7 @@ import java.util.Arrays
  *  - `液化`: 上一次液化 apply 的四段拆解 —— `形变`(Krita 网格 run) / `补洞`(透明像素补洞的
  *    内存流量) / `回写`(bitBlt + setDirty) / `合成`(脏区标记 + 投影同步合成), 见 `liquifyStats`。
  *    **这一行是给"液化大笔刷卡顿"定位用的标尺**: 哪一段占大头, 决定下一步是优化网格形变、
- *    优化内存流量, 还是把"回写 + 合成"整段从交互态里剥离(见 docs/RENDER-OPTIMIZATION.md §9)。
+ *    优化内存流量, 还是把"回写 + 合成"整段从交互态里剥离(见 docs/architecture/RENDER-OPTIMIZATION.md §9)。
  */
 object PerfTrace {
 

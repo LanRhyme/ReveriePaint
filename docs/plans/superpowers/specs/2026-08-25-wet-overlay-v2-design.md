@@ -2,7 +2,7 @@
 
 日期: 2026-08-25 夜
 状态: 已批准 (用户确认)
-前序: docs/superpowers/specs/2026-08-25-wet-ink-preview-design.md 的架构升级。
+前序: docs/plans/superpowers/specs/2026-08-25-wet-ink-preview-design.md 的架构升级。
 v1 简化折线预览存在不可调和的外观失配(图像笔尖颗粒/软边/流量), 门控排除后
 覆盖面塌缩且裸管线步进感暴露。v2 用真实 dab 像素做即时显示, 全笔刷像素级正确。
 

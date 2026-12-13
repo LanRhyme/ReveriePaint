@@ -1,0 +1,224 @@
+# Host API 全量方法与权限手册
+
+> 权威数据源: [PluginPermission.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginPermission.kt)、[PluginMethodPermissions.kt](../../app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt)、`PaintViewModelPluginScript.kt` 及 `core/plugin/PluginHost*.kt`
+
+---
+
+## 1. 权限枚举与风险分级
+
+高危权限（`HIGH`）安装后默认停用，启用前必须经用户确认弹窗显式授权；若覆盖升级导致新增或扩大高危权限，插件会自动停用待二次确认
+
+| 权限值 (`wireName`) | 风险 | 覆盖能力与安全口径 |
+|---|---|---|
+| `document_meta` | `LOW` | 读取文档/工程列表只读元信息、视图态控制 (`zoom`/`rotation`/`mirror`/`pan`)、事件订阅、内置滤镜/笔刷列表查询、定体重入脚本 |
+| `layer_read` | `LOW` | 读取图层树/详情/缩略图/包围盒、读取蒙版/文本/动画只读状态、读取图层像素 (`pixels.read`)、轮询笔迹、渲染画布叠加层 |
+| `selection_read` | `LOW` | 读取选区状态与引擎命名选区列表 |
+| `palette_read` | `LOW` | 读取色板列表与当前前景色 |
+| `collab_read` | `LOW` | 读取茶绘房间成员、光标、图层归属与非破坏派生事件流 |
+| `workspace` | `LOW` | 插件私有应用级 Blob 工作区 (`workspace.*`)，键经 SHA-256 散列落盘，跨插件与跨文档均安全隔离 |
+| `layer_write` | `HIGH` | 图层增删改移组/合并/盖印/属性/蒙版/文本写、滤镜与调整层写回、像素写回、图层几何变换、渐变/图案填充、动画修改、笔刷态及 dab 级画笔写、撤销/重做 |
+| `selection_write` | `HIGH` | 选区修改、魔棒/相似色按颜色选区、存储选区加载与删除 |
+| `palette_write` | `HIGH` | 创建/重命名/删除用户色板，以及资源包色板/渐变/图案/笔刷导入 |
+| `canvas_write` | `HIGH` | 画布调整大小、裁剪、整幅翻转，以及写入工程内嵌资产 (`asset.write`)；协同模式下受策略禁止 |
+| `export` | `HIGH` | 保存工程 (`document.save`) 与发起导出 (`export.request` / `export.encode`)，目标路径始终由用户 SAF 确认，受协同保存策略门控 |
+| `network` | `HIGH` | 发起 HTTP/HTTPS 网络请求与流式拉取 (`net.*`) |
+| `brush_write` | `HIGH` | 新建/更新/删除/复制用户笔刷预设，注册自定义笔刷资源，写入当前笔刷引擎参数 |
+| `stylus_write` | `HIGH` | 修改手写笔压感曲线、速度压感、预测、悬停光标、侧键映射与工具期手势屏蔽 (`gesture.*`) |
+| `model_infer` | `HIGH` | 下载 `models.json` 声明的 ONNX 模型并执行端侧推理及写回 |
+| `file_io` | `HIGH` | 拉起系统 SAF 选文件/选保存路径并读写内存字节 (`file.*`)，插件不可见 URI 与路径 |
+| `plugin_bus` | `HIGH` | 跨插件消息总线发送与轮询 (`bus.emit` / `bus.poll`)，须同时在 manifest `bus` 字段声明主题白名单 |
+
+---
+
+## 2. 分发协议与通用错误码
+
+### 2.1 调用方式
+
+- **QuickJS**: `const res = JSON.parse(host.invoke(method, argsObject))`
+- **WebView**: `const res = window.reverie.invoke(method, argsObject)` 或 `const res = await window.reverie.invokeAsync(method, argsObject)`
+- **返回信封**: 成功 `{"ok": true, "value": ...}`，失败 `{"ok": false, "error": "..."}`
+- 内部诊断通道 `__log` 由 `host.log(...)` 使用，脚本不应直接 `host.invoke("__log")`
+
+### 2.2 常见通用错误码
+
+| 错误信息 | 含义 |
+|---|---|
+| `unknown plugin` | 调用方未绑定有效插件（如未绑定插件的控制台运行 `host.invoke`） |
+| `permission denied: <perm>` | manifest 未声明或用户尚未授予该权限 |
+| `unknown method: <name>` | 方法名不在白名单内 |
+| `document changed during script run` / `document changed during plugin session` | 排队或执行期间发生文档切换/关闭 |
+| `script run superseded` | 本次运行已被新运行或会话重置取代（工具落笔回调内所有 `host.invoke` 也会收到此错误） |
+| `engine timeout` / `main thread timeout` | 宿主引擎线程或主线程等待超时 |
+| `plugin filter session active` / `filter session active` / `transform preview active` | 与正在进行的滤镜/变换预览互斥 |
+| `layer locked` / `collab readonly` / `save restricted in collab` | 图层锁定或协作房间只读/禁止保存策略拦截 |
+
+---
+
+## 3. 全量方法目录（按能力域）
+
+> 说明: 参数中 `?` 表示可选；下表方法名与 `PluginMethodPermissions.kt` 保持 100% 严格一致，受单元测试 `PluginMethodPermissionsTest` 双向校验保护
+
+### 3.1 文档、事件与视口 (`document.*`, `events.*`, `canvas.*`, `view.*`, `tool.*`)
+
+| 方法 | 权限 | 关键参数 | 返回值与语义说明 |
+|---|---|---|---|
+| `document.info` | `document_meta` | — | `{width, height, name, layerCount, currentLayer, hasSelection}` |
+| `document.list` | `document_meta` | — | 当前文档只读元数据与工程数量（不暴露绝对路径） |
+| `document.save` | `export` | — | 复用手动保存异步落盘 `.revp`；受 `isCollabFullSaveRestricted()` 限制 |
+| `export.request` | `export` | `{format}` | 支持 `png/jpg/jpeg/webp/kra/psd`，在绘画页挂载 SAF 确认宿主并拦截协同禁用或重复未确认请求 |
+| `export.encode` | `export` | `{format}` | 同上语义并额外校验拒绝未支持的 `quality/loop/frameRange` 等动画参数，返回 `{format, mime, pending}` |
+| `events.poll` | `document_meta` | `{since?, max?}` | 拉取 `seq > since`（默认 `0`、上限 `64`）事件列表，基线不低于本运行 `eventFloor`，`document.*` 不暴露文件名 |
+| `events.latest` | `document_meta` | — | `{seq}`，便于脚本记录基线 |
+| `canvas.resize` | `canvas_write` | `{width, height}` | `1..16384` px；协同下拒绝 |
+| `canvas.crop` | `canvas_write` | `{x, y, width, height}` | 须完全落在文档范围内；协同下拒绝 |
+| `canvas.flip` | `canvas_write` | `{axis?}` | `"horizontal"` \| `"vertical"`；协同下拒绝 |
+| `canvas.zoomTo` | `document_meta` | `{zoom}` | `0.05..64` 倍相对适配倍率，视图锁定或手势进行中拒绝 |
+| `canvas.setRotation` | `document_meta` | `{deg\|rotation}` | `-360..360` 度，以视图中心为锚旋转 |
+| `canvas.setMirror` | `document_meta` | `{mirror}` | 水平视图镜像翻转开关（幂等） |
+| `canvas.setPan` | `document_meta` | `{x, y}` 或相对平移 | 调整视图平移偏移 |
+| `view.holdRotate` | `document_meta` | `{active}` | 置位/释放临时旋转视图保持态（停用/切文档/授权变更自动收回） |
+| `view.holdPan` | `document_meta` | `{active}` | 置位/释放临时抓手平移视图保持态 |
+| `view.get` | `document_meta` | — | 读取当前视口快照 `{zoom, rotationDeg, mirror, panX, panY, width, height}` |
+| `tool.current` | `document_meta` | — | 返回当前激活的宿主工具 ID（如画笔、橡皮或插件工具键） |
+
+已接入的 `events.poll` 事件类型: `document.opened`、`document.saved`、`document.closed`、`layers.changed`、`layer.activeChanged`、`filter.committed`、`selection.changed`、`brush.changed`、`color.changed`
+
+---
+
+### 3.2 图层查询与编辑 (`layers.*`, `mask.*`, `text.*`, `asset.*`)
+
+| 方法 | 权限 | 关键参数 | 返回值与语义说明 |
+|---|---|---|---|
+| `layers.list` | `layer_read` | — | 扁平图层数组快照 |
+| `layers.info` | `layer_read` | `{index}` | 单层详情: `name/visible/locked/opacity/blendMode/alphaLocked/clipped/colorLabel` |
+| `layers.tree` | `layer_read` | — | 完整图层层级树（含 `parent`/`children`/`uuid` 及全部标志） |
+| `layers.thumbnail` | `layer_read` | `{index, maxEdge?}` | 单层缩略图 base64 |
+| `layers.bounds` | `layer_read` | `{index}` | 单层有效像素包围盒 `{x, y, width, height, empty}` |
+| `layers.extras.struct` | `layer_read` | `{index}` | 补充结构信息（节点类型、直通组/穿透标志、UUID 等） |
+| `layers.extras.findByUuid` | `layer_read` | `{uuid}` | 按稳定 UUID 反查扁平图层索引与结构信息 |
+| `layers.create` | `layer_write` | `{name?}` | 新建普通绘制图层并设为当前层 |
+| `layers.rename` | `layer_write` | `{index, name}` | 重命名图层 |
+| `layers.remove` | `layer_write` | `{index}` | 删除图层（背景层等不可删层由引擎拒绝） |
+| `layers.setVisible` | `layer_write` | `{index, visible}` | 设置可见性 |
+| `layers.setOpacity` | `layer_write` | `{index, opacity}` | 设置不透明度（`0..255` 或 `0..1` 按宿主口径解析） |
+| `layers.mergeDown` | `layer_write` | `{index}` | 向下合并图层 |
+| `layers.duplicate` | `layer_write` | `{index}` | 在源层上方复制并激活（背景层 `0` 不可复制） |
+| `layers.move` | `layer_write` | `{index, toIndex}` | 移动平面索引（均须 `> 0`，防环与锁定校验） |
+| `layers.moveIntoGroup` | `layer_write` | `{index, groupIndex}` | 将图层移入目标组图层 |
+| `layers.extras.moveOut` | `layer_write` | `{index}` | 将图层从所属组移出至父级 |
+| `layers.group` | `layer_write` | `{indices[], name?}` | 新建组并移入最多 `64` 个目标层（单步撤销） |
+| `layers.setActive` | `layer_write` | `{index}` | 切换活动图层（不入撤销栈） |
+| `layers.setBlendMode` | `layer_write` | `{index, mode}` | 设置混合模式 `opId` |
+| `layers.setAlphaLocked` | `layer_write` | `{index, value\|locked}` | Alpha 锁定开关 |
+| `layers.setClipped` | `layer_write` | `{index, value\|clipped}` | 剪切蒙版开关 |
+| `layers.setLocked` | `layer_write` | `{index, value\|locked}` | 图层锁定开关（不入撤销栈，背景层与协同他人层拒绝） |
+| `layers.setColorLabel` | `layer_write` | `{index, label}` | 颜色标签 `0..8`（蒙版无颜色标签，不入撤销栈） |
+| `layers.setProps` | `layer_write` | `{index, props}` | 批量属性写并经引擎回读校验，失败字段回滚并记入 `rejected` |
+| `layers.extras.setAlphaInherited` | `layer_write` | `{index, value}` | 组内 Alpha 继承开关 |
+| `layers.extras.setPassThrough` | `layer_write` | `{index, value}` | 图层组穿透模式开关 |
+| `layers.extras.stamp` | `layer_write` | `{name?}` | 可见图层盖印为新图层（合并可见投影） |
+| `layers.flip` | `layer_write` | `{index?, axis?}` | 图层水平/垂直翻转 |
+| `layers.transform` | `layer_write` | `{index?, scaleX?, scaleY?, shearX?, shearY?, rotationDeg?, translateX?, translateY?, originX?, originY?}` | 仿射变换（`|scale|/|shear| <= 64`、`|rotationDeg| <= 36000`、`|translate| <= 1e6`，`originX/Y < 0` 时自动取内容中心） |
+| `layers.fill` | `layer_write` | `{index?, color}` | 仅针对填充层替换 `#RRGGBB` 填充色 |
+| `mask.add` / `remove` / `invert` / `apply` | `layer_write` | `{index?}` | 添加/移除/反相/应用选区/透明蒙版 |
+| `mask.status` | `layer_read` | `{index?}` | 查询指定层是否绑定蒙版及状态 |
+| `text.get` | `layer_read` | `{index?}` | 读取文本图层内容、字号、字体、颜色等参数 |
+| `text.set` | `layer_write` | `{index?, text, ...}` | 创建或更新文本图层属性并重渲染 |
+| `asset.list` / `asset.read` | `document_meta` | `{key?}` | 读写工程内嵌资产，键强制隔离在 `reverie.anim.plugin.<pluginId>.*` |
+| `asset.write` | `canvas_write` | `{key, data}` | 写入 `.revp` 工程内嵌动画/插件资产（协同受限拒绝） |
+| `undo` / `redo` | `layer_write` | — | 单步历史回滚/重做，无可操作步时报错 |
+
+---
+
+### 3.3 像素读写、填充、滤镜、调整层与变形 (`pixels.*`, `fill.*`, `filter.*`, `adjust.*`, `transform.*`)
+
+| 方法 | 权限 | 关键参数 | 返回值与语义说明 |
+|---|---|---|---|
+| `pixels.read` | `layer_read` | `{index?, x?, y?, width?, height?}` | 返回 `{width, height, format: "rgba8_premul", data}`（Base64 预乘 RGBA8）；单区 `<= 1M px`，文档总像素须 `<= 4M px` |
+| `pixels.write` | `layer_write` | `{index?, x, y, width, height, data}` | 写入预乘 RGBA8 Base64（长度必须等于 `width * height * 4`），走滤镜三步协议成单步撤销，有选区时自动按选区裁切 |
+| `fill.patterns` | `layer_read` | — | 列出本插件 `manifest.pattern` 声明的图案条目（不可见宿主与他包文件） |
+| `fill.gradient` | `layer_write` | `{index?, stops, x1, y1, x2, y2, ...}` | 在目标图层绘制渐变填充 |
+| `fill.pattern` | `layer_write` | `{index?, pattern, ...}` | 使用本包内声明图案填充目标图层或选区 |
+| `filter.apply` | `layer_write` | `{filterId (0..3), indices?}` | 快速内置基础滤镜（0 灰度 / 1 反相 / 2 模糊 / 3 锐化），`indices <= 64` |
+| `filters.list` | `document_meta` | — | 列出全部 36 个内置引擎滤镜（`reverie-f0..35`）与 `p1..p4` 参数元信息、`requiresLut` 标记 |
+| `filter.applyType` | `layer_write` | `{indices?, type, p1?, p2?, p3?, p4?}` | 应用通用引擎滤镜，`requiresLut` 类型（曲线/渐变映射）请改走 `filter.curves` / `adjust.*` |
+| `filter.curves` | `layer_write` | `{indices?, r, g, b}` | 应用曲线滤镜，各通道为 `256` 字节 Base64 LUT |
+| `adjust.create` | `layer_write` | `{filterType, params?, lut?}` | 创建非破坏调整层；LUT 仅接受 `768B`（曲线）或 `1024B`（渐变映射） |
+| `adjust.get` | `layer_read` | `{index}` | 读取调整层当前参数与配置 |
+| `adjust.set` | `layer_write` | `{index, params?, lut?}` | 修改调整层（由宿主自动抓取撤销前基线） |
+| `transform.perspective` | `layer_write` | `{index?, corners...}` | 透视变换并提交单步撤销 |
+| `transform.warp` | `layer_write` | `{index?, grid...}` | 网格变形，网格点数 `4..256` |
+
+---
+
+### 3.4 选区 (`selection.*`)
+
+| 方法 | 权限 | 关键参数 | 返回值与语义说明 |
+|---|---|---|---|
+| `selection.info` | `selection_read` | — | 返回活动选区是否存在与包围盒信息 |
+| `selection.list` | `selection_read` | — | `{count, total, items: [{index, id, name}]}`，过滤变换工具内部暂存项 |
+| `selection.selectAll` / `clear` / `invert` | `selection_write` | — | 全选 / 清除选区 / 反选 |
+| `selection.fromLayer` | `selection_write` | `{index, mode?}` | 按图层 Alpha 建选区，`mode`: `0` 替换 / `1` 相加 / `2` 相减 / `3` 相交 |
+| `selection.feather` / `grow` / `shrink` / `smooth` | `selection_write` | `{radius\|px}` | `1..250` 像素并刷新蚂蚁线镜像 |
+| `selection.color.contiguous` / `selection.color.similar` | `selection_write` | `{x, y, tolerance?, mode?}` | 魔棒（连通域）与相似色选区 |
+| `selection.save` | `selection_write` | `{name?}` | 将当前选区存为命名选区，受引擎 `16` 条存储上限约束，返回 `{index, id}` |
+| `selection.load` / `selection.delete` | `selection_write` | `{index, mode?}` | 在引擎侧同一次往返校验索引与暂存过滤并执行，不标脏图层文档 |
+
+---
+
+### 3.5 色板、笔刷、笔迹绘制与手写笔 (`palettes.*`, `colors.*`, `brush.*`, `stroke.*`, `stylus.*`, `gesture.*`)
+
+| 方法 | 权限 | 关键参数 | 返回值与语义说明 |
+|---|---|---|---|
+| `palettes.list` | `palette_read` | — | 返回全部色板条目 |
+| `colors.current` | `palette_read` | — | 读取当前前景色 |
+| `palettes.create` | `palette_write` | `{name?, colors[]}` | 创建用户色板 |
+| `palettes.rename` / `delete` | `palette_write` | `{id, name?}` | 仅可修改用户色板（`userPalettes`），内置色板返回 `unknown palette` |
+| `brush.setSize` / `setOpacity` / `setFlow` / `setColor` | `layer_write` | 对应数值 / `#RRGGBB` | 修改当前激活笔刷状态镜像并同步 UI 滑块（蒙版模式下颜色自动去饱和）；不入撤销栈 |
+| `brush.selectPreset` | `layer_write` | `{id\|name}` | 按稳定 ID 或名称异步切换用户/内置预设 |
+| `brush.presets.list` / `get` | `document_meta` | `{id?}` | 查询所有内置与用户笔刷预设 |
+| `brush.presets.create` / `update` / `delete` / `duplicate` | `brush_write` | 预设 ID 与配置 | 仅作用于用户笔刷库，内置出厂预设只读 |
+| `brush.engine.get` | `document_meta` | — | 读取当前笔刷引擎实时参数快照 |
+| `brush.engine.set` | `brush_write` | 参数键值对 | 修改当前笔刷引擎实时参数 |
+| `brush.engine.outline` | `document_meta` | — | 获取当前笔刷笔尖轮廓点/位图轮廓数据 |
+| `brush.engine.secondaryColor` | `brush_write` | `{color}` | 修改笔刷引擎副色 |
+| `brush.resource.register` | `brush_write` | `{data, type, name?}` | 经 `ResourceStore.register` 内容寻址注册笔尖/图案字节 |
+| `brush.resource.list` | `document_meta` | — | 列出已注册内容寻址资源 |
+| `brush.preset.import` / `export` | `brush_write` / `document_meta` | KPP 字节与元数据 | 导入（经畸形回读校验防 1px 废笔）或导出笔刷预设字节 |
+| `stroke.latest` / `stroke.poll` | `layer_read` | `{since?}` | 旁路 256 容量环形缓冲，约 `32 ms` 节流，换文档自动清零 `seq` |
+| `stroke.draw.begin` / `add` / `end` / `cancel` / `path` | `layer_write` | dab 点序列 `{x, y, pressure?, tiltX?, tiltY?, ...}` | 使用当前引擎笔刷逐点真实落墨，一笔合并为一个撤销步，与用户手写笔迹互斥 |
+| `stylus.settings.get` | `document_meta` | — | 读取压感曲线、速度压感、预测、悬停光标、反馈与 7 品牌侧键映射 |
+| `stylus.setPressureCurve` | `stylus_write` | `{preset?, points?}` | 曲线 `2..6` 点，x 升序首尾钉 `0/1`；传 `points` 自动归为自定义 preset `4`，切回预设仅传 `preset` |
+| `stylus.setSpeedPressure` / `setPrediction` / `setFeedback` / `setCursor` / `setPenMode` / `setButton` | `stylus_write` | 对应设置项 | 写入设置并返回写入后的真实快照 |
+| `gesture.suppress` / `unsuppress` / `suppressed` | `stylus_write` | `{tool?, trigger?, action?}` | 按工具屏蔽长按吸色等全局手势（仅在武装期拦截，各插件隔离记账，停用/卸载/升级自动清空本插件条目） |
+
+---
+
+### 3.6 动画、茶绘只读、画布叠加层与面板入口 (`animation.*`, `collab.*`, `overlay.*`, `panel.open`, `dialog.open`)
+
+| 方法 | 权限 | 关键参数 | 返回值与语义说明 |
+|---|---|---|---|
+| `animation.info` / `keyframes.list` / `onionSkin.get` | `layer_read` | — | 读取帧率、总帧数、关键帧与洋葱皮引擎状态 |
+| `animation.tracks.list` / `exposure.list` / `storyboard.get` / `audio.list` / `camera.list` / `cycles.list` | `layer_read` | — | 只读查询动画轨道、曝光、SRT 分镜、音频、摄影机关键帧与循环段 |
+| `animation.setFps` / `setCurrentTime` / `setPlaybackRange` / `setLength` | `layer_write` | 帧率 / 时间 / 范围 | 播放中或落笔中拒绝 |
+| `animation.keyframe.add` / `remove` / `move` / `copy` | `layer_write` | 图层与帧索引 | 动画关键帧编辑（播放/落笔/分镜保护期拒绝） |
+| `animation.onionSkin.set` | `layer_write` | 洋葱皮参数 | 修改洋葱皮配置 |
+| `collab.state` / `layers` / `cursors` / `events` | `collab_read` | `{since?}` | 协同茶绘只读房间状态、图层归属、远端光标与非破坏事件流 |
+| `overlay.set` / `overlay.clear` / `overlay.get` | `layer_read` | `{commands?, width?, height?, pixelsBase64?, clear?}` | 在画布上方渲染矢量/像素叠加层（文档坐标、跟随视口变换，最多 `128` 指令、`33 ms` 节流） |
+| `panel.open` / `dialog.open` | 无（自开自声明入口） | `{id}` | 打开本插件在 `manifest.json` 声明的面板或对话框 |
+
+---
+
+### 3.7 网络、定时任务、私有存储、工作区、文件字节通道、端侧推理与总线
+
+| 方法 | 权限 | 关键参数 | 返回值与语义说明 |
+|---|---|---|---|
+| `store.get` / `store.set` | 无 | `{key, value?}` | 插件私有字符串 KV（`key <= 64B`、`value <= 8KB`、单插件总 serialized `<= 64KB`），存 prefs `plugin_store_<pluginId>` |
+| `workspace.put` / `get` / `list` / `delete` | `workspace` | `{key, data?}` | 插件私有应用级 Blob（Key 经 SHA-256 散列存文件，支持在 Widget `image` 中以 `{workspace, rev}` 引用） |
+| `file.pick` / `file.read` / `file.save` / `file.cancel` | `file_io` | MIME / 文件名 / Base64 字节 | 宿主托管 SAF 选择与字节流转，插件全程拿不到文件系统路径与 URI |
+| `net.fetch` | `network` | `{url, method?, headers?, body?}` | 同步有界 HTTP/HTTPS（超时 `<= 5s`、响应 `<= 4 MiB`、主线程调用直接拒绝） |
+| `net.request` / `stream` / `result` / `cancel` | `network` | `{url, jobId?, offset?, ...}` | 异步网络任务，响应落 `plugin_net/<id>/<job>.bin`（上限 `32 MiB`、超时 `<= 30s`、禁 Cookie、最多 `3` 跳重定向、每插件并发 `<= 4` / 全局 `<= 12`） |
+| `jobs.after` / `jobs.cancel` | 无（到点按目标权限门控） | `{delayMs, method, args?}` | 延迟 `<= 10 分钟` 触发单次宿主调用，每插件最多 `8` 个，禁止排 `jobs.*` 或 `__*` |
+| `jobs.afterScript` | `document_meta` | `{delayMs, entry, args?}` | 延迟 `<= 10 分钟` 在新沙盒重入执行 manifest 中已声明的脚本入口 |
+| `model.list` / `fetch` / `infer` / `result` / `cancel` / `apply` | `model_infer` | `{name, jobId?, input?...}` | 仅按 `models.json` 名称下载校验并运行 ONNX `float32` 推理，`model.apply` 将结果写回目标图层 |
+| `bus.emit` / `bus.poll` | `plugin_bus` | `{topic, payload}` / `{since?}` | 向 `manifest.bus` 白名单主题广播或拉取消息，发送方 `from` 由宿主强制注入 `pluginId` |

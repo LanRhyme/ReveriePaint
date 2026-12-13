@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin 2.4 + Compose BOM 2026.05.00 + haze 1.5.3（已接入）
 
-**Spec:** docs/superpowers/specs/2026-08-24-ui-glass-motion-design.md
+**Spec:** docs/plans/superpowers/specs/2026-08-24-ui-glass-motion-design.md
 
 ## Global Constraints
 

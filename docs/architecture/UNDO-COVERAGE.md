@@ -14,7 +14,7 @@
    （先例：`setLayerOpacityDirect` / `setLayerOpacity`、`setLayerStrokeParamsDirect` /
    `setLayerStrokeParams`）。
 3. 打开"暂定事务"（预览/暂存回滚）之前必须先 `invalidateRedoState()`，
-   见 `docs/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md`。
+   见 `docs/incidents/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md`。
 4. 命令的执行体放在 `redo()` 里（`KUndo2QStack::push` 会执行一次 redo），
    `undo()` 负责回滚；不要在这两个函数里做异步/需要等待的操作。
 

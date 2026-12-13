@@ -49,7 +49,7 @@ object PosePresets {
      * 美术标定过的整体升降 (glTF: +Y 向上)
      *
      * 骨架层只能旋转, 无法像根节点位移那样把骨盆压到地面 —— 端坐/农民揣要"身体贴地"就只能在整模型上补一个升降。
-     * 这三条是离线渲染校准过的构图参数 (见 docs/3D-SKELETON.md), 换猫猫资产时需要重新标定;
+     * 这三条是离线渲染校准过的构图参数 (见 docs/architecture/3D-SKELETON.md), 换猫猫资产时需要重新标定;
      * 其余组合走下面的几何自动贴地。
      */
     private val TUNED_PRESET_SHIFT: Map<String, Map<String, Float>> = emptyMap()

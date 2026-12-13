@@ -640,7 +640,7 @@ internal fun PaintViewModel.importPluginPalette(id: String) {
 
 /**
  * 渐变/图案导入公共门控: RESOURCE_PACK 已启用且授予 PALETTE_WRITE
- * (复用现有权限枚举, 不新增权限; 语义见 docs/PLUGIN-SYSTEM.md §2.5)
+ * (复用现有权限枚举, 不新增权限; 语义见 docs/plugin/README.md §2.5)
  * 未授权时弹权限确认对话框, 其余情况静默拒绝
  */
 private fun PaintViewModel.pluginResourceImportGate(id: String): InstalledPlugin? {
@@ -739,7 +739,7 @@ internal fun PaintViewModel.importPluginPatterns(id: String) {
  * IO 读包内字节 → cache 暂存文件 (保留原文件名, 既有导入链路按文件名分派 kpp/abr) →
  * 复用 [importBrushesFromUris] (内部即 BrushImportPipeline / ABR 转换那套撞名改名与快照规则),
  * 分组名取插件名; 完成后主线程提示导入数量并清理暂存目录。
- * 权限复用 PALETTE_WRITE (不新增权限枚举, 见 docs/PLUGIN-SYSTEM.md §2.5)
+ * 权限复用 PALETTE_WRITE (不新增权限枚举, 见 docs/plugin/README.md §2.5)
  */
 internal fun PaintViewModel.importPluginBrushes(id: String) {
     if (pluginBrushImportBusy) return

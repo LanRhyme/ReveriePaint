@@ -1,0 +1,143 @@
+# QuickJS 脚本与交互 UI 开发指南
+
+> 覆盖范围: QuickJS 沙盒、声明式参数、21 种控件树 DSL (`PluginWidgetTree`)、沙盒 WebView HTML 宿主 (`PluginWebViewHost`)、工具落笔回调 (`PluginStrokeSession`)、跨插件总线与定时任务
+
+---
+
+## 1. QuickJS 运行环境 (`script_js`)
+
+- **沙盒资源配额**:
+  - 宏脚本与控制台: 堆 `32 MiB`、栈 `1 MiB`、`eval` 超时 `5000 ms`、`call` 超时 `10000 ms`
+  - 控件树常驻面板/对话框 (`PluginSurfaceSandbox`) 与工具落笔会话 (`PluginStrokeSession`): 堆 `16 MiB`、栈 `1 MiB`
+- **内置全局辅助对象**:
+  - `host.invoke(method, argsObject) -> string`: 返回 JSON 字符串 `{"ok":bool,"value":...|"error":...}`，参数不可 JSON 序列化（如 `BigInt` / 循环引用）时会抛出 JS 异常，未显式 `return` 或返回 `undefined` 时 `value` 收口为 `null`
+  - `host.log(...args)`: 写入 `PluginDiagnostics` 日志流（底层经内部 `__log` 通道）
+  - `host.base64.encode(Uint8Array) -> string` / `host.base64.decode(string) -> Uint8Array`: 沙盒启动时注入的零依赖二进制编解码，专为 `pixels.read` / `pixels.write` / `workspace.*` / `file.*` 服务
+- **入口函数**: 默认 `function main(params)`；若通过 `actions[]` / `tools[]` / `panels[]` / `dialogs[]` / `jobs.afterScript` 触发，宿主按声明调用对应全局函数名，函数必须声明在全局作用域
+
+```js
+function invoke(method, args) {
+  const res = JSON.parse(host.invoke(method, args || {}));
+  if (!res.ok) throw new Error(res.error || "host invoke failed");
+  return res.value;
+}
+
+function main(params) {
+  const doc = invoke("document.info");
+  host.log("canvas:", doc.width, "x", doc.height, "params:", JSON.stringify(params));
+  return { ok: true };
+}
+```
+
+---
+
+## 2. 控件树 DSL (`PluginWidgetTree`)
+
+当 `panels[]` 或 `dialogs[]` 未声明 `html` 且未声明 `params` 时，宿主在 `PluginSurfaceSandbox` 内保留 `16 MiB` 常驻 QuickJS 实例并按无状态重入协议渲染控件树:
+
+- **入参 `ctx`**: `{ "surface": "panel" | "dialog", "id": "<panelOrDialogId>", "action": string | null, "value": any, "state": object }`（点击对话框「确定」按钮时下发 `action = "__confirm__"`）
+- **返回值**: `{ "tree": { "title"?: string, "width"?: number, "items": [...] }, "state"?: object }`
+- **严格校验**: 控件树校验采用 fail-closed，数值不自动钳制、缺失 `label` 不回落，任何违规直接整树报错
+
+### 2.1 结构上限
+
+| 限制项 | 上限 | 说明 |
+|---|---|---|
+| 整树 JSON 字节 | `512 KiB` | 含自绘 `canvas` 内联像素 |
+| 常规节点总数 | `64` | `list` 内部项单独记账 |
+| 嵌套深度 | `4` | 顶层 `items` 为第 `1` 层 |
+| `tree.width` | `160..360` | dp |
+| `id` | `<= 64` | ASCII 标识符，全树唯一 |
+| `title` / `label` | `<= 60` / `<= 100` | 字符数 |
+| `text` / `input` / `badge` / `valueText` | `500` / `200` / `100` / `40` | 字符数上限 |
+| `select` 选项 / `tabs` / `swatches` | `1..16` / `2..6` / `1..24` | 控件树 `select` 上限为 `16` 条 |
+
+### 2.2 全部 21 种节点类型
+
+1. **容器类 (5 种)**:
+   - `section`: `{ "type": "section", "label": "Section", "items": [...] }`（`items` 必须非空）
+   - `row`: `{ "type": "row", "gap"?: 6, "equal"?: true, "items": [...] }`
+   - `column`: `{ "type": "column", "gap"?: 6, "items": [...] }`
+   - `grid`: `{ "type": "grid", "columns": 2, "gap"?: 6, "items": [...] }`
+   - `card`: `{ "type": "card", "title"?: "Title", "items": [...] }`
+2. **基础组件与扩展组件 (13 种)**:
+   - `text`: `{ "type": "text", "label": "Key", "value": "Val" }`
+   - `button`: `{ "type": "button", "id": "go", "label": "Apply", "style"?: "default" | "primary" | "danger" }`
+   - `slider`: `{ "type": "slider", "id": "s", "label": "Opacity", "value": 0.5, "min": 0, "max": 1, "step": 0.05 }`（`value` 必须严格在 `[min, max]` 内）
+   - `toggle`: `{ "type": "toggle", "id": "t", "label": "Enable", "value": false }`
+   - `select`: `{ "type": "select", "id": "sel", "label": "Mode", "value": 0, "options": ["A", "B"] }`（`value` 为下标）
+   - `color`: `{ "type": "color", "id": "c", "label": "Tint", "value": "#FF8A65" }`
+   - `spacer` / `divider`: `{ "type": "spacer" }` / `{ "type": "divider" }`
+   - `input`: `{ "type": "input", "id": "in", "label": "Name", "value": "", "placeholder"?: "..." }`（聚焦自动挂 `TextInputGuard` 防快捷键误删图层）
+   - `progress`: `{ "type": "progress", "label": "Progress", "value": 0.5, "valueText"?: "50%" }`（`value ∈ [0, 1]`）
+   - `badge`: `{ "type": "badge", "label": "Status", "value": "Ready", "tone"?: "neutral" | "accent" | "warning" | "error" }`
+   - `tabs`: `{ "type": "tabs", "id": "tab", "options": ["A", "B"], "value": 0 }`
+   - `swatches`: `{ "type": "swatches", "id": "sw", "label"?: "Colors", "colors": ["#FF0000"], "selected"?: 0, "columns"?: 6 }`
+3. **自绘交互画布 `canvas`**:
+   - 字段: `{ "type": "canvas", "id"?: "pad", "label"?: "...", "width"?: 220, "height": 120, "background"?: "#1E1E1E", "commands"?: [...], "pixelWidth"?: 64, "pixelHeight"?: 64, "pixelsBase64"?: "...", "liveDrag"?: false }`
+   - 矢量指令上限 `128` 条，支持 7 种指令（逻辑 dp 坐标）: `rect`、`circle`、`line`、`path`（`<= 64` 点）、`arc`、`gradientRect`、`text`（`<= 64` 字符）
+   - 像素缓冲最大边长 `256`、总像素 `<= 65536`（`RGBA8888`）
+   - 给出 `id` 时响应点击与拖拽，回传 `{ "phase": "tap" | "move" | "end", "x": 0..1, "y": 0..1 }`
+4. **位图原语 `image`**:
+   - 字段: `{ "type": "image", "label"?: "...", "width"?: 160, "height": 120, "fit"?: "contain" | "cover" | "fill", "radius"?: 8, "source": ... }`
+   - 边长 `16..360 dp`，圆角 `<= 24 dp`，`source` 三选一且严禁外部路径:
+     - `{ "type": "workspace", "key": "...", "rev"?: "v1" }`（推荐大图，替换同 key 须更新 `rev` 刷新缓存）
+     - `{ "type": "package", "path": "assets/preview.png", "rev"?: "v1" }`
+     - `{ "type": "inline", "dataBase64": "..." }`（解码后 `<= 64 KiB`）
+5. **虚拟化列表 `list`**:
+   - 字段: `{ "type": "list", "label"?: "...", "height": 200, "gap"?: 6, "items": [ { "key"?: "row1", "nodes": [...] } ] }`
+   - 视口高度 `60..480 dp`，单个列表最多 `200` 项，单项内最多 `12` 节点，整树所有列表合计 `<= 1600` 节点（项内禁止嵌套 `list`）
+
+---
+
+## 3. 沙盒 WebView HTML 宿主 (`PluginWebViewHost`)
+
+当 `panels[]` 或 `dialogs[]` 在 manifest 中声明 `"html": "ui/index.html"` 时启用完整 WebView 界面:
+
+- **源与安全策略**:
+  - 宿主按 `pluginId` 生成确定性虚拟源 `https://<sanitized>-<hash16>.plugin.reverie.local/<path>`
+  - 禁用 `domStorage`、外部 HTTP/HTTPS 导航与跳转，所有资源必须位于本插件包目录内
+  - HTML 响应强制下发 `Content-Security-Policy` 与 `X-Content-Type-Options: nosniff`
+  - 聚焦时自动挂载 `TextInputGuard`，折叠/关闭/覆盖升级时销毁实例并回收内存
+- **自动注入样式变量 (`--rv-*`)**:
+  - `--rv-bg` / `--rv-panel` / `--rv-panel-hi` / `--rv-text` / `--rv-sub-text` / `--rv-accent` / `--rv-accent-hi` / `--rv-on-accent` / `--rv-hairline` / `--rv-warning` / `--rv-error` / `--rv-radius-panel` / `--rv-radius-card`
+  - 宿主主题切换时实时更新 CSS 变量并触发 `window` 上的 `"reverie-theme-change"` 自定义事件
+- **自动注入桥接对象 (`window.reverie`)**:
+  - `window.reverie.invoke(method, argsObject)` — 同步调用（返回已解析的 `{ok, value|error}` 对象）
+  - `window.reverie.invokeAsync(method, argsObject)` — 在 IO 协程异步执行的 `Promise<{ok, value|error}>`，推荐高频或慢操作使用
+  - `window.reverie.log(...args)` — 转发至 `PluginDiagnostics`（单条截断 `500` 字符）
+
+---
+
+## 4. 工具落笔回调 (`PluginStrokeSession`)
+
+`script_js` 插件在 `manifest.tools[]` 中为工具配置 `stroke: { onStart, onMove, onEnd, intervalMs? }` 后，用户使用该工具在画布落笔时宿主会在独立派发线程异步调用对应函数
+
+### 4.1 铁律与能力边界
+
+1. **绝不阻塞落笔线程**: 宿主拷贝轨迹点并投递队列后立即继续渲染与笔刷计算
+2. **禁止 `host.invoke`**: 会话的运行令牌被锁为 `STROKE_CALLBACK_TOKEN`，回调内任何 `host.invoke` 调用都会直接被拒并返回 `script run superseded`
+3. **连续失败断路**: 单次超时或抛错仅丢弃本次参数补丁；连续失败达上限后自动断开工具并销毁会话，但已落到画布的墨迹完整保留
+
+### 4.2 `ctx` 入参与返回值白名单
+
+- 宿主直接将实时文档像素坐标、压感、`phase` 与快照注入 `ctx.snapshot`（仅包含确实取到的分组: `doc`、`view`、`brush`、`selection`，未取到的分组整组缺席）
+- 回调可返回 `null` / `undefined`（保持原状）或以下白名单字段对象:
+  - `size`: 实时调制笔刷尺寸
+  - `opacity`: 实时调制不透明度 (`0..1`)
+  - `flow`: 实时调制流量 (`0..1`)
+  - `secondaryColor`: 副色（`#RRGGBB`）
+  - `overlay`: 直接在**回调专用叠加层**渲染即时矢量辅助图形（需插件已具备 `layer_read` 权限，抬笔或断开自动清空，不覆盖 `overlay.set` 宿主层）
+
+---
+
+## 5. 跨插件总线与定时任务 (`bus.*`, `jobs.*`)
+
+- **跨插件总线 (`bus.*`)**:
+  - 必须在 `manifest.json` 同时申请 `plugin_bus` 权限并在 `bus.publish` / `bus.subscribe` 中列出精确主题（如 `"org.demo.palette.updated"`）
+  - `bus.emit({ topic, payload })` 自动绑定不可伪造的发送方 `from = pluginId`
+  - `bus.poll({ since? })` 仅返回当前插件声明订阅主题下 `seq > since` 的消息
+- **定时任务 (`jobs.*`)**:
+  - `jobs.after({ delayMs, method, args })` 与 `jobs.afterScript({ delayMs, entry, args })` 支持最大 `10` 分钟延时，每插件最多同时存在 `8` 个挂起任务
+  - 插件停用、覆盖升级、卸载或切换文档时自动按 `pluginId` 取消全部在途定时器与网络任务
+  - 定时触发时仍重新校验 `authEpoch`、`docGen`、权限集与当前是否忙碌，不构成越权绕过路径

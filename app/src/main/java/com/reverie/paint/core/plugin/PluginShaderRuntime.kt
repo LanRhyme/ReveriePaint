@@ -5,7 +5,7 @@
  * 宿主固定顶点着色器 + 插件 fragment shader; 源纹理为预乘 RGBA, 输出 gl_FragColor 亦为预乘 RGBA,
  * glReadPixels 回读已是顶向下 (宿主不做翻转), 交还引擎写回。编译/链接失败仅隔离该插件, 不影响内置滤镜。
  *
- * Uniform 约定 (见 docs/PLUGIN-SYSTEM.md):
+ * Uniform 约定 (见 docs/plugin/README.md):
  *   sampler2D uInput; vec2 uResolution; float uTime; float uSeed;
  *   params.json 自定义: float/int/toggle/select → float u<key>; color → vec4 u<key>; point2d → vec2 u<key>
  *   参数 uniform 先按 "u"+key 原样解析, 缺失时回落首字母大写的 "u"+Key (兼容第三方插件),

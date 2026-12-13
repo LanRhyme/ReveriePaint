@@ -82,7 +82,7 @@
 - `collect_armv7_libs.sh` 收尾自动跑；
 - 用 1.6.2 的坏闭包验证过：能准确报出 5 个不可解析符号（3 个 pigment + `KoToolManager::instance`
   + `KisPaintOpSettingsWidget::setImage`），修复后的闭包全绿。
-- 冒烟记录：`docs/TELEMETRY.md` 的 32 位端到端验证流程照旧适用。
+- 冒烟记录：`docs/architecture/TELEMETRY.md` 的 32 位端到端验证流程照旧适用。
 
 ## 4. 发版前检查清单（新增）
 

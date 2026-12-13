@@ -28,7 +28,7 @@
 10. `docs(REVERIE-PATCHES.md)` 补丁层说明（上一轮补的文档提交）
 11. `fix(memento)` 撤销/重做按 memento 身份校验：`rollforward()`/`rollback()` 身份不符时保持现状，
     `purgeHistory()` 摘掉 `m_cancelledRevisions` 里的悬垂条目。修「本地事务 revert 后重做」的
-    瓦片装错帧（笔仙）与 `delete[]` 非法 free（SIGABRT），见 `docs/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md`
+    瓦片装错帧（笔仙）与 `delete[]` 非法 free（SIGABRT），见 `docs/incidents/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md`
 
 ## 2. 同步流程
 

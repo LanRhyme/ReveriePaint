@@ -179,7 +179,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ---
 
+## 插件开发与文档目录
+
+仓库内部文档已按领域分类存放于 [docs/README.md](docs/README.md)，编写 `.revplugin` 扩展请先阅读 [docs/plugin/README.md](docs/plugin/README.md)，AI 编码代理可直接使用 [.agents/skills/reverie-plugin-dev/SKILL.md](.agents/skills/reverie-plugin-dev/SKILL.md) 完成脚手架创建、静态校验与打包
+
+---
+
 ## 社区中继节点贡献 (多人茶绘)
 
-除代码贡献外, 社区成员也可以自建或捐赠轻量 EasyTier 中继节点来提升茶绘弱网穿透成功率, 完整部署与提交流程见 [docs/COLLAB-RELAY-CONTRIBUTE.md](docs/COLLAB-RELAY-CONTRIBUTE.md)
+除代码贡献外, 社区成员也可以自建或捐赠轻量 EasyTier 中继节点来提升茶绘弱网穿透成功率, 完整部署与提交流程见 [docs/community/COLLAB-RELAY-CONTRIBUTE.md](docs/community/COLLAB-RELAY-CONTRIBUTE.md)
 

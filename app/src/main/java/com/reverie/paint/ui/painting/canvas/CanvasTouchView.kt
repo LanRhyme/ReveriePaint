@@ -1092,7 +1092,7 @@ class CanvasTouchView(context: Context) : View(context) {
     // 注意: 严禁再接入 androidx.input:input-motionprediction / android.view.MotionPredictor。
     // 其 native 侧 MotionPredictor::initializeObjects() 在未内置预测模型的机型上直接
     // LOG_ALWAYS_FATAL -> abort() 杀进程 (vivo PA2473 实机 SIGABRT), Kotlin 侧 try/catch 无效。
-    // 见 docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md。
+    // 见 docs/incidents/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md。
 
     internal val tempOemPoint = FloatArray(3)
 
@@ -1635,7 +1635,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * Liquify V2 · Phase 2: 覆盖层有新位移场时调用 (可能来自引擎线程)。
      *
      * 原来这里的调用方是无条件 `postInvalidate()` 整屏重绘 —— 这是"每个 dab 都整屏"的来源
-     * (见 docs/RENDER-OPTIMIZATION.md §4.10)。现在改成: 回到 UI 线程, 用
+     * (见 docs/architecture/RENDER-OPTIMIZATION.md §4.10)。现在改成: 回到 UI 线程, 用
      * **本帧文档脏区(覆盖层自己算出) ∪ 光标环前后位置** 算一个最小重绘矩形;
      * 任一安全条件不满足时自行整屏回退 —— 宁可多画一次, 不允许边缘残影。
      *

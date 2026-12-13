@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you for contributing a community EasyTier relay node for ReveriePaint! Please check [docs/COLLAB-RELAY-CONTRIBUTE_EN.md](https://github.com/LanRhyme/ReveriePaint/blob/main/docs/COLLAB-RELAY-CONTRIBUTE_EN.md) for deployment and self-testing instructions
+        Thank you for contributing a community EasyTier relay node for ReveriePaint! Please check [docs/community/COLLAB-RELAY-CONTRIBUTE_EN.md](https://github.com/LanRhyme/ReveriePaint/blob/main/docs/community/COLLAB-RELAY-CONTRIBUTE_EN.md) for deployment and self-testing instructions
 
   - type: textarea
     id: node_uris
@@ -68,7 +68,7 @@ body:
     attributes:
       label: Checklist
       options:
-        - label: I have deployed the node following docs/COLLAB-RELAY-CONTRIBUTE.md and verified connectivity in the app via Custom EasyTier Relay
+        - label: I have deployed the node following docs/community/COLLAB-RELAY-CONTRIBUTE_EN.md and verified connectivity in the app via Custom EasyTier Relay
           required: true
         - label: I confirm this submission contains NO SSH credentials, passwords, private keys, or admin panel URLs
           required: true

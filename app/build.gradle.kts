@@ -43,7 +43,7 @@ val aifadianUserId = (project.findProperty("AIFADIAN_USER_ID") as? String)
     ?: System.getenv("AIFADIAN_USER_ID")
     ?: localProps.getProperty("AIFADIAN_USER_ID", "")
 
-// 崩溃遥测端点与上报 key (见 docs/TELEMETRY.md)
+// 崩溃遥测端点与上报 key (见 docs/architecture/TELEMETRY.md)
 // 留空 = 这一份构建完全不上报遥测(纯净构建 / 第三方再分发 / 自建渠道)。
 // 取值顺序: gradle property -> 环境变量 -> local.properties
 // 显式关闭: ./gradlew assembleRelease -Ptelemetry=false
@@ -223,14 +223,14 @@ android {
         //   1 = 默认开 AGSL 预览 + latest-state-wins(2 步/帧)   ← 目标形态
         //   2 = 默认开引擎侧 CPU 预览 + latest-state-wins(2 步/帧)(2A-2 对照)
         //   3 = 默认开 AGSL 预览 + 不做 latest-state-wins(对照调度)
-        // 只改"默认值": 任一项仍可被对应 property 覆盖(见 docs/RENDER-OPTIMIZATION.md §4.11)
+        // 只改"默认值": 任一项仍可被对应 property 覆盖(见 docs/architecture/RENDER-OPTIMIZATION.md §4.11)
         val lqTestProfile = (project.findProperty("lqTestProfile") as? String)?.toIntOrNull() ?: 0
         buildConfigField("int", "LQ_TEST_PROFILE", lqTestProfile.toString())
 
         // 液化预览"代理分辨率"百分比(无 adb 做 Proxy Resolution 实验): ./gradlew assembleDebug -PlqProxy=<10..100>
         //   100(默认) = 源纹理全分辨率(与历史行为逐像素一致)
         //   75/50/25  = 源纹理按比例下采样(几何不变, 纹理带宽/显存随之下降)
-        // 运行时可用 `setprop debug.reverie.lqproxy <n>` 覆盖(见 docs/RENDER-OPTIMIZATION.md 实验 A)
+        // 运行时可用 `setprop debug.reverie.lqproxy <n>` 覆盖(见 docs/architecture/RENDER-OPTIMIZATION.md 实验 A)
         val lqProxyPercent =
             ((project.findProperty("lqProxy") as? String)?.toIntOrNull() ?: 100).coerceIn(10, 100)
         buildConfigField("int", "LQ_PROXY_PERCENT", lqProxyPercent.toString())
@@ -418,7 +418,7 @@ dependencies {
     implementation("androidx.graphics:graphics-core:$graphicsCoreVersion")
     // 已永久移除 androidx.input:input-motionprediction: 其 native MotionPredictor 在预测模型
     // 缺失/损坏的机型上走 LOG_ALWAYS_FATAL 直接 abort 整个进程, Java 侧 catch 无法拦截。
-    // 详见 docs/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md, 禁令由 scripts/check_architecture.sh 守护。
+    // 详见 docs/incidents/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md, 禁令由 scripts/check_architecture.sh 守护。
     // ONNX Runtime Mobile 端侧轻量神经网络推理引擎 (用于智能阴影辅助等端侧 AI 特性)
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     // 桌面小组件 (Jetpack Glance 声明式组件与 Material 3 动态取色)

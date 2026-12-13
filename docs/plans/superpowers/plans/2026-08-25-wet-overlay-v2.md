@@ -8,7 +8,7 @@
 
 **Tech Stack:** Kotlin + JNI + Krita KisPaintDevice readBytes + 既有 NEON 转换器。
 
-**Spec:** docs/superpowers/specs/2026-08-25-wet-overlay-v2-design.md
+**Spec:** docs/plans/superpowers/specs/2026-08-25-wet-overlay-v2-design.md
 
 ## Global Constraints
 

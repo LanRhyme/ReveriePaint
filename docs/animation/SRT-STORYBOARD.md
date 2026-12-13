@@ -47,7 +47,7 @@
 
 `SrtStoryboardTest` 覆盖编码、解析、排序、无效/超限输入、原始时间存储往返、单帧规划、曝光调整与关键帧数量不匹配；`AnimationStateResetTest` 覆盖切换工程时字幕状态和异步令牌重置
 
-Android 手动回归使用 `docs/examples/storyboard.srt`：
+Android 手动回归使用 `docs/animation/examples/storyboard.srt`：
 
 1. 新建动画画布，导入三条示例字幕，应只有三个连续关键帧（0、1、2）
 2. 将第一格右边缘拉长到 5 帧，在内部第 3 帧绘画，应仍只有三个关键帧（0、5、6）
