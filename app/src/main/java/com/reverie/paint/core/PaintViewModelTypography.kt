@@ -113,11 +113,12 @@ internal fun PaintViewModel.commitTypographyToCanvas() {
         val textSnippet = cfg.text.replace("\n", " ").trim().take(8)
         val defaultTextName = getString(R.string.layer_default_text_snippet, textSnippet)
         val initialItems = listOf(cfg)
-        var createdLayerId = -1L
+        var createdLayerId: Long? = null
         runCore(render = true, after = {
             notifyLayerChanged(forceThumbs = true, pixelChanged = true)
-            if (!collab.isActive && createdLayerId > 0L && layers.any { it.id == createdLayerId }) {
-                activeTextLayers = activeTextLayers + (createdLayerId to initialItems)
+            val resolvedId = createdLayerId
+            if (!collab.isActive && resolvedId != null && layers.any { it.id == resolvedId }) {
+                activeTextLayers = activeTextLayers + (resolvedId to initialItems)
                 syncTextLayerToolLockState()
             }
         }) {
@@ -125,7 +126,7 @@ internal fun PaintViewModel.commitTypographyToCanvas() {
                 ReverieCoreBridge.addLayer(defaultTextName)
             }
             val createdIdx = ReverieCoreBridge.currentLayerIndex()
-            createdLayerId = if (createdIdx >= 0) ReverieCoreBridge.layerId(createdIdx) else -1L
+            createdLayerId = if (createdIdx >= 0) ReverieCoreBridge.layerId(createdIdx) else null
             renderAndStampTextItems(initialItems, brushOpacity)
         }
     }
