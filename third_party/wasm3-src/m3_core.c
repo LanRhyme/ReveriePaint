@@ -5,11 +5,19 @@
 //  Copyright © 2019 Steven Massey. All rights reserved.
 //
 
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 199309L
+#endif
+
 #define M3_IMPLEMENT_ERROR_STRINGS
 #include "wasm3.h"
 
 #include "m3_core.h"
 #include "m3_env.h"
+
+#if !defined(_WIN32)
+#include <time.h>
+#endif
 
 void m3_Abort(const char* message) {
 #ifdef DEBUG
@@ -21,6 +29,51 @@ void m3_Abort(const char* message) {
 M3_WEAK
 M3Result m3_Yield ()
 {
+    return m3Err_none;
+}
+
+static uint64_t m3_MonotonicNs (void)
+{
+#if defined(_WIN32)
+    return 0;
+#else
+    struct timespec ts;
+    clock_gettime (CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+#endif
+}
+
+void m3_SetTimeoutMs (IM3Runtime i_runtime, uint64_t i_timeoutMs)
+{
+    if (!i_runtime) return;
+    __atomic_store_n (&i_runtime->interrupted, 0, __ATOMIC_RELAXED);
+    i_runtime->deadlineCounter = 0;
+    if (i_timeoutMs == 0) {
+        __atomic_store_n (&i_runtime->deadlineNs, 0ull, __ATOMIC_RELEASE);
+    } else {
+        uint64_t now = m3_MonotonicNs ();
+        uint64_t dl = now + i_timeoutMs * 1000000ull;
+        if (dl < now) dl = UINT64_MAX;
+        __atomic_store_n (&i_runtime->deadlineNs, dl, __ATOMIC_RELEASE);
+    }
+}
+
+void m3_Interrupt (IM3Runtime i_runtime)
+{
+    if (!i_runtime) return;
+    __atomic_store_n (&i_runtime->interrupted, 1, __ATOMIC_RELEASE);
+}
+
+M3Result m3_CheckDeadline (IM3Runtime i_runtime)
+{
+    if (!i_runtime) return m3Err_none;
+    if (__atomic_load_n (&i_runtime->interrupted, __ATOMIC_ACQUIRE) != 0) {
+        return m3Err_trapTimedOut;
+    }
+    uint64_t dl = __atomic_load_n (&i_runtime->deadlineNs, __ATOMIC_ACQUIRE);
+    if (dl != 0 && m3_MonotonicNs () >= dl) {
+        return m3Err_trapTimedOut;
+    }
     return m3Err_none;
 }
 

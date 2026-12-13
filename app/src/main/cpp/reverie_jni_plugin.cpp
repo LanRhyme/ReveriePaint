@@ -137,6 +137,10 @@ static void ensureHostBridge(JNIEnv *env)
     g_hostBridgeClass = global;
     g_hostInvokeMethod = method;
     reverie_plugin::jsSetHostInvoker(pluginHostUpcall);
+    reverie_plugin::wasmSetLogCallback([](const std::string &pluginId, const std::string &msg) {
+        if (pluginId.empty()) return;
+        pluginHostUpcall(pluginId, "__log", msg);
+    });
     ready = true;
 }
 
@@ -218,6 +222,57 @@ Java_com_reverie_paint_core_ReverieCoreBridge_pluginWasmProcess(
         static_cast<int>(info.width), static_cast<int>(info.height),
         params, static_cast<uint64_t>(maxPixels));
     AndroidBitmap_unlockPixels(env, bitmap);
+    env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
+    return reverieStdToJstring(env, err);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pluginWasmProcessBytes(
+    JNIEnv *env, jobject, jstring pluginId, jbyteArray wasmBytes, jstring entryFunc,
+    jbyteArray rgbaBytes, jint width, jint height, jstring paramsJson, jlong maxPixels, jlong timeoutMs)
+{
+    ensureHostBridge(env);
+    if (!wasmBytes || !rgbaBytes) return reverieStdToJstring(env, "invalid wasm input");
+    if (width <= 0 || height <= 0) return reverieStdToJstring(env, "invalid image dimensions");
+    const jsize wasmLen = env->GetArrayLength(wasmBytes);
+    if (wasmLen <= 0 || wasmLen > 16 * 1024 * 1024) return reverieStdToJstring(env, "wasm module size invalid");
+
+    const uint64_t expectedBytes = static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4ull;
+    const jsize rgbaLen = env->GetArrayLength(rgbaBytes);
+    if (rgbaLen <= 0 || static_cast<uint64_t>(rgbaLen) != expectedBytes) {
+        return reverieStdToJstring(env, "rgba buffer size mismatch");
+    }
+
+    std::string pid, entry, params;
+    if (!reverieJstringToStdChecked(env, pluginId, pid) ||
+        !reverieJstringToStdChecked(env, entryFunc, entry) ||
+        !reverieJstringToStdChecked(env, paramsJson, params)) {
+        return reverieStdToJstring(env, "cannot read wasm arguments");
+    }
+    if (entry.empty()) entry = "process";
+
+    jbyte *wasm = env->GetByteArrayElements(wasmBytes, nullptr);
+    if (!wasm) return reverieStdToJstring(env, "cannot read wasm bytes");
+    jbyte *rgba = env->GetByteArrayElements(rgbaBytes, nullptr);
+    if (!rgba) {
+        env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
+        return reverieStdToJstring(env, "cannot read rgba bytes");
+    }
+
+    const uint64_t maxPx = maxPixels > 0 ? static_cast<uint64_t>(maxPixels) : 0ull;
+    int64_t effTimeout = 4000;
+    if (timeoutMs > 0) {
+        effTimeout = timeoutMs > 60000 ? 60000 : static_cast<int64_t>(timeoutMs);
+    }
+
+    const std::string err = reverie_plugin::wasmProcessWithTimeout(
+        pid,
+        reinterpret_cast<const uint8_t *>(wasm), static_cast<size_t>(wasmLen),
+        entry, reinterpret_cast<uint8_t *>(rgba),
+        static_cast<int>(width), static_cast<int>(height),
+        params, maxPx, effTimeout);
+
+    env->ReleaseByteArrayElements(rgbaBytes, rgba, err.empty() ? 0 : JNI_ABORT);
     env->ReleaseByteArrayElements(wasmBytes, wasm, JNI_ABORT);
     return reverieStdToJstring(env, err);
 }

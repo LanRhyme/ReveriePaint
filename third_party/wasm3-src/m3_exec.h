@@ -111,6 +111,16 @@ d_m3RetSig  Call  (d_m3OpSig)
     m3ret_t possible_trap = m3_Yield ();
     if (UNLIKELY(possible_trap)) return possible_trap;
 
+    if (LIKELY(_mem != NULL))
+    {
+        IM3Runtime runtime = m3MemRuntime (_mem);
+        if (UNLIKELY((++runtime->deadlineCounter & 0xFFu) == 0u))
+        {
+            possible_trap = m3_CheckDeadline (runtime);
+            if (UNLIKELY(possible_trap)) return possible_trap;
+        }
+    }
+
     nextOpDirect();
 }
 
@@ -841,7 +851,8 @@ d_m3Op  (Loop)
 
     m3ret_t r;
 
-    IM3Memory memory = m3MemInfo (_mem);
+    IM3Memory memory = _mem ? m3MemInfo (_mem) : NULL;
+    IM3Runtime runtime = _mem ? m3MemRuntime (_mem) : NULL;
 
     do
     {
@@ -857,7 +868,18 @@ d_m3Op  (Loop)
 #endif
         // linear memory pointer needs refreshed here because the block it's looping over
         // can potentially invoke the grow operation.
-        _mem = memory->mallocated;
+        if (memory) _mem = memory->mallocated;
+        if (UNLIKELY(runtime && r == _pc))
+        {
+            if (UNLIKELY((++runtime->deadlineCounter & 0xFFu) == 0u))
+            {
+                m3ret_t timeout_trap = m3_CheckDeadline (runtime);
+                if (UNLIKELY(timeout_trap))
+                {
+                    forwardTrap (timeout_trap);
+                }
+            }
+        }
     }
     while (r == _pc);
 

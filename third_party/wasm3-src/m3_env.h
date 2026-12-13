@@ -172,6 +172,10 @@ typedef struct M3Runtime
     M3Memory                memory;
     u32                     memoryLimit;
 
+    uint64_t                deadlineNs;
+    uint32_t                deadlineCounter;
+    int32_t                 interrupted;
+
 #if d_m3EnableStrace >= 2
     u32                     callDepth;
 #endif
@@ -191,6 +195,7 @@ void                        InitRuntime                 (IM3Runtime io_runtime, 
 void                        Runtime_Release             (IM3Runtime io_runtime);
 
 M3Result                    ResizeMemory                (IM3Runtime io_runtime, u32 i_numPages);
+M3Result                    m3_CheckDeadline            (IM3Runtime i_runtime);
 
 typedef void *              (* ModuleVisitor)           (IM3Module i_module, void * i_info);
 void *                      ForEachModule               (IM3Runtime i_runtime, ModuleVisitor i_visitor, void * i_info);
