@@ -1,0 +1,27 @@
+# 非 ui/ Kotlin CJK 字面量白名单：path|reason
+# 只允许登记「不可译数据 / 历史持久化键 / 着色器源码 / 诊断输出」，
+# 面向用户的文案必须迁到 values/strings.xml（新增条目请附明确原因）。
+core/BrushGroupIds.kt|legacy localized brush-group names used only for one-time migration
+core/PerfTrace.kt|debug-only performance HUD diagnostics
+model/PmxParser.kt|PMX bone names, untranslatable model data
+core/FontManager.kt|legacy persisted font-family aliases
+core/TypographyEngine.kt|legacy persisted font-family aliases
+core/UndoActionFormatter.kt|localized undo labels emitted by the native engine
+model/UpdateModels.kt|release-note language markers and parsing regex
+model/ShortcutCatalog.kt|legacy persisted shortcut binding labels
+core/TemplateManager.kt|legacy persisted template category keys
+model/CanvasTemplate.kt|legacy persisted template category default
+core/PaintViewModelLayers.kt|legacy localized layer-name matching
+core/PaintViewModelPanels.kt|comic-panel structural layer names
+core/PaintViewModelStoryboard.kt|legacy storyboard layer-name matching
+core/PaintViewModelProjects.kt|legacy crash-recovery/text layer-name matching
+core/PaintViewModelShading.kt|legacy layer-name keyword matching
+core/stylus/StylusDriver.kt|hardware model identifiers
+core/stylus/HuaweiStylusAdapter.kt|hardware model identifiers
+core/stylus/XiaomiStylusAdapter.kt|hardware model identifiers
+core/AbrPresetConverter.kt|persisted brush author/description metadata
+core/LegacyBrushParamsCodec.kt|legacy persisted author marker
+core/brushstore/LegacyBrushParamsMigrator.kt|legacy persisted author marker
+core/brushstore/BuiltinSnapshotMigrator.kt|legacy retired pack marker
+core/gl3d/Gl3dRenderer.kt|GLSL shader source with Chinese comments
+core/LiquifyGpuPreview.kt|GLSL shader source with Chinese comments

@@ -41,13 +41,14 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./scripts/check_jni_symbols.sh       # JNI 符号门禁: 每个 ABI 的预编译 .so 必须覆盖 Kotlin 全部 external fun
 ./scripts/check_native_symbols.sh    # 闭包 ABI 门禁: .so 之间的未定义符号必须能在闭包或 Android 平台库里解析 (改/刷新预编译库后必跑)
 ./scripts/check_architecture.sh      # 架构门禁: ui→core→model 单向依赖 / JNI 边界封装 / C++ SPDX 头 / 禁用进程中止 API (CI 也在跑)
+./scripts/check_i18n.sh              # i18n 门禁: 非 ui/ Kotlin 无 CJK 字面量 (白名单见 scripts/i18n_cjk_whitelist.txt) / 双语文案键与占位符一致 / 新增持久化 key snake_case
 ./scripts/refresh-prebuilt-jni.sh    # 把最新原生构建产物 strip 后刷新到预编译库 (third_party + jniLibs)
 ./scripts/check_krita_sync.sh        # Krita 上游同步门禁: 3-way 合并预演, 判断冲突是否落在 patches/krita/hooks.txt 预期文件
 ./scripts/build_release_notes.sh vX.Y.Z   # 生成含 ## English / ## 简体中文 的双语 release 正文 (CI 发版时自动调用)
 ./scripts/build_native.sh --abi armeabi-v7a     # 重编 32 位 C++ 并刷新 32 位预编译闭包 + 自动跑符号门禁
 ```
 
-**CI 门禁顺序** (`.github/workflows/development.yml`, PR 与 main 都会跑): 拷贝原生库 → JNI 符号覆盖 → 架构门禁 → `testDebugUnitTest` → `lintDebug` → `assembleDebug`。**新增的 lint error (不在 `lint-baseline.xml`) 会直接让 CI 失败**, 所以改 UI/资源后要本地跑 `lintDebug`。
+**CI 门禁顺序** (`.github/workflows/development.yml`, PR 与 main 都会跑): 拷贝原生库 → JNI 符号覆盖 → 架构门禁 → i18n 门禁 → `testDebugUnitTest` → `lintDebug` → `assembleDebug`。**新增的 lint error (不在 `lint-baseline.xml`) 会直接让 CI 失败**, 所以改 UI/资源后要本地跑 `lintDebug`。
 
 **改动 Kotlin 代码后至少运行 `compileDebugKotlin`; 改动 `model/` 或纯逻辑代码后运行 `testDebugUnitTest`; 新增/删除 `ReverieCoreBridge.kt` 的 `external fun` 或改 C++ 后必须跑 `check_jni_symbols.sh` 并刷新对应 ABI 的预编译库 (否则装出来的包一调用新方法就 UnsatisfiedLinkError); 刷新/替换任何预编译 `.so` 后还必须跑 `check_native_symbols.sh`——它查的是 .so 之间的 C/C++ 依赖, 确保闭包符号完整无缺失 (见 `docs/incidents/INCIDENT-1.6.2-CRASHES.md`)**
 
@@ -300,4 +301,4 @@ Conventional Commits, **中文描述**, 格式:
 - **PR 合并方式**: 统一用 merge commit (`gh pr merge <N> --merge`), 不 squash / rebase, 保留贡献者提交历史
 - **CI 与仓库设置属于共享配置**: 改 `.github/workflows/*`、仓库 Actions 策略、分支保护、secrets 之前先说明再执行
 - **`pull_request_target` 需要事件策略放行**: GitHub 自 2026-12-02 起对公开仓库默认禁止 `pull_request_target` 触发 Actions; 被拦截的运行表现为 `startup_failure` + `gh run view` 提示 "This run likely failed because of a workflow file issue" (措辞误导, 实际是策略拦截, 浏览器里的运行页才有真实原因)。依赖该触发器的工作流要在 Settings → Actions → Policies 放行; 事件策略是**白名单**, 必须把该工作流用到的其它事件 (例如 `issues`) 一并放行, 否则会被一起停掉
-- **CI 门禁**: PR 与 main 都会跑 `development.yml` (拷贝原生库 → JNI 符号覆盖 → 架构门禁 → 单测 → `lintDebug` → `assembleDebug`); 合并前确认这些检查是绿的, 若红在 main 既有问题上则先修 main
+- **CI 门禁**: PR 与 main 都会跑 `development.yml` (拷贝原生库 → JNI 符号覆盖 → 架构门禁 → i18n 门禁 → 单测 → `lintDebug` → `assembleDebug`); 合并前确认这些检查是绿的, 若红在 main 既有问题上则先修 main

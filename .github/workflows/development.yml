@@ -73,6 +73,22 @@ jobs:
           chmod +x scripts/check_architecture.sh
           ./scripts/check_architecture.sh
 
+      - name: Fetch i18n Diff Base
+        # check_i18n.sh 需要 diff 基线来校验「新增」持久化 key 的命名。
+        # checkout 默认 fetch-depth=1，这里只补取事件里的 base SHA。
+        run: |
+          BASE="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -n "$BASE" ] && [ "$BASE" != "0000000000000000000000000000000000000000" ]; then
+            git fetch --depth=1 origin "$BASE" || true
+          fi
+
+      - name: i18n Guardrail Check
+        env:
+          I18N_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          chmod +x scripts/check_i18n.sh
+          ./scripts/check_i18n.sh
+
       - name: Run Unit Tests
         run: ./gradlew :app:testDebugUnitTest
 
