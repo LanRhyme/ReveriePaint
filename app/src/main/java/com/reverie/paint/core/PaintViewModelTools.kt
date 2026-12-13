@@ -1874,6 +1874,7 @@ internal fun PaintViewModel.undo(
     onHistoryActionTriggered(fromPanel)
     val restoreTransformSel = transientTransformSelectionPending || canUndoTransformSelection
     if (isQuickShapeEditing) { cancelQuickShape(); return }
+    if (isTypographyEditing) { cancelTypographyEditing(); return }
     if (customUndoHook?.invoke() == true) {
         return
     }

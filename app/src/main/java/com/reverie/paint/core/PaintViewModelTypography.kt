@@ -30,6 +30,48 @@ private fun renderAndStampTextItems(items: List<TypographyConfig>, brushOpacity:
     }
 }
 
+private fun PaintViewModel.restampTextLayerInCore(
+    layerId: Long,
+    items: List<TypographyConfig>,
+    undoLabel: String,
+    afterUpdate: (() -> Unit)? = null,
+) {
+    runCore(render = true, after = {
+        notifyLayerChanged(forceThumbs = true, pixelChanged = true)
+        afterUpdate?.invoke()
+    }) {
+        val coreIdx = findCoreLayerIndexById(layerId)
+        if (coreIdx >= 0) {
+            val cur = ReverieCoreBridge.currentLayerIndex()
+            ReverieCoreBridge.beginUndoMacro(undoLabel)
+            try {
+                ReverieCoreBridge.setCurrentLayer(coreIdx)
+                ReverieCoreBridge.clearLayer(coreIdx)
+                renderAndStampTextItems(items, brushOpacity)
+                if (cur >= 0 && cur < ReverieCoreBridge.layerCount()) {
+                    ReverieCoreBridge.setCurrentLayer(cur)
+                }
+            } finally {
+                ReverieCoreBridge.endUndoMacro()
+            }
+        }
+    }
+}
+
+private fun PaintViewModel.canMutateTextLayerAt(idx: Int, showToast: Boolean = true): Boolean {
+    val layer = layers.getOrNull(idx) ?: return false
+    if (!ensureCollabLayerEditable(idx)) return false
+    if (layer.locked) {
+        if (showToast) showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+        return false
+    }
+    if (isLayerEffectivelyHidden(idx)) {
+        if (showToast) showActionToast(R.string.canvas_toast_layer_hidden, R.drawable.ic_eye_off)
+        return false
+    }
+    return true
+}
+
 internal fun PaintViewModel.commitTypographyToCanvas() {
     val cfg = typographyConfig
     val existingLayerId = editingTextLayerId
@@ -42,27 +84,25 @@ internal fun PaintViewModel.commitTypographyToCanvas() {
 
     if (existingLayerId != null) {
         val targetIdx = layers.indexOfFirst { it.id == existingLayerId }
-        if (targetIdx >= 0) {
-            if (!ensureCollabLayerEditable(targetIdx)) return
-            val currentItems = activeTextLayers[existingLayerId] ?: emptyList()
-            val existingItemIdx = currentItems.indexOfFirst { it.id == currentItemId }
-            val updatedItems = if (existingItemIdx >= 0) {
-                currentItems.toMutableList().apply { set(existingItemIdx, cfg) }
-            } else {
-                currentItems + cfg
-            }
-
-            activeTextLayers = activeTextLayers + (existingLayerId to updatedItems)
-            runCore(render = true, after = {
-                notifyLayerChanged(forceThumbs = true, pixelChanged = true)
-            }) {
-                val cur = ReverieCoreBridge.currentLayerIndex()
-                ReverieCoreBridge.setCurrentLayer(targetIdx)
-                ReverieCoreBridge.clearLayer(targetIdx)
-                renderAndStampTextItems(updatedItems, brushOpacity)
-                ReverieCoreBridge.setCurrentLayer(cur)
-            }
+        if (targetIdx < 0) {
+            cancelTypographyEditing()
+            return
         }
+        if (!ensureCollabLayerEditable(targetIdx)) return
+        val currentItems = activeTextLayers[existingLayerId] ?: emptyList()
+        val existingItemIdx = currentItems.indexOfFirst { it.id == currentItemId }
+        val updatedItems = if (existingItemIdx >= 0) {
+            currentItems.toMutableList().apply { set(existingItemIdx, cfg) }
+        } else {
+            currentItems + cfg
+        }
+
+        activeTextLayers = activeTextLayers + (existingLayerId to updatedItems)
+        restampTextLayerInCore(
+            layerId = existingLayerId,
+            items = updatedItems,
+            undoLabel = getString(R.string.toast_text_created),
+        )
     } else {
         // 创建新的独立文字图层
         val pids = currentPaintingPanelIds()
@@ -73,19 +113,19 @@ internal fun PaintViewModel.commitTypographyToCanvas() {
         val textSnippet = cfg.text.replace("\n", " ").trim().take(8)
         val defaultTextName = getString(R.string.layer_default_text_snippet, textSnippet)
         val initialItems = listOf(cfg)
+        var createdLayerId = -1L
         runCore(render = true, after = {
             notifyLayerChanged(forceThumbs = true, pixelChanged = true)
-            if (!collab.isActive) {
-                val newLayer = layers.getOrNull(currentLayerIndex)
-                if (newLayer != null) {
-                    activeTextLayers = activeTextLayers + (newLayer.id to initialItems)
-                    syncTextLayerToolLockState()
-                }
+            if (!collab.isActive && createdLayerId > 0L && layers.any { it.id == createdLayerId }) {
+                activeTextLayers = activeTextLayers + (createdLayerId to initialItems)
+                syncTextLayerToolLockState()
             }
         }) {
             executeAddLayerSafely(wasInside) {
                 ReverieCoreBridge.addLayer(defaultTextName)
             }
+            val createdIdx = ReverieCoreBridge.currentLayerIndex()
+            createdLayerId = if (createdIdx >= 0) ReverieCoreBridge.layerId(createdIdx) else -1L
             renderAndStampTextItems(initialItems, brushOpacity)
         }
     }
@@ -102,18 +142,19 @@ internal fun PaintViewModel.commitTypographyToCanvas() {
  * 激活指定文字图层中的某个文字块进入画布交互编辑模式
  */
 internal fun PaintViewModel.startEditingTextLayer(layerId: Long, itemId: String) {
-    val items = activeTextLayers[layerId] ?: return
-    val item = items.find { it.id == itemId } ?: return
-    val targetIdx = layers.indexOfFirst { it.id == layerId }
-    if (targetIdx < 0) return
-    if (!ensureCollabLayerEditable(targetIdx)) return
+    val preTargetIdx = layers.indexOfFirst { it.id == layerId }
+    if (!canMutateTextLayerAt(preTargetIdx)) return
+    if (activeTextLayers[layerId]?.any { it.id == itemId } != true) return
+    if (isTypographyEditing && editingTextLayerId == layerId && editingTextItemId == itemId) return
 
     if (isTypographyEditing) {
         commitTypographyToCanvas()
     }
 
-    selectLayer(targetIdx)
-    currentToolId = Tool.TEXT.id
+    val items = activeTextLayers[layerId] ?: return
+    val item = items.find { it.id == itemId } ?: return
+
+    selectLayerById(layerId)
     typographyConfig = item
     brushColor = item.textColor
     if (colorPanelTab != 2) {
@@ -127,7 +168,10 @@ internal fun PaintViewModel.startEditingTextLayer(layerId: Long, itemId: String)
 
     // 清空图层在底层 Krita 中的静态位图，由 CanvasOverlay 视口以 120Hz 实时渲染该图层全部文字
     runCore(render = true) {
-        ReverieCoreBridge.clearLayer(targetIdx)
+        val coreIdx = findCoreLayerIndexById(layerId)
+        if (coreIdx >= 0) {
+            ReverieCoreBridge.clearLayer(coreIdx)
+        }
     }
 }
 
@@ -135,6 +179,12 @@ internal fun PaintViewModel.startEditingTextLayer(layerId: Long, itemId: String)
  * 发起新文字块创建（若当前处于文字图层则追加到该图层，否则准备新建图层）
  */
 internal fun PaintViewModel.startNewTextItem(layerId: Long?, docPos: Offset) {
+    val targetLayerId = layerId?.takeIf { activeTextLayers.containsKey(it) }
+    if (targetLayerId != null) {
+        val preTargetIdx = layers.indexOfFirst { it.id == targetLayerId }
+        if (!canMutateTextLayerAt(preTargetIdx)) return
+    }
+
     if (isTypographyEditing) {
         commitTypographyToCanvas()
     }
@@ -157,23 +207,28 @@ internal fun PaintViewModel.startNewTextItem(layerId: Long?, docPos: Offset) {
         snapEnabled = typographyConfig.snapEnabled,
     )
 
-    typographyConfig = newCfg
-    currentToolId = Tool.TEXT.id
-    editingTextItemId = newId
-    isTypographyEditing = true
-    typographySnapGuides = emptyList()
-
-    if (layerId != null && activeTextLayers.containsKey(layerId)) {
-        editingTextLayerId = layerId
-        val targetIdx = layers.indexOfFirst { it.id == layerId }
-        if (targetIdx >= 0) {
-            selectLayer(targetIdx)
-            runCore(render = true) {
-                ReverieCoreBridge.clearLayer(targetIdx)
+    if (targetLayerId != null) {
+        selectLayerById(targetLayerId)
+        editingTextLayerId = targetLayerId
+        editingTextItemId = newId
+        typographyConfig = newCfg
+        isTypographyEditing = true
+        typographySnapGuides = emptyList()
+        runCore(render = true) {
+            val coreIdx = findCoreLayerIndexById(targetLayerId)
+            if (coreIdx >= 0) {
+                ReverieCoreBridge.clearLayer(coreIdx)
             }
         }
     } else {
         editingTextLayerId = null
+        editingTextItemId = newId
+        typographyConfig = newCfg
+        isTypographyEditing = true
+        typographySnapGuides = emptyList()
+        if (currentToolId != Tool.TEXT.id) {
+            applyTool(Tool.TEXT.id, force = true)
+        }
     }
 }
 
@@ -181,29 +236,29 @@ internal fun PaintViewModel.startNewTextItem(layerId: Long?, docPos: Offset) {
  * 删除文字图层中的某个文字块
  */
 internal fun PaintViewModel.deleteTextItem(layerId: Long, itemId: String) {
+    val targetIdx = layers.indexOfFirst { it.id == layerId }
+    if (targetIdx < 0) return
+    if (!ensureCollabLayerEditable(targetIdx)) return
+    if (layers[targetIdx].locked) {
+        showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+        return
+    }
     if (isTypographyEditing && editingTextLayerId == layerId && editingTextItemId == itemId) {
         cancelTypographyEditing()
     }
     val currentItems = activeTextLayers[layerId] ?: return
     val remaining = currentItems.filterNot { it.id == itemId }
-    val targetIdx = layers.indexOfFirst { it.id == layerId }
-    if (targetIdx >= 0) {
-        runCore(render = true, after = {
-            notifyLayerChanged(forceThumbs = true, pixelChanged = true)
-            activeTextLayers = if (remaining.isEmpty()) {
-                activeTextLayers - layerId
-            } else {
-                activeTextLayers + (layerId to remaining)
-            }
-            syncTextLayerToolLockState()
-        }) {
-            val cur = ReverieCoreBridge.currentLayerIndex()
-            ReverieCoreBridge.setCurrentLayer(targetIdx)
-            ReverieCoreBridge.clearLayer(targetIdx)
-            renderAndStampTextItems(remaining, brushOpacity)
-            ReverieCoreBridge.setCurrentLayer(cur)
-        }
+    activeTextLayers = if (remaining.isEmpty()) {
+        activeTextLayers - layerId
+    } else {
+        activeTextLayers + (layerId to remaining)
     }
+    syncTextLayerToolLockState()
+    restampTextLayerInCore(
+        layerId = layerId,
+        items = remaining,
+        undoLabel = getString(R.string.toast_text_created),
+    )
 }
 
 /**
@@ -215,15 +270,11 @@ internal fun PaintViewModel.cancelTypographyEditing() {
         val origItems = activeTextLayers[editId]
         val targetIdx = layers.indexOfFirst { it.id == editId }
         if (origItems != null && targetIdx >= 0) {
-            runCore(render = true, after = {
-                notifyLayerChanged(forceThumbs = true, pixelChanged = true)
-            }) {
-                val cur = ReverieCoreBridge.currentLayerIndex()
-                ReverieCoreBridge.setCurrentLayer(targetIdx)
-                ReverieCoreBridge.clearLayer(targetIdx)
-                renderAndStampTextItems(origItems, brushOpacity)
-                ReverieCoreBridge.setCurrentLayer(cur)
-            }
+            restampTextLayerInCore(
+                layerId = editId,
+                items = origItems,
+                undoLabel = getString(R.string.cancel),
+            )
         }
     }
     editingTextLayerId = null

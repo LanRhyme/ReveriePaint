@@ -454,6 +454,18 @@ internal fun CanvasTouchView.handleToolDown(
         v.showActionToast(context.getString(R.string.canvas_toast_layer_hidden), R.drawable.ic_eye_off)
         return
     }
+    if (activeLayer != null && v.activeTextLayers.containsKey(activeLayer.id) && t == Tool.TEXT) {
+        if (activeLayer.locked) {
+            toolBlockedUntilUp = true
+            v.showActionToast(context.getString(R.string.canvas_toast_layer_locked), R.drawable.ic_lock)
+            return
+        }
+        if (v.isLayerEffectivelyHidden(v.currentLayerIndex)) {
+            toolBlockedUntilUp = true
+            v.showActionToast(context.getString(R.string.canvas_toast_layer_hidden), R.drawable.ic_eye_off)
+            return
+        }
+    }
     if (v.collab.isActive && com.reverie.paint.model.CollabToolSupportPolicy.requiresLayerWritePermission(t, isPluginInking)) {
         val editable = if (t == Tool.TRANSFORM || t == Tool.LIQUIFY) {
             v.ensureCollabEditTargetsEditable()

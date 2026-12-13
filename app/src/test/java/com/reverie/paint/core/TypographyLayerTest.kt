@@ -6,10 +6,13 @@ package com.reverie.paint.core
 
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.ShapeGeometry
+import com.reverie.paint.model.TextLayerHitPolicy
 import com.reverie.paint.model.TypographyConfig
+import com.reverie.paint.model.isLayerEffectivelyHiddenAt
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -130,5 +133,98 @@ class TypographyLayerTest {
         val unrotated = ShapeGeometry.rotatePoint(rotated90, center, -90f)
         assertTrue(abs(unrotated.x - point.x) < 0.01f)
         assertTrue(abs(unrotated.y - point.y) < 0.01f)
+    }
+
+    @Test
+    fun `candidateLayerIndicesForHitTest scopes to selected text layer and never hijacks other layers`() {
+        // Layer tree matching Issue #311:
+        // 0: Background, 1: HiddenGroup(vis=false), 2: TextLayerInHiddenGroup(vis=true, depth=1),
+        // 3: VisibleGroup(vis=true), 4: SelectedTextLayer(vis=true, depth=1)
+        val depths = intArrayOf(0, 0, 1, 0, 1)
+        val visibles = booleanArrayOf(true, false, true, true, true)
+        val groups = booleanArrayOf(false, true, false, true, false)
+        val isText = booleanArrayOf(false, false, true, false, true)
+        val locked = booleanArrayOf(false, false, false, false, false)
+
+        val candidates = TextLayerHitPolicy.candidateLayerIndicesForHitTest(
+            layerCount = 5,
+            currentLayerIndex = 4,
+            isCurrentLayerText = true,
+            isTextLayerAt = { isText[it] },
+            isLockedAt = { locked[it] },
+            isEffectivelyHiddenAt = { idx ->
+                isLayerEffectivelyHiddenAt(idx, 5, { depths[it] }, { visibles[it] }, { groups[it] }, { false })
+            },
+        )
+        assertEquals(listOf(4), candidates)
+    }
+
+    @Test
+    fun `candidateLayerIndicesForHitTest skips text layers inside hidden ancestor group when on paint layer`() {
+        // 0: PaintLayer(selected), 1: HiddenGroup(vis=false), 2: TextInHiddenGroup(vis=true, depth=1), 3: VisibleText(vis=true, depth=0)
+        val depths = intArrayOf(0, 0, 1, 0)
+        val visibles = booleanArrayOf(true, false, true, true)
+        val groups = booleanArrayOf(false, true, false, false)
+        val isText = booleanArrayOf(false, false, true, true)
+        val locked = booleanArrayOf(false, false, false, false)
+
+        val candidates = TextLayerHitPolicy.candidateLayerIndicesForHitTest(
+            layerCount = 4,
+            currentLayerIndex = 0,
+            isCurrentLayerText = false,
+            isTextLayerAt = { isText[it] },
+            isLockedAt = { locked[it] },
+            isEffectivelyHiddenAt = { idx ->
+                isLayerEffectivelyHiddenAt(idx, 4, { depths[it] }, { visibles[it] }, { groups[it] }, { false })
+            },
+        )
+        assertEquals(listOf(3), candidates)
+    }
+
+    @Test
+    fun `candidateLayerIndicesForHitTest returns empty if active text layer is hidden or locked`() {
+        val depths = intArrayOf(0, 1, 0)
+        val visibles = booleanArrayOf(false, true, true)
+        val groups = booleanArrayOf(true, false, false)
+        val isText = booleanArrayOf(false, true, true)
+
+        val hiddenGroupCandidates = TextLayerHitPolicy.candidateLayerIndicesForHitTest(
+            layerCount = 3,
+            currentLayerIndex = 1,
+            isCurrentLayerText = true,
+            isTextLayerAt = { isText[it] },
+            isLockedAt = { false },
+            isEffectivelyHiddenAt = { idx ->
+                isLayerEffectivelyHiddenAt(idx, 3, { depths[it] }, { visibles[it] }, { groups[it] }, { false })
+            },
+        )
+        assertTrue(hiddenGroupCandidates.isEmpty())
+
+        val lockedCandidates = TextLayerHitPolicy.candidateLayerIndicesForHitTest(
+            layerCount = 3,
+            currentLayerIndex = 2,
+            isCurrentLayerText = true,
+            isTextLayerAt = { isText[it] },
+            isLockedAt = { it == 2 },
+            isEffectivelyHiddenAt = { false },
+        )
+        assertTrue(lockedCandidates.isEmpty())
+    }
+
+    @Test
+    fun `shouldCommitOrCancelOnLayerSwitch catches both new drafts and existing layer edits`() {
+        assertTrue(TextLayerHitPolicy.shouldCommitOrCancelOnLayerSwitch(true, null, 10L, true))
+        assertTrue(TextLayerHitPolicy.shouldCommitOrCancelOnLayerSwitch(true, 10L, 20L, true))
+        assertFalse(TextLayerHitPolicy.shouldCommitOrCancelOnLayerSwitch(true, 10L, 10L, true))
+        assertFalse(TextLayerHitPolicy.shouldCommitOrCancelOnLayerSwitch(true, 10L, 20L, false))
+        assertFalse(TextLayerHitPolicy.shouldCommitOrCancelOnLayerSwitch(false, null, 20L, true))
+    }
+
+    @Test
+    fun `textHitMarginDocPx clamps hit halo at low zoom`() {
+        val marginLowZoom = TextLayerHitPolicy.textHitMarginDocPx(density = 3f, currentScale = 0.25f)
+        assertTrue(marginLowZoom <= 28f)
+        val marginZoomedIn = TextLayerHitPolicy.textHitMarginDocPx(density = 3f, currentScale = 2.0f)
+        assertEquals(9f, marginZoomedIn, 0.01f)
     }
 }

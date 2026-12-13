@@ -33,6 +33,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.ShapeState
 import com.reverie.paint.core.TypographyEngine
 import com.reverie.paint.core.brushOpacity
+import com.reverie.paint.core.isLayerEffectivelyHidden
 import com.reverie.paint.model.CanvasDecorGeometry
 import com.reverie.paint.model.GradientHandleId
 import com.reverie.paint.model.GradientRepeat
@@ -743,8 +744,12 @@ internal fun DrawScope.drawInteractiveTypographyOverlay(
     textEmptyPlaceholder: String,
 ) {
     if (!vm.isTypographyEditing) return
-    val cfg = vm.typographyConfig
     val editLayerId = vm.editingTextLayerId
+    if (editLayerId != null) {
+        val editIdx = vm.layers.indexOfFirst { it.id == editLayerId }
+        if (editIdx >= 0 && vm.isLayerEffectivelyHidden(editIdx)) return
+    }
+    val cfg = vm.typographyConfig
     val activeItemId = vm.editingTextItemId
     val scX = if (vm.docWidth > 0) bmpW.toFloat() / vm.docWidth else 1f
     val scY = if (vm.docHeight > 0) bmpH.toFloat() / vm.docHeight else 1f
