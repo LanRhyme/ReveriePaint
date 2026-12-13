@@ -456,6 +456,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         speedSimulatedPressureEnabled = prefs.getBoolean("speedSimulatedPressureEnabled", false)
         speedPressureInfluence = prefs.getFloat("speedPressureInfluence", 0.7f).coerceIn(0.05f, 1.0f)
         speedPressureFingerOnly = prefs.getBoolean("speedPressureFingerOnly", true)
+        pressureSmoothing = prefs.getFloat("pressureSmoothing", 0f).coerceIn(0f, 1f)
         stylusDriver?.syncSettings()
 
         autoSaveEnabled = prefs.getBoolean("autoSaveEnabled", true)

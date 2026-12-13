@@ -1088,6 +1088,8 @@ class PaintViewModel : ViewModel() {
             androidx.compose.ui.geometry.Offset(1f, 1f),
         ),
     )
+    var pressureSmoothing by mutableFloatStateOf(0f)
+    internal var smoothedMappedPressure: Double = 1.0
 
     // 速度模拟压感 (Issue #225)
     var speedSimulatedPressureEnabled by mutableStateOf(false)

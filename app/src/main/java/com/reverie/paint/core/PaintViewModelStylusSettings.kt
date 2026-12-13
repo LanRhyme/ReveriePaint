@@ -823,6 +823,14 @@ internal fun PaintViewModel.updatePressureCurvePreset(preset: Int) {
     }
 }
 
+internal fun PaintViewModel.updatePressureSmoothing(v: Float) {
+    val clamped = v.coerceIn(0f, 1f)
+    pressureSmoothing = clamped
+    if (isAppContextReady()) {
+        prefs.edit().putFloat("pressureSmoothing", clamped).apply()
+    }
+}
+
 /**
  * 刷新纸张音效管线门控: 只有绘画页且前台才保持 AudioTrack 预热。
  *

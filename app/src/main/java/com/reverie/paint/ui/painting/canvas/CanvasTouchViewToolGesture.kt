@@ -1559,7 +1559,11 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 noteHoldCursor(
                     sx,
                     sy,
-                    if (v.speedSimulatedPressureActiveForStroke) v.smoothedStrokePressure.toFloat() else pressure,
+                    if (v.speedSimulatedPressureActiveForStroke || v.pressureSmoothing > 0.001f) {
+                        v.smoothedStrokePressure.toFloat()
+                    } else {
+                        pressure
+                    },
                 )
             }
         }
@@ -2138,7 +2142,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                     // touchEnd 会给主笔补发追赶点与尾锋点。这些点也必须进镜像分支, 否则镜像笔迹缺少收尾
                     // R4-B: 抬笔末端压感 (最近一次真实输入过校准后的有效压感);
                     // 镜像收尾与主笔收尾用同一个值, 保证两条收笔补点序列逐字一致
-                    val tailEndP = if (v.speedSimulatedPressureActiveForStroke) {
+                    val tailEndP = if (v.speedSimulatedPressureActiveForStroke || v.pressureSmoothing > 0.001f) {
                         v.lastStrokeEffectivePressure.coerceIn(0.01, 1.0)
                     } else if (lastStrokeRawPressure.isFinite() && lastStrokeRawPressure in 0f..1f) {
                         v.computeEffectivePressure(lastStrokeRawPressure.toDouble())

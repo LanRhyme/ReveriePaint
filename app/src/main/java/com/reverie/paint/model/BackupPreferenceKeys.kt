@@ -5,7 +5,7 @@ package com.reverie.paint.model
 object BackupPreferenceKeys {
     private val stylusKeys = setOf(
         "penOnlyMode", "penModeSingleFingerPanEnabled", "penModeStylusEyedropperEnabled",
-        "pressureCurvePreset", "pressureControlPoints", "pressure_curve",
+        "pressureCurvePreset", "pressureControlPoints", "pressure_curve", "pressureSmoothing",
         "speedSimulatedPressureEnabled", "speedPressureInfluence", "speedPressureFingerOnly",
         "stylusHapticsEnabled", "stylusHapticsIntensity",
         "stylusAudioEnabled", "stylusAudioVolume", "stylusAudioType",

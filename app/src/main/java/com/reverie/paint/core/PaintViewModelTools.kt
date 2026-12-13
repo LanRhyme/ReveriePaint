@@ -103,6 +103,7 @@ internal fun PaintViewModel.touchStart(
         safePressure
     }
     val effPressure = computeEffectivePressure(inputPressure)
+    smoothedMappedPressure = effPressure
     lastStrokeEffectivePressure = effPressure
     smoothedStrokePressure = effPressure
     val strokeColor = brushColor
@@ -351,7 +352,14 @@ internal fun PaintViewModel.touchMove(
     } else {
         safePressure
     }
-    val effPressure = computeEffectivePressure(inputPressure)
+    val rawEffPressure = computeEffectivePressure(inputPressure)
+    val effPressure = com.reverie.paint.model.PressureSmoothingMath.step(
+        previous = smoothedMappedPressure,
+        target = rawEffPressure,
+        strength = pressureSmoothing,
+        dtMs = dt,
+    )
+    smoothedMappedPressure = effPressure
     lastStrokeEffectivePressure = effPressure
 
     lastStrokeTimeMs = now

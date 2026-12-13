@@ -2662,6 +2662,8 @@
     <string name="stylus_curve_title">全局压力曲线</string>
     <string name="stylus_curve_mapping">压力曲线映射</string>
     <string name="stylus_curve_mapping_desc">手感偏硬时可选用「轻压灵敏」预设或微调控制点</string>
+    <string name="stylus_pressure_smoothing_title">压感平滑</string>
+    <string name="stylus_pressure_smoothing_desc">对曲线映射后的压感作时域平滑，抑制快速压感变化引起的笔刷粗细突变（独立于笔画防抖生效）</string>
     <string name="stylus_brand_devices">已适配的手写笔品牌与设备</string>
     <string name="stylus_oppo_features">笔身手势、触控滑动与原笔迹微震专属配置</string>
     <string name="stylus_huawei_features">笔身双击、侧键动作映射与星闪/蓝牙压感适配</string>

@@ -73,6 +73,8 @@ import com.reverie.paint.core.updateCustomPressureCurve
 import com.reverie.paint.core.updatePenModeSingleFingerPan
 import com.reverie.paint.core.updatePenOnlyMode
 import com.reverie.paint.core.updatePressureCurvePreset
+import com.reverie.paint.core.updatePressureSmoothing
+import kotlin.math.roundToInt
 import com.reverie.paint.core.updateStylusAudioEnabled
 import com.reverie.paint.core.updateStylusAudioType
 import com.reverie.paint.core.updateStylusAudioVolume
@@ -328,7 +330,7 @@ internal fun StylusSettingsSubPage(
             // 3. 全局压力曲线
             SettingCategoryTitle(stringResource(R.string.stylus_curve_title))
             SettingGroup {
-                SettingCardBox(shape = settingGroupShape(0, 1)) {
+                SettingCardBox(shape = settingGroupShape(0, 2)) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -365,6 +367,15 @@ internal fun StylusSettingsSubPage(
                         )
                     }
                 }
+                SettingSliderGroupItem(
+                    icon = Icons.Rounded.Timeline,
+                    title = stringResource(R.string.stylus_pressure_smoothing_title),
+                    summary = stringResource(R.string.stylus_pressure_smoothing_desc),
+                    valueText = "${(vm.pressureSmoothing * 100).roundToInt()}%",
+                    sliderFraction = vm.pressureSmoothing,
+                    shape = settingGroupShape(1, 2),
+                    onValueChange = { vm.updatePressureSmoothing(it) },
+                )
             }
 
             // 4. 已适配的手写笔品牌与设备

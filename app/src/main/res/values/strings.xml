@@ -2662,6 +2662,8 @@
     <string name="stylus_curve_title">Global Pressure Curve</string>
     <string name="stylus_curve_mapping">Pressure Curve Mapping</string>
     <string name="stylus_curve_mapping_desc">Choose soft presets or adjust curve control points for personalized tactile response</string>
+    <string name="stylus_pressure_smoothing_title">Pressure Smoothing</string>
+    <string name="stylus_pressure_smoothing_desc">Smooth rapid pressure spikes in time to reduce sudden brush size jumps, independent of stroke stabilization</string>
     <string name="stylus_brand_devices">Adapted Stylus Hardware</string>
     <string name="stylus_oppo_features">Body gestures, touch slide &amp; realistic haptic vibration config</string>
     <string name="stylus_huawei_features">Body double-tap, side button mappings &amp; NearLink/Bluetooth pressure</string>
