@@ -56,8 +56,21 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 - **Stylus & Touch Gestures**: Low-latency pressure adaptation, hover cursor preview, two-finger pan/zoom/rotate, and two-finger tap undo
 - **Event-Stream Recording & Auto-Save**: Lightweight binary stroke recording with variable-speed time-lapse playback and background auto-save
 - **P2P Collaborative Painting**: EasyTier-powered multi-user real-time canvas collaboration with encrypted P2P direct connection and automatic relay fallback
+- **Plugin System**: Supports `.revplugin` extensions for custom shaders/WASM filters, scripted tools/macros/panels, and brush/palette/pattern packs
 
 For detailed technical guidelines, refer to the [User Guide](https://reveriepaint.lanrhyme.top/docs/), [Documentation Index](docs/README.md), [Plugin System Docs](docs/plugin/README.md) (with AI agent skill [.agents/skills/reverie-plugin-dev/SKILL.md](.agents/skills/reverie-plugin-dev/SKILL.md)), [AGENTS.md](AGENTS.md), and [CONTRIBUTING.md](CONTRIBUTING.md)
+
+---
+
+## Plugin System
+
+ReveriePaint supports `.revplugin` extension packages so users can expand filters, tools, panels, and creative assets without modifying the core app:
+
+- **What Plugins Add**: GLES Shader and WASM image filters, QuickJS scripted tools, automation macros, floating panels, and bundled brush/palette/gradient/pattern packs
+- **How to Use**: Open **Plugin Manager** from Settings (or open a `.revplugin` file directly) to install, enable/disable, inspect permissions, and remove extensions anytime
+- **Safety & Permissions**: Scripts and filters run in isolated sandboxes with explicit permission grants for canvas, layers, files, or network access
+
+For plugin guides and authoring specs, visit [User Guide](https://reveriepaint.lanrhyme.top/docs/) or [Plugin System Docs](docs/plugin/README.md)
 
 ---
 
