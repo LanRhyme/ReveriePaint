@@ -95,6 +95,7 @@ internal object PluginHostMethods {
             putAll(pluginBrushImportMethods)
             putAll(pluginBusMethods)
             putAll(pluginGestureMethods)
+            putAll(pluginWasmMethods)
         }
     }
 

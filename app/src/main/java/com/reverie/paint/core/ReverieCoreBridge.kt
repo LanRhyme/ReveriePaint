@@ -1631,6 +1631,19 @@ object ReverieCoreBridge {
         maxPixels: Long,
     ): String
 
+    /** wasm3 原地处理预乘 RGBA 字节数组 (供脚本 wasm.run 按需调用); 返回空串 = 成功, 否则错误描述 */
+    external fun pluginWasmProcessBytes(
+        pluginId: String,
+        wasmBytes: ByteArray,
+        entryFunc: String,
+        rgbaBytes: ByteArray,
+        width: Int,
+        height: Int,
+        paramsJson: String,
+        maxPixels: Long,
+        timeoutMs: Long,
+    ): String
+
     external fun selectionFromLayer(index: Int, mode: Int = 0): Boolean
 
     external fun hasSelection(): Boolean

@@ -309,6 +309,10 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     // 显式声明, 未声明一律拒绝; from 恒为宿主认定的 pluginId, 插件无法伪造发送方
     "bus.emit" to PluginPermission.PLUGIN_BUS,
     "bus.poll" to PluginPermission.PLUGIN_BUS,
+
+    // ---------------------------------------------------------------- provider: 脚本内按需 WASM 计算 (PluginHostWasm.kt)
+    // 纯内存像素运算 (只处理调用方传入的 base64 RGBA 字节 + 插件自身包内 .wasm 模块), 不直接读写文档/图层
+    "wasm.run" to PluginPermission.DOCUMENT_META,
 )
 
 /**
