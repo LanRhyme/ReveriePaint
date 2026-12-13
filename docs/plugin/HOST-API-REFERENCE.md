@@ -10,7 +10,7 @@
 
 | 权限值 (`wireName`) | 风险 | 覆盖能力与安全口径 |
 |---|---|---|
-| `document_meta` | `LOW` | 读取文档/工程列表只读元信息、视图态控制 (`zoom`/`rotation`/`mirror`/`pan`)、事件订阅、内置滤镜/笔刷列表查询、定体重入脚本 |
+| `document_meta` | `LOW` | 读取文档/工程列表只读元信息、视图态控制 (`zoom`/`rotation`/`mirror`/`pan`)、事件订阅、内置滤镜/笔刷列表查询、定体重入脚本、按需调用包内 WASM 算子 (`wasm.run`) |
 | `layer_read` | `LOW` | 读取图层树/详情/缩略图/包围盒、读取蒙版/文本/动画只读状态、读取图层像素 (`pixels.read`)、轮询笔迹、渲染画布叠加层 |
 | `selection_read` | `LOW` | 读取选区状态与引擎命名选区列表 |
 | `palette_read` | `LOW` | 读取色板列表与当前前景色 |
@@ -37,7 +37,7 @@
 - **QuickJS**: `const res = JSON.parse(host.invoke(method, argsObject))`
 - **WebView**: `const res = window.reverie.invoke(method, argsObject)` 或 `const res = await window.reverie.invokeAsync(method, argsObject)`
 - **返回信封**: 成功 `{"ok": true, "value": ...}`，失败 `{"ok": false, "error": "..."}`
-- 内部诊断通道 `__log` 由 `host.log(...)` 使用，脚本不应直接 `host.invoke("__log")`
+- 内部诊断通道 `__log` 由 `host.log(...)` 与 `console.{log,info,warn,error}` 使用，脚本不应直接 `host.invoke("__log")`
 
 ### 2.2 常见通用错误码
 
@@ -136,6 +136,7 @@
 |---|---|---|---|
 | `pixels.read` | `layer_read` | `{index?, x?, y?, width?, height?}` | 返回 `{width, height, format: "rgba8_premul", data}`（Base64 预乘 RGBA8）；单区 `<= 1M px`，文档总像素须 `<= 4M px` |
 | `pixels.write` | `layer_write` | `{index?, x, y, width, height, data}` | 写入预乘 RGBA8 Base64（长度必须等于 `width * height * 4`），走滤镜三步协议成单步撤销，有选区时自动按选区裁切 |
+| `wasm.run` | `document_meta` | `{module, entry?, width, height, data, params?, timeoutMs?}` | 加载本插件包内相对 `.wasm` 模块（`<= 16 MiB`，默认入口 `"process"`）处理 caller 提供的 Base64 预乘 RGBA8 缓冲；`width/height` 须为 `1..4096` 且总像素 `<= 4M px`、`params <= 64 KiB`、`timeoutMs` 默认 `2000` 夹取 `100..4000`；返回 `{width, height, format: "rgba8_premul", data}`，纯内存计算不直接触碰文档与图层 |
 | `fill.patterns` | `layer_read` | — | 列出本插件 `manifest.pattern` 声明的图案条目（不可见宿主与他包文件） |
 | `fill.gradient` | `layer_write` | `{index?, stops, x1, y1, x2, y2, ...}` | 在目标图层绘制渐变填充 |
 | `fill.pattern` | `layer_write` | `{index?, pattern, ...}` | 使用本包内声明图案填充目标图层或选区 |
@@ -214,6 +215,7 @@
 | 方法 | 权限 | 关键参数 | 返回值与语义说明 |
 |---|---|---|---|
 | `store.get` / `store.set` | 无 | `{key, value?}` | 插件私有字符串 KV（`key <= 64B`、`value <= 8KB`、单插件总 serialized `<= 64KB`），存 prefs `plugin_store_<pluginId>` |
+| `store.delete` / `store.keys` / `store.clear` | 无 | `{key}` / — / — | 按插件隔离管理私有 KV: `delete` 返回 `{deleted: bool}`、`keys` 返回已排序 `{keys: [...]}`、`clear` 清空并返回 `{cleared: int}` |
 | `workspace.put` / `get` / `list` / `delete` | `workspace` | `{key, data?}` | 插件私有应用级 Blob（Key 经 SHA-256 散列存文件，支持在 Widget `image` 中以 `{workspace, rev}` 引用） |
 | `file.pick` / `file.read` / `file.save` / `file.cancel` | `file_io` | MIME / 文件名 / Base64 字节 | 宿主托管 SAF 选择与字节流转，插件全程拿不到文件系统路径与 URI |
 | `net.fetch` | `network` | `{url, method?, headers?, body?}` | 同步有界 HTTP/HTTPS（超时 `<= 5s`、响应 `<= 4 MiB`、主线程调用直接拒绝） |

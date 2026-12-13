@@ -33,31 +33,55 @@
 
 ## 2. WASM 像素处理插件 (`pixel_wasm`)
 
-宿主内置 `wasm3` 纯解释器并在专用工作线程运行，模块必须导出 `memory` 与入口函数 `process`（或自定义函数名）
+宿主内置 `wasm3` 纯解释器并在专用工作线程运行（或由 `script_js` 经 `wasm.run` 按需调用），模块必须导出 `memory` 与入口函数（默认 `process`）
 
-### 2.1 内存布局与签名契约
+### 2.1 内存布局与双协议签名契约
+
+宿主支持以下两种内存协议（推荐优先采用非零指针协议）:
+
+1. **非零指针协议（推荐，Rust `#![no_std]` / C++ UB 友好）**: 模块导出 `rv_alloc` 与 `process_buf`:
+
+```c
+int32_t rv_alloc(int32_t size);
+int32_t process_buf(int32_t ptr, int32_t width, int32_t height, int32_t paramsPtr, int32_t paramsLen);
+```
+
+- 当入口为 `process` / `process_buf` 且模块导出合法 `rv_alloc(i32)->i32` 与 5 参数 `process_buf` 时，宿主自动调用 `rv_alloc(pixelBytes + paramsLen)` 申请线性内存块
+- 返回指针 `ptr` 必须非零且不越界，宿主将预乘 RGBA 像素写入 `[ptr, ptr + pixelBytes)`、将参数 JSON UTF-8 写入 `[paramsPtr, paramsPtr + paramsLen)`，彻底规避地址 `0` 空指针未定义行为（UB）
+- 模块原地修改 `[ptr, ptr + pixelBytes)` 后返回 `0` 表示成功，返回非零视为失败
+
+2. **兼容协议（线性偏移 `0`）**: 仅导出 `process`（或自定义 4 参数入口函数）:
 
 ```c
 int32_t process(int32_t width, int32_t height, int32_t paramsOffset, int32_t paramsLen);
 ```
 
-- 宿主将整幅预乘 RGBA 像素（`width * height * 4` 字节）写到线性内存偏移 `0` 处
-- 参数 JSON UTF-8 字节紧随像素缓冲写入在 `[paramsOffset, paramsOffset + paramsLen)`
-- 若模块初始 `memory` 不足，宿主自动调用 `ResizeMemory` 扩容（上限 `64 MiB`；模块文件上限 `16 MiB`；单次画布像素上限 `16M px`）
-- 模块原地修改 `[0, width * height * 4)` 内存后返回 `0` 表示成功，返回非零视为失败
+- 宿主将整幅预乘 RGBA 像素（`width * height * 4` 字节）写到线性内存偏移 `0` 处，参数 JSON 紧随其后在 `[paramsOffset, paramsOffset + paramsLen)`
+- 若模块初始 `memory` 不足，宿主自动调用 `ResizeMemory` 扩容（上限 `64 MiB`；模块文件上限 `16 MiB`；`pixel_wasm` 滤镜像素上限 `16M px`，脚本 `wasm.run` 像素上限 `4M px`）
 
-### 2.2 C/C++ 空指针优化陷阱与编译命令
+### 2.2 预乘 RGBA、安全 `env` 导入与真实超时中断
 
-> 线性地址 `0` 在 C 语义中等价于 `NULL`，在 `-O2` 下直接写 `uint8_t *buf = 0` 会被编译器视为 UB 并把整个像素循环消除，因此**必须经 `volatile` 指针访问偏移 `0`**
+- **预乘 RGBA 约定**: 线性内存中的像素均为**预乘 RGBA8**（半透明像素 `rgb <= a`），例如反色算子应按 `a - c`（如 `a > r ? a - r : 0`）计算并保留 `a`，不可直接 `255 - c` 导致半透明边缘溢色发白（详见 [sample-wasm-invert/wasm/main.c](../../plugin-samples/sample-wasm-invert/wasm/main.c)）
+- **安全宿主导入 (`env` 模块，无 WASI / 文件系统 / 网络)**: 宿主按需静默链接以下可选导入（未导入的模块同样正常加载；WASI 等外部导入一律拒绝）:
+  - 日志: `env.rv_log(ptr: i32, len: i32)`（单次最多读取 `4096` 字节，转发至宿主插件日志回调）
+  - 单精度数学 (`f32`): `sinf`、`cosf`、`tanf`、`sqrtf`、`powf`、`expf`、`logf`、`atan2f`、`floorf`、`ceilf`
+- **真实指令级超时中断**: 宿主在 `wasm3` 解释器循环内置轻量级原子 deadline 检查，超时即直接 trap 返回 `"wasm timed out"` 而不泄漏工作线程；`pixel_wasm` 滤镜默认超时 `4000 ms`（Kotlin `5000 ms` 看门狗仅作兜底），`wasm.run` 默认 `2000 ms`（可配置 `100..4000 ms`）
 
-范式代码见 [sample-wasm-invert/wasm/main.c](../../plugin-samples/sample-wasm-invert/wasm/main.c)，推荐使用 Clang `wasm32` 编译:
+### 2.3 C/C++ 空指针陷阱与多语言脚手架 (`--lang c|rust|zig`)
+
+> 仅使用兼容协议写入线性地址 `0` 时，因地址 `0` 在 C/Rust 语义中等价于空指针，`-O2` 会优化消除普通指针读写，**必须经 `volatile`（或 Rust `read_volatile`/`write_volatile`、Zig `allowzero volatile`）访问偏移 `0`**，或改用 `rv_alloc` + `process_buf` 协议
+
+官方脚手架 `pack_plugin.py --init . --type pixel_wasm --lang <c|rust|zig>` 支持三种语言模板并自动生成对应 `pack.sh`（`rust/` 与 `zig/` 源码目录打包时自动跳过，仅将产物 `plugin/wasm/main.wasm` 打入 `.revplugin`）:
+
+- **`c`（默认）**: 生成 `plugin/wasm/main.c`，使用 Clang `wasm32` 编译:
 
 ```bash
 clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
       -Wl,--export=process -Wl,--export-memory -o main.wasm main.c
 ```
 
-超时隔离机制: 由于 `wasm3` 本身无指令 fuel 计费，死循环模块会占住工作线程；宿主通过挂载在主线程的 `4000 ms` 看门狗定时器隔离回调函数，避免前端滤镜预览永久卡死
+- **`rust`**: 生成 `rust/Cargo.toml`（`#![no_std]`、`crate-type = ["cdylib"]`、`opt-level = "s"`、`lto = true`、`panic = "abort"`）与 `rust/src/lib.rs`，由 `cargo build --target wasm32-unknown-unknown --release` 产出
+- **`zig`**: 生成 `zig/build.zig` 与 `zig/src/main.zig`，由 `zig build-exe -target wasm32-freestanding -O ReleaseFast -fno-entry -rdynamic` 产出
 
 ---
 
@@ -84,7 +108,7 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 | `sample-pixel-macro` | `script_js` | `params.json` + `pixels.read` / `pixels.write` + `host.base64` |
 | `sample-ui-studio` | `script_js` | 独立工具 `tools[]`、悬浮面板 `panels[]`（控件树/WebView）、快捷键与总线 |
 | `sample-tint-filter` | `filter_shader` | 预乘 RGBA GLSL 着色器与 `params.json` Uniform 映射 |
-| `sample-wasm-invert` | `pixel_wasm` | `volatile` 指针写线性地址 `0` 与 wasm3 导出 |
+| `sample-wasm-invert` | `pixel_wasm` | 预乘 RGBA 反色 (`a - px[...]`)、`volatile` 写地址 `0` 与 wasm3 导出 |
 | `sample-palette` | `resource_pack` | 色板/资源导入示例 |
 | `selftest` | `script_js` | 面向全量 Host API、控件树、落笔与边界异常的端到端自测插件（`selftest.revplugin`） |
 

@@ -11,8 +11,9 @@
   - 控件树常驻面板/对话框 (`PluginSurfaceSandbox`) 与工具落笔会话 (`PluginStrokeSession`): 堆 `16 MiB`、栈 `1 MiB`
 - **内置全局辅助对象**:
   - `host.invoke(method, argsObject) -> string`: 返回 JSON 字符串 `{"ok":bool,"value":...|"error":...}`，参数不可 JSON 序列化（如 `BigInt` / 循环引用）时会抛出 JS 异常，未显式 `return` 或返回 `undefined` 时 `value` 收口为 `null`
-  - `host.log(...args)`: 写入 `PluginDiagnostics` 日志流（底层经内部 `__log` 通道）
-  - `host.base64.encode(Uint8Array) -> string` / `host.base64.decode(string) -> Uint8Array`: 沙盒启动时注入的零依赖二进制编解码，专为 `pixels.read` / `pixels.write` / `workspace.*` / `file.*` 服务
+  - `host.log(...args)`: 写入 `PluginDiagnostics` 日志流（底层经内部 `__log` 通道）；在「脚本控制台」执行期间同步以 `[log] <msg>` 实时回显至控制台输出区
+  - `console.log` / `console.info` / `console.warn` / `console.error`: `host.log` 的标准全局别名，同样写入 `PluginDiagnostics` 并实时回显到脚本控制台
+  - `host.base64.encode(Uint8Array) -> string` / `host.base64.decode(string) -> Uint8Array`: 沙盒启动时注入的零依赖二进制编解码，专为 `pixels.read` / `pixels.write` / `wasm.run` / `workspace.*` / `file.*` 服务
 - **入口函数**: 默认 `function main(params)`；若通过 `actions[]` / `tools[]` / `panels[]` / `dialogs[]` / `jobs.afterScript` 触发，宿主按声明调用对应全局函数名，函数必须声明在全局作用域
 
 ```js
@@ -24,9 +25,27 @@ function invoke(method, args) {
 
 function main(params) {
   const doc = invoke("document.info");
-  host.log("canvas:", doc.width, "x", doc.height, "params:", JSON.stringify(params));
+  console.log("canvas:", doc.width, "x", doc.height, "params:", JSON.stringify(params));
   return { ok: true };
 }
+```
+
+### 1.1 脚本内按需调用 WASM (`wasm.run`)
+
+`script_js` 插件可在申请 `document_meta` 权限后，通过 `wasm.run` 在纯内存预乘 RGBA8 缓冲上直接运行同包内的 `.wasm` 模块（无须注册为独立滤镜插件），常与 `pixels.read` / `pixels.write` 配合使用:
+
+```js
+const raw = invoke("pixels.read", { x: 0, y: 0, width: 256, height: 256 });
+const out = invoke("wasm.run", {
+  module: "wasm/invert.wasm",
+  entry: "process",       // 可选，默认 "process"（支持 rv_alloc + process_buf 非零指针协议）
+  width: raw.width,
+  height: raw.height,
+  data: raw.data,
+  params: { strength: 1.0 },
+  timeoutMs: 2000         // 可选，默认 2000，范围 100..4000 ms
+});
+invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data: out.data });
 ```
 
 ---
