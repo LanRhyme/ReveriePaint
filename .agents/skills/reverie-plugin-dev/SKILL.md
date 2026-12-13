@@ -26,7 +26,7 @@ description: 设计、脚手架生成、校验并打包 ReveriePaint `.revplugin
 |---|---|---|
 | 图层/选区/笔刷/导出/动画自动化、文件交互、网络或 AI 推理 | `script_js` | 主入口 / `actions[]` 多动作 / `tools[]` 工具 / `panels[]` 面板 / `dialogs[]` 对话框 |
 | 实时 GPU 图像滤镜（调色、卷积、光学特效） | `filter_shader` | `shaders/main.frag` + `params.json` |
-| CPU 密集像素算法（C/C++/Rust 编译产物） | `pixel_wasm` | `wasm/main.wasm` + `params.json` |
+| CPU 密集像素算法（C/C++/Rust/Zig 编译产物） | `pixel_wasm` | `wasm/main.wasm` + `params.json` |
 | 色板、渐变、图案、`.kpp`/`.abr` 笔刷合集分发 | `resource_pack` | `palette` / `gradient` / `pattern` / `brushes` + `palette_write` 权限 |
 
 交互 UI 形态优先级（仅 `script_js` 支持）:
@@ -52,6 +52,7 @@ my-reverie-plugin/
 ├─ README.md                      # 仓库说明与子模块拉取步骤
 ├─ pack.sh                        # 调用 vendor/reverie-paint 内的 pack_plugin.py 打包 plugin/
 ├─ vendor/reverie-paint/          # git submodule（浅克隆 + 稀疏检出，仅数 MB）
+├─ rust/ | zig/                   # (可选) pixel_wasm --lang rust/zig 的源码工程（不打入包）
 ├─ plugin/                        # 真正打入 .revplugin 根目录的源码
 │  ├─ manifest.json
 │  ├─ params.json                 # (可选)
@@ -86,6 +87,22 @@ python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plug
 ```
 
 可选 `--type`: `script_js`、`filter_shader`、`pixel_wasm`、`resource_pack`；如需裸包目录可传 `--layout raw`
+
+当 `--type pixel_wasm` 时可通过 `--lang {c,rust,zig}`（默认 `c`）选择语言骨架，其它类型会忽略该参数:
+
+```bash
+# C（默认）：生成 plugin/wasm/main.c，pack.sh 自动检测 clang 编译
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+  --init . --type pixel_wasm --lang c --id org.example.wasmc --name "Wasm C"
+
+# Rust：生成 rust/ (no_std cdylib)，pack.sh 自动编译 wasm32-unknown-unknown 并拷贝至 plugin/wasm/main.wasm
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+  --init . --type pixel_wasm --lang rust --id org.example.wasmrs --name "Wasm Rust"
+
+# Zig：生成 zig/ (build.zig + main.zig)，pack.sh 自动调用 zig build-exe 输出 plugin/wasm/main.wasm
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+  --init . --type pixel_wasm --lang zig --id org.example.wasmzig --name "Wasm Zig"
+```
 
 ### 3.3 静态校验与打包 `.revplugin`
 ```bash
