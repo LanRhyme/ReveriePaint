@@ -2,6 +2,25 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.13.0] - 2026-12-13
+
+> **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
+
+### Features
+- **`.revplugin` Plugin System**: Added native plugin support with sandboxed execution and granular permission prompts, covering GLES Fragment Shader filters, WASM pixel algorithms (`wasm3` runtime with timeout watchdog and `wasm.run` JS+WASM bridge), QuickJS automation scripts, custom tools, floating panels, dialogs, sandboxed WebView UI, asset pack imports (brushes, palettes, gradients, patterns), global shortcuts, quick actions, and a built-in script console
+- **Stylus Pressure Smoothing**: Added a Pressure Smoothing slider (`0%–100%`) below the Global Pressure Curve in Stylus Settings to dampen rapid pressure spikes in time independently of stroke stabilization
+
+### Bug Fixes
+- **Text Layers & Typography Editing**: Locked the Text tool when selecting a text layer with unsupported raster actions disabled, isolated hit-testing to the active text layer while honoring ancestor group visibility, fixed arm64 TBI tagged-pointer negative layer IDs, and resolved async commit/layer-switch/undo races (#309, #311)
+- **Multi-Select Layer Drag**: Fixed right-swipe multi-selected layers collapsing back to a single layer on long-press drag (#312)
+- **Gallery Adaptive Columns**: Switched gallery card grids to container-constrained adaptive columns so layout updates smoothly across split-screen, orientation, and sizing changes (#306)
+- **Selection, Filters & Brushes**: Fixed Magic Wand feather shrinking and expand/contract slider baseline jumps, added `inverseOver` unmixing to Color to Alpha to protect dark lineart, and fixed Wet brush and MyPaint preset stroke previews
+- **External Brush Import & Custom Groups**: Fixed brush group creation/validation in external import and brush creation dialogs with stable ASCII group IDs (#302)
+
+### Improvements
+- **High-Zoom Rotated Grid & Front-Buffer**: Optimized pixel grid and front-buffer rendering performance under 45° rotated high-zoom canvas views
+- **Localization Coverage**: Extracted hardcoded core/model user strings into Android string resources (`@StringRes`), moved Krita brush translations to load dynamically from assets, added a CI i18n check, and synced English, Simplified Chinese, Traditional Chinese, Japanese, and Cat translations
+
 ## [v1.12.4] - 2026-12-09
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t
