@@ -38,14 +38,19 @@ description: 设计、脚手架生成、校验并打包 ReveriePaint `.revplugin
 
 ---
 
-## 3. 快速初始化、校验与打包脚本
+## 3. 独立插件仓库规范与初始化 / 校验 / 打包
 
-本 Skill 自带零三方依赖脚本 `scripts/pack_plugin.py`:
+### 3.1 仓库边界铁律（必读）
 
-### 3.1 初始化插件模板
+- **禁止在 ReveriePaint 源码仓库内新建第三方插件**: `ReveriePaint` 源码库及其 `plugin-samples/` 仅作为只读参考、校验脚本与官方内置样例来源，绝不要把用户的新插件代码或产物写进 `ReveriePaint` 仓库目录里
+- **为每个新插件创建独立项目仓库**: 在外部工作目录新建统一结构的独立插件目录（例如 `../<plugin-slug>/` 或用户指定路径），建议执行 `git init` 并配置 `.gitignore` 忽略临时文件，再用本 Skill 脚本生成标准结构:
+
 ```bash
-python3 .agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
-  --init /tmp/my-plugin \
+# 假设 ~/ReveriePaint 为只读参考源码仓库，在同级目录创建独立插件项目
+mkdir -p ../my-reverie-plugin && cd ../my-reverie-plugin && git init
+
+python3 ../ReveriePaint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+  --init . \
   --type script_js \
   --id org.example.myplugin \
   --name "My Plugin"
@@ -55,13 +60,13 @@ python3 .agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
 
 ### 3.2 静态校验与打包 `.revplugin`
 ```bash
-# 仅校验（检查 manifest、路径安全、权限名、文件存在性、大小预算与 params.json）
-python3 .agents/skills/reverie-plugin-dev/scripts/pack_plugin.py --check /tmp/my-plugin
+# 在独立插件项目根目录执行静态校验（检查 manifest、路径安全、权限名、文件存在性、大小预算与 params.json）
+python3 ../ReveriePaint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py --check .
 
-# 校验并打包成标准 ZIP（自动排除隐藏文件与符号链接，不套多余外层目录）
-python3 .agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
-  --pack /tmp/my-plugin \
-  --out /tmp/my-plugin.revplugin
+# 校验并打包成标准 ZIP（自动排除隐藏文件与符号链接，输出到独立的 dist/ 目录）
+python3 ../ReveriePaint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+  --pack . \
+  --out ./dist/org.example.myplugin.revplugin
 ```
 
 ---

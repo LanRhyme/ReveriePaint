@@ -105,6 +105,15 @@ def validate_params_file(path: Path, field: str, errors: list[str]) -> None:
             errors.append(f"{field}.params[{idx}] ({key}): unsupported type '{ptype}'")
 
 
+def should_skip_rel(rel: str) -> bool:
+    parts = Path(rel).parts
+    if any(part.startswith(".") or part in {"dist", "__MACOSX"} for part in parts):
+        return True
+    if rel in {"pack.sh"} or rel.endswith(".revplugin"):
+        return True
+    return False
+
+
 def validate_plugin_dir(root: Path) -> list[str]:
     errors: list[str] = []
     manifest_file = root / "manifest.json"
@@ -259,7 +268,7 @@ def validate_plugin_dir(root: Path) -> list[str]:
             errors.append(f"symlinks are forbidden in plugin packages: {p.relative_to(root)}")
         elif p.is_file():
             rel = p.relative_to(root).as_posix()
-            if any(part.startswith(".") for part in Path(rel).parts):
+            if should_skip_rel(rel):
                 continue
             file_count += 1
             sz = p.stat().st_size
@@ -280,7 +289,7 @@ def pack_plugin_dir(root: Path, out_zip: Path) -> None:
             if not p.is_file() or p.is_symlink():
                 continue
             rel = p.relative_to(root).as_posix()
-            if any(part.startswith(".") or part == "__MACOSX" for part in Path(rel).parts):
+            if should_skip_rel(rel):
                 continue
             zf.write(p, rel)
 
@@ -373,6 +382,13 @@ def scaffold_plugin(target: Path, ptype: str, pid: str, name: str) -> None:
             encoding="utf-8",
         )
 
+    manifest["i18n"] = {"zh-CN": "i18n/zh-CN.json"}
+    (target / "i18n").mkdir(exist_ok=True)
+    i18n_data: dict[str, object] = {"name": name, "description": f"{name} plugin"}
+    if "params" in manifest:
+        i18n_data["params"] = {"strength": "强度"}
+    (target / "i18n/zh-CN.json").write_text(json.dumps(i18n_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (target / ".gitignore").write_text("dist/\n*.revplugin\n.DS_Store\n", encoding="utf-8")
     (target / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     (target / "README.md").write_text(f"# {name}\n\nPlugin starter for ReveriePaint\n", encoding="utf-8")
 
