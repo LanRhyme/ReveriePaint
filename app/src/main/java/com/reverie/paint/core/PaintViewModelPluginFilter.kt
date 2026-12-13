@@ -34,6 +34,7 @@ data class PluginFilterSession(
     val pluginId: String,
     val pluginName: String,
     val indices: IntArray,
+    val isWasm: Boolean = false,
 )
 
 internal var PaintViewModel.pluginFilterSession: PluginFilterSession? by mutableStateOf(null)
@@ -129,7 +130,7 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
             }
             if (runtime == null) {
                 pfPendingRuntime = null
-                showActionToast(R.string.plugin_shader_read_failed)
+                showActionToast(if (isWasm) R.string.plugin_wasm_read_failed else R.string.plugin_shader_read_failed)
                 return@withContext
             }
             if (pluginFilterSession != null) {
@@ -161,7 +162,7 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
             pluginFilterSchema = schema
             pluginFilterValues = values
             pluginFilterPreviewOn = true
-            pluginFilterSession = PluginFilterSession(pluginId, plugin.displayName, indices)
+            pluginFilterSession = PluginFilterSession(pluginId, plugin.displayName, indices, isWasm = isWasm)
             pfSessionMirror = pluginFilterSession
             PluginDiagnostics.log("filter.begin", "id" to pluginId, "layers" to indices.size)
             runCore(render = false) {
@@ -176,19 +177,20 @@ internal fun PaintViewModel.updatePluginFilterValue(key: String, value: PluginPa
     val s = pluginFilterSession ?: return
     if (pfCommitting) return
     val def = pluginFilterSchema.byKey[key] ?: return
-    pluginFilterValues = pluginFilterValues + (key to def.coerce(value))
-    if (isAppContextReady()) {
-        PluginRepository.saveParamValues(prefs, s.pluginId, pluginFilterValues)
-    }
+    val next = pluginFilterValues + (key to def.coerce(value))
+    pluginFilterValues = next
+    schedulePluginParamPersist(s.pluginId, next)
     requestPluginFilterPreview()
 }
 
 internal fun PaintViewModel.resetPluginFilterValues() {
     val s = pluginFilterSession ?: return
     if (pfCommitting) return
-    pluginFilterValues = pluginFilterSchema.defaultValues()
+    val defaults = pluginFilterSchema.defaultValues()
+    pluginFilterValues = defaults
+    cancelPluginParamPersist(s.pluginId)
     if (isAppContextReady()) {
-        PluginRepository.saveParamValues(prefs, s.pluginId, pluginFilterValues)
+        PluginRepository.saveParamValues(prefs, s.pluginId, defaults)
     }
     requestPluginFilterPreview()
 }
@@ -234,7 +236,7 @@ internal fun PaintViewModel.requestPluginFilterPreview() {
         if (pfSessionMirror !== s || gen != pfGeneration) return@renderPluginFilterLayers
         if (res.error != null) {
             pluginShaderErrors = pluginShaderErrors + (s.pluginId to res.error)
-            showActionToast(R.string.plugin_shader_compile_failed)
+            showActionToast(if (s.isWasm) R.string.plugin_wasm_compile_failed else R.string.plugin_shader_compile_failed)
         }
         pfBusy = false
         if (pfPendingCommit) {
@@ -363,6 +365,7 @@ internal fun PaintViewModel.commitPluginFilter() {
         return
     }
     if (pfCommitting) return
+    flushPluginParamPersist(s.pluginId)
     // 在途预览链仍占着插件线程并读写同一份 src/结果位图: 顶掉代际只能让它的回调不写回,
     // 挡不住正在跑的渲染, 故先挂起提交, 等链收尾 (onFinished) 再提交
     if (pfBusy) {
@@ -438,6 +441,7 @@ internal fun PaintViewModel.commitPluginFilter() {
 
 internal fun PaintViewModel.cancelPluginFilter() {
     val s = pluginFilterSession ?: return
+    flushPluginParamPersist(s.pluginId)
     pfGeneration++
     pfPending = false
     pfPendingCommit = false
@@ -451,6 +455,7 @@ internal fun PaintViewModel.cancelPluginFilter() {
 }
 
 internal fun PaintViewModel.clearPluginFilterSession() {
+    pluginFilterSession?.let { flushPluginParamPersist(it.pluginId) }
     pluginFilterSession = null
     pfSessionMirror = null
     pluginFilterSchema = PluginParamSchema.EMPTY

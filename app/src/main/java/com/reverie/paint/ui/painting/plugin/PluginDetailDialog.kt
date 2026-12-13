@@ -45,8 +45,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.core.Page
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.activePluginToolKey
+import com.reverie.paint.core.beginPluginFilter
 import com.reverie.paint.core.closePluginDetail
+import com.reverie.paint.core.closePluginPanel
 import com.reverie.paint.core.confirmPluginPermissions
 import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.importPluginBrushes
@@ -55,17 +59,25 @@ import com.reverie.paint.core.importPluginPalette
 import com.reverie.paint.core.importPluginPatterns
 import com.reverie.paint.core.openPluginDialog
 import com.reverie.paint.core.openPluginFormDialog
+import com.reverie.paint.core.openPluginPanel
+import com.reverie.paint.core.openPluginPanelKeys
 import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.core.plugin.PluginLocalizedText
 import com.reverie.paint.core.pluginBrushImportBusy
 import com.reverie.paint.core.pluginDetailReadme
 import com.reverie.paint.core.pluginDetailReadmeLoading
 import com.reverie.paint.core.pluginDialogKey
+import com.reverie.paint.core.pluginFilterSession
+import com.reverie.paint.core.pluginManagerOpen
+import com.reverie.paint.core.pluginPanelKey
 import com.reverie.paint.core.pluginScriptBusy
 import com.reverie.paint.core.pluginScriptEntry
 import com.reverie.paint.core.pluginTexts
+import com.reverie.paint.core.pluginToolKey
 import com.reverie.paint.core.requestUninstallPlugin
+import com.reverie.paint.core.selectPluginToolKey
 import com.reverie.paint.core.setPluginEnabled
+import com.reverie.paint.model.Tool
 import com.reverie.paint.model.plugin.PluginManifest
 import com.reverie.paint.model.plugin.PluginType
 import com.reverie.paint.ui.components.LiquidSegmentedBar
@@ -90,7 +102,7 @@ private fun hasAnyDetailActions(manifest: PluginManifest): Boolean = when (manif
         manifest.patternPath != null ||
         manifest.brushes.isNotEmpty() ||
         manifest.paramsPath != null
-    PluginType.FILTER_SHADER, PluginType.PIXEL_WASM -> manifest.paramsPath != null || manifest.dialogs.isNotEmpty()
+    PluginType.FILTER_SHADER, PluginType.PIXEL_WASM -> true
 }
 
 /**
@@ -357,6 +369,7 @@ private fun OverviewTabContent(
                 MarkdownView(
                     markdown = vm.pluginDetailReadme!!,
                     modifier = Modifier.fillMaxWidth(),
+                    allowedLinkSchemes = setOf("http", "https"),
                 )
             }
         }
@@ -586,8 +599,35 @@ private fun ActionsTabContent(
         stringResource(R.string.plugin_brush_import)
     }
     val paramsTitle = stringResource(R.string.plugin_open_params)
+    val filterRunLabel = stringResource(R.string.plugin_detail_filter_run)
+    val canvasRequiredHint = stringResource(R.string.plugin_detail_canvas_required)
+    val toolSelectLabel = stringResource(R.string.plugin_detail_tool_select)
+    val toolActiveLabel = stringResource(R.string.plugin_detail_tool_active)
+    val closeLabel = stringResource(R.string.close)
+    val inPainting = vm.currentPage == Page.PAINTING
+    val canvasReady = inPainting && vm.currentLayerIndex >= 0
+    val filterLaunchEnabled = plugin.enabled &&
+        canvasReady &&
+        vm.pluginFilterSession == null &&
+        !vm.isFilterAdjustActive
 
     val actionRows = buildList {
+        if (manifest.type == PluginType.FILTER_SHADER || manifest.type == PluginType.PIXEL_WASM) {
+            add(
+                DetailActionRowSpec(
+                    title = filterRunLabel,
+                    subtitle = if (!canvasReady) canvasRequiredHint else null,
+                    buttonText = filterRunLabel,
+                    primary = filterLaunchEnabled,
+                    enabled = filterLaunchEnabled,
+                    onClick = {
+                        vm.beginPluginFilter(plugin.id, intArrayOf(vm.currentLayerIndex))
+                        vm.closePluginDetail()
+                        vm.pluginManagerOpen = false
+                    },
+                )
+            )
+        }
         if (manifest.type == PluginType.SCRIPT_JS) {
             add(
                 DetailActionRowSpec(
@@ -686,149 +726,154 @@ private fun ActionsTabContent(
     }
 
     if (actionRows.isNotEmpty()) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            actionRows.forEachIndexed { index, spec ->
-                val rowShape = settingGroupShape(
-                    index = index,
-                    total = actionRows.size,
-                    radius = Theme.corners.md,
-                    smallRadius = Theme.corners.xs,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(rowShape)
-                        .background(colors.panelHi)
-                        .clickable(enabled = spec.enabled, onClick = spec.onClick)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = spec.title,
-                                color = if (spec.enabled) colors.text else colors.subText,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                            if (!spec.shortcut.isNullOrBlank()) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(Theme.corners.xs))
-                                        .background(colors.panel)
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        text = spec.shortcut,
-                                        color = colors.subText,
-                                        fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                }
-                            }
-                        }
-                        if (!spec.subtitle.isNullOrBlank()) {
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = spec.subtitle,
-                                color = colors.subText,
-                                fontSize = 11.5.sp,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+        DetailActionGroup(actionRows)
+    }
+
+    if (manifest.tools.isNotEmpty()) {
+        val toolRows = manifest.tools.map { tool ->
+            val toolKey = pluginToolKey(plugin.id, tool.id)
+            val isActive = vm.activePluginToolKey == toolKey && vm.currentToolId == Tool.PLUGIN.id
+            DetailActionRowSpec(
+                title = localized?.toolNames?.get(tool.id) ?: tool.name,
+                subtitle = tool.description.takeIf { it.isNotBlank() }
+                    ?: if (!inPainting) canvasRequiredHint else null,
+                shortcut = tool.shortcut,
+                buttonText = if (isActive) toolActiveLabel else toolSelectLabel,
+                primary = isActive,
+                enabled = plugin.enabled && inPainting,
+                onClick = {
+                    vm.selectPluginToolKey(toolKey)
+                    if (!isActive) {
+                        vm.closePluginDetail()
+                        vm.pluginManagerOpen = false
                     }
-                    ReTextButton(
-                        text = spec.buttonText,
-                        onClick = spec.onClick,
-                        primary = spec.primary,
-                        enabled = spec.enabled,
-                        containerColor = if (spec.primary) null else colors.panel,
-                        textColor = if (spec.primary) colors.onAccent else colors.accent,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
+                },
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.plugin_detail_tools_summary, manifest.tools.size),
+                color = colors.subText,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+            DetailActionGroup(toolRows)
         }
     }
 
-    if (manifest.tools.isNotEmpty() || manifest.panels.isNotEmpty()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
-                .background(colors.panelHi)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            if (manifest.tools.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.plugin_detail_tools_summary, manifest.tools.size),
-                        color = colors.subText,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        manifest.tools.forEach { tool ->
-                            val toolName = localized?.toolNames?.get(tool.id) ?: tool.name
-                            val label = tool.shortcut?.let { "$toolName ($it)" } ?: toolName
-                            PluginCapabilityBadge(label)
-                        }
+    if (manifest.panels.isNotEmpty()) {
+        val panelRows = manifest.panels.map { panel ->
+            val panelKey = pluginPanelKey(plugin.id, panel.id)
+            val isOpen = panelKey in vm.openPluginPanelKeys
+            DetailActionRowSpec(
+                title = localized?.panelNames?.get(panel.id) ?: panel.name,
+                subtitle = panel.description.takeIf { it.isNotBlank() }
+                    ?: if (!inPainting) canvasRequiredHint else null,
+                shortcut = panel.shortcut,
+                buttonText = if (isOpen) closeLabel else openLabel,
+                primary = isOpen,
+                enabled = plugin.enabled && inPainting,
+                onClick = {
+                    if (isOpen) {
+                        vm.closePluginPanel(panelKey)
+                    } else {
+                        vm.openPluginPanel(panelKey)
+                        vm.closePluginDetail()
+                        vm.pluginManagerOpen = false
                     }
-                }
-            }
-            if (manifest.panels.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = stringResource(R.string.plugin_detail_panels_summary, manifest.panels.size),
-                        color = colors.subText,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        manifest.panels.forEach { panel ->
-                            val panelName = localized?.panelNames?.get(panel.id) ?: panel.name
-                            val label = panel.shortcut?.let { "$panelName ($it)" } ?: panelName
-                            PluginCapabilityBadge(label)
-                        }
-                    }
-                }
-            }
+                },
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.plugin_detail_panels_summary, manifest.panels.size),
+                color = colors.subText,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+            DetailActionGroup(panelRows)
         }
     }
 }
 
 @Composable
-private fun PluginCapabilityBadge(text: String) {
+private fun DetailActionGroup(rows: List<DetailActionRowSpec>) {
     val colors = Theme.current
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(Theme.corners.xs))
-            .background(colors.panel)
-            .padding(horizontal = 9.dp, vertical = 4.dp),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Text(
-            text = text,
-            color = colors.text.copy(alpha = 0.88f),
-            fontSize = 11.5.sp,
-        )
+        rows.forEachIndexed { index, spec ->
+            val rowShape = settingGroupShape(
+                index = index,
+                total = rows.size,
+                radius = Theme.corners.md,
+                smallRadius = Theme.corners.xs,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(rowShape)
+                    .background(colors.panelHi)
+                    .clickable(enabled = spec.enabled, onClick = spec.onClick)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = spec.title,
+                            color = if (spec.enabled) colors.text else colors.subText,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        if (!spec.shortcut.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(Theme.corners.xs))
+                                    .background(colors.panel)
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = spec.shortcut,
+                                    color = colors.subText,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                        }
+                    }
+                    if (!spec.subtitle.isNullOrBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = spec.subtitle,
+                            color = colors.subText,
+                            fontSize = 11.5.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                ReTextButton(
+                    text = spec.buttonText,
+                    onClick = spec.onClick,
+                    primary = spec.primary,
+                    enabled = spec.enabled,
+                    containerColor = if (spec.primary) null else colors.panel,
+                    textColor = if (spec.primary) colors.onAccent else colors.accent,
+                    fontSize = 12.sp,
+                )
+            }
+        }
     }
 }
 

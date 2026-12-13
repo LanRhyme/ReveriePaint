@@ -54,6 +54,7 @@ import com.reverie.paint.core.togglePluginFilterPreview
 import com.reverie.paint.core.updatePluginFilterValue
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.model.plugin.PluginType
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReIconButton
@@ -133,7 +134,13 @@ internal fun PluginFilterPickerDialog(
                             if (error != null) {
                                 Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = stringResource(R.string.plugin_shader_compile_failed),
+                                    text = stringResource(
+                                        if (plugin.manifest.type == PluginType.PIXEL_WASM) {
+                                            R.string.plugin_wasm_compile_failed
+                                        } else {
+                                            R.string.plugin_shader_compile_failed
+                                        },
+                                    ),
                                     color = colors.error,
                                     fontSize = 11.sp,
                                 )

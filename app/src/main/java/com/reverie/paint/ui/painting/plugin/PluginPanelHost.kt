@@ -408,10 +408,10 @@ private fun PluginPanelWindow(
                             }
                             val tree = surface?.tree
                             when {
-                                surface?.error != null -> Text(
-                                    text = surface.error,
-                                    color = colors.error,
+                                surface?.error != null -> PluginSurfaceErrorState(
+                                    error = surface.error,
                                     fontSize = 11.5.sp,
+                                    onRetry = { vm.refreshPluginPanelSurface(entry.key) },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 tree == null -> PluginSurfaceLoadingState(
@@ -481,6 +481,7 @@ private fun PluginPanelWindow(
                                                 vm.executePluginScript(entry.pluginId, entry.entry, params.values)
                                             }
                                         },
+                                        enabled = !vm.pluginScriptBusy,
                                         primary = true,
                                         fontSize = 12.sp,
                                     )
@@ -559,5 +560,29 @@ internal fun PluginSurfaceLoadingState(
                 fontSize = fontSize,
             )
         }
+    }
+}
+
+/** 面板/对话框共用的 surface 错误态 + 重试出口 */
+@Composable
+internal fun PluginSurfaceErrorState(
+    error: String,
+    fontSize: TextUnit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = Theme.current
+    Column(modifier = modifier) {
+        Text(
+            text = error,
+            color = colors.error,
+            fontSize = fontSize,
+        )
+        Spacer(Modifier.height(6.dp))
+        ReTextButton(
+            text = stringResource(R.string.plugin_surface_retry),
+            onClick = onRetry,
+            fontSize = fontSize,
+        )
     }
 }

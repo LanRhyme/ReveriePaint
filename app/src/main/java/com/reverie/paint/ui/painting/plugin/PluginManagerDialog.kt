@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -58,9 +59,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +97,7 @@ import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.pluginUninstallPrompt
 import com.reverie.paint.core.refreshInstalledPlugins
 import com.reverie.paint.core.setPluginEnabled
+import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
 import com.reverie.paint.ui.components.ReChevronIcon
@@ -930,6 +934,8 @@ private fun installErrorText(failure: PluginInstallFailure): String {
 @Composable
 private fun PluginLogDialog(vm: PaintViewModel) {
     val colors = Theme.current
+    val clipboard = LocalClipboardManager.current
+    val log = vm.pluginLogText
     val dialogHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.72f).coerceAtMost(480.dp)
     ReDialogSurface(
         onDismissRequest = { vm.pluginLogOpen = false },
@@ -948,6 +954,7 @@ private fun PluginLogDialog(vm: PaintViewModel) {
             ReTextButton(
                 text = stringResource(R.string.plugin_log_clear),
                 onClick = { vm.clearPluginLog() },
+                enabled = log.isNotBlank(),
                 fontSize = 13.sp,
                 textColor = colors.subText,
             )
@@ -961,7 +968,6 @@ private fun PluginLogDialog(vm: PaintViewModel) {
                 .background(colors.panelHi)
                 .padding(12.dp),
         ) {
-            val log = vm.pluginLogText
             if (log.isBlank()) {
                 Text(
                     text = stringResource(R.string.plugin_log_empty),
@@ -969,18 +975,45 @@ private fun PluginLogDialog(vm: PaintViewModel) {
                     fontSize = 12.sp,
                 )
             } else {
-                Text(
-                    text = log,
-                    color = colors.subText,
-                    fontSize = 10.5.sp,
-                    lineHeight = 14.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                )
+                SelectionContainer {
+                    Text(
+                        text = log,
+                        color = colors.subText,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                    )
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReTextButton(
+                text = stringResource(R.string.plugin_log_refresh),
+                onClick = { vm.openPluginLog() },
+                fontSize = 13.sp,
+                textColor = colors.subText,
+            )
+            Spacer(Modifier.width(8.dp))
+            ReTextButton(
+                text = stringResource(R.string.common_copy),
+                onClick = {
+                    if (log.isNotBlank()) {
+                        clipboard.setText(AnnotatedString(log))
+                        vm.showActionToast(R.string.plugin_copied)
+                    }
+                },
+                enabled = log.isNotBlank(),
+                fontSize = 13.sp,
+                textColor = colors.subText,
+            )
+            Spacer(Modifier.weight(1f))
             ReTextButton(
                 text = stringResource(R.string.close),
                 onClick = { vm.pluginLogOpen = false },

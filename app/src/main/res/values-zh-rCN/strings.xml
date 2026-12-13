@@ -5003,6 +5003,8 @@
     <string name="plugin_filters_empty">没有已启用的 Shader 滤镜插件</string>
     <string name="plugin_shader_compile_failed">插件着色器编译失败，该滤镜已禁用</string>
     <string name="plugin_shader_read_failed">无法读取插件着色器源码</string>
+    <string name="plugin_wasm_compile_failed">插件 WASM 模块运行失败，该滤镜已禁用</string>
+    <string name="plugin_wasm_read_failed">无法读取插件 WASM 模块</string>
     <string name="plugin_filter_apply">应用</string>
     <string name="plugin_filter_preview">预览</string>
     <string name="plugin_script_run">运行</string>
@@ -5108,4 +5110,11 @@
     <string name="plugin_detail_tools_summary">注册工具（%1$d）</string>
     <string name="plugin_detail_panels_summary">注册面板（%1$d）</string>
     <string name="plugin_detail_broken_code">错误码：%1$s</string>
+    <string name="plugin_webview_load_failed">插件视图加载失败</string>
+    <string name="plugin_detail_filter_run">启动滤镜</string>
+    <string name="plugin_detail_canvas_required">请先打开画布后再使用该操作</string>
+    <string name="plugin_detail_tool_select">使用工具</string>
+    <string name="plugin_detail_tool_active">使用中</string>
+    <string name="plugin_log_refresh">刷新</string>
+    <string name="plugin_copied">已复制到剪贴板</string>
 </resources>

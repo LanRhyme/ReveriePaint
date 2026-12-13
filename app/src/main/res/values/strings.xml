@@ -5004,6 +5004,8 @@
     <string name="plugin_filters_empty">No enabled shader filter plugins</string>
     <string name="plugin_shader_compile_failed">Plugin shader failed to compile, filter disabled</string>
     <string name="plugin_shader_read_failed">Cannot read the plugin shader source</string>
+    <string name="plugin_wasm_compile_failed">Plugin WASM module failed to run, filter disabled</string>
+    <string name="plugin_wasm_read_failed">Cannot read the plugin WASM module</string>
     <string name="plugin_filter_apply">Apply</string>
     <string name="plugin_filter_preview">Preview</string>
     <string name="plugin_script_run">Run</string>
@@ -5109,4 +5111,11 @@
     <string name="plugin_detail_tools_summary">Registered tools (%1$d)</string>
     <string name="plugin_detail_panels_summary">Registered panels (%1$d)</string>
     <string name="plugin_detail_broken_code">Error code: %1$s</string>
+    <string name="plugin_webview_load_failed">Failed to load plugin view</string>
+    <string name="plugin_detail_filter_run">Launch filter</string>
+    <string name="plugin_detail_canvas_required">Open a canvas first to use this action</string>
+    <string name="plugin_detail_tool_select">Use tool</string>
+    <string name="plugin_detail_tool_active">Active</string>
+    <string name="plugin_log_refresh">Refresh</string>
+    <string name="plugin_copied">Copied to clipboard</string>
 </resources>

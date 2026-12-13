@@ -63,7 +63,7 @@ import com.reverie.paint.ui.theme.Theme
 private const val DIALOG_MIN_WIDTH = 220
 private const val DIALOG_MAX_WIDTH = 460
 private const val DIALOG_MIN_HEIGHT = 140
-private const val DIALOG_MAX_HEIGHT = 440
+private const val DIALOG_MAX_HEIGHT = 480
 
 @Composable
 internal fun PluginDialogHost(vm: PaintViewModel) {
@@ -198,10 +198,11 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
         } else {
             val tree = surface.tree
             when {
-                surface.error != null -> Text(
-                    text = surface.error,
-                    color = colors.error,
+                surface.error != null -> PluginSurfaceErrorState(
+                    error = surface.error,
                     fontSize = 12.sp,
+                    onRetry = { vm.openPluginDialog(session.key) },
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 tree == null -> PluginSurfaceLoadingState(
                     fontSize = 12.sp,

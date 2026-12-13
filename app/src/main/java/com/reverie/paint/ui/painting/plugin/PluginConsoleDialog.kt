@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +32,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +55,7 @@ import com.reverie.paint.core.pluginConsoleUnbound
 import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.runPluginConsole
 import com.reverie.paint.core.selectPluginConsolePlugin
+import com.reverie.paint.core.showActionToast
 import com.reverie.paint.ui.components.ReChip
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
@@ -61,6 +65,7 @@ import com.reverie.paint.ui.theme.Theme
 @Composable
 internal fun PluginConsoleDialog(vm: PaintViewModel) {
     val colors = Theme.current
+    val clipboard = LocalClipboardManager.current
     val outputScroll = rememberScrollState()
     val output = vm.pluginConsoleOutput
     // 新输出追加后滚到底部 (控制台惯例)
@@ -83,6 +88,7 @@ internal fun PluginConsoleDialog(vm: PaintViewModel) {
             ReTextButton(
                 text = stringResource(R.string.plugin_console_clear),
                 onClick = { vm.clearPluginConsoleOutput() },
+                enabled = output.isNotBlank(),
                 fontSize = 12.5.sp,
                 textColor = colors.subText,
             )
@@ -180,6 +186,19 @@ internal fun PluginConsoleDialog(vm: PaintViewModel) {
             )
             Spacer(Modifier.width(8.dp))
             ReTextButton(
+                text = stringResource(R.string.common_copy),
+                onClick = {
+                    if (output.isNotBlank()) {
+                        clipboard.setText(AnnotatedString(output))
+                        vm.showActionToast(R.string.plugin_copied)
+                    }
+                },
+                enabled = output.isNotBlank(),
+                fontSize = 14.sp,
+                textColor = colors.subText,
+            )
+            Spacer(Modifier.weight(1f))
+            ReTextButton(
                 text = stringResource(R.string.close),
                 onClick = { vm.closePluginConsole() },
                 fontSize = 14.sp,
@@ -202,14 +221,18 @@ internal fun PluginConsoleDialog(vm: PaintViewModel) {
                     fontSize = 12.sp,
                 )
             } else {
-                Text(
-                    text = output,
-                    color = colors.subText,
-                    fontSize = 10.5.sp,
-                    lineHeight = 14.sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.verticalScroll(outputScroll),
-                )
+                SelectionContainer {
+                    Text(
+                        text = output,
+                        color = colors.subText,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(outputScroll),
+                    )
+                }
             }
         }
     }

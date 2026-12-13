@@ -254,7 +254,7 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
                 PluginType.FILTER_SHADER, PluginType.PIXEL_WASM -> ReTextButton(
                     text = stringResource(R.string.plugin_filters_entry),
                     onClick = { vm.beginPluginFilter(plugin.id, intArrayOf(vm.currentLayerIndex)) },
-                    enabled = vm.pluginFilterSession == null,
+                    enabled = vm.pluginFilterSession == null && vm.currentLayerIndex >= 0 && !vm.isFilterAdjustActive,
                     fontSize = 11.5.sp,
                 )
                 PluginType.RESOURCE_PACK -> {

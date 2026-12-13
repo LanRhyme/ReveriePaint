@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.components
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -34,11 +35,13 @@ import com.reverie.paint.model.InlineStyleType
 import com.reverie.paint.model.MarkdownBlock
 import com.reverie.paint.model.MarkdownParser
 import com.reverie.paint.ui.theme.Theme
+import java.util.Locale
 
 @Composable
 fun MarkdownView(
     markdown: String,
     modifier: Modifier = Modifier,
+    allowedLinkSchemes: Set<String>? = null,
 ) {
     val colors = Theme.current
     val blocks = remember(markdown) { MarkdownParser.parse(markdown) }
@@ -53,10 +56,10 @@ fun MarkdownView(
                     MarkdownHeader(block)
                 }
                 is MarkdownBlock.ListItem -> {
-                    MarkdownListItem(block)
+                    MarkdownListItem(block, allowedLinkSchemes = allowedLinkSchemes)
                 }
                 is MarkdownBlock.BlockQuote -> {
-                    MarkdownBlockQuote(block)
+                    MarkdownBlockQuote(block, allowedLinkSchemes = allowedLinkSchemes)
                 }
                 is MarkdownBlock.CodeBlock -> {
                     MarkdownCodeBlock(block)
@@ -72,6 +75,7 @@ fun MarkdownView(
                     MarkdownRichText(
                         text = block.text,
                         modifier = Modifier.fillMaxWidth(),
+                        allowedLinkSchemes = allowedLinkSchemes,
                     )
                 }
             }
@@ -150,7 +154,10 @@ private fun MarkdownHeader(block: MarkdownBlock.Header) {
 }
 
 @Composable
-private fun MarkdownListItem(block: MarkdownBlock.ListItem) {
+private fun MarkdownListItem(
+    block: MarkdownBlock.ListItem,
+    allowedLinkSchemes: Set<String>? = null,
+) {
     val colors = Theme.current
     Row(
         modifier = Modifier
@@ -181,12 +188,16 @@ private fun MarkdownListItem(block: MarkdownBlock.ListItem) {
         MarkdownRichText(
             text = block.text,
             modifier = Modifier.weight(1f, fill = false),
+            allowedLinkSchemes = allowedLinkSchemes,
         )
     }
 }
 
 @Composable
-private fun MarkdownBlockQuote(block: MarkdownBlock.BlockQuote) {
+private fun MarkdownBlockQuote(
+    block: MarkdownBlock.BlockQuote,
+    allowedLinkSchemes: Set<String>? = null,
+) {
     val colors = Theme.current
     Row(
         modifier = Modifier
@@ -206,6 +217,7 @@ private fun MarkdownBlockQuote(block: MarkdownBlock.BlockQuote) {
             text = block.text,
             fontStyle = FontStyle.Italic,
             modifier = Modifier.fillMaxWidth(),
+            allowedLinkSchemes = allowedLinkSchemes,
         )
     }
 }
@@ -232,11 +244,20 @@ private fun MarkdownCodeBlock(block: MarkdownBlock.CodeBlock) {
     }
 }
 
+private fun isLinkAllowed(url: String?, allowedLinkSchemes: Set<String>?): Boolean {
+    val raw = url?.trim()
+    if (raw.isNullOrEmpty()) return false
+    if (allowedLinkSchemes == null) return true
+    val scheme = Uri.parse(raw).scheme?.lowercase(Locale.ROOT) ?: return false
+    return allowedLinkSchemes.any { it.equals(scheme, ignoreCase = true) }
+}
+
 @Composable
 private fun MarkdownRichText(
     text: String,
     modifier: Modifier = Modifier,
     fontStyle: FontStyle = FontStyle.Normal,
+    allowedLinkSchemes: Set<String>? = null,
 ) {
     val colors = Theme.current
     val parts = remember(text) { MarkdownParser.parseInline(text) }
@@ -251,7 +272,7 @@ private fun MarkdownRichText(
         )
     }
 
-    val annotatedString = remember(parts, colors) {
+    val annotatedString = remember(parts, colors, allowedLinkSchemes) {
         buildAnnotatedString {
             parts.forEach { part ->
                 when (part.type) {
@@ -299,8 +320,8 @@ private fun MarkdownRichText(
                         }
                     }
                     InlineStyleType.LINK -> {
-                        if (!part.linkUrl.isNullOrBlank()) {
-                            withLink(LinkAnnotation.Url(url = part.linkUrl, styles = linkStyles)) {
+                        if (isLinkAllowed(part.linkUrl, allowedLinkSchemes)) {
+                            withLink(LinkAnnotation.Url(url = part.linkUrl!!.trim(), styles = linkStyles)) {
                                 append(part.text)
                             }
                         } else {

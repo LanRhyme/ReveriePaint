@@ -14,6 +14,7 @@
 package com.reverie.paint.ui.painting.plugin
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap as AndroidBitmap
 import android.graphics.Color as AndroidColor
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
@@ -23,11 +24,23 @@ import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,11 +50,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.invokePluginHostFromWebView
 import com.reverie.paint.core.plugin.InstalledPlugin
@@ -52,6 +73,7 @@ import com.reverie.paint.core.pluginDocGeneration
 import com.reverie.paint.core.pluginUpgradeRevision
 import com.reverie.paint.model.plugin.PluginPackageLimits
 import com.reverie.paint.model.plugin.PluginPathGuard
+import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.CoroutineScope
@@ -230,6 +252,7 @@ internal fun PluginWebViewHost(
         }
         var webViewRef by remember { mutableStateOf<WebView?>(null) }
         var webViewFocused by remember { mutableStateOf(false) }
+        var loadError by remember { mutableStateOf<String?>(null) }
 
         if (webViewFocused) {
             TextInputGuard(vm)
@@ -255,164 +278,251 @@ internal fun PluginWebViewHost(
             }
         }
 
-        AndroidView(
-            modifier = modifier,
-            factory = { context ->
-                WebView(context).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                    setBackgroundColor(AndroidColor.TRANSPARENT)
-                    overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
-                    setOnFocusChangeListener { _, hasFocus -> webViewFocused = hasFocus }
+        Box(modifier = modifier) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { context ->
+                    WebView(context).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        setBackgroundColor(AndroidColor.TRANSPARENT)
+                        overScrollMode = WebView.OVER_SCROLL_IF_CONTENT_SCROLLS
+                        setOnFocusChangeListener { _, hasFocus -> webViewFocused = hasFocus }
 
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = false
-                        @Suppress("DEPRECATION")
-                        databaseEnabled = false
-                        allowFileAccess = false
-                        allowContentAccess = false
-                        @Suppress("DEPRECATION")
-                        allowFileAccessFromFileURLs = false
-                        @Suppress("DEPRECATION")
-                        allowUniversalAccessFromFileURLs = false
-                        setGeolocationEnabled(false)
-                        setSupportZoom(false)
-                        builtInZoomControls = false
-                        displayZoomControls = false
-                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        loadsImagesAutomatically = true
-                    }
-
-                    bridge.attachTo(this)
-
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onJsAlert(
-                            view: WebView?,
-                            url: String?,
-                            message: String?,
-                            result: JsResult?,
-                        ): Boolean {
-                            result?.cancel()
-                            return true
+                        settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = false
+                            @Suppress("DEPRECATION")
+                            databaseEnabled = false
+                            allowFileAccess = false
+                            allowContentAccess = false
+                            @Suppress("DEPRECATION")
+                            allowFileAccessFromFileURLs = false
+                            @Suppress("DEPRECATION")
+                            allowUniversalAccessFromFileURLs = false
+                            setGeolocationEnabled(false)
+                            setSupportZoom(false)
+                            builtInZoomControls = false
+                            displayZoomControls = false
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            loadsImagesAutomatically = true
                         }
 
-                        override fun onJsConfirm(
-                            view: WebView?,
-                            url: String?,
-                            message: String?,
-                            result: JsResult?,
-                        ): Boolean {
-                            result?.cancel()
-                            return true
-                        }
+                        bridge.attachTo(this)
 
-                        override fun onJsPrompt(
-                            view: WebView?,
-                            url: String?,
-                            message: String?,
-                            defaultValue: String?,
-                            result: JsPromptResult?,
-                        ): Boolean {
-                            result?.cancel()
-                            return true
-                        }
-
-                        override fun onJsBeforeUnload(
-                            view: WebView?,
-                            url: String?,
-                            message: String?,
-                            result: JsResult?,
-                        ): Boolean {
-                            result?.cancel()
-                            return true
-                        }
-
-                        override fun onPermissionRequest(request: PermissionRequest?) {
-                            request?.deny()
-                        }
-
-                        override fun onGeolocationPermissionsShowPrompt(
-                            origin: String?,
-                            callback: GeolocationPermissions.Callback?,
-                        ) {
-                            callback?.invoke(origin, false, false)
-                        }
-
-                        override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
-                            val msg = consoleMessage?.message()?.take(500).orEmpty()
-                            if (msg.isNotEmpty()) {
-                                PluginDiagnostics.log(
-                                    "webview.console",
-                                    "id" to plugin.id,
-                                    "level" to (consoleMessage?.messageLevel()?.name ?: "LOG"),
-                                    "msg" to msg,
-                                )
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onJsAlert(
+                                view: WebView?,
+                                url: String?,
+                                message: String?,
+                                result: JsResult?,
+                            ): Boolean {
+                                result?.cancel()
+                                return true
                             }
-                            return true
+
+                            override fun onJsConfirm(
+                                view: WebView?,
+                                url: String?,
+                                message: String?,
+                                result: JsResult?,
+                            ): Boolean {
+                                result?.cancel()
+                                return true
+                            }
+
+                            override fun onJsPrompt(
+                                view: WebView?,
+                                url: String?,
+                                message: String?,
+                                defaultValue: String?,
+                                result: JsPromptResult?,
+                            ): Boolean {
+                                result?.cancel()
+                                return true
+                            }
+
+                            override fun onJsBeforeUnload(
+                                view: WebView?,
+                                url: String?,
+                                message: String?,
+                                result: JsResult?,
+                            ): Boolean {
+                                result?.cancel()
+                                return true
+                            }
+
+                            override fun onPermissionRequest(request: PermissionRequest?) {
+                                request?.deny()
+                            }
+
+                            override fun onGeolocationPermissionsShowPrompt(
+                                origin: String?,
+                                callback: GeolocationPermissions.Callback?,
+                            ) {
+                                callback?.invoke(origin, false, false)
+                            }
+
+                            override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                                val msg = consoleMessage?.message()?.take(500).orEmpty()
+                                if (msg.isNotEmpty()) {
+                                    PluginDiagnostics.log(
+                                        "webview.console",
+                                        "id" to plugin.id,
+                                        "level" to (consoleMessage?.messageLevel()?.name ?: "LOG"),
+                                        "msg" to msg,
+                                    )
+                                }
+                                return true
+                            }
                         }
-                    }
 
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
 
-                        override fun shouldInterceptRequest(
-                            view: WebView?,
-                            request: WebResourceRequest?,
-                        ): WebResourceResponse {
-                            val url = request?.url ?: return emptyResponse(403, "Forbidden")
-                            if (url.scheme != "https" || url.host != pluginHost) {
-                                return emptyResponse(403, "Forbidden")
-                            }
-                            val rawRel = url.path?.trimStart('/').orEmpty()
-                            val rel = PluginPathGuard.normalize(rawRel) ?: return emptyResponse(403, "Forbidden")
-                            val rootCanonical = pluginDirCanonical ?: return emptyResponse(404, "Not Found")
-                            val file = File(plugin.dir, rel)
-                            val fileCanonical = runCatching { file.canonicalPath }.getOrNull()
-                                ?: return emptyResponse(404, "Not Found")
-                            if (!fileCanonical.startsWith("$rootCanonical${File.separator}") || !file.isFile) {
-                                return emptyResponse(404, "Not Found")
-                            }
-                            if (file.length() > PluginPackageLimits.MAX_ENTRY_BYTES) {
-                                return emptyResponse(413, "Payload Too Large")
-                            }
-                            val mime = mimeTypeFor(rel)
-                            if (rel == safeEntry && mime == "text/html") {
-                                val htmlText = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+                            override fun shouldInterceptRequest(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): WebResourceResponse {
+                                val url = request?.url ?: return emptyResponse(403, "Forbidden")
+                                if (url.scheme != "https" || url.host != pluginHost) {
+                                    return emptyResponse(403, "Forbidden")
+                                }
+                                val rawRel = url.path?.trimStart('/').orEmpty()
+                                val rel = PluginPathGuard.normalize(rawRel) ?: return emptyResponse(403, "Forbidden")
+                                val rootCanonical = pluginDirCanonical ?: return emptyResponse(404, "Not Found")
+                                val file = File(plugin.dir, rel)
+                                val fileCanonical = runCatching { file.canonicalPath }.getOrNull()
+                                    ?: return emptyResponse(404, "Not Found")
+                                if (!fileCanonical.startsWith("$rootCanonical${File.separator}") || !file.isFile) {
+                                    return emptyResponse(404, "Not Found")
+                                }
+                                if (file.length() > PluginPackageLimits.MAX_ENTRY_BYTES) {
+                                    return emptyResponse(413, "Payload Too Large")
+                                }
+                                val mime = mimeTypeFor(rel)
+                                if (rel == safeEntry && mime == "text/html") {
+                                    val htmlText = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+                                        ?: return emptyResponse(500, "Read Error")
+                                    val injected = injectPreludeIntoHtml(htmlText, latestThemeCssVars)
+                                    return WebResourceResponse(
+                                        "text/html",
+                                        "utf-8",
+                                        200,
+                                        "OK",
+                                        HTML_SECURITY_HEADERS,
+                                        ByteArrayInputStream(injected.toByteArray(Charsets.UTF_8)),
+                                    )
+                                }
+                                val stream = runCatching { FileInputStream(file) }.getOrNull()
                                     ?: return emptyResponse(500, "Read Error")
-                                val injected = injectPreludeIntoHtml(htmlText, latestThemeCssVars)
-                                return WebResourceResponse(
-                                    "text/html",
-                                    "utf-8",
-                                    200,
-                                    "OK",
-                                    HTML_SECURITY_HEADERS,
-                                    ByteArrayInputStream(injected.toByteArray(Charsets.UTF_8)),
-                                )
+                                val headers = if (mime == "text/html") HTML_SECURITY_HEADERS else ASSET_SECURITY_HEADERS
+                                return WebResourceResponse(mime, "utf-8", 200, "OK", headers, stream)
                             }
-                            val stream = runCatching { FileInputStream(file) }.getOrNull()
-                                ?: return emptyResponse(500, "Read Error")
-                            val headers = if (mime == "text/html") HTML_SECURITY_HEADERS else ASSET_SECURITY_HEADERS
-                            return WebResourceResponse(mime, "utf-8", 200, "OK", headers, stream)
+
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: AndroidBitmap?) {
+                                if (url == entryUrl) {
+                                    loadError = null
+                                }
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                view?.evaluateJavascript(buildThemeApplyJs(latestThemeCssVars), null)
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?,
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    val desc = error?.description?.toString()?.takeIf { it.isNotBlank() }
+                                    loadError = desc ?: "Load error (${error?.errorCode ?: -1})"
+                                    PluginDiagnostics.log(
+                                        "webview.error",
+                                        "id" to plugin.id,
+                                        "code" to (error?.errorCode ?: -1),
+                                        "msg" to (desc ?: ""),
+                                    )
+                                }
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                errorResponse: WebResourceResponse?,
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    val status = errorResponse?.statusCode ?: 500
+                                    val reason = errorResponse?.reasonPhrase?.takeIf { it.isNotBlank() } ?: "HTTP $status"
+                                    loadError = "$status $reason"
+                                    PluginDiagnostics.log(
+                                        "webview.httpError",
+                                        "id" to plugin.id,
+                                        "status" to status,
+                                        "msg" to reason,
+                                    )
+                                }
+                            }
                         }
 
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            view?.evaluateJavascript(buildThemeApplyJs(latestThemeCssVars), null)
-                        }
+                        webViewRef = this
+                        loadUrl(entryUrl)
                     }
+                },
+                update = { wv ->
+                    if (wv.url != entryUrl && wv.url != "about:blank") {
+                        wv.loadUrl(entryUrl)
+                    }
+                },
+            )
 
-                    webViewRef = this
-                    loadUrl(entryUrl)
+            val err = loadError
+            if (err != null) {
+                val blockInteraction = remember { MutableInteractionSource() }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.panel)
+                        .clickable(interactionSource = blockInteraction, indication = null) {}
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.plugin_webview_load_failed),
+                            color = colors.error,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = err,
+                            color = colors.subText,
+                            fontSize = 11.5.sp,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        ReTextButton(
+                            text = stringResource(R.string.plugin_surface_retry),
+                            onClick = {
+                                loadError = null
+                                webViewRef?.loadUrl(entryUrl)
+                            },
+                            primary = true,
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
-            },
-            update = { wv ->
-                if (wv.url != entryUrl && wv.url != "about:blank") {
-                    wv.loadUrl(entryUrl)
-                }
-            },
-        )
+            }
+        }
     }
 }
 
