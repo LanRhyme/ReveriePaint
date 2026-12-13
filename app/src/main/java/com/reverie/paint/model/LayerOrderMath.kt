@@ -196,3 +196,49 @@ inline fun resolveMaskAnchorHost(
     while (i >= 0 && isMaskAt(i)) i--
     return if (i >= 0) i else index
 }
+
+data class LayerDragBatchSelection(
+    val isMulti: Boolean,
+    val indices: List<Int>,
+    val clearExistingSelection: Boolean,
+)
+
+/**
+ * 计算长按拖拽起始时应进入拖拽批次的图层索引列表。
+ *
+ * - 若被按住的图层属于当前多选集合 ([selectedIndices].size > 1)，保留多选态并一起拖拽所有可移动的选中图层；
+ * - 否则只拖拽被按住的单个图层，并通知调用方清除旧多选态。
+ */
+fun resolveLayerDragBatch(
+    anchorIndex: Int,
+    selectedIndices: Set<Int>,
+    layerCount: Int,
+    isDraggableAt: (Int) -> Boolean,
+): LayerDragBatchSelection {
+    if (anchorIndex !in 1 until layerCount) {
+        return LayerDragBatchSelection(
+            isMulti = false,
+            indices = listOf(anchorIndex),
+            clearExistingSelection = selectedIndices.isNotEmpty(),
+        )
+    }
+    val anchorInSelection = anchorIndex in selectedIndices && selectedIndices.size > 1
+    if (!anchorInSelection) {
+        return LayerDragBatchSelection(
+            isMulti = false,
+            indices = listOf(anchorIndex),
+            clearExistingSelection = selectedIndices.isNotEmpty(),
+        )
+    }
+    val batch = selectedIndices
+        .asSequence()
+        .filter { it in 1 until layerCount && isDraggableAt(it) }
+        .sorted()
+        .toList()
+    val effective = batch.ifEmpty { listOf(anchorIndex) }
+    return LayerDragBatchSelection(
+        isMulti = effective.size > 1,
+        indices = effective,
+        clearExistingSelection = false,
+    )
+}

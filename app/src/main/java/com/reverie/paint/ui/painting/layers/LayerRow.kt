@@ -356,15 +356,16 @@ internal fun LayerRow(
                             onDragStart(rowLeft + startX, rowTop + startY)
 
                             // Consume ALL subsequent movement events so LazyColumn NEVER receives drag deltas
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                lastChange = change
-                                if (change.changedToUpIgnoreConsumed()) break
-                                change.consume()
-                                onDragPosition(rowLeft + change.position.x, rowTop + change.position.y)
-                            }
-                            if (lastChange.changedToUpIgnoreConsumed()) {
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    lastChange = change
+                                    if (change.changedToUpIgnoreConsumed()) break
+                                    change.consume()
+                                    onDragPosition(rowLeft + change.position.x, rowTop + change.position.y)
+                                }
+                            } finally {
                                 onDragEnd()
                             }
                         } else if (isSwipe) {

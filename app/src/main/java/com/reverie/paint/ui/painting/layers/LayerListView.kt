@@ -333,6 +333,16 @@ internal fun LayerListView(
     val context = androidx.compose.ui.platform.LocalContext.current
     val rowPx = with(density) { rowHeight.roundToPx() }
 
+    fun currentDragBatch(anchorIndex: Int) = com.reverie.paint.model.resolveLayerDragBatch(
+        anchorIndex = anchorIndex,
+        selectedIndices = vm.selectedLayerIndices,
+        layerCount = vm.layers.size,
+        isDraggableAt = { idx ->
+            val l = vm.layers.getOrNull(idx)
+            l != null && !l.isBackground && !l.locked
+        },
+    )
+
     fun updateDragPos(fingerX: Float, fingerY: Float) {
         if (displayList.isEmpty() || draggingFrom < 0) return
         dragFingerX = fingerX
@@ -350,8 +360,7 @@ internal fun LayerListView(
             return
         }
 
-        val isMulti = draggingFrom in vm.selectedLayerIndices && vm.selectedLayerIndices.size > 1
-        val batch = if (isMulti) vm.selectedLayerIndices.filter { it > 0 }.sorted() else listOf(draggingFrom)
+        val (_, batch) = currentDragBatch(draggingFrom)
         val draggedDescendants = getAllDescendantIndices(batch, vm.layers)
         val draggedSet = (batch + draggedDescendants).toSet()
         val remaining = displayRows.filter { it.index !in draggedSet }
@@ -416,8 +425,7 @@ internal fun LayerListView(
         if (draggingFrom < 0) return
         val from = draggingFrom
         val target = currentDropTarget
-        val isMulti = from in vm.selectedLayerIndices && vm.selectedLayerIndices.size > 1
-        val batch = if (isMulti) vm.selectedLayerIndices.filter { it > 0 }.sorted() else listOf(from)
+        val (isMulti, batch) = currentDragBatch(from)
 
         val grabOffsetX = vm.activeLayerDrag?.grabOffsetX ?: 0f
         val grabOffsetY = vm.activeLayerDrag?.grabOffsetY ?: 0f
@@ -439,7 +447,7 @@ internal fun LayerListView(
         var groupDrop = false
         if (from > 0 && target != null) {
             val displaySlot = resolveDisplayDropSlot(target, displayRows)
-            val fromPid = vm.panelIdForGroupRow(from)
+            val fromPid = if (!isMulti) vm.panelIdForGroupRow(from) else null
             if (fromPid != null) {
                 // 拖动的是分格组整行：走 movePanelZBy，在分格根组内安全重排，严禁脱离根组
                 val curVisualIdx = displayRows.indexOfFirst { it.index == from }
@@ -1078,22 +1086,21 @@ internal fun LayerListView(
                             onBounds = { top, bottom -> rowBounds[layer.index] = top to bottom },
                             onDragStart = { startX, startY ->
                                 if (vm.isLayerBackendBusy()) return@LayerRow
-                                val isMultiCheck = layer.index in vm.selectedLayerIndices && vm.selectedLayerIndices.size > 1
-                                val dragBatch = if (isMultiCheck) vm.selectedLayerIndices.filter { it > 0 }.sorted() else listOf(layer.index)
-                                if (vm.collab.isActive && dragBatch.none { vm.canModifyLayerPropsInCollab(vm.layers.getOrNull(it)) }) {
+                                val selection = currentDragBatch(layer.index)
+                                if (vm.collab.isActive && selection.indices.none { vm.canModifyLayerPropsInCollab(vm.layers.getOrNull(it)) }) {
                                     vm.showActionToast(R.string.collab_layer_props_no_permission, R.drawable.ic_lock)
                                     return@LayerRow
                                 }
                                 revealedIndex = null
-                                if (vm.selectedLayerIndices.isNotEmpty()) {
+                                if (selection.clearExistingSelection) {
                                     vm.clearLayerSelection()
                                 }
                                 draggingFrom = layer.index
                                 dragStartX = startX
                                 dragStartY = startY
 
-                                val isMulti = layer.index in vm.selectedLayerIndices && vm.selectedLayerIndices.size > 1
-                                val batch = if (isMulti) vm.selectedLayerIndices.filter { it > 0 }.sorted() else listOf(layer.index)
+                                val isMulti = selection.isMulti
+                                val batch = selection.indices
                                 val draggedLayers = vm.layers.filter { it.index in batch }
                                 val draggedIds = draggedLayers.map { it.id }.toSet()
 

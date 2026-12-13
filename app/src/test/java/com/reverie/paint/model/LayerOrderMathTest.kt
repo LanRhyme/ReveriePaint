@@ -147,4 +147,42 @@ class LayerOrderMathTest {
         assertEquals(emptyList<Int>(), collectAttachedMaskIndices(nodes, 4))
         assertEquals(emptyList<Int>(), collectAttachedMaskIndices(nodes, 2)) // mask itself has no attached masks
     }
+
+    @Test
+    fun `resolveLayerDragBatch keeps multi-selection when dragging a selected layer`() {
+        // Reproduces #312: layers 1 and 3 multi-selected, user long-presses layer 1 to drag both
+        val result = resolveLayerDragBatch(
+            anchorIndex = 1,
+            selectedIndices = setOf(1, 3),
+            layerCount = 4,
+            isDraggableAt = { it > 0 },
+        )
+        assertEquals(true, result.isMulti)
+        assertEquals(listOf(1, 3), result.indices)
+        assertEquals(false, result.clearExistingSelection)
+    }
+
+    @Test
+    fun `resolveLayerDragBatch filters locked layers and clears selection when dragging unselected row`() {
+        val lockedIdx = 3
+        val multiFiltered = resolveLayerDragBatch(
+            anchorIndex = 1,
+            selectedIndices = setOf(1, 2, lockedIdx),
+            layerCount = 5,
+            isDraggableAt = { it != lockedIdx },
+        )
+        assertEquals(true, multiFiltered.isMulti)
+        assertEquals(listOf(1, 2), multiFiltered.indices)
+        assertEquals(false, multiFiltered.clearExistingSelection)
+
+        val unselected = resolveLayerDragBatch(
+            anchorIndex = 4,
+            selectedIndices = setOf(1, 2),
+            layerCount = 5,
+            isDraggableAt = { true },
+        )
+        assertEquals(false, unselected.isMulti)
+        assertEquals(listOf(4), unselected.indices)
+        assertEquals(true, unselected.clearExistingSelection)
+    }
 }
