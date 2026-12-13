@@ -51,7 +51,7 @@ internal object WebDavMultistatus {
                     }
                     .parse(InputSource(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8))))
             } catch (e: Exception) {
-                throw SyncException(SyncException.Kind.PROTOCOL, "multistatus 解析失败", e)
+                throw SyncException(SyncException.Kind.PROTOCOL, "multistatus parse failed", e)
             }
 
         val root = doc.documentElement ?: return emptyList()

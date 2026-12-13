@@ -831,8 +831,8 @@ private fun getActionToastInfo(
         }
         QuickAction.ALPHA_LOCK -> {
             val layer = vm.layers.firstOrNull { it.index == vm.currentLayerIndex }
-            if (layer?.alphaLocked == true) "已解除透明度锁定"
-            else "已锁定透明度"
+            if (layer?.alphaLocked == true) context.getString(R.string.quick_action_alpha_unlocked)
+            else context.getString(R.string.quick_action_alpha_locked)
         }
         QuickAction.DISABLE_TOUCH -> {
             if (!vm.isCanvasTouchDisabled) context.getString(R.string.toast_canvas_touch_disabled)

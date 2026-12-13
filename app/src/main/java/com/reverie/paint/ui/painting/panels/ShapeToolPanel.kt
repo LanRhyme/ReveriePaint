@@ -38,23 +38,33 @@ import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
 
 @Composable
-private fun getShapeTypeOptions(): List<ToolDropdownItemData<ShapeType>> = listOf(
-    ToolDropdownItemData(ShapeType.LINE, R.drawable.ic_minus, androidx.compose.ui.res.stringResource(R.string.shape_type_line)),
-    ToolDropdownItemData(ShapeType.RECT, R.drawable.ic_rect, androidx.compose.ui.res.stringResource(R.string.shape_type_rect)),
-    ToolDropdownItemData(ShapeType.ROUNDED_RECT, R.drawable.ic_rect, androidx.compose.ui.res.stringResource(R.string.shape_type_round_rect)),
-    ToolDropdownItemData(ShapeType.ELLIPSE, R.drawable.ic_ellipse, androidx.compose.ui.res.stringResource(R.string.shape_type_ellipse)),
-    ToolDropdownItemData(ShapeType.REGULAR_POLYGON, R.drawable.ic_triangle, androidx.compose.ui.res.stringResource(R.string.shape_type_regular_poly)),
-    ToolDropdownItemData(ShapeType.STAR, R.drawable.ic_star, androidx.compose.ui.res.stringResource(R.string.shape_type_star)),
-    ToolDropdownItemData(ShapeType.POLYLINE, R.drawable.ic_line, androidx.compose.ui.res.stringResource(R.string.shape_type_polyline)),
-    ToolDropdownItemData(ShapeType.POLYGON, R.drawable.ic_polyline, androidx.compose.ui.res.stringResource(R.string.shape_type_polygon)),
-    ToolDropdownItemData(ShapeType.BEZIER, R.drawable.ic_copy, androidx.compose.ui.res.stringResource(R.string.shape_type_bezier)),
-)
+private fun getShapeTypeOptions(): List<ToolDropdownItemData<ShapeType>> {
+    @Composable
+    fun option(type: ShapeType, iconRes: Int) =
+        ToolDropdownItemData(type, iconRes, androidx.compose.ui.res.stringResource(type.labelRes()))
+    return listOf(
+        option(ShapeType.LINE, R.drawable.ic_minus),
+        option(ShapeType.RECT, R.drawable.ic_rect),
+        option(ShapeType.ROUNDED_RECT, R.drawable.ic_rect),
+        option(ShapeType.ELLIPSE, R.drawable.ic_ellipse),
+        option(ShapeType.REGULAR_POLYGON, R.drawable.ic_triangle),
+        option(ShapeType.STAR, R.drawable.ic_star),
+        option(ShapeType.POLYLINE, R.drawable.ic_line),
+        option(ShapeType.POLYGON, R.drawable.ic_polyline),
+        option(ShapeType.BEZIER, R.drawable.ic_copy),
+    )
+}
 
 @Composable
-private fun getShapeFillOptions(): List<ToolDropdownItemData<ShapeFillMode>> = listOf(
-    ToolDropdownItemData(ShapeFillMode.STROKE, R.drawable.ic_shape_stroke, androidx.compose.ui.res.stringResource(R.string.shape_style_stroke)),
-    ToolDropdownItemData(ShapeFillMode.FILL, R.drawable.ic_shape_fill, androidx.compose.ui.res.stringResource(R.string.shape_style_fill)),
-)
+private fun getShapeFillOptions(): List<ToolDropdownItemData<ShapeFillMode>> {
+    @Composable
+    fun option(mode: ShapeFillMode, iconRes: Int) =
+        ToolDropdownItemData(mode, iconRes, androidx.compose.ui.res.stringResource(mode.labelRes()))
+    return listOf(
+        option(ShapeFillMode.STROKE, R.drawable.ic_shape_stroke),
+        option(ShapeFillMode.FILL, R.drawable.ic_shape_fill),
+    )
+}
 
 /**
  * 形状工具浮窗属性面板

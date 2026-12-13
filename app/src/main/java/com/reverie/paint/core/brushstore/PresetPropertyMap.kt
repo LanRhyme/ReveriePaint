@@ -1575,7 +1575,7 @@ object PresetPropertyMap {
     private val byId: Map<ControlId, ControlSpec> = specs.associateBy { it.id }
 
     init {
-        check(byId.size == ControlId.entries.size) { "PresetPropertyMap 缺少控件: ${ControlId.entries - byId.keys}" }
+        check(byId.size == ControlId.entries.size) { "PresetPropertyMap missing controls: ${ControlId.entries - byId.keys}" }
     }
 
     fun spec(id: ControlId): ControlSpec = byId.getValue(id)

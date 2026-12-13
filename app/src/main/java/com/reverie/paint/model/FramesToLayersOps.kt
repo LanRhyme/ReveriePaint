@@ -101,13 +101,13 @@ object FramesToLayersOps {
     }
 
     /**
-     * 新图层的名字: `帧 03` 这样, 两位补零, 超过 99 就是 `帧 100`。
+     * 新图层名里的帧号: 两位补零, 超过 99 就是 `100`；显示前缀由 UI 层按语言拼接。
      *
      * 补零是为了让图层面板里的名字**按字典序就是按帧序** —— 拆完一眼能对上,
      * 不用去数哪一层是第几帧。
      */
-    fun layerName(time: Int): String =
-        if (time in 0..99) "帧 %02d".format(time) else "帧 $time"
+    fun frameNumberLabel(time: Int): String =
+        if (time in 0..99) "%02d".format(time) else time.toString()
 
     // ==================== 编排层的推进判据（2026-10-05 补） ====================
 

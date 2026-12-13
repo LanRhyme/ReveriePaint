@@ -116,7 +116,7 @@ internal fun PaintViewModel.executeExportBackup(uri: Uri) {
             } catch (_: Exception) { "" }
 
             val outStream = appContext.contentResolver.openOutputStream(uri)
-                ?: throw IllegalStateException("无法打开目标备份文件")
+                ?: throw IllegalStateException(getString(R.string.backup_error_open_target))
 
             outStream.use { stream ->
                 LocalBackupEngine.createBackup(
@@ -159,7 +159,7 @@ internal fun PaintViewModel.startInspectBackup(uri: Uri) {
     viewModelScope.launch(Dispatchers.IO) {
         try {
             val inStream = appContext.contentResolver.openInputStream(uri)
-                ?: throw IllegalStateException("无法读取备份文件")
+                ?: throw IllegalStateException(getString(R.string.backup_error_read_file))
 
             val result = inStream.use { stream ->
                 LocalBackupEngine.inspectBackup(appContext, stream)
@@ -210,7 +210,7 @@ internal fun PaintViewModel.executeRestoreBackup() {
                 BrushStoreBootstrap.beginReconcilePending(appContext.filesDir)
             }
             val inStream = appContext.contentResolver.openInputStream(uri)
-                ?: throw IllegalStateException("无法读取备份文件")
+                ?: throw IllegalStateException(getString(R.string.backup_error_read_file))
 
             val outcome = inStream.use { stream ->
                 LocalBackupEngine.restoreBackup(

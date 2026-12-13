@@ -105,7 +105,7 @@ data class PanelBounds(val left: Float, val top: Float, val right: Float, val bo
 data class PanelQuad(val corners: List<Point2D>) {
     init {
         require(corners.size in MIN_VERTICES..MAX_VERTICES) {
-            "PanelQuad 需要 $MIN_VERTICES..$MAX_VERTICES 个角点, 实际 ${corners.size}"
+            "PanelQuad requires $MIN_VERTICES..$MAX_VERTICES corners, got ${corners.size}"
         }
     }
 
@@ -476,7 +476,7 @@ data class PanelQuad(val corners: List<Point2D>) {
         private const val CORNER_TANGENT_RATIO = 0.45f
 
         /** @Deprecated 泛化后角点数以 [corners].size 为准; 保留仅为兼容既有调用方, 禁止新代码引用。 */
-        @Deprecated("泛化后角点数以 corners.size 为准", ReplaceWith("corners.size"))
+        @Deprecated("Use corners.size after generalization", ReplaceWith("corners.size"))
         const val CORNER_COUNT = 4
 
         /** 推荐构造入口: 按 p0→p1→p2→p3 周长顺序给出 4 个角点。 */

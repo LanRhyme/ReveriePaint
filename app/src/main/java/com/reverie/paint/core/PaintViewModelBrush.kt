@@ -900,7 +900,7 @@ import kotlinx.coroutines.withContext
         val dir = ResourceDirs.presets(appContext.filesDir)
         // W-08：复制名撞已有预设时加序号，不再覆盖（旧实现 copyTo(overwrite = true) 可覆盖内置）
         val cleanName = com.reverie.paint.core.brushstore.BrushImportPipeline.uniqueCopyName(
-            newName?.trim()?.ifEmpty { null } ?: "${src.name} 副本",
+            newName?.trim()?.ifEmpty { null } ?: getString(R.string.common_copy_suffix, src.name),
             com.reverie.paint.core.brushstore.BrushImportPipeline.takenNames(dir),
         )
         val managedSrc = com.reverie.paint.core.brushstore.BrushStoreBootstrap.managedEntry(src.id)
@@ -914,7 +914,7 @@ import kotlinx.coroutines.withContext
             managedSrc.id,
             cleanName,
             dir,
-            author = if (src.isBuiltIn) "Krita (副本)" else srcAuthor,
+            author = if (src.isBuiltIn) getString(R.string.brush_author_krita_copy) else srcAuthor,
         ) ?: return false
         // 副本跟随源笔所在分组：自建分组按映射；内置笔没有映射，用它当前显示的（推断）分组，
         // 避免用户给副本改名（newName）后按名字推断落到别的分组
@@ -1111,7 +1111,7 @@ import kotlinx.coroutines.withContext
         basePresetIndex: Int = -1,
         tipAsset: String = "",
         paintOpId: String = "defaultpaintop",
-        author: String = "原创创作者",
+        author: String = getString(R.string.brush_author_original),
         authorLocked: Boolean = false,
         // 导入口自己统一重载一次；这里再重载会让同一支笔连载两次（v53）
         reload: Boolean = true,
@@ -1123,7 +1123,9 @@ import kotlinx.coroutines.withContext
         if (!dir.exists()) dir.mkdirs()
         // W-08：撞名加序号，不再覆盖已有（含内置）预设
         val cleanName = com.reverie.paint.core.brushstore.BrushImportPipeline.uniqueCopyName(
-            name.trim().ifEmpty { "自定义笔刷_${(System.currentTimeMillis() % 10000)}" },
+            name.trim().ifEmpty {
+                getString(R.string.brush_default_name_custom, (System.currentTimeMillis() % 10000).toString())
+            },
             com.reverie.paint.core.brushstore.BrushImportPipeline.takenNames(dir),
         )
 
@@ -1531,7 +1533,7 @@ import kotlinx.coroutines.withContext
                 )
                 // 撞名序号在这里定下来：返回/选中的名字必须是真正建出来的那个，不能是撞名前的原名（会选中旧笔刷）
                 val presetName = com.reverie.paint.core.brushstore.BrushImportPipeline.uniqueCopyName(
-                    filename.substringBeforeLast(".").trim().ifEmpty { "导入笔刷" },
+                    filename.substringBeforeLast(".").trim().ifEmpty { getString(R.string.brush_default_name_imported) },
                     com.reverie.paint.core.brushstore.BrushImportPipeline.takenNames(presetDir),
                 )
                 val group = canonicalBrushGroupId(chosenGroup ?: BrushGroupIds.IMPORTED)
@@ -1540,7 +1542,7 @@ import kotlinx.coroutines.withContext
                         name = presetName,
                         group = group,
                         tipAsset = registered.file,
-                        author = "外部创作者 (分享)",
+                        author = getString(R.string.brush_author_external_share),
                         authorLocked = true,
                         reload = false,
                         // gbr/gih 头里的间距（Krita KisGbrBrush 加载时 setSpacing）；png 没有

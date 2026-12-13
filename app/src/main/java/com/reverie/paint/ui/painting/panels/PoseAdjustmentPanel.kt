@@ -276,7 +276,11 @@ fun PoseAdjustmentPanel(
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                 ) {
                     Text(
-                        text = if (vm.jointPositionEditMode) "微调中 · 点此退出" else "关节位置",
+                        text = if (vm.jointPositionEditMode) {
+                            stringResource(R.string.pose_joint_mode_exit)
+                        } else {
+                            stringResource(R.string.pose_joint_position)
+                        },
                         color = Morandi.accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
@@ -292,7 +296,7 @@ fun PoseAdjustmentPanel(
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                 ) {
                     Text(
-                        text = "数值",
+                        text = stringResource(R.string.pose_value),
                         color = Morandi.subText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,

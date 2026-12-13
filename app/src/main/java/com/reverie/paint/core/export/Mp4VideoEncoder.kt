@@ -176,7 +176,7 @@ internal class Mp4VideoEncoder {
         val timeoutUs = if (endOfStream) 10_000L else 1_000L
         var emptyCount = 0
         while (true) {
-            if (isCancelled()) throw InterruptedException("用户取消导出")
+            if (isCancelled()) throw InterruptedException("Export cancelled by user")
             val status = mediaCodec.dequeueOutputBuffer(bufferInfo, timeoutUs)
             if (status == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 if (!endOfStream) break
@@ -184,7 +184,7 @@ internal class Mp4VideoEncoder {
                 if (emptyCount >= 20) break
             } else if (status == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 if (muxerStarted) {
-                    throw IllegalStateException("格式重复变更")
+                    throw IllegalStateException("Duplicate format change")
                 }
                 val newFormat = mediaCodec.outputFormat
                 videoTrackIndex = mediaMuxer.addTrack(newFormat)
@@ -197,7 +197,7 @@ internal class Mp4VideoEncoder {
                 }
                 if (bufferInfo.size != 0) {
                     if (!muxerStarted) {
-                        throw IllegalStateException("Muxer 尚未就绪")
+                        throw IllegalStateException("Muxer is not ready")
                     }
                     encodedData.position(bufferInfo.offset)
                     encodedData.limit(bufferInfo.offset + bufferInfo.size)
@@ -295,10 +295,10 @@ internal class Mp4VideoEncoder {
 
         private fun initEgl(surface: Surface) {
             display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-            if (display == EGL14.EGL_NO_DISPLAY) throw RuntimeException("无法获取 EGLDisplay")
+            if (display == EGL14.EGL_NO_DISPLAY) throw RuntimeException("Cannot obtain EGLDisplay")
             val version = IntArray(2)
             if (!EGL14.eglInitialize(display, version, 0, version, 1)) {
-                throw RuntimeException("EGL 初始化失败")
+                throw RuntimeException("EGL initialization failed")
             }
 
             val attribList = intArrayOf(
@@ -313,21 +313,21 @@ internal class Mp4VideoEncoder {
             val configs = arrayOfNulls<EGLConfig>(1)
             val numConfigs = IntArray(1)
             EGL14.eglChooseConfig(display, attribList, 0, configs, 0, 1, numConfigs, 0)
-            val config = configs[0] ?: throw RuntimeException("无法匹配 EGLConfig")
+            val config = configs[0] ?: throw RuntimeException("No matching EGLConfig")
 
             val ctxAttribs = intArrayOf(
                 EGL14.EGL_CONTEXT_CLIENT_VERSION, 2,
                 EGL14.EGL_NONE,
             )
             context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
-            if (context == EGL14.EGL_NO_CONTEXT) throw RuntimeException("创建 EGLContext 失败")
+            if (context == EGL14.EGL_NO_CONTEXT) throw RuntimeException("Failed to create EGLContext")
 
             val surfaceAttribs = intArrayOf(EGL14.EGL_NONE)
             eglSurface = EGL14.eglCreateWindowSurface(display, config, surface, surfaceAttribs, 0)
-            if (eglSurface == EGL14.EGL_NO_SURFACE) throw RuntimeException("创建 EGLSurface 失败")
+            if (eglSurface == EGL14.EGL_NO_SURFACE) throw RuntimeException("Failed to create EGLSurface")
 
             if (!EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) {
-                throw RuntimeException("eglMakeCurrent 失败")
+                throw RuntimeException("eglMakeCurrent failed")
             }
         }
 

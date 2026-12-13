@@ -9,6 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.model.BackKeyAction
+import com.reverie.paint.model.CompositionGuide
+import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.QuickShapeType
+import com.reverie.paint.model.ShapeFillMode
+import com.reverie.paint.model.ShapeType
+import com.reverie.paint.model.SymmetryType
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
 
@@ -103,3 +109,67 @@ internal val Tool.isWindowOrGuideToggle: Boolean
         this == Tool.QUICK_COLOR || this == Tool.QUICK_OKLCH || this == Tool.QUICK_LAYER ||
         this == Tool.COUNTDOWN || this == Tool.DRAWING_GUIDE || this == Tool.SYMMETRY ||
         this == Tool.PERSPECTIVE || this == Tool.SHADING_ASSIST
+
+/**
+ * 形状工具的枚举 → 资源映射。`model/` 里不再保存展示文案，新增图元只需在这里补一项。
+ */
+@StringRes
+fun ShapeType.labelRes(): Int = when (this) {
+    ShapeType.LINE -> R.string.shape_type_line
+    ShapeType.RECT -> R.string.shape_type_rect
+    ShapeType.ROUNDED_RECT -> R.string.shape_type_round_rect
+    ShapeType.ELLIPSE -> R.string.shape_type_ellipse
+    ShapeType.REGULAR_POLYGON -> R.string.shape_type_regular_poly
+    ShapeType.STAR -> R.string.shape_type_star
+    ShapeType.POLYLINE -> R.string.shape_type_polyline
+    ShapeType.POLYGON -> R.string.shape_type_polygon
+    ShapeType.BEZIER -> R.string.shape_type_bezier
+}
+
+@StringRes
+fun ShapeFillMode.labelRes(): Int = when (this) {
+    ShapeFillMode.STROKE -> R.string.shape_style_stroke
+    ShapeFillMode.FILL -> R.string.shape_style_fill
+    ShapeFillMode.STROKE_AND_FILL -> R.string.shape_style_both
+}
+
+@StringRes
+fun GuideMode.labelRes(): Int = when (this) {
+    GuideMode.OFF -> R.string.guide_mode_off
+    GuideMode.GRID_2D -> R.string.guide_mode_2d_grid
+    GuideMode.ISOMETRIC -> R.string.guide_mode_isometric
+    GuideMode.PERSPECTIVE -> R.string.guide_mode_perspective
+    GuideMode.SYMMETRY -> R.string.guide_mode_symmetry
+}
+
+@StringRes
+fun SymmetryType.labelRes(): Int = when (this) {
+    SymmetryType.VERTICAL -> R.string.guide_symmetry_vertical
+    SymmetryType.HORIZONTAL -> R.string.guide_symmetry_horizontal
+    SymmetryType.ROTATIONAL -> R.string.guide_symmetry_rotational
+    SymmetryType.KALEIDOSCOPE -> R.string.guide_symmetry_kaleidoscope
+}
+
+@StringRes
+fun QuickShapeType.labelRes(): Int = when (this) {
+    QuickShapeType.NONE -> R.string.common_none
+    QuickShapeType.LINE -> R.string.quick_shape_line
+    QuickShapeType.ARC -> R.string.quick_shape_arc
+    QuickShapeType.CIRCLE -> R.string.quick_shape_circle
+    QuickShapeType.ELLIPSE -> R.string.quick_shape_ellipse
+    QuickShapeType.RECTANGLE -> R.string.quick_shape_rectangle
+    QuickShapeType.TRIANGLE -> R.string.quick_shape_triangle
+    QuickShapeType.CONTOUR -> R.string.quick_shape_contour
+    QuickShapeType.QUADRILATERAL -> R.string.quick_shape_quad
+    QuickShapeType.CURVE -> R.string.quick_shape_curve
+}
+
+@StringRes
+fun CompositionGuide.labelRes(): Int = when (this) {
+    CompositionGuide.NINE_GRID -> R.string.anim_guide_nine_grid
+    CompositionGuide.CENTER -> R.string.anim_guide_center
+    CompositionGuide.GOLDEN_RATIO -> R.string.anim_guide_golden_ratio
+    CompositionGuide.DIAGONALS -> R.string.anim_guide_diagonals
+    CompositionGuide.SAFE_FRAME -> R.string.anim_guide_safe_frame
+    CompositionGuide.HORIZON -> R.string.anim_guide_horizon
+}

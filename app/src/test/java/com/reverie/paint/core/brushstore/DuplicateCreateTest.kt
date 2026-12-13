@@ -98,7 +98,7 @@ class DuplicateCreateTest {
         assertEquals(
             "Controls should only contain default author and authorLocked",
             mapOf(
-                ControlId.AUTHOR.key to "原创创作者",
+                ControlId.AUTHOR.key to "ReveriePaint",
                 ControlId.AUTHOR_LOCKED.key to false,
             ),
             ov.controls,

@@ -5,6 +5,7 @@
 package com.reverie.paint.core
 
 import android.graphics.Bitmap
+import com.reverie.paint.R
 import com.reverie.paint.model.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,7 +44,7 @@ private fun nextPaletteId(): String = "palette_${System.currentTimeMillis()}_${p
 internal fun PaintViewModel.createNewPalette(name: String, initialColors: List<String> = emptyList()) {
     val newPal = ColorPaletteItem(
         id = nextPaletteId(),
-        name = name.ifBlank { "新建色卡" },
+        name = name.ifBlank { getString(R.string.color_palette_new_default) },
         colors = initialColors
     )
     userPalettes = userPalettes + newPal
@@ -54,7 +55,7 @@ internal fun PaintViewModel.duplicatePalette(paletteId: String) {
     val src = allPalettes.firstOrNull { it.id == paletteId } ?: return
     val newPal = ColorPaletteItem(
         id = nextPaletteId(),
-        name = "${src.name} (副本)",
+        name = getString(R.string.common_copy_suffix, src.name),
         colors = src.colors.toList()
     )
     userPalettes = userPalettes + newPal
@@ -90,7 +91,7 @@ internal fun PaintViewModel.importPaletteFromBitmap(bmp: android.graphics.Bitmap
     scaled.getPixels(pixels, 0, w, 0, 0, w, h)
 
     val extracted = ColorQuantizer.extractPalette(pixels, targetCount = 30)
-    createNewPalette(name.ifBlank { "智能提取色卡" }, extracted)
+    createNewPalette(name.ifBlank { getString(R.string.color_palette_extracted_default) }, extracted)
 }
 
 internal fun PaintViewModel.addRecentColor(hex: String) {
@@ -175,14 +176,14 @@ internal fun PaintViewModel.loadUserPalettes(): List<ColorPaletteItem> {
     }
     return listOf(
         ColorPaletteItem(
-            "builtin_basic", "基本色",
+            "builtin_basic", getString(R.string.color_palette_builtin_basic),
             listOf(
                 "#000000", "#FFFFFF", "#FEEBD0", "#FFF000", "#FFA500", "#FF4500", "#E60000", "#990000",
                 "#99CC00", "#339900", "#009944", "#00A0E9", "#0068B7", "#1D2088", "#601986", "#4A225D"
             )
         ),
         ColorPaletteItem(
-            "builtin_morandi", "莫兰迪",
+            "builtin_morandi", getString(R.string.color_palette_builtin_morandi),
             listOf(
                 "#B8A18F", "#9C8578", "#827065", "#A0A59A", "#8B958D", "#737F79", "#A1A0B0", "#838294",
                 "#978D7E", "#847A6B", "#6F6659", "#B49F82", "#A18A6C", "#8B7457", "#9C7C7C", "#806363"

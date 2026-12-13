@@ -19,26 +19,26 @@ internal object JointOffsetSpec {
 
     /** 猫猫骨架的可调骨骼 (按身体部位分组, UI 按此顺序排列) */
     val CAT_BONES: List<BoneGroup> = listOf(
-        BoneGroup("脊柱 / 腰背", listOf("lumbar", "spine_01", "spine_02", "spine_03", "spine_04", "spine_05", "spine_06", "head")),
+        BoneGroup("spine", listOf("lumbar", "spine_01", "spine_02", "spine_03", "spine_04", "spine_05", "spine_06", "head")),
         BoneGroup(
-            "前肢",
+            "forelegs",
             listOf(
                 "scapula_L", "shoulder_L", "forearm_L", "elbow_L", "carpus_L", "toe_front_L",
                 "scapula_R", "shoulder_R", "forearm_R", "elbow_R", "carpus_R", "toe_front_R",
             ),
         ),
         BoneGroup(
-            "后肢",
+            "hindlegs",
             listOf(
                 "hip_L", "knee_L", "hock_L", "meta_L", "toe_hind_L",
                 "hip_R", "knee_R", "hock_R", "meta_R", "toe_hind_R",
             ),
         ),
-        BoneGroup("尾巴", (1..8).map { "tail_%02d".format(it) }),
-        BoneGroup("耳", listOf("ear_L", "ear_tip_L", "ear_R", "ear_tip_R")),
+        BoneGroup("tail", (1..8).map { "tail_%02d".format(it) }),
+        BoneGroup("ears", listOf("ear_L", "ear_tip_L", "ear_R", "ear_tip_R")),
     )
 
-    data class BoneGroup(val label: String, val bones: List<String>)
+    data class BoneGroup(val id: String, val bones: List<String>)
 
     /**
      * 静止位置偏移键名: `<骨名>_rx` / `<骨名>_ry`。

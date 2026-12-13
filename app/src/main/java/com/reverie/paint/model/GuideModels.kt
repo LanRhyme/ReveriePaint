@@ -9,38 +9,38 @@ import kotlin.math.*
 /**
  * 绘图参考线与辅助模式
  */
-enum class GuideMode(val title: String) {
-    OFF("关闭"),
-    GRID_2D("2D 网格"),
-    ISOMETRIC("等距网格"),
-    PERSPECTIVE("透视参考"),
-    SYMMETRY("对称镜像"),
+enum class GuideMode {
+    OFF,
+    GRID_2D,
+    ISOMETRIC,
+    PERSPECTIVE,
+    SYMMETRY,
 }
 
 /**
  * 对称镜像模式
  */
-enum class SymmetryType(val title: String) {
-    VERTICAL("垂直对称"),
-    HORIZONTAL("水平对称"),
-    ROTATIONAL("旋转对称"),
-    KALEIDOSCOPE("万花筒镜像"),
+enum class SymmetryType {
+    VERTICAL,
+    HORIZONTAL,
+    ROTATIONAL,
+    KALEIDOSCOPE,
 }
 
 /**
  * QuickShape 识别图元类型
  */
-enum class QuickShapeType(val title: String) {
-    NONE("无"),
-    LINE("直线"),
-    ARC("圆弧"),
-    CIRCLE("正圆"),
-    ELLIPSE("椭圆"),
-    RECTANGLE("矩形"),
-    TRIANGLE("三角形"),
-    CONTOUR("轮廓"),
-    QUADRILATERAL("四边形"),
-    CURVE("曲线"),
+enum class QuickShapeType {
+    NONE,
+    LINE,
+    ARC,
+    CIRCLE,
+    ELLIPSE,
+    RECTANGLE,
+    TRIANGLE,
+    CONTOUR,
+    QUADRILATERAL,
+    CURVE,
 }
 
 /**
@@ -421,7 +421,7 @@ data class DrawingGuideConfig(
  */
 data class TypographyConfig(
     val id: String = java.util.UUID.randomUUID().toString(),
-    val text: String = "点击编辑文字",
+    val text: String = "",
     val fontFamilyName: String = "bundled:lxgw_wenkai",
     val fontPath: String? = null,
     val fontSize: Float = 48f,

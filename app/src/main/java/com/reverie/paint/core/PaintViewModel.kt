@@ -1301,14 +1301,14 @@ class PaintViewModel : ViewModel() {
     var userPalettes by mutableStateOf<List<ColorPaletteItem>>(
         listOf(
             ColorPaletteItem(
-                "builtin_basic", "基本色",
+                "builtin_basic", "Basic",
                 listOf(
                     "#000000", "#FFFFFF", "#FEEBD0", "#FFF000", "#FFA500", "#FF4500", "#E60000", "#990000",
                     "#99CC00", "#339900", "#009944", "#00A0E9", "#0068B7", "#1D2088", "#601986", "#4A225D"
                 )
             ),
             ColorPaletteItem(
-                "builtin_morandi", "莫兰迪",
+                "builtin_morandi", "Morandi",
                 listOf(
                     "#B8A18F", "#9C8578", "#827065", "#A0A59A", "#8B958D", "#737F79", "#A1A0B0", "#838294",
                     "#978D7E", "#847A6B", "#6F6659", "#B49F82", "#A18A6C", "#8B7457", "#9C7C7C", "#806363"
@@ -2320,36 +2320,6 @@ class PaintViewModel : ViewModel() {
     internal var lastThumbRefreshNs = 0L
     internal var pendingThumbLayerIds: MutableSet<Long>? = null
     internal var pendingThumbRefreshAll: Boolean = false
-    val blendModes =
-        listOf(
-            "normal" to "正常",
-            "erase" to "擦除",
-            "darken" to "变暗",
-            "multiply" to "正片叠底",
-            "burn" to "颜色加深",
-            "linear_burn" to "线性加深",
-            "lighten" to "变亮",
-            "screen" to "滤色",
-            "dodge" to "颜色减淡",
-            "linear_dodge" to "线性减淡",
-            "add" to "增加",
-            "luminosity_sai" to "发光 (SAI)",
-            "glow" to "发光",
-            "overlay" to "叠加",
-            "soft_light" to "柔光",
-            "hard_light" to "强光",
-            "vivid_light" to "亮光",
-            "pin_light" to "点光",
-            "linear light" to "线性光",
-            "difference" to "差值",
-            "exclusion" to "排除",
-            "subtract" to "减去",
-            "divide" to "划分",
-            "hue" to "色相",
-            "saturation" to "饱和度",
-            "color" to "颜色",
-            "value" to "明度",
-        )
     var pickerCurrentLayerOnly by mutableStateOf(false)
     var isFilterAdjustActive by mutableStateOf(false)
 

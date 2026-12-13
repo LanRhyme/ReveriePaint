@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.R
 import android.app.ActivityManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -425,7 +426,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         val threadName = Thread.currentThread().name
         Thread({
             runCatching {
-                val header = "[handled] $where (进程未退出, 线程 $threadName)\n$stack\n"
+                val header = "[handled] $where (process alive, thread $threadName)\n$stack\n"
                 val report = header + buildCrashReport(Thread.currentThread(), throwable)
                 saveCrashReport(report, "crash_java_handled_")
             }.onFailure { Log.e(TAG, "recordHandledException failed: ${it.message}") }
@@ -539,14 +540,18 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
     /**
      * 调用系统分享面板分享崩溃日志文件 (通过 FileProvider 进行真实文件分享)
      */
-    fun shareCrashLog(context: Context, logFile: File, title: String = "分享崩溃诊断日志") {
+    fun shareCrashLog(
+        context: Context,
+        logFile: File,
+        title: String = context.getString(R.string.crash_share_log_title),
+    ) {
         try {
             val authority = "${context.packageName}.fileprovider"
             val uri = FileProvider.getUriForFile(context, authority, logFile)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "ReveriePaint 崩溃诊断报告")
+                putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.crash_share_log_subject))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
@@ -562,7 +567,11 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
     /**
      * 兼容接口：通过内容分享，优先写入临时日志文件并以文件形式调起分享
      */
-    fun shareCrashLog(context: Context, logContent: String, title: String = "分享崩溃诊断日志") {
+    fun shareCrashLog(
+        context: Context,
+        logContent: String,
+        title: String = context.getString(R.string.crash_share_log_title),
+    ) {
         try {
             val cacheDir = File(context.cacheDir, "crash_reports").apply { if (!exists()) mkdirs() }
             val fileName = "crash_share_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}.log"

@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.R
 import android.os.Build
 import com.reverie.paint.core.stylus.StylusAudioType
 import com.reverie.paint.model.*
@@ -494,7 +495,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             val legacyProfile = com.reverie.paint.model.AuthorProfile.fromJson(authorJson)
             val defaultPreset = com.reverie.paint.model.AuthorProfilePreset(
                 id = "default",
-                name = "默认档案",
+                name = getString(R.string.author_profile_default),
                 profile = legacyProfile,
             )
             authorProfilePresets = listOf(defaultPreset)

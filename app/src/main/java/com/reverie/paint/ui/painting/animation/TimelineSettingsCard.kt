@@ -94,6 +94,7 @@ import com.reverie.paint.ui.theme.glassBorder
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.roundToInt
+import com.reverie.paint.ui.painting.panels.labelRes
 
 /** 动画设置浮窗: 独立卡片悬在时间轴面板上方 (不占面板高度, 不挤压轨道区) */
 @Composable
@@ -808,16 +809,6 @@ private fun CompositionGuidesDialog(
             }
         }
     }
-}
-
-@StringRes
-private fun CompositionGuide.labelRes(): Int = when (this) {
-    CompositionGuide.NINE_GRID -> R.string.anim_guide_nine_grid
-    CompositionGuide.CENTER -> R.string.anim_guide_center
-    CompositionGuide.GOLDEN_RATIO -> R.string.anim_guide_golden_ratio
-    CompositionGuide.DIAGONALS -> R.string.anim_guide_diagonals
-    CompositionGuide.SAFE_FRAME -> R.string.anim_guide_safe_frame
-    CompositionGuide.HORIZON -> R.string.anim_guide_horizon
 }
 
 @Composable

@@ -15,6 +15,7 @@
  */
 package com.reverie.paint.core.plugin
 
+import com.reverie.paint.R
 import android.util.Base64
 import com.reverie.paint.core.ReverieCoreBridge
 import com.reverie.paint.core.engineSync
@@ -371,7 +372,7 @@ internal val pluginAdjustmentMethods: Map<String, PluginHostHandler> = mapOf(
         val (lut, lutError) = resolveLut(meta, ctx.args)
         if (lutError != null) return@to PluginHostBridge.error(lutError)
         val params = readParams(meta, ctx.args) ?: return@to PluginHostBridge.error("invalid filter parameters")
-        val name = ctx.args.optString("name", "").ifBlank { "滤镜图层" }
+        val name = ctx.args.optString("name", "").ifBlank { ctx.vm.getString(R.string.layer_default_filter) }
         if (sessionBusyLive(ctx, IntArray(0))) return@to PluginHostBridge.error("filter session active")
         var created = -1
         var failure: String? = null

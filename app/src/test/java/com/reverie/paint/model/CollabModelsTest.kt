@@ -374,11 +374,6 @@ class CollabModelsTest {
         assertEquals(24, longSuggested.length)
         assertTrue(longSuggested.endsWith("_2"))
 
-        val inviteZh = CollabTopologyPolicy.formatInviteText("ab2c9k", "深夜摸鱼", hasPassword = true, isChinese = true)
-        assertTrue(inviteZh.contains("AB2C9K"))
-        assertTrue(inviteZh.contains("深夜摸鱼"))
-        assertTrue(inviteZh.contains("密码"))
-
         assertEquals(CollabCursorDisplayMode.FULL, CollabCursorDisplayMode.fromCode(0))
         assertEquals(CollabCursorDisplayMode.DOT_ONLY, CollabCursorDisplayMode.fromCode(1))
         assertEquals(CollabCursorDisplayMode.HIDDEN, CollabCursorDisplayMode.fromCode(2))

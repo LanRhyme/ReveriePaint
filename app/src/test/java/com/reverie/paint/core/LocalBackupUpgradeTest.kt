@@ -227,7 +227,7 @@ class LocalBackupUpgradeTest {
             assertEquals(1, copyOutcome.restoredBrushes)
             assertEquals(1, copyOutcome.copiedBrushes)
             assertEquals("local-ink", localBrush.readText())
-            val copied = File(dstRoot, "paintoppresets/ink (备份恢复).kpp")
+            val copied = File(dstRoot, "paintoppresets/ink (Restored).kpp")
             assertTrue(copied.exists())
             assertEquals("incoming-ink", copied.readText())
         } finally {

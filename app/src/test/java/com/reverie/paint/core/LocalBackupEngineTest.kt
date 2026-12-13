@@ -238,7 +238,7 @@ class LocalBackupEngineTest {
             assertEquals(1, outcome.restoredProjects)
             assertEquals("local-modified", existing.readText())
 
-            val copyFile = File(destProj, "painting (备份恢复).revp")
+            val copyFile = File(destProj, "painting (Restored).revp")
             assertTrue("Should create copy file", copyFile.exists())
             assertEquals("source-drawing", copyFile.readText())
         } finally {
@@ -297,7 +297,7 @@ class LocalBackupEngineTest {
                 fail("应当拦截 Zip Slip 目录穿越")
             } catch (e: SecurityException) {
                 // Expected
-                assertTrue(e.message?.contains("非法的备份路径") == true)
+                assertTrue(e.message?.contains("Illegal backup extraction path") == true)
             }
         } finally {
             root.deleteRecursively()
@@ -398,7 +398,8 @@ class LocalBackupEngineTest {
             // 验证估算：出厂预设/笔尖/纹理均被排除，仅统计自定义内容（1 预设 + 2 材质）
             val est = LocalBackupEngine.estimateCategory(root, emptyMap<String, Any>(), BackupCategory.BRUSHES)
             assertEquals(3, est.count)
-            assertTrue(est.description.contains("1 个预设, 2 个笔尖纹理"))
+            assertEquals(com.reverie.paint.R.string.backup_est_brushes, est.descRes)
+            assertEquals(listOf(1, 2), est.descArgs.toList())
 
             // 验证打包
             val out = ByteArrayOutputStream()

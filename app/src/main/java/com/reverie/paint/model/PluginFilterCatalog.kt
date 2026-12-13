@@ -281,7 +281,7 @@ internal val PLUGIN_FILTER_CATALOG: List<PluginFilterMeta> = listOf(
         categoryId = "artistic",
         hasSliders = true,
         params = listOf(
-            p(0, R.string.filter_param_posterize_levels, 2f, 32f, "层", "levels"),
+            p(0, R.string.filter_param_posterize_levels, 2f, 32f, "levels", "levels"),
         ),
     ),
     PluginFilterMeta(

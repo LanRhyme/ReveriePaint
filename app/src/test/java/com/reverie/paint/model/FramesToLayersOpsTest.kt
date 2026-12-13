@@ -137,10 +137,10 @@ class FramesToLayersOpsTest {
      */
     @Test
     fun `图层名两位补零, 超过 99 不补`() {
-        assertEquals("帧 00", FramesToLayersOps.layerName(0))
-        assertEquals("帧 09", FramesToLayersOps.layerName(9))
-        assertEquals("帧 42", FramesToLayersOps.layerName(42))
-        assertEquals("帧 100", FramesToLayersOps.layerName(100))
+        assertEquals("00", FramesToLayersOps.frameNumberLabel(0))
+        assertEquals("09", FramesToLayersOps.frameNumberLabel(9))
+        assertEquals("42", FramesToLayersOps.frameNumberLabel(42))
+        assertEquals("100", FramesToLayersOps.frameNumberLabel(100))
     }
 
     /**

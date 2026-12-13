@@ -108,7 +108,13 @@ private fun PaintViewModel.framesToLayersBuild(srcLayer: Int, times: List<Int>, 
     }
     val time = times[index]
     val before = ReverieCoreBridge.layerCount()
-    ReverieCoreBridge.addLayer(FramesToLayersOps.layerName(time))
+    val frameNumber = FramesToLayersOps.frameNumberLabel(time)
+    val layerLabel = if (time in 0..99) {
+        getString(R.string.layer_frame_name_padded, frameNumber)
+    } else {
+        getString(R.string.layer_frame_name, frameNumber)
+    }
+    ReverieCoreBridge.addLayer(layerLabel)
     val after = ReverieCoreBridge.layerCount()
     if (after <= before) {
         framesToLayersFinish(R.string.f2l_reject_addlayer)

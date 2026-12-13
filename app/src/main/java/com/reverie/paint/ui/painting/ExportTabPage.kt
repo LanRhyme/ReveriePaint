@@ -856,8 +856,10 @@ private fun SaveAsTemplateDialog(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var templateName by remember { mutableStateOf(vm.docName.ifEmpty { "未命名模板" }) }
-    var selectedCategory by remember { mutableStateOf("插画") }
+    val defaultTemplateName = vm.docName.ifEmpty { stringResource(R.string.template_default_name) }
+    val defaultCategory = stringResource(R.string.export_default_category)
+    var templateName by remember { mutableStateOf(defaultTemplateName) }
+    var selectedCategory by remember { mutableStateOf(defaultCategory) }
     var customCategory by remember { mutableStateOf("") }
     var isCustomCat by remember { mutableStateOf(false) }
     var description by remember { mutableStateOf("") }
@@ -966,7 +968,7 @@ private fun SaveAsTemplateDialog(
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                             ) {
                                 Text(
-                                    text = "+ 自定义",
+                                    text = stringResource(R.string.export_custom_category),
                                     color = if (isCustomSel) Morandi.accent else Morandi.subText,
                                     fontSize = 12.sp,
                                 )
@@ -1022,7 +1024,8 @@ private fun SaveAsTemplateDialog(
 
                     // 规格说明展示
                     Text(
-                        text = "${vm.docWidth} × ${vm.docHeight} • ${vm.docDpi} DPI • ${vm.layers.size} 图层",
+                        text = "${vm.docWidth} × ${vm.docHeight} • ${vm.docDpi} DPI • " +
+                            stringResource(R.string.export_layer_count, vm.layers.size),
                         color = Morandi.subText,
                         fontSize = 11.sp,
                     )

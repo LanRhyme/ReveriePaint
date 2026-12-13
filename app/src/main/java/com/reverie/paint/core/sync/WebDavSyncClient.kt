@@ -25,7 +25,7 @@ internal class WebDavSyncClient(
 ) : SyncClient {
     private val baseUrl: HttpUrl =
         serverUrl.trim().toHttpUrlOrNull()
-            ?: throw SyncException(SyncException.Kind.PROTOCOL, "非法的服务器地址: $serverUrl")
+            ?: throw SyncException(SyncException.Kind.PROTOCOL, "Invalid server URL: $serverUrl")
 
     override fun list(remotePath: String): List<RemoteEntry> {
         val xml = propfind(remotePath, depth = "1", trailingSlash = true)
@@ -106,7 +106,7 @@ internal class WebDavSyncClient(
                 delayMs *= 2
             }
         }
-        throw lastException ?: SyncException(SyncException.Kind.NETWORK, "$actionName 重试耗尽")
+        throw lastException ?: SyncException(SyncException.Kind.NETWORK, "$actionName retries exhausted")
     }
 
     override fun putFile(
@@ -139,10 +139,10 @@ internal class WebDavSyncClient(
                     if (response.code == 404) throw SyncException(SyncException.Kind.NOT_FOUND, "GET $remotePath")
                     if (response.code == 416) {
                         target.delete()
-                        throw SyncException(SyncException.Kind.NETWORK, "GET $remotePath Range 范围异常，重置重试")
+                        throw SyncException(SyncException.Kind.NETWORK, "GET $remotePath invalid range; resetting retry")
                     }
                     if (response.code !in 200..299) throw mapError(response.code, "GET $remotePath")
-                    val body = response.body ?: throw SyncException(SyncException.Kind.PROTOCOL, "GET $remotePath 空响应")
+                    val body = response.body ?: throw SyncException(SyncException.Kind.PROTOCOL, "GET $remotePath empty response")
                     val append = response.code == 206
                     FileOutputStream(target, append).use { output ->
                         body.byteStream().use { input -> input.copyTo(output, 64 * 1024) }
@@ -153,7 +153,7 @@ internal class WebDavSyncClient(
             } catch (e: SyncException) {
                 throw e
             } catch (e: IOException) {
-                throw SyncException(SyncException.Kind.NETWORK, "GET $remotePath 失败", e)
+                throw SyncException(SyncException.Kind.NETWORK, "GET $remotePath failed", e)
             }
         }
     }
@@ -170,7 +170,7 @@ internal class WebDavSyncClient(
             } catch (e: SyncException) {
                 throw e
             } catch (e: IOException) {
-                throw SyncException(SyncException.Kind.NETWORK, "GET $remotePath 失败", e)
+                throw SyncException(SyncException.Kind.NETWORK, "GET $remotePath failed", e)
             }
         }
     }
@@ -227,7 +227,7 @@ internal class WebDavSyncClient(
         } catch (e: SyncException) {
             throw e
         } catch (e: IOException) {
-            throw SyncException(SyncException.Kind.NETWORK, "PROPFIND $remotePath 失败", e)
+            throw SyncException(SyncException.Kind.NETWORK, "PROPFIND $remotePath failed", e)
         }
     }
 
@@ -252,7 +252,7 @@ internal class WebDavSyncClient(
                 try {
                     client.newCall(current).execute()
                 } catch (e: IOException) {
-                    throw SyncException(SyncException.Kind.NETWORK, "请求失败: ${current.method}", e)
+                    throw SyncException(SyncException.Kind.NETWORK, "Request failed: ${current.method}", e)
                 }
             if (redirects >= MAX_REDIRECTS || response.code !in REDIRECT_CODES) {
                 return response
@@ -260,11 +260,11 @@ internal class WebDavSyncClient(
             val location = response.header("Location")
             response.close()
             if (location.isNullOrBlank()) {
-                throw SyncException(SyncException.Kind.PROTOCOL, "重定向缺少 Location")
+                throw SyncException(SyncException.Kind.PROTOCOL, "Redirect missing Location")
             }
             val next =
                 current.url.resolve(location)
-                    ?: throw SyncException(SyncException.Kind.PROTOCOL, "无法解析重定向地址: $location")
+                    ?: throw SyncException(SyncException.Kind.PROTOCOL, "Cannot parse redirect URL: $location")
             current = auth(current.newBuilder().url(next)).build()
             redirects++
         }
@@ -290,9 +290,9 @@ internal class WebDavSyncClient(
         what: String,
     ): SyncException =
         when (code) {
-            401, 403 -> SyncException(SyncException.Kind.AUTH, "$what 鉴权失败 ($code)")
-            404 -> SyncException(SyncException.Kind.NOT_FOUND, "$what 目标不存在")
-            else -> SyncException(SyncException.Kind.PROTOCOL, "$what 失败, HTTP $code")
+            401, 403 -> SyncException(SyncException.Kind.AUTH, "$what authentication failed ($code)")
+            404 -> SyncException(SyncException.Kind.NOT_FOUND, "$what target not found")
+            else -> SyncException(SyncException.Kind.PROTOCOL, "$what failed, HTTP $code")
         }
 
     private companion object {

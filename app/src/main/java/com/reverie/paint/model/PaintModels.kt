@@ -10,68 +10,65 @@ package com.reverie.paint.model
  * groups them. Brush-family tools (BRUSH / ERASER / SMUDGE) reuse the brush
  * panel; the rest carry their own tool-option panel.
  */
-enum class ToolGroup(
-    val label: String,
-) {
-    BRUSH("笔刷"),
-    FILL("填充"),
-    SHAPES("形状"),
-    SELECTION("选择"),
-    TRANSFORM("变换"),
-    VIEW("视图"),
-    OTHER("其他"),
+enum class ToolGroup {
+    BRUSH,
+    FILL,
+    SHAPES,
+    SELECTION,
+    TRANSFORM,
+    VIEW,
+    OTHER,
 }
 
 enum class Tool(
     val id: String,
-    val label: String,
     val group: ToolGroup,
 ) {
     // Brush family: share the brush panel (Krita's FreehandBrush tools)
-    BRUSH("brush", "画笔", ToolGroup.BRUSH),
-    ERASER("eraser", "橡皮擦", ToolGroup.BRUSH),
-    SMUDGE("smudge", "混合涂抹", ToolGroup.BRUSH),
+    BRUSH("brush", ToolGroup.BRUSH),
+    ERASER("eraser", ToolGroup.BRUSH),
+    SMUDGE("smudge", ToolGroup.BRUSH),
 
     // Fill family
-    FILL("fill", "填充", ToolGroup.FILL),
-    ENCLOSE_FILL("enclose_fill", "圈涂", ToolGroup.FILL),
-    GRADIENT("gradient", "渐变", ToolGroup.FILL),
+    FILL("fill", ToolGroup.FILL),
+    ENCLOSE_FILL("enclose_fill", ToolGroup.FILL),
+    GRADIENT("gradient", ToolGroup.FILL),
 
     // Shape tools (Krita's shape tools)
-    SHAPES("shapes", "形状", ToolGroup.SHAPES),
+    SHAPES("shapes", ToolGroup.SHAPES),
 
     // Selection tools (Krita's selection tools)
-    SELECT_RECT("select_rect", "矩形选择", ToolGroup.SELECTION),
-    SELECT_ELLIPSE("select_ellipse", "椭圆选择", ToolGroup.SELECTION),
-    SELECT_POLYGON("select_polygon", "多边形选择", ToolGroup.SELECTION),
-    LASSO("lasso", "套索选择", ToolGroup.SELECTION),
-    MAGICWAND("magicwand", "连续选择", ToolGroup.SELECTION),
-    SELECT_SIMILAR("select_similar", "相似色选择", ToolGroup.SELECTION),
+    SELECT_RECT("select_rect", ToolGroup.SELECTION),
+    SELECT_ELLIPSE("select_ellipse", ToolGroup.SELECTION),
+    SELECT_POLYGON("select_polygon", ToolGroup.SELECTION),
+    LASSO("lasso", ToolGroup.SELECTION),
+    MAGICWAND("magicwand", ToolGroup.SELECTION),
+    SELECT_SIMILAR("select_similar", ToolGroup.SELECTION),
 
     // Transform tools
-    TRANSFORM("transform", "变换", ToolGroup.TRANSFORM),
-    CROP("crop", "裁剪", ToolGroup.TRANSFORM),
+    TRANSFORM("transform", ToolGroup.TRANSFORM),
+    CROP("crop", ToolGroup.TRANSFORM),
 
     // Other tools
-    PICKER("picker", "拾色", ToolGroup.OTHER),
-    TEXT("text", "文本", ToolGroup.OTHER),
-    LIQUIFY("liquify", "液化", ToolGroup.OTHER),
-    MEASURE("measure", "测量", ToolGroup.OTHER),
-    PAN("pan", "抓手", ToolGroup.VIEW),
-    ZOOM("zoom", "缩放", ToolGroup.VIEW),
-    REFERENCE("reference", "参考", ToolGroup.VIEW),
-    SHORTCUT("shortcut", "快捷操作", ToolGroup.VIEW),
-    QUICK_BRUSH("quick_brush", "快捷笔刷", ToolGroup.VIEW),
-    QUICK_COLOR("quick_color", "快捷颜色", ToolGroup.VIEW),
-    QUICK_OKLCH("quick_oklch", "OKLCH 调色", ToolGroup.VIEW),
-    QUICK_LAYER("quick_layer", "快捷图层", ToolGroup.VIEW),
-    COUNTDOWN("countdown", "倒计时", ToolGroup.VIEW),
-    DRAWING_GUIDE("drawing_guide", "绘图辅助", ToolGroup.OTHER),
-    SYMMETRY("symmetry", "对称", ToolGroup.OTHER),
-    PERSPECTIVE("perspective", "透视", ToolGroup.OTHER),
-    SHADING_ASSIST("shading_assist", "智能阴影 (Beta)", ToolGroup.OTHER),
-    PANEL("panel", "分格", ToolGroup.OTHER),
-    PLUGIN("plugin", "插件工具", ToolGroup.OTHER),
+    PICKER("picker", ToolGroup.OTHER),
+    TEXT("text", ToolGroup.OTHER),
+    LIQUIFY("liquify", ToolGroup.OTHER),
+    MEASURE("measure", ToolGroup.OTHER),
+    PAN("pan", ToolGroup.VIEW),
+    ZOOM("zoom", ToolGroup.VIEW),
+    REFERENCE("reference", ToolGroup.VIEW),
+    SHORTCUT("shortcut", ToolGroup.VIEW),
+    QUICK_BRUSH("quick_brush", ToolGroup.VIEW),
+    QUICK_COLOR("quick_color", ToolGroup.VIEW),
+    QUICK_OKLCH("quick_oklch", ToolGroup.VIEW),
+    QUICK_LAYER("quick_layer", ToolGroup.VIEW),
+    COUNTDOWN("countdown", ToolGroup.VIEW),
+    DRAWING_GUIDE("drawing_guide", ToolGroup.OTHER),
+    SYMMETRY("symmetry", ToolGroup.OTHER),
+    PERSPECTIVE("perspective", ToolGroup.OTHER),
+    SHADING_ASSIST("shading_assist", ToolGroup.OTHER),
+    PANEL("panel", ToolGroup.OTHER),
+    PLUGIN("plugin", ToolGroup.OTHER),
     ;
 
     companion object {

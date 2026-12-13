@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.R
 import com.reverie.paint.model.*
 
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
@@ -17,7 +18,7 @@ internal fun PaintViewModel.updateAuthorProfile(profile: com.reverie.paint.model
         authorProfilePresets = listOf(
             com.reverie.paint.model.AuthorProfilePreset(
                 id = activeAuthorProfileId,
-                name = "默认档案",
+                name = getString(R.string.author_profile_default),
                 profile = profile,
             ),
         )
@@ -38,7 +39,9 @@ internal fun PaintViewModel.switchAuthorProfile(presetId: String) {
 
 internal fun PaintViewModel.createAuthorProfilePreset(name: String, baseProfile: com.reverie.paint.model.AuthorProfile = authorProfile) {
     val newId = java.util.UUID.randomUUID().toString()
-    val trimmedName = name.trim().ifBlank { "预设 ${authorProfilePresets.size + 1}" }
+    val trimmedName = name.trim().ifBlank {
+            getString(R.string.author_profile_preset_name, (authorProfilePresets.size + 1).toString())
+        }
     val newPreset = com.reverie.paint.model.AuthorProfilePreset(
         id = newId,
         name = trimmedName,
@@ -64,7 +67,7 @@ internal fun PaintViewModel.duplicateAuthorProfilePreset(presetId: String) {
     val newId = java.util.UUID.randomUUID().toString()
     val copyPreset = com.reverie.paint.model.AuthorProfilePreset(
         id = newId,
-        name = "${source.name} (副本)",
+        name = getString(R.string.common_copy_suffix, source.name),
         profile = source.profile.copy(),
     )
     authorProfilePresets = authorProfilePresets + copyPreset

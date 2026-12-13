@@ -29,10 +29,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.push3DUndoState
 import com.reverie.paint.core.update3DState
@@ -90,20 +92,20 @@ fun JointOffsetPanel(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "关节位置微调",
+                    text = stringResource(R.string.joint_offset_title),
                     color = Morandi.text,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "竖直方向 · 单位 1/100 模型",
+                    text = stringResource(R.string.joint_offset_axis_hint),
                     color = Morandi.subText,
                     fontSize = 10.sp,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "关闭",
+                    text = stringResource(R.string.common_close),
                     color = Morandi.accent,
                     fontSize = 12.sp,
                     modifier = Modifier
@@ -125,7 +127,7 @@ fun JointOffsetPanel(
                 JointOffsetSpec.CAT_BONES.forEach { group ->
                     Column {
                         Text(
-                            text = group.label,
+                            text = stringResource(boneGroupLabelRes(group.id)),
                             color = Morandi.subText,
                             fontSize = 9.sp,
                             modifier = Modifier.padding(bottom = 4.dp),
@@ -190,7 +192,7 @@ fun JointOffsetPanel(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                listOf(0 to "左右 X", 1 to "上下 Y").forEach { (a, label) ->
+                listOf(0 to stringResource(R.string.joint_offset_axis_x), 1 to stringResource(R.string.joint_offset_axis_y)).forEach { (a, label) ->
                     Box(
                         modifier = Modifier
                             .clip(Theme.cornerShape(8.dp))
@@ -227,7 +229,7 @@ fun JointOffsetPanel(
                         .clickable { apply(0f) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Text(text = "归零当前", color = Morandi.subText, fontSize = 11.sp)
+                    Text(text = stringResource(R.string.joint_offset_reset_current), color = Morandi.subText, fontSize = 11.sp)
                 }
                 Box(
                     modifier = Modifier
@@ -241,7 +243,7 @@ fun JointOffsetPanel(
                         }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Text(text = "全部归零", color = Morandi.subText, fontSize = 11.sp)
+                    Text(text = stringResource(R.string.joint_offset_reset_all), color = Morandi.subText, fontSize = 11.sp)
                 }
                 if (JointOffsetExport.available) {
                     Box(
@@ -258,18 +260,28 @@ fun JointOffsetPanel(
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Text(text = "导出", color = Morandi.text, fontSize = 11.sp)
+                        Text(text = stringResource(R.string.common_export), color = Morandi.text, fontSize = 11.sp)
                     }
                 }
             }
 
             Spacer(Modifier.height(8.dp))
             Text(
-                text = exportedPath?.let { "已导出: $it" }
-                    ?: "改的是骨骼绑定位置 (网格不动), 只影响之后旋转该关节的轴心 · 导出仅 debug 包",
+                text = exportedPath?.let { stringResource(R.string.joint_offset_exported, it) }
+                    ?: stringResource(R.string.joint_offset_export_hint),
                 color = Morandi.subText,
                 fontSize = 9.sp,
             )
         }
     }
+}
+
+@androidx.annotation.StringRes
+private fun boneGroupLabelRes(groupId: String): Int = when (groupId) {
+    "spine" -> R.string.joint_offset_group_spine
+    "forelegs" -> R.string.joint_offset_group_forelegs
+    "hindlegs" -> R.string.joint_offset_group_hindlegs
+    "tail" -> R.string.joint_offset_group_tail
+    "ears" -> R.string.joint_offset_group_ears
+    else -> R.string.joint_offset_group_spine
 }

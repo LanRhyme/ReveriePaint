@@ -443,7 +443,7 @@ internal fun PaintViewModel.create3DLayer(
         showActionToast(R.string.collab_layer_type_unsupported, R.drawable.ic_lock)
         return
     }
-    val displayName = customName ?: (getString(R.string.layer_3d_tag) + " (" + builtin.displayNameRes + ")")
+    val displayName = customName ?: (getString(R.string.layer_3d_tag) + " (" + getString(builtin.layerNameRes()) + ")")
     clearLayerSelection()
 
     runCore(after = {
@@ -855,4 +855,17 @@ internal fun PaintViewModel.extract3DOutlines(layerId: Long) {
             rendered.recycle()
         }
     }
+}
+
+@androidx.annotation.StringRes
+private fun com.reverie.paint.model.BuiltinModel3D.layerNameRes(): Int = when (this) {
+    com.reverie.paint.model.BuiltinModel3D.ANIME_BOY -> R.string.layer_3d_model_boy
+    com.reverie.paint.model.BuiltinModel3D.ANIME_GIRL -> R.string.layer_3d_model_girl
+    com.reverie.paint.model.BuiltinModel3D.CAT -> R.string.layer_3d_model_cat
+    com.reverie.paint.model.BuiltinModel3D.BODY_MANNEQUIN -> R.string.layer_3d_model_body
+    com.reverie.paint.model.BuiltinModel3D.BODY_SIT -> R.string.layer_3d_model_body_sit
+    com.reverie.paint.model.BuiltinModel3D.HEAD_MANNEQUIN -> R.string.layer_3d_model_head
+    com.reverie.paint.model.BuiltinModel3D.CUBE -> R.string.layer_3d_model_cube
+    com.reverie.paint.model.BuiltinModel3D.SPHERE -> R.string.layer_3d_model_sphere
+    com.reverie.paint.model.BuiltinModel3D.CYLINDER -> R.string.layer_3d_model_cylinder
 }

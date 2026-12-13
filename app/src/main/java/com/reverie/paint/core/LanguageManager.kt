@@ -17,17 +17,13 @@ import androidx.compose.runtime.setValue
 import com.reverie.paint.model.LocaleResolution
 import java.util.Locale
 
-enum class AppLanguage(
-    val code: String,
-    val nativeName: String,
-    val englishName: String,
-) {
-    FOLLOW_SYSTEM("", "跟随系统", "Follow System"),
-    ZH_CN("zh-CN", "简体中文", "Simplified Chinese"),
-    EN("en", "English", "English"),
-    JA("ja", "日本語", "Japanese"),
-    ZH_TW("zh-TW", "繁體中文 (台灣)", "Traditional Chinese (Taiwan)"),
-    CAT("cat", "猫猫语", "Cat Language");
+enum class AppLanguage(val code: String) {
+    FOLLOW_SYSTEM(""),
+    ZH_CN("zh-CN"),
+    EN("en"),
+    JA("ja"),
+    ZH_TW("zh-TW"),
+    CAT("cat");
 
     companion object {
         fun fromCode(code: String): AppLanguage {

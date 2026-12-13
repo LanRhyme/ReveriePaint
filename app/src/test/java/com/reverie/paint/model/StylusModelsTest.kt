@@ -27,34 +27,14 @@ class StylusModelsTest {
     }
 
     @Test
-    fun `stylus brands have complete names and supported features in subtitle`() {
+    fun `stylus brands are stable identifiers without hardcoded display text`() {
         val brands = StylusBrand.entries
-        assertTrue("At least OPPO and Samsung brands exist", brands.size >= 2)
-
-        val oppo = brands.firstOrNull { it == StylusBrand.OPPO_ONEPLUS }
-        assertNotNull("OPPO/OnePlus brand defined", oppo)
-        assertEquals("OPPO Pencil / 一加智能手写笔", oppo?.displayName)
-        assertTrue("OPPO should support double tap", oppo?.subtitle?.contains("双击") == true)
-        assertTrue("OPPO should support haptics", oppo?.subtitle?.contains("震动") == true)
-        assertTrue("OPPO should support audio", oppo?.subtitle?.contains("发声") == true)
-
-        val samsung = brands.firstOrNull { it == StylusBrand.SAMSUNG_SPEN }
-        assertNotNull("Samsung brand defined", samsung)
-        assertEquals("三星 S Pen", samsung?.displayName)
-        assertTrue("Samsung should support side button", samsung?.subtitle?.contains("侧键") == true)
-
-        val honor = brands.firstOrNull { it == StylusBrand.HONOR_MAGIC_PENCIL }
-        assertNotNull("Honor brand defined", honor)
-        assertEquals("荣耀 Magic-Pencil", honor?.displayName)
-        assertTrue("Honor should support double tap", honor?.subtitle?.contains("双击") == true)
-        assertTrue("Honor should support side key", honor?.subtitle?.contains("侧键") == true)
-        assertTrue("Honor should support haptics", honor?.subtitle?.contains("触感") == true)
-
-        val xiaomi = brands.firstOrNull { it == StylusBrand.XIAOMI_STYLUS }
-        assertNotNull("Xiaomi brand defined", xiaomi)
-        assertEquals("小米灵感 / 焦点触控笔", xiaomi?.displayName)
-        assertTrue("Xiaomi should support writing/focus keys", xiaomi?.subtitle?.contains("按键") == true)
-        assertTrue("Xiaomi should support double click", xiaomi?.subtitle?.contains("双击") == true)
+        assertEquals("Brand identity list is stable", 7, brands.size)
+        assertTrue(brands.contains(StylusBrand.OPPO_ONEPLUS))
+        assertTrue(brands.contains(StylusBrand.SAMSUNG_SPEN))
+        assertTrue(brands.contains(StylusBrand.HONOR_MAGIC_PENCIL))
+        assertTrue(brands.contains(StylusBrand.XIAOMI_STYLUS))
+        // 显示名与能力说明已迁到 strings.xml（品牌设置页用 @StringRes），model 不再携带文案
     }
 
     @Test
@@ -67,14 +47,12 @@ class StylusModelsTest {
         assertFalse("Standard edition has no in-pen haptic motor", std.hasInPenHaptics)
         assertFalse("Standard edition has no barrel slide gesture", std.hasSlideGesture)
         assertFalse("Standard edition prediction removed with SDK", std.hasAiPrediction)
-        assertEquals("标准版", std.editionName)
 
         val pro = OppoPencilModel.PRO
         assertEquals("Pro model has 16384 levels of pressure", 16384, pro.maxPressure)
         assertTrue("Pro model has in-pen linear motor haptics", pro.hasInPenHaptics)
         assertTrue("Pro model has barrel slide touch gesture", pro.hasSlideGesture)
         assertFalse("Pro model prediction removed with SDK", pro.hasAiPrediction)
-        assertEquals("Pro 版", pro.editionName)
 
         assertEquals(OppoPencilModel.PRO, OppoPencilModel.fromKey("PRO"))
         assertEquals(OppoPencilModel.STANDARD, OppoPencilModel.fromKey("STANDARD"))
@@ -99,7 +77,6 @@ class StylusModelsTest {
         val gen3 = com.reverie.paint.core.stylus.HonorPencilModel.MAGIC_PENCIL_3
         assertEquals(4096, gen3.maxPressure)
         assertFalse(gen3.hasPhysicalButton)
-        assertEquals("第三代", gen3.editionName)
 
         val gen2 = com.reverie.paint.core.stylus.HonorPencilModel.MAGIC_PENCIL_2
         assertEquals(4096, gen2.maxPressure)
@@ -116,17 +93,17 @@ class StylusModelsTest {
     }
 
     @Test
-    fun `stylus actions have unique keys and valid display names`() {
+    fun `stylus actions have unique stable keys`() {
         val actions = StylusAction.entries
         val keys = actions.map { it.actionId }.toSet()
         assertEquals("All StylusAction keys must be unique", actions.size, keys.size)
 
         val toggleEraser = StylusAction.fromActionId("toggle_eraser")
-        assertEquals("切换画笔与橡皮", toggleEraser.title)
+        assertEquals("toggle_eraser", toggleEraser.actionId)
         assertEquals(StylusAction.TOGGLE_ERASER, toggleEraser)
 
         val undo = StylusAction.fromActionId("undo")
-        assertEquals("撤销", undo.title)
+        assertEquals("undo", undo.actionId)
         assertEquals(StylusAction.UNDO, undo)
 
         val defaultFallback = StylusAction.fromActionId("unknown_action")
@@ -134,15 +111,14 @@ class StylusModelsTest {
     }
 
     @Test
-    fun `stylus audio types have valid titles and ordinals`() {
+    fun `stylus audio types keep ordinal contract`() {
         val types = StylusAudioType.entries
         assertEquals(3, types.size)
-
-        val titles = types.map { it.title }
-        assertTrue("Contains pencil sound", titles.any { it.contains("铅笔") })
-        assertTrue("Contains ink sound", titles.any { it.contains("钢笔") })
-        assertTrue("Contains soft tick sound", titles.any { it.contains("轻触") })
-
+        // 展示文案在 strings.xml（stylus_audio_*），枚举只保留顺序契约
+        assertEquals(
+            listOf(StylusAudioType.PENCIL, StylusAudioType.INK_PEN, StylusAudioType.SOFT_TICK),
+            types,
+        )
         assertEquals(StylusAudioType.PENCIL, StylusAudioType.fromOrdinal(0))
         assertEquals(StylusAudioType.INK_PEN, StylusAudioType.fromOrdinal(1))
         assertEquals(StylusAudioType.SOFT_TICK, StylusAudioType.fromOrdinal(2))
@@ -161,7 +137,6 @@ class StylusModelsTest {
         assertTrue(pro.hasSlideGesture)
         assertTrue(pro.hasSqueezeGesture)
         assertFalse("Pro has no physical buttons", pro.hasPhysicalButtons)
-        assertEquals("Pro 版", pro.editionName)
 
         val focus = com.reverie.paint.core.stylus.XiaomiPencilModel.FOCUS_PEN
         assertEquals(8192, focus.maxPressure)
@@ -169,7 +144,6 @@ class StylusModelsTest {
         assertTrue("Focus pen has double tap", focus.hasDoubleTap)
         assertFalse(focus.hasSlideGesture)
         assertTrue("Standard focus pen has physical buttons", focus.hasPhysicalButtons)
-        assertEquals("焦点触控笔", focus.editionName)
 
         val gen2 = com.reverie.paint.core.stylus.XiaomiPencilModel.SMART_PEN_2
         assertEquals(4096, gen2.maxPressure)
@@ -232,10 +206,6 @@ class StylusModelsTest {
         val brands = StylusBrand.entries
         val vivo = brands.firstOrNull { it == StylusBrand.VIVO_PENCIL }
         assertNotNull("vivo brand defined", vivo)
-        assertEquals("vivo Pencil / iQOO Pencil", vivo?.displayName)
-        assertTrue("vivo should support double tap", vivo?.subtitle?.contains("双击") == true)
-        assertTrue("vivo should support writing vibrate", vivo?.subtitle?.contains("振动") == true)
-        assertTrue("vivo should support prediction", vivo?.subtitle?.contains("笔迹预测") == true)
 
         val models = com.reverie.paint.core.stylus.VivoPencilModel.entries
         assertEquals(5, models.size)
@@ -244,7 +214,6 @@ class StylusModelsTest {
         assertTrue("Pencil2 has body double tap", pencil2.hasDoubleTap)
         assertTrue("Pencil2 has writing vibration", pencil2.hasWritingVibrate)
         assertFalse("Pencil2 is buttonless (capacitive film body)", pencil2.hasPhysicalButtons)
-        assertEquals("第二代", pencil2.editionName)
 
         val nv = com.reverie.paint.core.stylus.VivoPencilModel.VIVO_PENCIL2_NV
         assertTrue(nv.hasDoubleTap)

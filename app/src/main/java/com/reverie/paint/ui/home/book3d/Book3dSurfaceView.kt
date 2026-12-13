@@ -125,12 +125,12 @@ internal class Book3dSurfaceView(context: Context) :
 
     private fun renderLoop(surface: SurfaceTexture) {
         if (!egl.init(surface)) {
-            fail("EGL(ES3) 初始化失败")
+            fail("EGL(ES3) initialization failed")
             return
         }
         if (!renderer.prepare()) {
             egl.release()
-            fail("着色器或缓冲创建失败")
+            fail("Shader or buffer creation failed")
             return
         }
         post { onSurfaceReady?.invoke() }
@@ -142,22 +142,22 @@ internal class Book3dSurfaceView(context: Context) :
                 }
                 if (!running) break
                 if (!egl.makeCurrent()) {
-                    fail("eglMakeCurrent 失败")
+                    fail("eglMakeCurrent failed")
                     break
                 }
                 try {
                     renderer.draw(viewportWidth, viewportHeight)
                 } catch (t: Throwable) {
-                    fail("渲染帧异常: ${t.javaClass.simpleName}")
+                    fail("Render frame error: ${t.javaClass.simpleName}")
                     break
                 }
                 if (!egl.swapBuffers(System.nanoTime())) {
-                    fail("swapBuffers 失败")
+                    fail("swapBuffers failed")
                     break
                 }
             }
         } catch (t: Throwable) {
-            fail("渲染线程异常: ${t.javaClass.simpleName}")
+            fail("Render thread error: ${t.javaClass.simpleName}")
         } finally {
             if (egl.makeCurrent()) renderer.release()
             egl.release()

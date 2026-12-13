@@ -732,38 +732,6 @@ object CollabTopologyPolicy {
         return cleanBase.take(20) + "_new"
     }
 
-    /** 生成便于微信/QQ 转发的完整茶绘邀请文案 */
-    fun formatInviteText(
-        roomCode: String,
-        roomTitle: String,
-        hasPassword: Boolean,
-        isChinese: Boolean,
-    ): String {
-        val code = normalizeRoomCode(roomCode)
-        val title = roomTitle.trim()
-        return if (isChinese) {
-            buildString {
-                if (title.isNotEmpty()) {
-                    append("来 ReveriePaint 茶绘「").append(title).append("」一起画画吧，")
-                } else {
-                    append("来 ReveriePaint 茶绘一起画画吧，")
-                }
-                append("房间码：").append(code)
-                if (hasPassword) append("（需要密码）")
-            }
-        } else {
-            buildString {
-                if (title.isNotEmpty()) {
-                    append("Join \"").append(title).append("\" on ReveriePaint Collab, ")
-                } else {
-                    append("Join my ReveriePaint Collab room, ")
-                }
-                append("Code: ").append(code)
-                if (hasPassword) append(" (Password required)")
-            }
-        }
-    }
-
     /**
      * 计算使文档坐标 (docX, docY) 恰好位于视口正中心的 (panX, panY) 偏移量，
      * 精确对齐 CanvasView.imageToWidget 的正向旋转与翻转变换

@@ -1250,7 +1250,7 @@ class Mesh3D(
                             } else {
                                 val newIdx = finalPositions.size / 3
                                 if (newIdx >= MAX_OBJ_VERTICES) {
-                                    throw MeshTooLargeException("模型顶点数超过上限 ($MAX_OBJ_VERTICES)")
+                                    throw MeshTooLargeException("Model vertex count exceeds limit ($MAX_OBJ_VERTICES)")
                                 }
                                 if (vSafe >= 0) {
                                     finalPositions.add(rawPositions.data[vSafe * 3])
@@ -1274,7 +1274,7 @@ class Mesh3D(
                         // 三角化扇面 (Fan triangulation)
                         for (k in 1 until faceVerts.size - 1) {
                             if (indices.size / 3 >= MAX_OBJ_TRIANGLES) {
-                                throw MeshTooLargeException("模型三角面数超过上限 ($MAX_OBJ_TRIANGLES)")
+                                throw MeshTooLargeException("Model triangle count exceeds limit ($MAX_OBJ_TRIANGLES)")
                             }
                             indices.add(faceVerts[0])
                             indices.add(faceVerts[k])

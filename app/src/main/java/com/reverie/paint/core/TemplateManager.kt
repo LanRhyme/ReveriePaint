@@ -7,6 +7,7 @@ package com.reverie.paint.core
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import com.reverie.paint.R
 import com.reverie.paint.model.CanvasTemplate
 import com.reverie.paint.model.Project
 import kotlinx.coroutines.Dispatchers
@@ -129,7 +130,7 @@ object TemplateManager {
                         templates.add(
                             CanvasTemplate(
                                 id = obj.optString("id", UUID.randomUUID().toString()),
-                                name = obj.optString("name", "未命名模板"),
+                                name = obj.optString("name", context.getString(R.string.template_default_name)),
                                 category = obj.optString("category", CATEGORY_UNCATEGORIZED),
                                 filePath = filePath,
                                 previewPath = previewPath,

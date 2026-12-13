@@ -950,13 +950,7 @@ private fun SegmentedModeSelector(
     onSelectMode: (GuideMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val modes = listOf(
-        GuideMode.OFF to stringResource(R.string.guide_mode_off),
-        GuideMode.GRID_2D to stringResource(R.string.guide_mode_2d_grid),
-        GuideMode.ISOMETRIC to stringResource(R.string.guide_mode_isometric),
-        GuideMode.PERSPECTIVE to stringResource(R.string.guide_mode_perspective),
-        GuideMode.SYMMETRY to stringResource(R.string.guide_mode_symmetry),
-    )
+    val modes = GuideMode.entries.map { it to stringResource(it.labelRes()) }
     val selectedIdx = modes.indexOfFirst { it.first == currentMode }.coerceAtLeast(0)
     LiquidSegmentedBar(
         count = modes.size,

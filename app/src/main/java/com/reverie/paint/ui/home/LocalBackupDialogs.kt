@@ -128,10 +128,13 @@ internal fun LocalBackupExportDialog(
                 for (cat in BackupCategory.values()) {
                     val isChecked = state.selectedExportCategories.contains(cat)
                     val estimate = estimates[cat]
+                    val estimateDesc = estimate?.let {
+                        stringResource(it.descRes, *it.descArgs)
+                    }
                     val estimateLabel = when {
                         estimate != null && estimate.totalBytes > 0L ->
-                            "${estimate.description} · ${BackupDataMerge.formatByteSize(estimate.totalBytes)}"
-                        estimate != null -> estimate.description
+                            "$estimateDesc · ${BackupDataMerge.formatByteSize(estimate.totalBytes)}"
+                        estimateDesc != null -> estimateDesc
                         state.isEstimating -> stringResource(R.string.backup_estimate_loading)
                         else -> ""
                     }

@@ -71,17 +71,7 @@ fun QuickShapeTopBar(
         contour = vm.quickShapeContourEnabled,
     )
 
-    val nameRes = when (shape.type) {
-        QuickShapeType.LINE -> R.string.quick_shape_line
-        QuickShapeType.QUADRILATERAL -> R.string.quick_shape_quad
-        QuickShapeType.CURVE -> R.string.quick_shape_curve
-        QuickShapeType.ARC -> R.string.quick_shape_arc
-        QuickShapeType.CONTOUR -> R.string.quick_shape_contour
-        QuickShapeType.CIRCLE -> R.string.quick_shape_circle
-        QuickShapeType.ELLIPSE -> R.string.quick_shape_ellipse
-        QuickShapeType.RECTANGLE -> R.string.quick_shape_rectangle
-        else -> R.string.quick_shape_triangle
-    }
+    val nameRes = if (shape.type == QuickShapeType.NONE) R.string.common_none else shape.type.labelRes()
 
     val hintRes = when (capabilities.hint) {
         QuickShapeEditHint.LINE -> R.string.quick_shape_hint_line

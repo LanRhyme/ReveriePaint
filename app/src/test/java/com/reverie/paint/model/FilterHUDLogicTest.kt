@@ -87,16 +87,17 @@ class FilterHUDLogicTest {
     fun `filterParamDefinitions correctly defines parameters for filters`() {
         val hsbc = filterParamDefinitions(0)
         assertEquals(4, hsbc.size)
-        assertEquals("色相", hsbc[0].name)
-        assertEquals("饱和度", hsbc[1].name)
-        assertEquals("明度", hsbc[2].name)
-        assertEquals("对比度", hsbc[3].name)
+        // 文案在 strings.xml；HUD 用 nameRes != 0 渲染，name 只保留为插件兜底
+        assertEquals(com.reverie.paint.R.string.filter_param_hue, hsbc[0].nameRes)
+        assertEquals(com.reverie.paint.R.string.filter_param_sat, hsbc[1].nameRes)
+        assertEquals(com.reverie.paint.R.string.filter_param_bright, hsbc[2].nameRes)
+        assertEquals(com.reverie.paint.R.string.filter_param_contrast, hsbc[3].nameRes)
 
         val exposure = filterParamDefinitions(24)
         assertEquals(2, exposure.size)
-        assertEquals("曝光值", exposure[0].name)
+        assertEquals(com.reverie.paint.R.string.filter_param_exposure, exposure[0].nameRes)
         assertEquals("EV", exposure[0].unit)
-        assertEquals("伽马校正", exposure[1].name)
+        assertEquals(com.reverie.paint.R.string.filter_param_gamma, exposure[1].nameRes)
     }
 
     @Test

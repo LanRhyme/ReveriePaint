@@ -1421,7 +1421,7 @@ internal fun PaintViewModel.rearrangeKeyframesMacro(
     layerIndex: Int,
     oldTimes: List<Int>,
     newTimes: List<Int>,
-    macroName: String = "重排关键帧",
+    macroName: String = getString(R.string.undo_action_rearrange_keyframes),
     landingTime: Int? = null,
     after: () -> Unit = {},
 ) {
@@ -1499,7 +1499,7 @@ internal fun PaintViewModel.animationRippleResizeFrame(
         for (i in (idx + 1) until times.size) {
             newTimes[i] = times[i] + delta
         }
-        rearrangeKeyframesMacro(layerIndex, times, newTimes, "调整帧曝光", after = onDone)
+        rearrangeKeyframesMacro(layerIndex, times, newTimes, getString(R.string.undo_action_adjust_exposure), after = onDone)
     } else {
         // 末帧曝光扩展: 更新引擎侧保持时长, 记录单步撤销
         runCore(after = {
@@ -1569,7 +1569,7 @@ internal fun PaintViewModel.animationRippleMoveFrame(
         layerIndex = layerIndex,
         oldTimes = reorder.oldTimes,
         newTimes = reorder.newTimes,
-        macroName = "推挤移动帧",
+        macroName = getString(R.string.undo_action_shift_frames),
         landingTime = reorder.landingTime,
     ) {
         anim.currentTime = reorder.landingTime
@@ -1625,7 +1625,7 @@ internal fun PaintViewModel.animationBatchShiftSelected(
         if (idx in newTimes.indices) newTimes[idx] else null
     }.toSet()
 
-    rearrangeKeyframesMacro(layerIndex, times, newTimes, "批量平移帧") {
+    rearrangeKeyframesMacro(layerIndex, times, newTimes, getString(R.string.undo_action_batch_shift_frames)) {
         anim.selectedFrames = updatedSelected
     }
 }
@@ -1725,7 +1725,7 @@ internal fun PaintViewModel.animationBatchDuplicateSelected(
         val newSelected = (0 until count).map { insertBase + (selected[it] - selected.first()) }.toSet()
         anim.selectedFrames = newSelected
     }) {
-        ReverieCoreBridge.beginUndoMacro("批量复制关键帧")
+        ReverieCoreBridge.beginUndoMacro(getString(R.string.undo_action_batch_copy_keyframes))
         try {
             // 先将 insertBase 之后的所有原关键帧向后推挤 totalSpan 格
             for (t in times.filter { it >= insertBase }.reversed()) {
@@ -1771,7 +1771,7 @@ internal fun PaintViewModel.animationBatchAdjustExposure(
     val isLastSelected = lastSelected == times.lastOrNull()
     val updatedHold = if (isLastSelected) (lastHold + delta).coerceAtLeast(1) else lastHold
 
-    rearrangeKeyframesMacro(layerIndex, times, newTimes, "批量调整曝光") {
+    rearrangeKeyframesMacro(layerIndex, times, newTimes, getString(R.string.undo_action_batch_adjust_exposure)) {
         if (updatedHold != lastHold) {
             anim.lastFrameHold = anim.lastFrameHold + (layerIndex to updatedHold)
             runCore {

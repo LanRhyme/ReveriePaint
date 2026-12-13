@@ -207,7 +207,7 @@ object GlbParser {
                     posChunks.add(pos)
                     vertexCount += count
                     if (vertexCount > MAX_3D_VERTICES) {
-                        throw MeshTooLargeException("模型顶点数超过上限 ($MAX_3D_VERTICES)")
+                        throw MeshTooLargeException("Model vertex count exceeds limit ($MAX_3D_VERTICES)")
                     }
 
                     val norm = if (attrs.has("NORMAL")) getAccessorFloats(attrs.getInt("NORMAL")) else FloatArray(0)
@@ -226,7 +226,7 @@ object GlbParser {
                     idxChunks.add(idx)
                     triangleVertexCount += idx.size
                     if (triangleVertexCount / 3 > MAX_3D_TRIANGLES) {
-                        throw MeshTooLargeException("模型三角面数超过上限 ($MAX_3D_TRIANGLES)")
+                        throw MeshTooLargeException("Model triangle count exceeds limit ($MAX_3D_TRIANGLES)")
                     }
 
                     val j = if (attrs.has("JOINTS_0")) getAccessorInts(attrs.getInt("JOINTS_0")) else IntArray(0)

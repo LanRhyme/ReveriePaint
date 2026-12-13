@@ -732,7 +732,7 @@ object BrushImportPipeline {
         presetDir: File,
         tipAsset: String = "",
         paintOpId: String = "",
-        author: String = "原创创作者",
+        author: String = "ReveriePaint",
         authorLocked: Boolean = false,
         /** 笔尖文件自带间距（gbr/gih 头）；null = 沿用基底预设 */
         spacing: Double? = null,

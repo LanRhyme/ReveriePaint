@@ -5,13 +5,14 @@
  */
 package com.reverie.paint.core
 
+import com.reverie.paint.R
 import com.reverie.paint.model.AdjustmentConfigCodec
 
 // PaintViewModel 调整图层扩展 (同包 partial 模式)。
 // 创建真 KisAdjustmentLayer 并把滤镜参数写入层配置 (非破坏, 不落像素)。
 
 internal fun PaintViewModel.addAdjustmentLayer(
-    name: String = "滤镜图层",
+    name: String = getString(R.string.layer_default_filter),
     filterType: Int = 0,
     p1: Double = 0.0,
     p2: Double = 0.0,

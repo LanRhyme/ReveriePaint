@@ -9,25 +9,25 @@ import kotlin.math.*
 /**
  * 形状图元类型
  */
-enum class ShapeType(val id: String, val label: String) {
-    LINE("line", "直线"),
-    RECT("rect", "矩形"),
-    ROUNDED_RECT("rounded_rect", "圆角矩形"),
-    ELLIPSE("ellipse", "椭圆"),
-    REGULAR_POLYGON("regular_polygon", "正多边形"),
-    STAR("star", "星形"),
-    POLYLINE("polyline", "折线"),
-    POLYGON("polygon", "多边形"),
-    BEZIER("bezier", "贝塞尔曲线"),
+enum class ShapeType(val id: String) {
+    LINE("line"),
+    RECT("rect"),
+    ROUNDED_RECT("rounded_rect"),
+    ELLIPSE("ellipse"),
+    REGULAR_POLYGON("regular_polygon"),
+    STAR("star"),
+    POLYLINE("polyline"),
+    POLYGON("polygon"),
+    BEZIER("bezier"),
 }
 
 /**
  * 形状样式填充模式
  */
-enum class ShapeFillMode(val id: Int, val label: String) {
-    STROKE(0, "仅描边"),
-    FILL(1, "仅填充"),
-    STROKE_AND_FILL(2, "描边与填充"),
+enum class ShapeFillMode(val id: Int) {
+    STROKE(0),
+    FILL(1),
+    STROKE_AND_FILL(2),
 }
 
 /**

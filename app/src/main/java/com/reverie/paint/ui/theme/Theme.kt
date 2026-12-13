@@ -732,26 +732,6 @@ object Theme {
 val Morandi: AppColors
     get() = Theme.current
 
-val BrushPresets =
-    listOf(
-        BrushPreset("钢笔", 4.0),
-        BrushPreset("铅笔", 2.0),
-        BrushPreset("马克笔", 18.0),
-        BrushPreset("毛笔", 12.0),
-        BrushPreset("喷枪", 30.0),
-        BrushPreset("圆头", 40.0),
-    )
-
-val CanvasPresets =
-    listOf(
-        CanvasPreset("手机", 1080, 1920),
-        CanvasPreset("方形", 2000, 2000),
-        CanvasPreset("横屏", 1920, 1080),
-        CanvasPreset("A4", 2480, 3508),
-        CanvasPreset("壁纸", 1440, 3120),
-        CanvasPreset("2K", 2560, 1440),
-    )
-
 val ColorSwatches =
     listOf(
         "#262A30",
