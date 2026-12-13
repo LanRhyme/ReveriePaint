@@ -90,8 +90,9 @@ clang --target=wasm32 -O2 -nostdlib -Wl,--no-entry \
 
 ### 打包与宿主自检命令
 
-- 打包标准 `.revplugin`（注意勿将符号链接或额外父目录打进 ZIP 根层）:
-  `cd my-plugin && zip -r ../my-plugin.revplugin . -x ".*" "__MACOSX/*"`
+- 推荐在独立插件仓库中使用官方 Skill [reverie-plugin-dev](../../.agents/skills/reverie-plugin-dev/SKILL.md) 提供的 `./pack.sh` 或 `pack_plugin.py --pack .` 自动校验并打包 `plugin/` 至 `dist/<id>.revplugin`
+- 手动打包标准 `.revplugin`（注意在 `plugin/` 根层执行，勿将符号链接、子模块或外层目录打进 ZIP）:
+  `cd plugin && zip -r ../dist/my-plugin.revplugin . -x ".*" "__MACOSX/*"`
 - 验证纯 Kotlin Manifest/Schema/Permission/Widget 模型单测:
   `./gradlew :app:testDebugUnitTest --tests "com.reverie.paint.model.Plugin*" --tests "com.reverie.paint.model.plugin.*"`
 - 验证本机 C++ QuickJS 与 wasm3 沙盒宿主机测试:

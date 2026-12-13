@@ -38,35 +38,62 @@ description: 设计、脚手架生成、校验并打包 ReveriePaint `.revplugin
 
 ---
 
-## 3. 独立插件仓库规范与初始化 / 校验 / 打包
+## 3. 独立插件仓库规范（Submodule 标准布局）与初始化 / 校验 / 打包
 
-### 3.1 仓库边界铁律（必读）
+### 3.1 仓库布局铁律（必读）
 
-- **禁止在 ReveriePaint 源码仓库内新建第三方插件**: `ReveriePaint` 源码库及其 `plugin-samples/` 仅作为只读参考、校验脚本与官方内置样例来源，绝不要把用户的新插件代码或产物写进 `ReveriePaint` 仓库目录里
-- **为每个新插件创建独立项目仓库**: 在外部工作目录新建统一结构的独立插件目录（例如 `../<plugin-slug>/` 或用户指定路径），建议执行 `git init` 并配置 `.gitignore` 忽略临时文件，再用本 Skill 脚本生成标准结构:
+- **禁止在 ReveriePaint 客户端源码仓库内直接新建第三方插件**: `plugin-samples/` 仅用于官方内置样例
+- **标准独立插件仓库结构**: 新建独立目录并 `git init`，将 ReveriePaint 官方仓库以**浅克隆 + 稀疏检出 Git Submodule** 挂载到 `vendor/reverie-paint/`，插件本体源码放在 `plugin/` 子目录，`pack.sh` 只打包 `plugin/`，彻底杜绝子模块与工程文件被误打进 `.revplugin`：
+
+```text
+my-reverie-plugin/
+├─ .gitmodules                    # -> vendor/reverie-paint
+├─ .gitignore                     # 忽略 dist/、*.revplugin、.DS_Store
+├─ README.md                      # 仓库说明与子模块拉取步骤
+├─ pack.sh                        # 调用 vendor/reverie-paint 内的 pack_plugin.py 打包 plugin/
+├─ vendor/reverie-paint/          # git submodule（浅克隆 + 稀疏检出，仅数 MB）
+├─ plugin/                        # 真正打入 .revplugin 根目录的源码
+│  ├─ manifest.json
+│  ├─ params.json                 # (可选)
+│  ├─ i18n/zh-CN.json
+│  ├─ README.md
+│  └─ scripts/ | shaders/ | wasm/ | ui/ | palettes/
+└─ dist/                          # 打包输出目录（不入 git）
+```
+
+### 3.2 创建独立插件仓库与初始化脚手架
 
 ```bash
-# 假设 ~/ReveriePaint 为只读参考源码仓库，在同级目录创建独立插件项目
-mkdir -p ../my-reverie-plugin && cd ../my-reverie-plugin && git init
+mkdir -p my-reverie-plugin && cd my-reverie-plugin && git init
 
-python3 ../ReveriePaint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
+# 1. 添加官方仓库为浅克隆子模块（若主干暂未合并插件 Skill，自动切至 feat/plugin-system）
+git submodule add --depth 1 https://github.com/LanRhyme/ReveriePaint.git vendor/reverie-paint
+if [ ! -f vendor/reverie-paint/.agents/skills/reverie-plugin-dev/SKILL.md ]; then
+  git -C vendor/reverie-paint fetch --depth 1 origin feat/plugin-system
+  git -C vendor/reverie-paint checkout -B feat/plugin-system origin/feat/plugin-system
+fi
+
+# 2. 开启稀疏检出，仅拉取 Skill、文档、官方样例与 model/plugin 契约（跳过 264MB 原生 .so）
+git -C vendor/reverie-paint sparse-checkout set --no-cone \
+  .agents/skills docs/plugin plugin-samples app/src/main/java/com/reverie/paint/model/plugin
+
+# 3. 使用 Skill 脚本初始化统一项目布局（plugin/ + pack.sh + .gitignore + README.md）
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
   --init . \
   --type script_js \
   --id org.example.myplugin \
   --name "My Plugin"
 ```
 
-可选 `--type`: `script_js`、`filter_shader`、`pixel_wasm`、`resource_pack`
+可选 `--type`: `script_js`、`filter_shader`、`pixel_wasm`、`resource_pack`；如需裸包目录可传 `--layout raw`
 
-### 3.2 静态校验与打包 `.revplugin`
+### 3.3 静态校验与打包 `.revplugin`
 ```bash
-# 在独立插件项目根目录执行静态校验（检查 manifest、路径安全、权限名、文件存在性、大小预算与 params.json）
-python3 ../ReveriePaint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py --check .
+# 从项目根目录自动识别 plugin/ 并静态校验
+python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py --check .
 
-# 校验并打包成标准 ZIP（自动排除隐藏文件与符号链接，输出到独立的 dist/ 目录）
-python3 ../ReveriePaint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
-  --pack . \
-  --out ./dist/org.example.myplugin.revplugin
+# 校验并打包至 ./dist/<plugin_id>.revplugin（或直接运行 ./pack.sh）
+./pack.sh
 ```
 
 ---

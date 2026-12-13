@@ -114,6 +114,16 @@ def should_skip_rel(rel: str) -> bool:
     return False
 
 
+def resolve_plugin_source(target: Path) -> Path:
+    """Resolve either a raw plugin directory (manifest.json at root) or a project repo root (plugin/manifest.json)."""
+    if (target / "manifest.json").is_file():
+        return target
+    nested = target / "plugin"
+    if (nested / "manifest.json").is_file():
+        return nested
+    return target
+
+
 def validate_plugin_dir(root: Path) -> list[str]:
     errors: list[str] = []
     manifest_file = root / "manifest.json"
@@ -294,8 +304,10 @@ def pack_plugin_dir(root: Path, out_zip: Path) -> None:
             zf.write(p, rel)
 
 
-def scaffold_plugin(target: Path, ptype: str, pid: str, name: str) -> None:
+def scaffold_plugin(target: Path, ptype: str, pid: str, name: str, layout: str = "project") -> None:
     target.mkdir(parents=True, exist_ok=True)
+    pkg_dir = target / "plugin" if layout == "project" else target
+    pkg_dir.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, object] = {
         "schemaVersion": 1,
         "apiVersion": 1,
@@ -313,8 +325,8 @@ def scaffold_plugin(target: Path, ptype: str, pid: str, name: str) -> None:
         manifest["permissions"] = ["document_meta", "layer_read"]
         manifest["script"] = "scripts/main.js"
         manifest["params"] = "params.json"
-        (target / "scripts").mkdir(exist_ok=True)
-        (target / "scripts/main.js").write_text(
+        (pkg_dir / "scripts").mkdir(exist_ok=True)
+        (pkg_dir / "scripts/main.js").write_text(
             "function invoke(method, args) {\n"
             "  const res = JSON.parse(host.invoke(method, args || {}));\n"
             "  if (!res.ok) throw new Error(res.error || 'host error');\n"
@@ -327,7 +339,7 @@ def scaffold_plugin(target: Path, ptype: str, pid: str, name: str) -> None:
             "}\n",
             encoding="utf-8",
         )
-        (target / "params.json").write_text(
+        (pkg_dir / "params.json").write_text(
             json.dumps({"params": [{"key": "strength", "type": "float", "label": "Strength", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05}]}, indent=2) + "\n",
             encoding="utf-8",
         )
@@ -335,8 +347,8 @@ def scaffold_plugin(target: Path, ptype: str, pid: str, name: str) -> None:
         manifest["permissions"] = ["layer_read", "layer_write"]
         manifest["shader"] = "shaders/main.frag"
         manifest["params"] = "params.json"
-        (target / "shaders").mkdir(exist_ok=True)
-        (target / "shaders/main.frag").write_text(
+        (pkg_dir / "shaders").mkdir(exist_ok=True)
+        (pkg_dir / "shaders/main.frag").write_text(
             "precision mediump float;\n"
             "varying vec2 vTexCoord;\n"
             "uniform sampler2D uInput;\n"
@@ -350,15 +362,15 @@ def scaffold_plugin(target: Path, ptype: str, pid: str, name: str) -> None:
             "}\n",
             encoding="utf-8",
         )
-        (target / "params.json").write_text(
+        (pkg_dir / "params.json").write_text(
             json.dumps({"params": [{"key": "strength", "type": "float", "label": "Strength", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.05}]}, indent=2) + "\n",
             encoding="utf-8",
         )
     elif ptype == "pixel_wasm":
         manifest["permissions"] = ["layer_read", "layer_write"]
         manifest["wasm"] = "wasm/main.wasm"
-        (target / "wasm").mkdir(exist_ok=True)
-        (target / "wasm/main.c").write_text(
+        (pkg_dir / "wasm").mkdir(exist_ok=True)
+        (pkg_dir / "wasm/main.c").write_text(
             "#include <stdint.h>\n"
             "int32_t process(int32_t w, int32_t h, int32_t paramsOffset, int32_t paramsLen) {\n"
             "  volatile uint8_t *px = (volatile uint8_t *)0;\n"
@@ -376,44 +388,79 @@ def scaffold_plugin(target: Path, ptype: str, pid: str, name: str) -> None:
     elif ptype == "resource_pack":
         manifest["permissions"] = ["palette_write"]
         manifest["palette"] = "palettes/palette.json"
-        (target / "palettes").mkdir(exist_ok=True)
-        (target / "palettes/palette.json").write_text(
+        (pkg_dir / "palettes").mkdir(exist_ok=True)
+        (pkg_dir / "palettes/palette.json").write_text(
             json.dumps({"palettes": [{"name": name, "colors": ["#D8CFC4", "#8F9E9C", "#7C8F9E"]}]}, indent=2) + "\n",
             encoding="utf-8",
         )
 
     manifest["i18n"] = {"zh-CN": "i18n/zh-CN.json"}
-    (target / "i18n").mkdir(exist_ok=True)
+    (pkg_dir / "i18n").mkdir(exist_ok=True)
     i18n_data: dict[str, object] = {"name": name, "description": f"{name} plugin"}
     if "params" in manifest:
         i18n_data["params"] = {"strength": "强度"}
-    (target / "i18n/zh-CN.json").write_text(json.dumps(i18n_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    (target / ".gitignore").write_text("dist/\n*.revplugin\n.DS_Store\n", encoding="utf-8")
-    (target / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    (target / "README.md").write_text(f"# {name}\n\nPlugin starter for ReveriePaint\n", encoding="utf-8")
+    (pkg_dir / "i18n/zh-CN.json").write_text(json.dumps(i18n_data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (pkg_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (pkg_dir / "README.md").write_text(f"# {name}\n\nPlugin starter for ReveriePaint\n", encoding="utf-8")
+
+    if layout == "project":
+        (target / ".gitignore").write_text("dist/\n*.revplugin\n.DS_Store\n", encoding="utf-8")
+        (target / "README.md").write_text(
+            f"# {name} ({pid})\n\n"
+            "ReveriePaint standalone `.revplugin` repository\n\n"
+            "## Setup Reference Submodule\n\n"
+            "```bash\n"
+            "git submodule update --init --depth 1 vendor/reverie-paint\n"
+            "git -C vendor/reverie-paint sparse-checkout set --no-cone "
+            ".agents/skills docs/plugin plugin-samples app/src/main/java/com/reverie/paint/model/plugin\n"
+            "```\n\n"
+            "## Build `.revplugin`\n\n"
+            "```bash\n"
+            "./pack.sh\n"
+            "```\n",
+            encoding="utf-8",
+        )
+        pack_sh = target / "pack.sh"
+        pack_sh.write_text(
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            "cd \"$(dirname \"$0\")\"\n"
+            "PACKER=\"vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py\"\n"
+            "if [ ! -f \"$PACKER\" ]; then\n"
+            "  echo \"Missing $PACKER, run: git submodule update --init --depth 1 vendor/reverie-paint\" >&2\n"
+            "  exit 1\n"
+            "fi\n"
+            "python3 \"$PACKER\" --pack .\n",
+            encoding="utf-8",
+        )
+        os.chmod(pack_sh, 0o755)
+    else:
+        (target / ".gitignore").write_text("dist/\n*.revplugin\n.DS_Store\n", encoding="utf-8")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Scaffold, validate, and pack .revplugin packages")
-    parser.add_argument("--init", type=Path, help="Create a starter plugin directory")
+    parser.add_argument("--init", type=Path, help="Create a starter plugin repository or directory")
+    parser.add_argument("--layout", choices=["project", "raw"], default="project", help="Scaffold layout: project (plugin/ + pack.sh + README) or raw")
     parser.add_argument("--type", choices=sorted(VALID_TYPES), default="script_js")
     parser.add_argument("--id", default="org.example.sample")
     parser.add_argument("--name", default="Sample Plugin")
-    parser.add_argument("--check", type=Path, help="Validate a plugin source directory")
-    parser.add_argument("--pack", type=Path, help="Validate and pack a plugin directory")
+    parser.add_argument("--check", type=Path, help="Validate a plugin project or source directory")
+    parser.add_argument("--pack", type=Path, help="Validate and pack a plugin project or source directory")
     parser.add_argument("--out", type=Path, help="Output .revplugin file path (used with --pack)")
     args = parser.parse_args()
 
     if args.init:
-        scaffold_plugin(args.init, args.type, args.id, args.name)
-        print(f"Scaffolded {args.type} plugin at {args.init}")
+        scaffold_plugin(args.init, args.type, args.id, args.name, layout=args.layout)
+        print(f"Scaffolded {args.type} ({args.layout}) plugin at {args.init}")
         return 0
 
-    target = args.pack or args.check
-    if not target:
+    raw_target = args.pack or args.check
+    if not raw_target:
         parser.print_help()
         return 2
 
+    target = resolve_plugin_source(raw_target)
     errors = validate_plugin_dir(target)
     if errors:
         print("Validation failed:", file=sys.stderr)
@@ -423,7 +470,13 @@ def main() -> int:
 
     print(f"Validation passed: {target}")
     if args.pack:
-        out_path = args.out or target.with_suffix(".revplugin")
+        if args.out is not None:
+            out_path = args.out
+        elif target != raw_target:
+            pid = json.loads((target / "manifest.json").read_text(encoding="utf-8"))["id"]
+            out_path = raw_target / "dist" / f"{pid}.revplugin"
+        else:
+            out_path = target.with_suffix(".revplugin")
         pack_plugin_dir(target, out_path)
         print(f"Packed: {out_path} ({out_path.stat().st_size} bytes)")
     return 0
