@@ -454,7 +454,7 @@ class MainActivity : ComponentActivity() {
         CoroutineScope(Dispatchers.Main).launch {
             for ((uri, fileName) in files) {
                 awaitPluginImportIdle(vm)
-                val idsBefore = vm.installedPlugins.map { it.id }.toSet()
+                val beforeSnapshot = vm.installedPlugins.associate { it.id to (it.installedAt to it.storedVersion) }
                 val errorBefore = vm.pluginInstallError
                 val promptBefore = vm.pluginPermissionPrompt
                 vm.importPluginFromUri(uri)
@@ -475,8 +475,11 @@ class MainActivity : ComponentActivity() {
                     prompt != null && prompt !== promptBefore -> Unit
                     // 绘画页的 actionToast 已提示成功, 其余页面补一条可见提示
                     vm.currentPage != Page.PAINTING -> {
-                        val label = vm.installedPlugins.firstOrNull { it.id !in idsBefore }?.displayName
-                            ?: fileName.substringAfterLast('/')
+                        val changed = vm.installedPlugins.firstOrNull {
+                            val prev = beforeSnapshot[it.id]
+                            prev == null || prev.first != it.installedAt || prev.second != it.storedVersion
+                        }
+                        val label = changed?.displayName ?: fileName.substringAfterLast('/')
                         android.widget.Toast
                             .makeText(
                                 this@MainActivity,

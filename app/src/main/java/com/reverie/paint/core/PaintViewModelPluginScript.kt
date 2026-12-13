@@ -258,6 +258,7 @@ internal fun PaintViewModel.invokePluginHostFromWebView(
         }
     } finally {
         webViewBridgeLock.unlock()
+        scheduleDrainPendingSurfaceActions()
     }
 }
 
@@ -331,6 +332,13 @@ internal fun PaintViewModel.invokePluginHostFromJob(
         }
     } finally {
         jobDispatchLock.unlock()
+        scheduleDrainPendingSurfaceActions()
+    }
+}
+
+private fun PaintViewModel.scheduleDrainPendingSurfaceActions() {
+    if (hasPendingSurfaceActions && !pluginWebViewCallActive) {
+        mainHandler.post { drainNextPendingSurfaceAction() }
     }
 }
 
@@ -1176,8 +1184,21 @@ internal fun PaintViewModel.dispatchPluginHostApi(
             if (format !in listOf("png", "jpg", "jpeg", "webp", "kra", "psd")) {
                 return PluginHostBridge.error("unsupported format")
             }
-            val done = mainSync { pluginExportRequest = format; pluginExportRequestConsumed = false }
-            if (!done) return pluginSyncFailure("main thread timeout")
+            val outcome = mainRead {
+                when {
+                    isCollabFullSaveRestricted() -> 1
+                    pluginExportRequest != null && currentPage == Page.PAINTING -> 2
+                    else -> {
+                        pluginExportRequest = format
+                        pluginExportRequestConsumed = false
+                        0
+                    }
+                }
+            } ?: return pluginSyncFailure("main thread timeout")
+            when (outcome) {
+                1 -> return PluginHostBridge.error("export restricted in collab")
+                2 -> return PluginHostBridge.error("an export request is already awaiting user confirmation")
+            }
             PluginHostBridge.ok(null)
         }
         "selection.feather", "selection.grow", "selection.shrink", "selection.smooth" -> {

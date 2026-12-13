@@ -103,6 +103,31 @@ static void testJsCallAndHost()
     CHECK(result.find("\"echoed\":3") != std::string::npos, "host bridge roundtrip");
     const std::string missing = reverie_plugin::jsCall(h, "nope", "{}", 2000);
     CHECK(missing.find("\"ok\":false") != std::string::npos, "missing fn envelope");
+
+    err = reverie_plugin::jsEval(
+        h,
+        "function retUndefined() {}"
+        "function retCyclic() { const a = {}; a.self = a; return a; }"
+        "function badHostArg() { host.invoke('echo', 1n); }"
+        "function logSym() { host.log(Symbol('s')); return 42; }",
+        "edge.js", 2000);
+    CHECK(err.empty(), ("js edge eval: " + err).c_str());
+
+    const std::string undefRes = reverie_plugin::jsCall(h, "retUndefined", "{}", 2000);
+    CHECK(undefRes == R"({"ok":true,"value":null})", ("undefined must yield valid null envelope, got: " + undefRes).c_str());
+
+    const std::string badArgsRes = reverie_plugin::jsCall(h, "main", "{bad json", 2000);
+    CHECK(badArgsRes.find("\"ok\":false") != std::string::npos, "invalid args json fails");
+
+    const std::string cyclicRes = reverie_plugin::jsCall(h, "retCyclic", "{}", 2000);
+    CHECK(cyclicRes.find("\"ok\":false") != std::string::npos, ("cyclic return must yield error envelope, got: " + cyclicRes).c_str());
+
+    const std::string hostArgRes = reverie_plugin::jsCall(h, "badHostArg", "{}", 2000);
+    CHECK(hostArgRes.find("\"ok\":false") != std::string::npos, ("unserializable host args must error, got: " + hostArgRes).c_str());
+
+    const std::string afterErr = reverie_plugin::jsCall(h, "logSym", "{}", 2000);
+    CHECK(afterErr == R"({"ok":true,"value":42})", ("persistent ctx must stay clean after exceptions, got: " + afterErr).c_str());
+
     reverie_plugin::jsDestroy(h);
 }
 

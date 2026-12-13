@@ -73,6 +73,8 @@ import com.reverie.paint.core.PluginInstallFailure
 import com.reverie.paint.core.clearPluginLog
 import com.reverie.paint.core.confirmPluginPermissions
 import com.reverie.paint.core.confirmUninstallPlugin
+import com.reverie.paint.core.dismissPluginPermissionPrompt
+import com.reverie.paint.core.enablePlugins
 import com.reverie.paint.core.importPluginFromUri
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.openPluginConsole
@@ -263,9 +265,7 @@ internal fun PluginManagerContent(
             onLogClick = { vm.openPluginLog() },
             onConsoleClick = { vm.openPluginConsole() },
             onEnableAll = {
-                visiblePlugins.forEach { plugin ->
-                    if (!plugin.isBroken && !plugin.enabled) vm.setPluginEnabled(plugin.id, true)
-                }
+                vm.enablePlugins(visiblePlugins.map { it.id })
             },
             onDisableAll = {
                 visiblePlugins.forEach { plugin ->
@@ -820,7 +820,7 @@ private fun PluginPermissionDialog(vm: PaintViewModel, plugin: InstalledPlugin) 
     val colors = Theme.current
     val manifest = plugin.manifest ?: return
     ReDialogSurface(
-        onDismissRequest = { vm.pluginPermissionPrompt = null },
+        onDismissRequest = { vm.dismissPluginPermissionPrompt() },
         maxWidth = 380.dp,
         containerColor = colors.panel,
     ) {
@@ -859,7 +859,7 @@ private fun PluginPermissionDialog(vm: PaintViewModel, plugin: InstalledPlugin) 
         ) {
             ReTextButton(
                 text = stringResource(R.string.plugin_permission_deny),
-                onClick = { vm.pluginPermissionPrompt = null },
+                onClick = { vm.dismissPluginPermissionPrompt() },
                 textColor = colors.subText,
                 fontSize = 14.sp,
             )

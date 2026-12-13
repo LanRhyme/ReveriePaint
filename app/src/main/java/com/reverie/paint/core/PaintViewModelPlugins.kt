@@ -70,6 +70,7 @@ internal var PaintViewModel.pluginTexts: Map<String, PluginLocalizedText> by mut
 internal var PaintViewModel.pluginImportBusy: Boolean by mutableStateOf(false)
 internal var PaintViewModel.pluginInstallError: PluginInstallFailure? by mutableStateOf(null)
 internal var PaintViewModel.pluginPermissionPrompt: InstalledPlugin? by mutableStateOf(null)
+private val pendingPermissionPromptIds = ArrayDeque<String>()
 internal var PaintViewModel.pluginUninstallPrompt: InstalledPlugin? by mutableStateOf(null)
 internal var PaintViewModel.pluginDetailId: String? by mutableStateOf(null)
 internal var PaintViewModel.pluginDetailReadme: String? by mutableStateOf(null)
@@ -122,6 +123,17 @@ private fun PaintViewModel.syncAllPluginRegistries() {
 
 // ---------------------------------------------------------------- 扫描与导入
 
+private fun InstalledPlugin.authKey(): List<Any?> =
+    listOf(id, enabled, granted, isBroken, storedVersion, installedAt)
+
+private fun List<InstalledPlugin>.sameAuthState(other: List<InstalledPlugin>): Boolean {
+    if (size != other.size) return false
+    for (i in indices) {
+        if (this[i].authKey() != other[i].authKey()) return false
+    }
+    return true
+}
+
 internal fun PaintViewModel.refreshInstalledPlugins() {
     if (!isAppContextReady()) return
     val seq = ++pluginRefreshSeq
@@ -132,8 +144,10 @@ internal fun PaintViewModel.refreshInstalledPlugins() {
         val texts = loadPluginTexts(list)
         withContext(Dispatchers.Main) {
             if (seq != pluginRefreshSeq) return@withContext
+            val authChanged = !installedPlugins.sameAuthState(list)
             installedPlugins = list
-            bumpPluginAuthEpoch()
+            // 仅在启停/授权/安装版本实际变化时递增纪元, 避免打开插件窗触发无谓的总线与定时器清空
+            if (authChanged) bumpPluginAuthEpoch()
             pluginIcons = icons
             pluginTexts = texts
             syncAllPluginRegistries()
@@ -206,19 +220,18 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
                 }
             }
             installedPlugins = list
-            bumpPluginAuthEpoch()
-            // 覆盖升级后旧版本登记的手势屏蔽不得继续生效 (新版本可能改主意)
+            // 覆盖升级后旧作业不得继续写回: 只取消被升级插件自身的网络/文件/定时/总线/手势状态, 不波及其他插件
             if (result is PluginInstallResult.Success) {
-                resetPluginGestureSuppressions(result.plugin.id)
-                resetPluginBus(result.plugin.id)
+                val upgradedId = result.plugin.id
+                bumpPluginAuthEpoch()
+                // 覆盖升级后旧版本登记的手势屏蔽不得继续生效 (新版本可能改主意)
+                resetPluginGestureSuppressions(upgradedId)
+                resetPluginBus(upgradedId)
+                NetJobRegistry.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
+                PluginWorkspace.clearPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
+                PluginFileJobs.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
+                JobScheduler.cancelPlugin(upgradedId, "plugin upgraded")
             }
-            // 覆盖升级后旧作业不得继续写回: 授权纪元已变, 在途网络/定时任务一并取消
-            NetJobRegistry.cancelAll(this@importPluginFromUri, "plugin upgraded")
-            if (result is PluginInstallResult.Success) {
-                PluginWorkspace.clearPlugin(this@importPluginFromUri, result.plugin.id, "plugin upgraded")
-                PluginFileJobs.cancelPlugin(this@importPluginFromUri, result.plugin.id, "plugin upgraded")
-            }
-            JobScheduler.cancelAll("plugin upgraded")
             pluginIcons = icons
             pluginTexts = texts
             syncAllPluginRegistries()
@@ -282,11 +295,43 @@ internal fun PaintViewModel.setPluginEnabled(id: String, enabled: Boolean) {
         PluginOverlayState.clearIfOwnedBy(id)
         // 停用后该插件登记的手势屏蔽不得继续替用户吞掉长按吸色 (只清它自己的)
         resetPluginGestureSuppressions(id)
-    resetPluginBus(id)
         resetPluginBus(id)
     }
     syncAllPluginRegistries()
     onPluginEnabledChanged(id, enabled)
+}
+
+/** 批量启用插件: 无需确认高危权限的立即启用, 需确认的按顺序逐一弹窗而不互相覆盖 */
+internal fun PaintViewModel.enablePlugins(ids: List<String>) {
+    if (!isAppContextReady()) return
+    for (id in ids) {
+        val plugin = installedPlugins.find { it.id == id } ?: continue
+        if (plugin.isBroken || plugin.enabled) continue
+        if (!plugin.needsPermissionConfirm) {
+            setPluginEnabled(id, true)
+        } else if (pluginPermissionPrompt == null) {
+            pluginPermissionPrompt = plugin
+        } else if (pluginPermissionPrompt?.id != id && id !in pendingPermissionPromptIds) {
+            pendingPermissionPromptIds.addLast(id)
+        }
+    }
+}
+
+private fun PaintViewModel.showNextPendingPermissionPrompt() {
+    while (pendingPermissionPromptIds.isNotEmpty()) {
+        val nextId = pendingPermissionPromptIds.removeFirst()
+        val next = installedPlugins.find { it.id == nextId } ?: continue
+        if (!next.isBroken && !next.enabled && next.needsPermissionConfirm) {
+            pluginPermissionPrompt = next
+            return
+        }
+    }
+}
+
+/** 拒绝/关闭当前高危权限确认弹窗, 如有排队的下一项则继续弹出 */
+internal fun PaintViewModel.dismissPluginPermissionPrompt() {
+    pluginPermissionPrompt = null
+    showNextPendingPermissionPrompt()
 }
 
 /** 用户在权限确认对话框点「同意并启用」 */
@@ -302,6 +347,7 @@ internal fun PaintViewModel.confirmPluginPermissions(id: String) {
     }
     bumpPluginAuthEpoch()
     pluginPermissionPrompt = null
+    showNextPendingPermissionPrompt()
     syncAllPluginRegistries()
     onPluginEnabledChanged(id, true)
     showActionToast(R.string.plugin_enabled_toast, null, plugin.displayName)
@@ -313,6 +359,10 @@ internal fun PaintViewModel.requestUninstallPlugin(id: String) {
 
 internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     pluginUninstallPrompt = null
+    pendingPermissionPromptIds.removeAll { it == id }
+    if (pluginPermissionPrompt?.id == id) {
+        dismissPluginPermissionPrompt()
+    }
     if (!isAppContextReady()) return
     if (pluginFilterSession?.pluginId == id) cancelPluginFilter()
     if (activePluginToolId == id) activePluginToolId = null
@@ -930,6 +980,7 @@ private fun PaintViewModel.appendPluginConsoleOutput(text: String) {
  */
 internal fun PaintViewModel.resetPluginRuntimeState() {
     closePluginForm()
+    pendingPermissionPromptIds.clear()
     pluginPermissionPrompt = null
     pluginUninstallPrompt = null
     pluginInstallError = null

@@ -10,6 +10,8 @@ package com.reverie.paint.core.plugin
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
+import android.os.SystemClock
 import com.reverie.paint.core.ReverieCoreBridge
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
@@ -23,6 +25,9 @@ class PluginWasmRuntime(
 
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
+    // 看门狗必须挂在独立于 WASM 工作线程的 Looper 上, 否则死循环模块会堵死自己的超时回调
+    private val watchdogHandler = Handler(Looper.getMainLooper())
+    private val watchdogToken = Any()
     private var resultBitmap: Bitmap? = null
     private var transfer: ByteBuffer? = null
 
@@ -50,17 +55,19 @@ class PluginWasmRuntime(
         // wasm3 无指令 fuel: 死循环模块会占住工作线程, 看门狗超时先隔离回调,
         // 避免 pfBusy 永真导致预览卡死 (泄漏线程为已文档化的沙盒限制)
         val completed = java.util.concurrent.atomic.AtomicBoolean(false)
-        h.post {
-            val result = processInternal(src, schema, values)
-            if (completed.compareAndSet(false, true)) onDone(result)
-        }
-        h.postDelayed({
+        val watchdog = Runnable {
             if (completed.compareAndSet(false, true)) {
                 compileError = "wasm processing timed out (module isolated)"
                 PluginDiagnostics.log("wasm.timeout", "entry" to entryFunc)
                 onDone(null)
             }
-        }, WATCHDOG_MS)
+        }
+        watchdogHandler.postAtTime(watchdog, watchdogToken, SystemClock.uptimeMillis() + WATCHDOG_MS)
+        h.post {
+            val result = processInternal(src, schema, values)
+            watchdogHandler.removeCallbacks(watchdog)
+            if (completed.compareAndSet(false, true)) onDone(result)
+        }
     }
 
     override fun recycleSource(bitmap: Bitmap) {
@@ -108,6 +115,7 @@ class PluginWasmRuntime(
     }
 
     override fun destroy() {
+        watchdogHandler.removeCallbacksAndMessages(watchdogToken)
         val h = handler
         val t = thread
         handler = null

@@ -90,6 +90,7 @@ import com.reverie.paint.core.pluginPanelUsesHtml
 import com.reverie.paint.core.pluginPanelUsesWidgets
 import com.reverie.paint.core.pluginPanels
 import com.reverie.paint.core.pluginScriptBusy
+import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.refreshPluginPanelSurface
 import com.reverie.paint.core.resetPluginPanelValues
 import com.reverie.paint.core.setPluginPanelCollapsed
@@ -181,6 +182,7 @@ private fun PluginPanelWindow(
     val icon = vm.pluginPanelIcons[entry.key]
     val params = vm.pluginPanelParams[entry.key]
     val surface = vm.pluginPanelSurfaces[entry.key]
+    val localized = vm.pluginTexts[entry.pluginId]
     val panelWidthDp = (entry.width ?: surface?.tree?.width ?: 212).coerceIn(160, 420)
     var colorPickerKey by remember(entry.key) { mutableStateOf<String?>(null) }
 
@@ -446,8 +448,8 @@ private fun PluginPanelWindow(
                                     CompactPluginParamList(
                                         schema = schema,
                                         values = params.values,
-                                        paramLabels = null,
-                                        optionLabels = null,
+                                        paramLabels = localized?.paramLabels,
+                                        optionLabels = localized?.optionLabels,
                                         onPickColor = { colorPickerKey = it },
                                         onValueChange = { k, v -> vm.updatePluginPanelValue(entry.key, k, v) },
                                         modifier = Modifier
@@ -498,7 +500,7 @@ private fun PluginPanelWindow(
             val current = (params.values[pickerKey] as? PluginParamValue.ColorVal)?.argb ?: def.defaultArgb
             FullColorPickerDialog(
                 vm = vm,
-                title = def.label,
+                title = localized?.paramLabels?.get(def.key) ?: def.label,
                 initialColor = Color(current),
                 onColorSelected = { c ->
                     vm.updatePluginPanelValue(entry.key, pickerKey, PluginParamValue.ColorVal(c.toArgb()))

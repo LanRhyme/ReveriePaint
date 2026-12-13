@@ -12,8 +12,8 @@
  * 归属与可见性: 条目按 pluginId 记账, 插件只看得到/改得动自己的条目; 读路径取**所有插件的并集**
  * (任一插件屏蔽即不执行)。表为空时读路径零分配早退 —— 没有任何屏蔽条目时行为与改动前逐字等价。
  *
- * 生命周期: 插件停用 / 卸载 / 覆盖升级 / 授权纪元变化 / 文档切换时整表清空 ([resetPluginGestureSuppressions],
- * 挂接点与 PluginHostView.resetPluginViewHolds 完全一致: bumpPluginAuthEpoch 与 pluginDocGeneration 的 setter)。
+ * 生命周期: 插件停用 / 卸载 / 覆盖升级时仅清该插件自己的屏蔽条目 ([resetPluginGestureSuppressions(pluginId)])。
+ * 列表刷新、授权纪元变化与文档切换**不清** —— 手势屏蔽是输入行为偏好, 清了会导致静默失效且无法自愈。
  * 工具切换**不清** —— 屏蔽本身就是按工具声明的, 清了等于立刻失效。
  *
  * 线程: 表是写时重建的不可变快照 + @Volatile 发布; 触摸分发 (主线程) 读它无锁无分配,

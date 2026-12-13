@@ -74,10 +74,20 @@ bool isSafeEntryName(const std::string &name)
     return true;
 }
 
+void clearJsException(JSContext *ctx)
+{
+    JSValue exc = JS_GetException(ctx);
+    JS_FreeValue(ctx, exc);
+}
+
 std::string jsValueToStdString(JSContext *ctx, JSValueConst v)
 {
     const char *s = JS_ToCString(ctx, v);
-    if (!s) return std::string();
+    if (!s) {
+        // Symbol 等无法隐式转字符串的值会留下挂起异常, 清掉防止泄漏到常驻上下文的下一次调用
+        clearJsException(ctx);
+        return std::string();
+    }
     std::string out(s);
     JS_FreeCString(ctx, s);
     return out;
@@ -88,7 +98,9 @@ std::string jsExceptionDescription(JSContext *ctx)
     JSValue exc = JS_GetException(ctx);
     std::string desc = jsValueToStdString(ctx, exc);
     JSValue stack = JS_GetPropertyStr(ctx, exc, "stack");
-    if (!JS_IsUndefined(stack)) {
+    if (JS_IsException(stack)) {
+        clearJsException(ctx);
+    } else if (!JS_IsUndefined(stack)) {
         const std::string st = jsValueToStdString(ctx, stack);
         if (!st.empty()) desc += "\n" + st;
     }
@@ -97,15 +109,37 @@ std::string jsExceptionDescription(JSContext *ctx)
     return desc;
 }
 
+std::string jsErrorEnvelope(JSContext *ctx, const std::string &err)
+{
+    JSValue obj = JS_NewObject(ctx);
+    JS_SetPropertyStr(ctx, obj, "ok", JS_FALSE);
+    JS_SetPropertyStr(ctx, obj, "error", JS_NewString(ctx, err.c_str()));
+    JSValue json = JS_JSONStringify(ctx, obj, JS_UNDEFINED, JS_UNDEFINED);
+    std::string out = R"({"ok":false,"error":"script error"})";
+    if (JS_IsException(json)) {
+        clearJsException(ctx);
+    } else if (!JS_IsUndefined(json)) {
+        out = jsValueToStdString(ctx, json);
+    }
+    JS_FreeValue(ctx, json);
+    JS_FreeValue(ctx, obj);
+    return out;
+}
+
 JSValue jsHostInvoke(JSContext *ctx, JSValueConst, int argc, JSValueConst *argv)
 {
     auto *sb = static_cast<JsSandbox *>(JS_GetContextOpaque(ctx));
     if (argc < 1 || !sb) return JS_ThrowTypeError(ctx, "host.invoke(method[, argsJson])");
     const std::string method = jsValueToStdString(ctx, argv[0]);
     std::string args = "{}";
-    if (argc >= 2) {
+    if (argc >= 2 && !JS_IsUndefined(argv[1])) {
         JSValue json = JS_JSONStringify(ctx, argv[1], JS_UNDEFINED, JS_UNDEFINED);
-        if (!JS_IsException(json)) {
+        if (JS_IsException(json)) {
+            JS_FreeValue(ctx, json);
+            // 循环引用 / BigInt 等不可序列化参数直接把 JS 异常抛给脚本捕获, 不拿空 "{}" 调宿主
+            return JS_EXCEPTION;
+        }
+        if (!JS_IsUndefined(json)) {
             args = jsValueToStdString(ctx, json);
         }
         JS_FreeValue(ctx, json);
@@ -212,7 +246,10 @@ std::string jsEval(int64_t handle, const std::string &code, const std::string &f
     sb->deadlineMs = 0;
     if (JS_IsException(ret)) {
         JS_FreeValue(sb->ctx, ret);
-        if (sb->timedOut) return "script timed out";
+        if (sb->timedOut) {
+            clearJsException(sb->ctx);
+            return "script timed out";
+        }
         return jsExceptionDescription(sb->ctx);
     }
     JS_FreeValue(sb->ctx, ret);
@@ -238,6 +275,7 @@ std::string jsCall(int64_t handle, const std::string &fnName, const std::string 
     JSValue global = JS_GetGlobalObject(sb->ctx);
     JSValue fn = JS_GetPropertyStr(sb->ctx, global, fnName.c_str());
     if (!JS_IsFunction(sb->ctx, fn)) {
+        if (JS_IsException(fn)) clearJsException(sb->ctx);
         JS_FreeValue(sb->ctx, fn);
         JS_FreeValue(sb->ctx, global);
         sb->deadlineMs = 0;
@@ -245,6 +283,7 @@ std::string jsCall(int64_t handle, const std::string &fnName, const std::string 
     }
     JSValue arg = JS_ParseJSON(sb->ctx, argsJson.c_str(), argsJson.size(), "<args>");
     if (JS_IsException(arg)) {
+        clearJsException(sb->ctx);
         JS_FreeValue(sb->ctx, fn);
         JS_FreeValue(sb->ctx, global);
         sb->deadlineMs = 0;
@@ -257,20 +296,26 @@ std::string jsCall(int64_t handle, const std::string &fnName, const std::string 
     JS_FreeValue(sb->ctx, global);
     if (JS_IsException(ret)) {
         JS_FreeValue(sb->ctx, ret);
-        const std::string err = sb->timedOut ? "script timed out" : jsExceptionDescription(sb->ctx);
-        JSValue obj = JS_NewObject(sb->ctx);
-        JS_SetPropertyStr(sb->ctx, obj, "ok", JS_FALSE);
-        JS_SetPropertyStr(sb->ctx, obj, "error", JS_NewString(sb->ctx, err.c_str()));
-        JSValue json = JS_JSONStringify(sb->ctx, obj, JS_UNDEFINED, JS_UNDEFINED);
-        const std::string out = jsValueToStdString(sb->ctx, json);
-        JS_FreeValue(sb->ctx, json);
-        JS_FreeValue(sb->ctx, obj);
-        return out;
+        std::string err;
+        if (sb->timedOut) {
+            clearJsException(sb->ctx);
+            err = "script timed out";
+        } else {
+            err = jsExceptionDescription(sb->ctx);
+        }
+        return jsErrorEnvelope(sb->ctx, err);
     }
     JSValue json = JS_JSONStringify(sb->ctx, ret, JS_UNDEFINED, JS_UNDEFINED);
     JS_FreeValue(sb->ctx, ret);
+    if (JS_IsException(json)) {
+        JS_FreeValue(sb->ctx, json);
+        const std::string out = jsErrorEnvelope(sb->ctx, jsExceptionDescription(sb->ctx));
+        JS_RunGC(sb->rt);
+        return out;
+    }
+    // 函数显式或隐式返回 undefined (或函数/Symbol) 时 JS_JSONStringify 返回 JS_UNDEFINED: 按 null 收口成合法 JSON
     std::string value = "null";
-    if (!JS_IsException(json)) value = jsValueToStdString(sb->ctx, json);
+    if (!JS_IsUndefined(json)) value = jsValueToStdString(sb->ctx, json);
     JS_FreeValue(sb->ctx, json);
     JS_RunGC(sb->rt);
     return R"({"ok":true,"value":)" + value + "}";
