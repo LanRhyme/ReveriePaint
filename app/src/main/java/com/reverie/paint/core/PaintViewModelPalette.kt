@@ -41,7 +41,7 @@ private val paletteIdSeq = java.util.concurrent.atomic.AtomicLong(0)
 
 private fun nextPaletteId(): String = "palette_${System.currentTimeMillis()}_${paletteIdSeq.incrementAndGet()}"
 
-internal fun PaintViewModel.createNewPalette(name: String, initialColors: List<String> = emptyList()) {
+internal fun PaintViewModel.createNewPalette(name: String, initialColors: List<String> = emptyList()): PaintViewModel.ColorPaletteItem {
     val newPal = ColorPaletteItem(
         id = nextPaletteId(),
         name = name.ifBlank { getString(R.string.color_palette_new_default) },
@@ -49,6 +49,7 @@ internal fun PaintViewModel.createNewPalette(name: String, initialColors: List<S
     )
     userPalettes = userPalettes + newPal
     persistUserPalettes()
+    return newPal
 }
 
 internal fun PaintViewModel.duplicatePalette(paletteId: String) {

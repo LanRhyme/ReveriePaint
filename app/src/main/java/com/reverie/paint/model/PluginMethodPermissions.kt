@@ -78,6 +78,7 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "palettes.create" to PluginPermission.PALETTE_WRITE,
     "palettes.rename" to PluginPermission.PALETTE_WRITE,
     "palettes.delete" to PluginPermission.PALETTE_WRITE,
+    "colors.set" to PluginPermission.PALETTE_WRITE,
 
     // ---- 像素/滤镜/历史 ----
     "filter.apply" to PluginPermission.LAYER_WRITE,

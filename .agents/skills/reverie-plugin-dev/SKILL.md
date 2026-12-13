@@ -43,7 +43,7 @@ description: 设计、脚手架生成、校验并打包 ReveriePaint `.revplugin
 ### 3.1 仓库布局铁律（必读）
 
 - **禁止在 ReveriePaint 客户端源码仓库内直接新建第三方插件**: `plugin-samples/` 仅用于官方内置样例
-- **标准独立插件仓库结构**: 新建独立目录并 `git init`，将 ReveriePaint 官方仓库以**浅克隆 + 稀疏检出 Git Submodule** 挂载到 `vendor/reverie-paint/`，插件本体源码放在 `plugin/` 子目录，`pack.sh` 只打包 `plugin/`，彻底杜绝子模块与工程文件被误打进 `.revplugin`：
+- **标准独立插件仓库结构**: 新建独立目录并 `git init`，将 ReveriePaint 官方仓库以**浅克隆 + 稀疏检出 Git Submodule** 挂载到 `vendor/reverie-paint/`，插件本体源码放在 `plugin/` 子目录，`pack.sh` 只打包 `plugin/`，彻底杜绝子模块与工程文件被误打进 `.revplugin`（注：`git submodule add --depth 1` 首次克隆仍会传输最新提交的全量对象，稀疏检出仅裁剪本地工作区；如需进一步压缩下载体积可加 `--filter=blob:none`）：
 
 ```text
 my-reverie-plugin/
@@ -51,7 +51,7 @@ my-reverie-plugin/
 ├─ .gitignore                     # 忽略 dist/、*.revplugin、.DS_Store
 ├─ README.md                      # 仓库说明与子模块拉取步骤
 ├─ pack.sh                        # 调用 vendor/reverie-paint 内的 pack_plugin.py 打包 plugin/
-├─ vendor/reverie-paint/          # git submodule（浅克隆 + 稀疏检出，仅数 MB）
+├─ vendor/reverie-paint/          # git submodule（浅克隆 + 稀疏检出）
 ├─ rust/ | zig/                   # (可选) pixel_wasm --lang rust/zig 的源码工程（不打入包）
 ├─ plugin/                        # 真正打入 .revplugin 根目录的源码
 │  ├─ manifest.json
@@ -74,9 +74,11 @@ if [ ! -f vendor/reverie-paint/.agents/skills/reverie-plugin-dev/SKILL.md ]; the
   git -C vendor/reverie-paint checkout -B feat/plugin-system origin/feat/plugin-system
 fi
 
-# 2. 开启稀疏检出，仅拉取 Skill、文档、官方样例与 model/plugin 契约（跳过 264MB 原生 .so）
+# 2. 开启稀疏检出，仅拉取 Skill、文档、官方样例与权限/模型契约（跳过原生 .so）
 git -C vendor/reverie-paint sparse-checkout set --no-cone \
-  .agents/skills docs/plugin plugin-samples app/src/main/java/com/reverie/paint/model/plugin
+  .agents/skills docs/plugin plugin-samples \
+  app/src/main/java/com/reverie/paint/model/plugin \
+  app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt
 
 # 3. 使用 Skill 脚本初始化统一项目布局（plugin/ + pack.sh + .gitignore + README.md）
 python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
@@ -127,6 +129,16 @@ python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plug
    - 控件树 DSL 中 `select` 最多 `16` 项，选项为字符串数组，`value` 是整数下标；数值超 `[min, max]` 或缺失必填 `label` 会触发整树拒绝，不做隐式修正
    - 大图走 `image` 节点时优先使用 `workspace` / `package` 引用而非 `inline`（`inline` 上限 `64 KiB`），且更新同 key 位图时必须变更 `rev` 刷新缓存
 7. **文本与路径规范**: 包内所有路径禁止 `..`、`.`、反斜杠、空格结尾或超 `256` 字符；`i18n/<locale>.json` 随包翻译名称、参数与菜单项
+8. **色彩与事件 API 约定**:
+   - `colors.current` 返回 `{ "foreground": "#RRGGBB" }` 对象，而不是裸字符串
+   - 纯调色板 / 选色面板插件修改前景色请优先调用 `colors.set`（`palette_write` 权限），避免无谓申请 `brush.setColor` 的 `layer_write` 高敏感图层权限；两者色值均须严格匹配 `^#[0-9a-fA-F]{6}$`
+   - `events.poll` / `events.latest` 属于 `document_meta` 权限，仅申请 `palette_read` 时请用 `colors.current` 定时轮询替代事件订阅
+9. **WebView 沙盒约束**:
+   - `domStorageEnabled = false`（`localStorage` / `sessionStorage` 不可用），且关闭面板会销毁 WebView，持久化请使用 `store.*` KV
+   - `alert` / `confirm` / `prompt` 会被宿主拦截吞掉，请用页内 DOM Toast 反馈
+   - 同步 `window.reverie.invoke` 与宏/控制台共享全局互斥锁（超时返回 `host busy`），轮询或高频操作请一律使用 `invokeAsync` 并对瞬时失败静默容错
+   - 运行期面板最大高度会被夹取至 `(hostHeightDp - 96)`，页面布局须允许 `overflow-y: auto`
+   - CSP 策略锁定 `default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self';`（禁止外链字体、CDN 与跨域 `fetch`），宿主注入的 `--rv-*` 颜色变量为 `rgba(...)`、圆角带 `px` 单位，直接通过 `var(--rv-*)` 使用，勿按十六进制解析
 
 ---
 

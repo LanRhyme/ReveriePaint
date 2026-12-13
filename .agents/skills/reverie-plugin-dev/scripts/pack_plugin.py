@@ -47,6 +47,23 @@ MAX_TOTAL_BYTES = 64 * 1024 * 1024
 MAX_JSON_BYTES = 64 * 1024
 MAX_README_BYTES = 128 * 1024
 MAX_ICON_BYTES = 1 * 1024 * 1024
+MAX_NAME_LEN = 100
+MAX_ITEM_DESC_LEN = 200
+MAX_SHORTCUT_LEN = 64
+PANEL_WIDTH_RANGE = (160, 420)
+PANEL_HEIGHT_RANGE = (120, 480)
+DIALOG_WIDTH_RANGE = (220, 460)
+DIALOG_HEIGHT_RANGE = (140, 480)
+STROKE_KEYS = {"enabled", "onStart", "onMove", "onEnd", "intervalMs"}
+STROKE_INTERVAL_RANGE = (1, 32)
+
+
+def check_opt_int_range(obj: dict, field: str, lo: int, hi: int, ctx: str, errors: list[str]) -> None:
+    if field not in obj or obj[field] is None:
+        return
+    val = obj[field]
+    if isinstance(val, bool) or not isinstance(val, int) or not (lo <= val <= hi):
+        errors.append(f"{ctx}.{field} must be an integer in {lo}..{hi}, got {val!r}")
 
 
 def is_safe_rel_path(path: str) -> bool:
@@ -225,7 +242,12 @@ def validate_plugin_dir(root: Path) -> list[str]:
                     errors.append(f"brushes[{idx}]: only .kpp / .abr allowed")
                 check_file_ref(root, bpath, f"brushes[{idx}]", MAX_ENTRY_BYTES, errors)
 
-    for decl in ("tools", "panels", "dialogs"):
+    decl_specs = {
+        "tools": (False, None, None),
+        "panels": (True, PANEL_WIDTH_RANGE, PANEL_HEIGHT_RANGE),
+        "dialogs": (True, DIALOG_WIDTH_RANGE, DIALOG_HEIGHT_RANGE),
+    }
+    for decl, (allow_html, w_range, h_range) in decl_specs.items():
         arr = m.get(decl)
         if arr is None:
             continue
@@ -235,17 +257,98 @@ def validate_plugin_dir(root: Path) -> list[str]:
         if not isinstance(arr, list) or len(arr) > 8:
             errors.append(f"{decl} must be an array with <= 8 items")
             continue
+        seen_ids: set[str] = set()
         for idx, item in enumerate(arr):
+            ctx = f"{decl}[{idx}]"
             if not isinstance(item, dict):
-                errors.append(f"{decl}[{idx}] must be an object")
+                errors.append(f"{ctx} must be an object")
                 continue
-            if not PARAM_KEY_RE.match(str(item.get("id", ""))):
-                errors.append(f"{decl}[{idx}].id must be ASCII identifier")
-            for sub_pf, limit in (("icon", MAX_ICON_BYTES), ("params", MAX_JSON_BYTES), ("html", MAX_ENTRY_BYTES)):
+            item_id = item.get("id")
+            item_id_s = item_id.strip() if isinstance(item_id, str) else ""
+            if not isinstance(item_id, str) or not PARAM_KEY_RE.match(item_id_s):
+                errors.append(f"{ctx}.id must be ASCII identifier")
+            elif item_id_s in seen_ids:
+                errors.append(f"{ctx}.id '{item_id_s}' is duplicated in {decl}")
+            else:
+                seen_ids.add(item_id_s)
+
+            item_name = item.get("name")
+            if not isinstance(item_name, str) or not item_name.strip() or len(item_name.strip()) > MAX_NAME_LEN:
+                errors.append(f"{ctx}.name must be 1..{MAX_NAME_LEN} characters")
+
+            item_desc = item.get("description")
+            if item_desc is not None:
+                if not isinstance(item_desc, str) or len(item_desc.strip()) > MAX_ITEM_DESC_LEN:
+                    errors.append(f"{ctx}.description must be a string <= {MAX_ITEM_DESC_LEN} characters")
+
+            shortcut = item.get("shortcut")
+            if shortcut is not None:
+                if (
+                    not isinstance(shortcut, str)
+                    or not shortcut.strip()
+                    or len(shortcut.strip()) > MAX_SHORTCUT_LEN
+                    or any(not (0x20 <= ord(ch) <= 0x7E) for ch in shortcut)
+                ):
+                    errors.append(f"{ctx}.shortcut must be non-empty printable ASCII <= {MAX_SHORTCUT_LEN} chars")
+
+            html_val = item.get("html")
+            has_html = False
+            if html_val is not None:
+                if not allow_html:
+                    errors.append(f"{ctx}.html is not allowed for {decl}")
+                elif not isinstance(html_val, str):
+                    errors.append(f"{ctx}.html must be a string path")
+                else:
+                    has_html = True
+                    check_file_ref(root, html_val, f"{ctx}.html", MAX_ENTRY_BYTES, errors)
+
+            raw_entry = item.get("entry")
+            if raw_entry is not None and not isinstance(raw_entry, str):
+                errors.append(f"{ctx}.entry must be a string")
+            else:
+                entry_s = raw_entry.strip() if isinstance(raw_entry, str) else ""
+                if has_html:
+                    if entry_s and not PARAM_KEY_RE.match(entry_s):
+                        errors.append(f"{ctx}.entry must be ASCII identifier")
+                else:
+                    if not entry_s or not PARAM_KEY_RE.match(entry_s):
+                        errors.append(f"{ctx}.entry is required (when html is absent) and must be ASCII identifier")
+
+            if decl == "tools":
+                if item.get("width") is not None or item.get("height") is not None:
+                    errors.append(f"{ctx}: width/height are not supported for tools")
+                stroke = item.get("stroke")
+                if stroke is not None:
+                    if not isinstance(stroke, dict):
+                        errors.append(f"{ctx}.stroke must be an object")
+                    else:
+                        unknown_s = set(stroke.keys()) - STROKE_KEYS
+                        if unknown_s:
+                            errors.append(f"{ctx}.stroke has unknown keys: {sorted(unknown_s)}")
+                        enabled_v = stroke.get("enabled", False)
+                        if not isinstance(enabled_v, bool):
+                            errors.append(f"{ctx}.stroke.enabled must be a boolean")
+                        elif enabled_v:
+                            for cb in ("onStart", "onMove", "onEnd"):
+                                cb_val = stroke.get(cb)
+                                if not isinstance(cb_val, str) or not PARAM_KEY_RE.match(cb_val.strip()):
+                                    errors.append(f"{ctx}.stroke.{cb} must be an ASCII identifier")
+                            check_opt_int_range(
+                                stroke, "intervalMs", STROKE_INTERVAL_RANGE[0], STROKE_INTERVAL_RANGE[1],
+                                f"{ctx}.stroke", errors,
+                            )
+            else:
+                check_opt_int_range(item, "width", w_range[0], w_range[1], ctx, errors)
+                check_opt_int_range(item, "height", h_range[0], h_range[1], ctx, errors)
+
+            for sub_pf, limit in (("icon", MAX_ICON_BYTES), ("params", MAX_JSON_BYTES)):
                 if item.get(sub_pf) is not None:
-                    t = check_file_ref(root, str(item[sub_pf]), f"{decl}[{idx}].{sub_pf}", limit, errors)
+                    if not isinstance(item[sub_pf], str):
+                        errors.append(f"{ctx}.{sub_pf} must be a string path")
+                        continue
+                    t = check_file_ref(root, item[sub_pf], f"{ctx}.{sub_pf}", limit, errors)
                     if sub_pf == "params" and t is not None:
-                        validate_params_file(t, f"{decl}[{idx}].params", errors)
+                        validate_params_file(t, f"{ctx}.params", errors)
 
     bus = m.get("bus")
     if bus is not None:

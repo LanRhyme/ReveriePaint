@@ -81,7 +81,7 @@
 | `view.get` | `document_meta` | — | 读取当前视口快照 `{zoom, rotationDeg, mirror, panX, panY, width, height}` |
 | `tool.current` | `document_meta` | — | 返回当前激活的宿主工具 ID（如画笔、橡皮或插件工具键） |
 
-已接入的 `events.poll` 事件类型: `document.opened`、`document.saved`、`document.closed`、`layers.changed`、`layer.activeChanged`、`filter.committed`、`selection.changed`、`brush.changed`、`color.changed`
+已接入的 `events.poll` 事件类型（均需声明 `document_meta` 权限）: `document.opened`、`document.saved`、`document.closed`、`layers.changed`、`layer.activeChanged`、`filter.committed`、`selection.changed`、`brush.changed`、`color.changed`
 
 ---
 
@@ -172,10 +172,11 @@
 | 方法 | 权限 | 关键参数 | 返回值与语义说明 |
 |---|---|---|---|
 | `palettes.list` | `palette_read` | — | 返回全部色板条目 |
-| `colors.current` | `palette_read` | — | 读取当前前景色 |
-| `palettes.create` | `palette_write` | `{name?, colors[]}` | 创建用户色板 |
+| `colors.current` | `palette_read` | — | 返回对象 `{"foreground": "#RRGGBB"}`（当前前景色） |
+| `colors.set` | `palette_write` | `{color}` | 修改当前画布前景色，色值须严格匹配 `^#[0-9a-fA-F]{6}$`（供纯调色板插件使用，无需申请 `layer_write`） |
+| `palettes.create` | `palette_write` | `{name?, colors[]}` | 创建用户色板；`colors[]` 每项须匹配 `^#[0-9a-fA-F]{6}$`、宿主自动规范化去重（上限 `256` 色），成功返回 `{"id", "name", "count"}` |
 | `palettes.rename` / `delete` | `palette_write` | `{id, name?}` | 仅可修改用户色板（`userPalettes`），内置色板返回 `unknown palette` |
-| `brush.setSize` / `setOpacity` / `setFlow` / `setColor` | `layer_write` | 对应数值 / `#RRGGBB` | 修改当前激活笔刷状态镜像并同步 UI 滑块（蒙版模式下颜色自动去饱和）；不入撤销栈 |
+| `brush.setSize` / `setOpacity` / `setFlow` / `setColor` | `layer_write` | 对应数值 / `#RRGGBB` | 修改当前激活笔刷状态镜像并同步 UI 滑块（`setColor` 严格要求 `^#[0-9a-fA-F]{6}$`，蒙版模式下自动去饱和）；不入撤销栈 |
 | `brush.selectPreset` | `layer_write` | `{id\|name}` | 按稳定 ID 或名称异步切换用户/内置预设 |
 | `brush.presets.list` / `get` | `document_meta` | `{id?}` | 查询所有内置与用户笔刷预设 |
 | `brush.presets.create` / `update` / `delete` / `duplicate` | `brush_write` | 预设 ID 与配置 | 仅作用于用户笔刷库，内置出厂预设只读 |

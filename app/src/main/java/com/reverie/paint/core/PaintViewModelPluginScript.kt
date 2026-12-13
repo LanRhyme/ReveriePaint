@@ -31,6 +31,7 @@ import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.QuickActionCatalog
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.plugin.PluginManifest
+import com.reverie.paint.model.plugin.PluginPalettePack
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginParamValueCodec
 import com.reverie.paint.model.plugin.PluginPathGuard
@@ -1026,13 +1027,32 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         }
         "palettes.create" -> {
             if (!require(PluginPermission.PALETTE_WRITE)) return denied(PluginPermission.PALETTE_WRITE)
-            val name = args.optString("name", "").ifBlank { getString(R.string.plugin_default_palette_name) }
+            val name = args.optString("name", "")
+                .trim()
+                .take(PluginPalettePack.MAX_NAME_LENGTH)
+                .ifBlank { getString(R.string.plugin_default_palette_name) }
             val colorsArr = args.optJSONArray("colors") ?: JSONArray()
-            val colors = (0 until colorsArr.length()).mapNotNull { colorsArr.optString(it).ifBlank { null } }
-            if (colors.isEmpty()) return PluginHostBridge.error("colors required")
-            val done = mainSync { createNewPalette(name, colors) }
-            if (!done) return pluginSyncFailure("main thread timeout")
-            PluginHostBridge.ok(null)
+            if (colorsArr.length() == 0) return PluginHostBridge.error("colors required")
+            val normalized = ArrayList<String>(colorsArr.length())
+            for (i in 0 until colorsArr.length()) {
+                val c = colorsArr.optString(i, "").trim()
+                if (!PLUGIN_HEX_COLOR.matches(c)) return PluginHostBridge.error("colors must be #RRGGBB")
+                normalized.add(c.uppercase())
+            }
+            val colors = normalized.distinct()
+            if (colors.size > PluginPalettePack.MAX_COLORS) {
+                return PluginHostBridge.error("too many colors (max ${PluginPalettePack.MAX_COLORS})")
+            }
+            var created: PaintViewModel.ColorPaletteItem? = null
+            val done = mainSync { created = createNewPalette(name, colors) }
+            val pal = created
+            if (!done || pal == null) return pluginSyncFailure("main thread timeout")
+            PluginHostBridge.ok(
+                JSONObject()
+                    .put("id", pal.id)
+                    .put("name", pal.name)
+                    .put("count", pal.colors.size)
+            )
         }
         "palettes.rename", "palettes.delete" -> {
             if (!require(PluginPermission.PALETTE_WRITE)) return denied(PluginPermission.PALETTE_WRITE)
@@ -1049,6 +1069,14 @@ internal fun PaintViewModel.dispatchPluginHostApi(
                 val done = mainSync { deletePalette(id) }
                 if (!done) return pluginSyncFailure("main thread timeout")
             }
+            PluginHostBridge.ok(true)
+        }
+        "colors.set" -> {
+            if (!require(PluginPermission.PALETTE_WRITE)) return denied(PluginPermission.PALETTE_WRITE)
+            val color = args.optString("color", "").trim()
+            if (!PLUGIN_HEX_COLOR.matches(color)) return PluginHostBridge.error("color must be #RRGGBB")
+            val done = mainSync { updateBrushColor(color.uppercase()) }
+            if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)
         }
         "filter.apply" -> {

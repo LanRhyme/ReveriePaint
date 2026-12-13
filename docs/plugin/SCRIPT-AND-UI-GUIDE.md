@@ -115,15 +115,17 @@ invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data:
 
 - **源与安全策略**:
   - 宿主按 `pluginId` 生成确定性虚拟源 `https://<sanitized>-<hash16>.plugin.reverie.local/<path>`
-  - 禁用 `domStorage`、外部 HTTP/HTTPS 导航与跳转，所有资源必须位于本插件包目录内
-  - HTML 响应强制下发 `Content-Security-Policy` 与 `X-Content-Type-Options: nosniff`
-  - 聚焦时自动挂载 `TextInputGuard`，折叠/关闭/覆盖升级时销毁实例并回收内存
+  - `domStorageEnabled = false`（`localStorage` / `sessionStorage` 不可用）、禁用外部 HTTP/HTTPS 导航与跳转，所有资源必须位于本插件包目录内，持久化请调用 `store.*` KV 接口
+  - 拦截并吞掉原生 `alert` / `confirm` / `prompt` 弹窗，请在 HTML 页面内部自绘 Toast 反馈
+  - HTML 响应强制下发 `X-Content-Type-Options: nosniff` 与严格 CSP：`default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self';`（禁止外链字体、CDN 与跨域 `fetch`）
+  - 聚焦时自动挂载 `TextInputGuard`，折叠/关闭/覆盖升级时销毁实例并回收内存；运行期面板最大高度会按 `min(declaredHeight, hostHeightDp - 96)` 夹取，页面应设置 `overflow-y: auto` 适配小屏
 - **自动注入样式变量 (`--rv-*`)**:
   - `--rv-bg` / `--rv-panel` / `--rv-panel-hi` / `--rv-text` / `--rv-sub-text` / `--rv-accent` / `--rv-accent-hi` / `--rv-on-accent` / `--rv-hairline` / `--rv-warning` / `--rv-error` / `--rv-radius-panel` / `--rv-radius-card`
+  - 注意颜色变量为 `rgba(...)`、圆角变量带 `px` 单位，请直接在 CSS 中用 `var(--rv-*)` 引用，不要当作十六进制色值拆解
   - 宿主主题切换时实时更新 CSS 变量并触发 `window` 上的 `"reverie-theme-change"` 自定义事件
 - **自动注入桥接对象 (`window.reverie`)**:
-  - `window.reverie.invoke(method, argsObject)` — 同步调用（返回已解析的 `{ok, value|error}` 对象）
-  - `window.reverie.invokeAsync(method, argsObject)` — 在 IO 协程异步执行的 `Promise<{ok, value|error}>`，推荐高频或慢操作使用
+  - `window.reverie.invoke(method, argsObject)` — 同步调用（返回已解析的 `{ok, value|error}` 对象）；受全局互斥锁限制（超 `2s` 返回 `host busy`）且与宏脚本/控制台互斥
+  - `window.reverie.invokeAsync(method, argsObject)` — 在 IO 协程异步执行的 `Promise<{ok, value|error}>`，强烈建议在面板轮询与常规交互中优先使用并做好 `ok === false` 静默降级
   - `window.reverie.log(...args)` — 转发至 `PluginDiagnostics`（单条截断 `500` 字符）
 
 ---
