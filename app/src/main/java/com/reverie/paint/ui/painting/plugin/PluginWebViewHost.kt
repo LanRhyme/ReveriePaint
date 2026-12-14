@@ -55,10 +55,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -81,6 +83,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -92,6 +95,8 @@ private const val PLUGIN_WEB_HOST_SUFFIX = "plugin.reverie.local"
 private const val PLUGIN_WEB_LABEL_MAX = 63
 private const val PLUGIN_WEB_HASH_HEX_LEN = 16
 private const val JS_BRIDGE_NAME = "_ReverieNative"
+private const val MAX_WEB_SELECT_PAYLOAD_CHARS = 262_144
+private const val MAX_WEB_COLOR_PAYLOAD_CHARS = 4_096
 
 private const val PLUGIN_HTML_CSP =
     "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self';"
@@ -135,6 +140,8 @@ private class PluginWebNativeBridge(
     private val docGen: Int,
     private val sessionEventFloor: Long,
     private val scope: CoroutineScope,
+    private val onOpenSelect: (WebSelectRequest) -> Unit,
+    private val onOpenColorPicker: (WebColorPickerRequest) -> Unit,
 ) {
     @Volatile
     var webView: WebView? = null
@@ -197,6 +204,30 @@ private class PluginWebNativeBridge(
             PluginDiagnostics.log("webview.log", "id" to pluginId, "msg" to text)
         }
     }
+
+    @JavascriptInterface
+    fun openSelect(payloadJson: String?) {
+        if (disposed || payloadJson == null || payloadJson.length > MAX_WEB_SELECT_PAYLOAD_CHARS) return
+        val req = parseWebSelectRequest(payloadJson) ?: return
+        val wv = webView ?: return
+        wv.post {
+            if (!disposed) {
+                onOpenSelect(req)
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun openColorPicker(payloadJson: String?) {
+        if (disposed || payloadJson == null || payloadJson.length > MAX_WEB_COLOR_PAYLOAD_CHARS) return
+        val req = parseWebColorPickerRequest(payloadJson) ?: return
+        val wv = webView ?: return
+        wv.post {
+            if (!disposed) {
+                onOpenColorPicker(req)
+            }
+        }
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -241,6 +272,13 @@ internal fun PluginWebViewHost(
 
     key(plugin.id, htmlPath, docGen, plugin.storedVersion, plugin.installedAt, vm.pluginUpgradeRevision) {
         val sessionEventFloor = remember { PluginEvents.latestSeq() }
+        var webViewRef by remember { mutableStateOf<WebView?>(null) }
+        var webViewFocused by remember { mutableStateOf(false) }
+        var webViewSizePx by remember { mutableStateOf(IntSize.Zero) }
+        var selectExpanded by remember { mutableStateOf(false) }
+        var displayedSelect by remember { mutableStateOf<WebSelectRequest?>(null) }
+        var activeColorPicker by remember { mutableStateOf<WebColorPickerRequest?>(null) }
+        var loadError by remember { mutableStateOf<String?>(null) }
         val bridge: PluginWebNativeBridge = remember {
             PluginWebNativeBridge(
                 vm = vm,
@@ -248,11 +286,15 @@ internal fun PluginWebViewHost(
                 docGen = docGen,
                 sessionEventFloor = sessionEventFloor,
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+                onOpenSelect = { req ->
+                    displayedSelect = req
+                    selectExpanded = true
+                },
+                onOpenColorPicker = { req ->
+                    activeColorPicker = req
+                },
             )
         }
-        var webViewRef by remember { mutableStateOf<WebView?>(null) }
-        var webViewFocused by remember { mutableStateOf(false) }
-        var loadError by remember { mutableStateOf<String?>(null) }
 
         if (webViewFocused) {
             TextInputGuard(vm)
@@ -266,6 +308,9 @@ internal fun PluginWebViewHost(
         DisposableEffect(Unit) {
             onDispose {
                 webViewFocused = false
+                selectExpanded = false
+                displayedSelect = null
+                activeColorPicker = null
                 bridge.dispose()
                 webViewRef?.let { wv ->
                     wv.onFocusChangeListener = null
@@ -278,7 +323,7 @@ internal fun PluginWebViewHost(
             }
         }
 
-        Box(modifier = modifier) {
+        Box(modifier = modifier.onSizeChanged { webViewSizePx = it }) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { context ->
@@ -425,6 +470,9 @@ internal fun PluginWebViewHost(
                             override fun onPageStarted(view: WebView?, url: String?, favicon: AndroidBitmap?) {
                                 if (url == entryUrl) {
                                     loadError = null
+                                    selectExpanded = false
+                                    displayedSelect = null
+                                    activeColorPicker = null
                                 }
                             }
 
@@ -522,6 +570,54 @@ internal fun PluginWebViewHost(
                     }
                 }
             }
+
+            PluginWebSelectOverlay(
+                request = displayedSelect,
+                expanded = selectExpanded,
+                hostSizePx = webViewSizePx,
+                onSelectSingle = { reqId, optIdx ->
+                    selectExpanded = false
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCommitSelect && window.__reverieCommitSelect($reqId, $optIdx)",
+                        null,
+                    )
+                },
+                onSelectMultiple = { reqId, indices ->
+                    selectExpanded = false
+                    val arr = JSONArray(indices).toString()
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCommitMultiSelect && window.__reverieCommitMultiSelect($reqId, $arr)",
+                        null,
+                    )
+                },
+                onDismiss = { reqId ->
+                    selectExpanded = false
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCancelSelect && window.__reverieCancelSelect($reqId)",
+                        null,
+                    )
+                },
+            )
+
+            PluginWebColorPickerOverlay(
+                vm = vm,
+                request = activeColorPicker,
+                onSelectColor = { reqId, color ->
+                    activeColorPicker = null
+                    val hex = JSONObject.quote(colorToHtmlHex(color))
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCommitColor && window.__reverieCommitColor($reqId, $hex)",
+                        null,
+                    )
+                },
+                onDismiss = { reqId ->
+                    activeColorPicker = null
+                    webViewRef?.evaluateJavascript(
+                        "window.__reverieCancelColor && window.__reverieCancelColor($reqId)",
+                        null,
+                    )
+                },
+            )
         }
     }
 }
@@ -664,18 +760,19 @@ private fun injectPreludeIntoHtml(html: String, initialCssVars: String): String 
         })();
         </script>
     """.trimIndent()
+    val fullPrelude = "$prelude\n${buildWebViewWidgetStyleTag()}\n${buildWebViewWidgetScriptTag(JS_BRIDGE_NAME)}"
 
     val headRegex = Regex("<head(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
     val headMatch = headRegex.find(html)
     if (headMatch != null) {
         val idx = headMatch.range.last + 1
-        return html.substring(0, idx) + prelude + html.substring(idx)
+        return html.substring(0, idx) + fullPrelude + html.substring(idx)
     }
     val htmlRegex = Regex("<html(\\s[^>]*)?>", RegexOption.IGNORE_CASE)
     val htmlMatch = htmlRegex.find(html)
     if (htmlMatch != null) {
         val idx = htmlMatch.range.last + 1
-        return html.substring(0, idx) + "<head>$prelude</head>" + html.substring(idx)
+        return html.substring(0, idx) + "<head>$fullPrelude</head>" + html.substring(idx)
     }
-    return prelude + html
+    return fullPrelude + html
 }

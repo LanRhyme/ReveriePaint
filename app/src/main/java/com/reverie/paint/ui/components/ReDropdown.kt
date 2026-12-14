@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -104,6 +105,7 @@ fun ReDropdownMenu(
     maxWidth: Dp = 280.dp,
     useHaze: Boolean = false,
     hazeState: HazeState? = null,
+    scrollState: ScrollState = rememberScrollState(),
     header: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -113,7 +115,6 @@ fun ReDropdownMenu(
     var anchorSize by remember { mutableStateOf(IntSize.Zero) }
     var menuSize by remember { mutableStateOf(IntSize.Zero) }
     var openBelow by remember { mutableStateOf(true) }
-    val scrollState = rememberScrollState()
 
     val defaultOriginSentinel = TransformOrigin(0.5f, 0f)
     var resolvedOrigin by remember(transformOrigin) { mutableStateOf(transformOrigin) }
@@ -348,6 +349,7 @@ fun ReDropdownMenuItem(
     trailingIcon: (@Composable () -> Unit)? = null,
     isDestructive: Boolean = false,
     selected: Boolean = false,
+    enabled: Boolean = true,
     textColor: Color? = null,
     iconColor: Color? = null,
     fontSize: TextUnit = 13.5.sp,
@@ -430,10 +432,12 @@ fun ReDropdownMenuItem(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 2.dp)
-            .pressScale(interaction, pressedScale = 0.97f)
+            .then(if (enabled) Modifier.pressScale(interaction, pressedScale = 0.97f) else Modifier)
+            .graphicsLayer { if (!enabled) alpha = 0.4f }
             .clip(itemShape)
             .background(animatedBg)
             .clickable(
+                enabled = enabled,
                 interactionSource = interaction,
                 indication = LocalIndication.current,
                 onClick = onClick,
