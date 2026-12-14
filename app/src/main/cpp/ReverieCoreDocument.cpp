@@ -329,6 +329,9 @@ void ReverieCore::closeDocument()
     }
     m_currentLayer = 0;
     m_soloedNode = nullptr;
+    m_soloKeepNodes.clear();
+    m_soloRawMode = false;
+    invalidateSoloProjection();
     m_thumbCache.clear();
     m_onionSuppressedPrev.clear();
     m_onionSkinLayerOverrides.clear();

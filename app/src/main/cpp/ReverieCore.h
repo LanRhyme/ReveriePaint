@@ -190,14 +190,14 @@ public:
     void toggleSoloRawMode();
     // Keep set as layer indices (layer panel uses it to gray out hidden rows)
     QVector<int> soloKeepIndices() const;
-    // Render-time filtered composite (solo mode) - returns the composite of
-    // the soloed layer plus its ancestor groups, descendants and background
+    // Render-time filtered composite (solo mode) - updates the persistent solo
+    // projection incrementally for dirty rects (full rebuild on target/raw-mode change)
     KisPaintDeviceSP compositeSoloProjection();
     int currentLayerIndex() const { return m_currentLayer; }
     QVector<int> findLayersAtPoint(int x, int y, int radius = 4);
-    // Recursive solo composite of [startIdx, endIdx): groups composite their
-    // keep-set children into a temp device then apply their own opacity/blend
-    void compositeSoloRange(KisPaintDeviceSP out, int startIdx, int endIdx, const QRect &full);
+    // Recursive solo composite of [startIdx, endIdx) over dirty rect r: groups
+    // composite their keep-set children into a scratch device then apply their own opacity/blend
+    void compositeSoloRange(KisPaintDeviceSP out, int startIdx, int endIdx, const QRect &r);
     // Direct sub-region layer compositing for zero-latency in-stroke rendering
     struct LayerEntry;
     // excludeIdx: 合成时跳过 m_layers 里的这一项(含它的子树), -1 = 合成整摞。
@@ -1483,6 +1483,16 @@ private:
     KisNode *m_soloedNode = nullptr;
     QVector<KisNode *> m_soloKeepNodes;
     bool m_soloRawMode = false;      // solo raw mode (pure color) on/off
+    KisPaintDeviceSP m_soloProjection;
+    bool m_soloProjectionValid = false;
+    const KisImage *m_soloProjectionDoc = nullptr;
+    QSize m_soloProjectionSize;
+    void invalidateSoloProjection() {
+        m_soloProjection = nullptr;
+        m_soloProjectionValid = false;
+        m_soloProjectionDoc = nullptr;
+        m_soloProjectionSize = QSize();
+    }
     int soloedIndex() const;         // current index of m_soloedNode, -1 if gone
     void computeSoloKeep();          // rebuild m_soloKeepNodes from m_layers
 

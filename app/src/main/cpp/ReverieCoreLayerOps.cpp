@@ -1416,6 +1416,7 @@ void ReverieCore::restoreSolo()
     m_soloedNode = nullptr;
     m_soloKeepNodes.clear();
     m_soloRawMode = false;
+    invalidateSoloProjection();
     markDirty();
 }
 
@@ -1431,6 +1432,7 @@ void ReverieCore::toggleSoloRawMode()
 {
     if (m_soloedNode) {
         m_soloRawMode = !m_soloRawMode;
+        invalidateSoloProjection();
         // Force a full-frame recomposite (the raw switch affects every pixel
         // of the soloed layer, not just the current dirty region)
         markDirty();
@@ -1455,6 +1457,7 @@ int ReverieCore::soloedIndex() const
 // rebuild m_layers cannot invalidate it
 void ReverieCore::computeSoloKeep()
 {
+    invalidateSoloProjection();
     m_soloKeepNodes.clear();
     const int idx = soloedIndex();
     if (idx < 0) {
