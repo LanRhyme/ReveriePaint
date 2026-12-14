@@ -19,7 +19,7 @@ Kotlin/Compose UI ──JNI── C++ ReverieCore ── Krita libs (KisImage/Ki
 | 工具链 | JDK 17, compileSdk 36, targetSdk 33, minSdk 23 |
 | ABI | arm64-v8a (默认主架构深度调优) + armeabi-v7a (Release 独立分包) |
 | Krita 源码 | `~/Projects/krita-source` (分支 `reverie-android`), 补丁位于 `patches/krita/` |
-| 许可 | GPL-3.0 (C++ 文件必须带 SPDX 头) |
+| 许可 | GPL-3.0-or-later + [ReveriePaint Plugin Exception](LICENSE-PLUGIN-EXCEPTION) (C++ 文件必须带 SPDX 头) |
 
 ## 2. 构建与验证命令
 

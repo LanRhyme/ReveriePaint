@@ -100,7 +100,7 @@
 | `type` | 是 | `filter_shader` / `script_js` / `pixel_wasm` / `resource_pack` |
 | `author` | 否 | `<= 100` 字符 |
 | `description` | 否 | `<= 2000` 字符 |
-| `license` | 否 | `<= 64` 字符 |
+| `license` | 否 | `<= 64` 字符，建议填 SPDX 标识（如 `MIT` / `GPL-3.0-or-later` / `Proprietary`），许可与商业边界见 [PLUGIN-POLICY.md](./PLUGIN-POLICY.md) |
 | `homepage` | 否 | `<= 256` 字符，非空时仅允许 `http://` 或 `https://` |
 | `category` | 否 | `<= 64` 字符 |
 | `tags` | 否 | 字符串数组，`<= 8` 条，每条非空 `<= 32` 字符并自动去重 |

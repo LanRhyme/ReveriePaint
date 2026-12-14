@@ -12,6 +12,7 @@
 | [HOST-API-REFERENCE.md](./HOST-API-REFERENCE.md) | 17 项权限枚举与全量 130+ `host.invoke` 方法签名、参数、返回与协同门控 |
 | [SCRIPT-AND-UI-GUIDE.md](./SCRIPT-AND-UI-GUIDE.md) | QuickJS 脚本开发、21 种控件树 DSL、沙盒 WebView HTML 桥、工具落笔回调、总线与异步任务 |
 | [SHADER-WASM-AND-ASSETS.md](./SHADER-WASM-AND-ASSETS.md) | `filter_shader` GLES 着色器、`pixel_wasm` wasm3 协议、`resource_pack` 资源包与调试验证 |
+| [PLUGIN-POLICY.md](./PLUGIN-POLICY.md) | 插件许可例外、商业/资源包边界、安全合规规范与官方分发准入要求 |
 
 ---
 

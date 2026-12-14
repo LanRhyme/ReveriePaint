@@ -69,6 +69,7 @@ ReveriePaint 支持通过 `.revplugin` 扩展包按需扩展创作能力, 面向
 - **可扩展内容**: 自定义 GLES Shader 与 WASM 滤镜、QuickJS 脚本工具与自动化宏、悬浮快捷面板, 以及笔刷/色板/渐变/图案资源包
 - **安装与管理**: 在设置中进入「插件管理」从文件导入 `.revplugin` 安装包（或直接用 ReveriePaint 打开插件文件）, 支持随时启用、停用、查看权限与卸载
 - **安全与权限**: 脚本与滤镜运行在独立沙盒中, 涉及画布、图层、文件或网络等能力需经明确授权后方可使用
+- **插件许可**: 附带 [ReveriePaint Plugin Exception](LICENSE-PLUGIN-EXCEPTION)，非商业独立插件与纯创意资源包不受 GPLv3 传染限制，商业闭源代码插件需事先获得书面授权，详见 [插件许可与合规政策](docs/plugin/PLUGIN-POLICY.md)
 
 想了解更多使用说明或自行制作插件, 可参阅 [官方使用指南](https://reveriepaint.lanrhyme.top/docs/) 与 [插件系统文档](docs/plugin/README.md)
 
@@ -124,7 +125,7 @@ ReveriePaint 多人茶绘基于 EasyTier 实现 P2P 联机, 当双方处于受�
 
 ## 开源许可与致谢
 
-- **应用源码**: [GPL-3.0 License](LICENSE)
+- **应用源码**: [GPL-3.0-or-later](LICENSE) 附带 [ReveriePaint Plugin Exception v1.0](LICENSE-PLUGIN-EXCEPTION)
 - **图像内核**: [Krita](https://invent.kde.org/graphics/krita) (GPL-3.0)
 - **图标资源**: [Tabler Icons](https://tabler.io/icons) (MIT)
 

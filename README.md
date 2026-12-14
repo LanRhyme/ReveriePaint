@@ -69,6 +69,7 @@ ReveriePaint supports `.revplugin` extension packages so users can expand filter
 - **What Plugins Add**: GLES Shader and WASM image filters, QuickJS scripted tools, automation macros, floating panels, and bundled brush/palette/gradient/pattern packs
 - **How to Use**: Open **Plugin Manager** from Settings (or open a `.revplugin` file directly) to install, enable/disable, inspect permissions, and remove extensions anytime
 - **Safety & Permissions**: Scripts and filters run in isolated sandboxes with explicit permission grants for canvas, layers, files, or network access
+- **Plugin Licensing**: Independent non-commercial plugins and pure creative asset packs (`resource_pack`) are exempt from GPLv3 copyleft under the [ReveriePaint Plugin Exception](LICENSE-PLUGIN-EXCEPTION), see [Plugin Policy](docs/plugin/PLUGIN-POLICY.md)
 
 For plugin guides and authoring specs, visit [User Guide](https://reveriepaint.lanrhyme.top/docs/) or [Plugin System Docs](docs/plugin/README.md)
 
@@ -123,7 +124,7 @@ ReveriePaint is maintained by independent creators and community contributors, i
 
 ## License & Credits
 
-- **Application Source**: [GPL-3.0 License](LICENSE)
+- **Application Source**: [GPL-3.0-or-later](LICENSE) with [ReveriePaint Plugin Exception v1.0](LICENSE-PLUGIN-EXCEPTION)
 - **Image Engine**: [Krita](https://invent.kde.org/graphics/krita) (GPL-3.0)
 - **Icon Assets**: [Tabler Icons](https://tabler.io/icons) (MIT)
 

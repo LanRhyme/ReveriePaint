@@ -1,0 +1,83 @@
+ReveriePaint is licensed under the GNU General Public License version 3.0 or later (GPL-3.0-or-later) with the ReveriePaint Plugin Exception (Version 1.0).
+
+Copyright (C) 2026 LanRhyme and ReveriePaint Contributors <https://github.com/LanRhyme/ReveriePaint>
+
+==============================================================================
+                  ReveriePaint Plugin Exception (Version 1.0)
+==============================================================================
+
+As a special exception to Sections 5 and 6 of the GNU General Public License
+version 3 or later ("GPLv3"), under Section 7 (Additional Permissions), the
+copyright holders of ReveriePaint grant permission to link, load, or combine
+independently created software modules ("Plugins") with ReveriePaint through
+its defined Plugin Interfaces, and to convey the resulting combined work,
+provided that all of the following conditions are met:
+
+1. Defined Plugin Interfaces:
+   This exception applies solely to independently created `.revplugin`
+   packages ("Plugins") that interact with ReveriePaint exclusively through
+   its official, public, sandboxed Plugin Interfaces, including but not
+   limited to `manifest.json`, the QuickJS `host.invoke` Host API, the
+   sandboxed WebView `window.reverie` bridge, declarative `params.json` /
+   `models.json` / Widget Tree DSL schemas, the GLES2 `filter_shader` uniform
+   contract, and the `pixel_wasm` wasm3 ABI. This exception does not grant
+   permission to extract, repackage, or link internal components of
+   ReveriePaint (such as application UI/core code, `ReverieCore` C++ engine
+   code, or JNI bridges) outside the defined Plugin Interfaces into
+   proprietary works.
+
+2. Non-Commercial and Internal Plugins:
+   Executable Plugins (such as `script_js`, `filter_shader`, `pixel_wasm`,
+   and WebView HTML modules) that are developed, distributed, or used solely
+   for non-commercial purposes, as well as private Plugins developed and used
+   strictly inside an organization without public commercial distribution,
+   are NOT required to be licensed under the GNU GPLv3. Authors of such
+   Plugins may choose any open-source or proprietary license of their choice.
+
+3. Commercial Executable Plugins:
+   The additional permission in Section 2 does NOT apply to commercial
+   proprietary distribution, sale, paid subscription, or proprietary
+   commercial monetization of executable Plugins that run inside or interface
+   with ReveriePaint. Any such commercial proprietary distribution or
+   monetization requires prior written authorization or a separate commercial
+   license from the copyright holders of ReveriePaint (inquiries via
+   <https://github.com/LanRhyme/ReveriePaint> or
+   <https://reveriepaint.lanrhyme.top>). For clarity, nothing in this
+   exception restricts rights already granted directly by the GNU GPLv3
+   (such as distributing a Plugin under GPL-3.0-or-later in full compliance
+   with GPLv3). Any written authorization or commercial license granted by
+   the copyright holders of ReveriePaint covers solely ReveriePaint's own
+   copyrightable code and Plugin Interfaces and does not constitute or
+   substitute for permission from the copyright holders of third-party GPL
+   or LGPL components (such as Krita); developers distributing commercial
+   proprietary Plugins remain solely responsible for independently
+   evaluating compliance with applicable third-party licenses.
+
+4. Creative Asset Packs (`resource_pack`):
+   Pure creative asset packages (`resource_pack` containing only
+   non-executable creative data such as brush presets, palettes, gradients,
+   or patterns, without executable plugin code) are independent creative works
+   and data assets rather than combined software works of ReveriePaint. They
+   are NOT subject to GPLv3 copyleft or the commercial authorization
+   requirement in Section 3; authors may license, distribute, and sell pure
+   creative asset packs freely under any terms they choose.
+
+5. Core Program and Third-Party Component Boundaries:
+   Nothing in this exception modifies the license terms of ReveriePaint's core
+   source code or works directly based on ReveriePaint (other than the Plugin
+   combination permitted herein). Any modification to ReveriePaint's core
+   source code remains strictly subject to the full terms and conditions of
+   GPL-3.0-or-later. Plugins execute inside ReveriePaint's sandboxed
+   runtimes and do not link directly to Krita or other native third-party
+   libraries. Third-party components used or bundled by ReveriePaint
+   (including Krita, Qt, EasyTier, and others) remain strictly governed by
+   their respective licenses; this exception applies solely to ReveriePaint's
+   own copyrightable code and interfaces and does not grant permissions over
+   third-party GPL or LGPL works.
+
+6. Official Distribution and Marketplace Channels:
+   Distribution via any official ReveriePaint Plugin Marketplace, curated
+   catalog, or official distribution channel is subject to the ReveriePaint
+   Plugin Policy (`docs/plugin/PLUGIN-POLICY.md`), which may require
+   GPL-3.0-compatible open-source licensing or official security, privacy,
+   and compliance review and authorization.

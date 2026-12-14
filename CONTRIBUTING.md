@@ -26,7 +26,7 @@ Kotlin/Compose UI (UI 呈现与交互状态)
 | 构建系统 | Gradle 9.5 + AGP 9.x |
 | 工具链 | JDK 17, compileSdk 36, targetSdk 33, minSdk 23 |
 | 目标架构 | arm64-v8a (默认主架构深度调优) + armeabi-v7a (Release 独立分包) |
-| 开源许可 | GPL-3.0 (C++ 文件包含 SPDX 头声明) |
+| 开源许可 | GPL-3.0-or-later + [ReveriePaint Plugin Exception](LICENSE-PLUGIN-EXCEPTION) (C++ 文件包含 SPDX 头声明) |
 
 ---
 

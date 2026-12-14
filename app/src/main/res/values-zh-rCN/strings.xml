@@ -3040,7 +3040,7 @@
     <string name="about_oss_group_app">应用与 Kotlin 依赖</string>
     <string name="about_oss_group_assets">随包资源</string>
     <string name="about_oss_hint">点击条目可打开对应项目主页</string>
-    <string name="about_oss_self">ReveriePaint 自身以 GPL-3.0-or-later 授权发布</string>
+    <string name="about_oss_self">ReveriePaint 自身以 GPL-3.0-or-later（附带 ReveriePaint Plugin Exception v1.0）授权发布</string>
     <string name="about_oss_desc_krita">专业位图绘图引擎内核，提供图层、笔刷管线、滤镜与色彩管理</string>
     <string name="about_oss_desc_qt">跨平台 C++ 应用与图形框架，是引擎的运行时基础</string>
     <string name="about_oss_desc_kf6">Krita 依赖的 KDE 基础库，涵盖配置、归档、国际化与控件</string>

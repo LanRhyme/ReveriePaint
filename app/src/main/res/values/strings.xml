@@ -3040,7 +3040,7 @@
     <string name="about_oss_group_app">App &amp; Kotlin Dependencies</string>
     <string name="about_oss_group_assets">Bundled Assets</string>
     <string name="about_oss_hint">Tap an entry to open the project homepage</string>
-    <string name="about_oss_self">ReveriePaint itself is released under GPL-3.0-or-later</string>
+    <string name="about_oss_self">ReveriePaint itself is released under GPL-3.0-or-later with the ReveriePaint Plugin Exception v1.0</string>
     <string name="about_oss_desc_krita">Professional raster graphics engine providing layers, brush pipeline, filters and color management</string>
     <string name="about_oss_desc_qt">Cross-platform C++ application and graphics framework, the runtime base of the engine</string>
     <string name="about_oss_desc_kf6">KDE base libraries used by Krita, including config, archive, i18n and widgets</string>
