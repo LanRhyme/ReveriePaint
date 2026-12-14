@@ -5,11 +5,7 @@
 ## [v1.13.1] - 2026-12-14
 
 ### 新增特性 (Features)
-- **插件系统能力补全**:
-  - 支持独立持久化设置页（`manifest.settings`、`settings.get/set/getAll/reset` 及插件详情页“设置”标签）
-  - 支持浮动面板动态图标（`panel.setIcon`）与收起态进度环/角标/状态文案（`panel.setStatus`），并新增 `stepper`、`range_slider`、`chips`、`dropdown`、`collapsible`、`callout`、`stat`、`kv`、`textarea`、`icon_button`、`curve`、`angle` 等 12 种原生组件
-  - 支持面板实时调整尺寸与锚点定位（`panel.open` / `panel.close` / `panel.setBounds` / `panel.getBounds`，支持 `cursor` 笔尖锚点）、零分配笔尖指针读取（`pointer.current` / `pointer.poll`）、25 类事件与后台监听（`manifest.listeners`）、按住型快捷键与手写笔侧键/隔空手势绑定
-  - 新增 `tool.list` / `tool.select`、`tool.options.get/set`、`guide.get/set`、`colors.set`、`colors.recent`、`palettes.addColor` / `palettes.removeColor`、`selection.copy/cut/paste`、`panel.list`、`dialog.close` 与 `ui.toast` 接口并同步更新中英文档
+- **插件系统能力补全**: 新增独立持久化设置页、浮动面板动态图标与收起态状态展示、多种新原生组件、面板实时缩放定位、笔尖指针/侧键与后台事件监听及工具属性/参考线等接口，详见 [插件系统文档](docs/plugin/README.md) 与 [官方使用指南](https://reveriepaint.lanrhyme.top/docs/)
 - **悬浮面板外置拖动横条重构**: 将快捷颜色、OKLCH 调色、参考图及插件面板的拖动横条外置至面板上方 3dp，采用按宽度伸缩的无边框半透明样式与顶部居中锚定收起；参考图面板补齐折叠圆球与过渡动画；图层、笔刷与颜色大面板在固定与自由平移时同步采用外置横条与右上角微图标
 - **右上角发光滚动条 (`ReScrollIndicator`)**: 移植并优化滚动指示器组件至主页画廊、新建画布、模板、全部设置、导出页、长列表弹窗以及满足长距离滚动门槛的图层/笔刷面板
 - **匿名日活统计与隐私披露**: 启动进入前台时每日静默执行一次 Mirror酱 匿名版本查询统计日活（仅限正式构建），并更新 `docs/community/PRIVACY.md` 说明
