@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -101,6 +102,7 @@ import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.home.settingGroupShape
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
@@ -260,19 +262,25 @@ internal fun PluginDetailDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
         Spacer(Modifier.height(14.dp))
 
         // ---- 滚动内容区 (固定弹窗高度下占满中间剩余空间并内部滚动) ----
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(bodyScroll),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .weight(1f),
         ) {
-            when (activeTab) {
-                PluginDetailTab.OVERVIEW -> OverviewTabContent(vm, plugin, manifest, localized)
-                PluginDetailTab.SETTINGS -> if (manifest != null) SettingsTabContent(vm, plugin, manifest, localized)
-                PluginDetailTab.ACTIONS -> if (manifest != null) ActionsTabContent(vm, plugin, manifest, localized)
-                PluginDetailTab.PERMISSIONS -> if (manifest != null) PermissionsTabContent(vm, plugin, manifest)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(bodyScroll),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                when (activeTab) {
+                    PluginDetailTab.OVERVIEW -> OverviewTabContent(vm, plugin, manifest, localized)
+                    PluginDetailTab.SETTINGS -> if (manifest != null) SettingsTabContent(vm, plugin, manifest, localized)
+                    PluginDetailTab.ACTIONS -> if (manifest != null) ActionsTabContent(vm, plugin, manifest, localized)
+                    PluginDetailTab.PERMISSIONS -> if (manifest != null) PermissionsTabContent(vm, plugin, manifest)
+                }
             }
+            ReTopRightScrollIndicator(scrollState = bodyScroll, topPadding = 4.dp, endPadding = 2.dp)
         }
 
         Spacer(Modifier.height(16.dp))

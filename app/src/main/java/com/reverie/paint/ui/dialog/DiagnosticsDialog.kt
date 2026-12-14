@@ -38,6 +38,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.DiagnosticsManager
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -219,17 +220,23 @@ fun DiagnosticsDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 140.dp, max = if (showFullLog) 360.dp else 220.dp)
-                                .verticalScroll(scrollState)
-                                .horizontalScroll(horizScrollState),
+                                .heightIn(min = 140.dp, max = if (showFullLog) 360.dp else 220.dp),
                         ) {
-                            Text(
-                                text = displayContent,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = Morandi.subText,
-                                lineHeight = 15.sp,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(scrollState)
+                                    .horizontalScroll(horizScrollState),
+                            ) {
+                                Text(
+                                    text = displayContent,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = Morandi.subText,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                            ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp)
                         }
                     }
 

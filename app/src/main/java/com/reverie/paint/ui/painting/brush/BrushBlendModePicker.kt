@@ -54,6 +54,7 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.TextInputGuard
@@ -462,14 +463,17 @@ internal fun BrushBlendModePickerDialog(
                             )
                         }
                     } else {
-                        LazyColumn(
-                            state = listState,
+                        Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
-                            contentPadding = PaddingValues(vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
+                            LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
                             items(
                                 items = rows,
                                 key = { row ->
@@ -565,6 +569,14 @@ internal fun BrushBlendModePickerDialog(
                                     }
                                 }
                             }
+                            }
+                            ReTopRightScrollIndicator(
+                                listState = listState,
+                                topPadding = 6.dp,
+                                endPadding = 2.dp,
+                                minOverflowRatio = 0.75f,
+                                minOverflowDp = 180.dp,
+                            )
                         }
                     }
                 }

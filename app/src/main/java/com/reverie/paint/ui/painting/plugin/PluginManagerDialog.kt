@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -106,6 +107,7 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Motion
@@ -496,26 +498,33 @@ internal fun PluginManagerContent(
                 }
             } else {
                 Spacer(Modifier.height(4.dp))
-                LazyColumn(
+                val pluginListState = rememberLazyListState()
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentPadding = PaddingValues(bottom = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    groups.forEach { group ->
-                        if (group.plugins.isEmpty()) return@forEach
-                        item(key = "group_" + group.titleRes) {
-                            PluginGroupTitle(stringResource(group.titleRes))
-                        }
-                        items(group.plugins, key = { it.id }) { plugin ->
-                            PluginCard(
-                                vm = vm,
-                                plugin = plugin,
-                                containerColor = cardColor,
-                            )
+                    LazyColumn(
+                        state = pluginListState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(bottom = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        groups.forEach { group ->
+                            if (group.plugins.isEmpty()) return@forEach
+                            item(key = "group_" + group.titleRes) {
+                                PluginGroupTitle(stringResource(group.titleRes))
+                            }
+                            items(group.plugins, key = { it.id }) { plugin ->
+                                PluginCard(
+                                    vm = vm,
+                                    plugin = plugin,
+                                    containerColor = cardColor,
+                                )
+                            }
                         }
                     }
+                    ReTopRightScrollIndicator(listState = pluginListState, topPadding = 4.dp, endPadding = 2.dp)
                 }
             }
         }

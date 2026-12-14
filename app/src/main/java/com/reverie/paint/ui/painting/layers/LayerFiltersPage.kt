@@ -120,6 +120,7 @@ import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReSlider
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -295,11 +296,13 @@ internal fun FiltersPage(
         ) { category ->
             if (category == null) {
                 // Category List (Level 1)
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 480.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
+                val catScroll = rememberScrollState()
+                Box(modifier = Modifier.heightIn(max = 480.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(catScroll)
+                    ) {
                     categories.forEach { cat ->
                         Row(
                             modifier = Modifier
@@ -389,14 +392,24 @@ internal fun FiltersPage(
                             modifier = Modifier.size(14.dp)
                         )
                     }
+                    }
+                    ReTopRightScrollIndicator(
+                        scrollState = catScroll,
+                        topPadding = 6.dp,
+                        endPadding = 4.dp,
+                        minOverflowRatio = 0.75f,
+                        minOverflowDp = 180.dp,
+                    )
                 }
             } else {
                 // Category Filters (Level 2)
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 480.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
+                val filterScroll = rememberScrollState()
+                Box(modifier = Modifier.heightIn(max = 480.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(filterScroll)
+                    ) {
                     category.filters.forEach { item ->
                         val itemName = stringResource(item.nameRes)
                         Row(
@@ -422,6 +435,14 @@ internal fun FiltersPage(
                             )
                         }
                     }
+                    }
+                    ReTopRightScrollIndicator(
+                        scrollState = filterScroll,
+                        topPadding = 6.dp,
+                        endPadding = 4.dp,
+                        minOverflowRatio = 0.75f,
+                        minOverflowDp = 180.dp,
+                    )
                 }
             }
         }

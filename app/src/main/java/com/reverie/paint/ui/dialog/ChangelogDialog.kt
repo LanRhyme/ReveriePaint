@@ -49,6 +49,7 @@ import com.reverie.paint.core.LanguageManager
 import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -160,36 +161,43 @@ fun ChangelogDialog(
 
                 Spacer(Modifier.height(14.dp))
 
+                val changelogScroll = rememberScrollState()
                 Box(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .heightIn(min = 120.dp, max = 430.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Theme.corners.md))
-                        .background(Morandi.panelHi)
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .background(Morandi.panelHi),
                 ) {
-                    val content = markdown
-                    if (content == null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                strokeWidth = 2.dp,
-                                color = colors.accent,
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(changelogScroll)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        val content = markdown
+                        if (content == null) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 32.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp,
+                                    color = colors.accent,
+                                )
+                            }
+                        } else {
+                            MarkdownView(
+                                markdown = content.ifBlank { stringResource(R.string.changelog_load_empty) },
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                    } else {
-                        MarkdownView(
-                            markdown = content.ifBlank { stringResource(R.string.changelog_load_empty) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
+                    ReTopRightScrollIndicator(scrollState = changelogScroll, topPadding = 8.dp, endPadding = 4.dp)
                 }
 
                 Spacer(Modifier.height(14.dp))

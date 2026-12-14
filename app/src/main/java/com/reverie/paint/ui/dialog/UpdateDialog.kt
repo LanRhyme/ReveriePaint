@@ -45,6 +45,7 @@ import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -213,18 +214,24 @@ fun UpdateDialog(
                         .heightIn(min = 90.dp, max = 280.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(Theme.corners.md))
-                        .background(Morandi.panelHi)
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                        .verticalScroll(scrollState),
+                        .background(Morandi.panelHi),
                 ) {
-                    val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale())
-                    val bodyText = ReleaseNotesLocalizer
-                        .selectLanguageSection(release.body, preferChinese)
-                        .ifBlank { stringResource(R.string.dialog_update_notes_empty) }
-                    MarkdownView(
-                        markdown = bodyText,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(scrollState)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale())
+                        val bodyText = ReleaseNotesLocalizer
+                            .selectLanguageSection(release.body, preferChinese)
+                            .ifBlank { stringResource(R.string.dialog_update_notes_empty) }
+                        MarkdownView(
+                            markdown = bodyText,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 8.dp, endPadding = 4.dp)
                 }
 
                 Spacer(Modifier.height(16.dp))

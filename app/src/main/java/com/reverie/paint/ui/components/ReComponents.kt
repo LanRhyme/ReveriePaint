@@ -2429,6 +2429,7 @@ fun ReSettingsScrollContainer(
             horizontalAlignment = horizontalAlignment,
             content = content,
         )
+        ReTopRightScrollIndicator(scrollState = scrollState)
     }
 }
 

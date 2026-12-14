@@ -91,6 +91,7 @@ import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.AnimationExportModel
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.verticalFeatherEdge
 import com.reverie.paint.ui.components.liquidHighlight
 import com.reverie.paint.ui.components.pressScale
@@ -148,14 +149,15 @@ internal fun ExportTabPage(
     val restrictedMsg = stringResource(R.string.collab_own_only_in_room_blocked)
 
     val scrollState = rememberScrollState()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalFeatherEdge(scrollState)
-            .verticalScroll(scrollState)
-            .padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalFeatherEdge(scrollState)
+                .verticalScroll(scrollState)
+                .padding(vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         if (saveRestricted) {
             Row(
                 modifier = Modifier
@@ -246,6 +248,8 @@ internal fun ExportTabPage(
                 StaticExportSection(vm = vm, onClose = onClose)
             }
         }
+        }
+        ReTopRightScrollIndicator(scrollState = scrollState)
     }
 }
 

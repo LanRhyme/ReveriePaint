@@ -32,6 +32,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.verticalFeatherEdge
 import kotlinx.coroutines.delay
 
@@ -115,6 +116,7 @@ internal fun SettingsScrollContainer(
                 content()
             }
         }
+        ReTopRightScrollIndicator(scrollState = scrollState)
     }
 
     LaunchedEffect(SettingsFocus.requestId) {

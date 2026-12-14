@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.CircleShape
@@ -89,6 +90,7 @@ import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.ReTextInput
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
@@ -404,7 +406,9 @@ fun TemplateStudioSection(
                     }
                 } else {
                     val gridCols = if (isWide) 3 else 2
+                    val templateGridState = rememberLazyGridState()
                     LazyVerticalGrid(
+                        state = templateGridState,
                         columns = GridCells.Fixed(gridCols),
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -444,6 +448,7 @@ fun TemplateStudioSection(
                             )
                         }
                     }
+                    ReTopRightScrollIndicator(gridState = templateGridState, topPadding = 6.dp, endPadding = 4.dp)
                 }
 
                 // 批量编辑浮动底栏

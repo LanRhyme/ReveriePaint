@@ -59,6 +59,7 @@ import com.reverie.paint.core.showActionToast
 import com.reverie.paint.ui.components.ReChip
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.theme.Theme
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -233,6 +234,7 @@ internal fun PluginConsoleDialog(vm: PaintViewModel) {
                             .verticalScroll(outputScroll),
                     )
                 }
+                ReTopRightScrollIndicator(scrollState = outputScroll, topPadding = 2.dp, endPadding = 0.dp)
             }
         }
     }

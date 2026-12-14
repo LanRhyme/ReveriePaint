@@ -44,6 +44,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import com.reverie.paint.ui.components.ReSettingsScrollContainer
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.verticalFeatherEdge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -210,14 +211,15 @@ fun SettingsPageContent(
                     vm = vm,
                     modifier = Modifier.padding(bottom = 12.dp),
                 )
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clearFocusOnTap(LocalFocusManager.current)
-                        .verticalFeatherEdge(navScroll, edgeHeight = 16.dp)
-                        .verticalScroll(navScroll),
-                ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clearFocusOnTap(LocalFocusManager.current)
+                            .verticalFeatherEdge(navScroll, edgeHeight = 16.dp)
+                            .verticalScroll(navScroll),
+                    ) {
                     SettingMasterNavRow(
                         iconRes = R.drawable.ic_settings,
                         title = stringResource(R.string.settings_general),
@@ -278,6 +280,8 @@ fun SettingsPageContent(
                         isSelected = subPage == SettingsSubPage.ABOUT,
                         onClick = { subPage = SettingsSubPage.ABOUT },
                     )
+                    }
+                    ReTopRightScrollIndicator(scrollState = navScroll, topPadding = 4.dp, endPadding = 2.dp)
                 }
             }
 

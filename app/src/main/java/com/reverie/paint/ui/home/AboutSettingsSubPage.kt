@@ -19,6 +19,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +63,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.ReSwitch
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.core.UpdateManager
 import com.reverie.paint.BuildConfig
 import com.reverie.paint.R
@@ -595,29 +597,34 @@ private fun LicensesDialog(onDismiss: () -> Unit) {
 
             Spacer(Modifier.height(12.dp))
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                groups.forEach { (groupTitleRes, libraries) ->
-                    item(key = "oss_group_$groupTitleRes") {
-                        Text(
-                            text = stringResource(groupTitleRes),
-                            color = colors.accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.8.sp,
-                            modifier = Modifier.padding(start = 2.dp, top = 4.dp),
-                        )
-                    }
-                    items(libraries, key = { it.name }) { lib ->
-                        OssLibraryRow(
-                            library = lib,
-                            colors = colors,
-                            onOpen = { uriHandler.openUri(lib.url) },
-                        )
+            val ossListState = rememberLazyListState()
+            Box(modifier = Modifier.weight(1f)) {
+                LazyColumn(
+                    state = ossListState,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    groups.forEach { (groupTitleRes, libraries) ->
+                        item(key = "oss_group_$groupTitleRes") {
+                            Text(
+                                text = stringResource(groupTitleRes),
+                                color = colors.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp,
+                                modifier = Modifier.padding(start = 2.dp, top = 4.dp),
+                            )
+                        }
+                        items(libraries, key = { it.name }) { lib ->
+                            OssLibraryRow(
+                                library = lib,
+                                colors = colors,
+                                onOpen = { uriHandler.openUri(lib.url) },
+                            )
+                        }
                     }
                 }
+                ReTopRightScrollIndicator(listState = ossListState, topPadding = 4.dp, endPadding = 2.dp)
             }
 
             Spacer(Modifier.height(10.dp))
@@ -744,35 +751,40 @@ private fun DisclaimerDialog(onDismiss: () -> Unit) {
 
             Spacer(Modifier.height(12.dp))
 
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(sections, key = { it.first }) { (titleRes, bodyRes) ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(Theme.corners.md))
-                            .background(colors.panelHi)
-                            .padding(14.dp),
-                    ) {
-                        Column {
-                            Text(
-                                text = stringResource(titleRes),
-                                color = colors.text,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = stringResource(bodyRes),
-                                color = colors.subText.copy(alpha = 0.85f),
-                                fontSize = 12.sp,
-                                lineHeight = 18.sp,
-                            )
+            val disclaimerListState = rememberLazyListState()
+            Box(modifier = Modifier.weight(1f)) {
+                LazyColumn(
+                    state = disclaimerListState,
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(sections, key = { it.first }) { (titleRes, bodyRes) ->
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(Theme.corners.md))
+                                .background(colors.panelHi)
+                                .padding(14.dp),
+                        ) {
+                            Column {
+                                Text(
+                                    text = stringResource(titleRes),
+                                    color = colors.text,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = stringResource(bodyRes),
+                                    color = colors.subText.copy(alpha = 0.85f),
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                )
+                            }
                         }
                     }
                 }
+                ReTopRightScrollIndicator(listState = disclaimerListState, topPadding = 4.dp, endPadding = 2.dp)
             }
 
             Spacer(Modifier.height(12.dp))

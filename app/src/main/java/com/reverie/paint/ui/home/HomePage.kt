@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.TelemetryNoticeBar
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
@@ -649,9 +650,11 @@ fun HomePage(vm: PaintViewModel) {
                                 )
                             }
                         } else {
-                            LazyVerticalGrid(
-                                columns = GalleryGridCells(vm.galleryCardSize, isTabletWidth),
-                                state = if (folderKey == null) rootGridState else folderGridState,
+                            val activeGridState = if (folderKey == null) rootGridState else folderGridState
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                LazyVerticalGrid(
+                                    columns = GalleryGridCells(vm.galleryCardSize, isTabletWidth),
+                                    state = activeGridState,
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(horizontal = gridHPadding),
@@ -1324,7 +1327,13 @@ fun HomePage(vm: PaintViewModel) {
                                         }
                                     }
                                 }
+                                ReTopRightScrollIndicator(
+                                    gridState = activeGridState,
+                                    topPadding = topContentInset + 6.dp,
+                                    endPadding = 6.dp,
+                                )
                             }
+                        }
                         }
 
                         // 崩溃遥测首启一次性告知条 (非模态; 未注入端点时自身不渲染)

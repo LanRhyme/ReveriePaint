@@ -40,6 +40,7 @@ import com.reverie.paint.core.CrashHandler
 import com.reverie.paint.core.telemetry.TelemetryPrefs
 import com.reverie.paint.core.telemetry.TelemetryReporter
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import java.text.SimpleDateFormat
@@ -237,17 +238,23 @@ fun CrashReportDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 90.dp, max = if (showFullLog) 300.dp else 120.dp)
-                            .verticalScroll(scrollState)
-                            .horizontalScroll(horizScrollState),
+                            .heightIn(min = 90.dp, max = if (showFullLog) 300.dp else 120.dp),
                     ) {
-                        Text(
-                            text = displayContent,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = colors.subText,
-                            lineHeight = 15.sp,
-                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(scrollState)
+                                .horizontalScroll(horizScrollState),
+                        ) {
+                            Text(
+                                text = displayContent,
+                                fontSize = 11.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = colors.subText,
+                                lineHeight = 15.sp,
+                            )
+                        }
+                        ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp)
                     }
                 }
 

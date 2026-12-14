@@ -135,6 +135,7 @@ import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
@@ -292,12 +293,14 @@ internal fun LayerDetailPage(
         return
     }
 
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
-    ) {
+    val detailScroll = rememberScrollState()
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(detailScroll),
+        ) {
         // Header: < 图层设置
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 8.dp),
@@ -1416,6 +1419,14 @@ internal fun LayerDetailPage(
                 )
             }
         }
+        }
+        ReTopRightScrollIndicator(
+            scrollState = detailScroll,
+            topPadding = 8.dp,
+            endPadding = 4.dp,
+            minOverflowRatio = 0.75f,
+            minOverflowDp = 180.dp,
+        )
     }
 }
 
@@ -1716,6 +1727,14 @@ internal fun BlendModesPage(
                     }
                 }
             }
+
+            ReTopRightScrollIndicator(
+                listState = listState,
+                topPadding = 6.dp,
+                endPadding = 2.dp,
+                minOverflowRatio = 0.75f,
+                minOverflowDp = 180.dp,
+            )
         }
     }
 }

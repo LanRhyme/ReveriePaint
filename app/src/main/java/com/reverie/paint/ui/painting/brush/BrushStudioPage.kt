@@ -52,6 +52,7 @@ import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.components.ReTopRightScrollIndicator
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
@@ -344,11 +345,14 @@ fun BrushStudioPage(
             // ---- 参数面板卡片内容 ----
             @Composable
             fun ParameterCards(modifier: Modifier = Modifier) {
-                Column(
-                    modifier = modifier
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                ) {
+                val paramScroll = rememberScrollState()
+                Box(modifier = modifier) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(paramScroll)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    ) {
                     // W-16：迁移时标 migrated_possibly_modified 的导入笔刷，提示原件可能被旧版改写过
                     val possiblyModified = preset?.id?.let { com.reverie.paint.core.brushstore.BrushApplicability.possiblyModified(it) } == true
                     if (possiblyModified) {
@@ -449,6 +453,14 @@ fun BrushStudioPage(
                             }
                         }
                     }
+                    }
+                    ReTopRightScrollIndicator(
+                        scrollState = paramScroll,
+                        topPadding = 8.dp,
+                        endPadding = 4.dp,
+                        minOverflowRatio = 0.75f,
+                        minOverflowDp = 180.dp,
+                    )
                 }
             }
 
