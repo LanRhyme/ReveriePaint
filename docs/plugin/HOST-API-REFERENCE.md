@@ -210,8 +210,8 @@
 
 | 方法 | 权限 | 关键参数 | 返回值与语义说明 |
 |---|---|---|---|
-| `animation.info` / `keyframes.list` / `onionSkin.get` | `layer_read` | — | 读取帧率、总帧数、关键帧与洋葱皮引擎状态 |
-| `animation.tracks.list` / `exposure.list` / `storyboard.get` / `audio.list` / `camera.list` / `cycles.list` | `layer_read` | — | 只读查询动画轨道、曝光、SRT 分镜、音频、摄影机关键帧与循环段 |
+| `animation.info` / `animation.keyframes.list` / `animation.onionSkin.get` | `layer_read` | — | 读取帧率、总帧数、关键帧与洋葱皮引擎状态 |
+| `animation.tracks.list` / `animation.exposure.list` / `animation.storyboard.get` / `animation.audio.list` / `animation.camera.list` / `animation.cycles.list` | `layer_read` | — | 只读查询动画轨道、曝光、SRT 分镜、音频、摄影机关键帧与循环段 |
 | `animation.setFps` / `setCurrentTime` / `setPlaybackRange` / `setLength` | `layer_write` | 帧率 / 时间 / 范围 | 播放中或落笔中拒绝 |
 | `animation.keyframe.add` / `remove` / `move` / `copy` | `layer_write` | 图层与帧索引 | 动画关键帧编辑（播放/落笔/分镜保护期拒绝） |
 | `animation.onionSkin.set` | `layer_write` | 洋葱皮参数 | 修改洋葱皮配置 |
@@ -242,3 +242,23 @@
 | `jobs.afterScript` | `document_meta` | `{delayMs, entry, args?}` | 延迟 `<= 10 分钟` 在新沙盒重入执行 manifest 中已声明的脚本入口 |
 | `model.list` / `fetch` / `infer` / `result` / `cancel` / `apply` | `model_infer` | `{name, jobId?, input?...}` | 仅按 `models.json` 名称下载校验并运行 ONNX `float32` 推理，`model.apply` 将结果写回目标图层 |
 | `bus.emit` / `bus.poll` | `plugin_bus` | `{topic, payload}` / `{since?}` | 向 `manifest.bus` 白名单主题广播或拉取消息，发送方 `from` 由宿主强制注入 `pluginId` |
+
+---
+
+### 3.8 `tool.options.*` 与 `guide.*` 参数键清单
+
+`tool.options.set` 同时支持 `{ "section": "fill", "tolerance": 24 }` 单分段写法与 `{ "fill": {...}, "stabilizer": {...} }` 多分段批量写法:
+
+| 分段 (`section`) | 可读写键及说明 |
+|---|---|
+| `stabilizer` | `type` (`0` 关闭 / `1` 基础 / `2` 加权)、`amount` (`0..1`)、`distanceMin` (`1..300`)、`distanceMax` (`1..300`)、`distanceLocked` (`bool`)、`smoothPressure` (`bool`)、`scalableDistance` (`bool`)、`tailAggressiveness` (`0..1`) |
+| `fill` | `tolerance` (`1..100`)、`sampleLayers` (`0` 当前层 / `1` 全部图层)、`expand` (`-32..64`)、`feather` (`0..32`)、`closeGap` (`0..32`)、`opacity` (`0..1`)、`compositeOp` (`"normal"` / `"multiply"` / `"screen"` / `"overlay"` / `"darken"` / `"lighten"` / `"difference"`) |
+| `encloseFill` | `tolerance` (`1..100`)、`sampleLayers` (`0..1`)、`expand` (`-16..32`)、`feather` (`0..32`)、`closeGap` (`0..32`)、`regionMode` (`"all"` / `"transparent"` / `"specific_color"` / `"except_specific_color"` 或 `0..3`)、`includeContour` (`bool`)、`erase` (`bool`)、`specificColor` (`#RRGGBB` / `#AARRGGBB`) |
+| `selection` | `mode` (`0` 替换 / `1` 相加 / `2` 相减 / `3` 相交)、`lassoSubMode` (`0` 自由 / `1` 折线 / `2` 混合)、`tolerance` (`1..100`)、`sampleLayers` (`0..1`)、`feather` (`0..32`)、`closeGap` (`0..32`)、`expand` (`-64..64`)、`smooth` (`0..16`) |
+| `gradient` | `type` (`0` 线性 / `1` 径向 / `2` 角度)、`repeat` (`0` 无 / `1` 重复 / `2` 往返)、`reverse` (`bool`) |
+| `shapes` | `strokeWidth` (`0.5..200`)、`fillMode` (`0` 描边 / `1` 填充 / `2` 描边+填充)、`keepAspect` (`bool`) |
+| `liquify` | `mode` (`0..6`)、`brushSize` (`8..1000`)、`strength` (`0.05..1`)、`hardness` (`0..1`) |
+| `picker` | `sampleLayers` (`0..1`) |
+| `measure` | `strokeWidth` (`0.5..20`) |
+
+`guide.get` / `guide.set` 支持字段: `visible` (`bool`)、`mode` (`"off"` / `"grid_2d"` / `"isometric"` / `"perspective"` / `"symmetry"`)、`assistedDrawing` (`bool`)、`opacity` (`0.05..1`)、`colorHex` (`#RRGGBB`)、`gridSize` (`4..512`)、`gridOffsetX` / `gridOffsetY` (`0..1`)、`gridRotationDeg` (`0..180`)、`symmetryType` (`"vertical"` / `"horizontal"` / `"rotational"` / `"kaleidoscope"`)、`symmetryCenterX` / `symmetryCenterY` (`0.01..0.99`)、`symmetryRotationDeg` (`-360..360`)、`symmetryRayCount` (`2..36`)、`symmetryRotational` (`bool`)、`perspectiveRayCount` (`6..36`)、`perspective3d` (`bool`)、`perspectiveYawDeg` (`-180..180`)、`perspectivePitchDeg` (`-85..85`)、`perspectiveRollDeg` (`-90..90`)、`perspectiveFovDeg` (`20..110`)、`perspectiveShowGround` / `perspectiveShowCube` / `perspectiveFisheye` (`bool`)、`perspectiveGridDensity` (`4..24`)、`fisheyeCenterX` / `fisheyeCenterY` / `fisheyeRadius` (`0.05..0.95`)

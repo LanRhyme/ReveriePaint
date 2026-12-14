@@ -9,7 +9,7 @@
 |---|---|
 | [README.md](./README.md) | 总体架构、安全红线、线程与撤销模型、UI 入口概览（本篇） |
 | [MANIFEST-AND-PACKAGING.md](./MANIFEST-AND-PACKAGING.md) | `.revplugin` 包规范、`manifest.json`、`params.json`、`models.json`、`i18n` 与压缩炸弹预算 |
-| [HOST-API-REFERENCE.md](./HOST-API-REFERENCE.md) | 17 项权限枚举与全量 130+ `host.invoke` 方法签名、参数、返回与协同门控 |
+| [HOST-API-REFERENCE.md](./HOST-API-REFERENCE.md) | 17 项权限枚举与全量 216 个 `host.invoke` 方法签名、参数、返回与协同门控 |
 | [SCRIPT-AND-UI-GUIDE.md](./SCRIPT-AND-UI-GUIDE.md) | QuickJS 脚本开发、21 种控件树 DSL、沙盒 WebView HTML 桥、工具落笔回调、总线与异步任务 |
 | [SHADER-WASM-AND-ASSETS.md](./SHADER-WASM-AND-ASSETS.md) | `filter_shader` GLES 着色器、`pixel_wasm` wasm3 协议、`resource_pack` 资源包与调试验证 |
 | [PLUGIN-POLICY.md](./PLUGIN-POLICY.md) | 插件许可例外、商业/资源包边界、安全合规规范与官方分发准入要求 |
@@ -93,7 +93,7 @@
 
 - **插件管理与详情**:
   - 主页设置 → 工具组 → 「插件管理」子页；绘画页设置 → 高级 → 「插件管理」对话框
-  - 卡片点击打开「插件详情对话框」，分栏展示元信息、`README.md` Markdown 文档、动作按钮与权限列表
+  - 卡片点击打开「插件详情对话框」，分栏展示元信息、`README.md` Markdown 文档、动作与独立持久化「设置」标签页及权限列表
   - 批量「全部启用」支持高危权限插件队列式顺序确认，低风险插件立即启用
 - **插件滤镜**: 滤镜页一级分类末尾「插件滤镜」，支持 `params.json` 参数实时预览、重置、取消与确认应用
 - **独立工具 (`tools[]`)**: 仅已启用且授权的 `script_js` 插件可声明独立工具；激活后底部渲染同款玻璃胶囊 `ToolFloatPanel`，支持独立参数文件与可选实时落笔回调 `stroke`
