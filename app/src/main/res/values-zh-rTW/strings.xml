@@ -5151,4 +5151,9 @@
     <string name="joint_offset_group_hindlegs">後肢</string>
     <string name="joint_offset_group_tail">尾巴</string>
     <string name="joint_offset_group_ears">耳朵</string>
+    <string name="plugin_detail_tab_settings">設定</string>
+    <string name="plugin_settings_enable_first">啟用該外掛後即可設定項目</string>
+    <string name="plugin_settings_reset">重設為預設值</string>
+    <string name="plugin_settings_empty">暫無可設定項目</string>
+    <string name="stylus_action_plugin_prefix">外掛 · %1$s</string>
 </resources>

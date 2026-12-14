@@ -2,6 +2,22 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.13.1] - 2026-12-14
+
+### Features
+- **Plugin System Enhancements**: Added persistent plugin settings pages (`manifest.settings`, `settings.get/set/getAll/reset`, and Settings tab in plugin detail dialog), dynamic floating panel icons (`panel.setIcon`), collapsed panel status rings/badges/labels (`panel.setStatus`), 12 new native UI widgets (`stepper`, `range_slider`, `chips`, `dropdown`, `collapsible`, `callout`, `stat`, `kv`, `textarea`, `icon_button`, `curve`, `angle`), live panel resize & anchor positioning (`panel.open`, `panel.close`, `panel.setBounds`, `panel.getBounds` with `cursor` anchoring), zero-allocation stylus pointer tracking (`pointer.current`, `pointer.poll`), 25 event types with background `manifest.listeners`, hold-mode shortcuts & stylus button/air-gesture bindings, plus `tool.list` / `tool.select`, `tool.options.get/set`, `guide.get/set`, `colors.set`, `colors.recent`, `palettes.addColor` / `palettes.removeColor`, `selection.copy/cut/paste`, `panel.list`, `dialog.close`, and `ui.toast`
+- **Unified External Floating Panel Bar**: Moved floating panel drag handles outside and centered 3dp above Quick Color, Quick OKLCH, Reference, and Plugin panels with width-proportional translucent styling, tap-to-collapse anchored at top-center, animated collapse/expand for the Reference panel, and externalized drag bar & pin/close controls for pinned/free-floating Layer, Brush, and Color panels
+- **Top-Right Scroll Indicator**: Ported and refined `ReScrollIndicator` / `ReTopRightScrollIndicator` across Gallery, New Canvas, Templates, Settings, Export, Dialogs, and long-scroll Layer/Brush panels (shown only on long scroll ranges)
+- **Anonymous Daily Active User Check-in**: Added a silent daily startup version check against MirrorChyan (`MainActivity.onStart`, release builds only) and documented it in `docs/community/PRIVACY.md`
+- **Plugin License Exception**: Added `LICENSE-PLUGIN-EXCEPTION` (ReveriePaint Plugin Exception v1.0) and `docs/plugin/PLUGIN-POLICY.md` clarifying licensing for non-commercial, internal, commercial plugins, and creative resource packs
+
+### Bug Fixes
+- **Solo Mode Real-Time Strokes**: Fixed indirect/wash brushes not showing real-time strokes in solo mode by compositing `temporaryTarget()` and switching solo projection to incremental dirty-rect updates (Closes #313)
+- **Layer List Scroll Retention**: Hoisted layer list scroll state to `PaintingPage` so switching to layer sub-pages or toggling the Layer panel preserves scroll position (Closes #314)
+- **Plugin WebView Native Widgets & Focus Guard**: Automatically replaced `<select>` and `<input type="color">` inside plugin WebViews with native Morandi `ReDropdownMenu` and `FullColorPickerDialog`, injected base Morandi styling, and cleared sticky DOM focus on pointer release (Closes #315)
+- **Main-Thread Brush ANR & Front-Buffer ROM Guard**: Offloaded native brush preset meta queries off the main thread to eliminate ANR hangs, expanded `FrontBufferProbe` vendor ROM exclusion rules for problematic OPPO/Samsung Android 12–13 devices, and renamed the global prediction toggle to "Front-buffer prediction" with compatibility notes across all locales
+- **Quick OKLCH Container**: Removed hardcoded dark background, corner clipping, and hairline border from the 2D L-C slice container in `QuickOklchWindow`
+
 ## [v1.13.0] - 2026-12-13
 
 > **Community**: Join our official Discord server to share artworks, give feedback, and connect with other artists: https://discord.gg/METJeXY92t

@@ -5156,4 +5156,9 @@
     <string name="joint_offset_group_hindlegs">後肢</string>
     <string name="joint_offset_group_tail">尻尾</string>
     <string name="joint_offset_group_ears">耳</string>
+    <string name="plugin_detail_tab_settings">設定</string>
+    <string name="plugin_settings_enable_first">このプラグインを有効にすると設定できます</string>
+    <string name="plugin_settings_reset">初期値に戻す</string>
+    <string name="plugin_settings_empty">設定可能な項目はありません</string>
+    <string name="stylus_action_plugin_prefix">プラグイン · %1$s</string>
 </resources>

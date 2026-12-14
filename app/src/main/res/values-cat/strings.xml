@@ -5151,4 +5151,9 @@
     <string name="joint_offset_group_hindlegs">後腿腿</string>
     <string name="joint_offset_group_tail">小尾巴</string>
     <string name="joint_offset_group_ears">貓耳朵</string>
+    <string name="plugin_detail_tab_settings">設置</string>
+    <string name="plugin_settings_enable_first">啟用這隻插件喵就能調整設置囉</string>
+    <string name="plugin_settings_reset">恢復預設</string>
+    <string name="plugin_settings_empty">暫無可調整的設置喵</string>
+    <string name="stylus_action_plugin_prefix">插件 · %1$s</string>
 </resources>

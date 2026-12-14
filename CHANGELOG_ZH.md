@@ -2,6 +2,26 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.13.1] - 2026-12-14
+
+### 新增特性 (Features)
+- **插件系统能力补全**:
+  - 支持独立持久化设置页（`manifest.settings`、`settings.get/set/getAll/reset` 及插件详情页“设置”标签）
+  - 支持浮动面板动态图标（`panel.setIcon`）与收起态进度环/角标/状态文案（`panel.setStatus`），并新增 `stepper`、`range_slider`、`chips`、`dropdown`、`collapsible`、`callout`、`stat`、`kv`、`textarea`、`icon_button`、`curve`、`angle` 等 12 种原生组件
+  - 支持面板实时调整尺寸与锚点定位（`panel.open` / `panel.close` / `panel.setBounds` / `panel.getBounds`，支持 `cursor` 笔尖锚点）、零分配笔尖指针读取（`pointer.current` / `pointer.poll`）、25 类事件与后台监听（`manifest.listeners`）、按住型快捷键与手写笔侧键/隔空手势绑定
+  - 新增 `tool.list` / `tool.select`、`tool.options.get/set`、`guide.get/set`、`colors.set`、`colors.recent`、`palettes.addColor` / `palettes.removeColor`、`selection.copy/cut/paste`、`panel.list`、`dialog.close` 与 `ui.toast` 接口并同步更新中英文档
+- **悬浮面板外置拖动横条重构**: 将快捷颜色、OKLCH 调色、参考图及插件面板的拖动横条外置至面板上方 3dp，采用按宽度伸缩的无边框半透明样式与顶部居中锚定收起；参考图面板补齐折叠圆球与过渡动画；图层、笔刷与颜色大面板在固定与自由平移时同步采用外置横条与右上角微图标
+- **右上角发光滚动条 (`ReScrollIndicator`)**: 移植并优化滚动指示器组件至主页画廊、新建画布、模板、全部设置、导出页、长列表弹窗以及满足长距离滚动门槛的图层/笔刷面板
+- **匿名日活统计与隐私披露**: 启动进入前台时每日静默执行一次 Mirror酱 匿名版本查询统计日活（仅限正式构建），并更新 `docs/community/PRIVACY.md` 说明
+- **插件许可政策**: 新增 `LICENSE-PLUGIN-EXCEPTION`（ReveriePaint Plugin Exception v1.0）与 `docs/plugin/PLUGIN-POLICY.md`，明确插件与纯创意资源包的许可边界
+
+### 缺陷修复 (Bug Fixes)
+- **独显模式实时笔迹显示**: 补齐间接绘制/水彩类笔刷 `temporaryTarget()` 实时合成，并将独显投影改为持久化缓存加增量脏区更新，解决独显运笔不显示及全图重绘卡顿问题 (Closes #313)
+- **图层列表滚动位置保持**: 将图层列表滚动状态提升至绘画页会话级别，切换图层属性子页或开关图层面板返回后保持原滚动位置 (Closes #314)
+- **插件 WebView 表单替换与焦点残留修复**: 自动将 HTML `<select>` 与 `<input type="color">` 替换为软件原生 `ReDropdownMenu` 与 `FullColorPickerDialog`，注入莫兰迪基础样式并消除指针抬起后的焦点残留 (Closes #315)
+- **笔刷主线程 ANR 修复与前缓冲 ROM 拦截**: 将笔刷预设原生元数据回查下沉至引擎线程并加入内存缓存，扩大 `FrontBufferProbe` 对 OPPO 与部分三星 Android 12–13 机型的问题拦截范围，并将全语言预测开关文案修正为“前缓冲预测”
+- **Quick OKLCH 切片容器**: 移除 2D L-C 切片容器硬编码深色背景、圆角裁切与细边框
+
 ## [v1.13.0] - 2026-12-13
 
 ### 新增特性 (Features)

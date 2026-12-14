@@ -190,8 +190,8 @@ android {
         }
         minSdk = 23
         targetSdk = 33
-        versionCode = 81
-        versionName = "1.13.0"
+        versionCode = 82
+        versionName = "1.13.1"
 
         buildConfigField("String", "AIFADIAN_API_TOKEN", "\"$aifadianApiToken\"")
         buildConfigField("String", "AIFADIAN_USER_ID", "\"$aifadianUserId\"")
