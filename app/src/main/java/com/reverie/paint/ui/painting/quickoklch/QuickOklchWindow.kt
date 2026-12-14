@@ -643,8 +643,6 @@ private fun OklchLCSlicePlaneView(
     val pixelBuffer = remember { IntArray(bmpWidth * bmpHeight) }
     var lastHueForBmp by remember { mutableFloatStateOf(-999f) }
 
-    val planeShape = Theme.cornerShape(8.dp)
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -654,9 +652,6 @@ private fun OklchLCSlicePlaneView(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(150.dp)
-                .clip(planeShape)
-                .background(Color(0xFF1E2024))
-                .border(1.dp, Morandi.hairline, planeShape)
         ) {
             Canvas(
                 modifier = Modifier
