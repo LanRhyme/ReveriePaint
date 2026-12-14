@@ -42,6 +42,18 @@ enum class PluginWidgetType(val wireName: String) {
     CANVAS("canvas"),
     IMAGE("image"),
     LIST("list"),
+    STEPPER("stepper"),
+    RANGE_SLIDER("range_slider"),
+    CHIPS("chips"),
+    DROPDOWN("dropdown"),
+    COLLAPSIBLE("collapsible"),
+    CALLOUT("callout"),
+    STAT("stat"),
+    KV("kv"),
+    TEXTAREA("textarea"),
+    ICON_BUTTON("icon_button"),
+    CURVE("curve"),
+    ANGLE("angle"),
     ;
 
     companion object {
@@ -362,12 +374,13 @@ data class PluginWidgetList(
 }
 
 /**
- * 控件树 (顶层 title / width 可选, items 允许为空数组)
+ * 控件树 (顶层 title / width / collapsedStatus 可选, items 允许为空数组)
  */
 data class PluginWidgetTree(
     val title: String?,
     val items: List<PluginWidgetNode>,
     val width: Int? = null,
+    val collapsedStatus: PluginPanelCollapsedStatus? = null,
 )
 
 enum class PluginWidgetTreeError {
@@ -424,6 +437,13 @@ object PluginWidgetTreeParser {
     const val MIN_OPTIONS = 1
     const val MAX_OPTIONS = 16
     const val MAX_OPTION_LENGTH = 60
+    const val MAX_DROPDOWN_OPTIONS = 32
+    const val MAX_UNIT_LENGTH = 12
+    const val MAX_KV_ITEMS = 16
+    const val MAX_KV_VALUE_LENGTH = 200
+    const val MAX_TEXTAREA_LENGTH = 2000
+    const val MIN_CURVE_POINTS = 2
+    const val MAX_CURVE_POINTS = 12
     const val MIN_TABS = 2
     const val MAX_TABS = 6
     const val MAX_TAB_LENGTH = 30
@@ -484,6 +504,9 @@ object PluginWidgetTreeParser {
     private val COLOR_HEX_PATTERN = Regex("^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
     private val BUTTON_STYLES = setOf("default", "primary", "danger")
     private val BADGE_TONES = setOf("neutral", "accent", "warning", "error")
+    private val CALLOUT_TONES = setOf("info", "success", "warning", "error")
+    private val STAT_TONES = setOf("neutral", "accent", "success", "warning", "error")
+    private val BUILTIN_ICON_PATTERN = Regex("^[a-z0-9_]{1,48}$")
     private val TEXT_ALIGNS = setOf("left", "center", "right")
     private val IMAGE_FITS = setOf("contain", "cover", "fill")
     private val IMAGE_REV_PATTERN = Regex("^[A-Za-z0-9._-]{1,$MAX_IMAGE_REV_LENGTH}$")
@@ -521,9 +544,35 @@ object PluginWidgetTreeParser {
                 code = PluginWidgetTreeError.BAD_ITEMS,
                 allowEmpty = true,
             )
-            PluginWidgetTreeResult.Ok(PluginWidgetTree(title, items, width))
+            val collapsedStatus = readCollapsedStatus(root)
+            PluginWidgetTreeResult.Ok(PluginWidgetTree(title, items, width, collapsedStatus))
         } catch (e: Reject) {
             PluginWidgetTreeResult.Err(e.code, e.detail)
+        }
+    }
+
+    /** 供动态图标渲染器等复用 draw commands 校验 */
+    fun parseDrawCommandsJson(arr: JSONArray, maxCommands: Int = MAX_CANVAS_COMMANDS): List<PluginDrawCommand>? {
+        if (arr.length() > maxCommands) return null
+        return try {
+            val out = ArrayList<PluginDrawCommand>(arr.length())
+            for (i in 0 until arr.length()) {
+                out.add(readDrawCommand(arr.opt(i), "commands[$i]"))
+            }
+            out
+        } catch (_: Reject) {
+            null
+        }
+    }
+
+    private fun readCollapsedStatus(root: JSONObject): PluginPanelCollapsedStatus? {
+        val raw = field(root, "collapsedStatus") ?: return null
+        if (raw !is JSONObject) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "collapsedStatus must be a JSON object")
+        }
+        return when (val r = PluginPanelCollapsedStatusParser.parse(raw)) {
+            is PluginPanelStatusResult.Ok -> r.status
+            is PluginPanelStatusResult.Err -> throw Reject(PluginWidgetTreeError.BAD_VALUE, "collapsedStatus: ${r.message}")
         }
     }
 
@@ -741,6 +790,18 @@ object PluginWidgetTreeParser {
             PluginWidgetType.CANVAS -> readCanvas(raw, path, ctx)
             PluginWidgetType.IMAGE -> readImage(raw, path)
             PluginWidgetType.LIST -> readList(raw, path, ctx, inItem)
+            PluginWidgetType.STEPPER -> readStepper(raw, path, ctx)
+            PluginWidgetType.RANGE_SLIDER -> readRangeSlider(raw, path, ctx)
+            PluginWidgetType.CHIPS -> readChips(raw, path, ctx)
+            PluginWidgetType.DROPDOWN -> readDropdown(raw, path, ctx)
+            PluginWidgetType.COLLAPSIBLE -> readCollapsible(raw, path, depth, ctx, inItem)
+            PluginWidgetType.CALLOUT -> readCallout(raw, path)
+            PluginWidgetType.STAT -> readStat(raw, path)
+            PluginWidgetType.KV -> readKv(raw, path)
+            PluginWidgetType.TEXTAREA -> readTextarea(raw, path, ctx)
+            PluginWidgetType.ICON_BUTTON -> readIconButton(raw, path, ctx)
+            PluginWidgetType.CURVE -> readCurve(raw, path, ctx)
+            PluginWidgetType.ANGLE -> readAngle(raw, path, ctx)
         }
     }
 
@@ -1485,5 +1546,244 @@ object PluginWidgetTreeParser {
             throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.label exceeds $MAX_LABEL_LENGTH chars")
         }
         return node
+    }
+
+    private fun readOptionalUnit(obj: JSONObject, path: String): String? {
+        val u = optionalString(obj, "unit", path, PluginWidgetTreeError.BAD_VALUE) ?: return null
+        val trimmed = u.trim()
+        if (trimmed.isEmpty()) return null
+        if (trimmed.length > MAX_UNIT_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.unit exceeds $MAX_UNIT_LENGTH chars")
+        }
+        return trimmed
+    }
+
+    private fun readStepper(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readLabel(obj, path)
+        val min = requireNumber(obj, "min", path, PluginWidgetTreeError.BAD_VALUE)
+        val max = requireNumber(obj, "max", path, PluginWidgetTreeError.BAD_VALUE)
+        val step = optionalNumber(obj, "step", path, 1.0, PluginWidgetTreeError.BAD_VALUE)
+        val value = requireNumber(obj, "value", path, PluginWidgetTreeError.BAD_VALUE)
+        if (!(min < max)) throw Reject(PluginWidgetTreeError.BAD_RANGE, "$path requires min < max")
+        if (!(step > 0.0)) throw Reject(PluginWidgetTreeError.BAD_RANGE, "$path.step must be > 0")
+        if (value < min || value > max) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.value must be within [min, max]")
+        }
+        return PluginWidgetStepper(id, label, value, min, max, step, readOptionalUnit(obj, path))
+    }
+
+    private fun readRangeSlider(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readLabel(obj, path)
+        val min = requireNumber(obj, "min", path, PluginWidgetTreeError.BAD_VALUE)
+        val max = requireNumber(obj, "max", path, PluginWidgetTreeError.BAD_VALUE)
+        val step = optionalNumber(obj, "step", path, 0.01, PluginWidgetTreeError.BAD_VALUE)
+        val low = requireNumber(obj, "low", path, PluginWidgetTreeError.BAD_VALUE)
+        val high = requireNumber(obj, "high", path, PluginWidgetTreeError.BAD_VALUE)
+        if (!(min < max)) throw Reject(PluginWidgetTreeError.BAD_RANGE, "$path requires min < max")
+        if (!(step > 0.0)) throw Reject(PluginWidgetTreeError.BAD_RANGE, "$path.step must be > 0")
+        if (low < min || low > high || high > max) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path requires min <= low <= high <= max")
+        }
+        return PluginWidgetRangeSlider(id, label, low, high, min, max, step, readOptionalUnit(obj, path))
+    }
+
+    private fun readChips(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readOptionalLabel(obj, path)
+        val options = readStringOptions(obj, path, MIN_OPTIONS, MAX_OPTIONS, MAX_OPTION_LENGTH)
+        val multi = optionalBoolean(obj, "multi", path, true, PluginWidgetTreeError.BAD_VALUE)
+        val rawSel = field(obj, "selected")
+            ?: throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.selected is missing")
+        if (rawSel !is JSONArray) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.selected must be an array")
+        }
+        val selected = ArrayList<Int>(rawSel.length())
+        val seen = HashSet<Int>()
+        for (i in 0 until rawSel.length()) {
+            val idx = parseIntInRange(rawSel.opt(i) ?: -1, "$path.selected[$i]", 0, options.size - 1, PluginWidgetTreeError.BAD_VALUE)
+            if (!seen.add(idx)) {
+                throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.selected contains duplicate index $idx")
+            }
+            selected.add(idx)
+        }
+        if (!multi && selected.size > 1) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.selected must have at most 1 item when multi=false")
+        }
+        return PluginWidgetChips(id, label, options, selected, multi)
+    }
+
+    private fun readDropdown(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readLabel(obj, path)
+        val options = readStringOptions(obj, path, MIN_OPTIONS, MAX_DROPDOWN_OPTIONS, MAX_OPTION_LENGTH)
+        val index = readIndex(obj, "value", path, options.size)
+        return PluginWidgetDropdown(id, label, options, index)
+    }
+
+    private fun readCollapsible(
+        obj: JSONObject,
+        path: String,
+        depth: Int,
+        ctx: Context,
+        inItem: Boolean,
+    ): PluginWidgetNode {
+        val id = if (field(obj, "id") != null) readId(obj, path, ctx) else null
+        val title = requireString(obj, "title", path, PluginWidgetTreeError.BAD_LABEL)
+        if (title.isBlank()) throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.title must not be blank")
+        if (title.length > MAX_LABEL_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.title exceeds $MAX_LABEL_LENGTH chars")
+        }
+        val expanded = optionalBoolean(obj, "expanded", path, false, PluginWidgetTreeError.BAD_VALUE)
+        val items = readNodeArray(
+            obj = obj,
+            name = "items",
+            path = "$path.items",
+            depth = depth + 1,
+            ctx = ctx,
+            code = PluginWidgetTreeError.BAD_LAYOUT,
+            allowEmpty = false,
+            inItem = inItem,
+        )
+        return PluginWidgetCollapsible(id, title, expanded, items)
+    }
+
+    private fun readCallout(obj: JSONObject, path: String): PluginWidgetNode {
+        val title = readTitle(obj, "title", PluginWidgetTreeError.BAD_TITLE)
+        val text = requireString(obj, "text", path, PluginWidgetTreeError.BAD_VALUE)
+        if (text.isBlank()) throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.text must not be blank")
+        if (text.length > MAX_TEXT_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.text exceeds $MAX_TEXT_LENGTH chars")
+        }
+        val tone = optionalString(obj, "tone", path, PluginWidgetTreeError.BAD_VALUE) ?: "info"
+        if (tone !in CALLOUT_TONES) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.tone must be info, success, warning, or error")
+        }
+        return PluginWidgetCallout(title, text, tone)
+    }
+
+    private fun readStat(obj: JSONObject, path: String): PluginWidgetNode {
+        val label = readLabel(obj, path)
+        val value = requireString(obj, "value", path, PluginWidgetTreeError.BAD_VALUE)
+        if (value.isBlank()) throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.value must not be blank")
+        if (value.length > MAX_VALUE_TEXT_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.value exceeds $MAX_VALUE_TEXT_LENGTH chars")
+        }
+        val delta = optionalString(obj, "delta", path, PluginWidgetTreeError.BAD_VALUE)?.also {
+            if (it.length > MAX_TAB_LENGTH) {
+                throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.delta exceeds $MAX_TAB_LENGTH chars")
+            }
+        }
+        val tone = optionalString(obj, "tone", path, PluginWidgetTreeError.BAD_VALUE) ?: "neutral"
+        if (tone !in STAT_TONES) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.tone must be neutral, accent, success, warning, or error")
+        }
+        return PluginWidgetStat(label, value, delta?.ifBlank { null }, tone)
+    }
+
+    private fun readKv(obj: JSONObject, path: String): PluginWidgetNode {
+        val raw = field(obj, "items") ?: throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.items is missing")
+        if (raw !is JSONArray) throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.items must be an array")
+        if (raw.length() < 1 || raw.length() > MAX_KV_ITEMS) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.items must contain 1..$MAX_KV_ITEMS entries")
+        }
+        val items = ArrayList<Pair<String, String>>(raw.length())
+        for (i in 0 until raw.length()) {
+            val row = raw.opt(i)
+            if (row !is JSONObject) throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.items[$i] must be a JSON object")
+            val k = requireString(row, "key", "$path.items[$i]", PluginWidgetTreeError.BAD_LABEL)
+            if (k.isBlank() || k.length > MAX_LABEL_LENGTH) {
+                throw Reject(PluginWidgetTreeError.BAD_LABEL, "$path.items[$i].key must be 1..$MAX_LABEL_LENGTH chars")
+            }
+            val v = requireString(row, "value", "$path.items[$i]", PluginWidgetTreeError.BAD_VALUE)
+            if (v.length > MAX_KV_VALUE_LENGTH) {
+                throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.items[$i].value exceeds $MAX_KV_VALUE_LENGTH chars")
+            }
+            items.add(k to v)
+        }
+        return PluginWidgetKv(items)
+    }
+
+    private fun readTextarea(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readLabel(obj, path)
+        val maxLength = readOptionalIntRange(obj, "maxLength", "$path.maxLength", 1, MAX_TEXTAREA_LENGTH, PluginWidgetTreeError.BAD_RANGE)
+            ?: MAX_TEXT_LENGTH
+        val value = requireString(obj, "value", path, PluginWidgetTreeError.BAD_VALUE)
+        if (value.length > maxLength) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.value exceeds $maxLength chars")
+        }
+        val placeholder = optionalString(obj, "placeholder", path, PluginWidgetTreeError.BAD_VALUE) ?: ""
+        if (placeholder.length > MAX_LABEL_LENGTH) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.placeholder exceeds $MAX_LABEL_LENGTH chars")
+        }
+        val lines = readOptionalIntRange(obj, "lines", "$path.lines", 2, 8, PluginWidgetTreeError.BAD_LAYOUT) ?: 3
+        return PluginWidgetTextarea(id, label, value, placeholder, lines, maxLength)
+    }
+
+    private fun readIconButton(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val iconRaw = requireString(obj, "icon", path, PluginWidgetTreeError.BAD_VALUE).trim()
+        val normalizedIcon = if (iconRaw.startsWith("pkg:")) {
+            val rel = PluginPathGuard.normalize(iconRaw.removePrefix("pkg:"))
+                ?: throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.icon unsafe pkg path")
+            "pkg:$rel"
+        } else {
+            if (!BUILTIN_ICON_PATTERN.matches(iconRaw)) {
+                throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.icon must be built-in icon name or pkg:<path>")
+            }
+            iconRaw
+        }
+        val label = readOptionalLabel(obj, path)
+        val style = optionalString(obj, "style", path, PluginWidgetTreeError.BAD_VALUE) ?: "default"
+        if (style !in BUTTON_STYLES) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.style must be default, primary, or danger")
+        }
+        val active = optionalBoolean(obj, "active", path, false, PluginWidgetTreeError.BAD_VALUE)
+        return PluginWidgetIconButton(id, normalizedIcon, label, style, active)
+    }
+
+    private fun readCurve(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readOptionalLabel(obj, path)
+        val rawPts = field(obj, "points") ?: throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.points is missing")
+        if (rawPts !is JSONArray || rawPts.length() < MIN_CURVE_POINTS || rawPts.length() > MAX_CURVE_POINTS) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.points must have $MIN_CURVE_POINTS..$MAX_CURVE_POINTS points")
+        }
+        val points = ArrayList<Pair<Double, Double>>(rawPts.length())
+        var prevX = -1.0
+        for (i in 0 until rawPts.length()) {
+            val p = rawPts.opt(i)
+            if (p !is JSONArray || p.length() != 2) {
+                throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.points[$i] must be [x, y]")
+            }
+            val x = (p.opt(0) as? Number)?.toDouble()
+            val y = (p.opt(1) as? Number)?.toDouble()
+            if (x == null || y == null || !x.isFinite() || !y.isFinite() || x < 0.0 || x > 1.0 || y < 0.0 || y > 1.0) {
+                throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.points[$i] coords must be within [0, 1]")
+            }
+            if (i > 0 && x <= prevX) {
+                throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.points[$i].x must strictly increase")
+            }
+            prevX = x
+            points.add(x to y)
+        }
+        val height = readOptionalIntRange(obj, "height", "$path.height", 80, 220, PluginWidgetTreeError.BAD_LAYOUT) ?: 120
+        return PluginWidgetCurve(id, label, points, height)
+    }
+
+    private fun readAngle(obj: JSONObject, path: String, ctx: Context): PluginWidgetNode {
+        val id = readId(obj, path, ctx)
+        val label = readLabel(obj, path)
+        val value = requireNumber(obj, "value", path, PluginWidgetTreeError.BAD_VALUE)
+        if (value < 0.0 || value > 360.0) {
+            throw Reject(PluginWidgetTreeError.BAD_VALUE, "$path.value must be within [0, 360]")
+        }
+        val step = optionalNumber(obj, "step", path, 1.0, PluginWidgetTreeError.BAD_RANGE)
+        if (!(step > 0.0 && step <= 90.0)) {
+            throw Reject(PluginWidgetTreeError.BAD_RANGE, "$path.step must be within (0, 90]")
+        }
+        return PluginWidgetAngle(id, label, value, step)
     }
 }

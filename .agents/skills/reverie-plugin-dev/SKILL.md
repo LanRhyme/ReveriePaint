@@ -14,7 +14,7 @@ description: 设计、脚手架生成、校验并打包 ReveriePaint `.revplugin
 - **总览与架构约束**: [docs/plugin/README.md](../../../docs/plugin/README.md)
 - **包规范、Manifest 与 `params.json` 字段**: [docs/plugin/MANIFEST-AND-PACKAGING.md](../../../docs/plugin/MANIFEST-AND-PACKAGING.md)
 - **全量 Host API 方法与权限表**: [docs/plugin/HOST-API-REFERENCE.md](../../../docs/plugin/HOST-API-REFERENCE.md)
-- **QuickJS 脚本、21 种控件树、WebView HTML、落笔回调、总线与定时任务**: [docs/plugin/SCRIPT-AND-UI-GUIDE.md](../../../docs/plugin/SCRIPT-AND-UI-GUIDE.md)
+- **QuickJS 脚本、33 种控件树、WebView HTML、落笔回调、总线与定时任务**: [docs/plugin/SCRIPT-AND-UI-GUIDE.md](../../../docs/plugin/SCRIPT-AND-UI-GUIDE.md)
 - **Shader、WASM、资源包规范与测试**: [docs/plugin/SHADER-WASM-AND-ASSETS.md](../../../docs/plugin/SHADER-WASM-AND-ASSETS.md)
 - **许可例外、商业与资源包边界及安全合规政策**: [docs/plugin/PLUGIN-POLICY.md](../../../docs/plugin/PLUGIN-POLICY.md)
 - **可直接参考的官方示例**: [plugin-samples/](../../../plugin-samples/)（含 `selftest` 全能力自测插件）

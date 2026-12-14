@@ -5158,8 +5158,12 @@
     <string name="plugin_script_main_entry">Main script</string>
     <string name="plugin_sandbox_info_toggle">Sandbox info</string>
     <string name="plugin_detail_tab_overview">Overview</string>
+    <string name="plugin_detail_tab_settings">Settings</string>
     <string name="plugin_detail_tab_actions">Actions</string>
     <string name="plugin_detail_tab_permissions">Permissions</string>
+    <string name="plugin_settings_enable_first">Enable this plugin to configure its settings</string>
+    <string name="plugin_settings_reset">Reset defaults</string>
+    <string name="plugin_settings_empty">No configurable settings</string>
     <string name="plugin_detail_status_pending">Needs permission</string>
     <string name="plugin_detail_id">Plugin ID</string>
     <string name="plugin_detail_compatibility">Compatibility</string>

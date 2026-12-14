@@ -5157,8 +5157,12 @@
     <string name="plugin_script_main_entry">主入口脚本</string>
     <string name="plugin_sandbox_info_toggle">沙盒说明</string>
     <string name="plugin_detail_tab_overview">概览</string>
+    <string name="plugin_detail_tab_settings">设置</string>
     <string name="plugin_detail_tab_actions">操作</string>
     <string name="plugin_detail_tab_permissions">权限</string>
+    <string name="plugin_settings_enable_first">启用该插件后即可配置设置</string>
+    <string name="plugin_settings_reset">恢复默认</string>
+    <string name="plugin_settings_empty">暂无可配置项</string>
     <string name="plugin_detail_status_pending">待授权</string>
     <string name="plugin_detail_id">插件 ID</string>
     <string name="plugin_detail_compatibility">版本兼容</string>

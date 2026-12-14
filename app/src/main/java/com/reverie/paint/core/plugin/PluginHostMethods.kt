@@ -96,6 +96,8 @@ internal object PluginHostMethods {
             putAll(pluginBusMethods)
             putAll(pluginGestureMethods)
             putAll(pluginWasmMethods)
+            putAll(pluginSettingsMethods)
+            putAll(pluginPanelUiMethods)
         }
     }
 

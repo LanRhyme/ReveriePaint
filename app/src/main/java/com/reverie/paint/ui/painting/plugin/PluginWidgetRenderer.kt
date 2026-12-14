@@ -52,27 +52,39 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.painting.TextInputGuard
+import com.reverie.paint.model.plugin.PluginWidgetAngle
 import com.reverie.paint.model.plugin.PluginWidgetBadge
 import com.reverie.paint.model.plugin.PluginWidgetButton
+import com.reverie.paint.model.plugin.PluginWidgetCallout
 import com.reverie.paint.model.plugin.PluginWidgetCanvas
 import com.reverie.paint.model.plugin.PluginWidgetCard
+import com.reverie.paint.model.plugin.PluginWidgetChips
+import com.reverie.paint.model.plugin.PluginWidgetCollapsible
 import com.reverie.paint.model.plugin.PluginWidgetColor
 import com.reverie.paint.model.plugin.PluginWidgetColumn
+import com.reverie.paint.model.plugin.PluginWidgetCurve
 import com.reverie.paint.model.plugin.PluginWidgetDivider
+import com.reverie.paint.model.plugin.PluginWidgetDropdown
 import com.reverie.paint.model.plugin.PluginWidgetGrid
+import com.reverie.paint.model.plugin.PluginWidgetIconButton
 import com.reverie.paint.model.plugin.PluginWidgetImage
 import com.reverie.paint.model.plugin.PluginWidgetInput
+import com.reverie.paint.model.plugin.PluginWidgetKv
 import com.reverie.paint.model.plugin.PluginWidgetList
 import com.reverie.paint.model.plugin.PluginWidgetNode
 import com.reverie.paint.model.plugin.PluginWidgetProgress
+import com.reverie.paint.model.plugin.PluginWidgetRangeSlider
 import com.reverie.paint.model.plugin.PluginWidgetRow
 import com.reverie.paint.model.plugin.PluginWidgetSection
 import com.reverie.paint.model.plugin.PluginWidgetSelect
 import com.reverie.paint.model.plugin.PluginWidgetSlider
 import com.reverie.paint.model.plugin.PluginWidgetSpacer
+import com.reverie.paint.model.plugin.PluginWidgetStat
+import com.reverie.paint.model.plugin.PluginWidgetStepper
 import com.reverie.paint.model.plugin.PluginWidgetSwatches
 import com.reverie.paint.model.plugin.PluginWidgetTabs
 import com.reverie.paint.model.plugin.PluginWidgetText
+import com.reverie.paint.model.plugin.PluginWidgetTextarea
 import com.reverie.paint.model.plugin.PluginWidgetToggle
 import com.reverie.paint.model.plugin.PluginWidgetTree
 import com.reverie.paint.ui.components.LiquidSegmentedBar
@@ -145,7 +157,7 @@ internal fun PluginWidgetTreeView(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PluginWidgetNodeView(
+internal fun PluginWidgetNodeView(
     node: PluginWidgetNode,
     enabled: Boolean,
     vm: PaintViewModel?,
@@ -659,6 +671,114 @@ private fun PluginWidgetNodeView(
                 onAction = onAction,
                 onPickColor = onPickColor,
                 pluginId = pluginId,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetStepper -> {
+            PluginWidgetStepperView(
+                node = node,
+                enabled = enabled,
+                onAction = onAction,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetRangeSlider -> {
+            PluginWidgetRangeSliderView(
+                node = node,
+                enabled = enabled,
+                onAction = onAction,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetChips -> {
+            PluginWidgetChipsView(
+                node = node,
+                enabled = enabled,
+                onAction = onAction,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetDropdown -> {
+            PluginWidgetDropdownView(
+                node = node,
+                enabled = enabled,
+                onAction = onAction,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetCollapsible -> {
+            PluginWidgetCollapsibleView(
+                node = node,
+                enabled = enabled,
+                vm = vm,
+                onAction = onAction,
+                onPickColor = onPickColor,
+                pluginId = pluginId,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetCallout -> {
+            PluginWidgetCalloutView(
+                node = node,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetStat -> {
+            PluginWidgetStatView(
+                node = node,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetKv -> {
+            PluginWidgetKvView(
+                node = node,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetTextarea -> {
+            PluginWidgetTextareaView(
+                node = node,
+                enabled = enabled,
+                vm = vm,
+                onAction = onAction,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetIconButton -> {
+            PluginWidgetIconButtonView(
+                node = node,
+                enabled = enabled,
+                vm = vm,
+                pluginId = pluginId,
+                onAction = onAction,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetCurve -> {
+            PluginWidgetCurveView(
+                node = node,
+                enabled = enabled,
+                onAction = onAction,
+                modifier = modifier,
+            )
+        }
+
+        is PluginWidgetAngle -> {
+            PluginWidgetAngleView(
+                node = node,
+                enabled = enabled,
+                onAction = onAction,
                 modifier = modifier,
             )
         }

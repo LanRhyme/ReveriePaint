@@ -627,4 +627,81 @@ class PluginWidgetTreeTest {
         assertTrue(json.length > PluginWidgetTreeParser.MAX_TREE_JSON_BYTES)
         assertEquals(PluginWidgetTreeError.INVALID_JSON, errCode(json))
     }
+
+    @Test
+    fun `parses all 12 extended widget types and collapsedStatus`() {
+        val json = """
+            {
+              "title": "Extended Studio",
+              "collapsedStatus": {
+                "text": "42%",
+                "subText": "Running",
+                "badge": "AI",
+                "color": "#4CAF50",
+                "progress": 0.42,
+                "progressColor": "#81C784"
+              },
+              "items": [
+                {"type":"stepper","id":"st","label":"Count","value":4,"min":1,"max":10,"step":1,"unit":"px"},
+                {"type":"range_slider","id":"rs","label":"Range","low":0.2,"high":0.8,"min":0,"max":1,"step":0.05,"unit":"%"},
+                {"type":"chips","id":"ch","label":"Tags","options":["Ink","Wash","Noise"],"selected":[0,2],"multi":true},
+                {"type":"dropdown","id":"dd","label":"Blend","options":["Normal","Multiply","Screen"],"value":1},
+                {"type":"collapsible","id":"cl","title":"Advanced","expanded":true,"items":[
+                  {"type":"callout","title":"Tip","text":"Check pressure curve","tone":"info"},
+                  {"type":"stat","label":"FPS","value":"120","delta":"+5%","tone":"accent"},
+                  {"type":"kv","items":[{"key":"Engine","value":"Krita"},{"key":"Depth","value":"8bit"}]}
+                ]},
+                {"type":"textarea","id":"ta","label":"Notes","value":"hello","placeholder":"Write...","lines":4,"maxLength":800},
+                {"type":"icon_button","id":"ib","icon":"pkg:icons/wand.png","label":"Wand","style":"primary","active":true},
+                {"type":"curve","id":"cv","label":"Tone","points":[[0,0],[0.5,0.75],[1,1]],"height":140},
+                {"type":"angle","id":"ag","label":"Angle","value":135,"step":5}
+              ]
+            }
+        """.trimIndent()
+
+        val tree = ok(json)
+        assertEquals("42%", tree.collapsedStatus?.text)
+        assertEquals("Running", tree.collapsedStatus?.subText)
+        assertEquals("AI", tree.collapsedStatus?.badge)
+        assertEquals("#4CAF50", tree.collapsedStatus?.color)
+        assertEquals(0.42f, tree.collapsedStatus?.progress ?: -1f, 0.001f)
+        assertEquals(9, tree.items.size)
+
+        val stepper = tree.items[0] as PluginWidgetStepper
+        assertEquals("px", stepper.unit)
+        val range = tree.items[1] as PluginWidgetRangeSlider
+        assertEquals(0.2, range.low, 0.001)
+        assertEquals(0.8, range.high, 0.001)
+        val chips = tree.items[2] as PluginWidgetChips
+        assertEquals(listOf(0, 2), chips.selected)
+        val dd = tree.items[3] as PluginWidgetDropdown
+        assertEquals(1, dd.value)
+        val coll = tree.items[4] as PluginWidgetCollapsible
+        assertEquals(true, coll.expanded)
+        assertEquals(3, coll.items.size)
+        assertEquals("info", (coll.items[0] as PluginWidgetCallout).tone)
+        assertEquals("120", (coll.items[1] as PluginWidgetStat).value)
+        assertEquals(2, (coll.items[2] as PluginWidgetKv).items.size)
+        val ta = tree.items[5] as PluginWidgetTextarea
+        assertEquals(4, ta.lines)
+        val ib = tree.items[6] as PluginWidgetIconButton
+        assertEquals("pkg:icons/wand.png", ib.icon)
+        assertTrue(ib.active)
+        val cv = tree.items[7] as PluginWidgetCurve
+        assertEquals(3, cv.points.size)
+        val ag = tree.items[8] as PluginWidgetAngle
+        assertEquals(135.0, ag.value, 0.001)
+    }
+
+    @Test
+    fun `rejects invalid extended widgets and collapsedStatus`() {
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"collapsedStatus":{"progress":1.5},"items":[]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"stepper","id":"s","label":"S","value":12,"min":0,"max":10}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"range_slider","id":"r","label":"R","low":0.8,"high":0.2,"min":0,"max":1}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"chips","id":"c","options":["A","B"],"selected":[0,1],"multi":false}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"icon_button","id":"i","icon":"pkg:../evil.png"}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"curve","id":"cv","points":[[0,0],[0.5,0.5],[0.4,0.8]]}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_VALUE, errCode("""{"items":[{"type":"angle","id":"a","label":"A","value":365}]}"""))
+        assertEquals(PluginWidgetTreeError.BAD_LAYOUT, errCode("""{"items":[{"type":"collapsible","title":"Empty","items":[]}]}"""))
+    }
 }

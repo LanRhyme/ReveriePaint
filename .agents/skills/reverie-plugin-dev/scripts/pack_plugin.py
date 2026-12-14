@@ -369,6 +369,37 @@ def validate_plugin_dir(root: Path) -> list[str]:
                         if not isinstance(t, str) or len(t) > 64 or not BUS_TOPIC_RE.match(t):
                             errors.append(f"bus.{key}: invalid topic '{t}'")
 
+    settings = m.get("settings")
+    if settings is not None:
+        if not isinstance(settings, dict):
+            errors.append("settings must be an object")
+        else:
+            unknown_keys = set(settings.keys()) - {"params", "entry", "html", "height"}
+            if unknown_keys:
+                errors.append(f"settings has unknown keys: {sorted(unknown_keys)}")
+            sp = settings.get("params")
+            se = settings.get("entry")
+            sh = settings.get("html")
+            if sp is None and se is None and sh is None:
+                errors.append("settings must declare at least one of params, entry, or html")
+            if sp is not None:
+                t = check_file_ref(root, sp, "settings.params", MAX_JSON_BYTES, errors)
+                if t is not None:
+                    validate_params_file(t, "settings.params", errors)
+            if sh is not None:
+                if ptype != "script_js":
+                    errors.append("settings.html requires type == 'script_js'")
+                check_file_ref(root, sh, "settings.html", MAX_HTML_BYTES, errors)
+            if se is not None:
+                if ptype != "script_js":
+                    errors.append("settings.entry requires type == 'script_js'")
+                if not isinstance(se, str) or not KEY_RE.match(se.strip()):
+                    errors.append("settings.entry must be an ASCII identifier")
+            sh_val = settings.get("height")
+            if sh_val is not None:
+                if not is_int_in_range(sh_val, DIALOG_HEIGHT_RANGE):
+                    errors.append(f"settings.height must be within {DIALOG_HEIGHT_RANGE[0]}..{DIALOG_HEIGHT_RANGE[1]}")
+
     i18n = m.get("i18n")
     if i18n is not None:
         if not isinstance(i18n, dict) or len(i18n) > 16:

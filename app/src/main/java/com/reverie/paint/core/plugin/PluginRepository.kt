@@ -18,6 +18,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import com.reverie.paint.model.plugin.PluginAuthSnapshot
 import com.reverie.paint.model.plugin.PluginManifest
+import com.reverie.paint.core.PLUGIN_SETTINGS_KEY_PREFIX
+import com.reverie.paint.core.clearPersistedPanelIconsForPlugin
 import com.reverie.paint.model.plugin.PluginManifestErrorCode
 import com.reverie.paint.model.plugin.PluginManifestResult
 import com.reverie.paint.model.plugin.PluginPackageLimits
@@ -510,6 +512,7 @@ object PluginRepository {
         // 纵深校验: id 不合法时绝不碰文件系统 (防目录穿越式删除), 只清注册表与参数键
         val dir = if (PluginPathGuard.isValidPluginId(id)) File(pluginsDir(context), id) else null
         val deleted = dir != null && (!dir.exists() || dir.deleteRecursively())
+        clearPersistedPanelIconsForPlugin(context, id)
         synchronized(lock) {
             val registry = readRegistry(prefs)
             registry.remove(id)
@@ -517,6 +520,7 @@ object PluginRepository {
                 .putString(REGISTRY_KEY, registry.toString())
                 .remove(PARAMS_KEY_PREFIX + id)
                 .remove(STORE_KEY_PREFIX + id)
+                .remove(PLUGIN_SETTINGS_KEY_PREFIX + id)
             if (id.isNotEmpty()) {
                 val paramPrefixes = listOf(
                     "${PARAMS_KEY_PREFIX}panel:$id:",

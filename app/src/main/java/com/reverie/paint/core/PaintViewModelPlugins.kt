@@ -201,6 +201,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
                 ModelJobRegistry.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
                 clearPendingSurfaceActionsByPlugin(upgradedId)
                 invalidatePluginPanelParams(upgradedId)
+                invalidatePluginSettingsState(upgradedId)
                 val panelPrefix = "panel:$upgradedId:"
                 pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
                 if (pluginDialogSession?.pluginId == upgradedId) {
@@ -375,6 +376,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     resetPluginGestureSuppressions(id)
     clearPendingSurfaceActionsByPlugin(id)
     invalidatePluginPanelParams(id)
+    invalidatePluginSettingsState(id)
     val panelPrefix = "panel:$id:"
     pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
     if (pluginDialogSession?.pluginId == id) {

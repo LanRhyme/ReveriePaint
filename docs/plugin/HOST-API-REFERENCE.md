@@ -208,15 +208,18 @@
 | `collab.state` / `layers` / `cursors` / `events` | `collab_read` | `{since?}` | 协同茶绘只读房间状态、图层归属、远端光标与非破坏事件流 |
 | `overlay.set` / `overlay.clear` / `overlay.get` | `layer_read` | `{commands?, width?, height?, pixelsBase64?, clear?}` | 在画布上方渲染矢量/像素叠加层（文档坐标、跟随视口变换，最多 `128` 指令、`33 ms` 节流） |
 | `panel.open` / `dialog.open` | 无（自开自声明入口） | `{id}` | 打开本插件在 `manifest.json` 声明的面板或对话框 |
+| `panel.setIcon` | 无（`workspace` 源需 `workspace`） | `{id, path?, workspace?, base64?, commands?, size?, background?, persist?, reset?}` | 动态修改插件在工具栏/折叠球展示的浮动面板图标（支持矢量绘制指令、`persist: true` 持久化或 `reset: true` 还原默认） |
+| `panel.setStatus` | 无（自改自声明面板） | `{id, text?, subText?, badge?, color?, progress?, progressColor?, clear?}` | 设置浮动面板收起态圆球/自适应胶囊显示的状态文字、角标、指示色与环形进度 |
 
 ---
 
-### 3.7 网络、定时任务、私有存储、工作区、文件字节通道、端侧推理与总线
+### 3.7 网络、定时任务、私有存储、独立设置、工作区、文件字节通道、端侧推理与总线
 
 | 方法 | 权限 | 关键参数 | 返回值与语义说明 |
 |---|---|---|---|
 | `store.get` / `store.set` | 无 | `{key, value?}` | 插件私有字符串 KV（`key <= 64B`、`value <= 8KB`、单插件总 serialized `<= 64KB`），存 prefs `plugin_store_<pluginId>` |
 | `store.delete` / `store.keys` / `store.clear` | 无 | `{key}` / — / — | 按插件隔离管理私有 KV: `delete` 返回 `{deleted: bool}`、`keys` 返回已排序 `{keys: [...]}`、`clear` 清空并返回 `{cleared: int}` |
+| `settings.get` / `set` / `getAll` / `reset` | 无 | `{key, value?}` | 插件独立持久化设置存储（`plugin_settings_<pluginId>`，支持 JSON 类型与 `settings.params` 默认表自动融合，变更后立即刷新详情设置页） |
 | `workspace.put` / `get` / `list` / `delete` | `workspace` | `{key, data?}` | 插件私有应用级 Blob（Key 经 SHA-256 散列存文件，支持在 Widget `image` 中以 `{workspace, rev}` 引用） |
 | `file.pick` / `file.read` / `file.save` / `file.cancel` | `file_io` | MIME / 文件名 / Base64 字节 | 宿主托管 SAF 选择与字节流转，插件全程拿不到文件系统路径与 URI |
 | `net.fetch` | `network` | `{url, method?, headers?, body?}` | 同步有界 HTTP/HTTPS（超时 `<= 5s`、响应 `<= 4 MiB`、主线程调用直接拒绝） |

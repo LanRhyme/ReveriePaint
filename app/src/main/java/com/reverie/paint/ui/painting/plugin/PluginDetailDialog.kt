@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -51,7 +56,10 @@ import com.reverie.paint.core.activePluginToolKey
 import com.reverie.paint.core.beginPluginFilter
 import com.reverie.paint.core.closePluginDetail
 import com.reverie.paint.core.closePluginPanel
+import com.reverie.paint.core.closePluginSettingsSurface
 import com.reverie.paint.core.confirmPluginPermissions
+import com.reverie.paint.core.dispatchPluginSettingsSurfaceAction
+import com.reverie.paint.core.ensurePluginSettingsParams
 import com.reverie.paint.core.executePluginScript
 import com.reverie.paint.core.importPluginBrushes
 import com.reverie.paint.core.importPluginGradients
@@ -72,13 +80,21 @@ import com.reverie.paint.core.pluginManagerOpen
 import com.reverie.paint.core.pluginPanelKey
 import com.reverie.paint.core.pluginScriptBusy
 import com.reverie.paint.core.pluginScriptEntry
+import com.reverie.paint.core.pluginSettingsParams
+import com.reverie.paint.core.pluginSettingsRevision
+import com.reverie.paint.core.pluginSettingsSurfaces
 import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.pluginToolKey
+import com.reverie.paint.core.refreshPluginSettingsSurface
 import com.reverie.paint.core.requestUninstallPlugin
+import com.reverie.paint.core.resetPluginSettingsParams
 import com.reverie.paint.core.selectPluginToolKey
 import com.reverie.paint.core.setPluginEnabled
+import com.reverie.paint.core.updatePluginSettingsParam
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.plugin.PluginManifest
+import com.reverie.paint.model.plugin.PluginParamDef
+import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginType
 import com.reverie.paint.ui.components.LiquidSegmentedBar
 import com.reverie.paint.ui.components.MarkdownView
@@ -87,10 +103,12 @@ import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.home.settingGroupShape
+import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Theme
 
 private enum class PluginDetailTab(@param:StringRes val labelRes: Int) {
     OVERVIEW(R.string.plugin_detail_tab_overview),
+    SETTINGS(R.string.plugin_detail_tab_settings),
     ACTIONS(R.string.plugin_detail_tab_actions),
     PERMISSIONS(R.string.plugin_detail_tab_permissions),
 }
@@ -118,6 +136,7 @@ internal fun PluginDetailDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
         buildList {
             add(PluginDetailTab.OVERVIEW)
             if (!plugin.isBroken && manifest != null) {
+                if (manifest.settings != null) add(PluginDetailTab.SETTINGS)
                 if (hasAnyDetailActions(manifest)) add(PluginDetailTab.ACTIONS)
                 if (manifest.permissions.isNotEmpty()) add(PluginDetailTab.PERMISSIONS)
             }
@@ -250,6 +269,7 @@ internal fun PluginDetailDialog(vm: PaintViewModel, plugin: InstalledPlugin) {
         ) {
             when (activeTab) {
                 PluginDetailTab.OVERVIEW -> OverviewTabContent(vm, plugin, manifest, localized)
+                PluginDetailTab.SETTINGS -> if (manifest != null) SettingsTabContent(vm, plugin, manifest, localized)
                 PluginDetailTab.ACTIONS -> if (manifest != null) ActionsTabContent(vm, plugin, manifest, localized)
                 PluginDetailTab.PERMISSIONS -> if (manifest != null) PermissionsTabContent(vm, plugin, manifest)
             }
@@ -943,6 +963,194 @@ private fun PermissionsTabContent(
     ) {
         manifest.permissions.forEach { perm ->
             PermissionRow(perm, granted = perm in plugin.granted)
+        }
+    }
+}
+
+@Composable
+private fun SettingsTabContent(
+    vm: PaintViewModel,
+    plugin: InstalledPlugin,
+    manifest: PluginManifest,
+    localized: PluginLocalizedText?,
+) {
+    val colors = Theme.current
+    val settingsDef = manifest.settings ?: return
+
+    if (!plugin.enabled) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Theme.corners.md))
+                .background(colors.panelHi)
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.plugin_settings_enable_first),
+                color = colors.subText,
+                fontSize = 12.5.sp,
+                modifier = Modifier.weight(1f),
+            )
+            ReTextButton(
+                text = stringResource(R.string.plugin_detail_enable_now),
+                onClick = { vm.setPluginEnabled(plugin.id, true) },
+                primary = true,
+                fontSize = 12.sp,
+            )
+        }
+        return
+    }
+
+    if (plugin.needsPermissionConfirm) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(Theme.corners.md))
+                .background(colors.warning.copy(alpha = 0.14f))
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.plugin_detail_pending_hint),
+                color = colors.text,
+                fontSize = 12.sp,
+                modifier = Modifier.weight(1f),
+            )
+            ReTextButton(
+                text = stringResource(R.string.plugin_permission_allow),
+                onClick = { vm.confirmPluginPermissions(plugin.id) },
+                primary = true,
+                fontSize = 12.sp,
+            )
+        }
+        return
+    }
+
+    when {
+        settingsDef.htmlPath != null -> {
+            val h = (settingsDef.height ?: 320).coerceIn(140, 480)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(h.dp)
+                    .clip(RoundedCornerShape(Theme.corners.md))
+                    .background(colors.panelHi),
+            ) {
+                PluginWebViewHost(
+                    vm = vm,
+                    plugin = plugin,
+                    htmlPath = settingsDef.htmlPath,
+                    modifier = Modifier.fillMaxWidth().height(h.dp),
+                )
+            }
+        }
+
+        settingsDef.paramsPath != null -> {
+            LaunchedEffect(plugin.id, vm.pluginSettingsRevision) {
+                vm.ensurePluginSettingsParams(plugin.id, forceReload = true)
+            }
+            var colorPickerKey by remember(plugin.id) { mutableStateOf<String?>(null) }
+            val state = vm.pluginSettingsParams[plugin.id]
+
+            if (state == null) {
+                PluginSurfaceLoadingState(
+                    fontSize = 12.5.sp,
+                    onRetry = { vm.ensurePluginSettingsParams(plugin.id, forceReload = true) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (state.schema.params.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.plugin_settings_empty),
+                    color = colors.subText,
+                    fontSize = 12.5.sp,
+                    modifier = Modifier.padding(4.dp),
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    ReTextButton(
+                        text = stringResource(R.string.plugin_settings_reset),
+                        onClick = { vm.resetPluginSettingsParams(plugin.id) },
+                        fontSize = 12.sp,
+                    )
+                }
+                PluginParamControlList(
+                    vm = vm,
+                    schema = state.schema,
+                    values = state.values,
+                    paramLabels = localized?.paramLabels,
+                    optionLabels = localized?.optionLabels,
+                    onPickColor = { colorPickerKey = it },
+                    onValueChange = { k, v -> vm.updatePluginSettingsParam(plugin.id, k, v) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val targetKey = colorPickerKey
+                if (targetKey != null) {
+                    val def = state.schema.byKey[targetKey] as? PluginParamDef.Color
+                    if (def != null) {
+                        val current = (state.values[targetKey] as? PluginParamValue.ColorVal)?.argb ?: def.defaultArgb
+                        FullColorPickerDialog(
+                            vm = vm,
+                            title = localized?.paramLabels?.get(def.key) ?: def.label,
+                            initialColor = Color(current),
+                            onColorSelected = { c ->
+                                vm.updatePluginSettingsParam(plugin.id, targetKey, PluginParamValue.ColorVal(c.toArgb()))
+                            },
+                            onDismiss = { colorPickerKey = null },
+                            allowShadingSphere = false,
+                        )
+                    } else {
+                        colorPickerKey = null
+                    }
+                }
+            }
+        }
+
+        settingsDef.entry != null -> {
+            LaunchedEffect(plugin.id, vm.pluginSettingsRevision) {
+                vm.refreshPluginSettingsSurface(plugin.id)
+            }
+            DisposableEffect(plugin.id) {
+                onDispose { vm.closePluginSettingsSurface(plugin.id) }
+            }
+            val surface = vm.pluginSettingsSurfaces[plugin.id]
+            val tree = surface?.tree
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Theme.corners.md))
+                    .background(colors.panelHi)
+                    .padding(12.dp),
+            ) {
+                when {
+                    surface?.error != null -> PluginSurfaceErrorState(
+                        error = surface.error,
+                        fontSize = 12.sp,
+                        onRetry = { vm.refreshPluginSettingsSurface(plugin.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    tree == null -> PluginSurfaceLoadingState(
+                        fontSize = 12.sp,
+                        onRetry = { vm.refreshPluginSettingsSurface(plugin.id) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    else -> PluginWidgetTreeView(
+                        tree = tree,
+                        enabled = !vm.pluginScriptBusy,
+                        onAction = { id, value ->
+                            vm.dispatchPluginSettingsSurfaceAction(plugin.id, id, value)
+                        },
+                        vm = vm,
+                        pluginId = plugin.id,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
     }
 }

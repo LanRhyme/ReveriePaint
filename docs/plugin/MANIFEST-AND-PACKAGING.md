@@ -142,6 +142,16 @@
 - 主题格式白名单: `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$`，长度 `<= 64`，不做 `trim`，禁止通配符 `*`、大写与空白
 - `publish` 与 `subscribe` 每项最多 `32` 个去重主题，两者互相独立，互不推导
 
+### 2.5 `settings` 独立持久化设置页
+
+插件可在 `manifest.json` 顶层声明 `"settings": { ... }`，宿主会在插件详情对话框中自动挂载「设置」标签页:
+
+- `params` / `entry` / `html` 三者至少声明其一（`entry` 与 `html` 仅限 `script_js` 插件）
+- `params`: 声明式参数表单文件路径（安全相对路径），宿主自动渲染表单、持久化到独立设置键并自带「恢复默认」按钮
+- `entry`: QuickJS 控件树入口名，交互时以 `surface == "settings"` 重入调用，适合配合 `settings.*` 接口读写自定义配置
+- `html` / `height`: 沙盒 WebView HTML 入口与可选高度（`140..480 dp`），页面内可通过 `window.reverie.invokeAsync('settings.*')` 读写持久化设置
+- 出现 `params`、`entry`、`html`、`height` 以外的未知键或非法路径时整包拒绝（`INVALID_SETTINGS`）
+
 ---
 
 ## 3. `params.json` 声明式参数表单规范

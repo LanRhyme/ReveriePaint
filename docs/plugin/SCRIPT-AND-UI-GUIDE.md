@@ -71,15 +71,16 @@ invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data:
 | `text` / `input` / `badge` / `valueText` | `500` / `200` / `100` / `40` | 字符数上限 |
 | `select` 选项 / `tabs` / `swatches` | `1..16` / `2..6` / `1..24` | 控件树 `select` 上限为 `16` 条 |
 
-### 2.2 全部 21 种节点类型
+### 2.2 全部 33 种节点类型
 
-1. **容器类 (5 种)**:
+1. **容器类 (6 种)**:
    - `section`: `{ "type": "section", "label": "Section", "items": [...] }`（`items` 必须非空）
    - `row`: `{ "type": "row", "gap"?: 6, "equal"?: true, "items": [...] }`
    - `column`: `{ "type": "column", "gap"?: 6, "items": [...] }`
    - `grid`: `{ "type": "grid", "columns": 2, "gap"?: 6, "items": [...] }`
    - `card`: `{ "type": "card", "title"?: "Title", "items": [...] }`
-2. **基础组件与扩展组件 (13 种)**:
+   - `collapsible`: `{ "type": "collapsible", "id"?: "adv", "title": "Advanced", "expanded"?: false, "items": [...] }`（给出 `id` 时展开/收起同步通知脚本）
+2. **基础组件与扩展组件 (24 种)**:
    - `text`: `{ "type": "text", "label": "Key", "value": "Val" }`
    - `button`: `{ "type": "button", "id": "go", "label": "Apply", "style"?: "default" | "primary" | "danger" }`
    - `slider`: `{ "type": "slider", "id": "s", "label": "Opacity", "value": 0.5, "min": 0, "max": 1, "step": 0.05 }`（`value` 必须严格在 `[min, max]` 内）
@@ -92,6 +93,17 @@ invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data:
    - `badge`: `{ "type": "badge", "label": "Status", "value": "Ready", "tone"?: "neutral" | "accent" | "warning" | "error" }`
    - `tabs`: `{ "type": "tabs", "id": "tab", "options": ["A", "B"], "value": 0 }`
    - `swatches`: `{ "type": "swatches", "id": "sw", "label"?: "Colors", "colors": ["#FF0000"], "selected"?: 0, "columns"?: 6 }`
+   - `stepper`: `{ "type": "stepper", "id": "st", "label": "Count", "value": 4, "min": 1, "max": 10, "step"?: 1, "unit"?: "px" }`
+   - `range_slider`: `{ "type": "range_slider", "id": "rs", "label": "Range", "low": 0.2, "high": 0.8, "min": 0, "max": 1, "step"?: 0.05, "unit"?: "%" }`（松手回传 `{ low, high }`）
+   - `chips`: `{ "type": "chips", "id": "ch", "label"?: "Tags", "options": ["A", "B"], "selected": [0], "multi"?: true }`（回传选中下标数组）
+   - `dropdown`: `{ "type": "dropdown", "id": "dd", "label": "Blend", "options": ["..."], "value": 0 }`（最多 `32` 项，弹出莫兰迪下拉菜单）
+   - `callout`: `{ "type": "callout", "title"?: "Tip", "text": "...", "tone"?: "info" | "success" | "warning" | "error" }`
+   - `stat`: `{ "type": "stat", "label": "FPS", "value": "120", "delta"?: "+5%", "tone"?: "neutral" | "accent" | "success" | "warning" | "error" }`
+   - `kv`: `{ "type": "kv", "items": [{ "key": "Engine", "value": "Krita" }] }`（`1..16` 条）
+   - `textarea`: `{ "type": "textarea", "id": "ta", "label": "Notes", "value": "", "placeholder"?: "...", "lines"?: 3, "maxLength"?: 500 }`
+   - `icon_button`: `{ "type": "icon_button", "id": "ib", "icon": "brush" | "pkg:icons/a.png", "label"?: "...", "style"?: "default" | "primary" | "danger", "active"?: false }`
+   - `curve`: `{ "type": "curve", "id": "cv", "label"?: "Curve", "points": [[0,0],[1,1]], "height"?: 120 }`（交互编辑 `2..12` 个控制点，点空处新增、双击中间点删除）
+   - `angle`: `{ "type": "angle", "id": "ag", "label": "Angle", "value": 90, "step"?: 1 }`（圆形角度旋钮 `0..360°`）
 3. **自绘交互画布 `canvas`**:
    - 字段: `{ "type": "canvas", "id"?: "pad", "label"?: "...", "width"?: 220, "height": 120, "background"?: "#1E1E1E", "commands"?: [...], "pixelWidth"?: 64, "pixelHeight"?: 64, "pixelsBase64"?: "...", "liveDrag"?: false }`
    - 矢量指令上限 `128` 条，支持 7 种指令（逻辑 dp 坐标）: `rect`、`circle`、`line`、`path`（`<= 64` 点）、`arc`、`gradientRect`、`text`（`<= 64` 字符）
@@ -106,6 +118,10 @@ invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data:
 5. **虚拟化列表 `list`**:
    - 字段: `{ "type": "list", "label"?: "...", "height": 200, "gap"?: 6, "items": [ { "key"?: "row1", "nodes": [...] } ] }`
    - 视口高度 `60..480 dp`，单个列表最多 `200` 项，单项内最多 `12` 节点，整树所有列表合计 `<= 1600` 节点（项内禁止嵌套 `list`）
+6. **顶层折叠状态 `collapsedStatus` 与 `panel.setStatus`**:
+   - 控件树顶层支持可选 `collapsedStatus: { text?, subText?, badge?, color?, progress?, progressColor? }`
+   - 浮动面板收起且带有 `text` 时自动伸展为 `46dp` 高紧凑状态胶囊（最长 `160dp`）；无 `text` 时维持 `46dp` 圆球并可叠加角标、色点与外圈进度环
+   - HTML 与参数面板也可通过 `panel.setStatus` 随时更新收起态状态，并通过 `panel.setIcon` 动态修改工具栏/浮球图标
 
 ---
 

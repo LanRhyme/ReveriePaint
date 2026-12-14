@@ -116,6 +116,16 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "store.keys" to null,
     "store.clear" to null,
 
+    // ---------------------------------------------------------------- provider: 持久化设置与面板动态图标/状态 ----
+    // settings.*: 插件独立持久化设置键值与表单恢复 (仅插件自身命名空间, 无额外权限)
+    // panel.setIcon / panel.setStatus: 更新插件自己声明的浮动面板图标/折叠状态 (读 workspace 时内部二次校验 WORKSPACE)
+    "settings.get" to null,
+    "settings.set" to null,
+    "settings.getAll" to null,
+    "settings.reset" to null,
+    "panel.setIcon" to null,
+    "panel.setStatus" to null,
+
     // ---------------------------------------------------------------- provider: 调整层与内置滤镜 (PluginHostAdjustment.kt)
     "filters.list" to PluginPermission.DOCUMENT_META,
     "filter.applyType" to PluginPermission.LAYER_WRITE,

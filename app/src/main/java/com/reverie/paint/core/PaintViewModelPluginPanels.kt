@@ -16,12 +16,16 @@ import androidx.lifecycle.viewModelScope
 import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginSurfaceSandbox
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.plugin.PluginPanelCollapsedStatus
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.model.plugin.PluginPathGuard
 import com.reverie.paint.model.plugin.PluginType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 /** 一个已注册的插件面板 (manifest panels[] 的一条) */
 internal data class PluginPanelEntry(
@@ -60,6 +64,10 @@ internal var PaintViewModel.pluginPanelPositions: Map<String, Pair<Float, Float>
 /** 折叠成小球的插件面板 key 集合 (与快捷小窗一致的折叠态) */
 internal var PaintViewModel.pluginPanelCollapsed: Set<String> by mutableStateOf(emptySet())
 
+/** 收起态圆球/胶囊展示的结构化状态信息 (panelKey -> status) */
+internal var PaintViewModel.pluginPanelStatuses: Map<String, PluginPanelCollapsedStatus> by mutableStateOf(emptyMap())
+
+private const val PLUGIN_PANEL_ICONS_DIR = "plugin_panel_icons"
 private const val PLUGIN_PANEL_POS_KEY = "plugin_panel_positions"
 private const val PLUGIN_PANEL_COLLAPSED_KEY = "plugin_panel_collapsed"
 private var pluginPanelStateLoaded = false
@@ -117,6 +125,87 @@ internal fun PaintViewModel.invalidatePluginPanelParams(pluginId: String) {
     val prefix = "panel:$pluginId:"
     loadingPluginPanelParamKeys.removeAll { it.startsWith(prefix) }
     pluginPanelParams = pluginPanelParams.filterKeys { !it.startsWith(prefix) }
+    pluginPanelStatuses = pluginPanelStatuses.filterKeys { !it.startsWith(prefix) }
+    pluginPanelIcons = pluginPanelIcons.filterKeys { !it.startsWith(prefix) }
+    if (isAppContextReady()) {
+        clearPersistedPanelIconsForPlugin(appContext, pluginId)
+    }
+}
+
+private fun panelIconFile(context: android.content.Context, pluginId: String, panelId: String): File? {
+    if (!PluginPathGuard.isValidPluginId(pluginId) || !PluginPathGuard.isValidParamKey(panelId)) return null
+    return File(File(File(context.filesDir, PLUGIN_PANEL_ICONS_DIR), pluginId), "$panelId.png")
+}
+
+internal fun clearPersistedPanelIconsForPlugin(context: android.content.Context, pluginId: String) {
+    if (!PluginPathGuard.isValidPluginId(pluginId)) return
+    runCatching { File(File(context.filesDir, PLUGIN_PANEL_ICONS_DIR), pluginId).deleteRecursively() }
+}
+
+internal fun PaintViewModel.setPluginPanelDynamicIcon(
+    key: String,
+    pluginId: String,
+    panelId: String,
+    bitmap: Bitmap,
+    persist: Boolean,
+) {
+    pluginPanelIcons = pluginPanelIcons + (key to bitmap)
+    if (!isAppContextReady()) return
+    val file = panelIconFile(appContext, pluginId, panelId) ?: return
+    viewModelScope.launch(Dispatchers.IO) {
+        runCatching {
+            if (persist) {
+                file.parentFile?.mkdirs()
+                FileOutputStream(file).use { out ->
+                    bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+            } else if (file.exists()) {
+                file.delete()
+            }
+        }
+    }
+}
+
+internal fun PaintViewModel.resetPluginPanelIcon(
+    key: String,
+    pluginId: String,
+    panelId: String,
+    defaultIconPath: String?,
+) {
+    if (isAppContextReady()) {
+        val file = panelIconFile(appContext, pluginId, panelId)
+        if (file != null && file.exists()) {
+            viewModelScope.launch(Dispatchers.IO) { runCatching { file.delete() } }
+        }
+    }
+    if (defaultIconPath == null) {
+        pluginPanelIcons = pluginPanelIcons - key
+        return
+    }
+    val plugin = installedPlugins.firstOrNull { it.id == pluginId }
+    if (plugin == null) {
+        pluginPanelIcons = pluginPanelIcons - key
+        return
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+        val decoded = decodePluginEntryIcon(plugin, defaultIconPath, 96)
+        withContext(Dispatchers.Main) {
+            if (pluginPanels.none { it.key == key }) return@withContext
+            pluginPanelIcons = if (decoded != null) {
+                pluginPanelIcons + (key to decoded)
+            } else {
+                pluginPanelIcons - key
+            }
+        }
+    }
+}
+
+internal fun PaintViewModel.setPluginPanelStatus(key: String, status: PluginPanelCollapsedStatus?) {
+    pluginPanelStatuses = if (status == null) {
+        pluginPanelStatuses - key
+    } else {
+        pluginPanelStatuses + (key to status)
+    }
 }
 
 /** 按已安装插件重建面板表 (安装/启停/卸载后调用) */
@@ -147,19 +236,25 @@ internal fun PaintViewModel.syncPluginPanels() {
     pluginPanels = list
     val valid = list.map { it.key }.toSet()
     val iconTasks = list.mapNotNull { e ->
-        val path = e.iconPath ?: return@mapNotNull null
         val plugin = installedPlugins.firstOrNull { it.id == e.pluginId } ?: return@mapNotNull null
-        Triple(e.key, plugin, path)
+        Triple(e, plugin, e.iconPath)
     }
     val iconSeq = ++pluginPanelIconSeq
     if (iconTasks.isEmpty()) {
         pluginPanelIcons = emptyMap()
     } else {
         pluginPanelIcons = pluginPanelIcons.filterKeys { it in valid }
+        val appCtx = if (isAppContextReady()) appContext else null
         viewModelScope.launch(Dispatchers.IO) {
             val icons = HashMap<String, Bitmap>(iconTasks.size)
-            for ((key, plugin, path) in iconTasks) {
-                decodePluginEntryIcon(plugin, path, 96)?.let { icons[key] = it }
+            for ((entry, plugin, path) in iconTasks) {
+                val persisted = appCtx?.let { ctx ->
+                    panelIconFile(ctx, entry.pluginId, entry.panelId)
+                        ?.takeIf { it.isFile }
+                        ?.let { f -> runCatching { android.graphics.BitmapFactory.decodeFile(f.absolutePath) }.getOrNull() }
+                }
+                val bmp = persisted ?: path?.let { decodePluginEntryIcon(plugin, it, 96) }
+                if (bmp != null) icons[entry.key] = bmp
             }
             withContext(Dispatchers.Main) {
                 if (iconSeq != pluginPanelIconSeq) return@withContext
@@ -177,6 +272,7 @@ internal fun PaintViewModel.syncPluginPanels() {
     loadingPluginPanelParamKeys.retainAll(valid)
     pluginPanelParams = pluginPanelParams.filterKeys { it in valid }
     pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { it in valid }
+    pluginPanelStatuses = pluginPanelStatuses.filterKeys { it in valid }
 }
 
 internal fun PaintViewModel.openPluginPanel(key: String) {

@@ -115,6 +115,21 @@ data class PluginDialogDef(
 )
 
 /**
+ * 插件在详情对话框内声明的独立持久化设置页
+ *
+ * 三种形态至少给出其一 (HTML > 声明式参数 > 控件树):
+ * - [paramsPath]: 声明式参数表 (宿主托管表单渲染 + 自动落盘 + 恢复默认)
+ * - [entry]: QuickJS 控件树入口 (`surface == "settings"`, 可与 `settings.*` API 持久化联动)
+ * - [htmlPath]: 沙盒 WebView HTML 入口 (`window.reverie.invoke('settings.*')`)
+ */
+data class PluginSettingsDef(
+    val paramsPath: String? = null,
+    val entry: String? = null,
+    val htmlPath: String? = null,
+    val height: Int? = null,
+)
+
+/**
  * 工具/面板/对话框声明的解析中间态 (三类校验规则一致, 仅存储形态不同)
  */
 private data class ParsedDeclaration(
@@ -186,6 +201,8 @@ data class PluginManifest(
     val busPublish: Set<String> = emptySet(),
     /** 跨插件消息总线允许**订阅**的主题 (manifest `bus.subscribe`); 未声明即空集, bus.poll 一律拒绝 */
     val busSubscribe: Set<String> = emptySet(),
+    /** 可选插件独立持久化设置面板 (挂载在插件详情对话框「设置」标签页) */
+    val settings: PluginSettingsDef? = null,
 ) {
     val highRiskPermissions: Set<PluginPermission>
         get() = permissions.filterTo(linkedSetOf()) { it.isHighRisk }
@@ -269,6 +286,9 @@ data class PluginManifest(
 
         /** `bus` 对象允许出现的全部键 (未知键一律 fail-closed: 拼错的字段名绝不能被静默忽略成"没声明") */
         private val BUS_KEYS = setOf("publish", "subscribe")
+
+        /** `settings` 对象允许出现的全部键 (未知键一律拒绝) */
+        private val SETTINGS_KEYS = setOf("params", "entry", "html", "height")
 
         /**
          * 总线主题名是否合法 (manifest 解析与宿主运行时共用同一口径, 不做 trim)。
@@ -372,6 +392,10 @@ data class PluginManifest(
 
             val bus = parseBus(root, permissions)
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_BUS)
+            val (settingsOk, settings) = parseSettings(root, type)
+            if (!settingsOk) {
+                return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_SETTINGS)
+            }
 
             val paths = HashMap<String, String?>()
             for (field in PATH_FIELDS) {
@@ -480,6 +504,7 @@ data class PluginManifest(
                 readmePath = paths["readme"],
                 busPublish = bus.first,
                 busSubscribe = bus.second,
+                settings = settings,
             )
             if (manifest.primaryEntryPath() == null) {
                 val field = when (type) {
@@ -826,6 +851,50 @@ data class PluginManifest(
             }
             return result
         }
+
+        /**
+         * 可选 `settings: { params?, entry?, html?, height? }` 独立持久化设置页声明。
+         *
+         * 规则 (fail-closed):
+         * - 未给出 `settings` / 显式 null -> 返回 `(true, null)`
+         * - 含未知键 -> 拒绝
+         * - params / entry / html 至少给出其一
+         * - `entry` 与 `html` 仅允许 `PluginType.SCRIPT_JS`
+         * - `params` / `html` 走 [PluginPathGuard.normalize]; `entry` 走 [PluginPathGuard.isValidParamKey]
+         * - `height` 可选, 需落在 [DIALOG_HEIGHT_RANGE]
+         */
+        private fun parseSettings(root: JSONObject, type: PluginType): Pair<Boolean, PluginSettingsDef?> {
+            if (!root.has("settings") || root.isNull("settings")) return true to null
+            val obj = root.opt("settings") as? JSONObject ?: return false to null
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                if (keys.next() !in SETTINGS_KEYS) return false to null
+            }
+            val paramsPath = rawOptionalString(obj, "params")?.let {
+                PluginPathGuard.normalize(it) ?: return false to null
+            }
+            val htmlPath = rawOptionalString(obj, "html")?.let {
+                if (type != PluginType.SCRIPT_JS) return false to null
+                PluginPathGuard.normalize(it) ?: return false to null
+            }
+            val entry = rawOptionalString(obj, "entry")?.let {
+                if (type != PluginType.SCRIPT_JS) return false to null
+                val trimmed = it.trim()
+                if (!PluginPathGuard.isValidParamKey(trimmed)) return false to null
+                trimmed
+            }
+            if (paramsPath == null && htmlPath == null && entry == null) return false to null
+            if (!isOptionalIntInRange(obj, "height", DIALOG_HEIGHT_RANGE.first, DIALOG_HEIGHT_RANGE.last)) {
+                return false to null
+            }
+            val height = if (obj.has("height") && !obj.isNull("height")) obj.getInt("height") else null
+            return true to PluginSettingsDef(
+                paramsPath = paramsPath,
+                entry = entry,
+                htmlPath = htmlPath,
+                height = height,
+            )
+        }
     }
 }
 
@@ -849,6 +918,7 @@ enum class PluginManifestErrorCode {
     INVALID_PANELS,
     INVALID_DIALOGS,
     INVALID_BUS,
+    INVALID_SETTINGS,
 }
 
 sealed class PluginManifestResult {

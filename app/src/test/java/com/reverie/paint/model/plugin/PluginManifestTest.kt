@@ -876,4 +876,34 @@ class PluginManifestTest {
             errCode(manifestJson(extra = """, "readme": 123""")),
         )
     }
+
+    @Test
+    fun `parses and validates optional persistent settings panel`() {
+        val mParams = ok(scriptJson(""", "settings": {"params": "settings.json"}"""))
+        assertEquals("settings.json", mParams.settings?.paramsPath)
+        assertNull(mParams.settings?.entry)
+        assertNull(mParams.settings?.htmlPath)
+
+        val mEntry = ok(scriptJson(""", "settings": {"entry": "renderSettings"}"""))
+        assertEquals("renderSettings", mEntry.settings?.entry)
+
+        val mHtml = ok(scriptJson(""", "settings": {"html": "ui/settings.html", "height": 360}"""))
+        assertEquals("ui/settings.html", mHtml.settings?.htmlPath)
+        assertEquals(360, mHtml.settings?.height)
+
+        // resource_pack / shader 允许声明纯声明式 params 设置页，但拒绝 entry / html
+        val mRes = ok(resourcePackJson(""", "palette": "p.rvpal", "settings": {"params": "settings.json"}"""))
+        assertEquals("settings.json", mRes.settings?.paramsPath)
+        assertEquals(
+            PluginManifestErrorCode.INVALID_SETTINGS,
+            errCode(resourcePackJson(""", "palette": "p.rvpal", "settings": {"html": "ui/s.html"}""")),
+        )
+
+        // fail-closed: 空对象、未知键、越界高度、不安全路径一律拒绝
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {}""")))
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"params": "s.json", "unknown": 1}""")))
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"html": "ui/s.html", "height": 139}""")))
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"html": "ui/s.html", "height": 481}""")))
+        assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"params": "../s.json"}""")))
+    }
 }

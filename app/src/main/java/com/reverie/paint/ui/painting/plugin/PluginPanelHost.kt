@@ -19,7 +19,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +35,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,8 +55,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
@@ -62,6 +67,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
@@ -83,6 +90,7 @@ import com.reverie.paint.core.pluginPanelIcons
 import com.reverie.paint.core.pluginPanelParams
 import com.reverie.paint.core.pluginPanelPositions
 import com.reverie.paint.core.pluginPanelSlot
+import com.reverie.paint.core.pluginPanelStatuses
 import com.reverie.paint.core.pluginPanelSurfaces
 import com.reverie.paint.core.pluginPanelUsesHtml
 import com.reverie.paint.core.pluginPanelUsesWidgets
@@ -397,47 +405,154 @@ private fun PluginPanelWindow(
                 label = "pluginPanelCollapse",
             ) { isCollapsed ->
                 if (isCollapsed) {
-                    // ---- 折叠态: 悬浮小球, 拖拽移动 / 点击展开 / 长按弹出关闭菜单 ----
+                    // ---- 折叠态: 悬浮圆球 / 自适应紧凑状态胶囊 (拖拽移动 / 点击展开 / 长按弹出关闭菜单) ----
                     val ballSource = remember { MutableInteractionSource() }
+                    val status = vm.pluginPanelStatuses[entry.key]
+                    val hasStatusText = !status?.text.isNullOrBlank()
+                    val statusAccentColor = remember(status?.color) {
+                        status?.color?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
+                    }
+                    val ringColor = remember(status?.progressColor, statusAccentColor, colors.accent) {
+                        status?.progressColor
+                            ?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() }
+                            ?: statusAccentColor
+                            ?: colors.accent
+                    }
+
+                    val collapsedModifier = Modifier
+                        .height(46.dp)
+                        .then(
+                            if (hasStatusText) {
+                                Modifier.widthIn(min = 72.dp, max = 160.dp)
+                            } else {
+                                Modifier.width(46.dp)
+                            },
+                        )
+                        .pressScale(ballSource, pressedScale = 0.92f)
+                        .floatingGripGestures(
+                            gestureKey = entry.key,
+                            onDragStart = {
+                                isDragging = true
+                                collapseTransition = null
+                            },
+                            onDrag = onDragAmount,
+                            onDragEnd = {
+                                isDragging = false
+                                vm.persistPluginPanelState()
+                            },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                toggleCollapsed(false)
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                closeMenuOpen = true
+                            },
+                        )
+
+                    @Composable
+                    fun CollapsedIconSlot() {
+                        Box(
+                            modifier = Modifier.size(34.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val progress = status?.progress
+                            if (progress != null) {
+                                val track = colors.hairline.copy(alpha = 0.45f)
+                                Canvas(modifier = Modifier.size(34.dp)) {
+                                    val strokePx = 2.4.dp.toPx()
+                                    drawCircle(
+                                        color = track,
+                                        style = Stroke(width = strokePx),
+                                    )
+                                    drawArc(
+                                        color = ringColor,
+                                        startAngle = -90f,
+                                        sweepAngle = 360f * progress.coerceIn(0f, 1f),
+                                        useCenter = false,
+                                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                                    )
+                                }
+                            }
+                            if (icon != null) {
+                                Image(
+                                    bitmap = icon.asImageBitmap(),
+                                    contentDescription = entry.name,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_plugin),
+                                    contentDescription = entry.name,
+                                    tint = colors.accent,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                            if (statusAccentColor != null) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(statusAccentColor),
+                                )
+                            }
+                            val badge = status?.badge
+                            if (!badge.isNullOrBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .clip(CircleShape)
+                                        .background(statusAccentColor ?: colors.accent)
+                                        .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = badge,
+                                        color = colors.onAccent,
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Box(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .pressScale(ballSource, pressedScale = 0.92f)
-                            .floatingGripGestures(
-                                gestureKey = entry.key,
-                                onDragStart = {
-                                    isDragging = true
-                                    collapseTransition = null
-                                },
-                                onDrag = onDragAmount,
-                                onDragEnd = {
-                                    isDragging = false
-                                    vm.persistPluginPanelState()
-                                },
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    toggleCollapsed(false)
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    closeMenuOpen = true
-                                },
-                            ),
+                        modifier = collapsedModifier,
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (icon != null) {
-                            Image(
-                                bitmap = icon.asImageBitmap(),
-                                contentDescription = entry.name,
-                                modifier = Modifier.size(22.dp),
-                            )
+                        if (hasStatusText) {
+                            Row(
+                                modifier = Modifier.padding(start = 6.dp, end = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                CollapsedIconSlot()
+                                Column(verticalArrangement = Arrangement.Center) {
+                                    Text(
+                                        text = status?.text.orEmpty(),
+                                        color = colors.text,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val sub = status?.subText
+                                    if (!sub.isNullOrBlank()) {
+                                        Text(
+                                            text = sub,
+                                            color = colors.subText,
+                                            fontSize = 9.5.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
                         } else {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_plugin),
-                                contentDescription = entry.name,
-                                tint = colors.accent,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            CollapsedIconSlot()
                         }
                         PluginPanelCloseMenu(
                             expanded = closeMenuOpen,
