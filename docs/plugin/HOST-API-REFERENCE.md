@@ -69,6 +69,8 @@
 | `export.encode` | `export` | `{format}` | 同上语义并额外校验拒绝未支持的 `quality/loop/frameRange` 等动画参数，返回 `{format, mime, pending}` |
 | `events.poll` | `document_meta` | `{since?, max?}` | 拉取 `seq > since`（默认 `0`、上限 `64`）事件列表，基线不低于本运行 `eventFloor`，`document.*` 不暴露文件名 |
 | `events.latest` | `document_meta` | — | `{seq}`，便于脚本记录基线 |
+| `pointer.current` | `document_meta` | — | 零分配快照返回当前笔尖/指针坐标与悬停/压感态 `{active, phase, hovering, canvasX, canvasY, screenX, screenY, viewportX, viewportY, pressure, tilt, orientation, toolType, primaryButton, secondaryButton, seq}` |
+| `pointer.poll` | `document_meta` | `{since?, max?}` | 拉取环形追踪队列中增量指针样本（`32ms` 节流，支持 `up`/`down`/`exit` 边沿直通） |
 | `canvas.resize` | `canvas_write` | `{width, height}` | `1..16384` px；协同下拒绝 |
 | `canvas.crop` | `canvas_write` | `{x, y, width, height}` | 须完全落在文档范围内；协同下拒绝 |
 | `canvas.flip` | `canvas_write` | `{axis?}` | `"horizontal"` \| `"vertical"`；协同下拒绝 |
@@ -81,7 +83,7 @@
 | `view.get` | `document_meta` | — | 读取当前视口快照 `{zoom, rotationDeg, mirror, panX, panY, width, height}` |
 | `tool.current` | `document_meta` | — | 返回当前激活的宿主工具 ID（如画笔、橡皮或插件工具键） |
 
-已接入的 `events.poll` 事件类型（均需声明 `document_meta` 权限）: `document.opened`、`document.saved`、`document.closed`、`layers.changed`、`layer.activeChanged`、`filter.committed`、`selection.changed`、`brush.changed`、`color.changed`
+已接入的 `events.poll` / `listeners` 事件类型（均需声明 `document_meta` 权限）: `document.opened`、`document.saved`、`document.closed`、`layers.changed`、`layer.activeChanged`、`filter.committed`、`selection.changed`、`brush.changed`、`brush.sizeChanged`、`brush.opacityChanged`、`brush.flowChanged`、`color.changed`、`tool.changed`、`viewport.changed`、`history.changed`、`stylus.changed`、`stylus.button`、`animation.frameChanged`、`canvas.resized`、`panel.opened`、`panel.closed`、`panel.collapsed`、`panel.boundsChanged`、`shortcut.down`、`shortcut.up`
 
 ---
 
@@ -207,7 +209,9 @@
 | `animation.onionSkin.set` | `layer_write` | 洋葱皮参数 | 修改洋葱皮配置 |
 | `collab.state` / `layers` / `cursors` / `events` | `collab_read` | `{since?}` | 协同茶绘只读房间状态、图层归属、远端光标与非破坏事件流 |
 | `overlay.set` / `overlay.clear` / `overlay.get` | `layer_read` | `{commands?, width?, height?, pixelsBase64?, clear?}` | 在画布上方渲染矢量/像素叠加层（文档坐标、跟随视口变换，最多 `128` 指令、`33 ms` 节流） |
-| `panel.open` / `dialog.open` | 无（自开自声明入口） | `{id}` | 打开本插件在 `manifest.json` 声明的面板或对话框 |
+| `panel.open` / `dialog.open` | 无（自开自声明入口） | `{id, anchor?, x?, y?, unit?, offsetX?, offsetY?, width?, height?, collapsed?, persist?}` | 打开自声明面板或对话框；`panel.open` 支持在 `cursor`（笔尖旁）/`center`/四角或自定义 `dp`/`ratio`/`px` 坐标处以指定尺寸打开 |
+| `panel.close` | 无（自关自声明面板） | `{id}` | 主动关闭本插件已打开的指定浮动面板 |
+| `panel.setBounds` / `panel.getBounds` | 无（自改自查自声明面板） | `{id, width?, height?, anchor?, x?, y?, unit?, offsetX?, offsetY?, collapsed?, persist?, reset?}` | 运行期随时实时修改或读取面板宽高（`120..560` x `96..640 dp`）、位置与折叠态，返回 `{id, open, collapsed, width, height, x, y, viewportWidth, viewportHeight}` |
 | `panel.setIcon` | 无（`workspace` 源需 `workspace`） | `{id, path?, workspace?, base64?, commands?, size?, background?, persist?, reset?}` | 动态修改插件在工具栏/折叠球展示的浮动面板图标（支持矢量绘制指令、`persist: true` 持久化或 `reset: true` 还原默认） |
 | `panel.setStatus` | 无（自改自声明面板） | `{id, text?, subText?, badge?, color?, progress?, progressColor?, clear?}` | 设置浮动面板收起态圆球/自适应胶囊显示的状态文字、角标、指示色与环形进度 |
 

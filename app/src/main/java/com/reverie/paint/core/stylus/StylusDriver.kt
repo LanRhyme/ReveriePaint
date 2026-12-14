@@ -9,7 +9,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.reverie.paint.core.Page
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.core.executeStylusActionId
 import com.reverie.paint.core.oppoPencilModel
 
 /**
@@ -366,10 +366,8 @@ class StylusDriver(
             else -> "none"
         }
         if (actionId.trim().equals("none", ignoreCase = true)) return false
-        val action = StylusAction.fromActionId(actionId)
-        if (action != StylusAction.NONE) {
+        if (vm.executeStylusActionId(actionId, source = "${detected?.brand?.name ?: "stylus"}_double_tap")) {
             feedbackManager.triggerActionConfirmation()
-            vm.executeStylusAction(action)
             return true
         }
         return false
@@ -389,10 +387,8 @@ class StylusDriver(
             else -> "none"
         }
         if (actionId.trim().equals("none", ignoreCase = true)) return false
-        val action = StylusAction.fromActionId(actionId)
-        if (action != StylusAction.NONE) {
+        if (vm.executeStylusActionId(actionId, source = "${detected?.brand?.name ?: "stylus"}_single_click")) {
             feedbackManager.triggerActionConfirmation()
-            vm.executeStylusAction(action)
             return true
         }
         return false

@@ -868,6 +868,7 @@ class PaintViewModel : ViewModel() {
     // ---- 一次性运行时状态: 正在按住的临时工具 (不参与持久化) ----
     internal var holdTemporaryToolId: String? = null
     internal var holdTemporaryBaseToolId: String? = null
+    internal var holdTemporaryBasePluginToolKey: String? = null
     internal var holdTemporaryKey: String? = null
     internal var holdTemporaryStartMs: Long = 0L
 

@@ -14,6 +14,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -89,6 +91,7 @@ import com.reverie.paint.core.pluginPanelCollapsed
 import com.reverie.paint.core.pluginPanelIcons
 import com.reverie.paint.core.pluginPanelParams
 import com.reverie.paint.core.pluginPanelPositions
+import com.reverie.paint.core.pluginPanelSizes
 import com.reverie.paint.core.pluginPanelSlot
 import com.reverie.paint.core.pluginPanelStatuses
 import com.reverie.paint.core.pluginPanelSurfaces
@@ -200,19 +203,36 @@ private fun PluginPanelWindow(
     val params = vm.pluginPanelParams[entry.key]
     val surface = vm.pluginPanelSurfaces[entry.key]
     val localized = vm.pluginTexts[entry.pluginId]
-    val panelWidthDp = (entry.width ?: surface?.tree?.width ?: 212).coerceIn(160, 420)
-    var colorPickerKey by remember(entry.key) { mutableStateOf<String?>(null) }
-
+    val runtimeSize = vm.pluginPanelSizes[entry.key]
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.toPx() }
     val screenHeightPx = with(density) { configuration.screenHeightDp.dp.toPx() }
+    val hostWidthDp = with(density) {
+        val hostW = if (vm.floatingHostWidthPx > 0f) vm.floatingHostWidthPx else screenWidthPx
+        hostW.toDp().value
+    }
     val hostHeightDp = with(density) {
         val hostH = if (vm.floatingHostHeightPx > 0f) vm.floatingHostHeightPx else screenHeightPx
         hostH.toDp().value
     }
-    val maxPanelContentHeightDp = (hostHeightDp - 96f).roundToInt().coerceIn(120, 480)
+    val maxPanelWidthDp = (hostWidthDp - 24f).roundToInt().coerceIn(120, 560)
+    val targetWidthDp = (runtimeSize?.first?.takeIf { it > 0 }
+        ?: entry.width
+        ?: surface?.tree?.width
+        ?: 212).coerceIn(120, maxPanelWidthDp)
+    val animatedWidthDp by animateDpAsState(
+        targetValue = targetWidthDp.dp,
+        animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) snap() else Motion.springSpec(),
+        label = "pluginPanelWidth",
+    )
+    val panelWidthDp = animatedWidthDp.value.roundToInt().coerceIn(120, maxPanelWidthDp)
+    var colorPickerKey by remember(entry.key) { mutableStateOf<String?>(null) }
+
+    val maxPanelContentHeightDp = (hostHeightDp - 80f).roundToInt().coerceIn(96, 640)
+    val runtimeHeightDp = runtimeSize?.second?.takeIf { it > 0 }?.coerceIn(96, maxPanelContentHeightDp)
     val defaultW = with(density) { (if (collapsed) 46 else panelWidthDp).dp.toPx() }
     val defaultH = with(density) {
-        (if (collapsed) 46f else 240f + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx()
+        val baseH = (runtimeHeightDp ?: entry.height ?: 240).toFloat()
+        (if (collapsed) 46f else baseH + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx()
     }
     val pillGripW = with(density) { externalPillTouchWidthDp(panelWidthDp.toFloat()).dp.toPx() }
     val pillGripH = with(density) { DragGripSpec.EXTERNAL_PILL_HEIGHT_DP.dp.toPx() }
@@ -570,15 +590,20 @@ private fun PluginPanelWindow(
                         val plugin = vm.installedPlugins.firstOrNull { it.id == entry.pluginId }
                         val htmlPath = entry.htmlPath
                         if (plugin != null && htmlPath != null) {
-                            val h = (entry.height ?: 240).coerceIn(120, maxPanelContentHeightDp)
+                            val h = (runtimeHeightDp ?: entry.height ?: 240).coerceIn(96, maxPanelContentHeightDp)
+                            val animH by animateDpAsState(
+                                targetValue = h.dp,
+                                animationSpec = if (Motion.currentSpeed == UiAnimationSpeed.OFF) snap() else Motion.springSpec(),
+                                label = "pluginHtmlHeight",
+                            )
                             PluginWebViewHost(
                                 vm = vm,
                                 plugin = plugin,
                                 htmlPath = htmlPath,
                                 onClosePanel = { vm.closePluginPanel(entry.key) },
                                 modifier = Modifier
-                                    .width(panelWidthDp.dp)
-                                    .height(h.dp),
+                                    .width(animatedWidthDp)
+                                    .height(animH),
                             )
                         }
                     } else if (widgetMode) {
@@ -587,7 +612,8 @@ private fun PluginPanelWindow(
                         }
                         Column(
                             modifier = Modifier
-                                .width(panelWidthDp.dp)
+                                .width(animatedWidthDp)
+                                .then(if (runtimeHeightDp != null) Modifier.heightIn(min = runtimeHeightDp.dp, max = runtimeHeightDp.dp) else Modifier)
                                 .padding(4.dp),
                         ) {
                             val tree = surface?.tree
@@ -615,7 +641,7 @@ private fun PluginPanelWindow(
                                     pluginId = entry.pluginId,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = (entry.height ?: 260).coerceIn(120, maxPanelContentHeightDp).dp)
+                                        .heightIn(max = (runtimeHeightDp ?: entry.height ?: 260).coerceIn(96, maxPanelContentHeightDp).dp)
                                         .verticalScroll(rememberScrollState()),
                                 )
                             }
@@ -623,7 +649,8 @@ private fun PluginPanelWindow(
                     } else {
                         Column(
                             modifier = Modifier
-                                .width(panelWidthDp.dp)
+                                .width(animatedWidthDp)
+                                .then(if (runtimeHeightDp != null) Modifier.heightIn(min = runtimeHeightDp.dp, max = runtimeHeightDp.dp) else Modifier)
                                 .padding(4.dp),
                         ) {
                             val schema = params?.schema
@@ -644,7 +671,7 @@ private fun PluginPanelWindow(
                                         onValueChange = { k, v -> vm.updatePluginPanelValue(entry.key, k, v) },
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(max = (entry.height ?: 170).coerceIn(120, maxPanelContentHeightDp).dp)
+                                            .heightIn(max = (runtimeHeightDp ?: entry.height ?: 170).coerceIn(96, maxPanelContentHeightDp).dp)
                                             .verticalScroll(rememberScrollState()),
                                     )
                                     Spacer(Modifier.height(8.dp))

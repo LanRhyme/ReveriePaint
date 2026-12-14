@@ -18,7 +18,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.core.executeStylusActionId
 import com.reverie.paint.core.executeStylusSlide
 import com.reverie.paint.core.oppoPencilModel
 
@@ -295,10 +295,8 @@ class OppoStylusAdapter : StylusBrandAdapter {
 
     fun handleDoubleTap(vm: PaintViewModel, feedbackManager: StylusFeedbackManager?) {
         if (vm.oppoDoubleTapAction == "none") return
-        val action = StylusAction.fromActionId(vm.oppoDoubleTapAction)
-        if (action != StylusAction.NONE) {
+        if (vm.executeStylusActionId(vm.oppoDoubleTapAction, source = "oppo_double_tap")) {
             feedbackManager?.triggerActionConfirmation()
-            vm.executeStylusAction(action)
         }
     }
 

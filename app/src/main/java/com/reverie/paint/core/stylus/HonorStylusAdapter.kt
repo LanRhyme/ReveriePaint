@@ -23,7 +23,7 @@ import androidx.core.content.ContextCompat
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import java.lang.ref.WeakReference
-import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.core.executeStylusActionId
 
 /**
  * Dedicated Stylus Adapter for HONOR Magic-Pencil (1st, 2nd, 3rd Gen) and Magic-Pen (Foldable Series).
@@ -467,23 +467,22 @@ class HonorStylusAdapter : StylusBrandAdapter {
         val actionId = vm.honorDoubleTapAction
         Log.i(TAG, "Honor stylus double-tap triggered with actionId: $actionId")
 
-        val effectiveAction = if (actionId.equals("system", ignoreCase = true)) {
+        val resolvedId = if (actionId.equals("system", ignoreCase = true)) {
             val context = currentAppContext ?: vm.appContext
             val mode = readSystemDoubleClickMode(context)
             Log.i(TAG, "Honor double-tap resolved from MagicOS system mode: $mode")
             when (mode) {
-                SYSTEM_MODE_CURRENT_AND_ERASER -> StylusAction.TOGGLE_ERASER
-                SYSTEM_MODE_CURRENT_AND_LAST_TOOL -> StylusAction.TOGGLE_LAST_TOOL
-                SYSTEM_MODE_SHOW_COLOR_PALETTE -> StylusAction.SHOW_COLOR_PALETTE
-                SYSTEM_MODE_DISABLE -> StylusAction.NONE
-                else -> StylusAction.TOGGLE_ERASER
+                SYSTEM_MODE_CURRENT_AND_ERASER -> "toggle_eraser"
+                SYSTEM_MODE_CURRENT_AND_LAST_TOOL -> "toggle_last_tool"
+                SYSTEM_MODE_SHOW_COLOR_PALETTE -> "tool_color"
+                SYSTEM_MODE_DISABLE -> "none"
+                else -> "toggle_eraser"
             }
         } else {
-            StylusAction.fromActionId(actionId)
+            actionId
         }
 
-        if (effectiveAction != StylusAction.NONE) {
-            vm.executeStylusAction(effectiveAction)
+        if (vm.executeStylusActionId(resolvedId, source = "honor_double_tap")) {
             if (vm.honorHapticsEnabled) {
                 fm?.triggerActionConfirmation()
             }
@@ -494,9 +493,7 @@ class HonorStylusAdapter : StylusBrandAdapter {
         val actionId = vm.honorSingleClickAction
         if (actionId.equals("none", ignoreCase = true) || actionId.isEmpty()) return
 
-        val action = StylusAction.fromActionId(actionId)
-        if (action != StylusAction.NONE) {
-            vm.executeStylusAction(action)
+        if (vm.executeStylusActionId(actionId, source = "honor_single_click")) {
             if (vm.honorHapticsEnabled) {
                 fm?.triggerActionConfirmation()
             }

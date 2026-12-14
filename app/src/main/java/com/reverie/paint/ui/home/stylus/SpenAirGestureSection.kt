@@ -76,8 +76,8 @@ private fun gestureLabelRes(gesture: SpenAirGesture): Int = when (gesture) {
 internal fun SpenAirGestureSection(vm: PaintViewModel) {
     val colors = Theme.current
     val context = LocalContext.current
-    val options = stylusActionOptions()
-    val optionLabels = options.map { stringResource(it.second) }
+    val options = rememberStylusIdLabelOptions(vm, stylusActionOptions())
+    val optionLabels = options.map { it.second }
     val gestures = listOf(
         SpenAirGesture.SWIPE_LEFT,
         SpenAirGesture.SWIPE_RIGHT,
@@ -135,9 +135,8 @@ internal fun SpenAirGestureSection(vm: PaintViewModel) {
                 StylusDialogDivider()
             }
             val currentActionId = vm.spenAirBindingFor(gesture)
-            val currentTitle = stringResource(
-                options.find { it.first == currentActionId }?.second ?: R.string.stylus_action_none,
-            )
+            val currentTitle = options.firstOrNull { it.first == currentActionId }?.second
+                ?: stringResource(R.string.stylus_action_none)
             StylusDialogDropdownItem(
                 title = stringResource(gestureLabelRes(gesture)),
                 currentText = currentTitle,

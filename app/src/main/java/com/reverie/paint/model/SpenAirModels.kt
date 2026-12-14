@@ -84,7 +84,8 @@ object SpenAirActions {
 
     fun defaultBinding(gesture: SpenAirGesture): String = DEFAULT_BINDINGS[gesture] ?: "none"
 
-    fun isAllowed(actionId: String): Boolean = actionId in ALLOWED
+    fun isAllowed(actionId: String): Boolean =
+        actionId in ALLOWED || parsePluginShortcutId(actionId) != null
 
     /** 防御性清洗: trim 后在白名单内则返回, 否则回退该手势默认绑定 (用于 prefs 读取) */
     fun sanitize(actionId: String?, gesture: SpenAirGesture): String {

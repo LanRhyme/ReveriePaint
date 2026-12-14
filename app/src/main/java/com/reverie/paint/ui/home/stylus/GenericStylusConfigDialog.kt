@@ -50,16 +50,12 @@ import com.reverie.paint.core.updateGenericTertiaryButtonAction
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 
-@Composable
 private fun genericActionLabel(
-    options: List<Pair<String, Int>>,
-    labels: List<String>,
+    options: List<Pair<String, String>>,
     actionId: String,
     fallbackIdx: Int,
-): String = options.indexOfFirst { it.first == actionId }
-    .takeIf { it >= 0 }
-    ?.let { labels[it] }
-    ?: labels[fallbackIdx]
+): String = options.firstOrNull { it.first == actionId }?.second
+    ?: options[fallbackIdx].second
 
 @Composable
 private fun GenericTelemetryRow(
@@ -113,8 +109,8 @@ internal fun GenericStylusConfigDialog(
     val colors = Theme.current
     val context = LocalContext.current
     val hw = remember(vm.genericStylusEnabled) { StylusHardwareInspector.inspect(context) }
-    val options = stylusActionOptions()
-    val optionLabels = options.map { stringResource(it.second) }
+    val options = rememberStylusIdLabelOptions(vm, stylusActionOptions())
+    val optionLabels = options.map { it.second }
     val noneIdx = options.lastIndex
 
     Dialog(
@@ -218,35 +214,35 @@ internal fun GenericStylusConfigDialog(
                     StylusDialogCard {
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_primary_action),
-                            currentText = genericActionLabel(options, optionLabels, vm.genericPrimaryButtonAction, 0),
+                            currentText = genericActionLabel(options, vm.genericPrimaryButtonAction, 0),
                             options = optionLabels,
                             onSelect = { idx -> vm.updateGenericPrimaryButtonAction(options[idx].first) },
                         )
                         StylusDialogDivider()
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_secondary_action),
-                            currentText = genericActionLabel(options, optionLabels, vm.genericSecondaryButtonAction, 2),
+                            currentText = genericActionLabel(options, vm.genericSecondaryButtonAction, 2),
                             options = optionLabels,
                             onSelect = { idx -> vm.updateGenericSecondaryButtonAction(options[idx].first) },
                         )
                         StylusDialogDivider()
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_tertiary_action),
-                            currentText = genericActionLabel(options, optionLabels, vm.genericTertiaryButtonAction, 4),
+                            currentText = genericActionLabel(options, vm.genericTertiaryButtonAction, 4),
                             options = optionLabels,
                             onSelect = { idx -> vm.updateGenericTertiaryButtonAction(options[idx].first) },
                         )
                         StylusDialogDivider()
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_double_tap_action),
-                            currentText = genericActionLabel(options, optionLabels, vm.genericDoubleTapAction, noneIdx),
+                            currentText = genericActionLabel(options, vm.genericDoubleTapAction, noneIdx),
                             options = optionLabels,
                             onSelect = { idx -> vm.updateGenericDoubleTapAction(options[idx].first) },
                         )
                         StylusDialogDivider()
                         StylusDialogDropdownItem(
                             title = stringResource(R.string.stylus_generic_long_press_action),
-                            currentText = genericActionLabel(options, optionLabels, vm.genericLongPressAction, noneIdx),
+                            currentText = genericActionLabel(options, vm.genericLongPressAction, noneIdx),
                             options = optionLabels,
                             onSelect = { idx -> vm.updateGenericLongPressAction(options[idx].first) },
                         )

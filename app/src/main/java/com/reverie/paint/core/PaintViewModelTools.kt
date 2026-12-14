@@ -1399,6 +1399,7 @@ internal fun PaintViewModel.cropCanvas(
         notifyLayerChanged(pixelChanged = true)
         if (sizeChanged) {
             triggerTimelapseCapture(isChanged = true, force = true)
+            com.reverie.paint.core.plugin.PluginEvents.post("canvas.resized", "${nw}x${nh}")
         }
     }) {
         ReverieCoreBridge.cropCanvas(x, y, w, h)
@@ -1431,6 +1432,7 @@ internal fun PaintViewModel.scaleImage(
         notifyLayerChanged(pixelChanged = true)
         if (sizeChanged) {
             triggerTimelapseCapture(isChanged = true, force = true)
+            com.reverie.paint.core.plugin.PluginEvents.post("canvas.resized", "${nw}x${nh}")
         }
     }) {
         ReverieCoreBridge.scaleImage(w, h, filterType)
@@ -1939,8 +1941,10 @@ internal fun PaintViewModel.undo(
         }
         if (didUndo) {
             notifyLayerChanged(forceThumbs = false, immediateRender = true, pixelChanged = true)
+            com.reverie.paint.core.plugin.PluginEvents.post("history.changed", "undo")
             if (sizeChanged) {
                 triggerTimelapseCapture(isChanged = true, force = true)
+                com.reverie.paint.core.plugin.PluginEvents.post("canvas.resized", "${nw}x${nh}")
             }
         }
         if (restoredOverlay != null) {
@@ -2104,8 +2108,10 @@ internal fun PaintViewModel.redo(fromPanel: Boolean = false, settled: (() -> Uni
         }
         if (didRedo) {
             notifyLayerChanged(forceThumbs = false, immediateRender = true, pixelChanged = true)
+            com.reverie.paint.core.plugin.PluginEvents.post("history.changed", "redo")
             if (sizeChanged) {
                 triggerTimelapseCapture(isChanged = true, force = true)
+                com.reverie.paint.core.plugin.PluginEvents.post("canvas.resized", "${nw}x${nh}")
             }
         }
         if (restoreRedoSel) {

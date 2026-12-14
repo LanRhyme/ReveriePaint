@@ -123,6 +123,10 @@ data class ShortcutDefinition(
      * 工具不开临时模式。
      */
     val holdTemporary: Boolean = false,
+    /** 是否属于插件声明的按住动作或按住呼出面板 */
+    val holdAction: Boolean = false,
+    /** 是否允许暴露给手写笔侧键/隔空手势绑定器 */
+    val stylusBindable: Boolean = true,
     /** 动态条目显示名 (插件快捷键等没有静态字符串资源时覆盖 [nameRes]) */
     val dynamicLabel: String? = null,
 ) {

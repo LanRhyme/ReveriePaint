@@ -13,7 +13,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.reverie.paint.core.PaintViewModel
 import java.lang.ref.WeakReference
-import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.core.executeStylusActionId
 import com.reverie.paint.core.vivoPencilModel
 
 /**
@@ -175,11 +175,9 @@ class VivoStylusAdapter : StylusBrandAdapter {
         }
         if (actionId.isBlank() || actionId.equals("none", ignoreCase = true)) return false
         if (!vm.isAppForeground) return false
-        val action = StylusAction.fromActionId(actionId)
-        if (action == StylusAction.NONE) return false
-        Log.i(TAG, "vivo 手势 $gestureType 触发动作: ${action.name} (actionId=$actionId)")
+        if (!vm.executeStylusActionId(actionId, source = "vivo_$gestureType")) return false
+        Log.i(TAG, "vivo 手势 $gestureType 触发动作: actionId=$actionId")
         currentFeedbackManager?.triggerActionConfirmation()
-        vm.executeStylusAction(action)
         return true
     }
 

@@ -14,7 +14,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.core.beginStylusHoldActionId
+import com.reverie.paint.core.endStylusHoldActionId
+import com.reverie.paint.core.executeStylusActionId
+import com.reverie.paint.core.isStylusHoldActionId
 import com.reverie.paint.model.GenericButtonKind
 import com.reverie.paint.model.GenericButtonReleaseOutcome
 import com.reverie.paint.model.GenericSideButtonTracker
@@ -116,8 +119,11 @@ class GenericStylusAdapter : StylusBrandAdapter {
 
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> {
-                if (event.repeatCount == 0) {
-                    tracker.onPressed(now)
+                if (event.repeatCount == 0 && tracker.onPressed(now)) {
+                    val actionId = actionIdForKind(kind, vm)
+                    if (vm.isStylusHoldActionId(actionId)) {
+                        vm.beginStylusHoldActionId(actionId, "stylus:generic_${kind.name}")
+                    }
                 }
                 true
             }
@@ -169,6 +175,10 @@ class GenericStylusAdapter : StylusBrandAdapter {
             )
             if (isBtnDown && !tracker.isDown) {
                 if (shouldIntercept(kind, tracker, vm) && tracker.onPressed(now, event.x, event.y)) {
+                    val actionId = actionIdForKind(kind, vm)
+                    if (vm.isStylusHoldActionId(actionId)) {
+                        vm.beginStylusHoldActionId(actionId, "stylus:generic_${kind.name}")
+                    }
                     handled = true
                 }
             } else if (isBtnDown && tracker.isDown) {
@@ -198,6 +208,12 @@ class GenericStylusAdapter : StylusBrandAdapter {
         vm: PaintViewModel,
         feedbackManager: StylusFeedbackManager,
     ): Boolean {
+        val holdSource = "stylus:generic_${kind.name}"
+        if (vm.endStylusHoldActionId(holdSource)) {
+            tracker.onReleased(now, holdToEraseEnabled = false, supportsDoubleClick = false, supportsLongPress = false)
+            if (kind == GenericButtonKind.PRIMARY) cancelPendingSingleClick()
+            return true
+        }
         val supportsDoubleClick = kind == GenericButtonKind.PRIMARY && !isNoneAction(vm.genericDoubleTapAction)
         val supportsLongPress = kind == GenericButtonKind.PRIMARY && !isNoneAction(vm.genericLongPressAction)
         val outcome = tracker.onReleased(
@@ -226,14 +242,15 @@ class GenericStylusAdapter : StylusBrandAdapter {
                 true
             }
             GenericButtonReleaseOutcome.SINGLE_CLICK -> {
-                val actionId = when (kind) {
-                    GenericButtonKind.PRIMARY -> vm.genericPrimaryButtonAction
-                    GenericButtonKind.SECONDARY -> vm.genericSecondaryButtonAction
-                    GenericButtonKind.TERTIARY -> vm.genericTertiaryButtonAction
-                }
-                dispatchAction(actionId, vm, feedbackManager)
+                dispatchAction(actionIdForKind(kind, vm), vm, feedbackManager)
             }
         }
+    }
+
+    private fun actionIdForKind(kind: GenericButtonKind, vm: PaintViewModel): String = when (kind) {
+        GenericButtonKind.PRIMARY -> vm.genericPrimaryButtonAction
+        GenericButtonKind.SECONDARY -> vm.genericSecondaryButtonAction
+        GenericButtonKind.TERTIARY -> vm.genericTertiaryButtonAction
     }
 
     private fun schedulePendingPrimarySingleClick(
@@ -291,13 +308,13 @@ class GenericStylusAdapter : StylusBrandAdapter {
         feedbackManager: StylusFeedbackManager,
     ): Boolean {
         if (isNoneAction(actionId)) return false
-        val action = StylusAction.fromActionId(actionId)
-        if (action == StylusAction.NONE) return false
-        if (vm.genericHapticsEnabled) {
-            feedbackManager.triggerActionConfirmation()
+        if (vm.executeStylusActionId(actionId, source = "generic")) {
+            if (vm.genericHapticsEnabled) {
+                feedbackManager.triggerActionConfirmation()
+            }
+            return true
         }
-        vm.executeStylusAction(action)
-        return true
+        return false
     }
 
     private fun isStylusInputKeyEvent(event: KeyEvent): Boolean {

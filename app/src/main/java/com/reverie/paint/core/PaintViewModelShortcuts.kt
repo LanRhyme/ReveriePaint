@@ -14,6 +14,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import com.reverie.paint.R
 import com.reverie.paint.model.NO_BINDING
+import com.reverie.paint.model.PLUGIN_SHORTCUT_ID_PREFIX
+import com.reverie.paint.model.PLUGIN_SHORTCUT_KIND_TOOL
 import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
@@ -24,6 +26,7 @@ import com.reverie.paint.model.encodeShortcutBindings
 import com.reverie.paint.model.findShortcutConflicts
 import com.reverie.paint.model.findShortcutDefinition
 import com.reverie.paint.model.mergeShortcutScheme
+import com.reverie.paint.model.parsePluginShortcutId
 import com.reverie.paint.model.resolveShortcutKeys
 import org.json.JSONObject
 
@@ -530,11 +533,25 @@ private fun PaintViewModel.beginTemporaryToolHoldIfNeeded(
     now: Long,
 ) {
     if (!def.holdTemporary || !shortcutHoldTemporaryTools) return
+    if (def.id.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) {
+        val ref = parsePluginShortcutId(def.id) ?: return
+        if (ref.kind != PLUGIN_SHORTCUT_KIND_TOOL || ref.itemId == null) return
+        val pluginToolKeyStr = pluginToolKey(ref.pluginId, ref.itemId)
+        if (currentToolId == com.reverie.paint.model.Tool.PLUGIN.id && activePluginToolKey == pluginToolKeyStr) return
+        holdTemporaryToolId = pluginToolKeyStr
+        holdTemporaryBaseToolId = currentToolId
+        holdTemporaryBasePluginToolKey =
+            if (currentToolId == com.reverie.paint.model.Tool.PLUGIN.id) activePluginToolKey else null
+        holdTemporaryKey = com.reverie.paint.model.normalizeShortcut(keyStr)
+        holdTemporaryStartMs = now
+        return
+    }
     val toolId = def.id.removePrefix("tool_")
     if (isCurrentLayerText && toolId != com.reverie.paint.model.Tool.TEXT.id) return
     if (currentToolId == toolId) return
     holdTemporaryToolId = toolId
     holdTemporaryBaseToolId = currentToolId
+    holdTemporaryBasePluginToolKey = null
     holdTemporaryKey = com.reverie.paint.model.normalizeShortcut(keyStr)
     holdTemporaryStartMs = now
 }
@@ -545,8 +562,22 @@ private fun PaintViewModel.endTemporaryToolHold(event: KeyEvent): Boolean {
     if (keyStr.isBlank() || !com.reverie.paint.model.isShortcutMatch(keyStr, boundKey)) return false
     val toolId = holdTemporaryToolId
     val baseToolId = holdTemporaryBaseToolId
+    val basePluginKey = holdTemporaryBasePluginToolKey
     val heldMs = android.os.SystemClock.uptimeMillis() - holdTemporaryStartMs
-    clearTemporaryToolHold()
+    clearTemporaryToolHoldState()
+    if (toolId != null && toolId.startsWith("tool:")) {
+        if (heldMs >= com.reverie.paint.model.TEMPORARY_TOOL_HOLD_MS &&
+            currentToolId == com.reverie.paint.model.Tool.PLUGIN.id &&
+            activePluginToolKey == toolId
+        ) {
+            if (basePluginKey != null) {
+                selectPluginToolKey(basePluginKey)
+            } else if (baseToolId != null) {
+                applyTool(baseToolId)
+            }
+        }
+        return true
+    }
     if (baseToolId != null &&
         com.reverie.paint.model.shouldRevertTemporaryTool(heldMs, currentToolId, toolId)
     ) {
@@ -555,12 +586,18 @@ private fun PaintViewModel.endTemporaryToolHold(event: KeyEvent): Boolean {
     return true
 }
 
-/** 丢掉挂起的临时工具状态 (切后台/按键丢失时用, 不改变当前工具)。 */
-internal fun PaintViewModel.clearTemporaryToolHold() {
+private fun PaintViewModel.clearTemporaryToolHoldState() {
     holdTemporaryToolId = null
     holdTemporaryBaseToolId = null
+    holdTemporaryBasePluginToolKey = null
     holdTemporaryKey = null
     holdTemporaryStartMs = 0L
+}
+
+/** 丢掉挂起的临时工具状态 (切后台/按键丢失时用, 不改变当前工具)。 */
+internal fun PaintViewModel.clearTemporaryToolHold() {
+    clearTemporaryToolHoldState()
+    releaseAllPluginHoldShortcuts()
     // 按键丢失 / 切后台 / 离开绘画页: 保持态的所有来源一并复位, 且**必须通知视图侧**收尾
     // (只清 VM 标志会让视图卡在 gestureRotateHoldActive + isInteracting, 之后每个手势都被判成"视图忙")
     resetViewHolds()
@@ -686,8 +723,13 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
         return true
     }
 
-    // 2. 工具键松开: 长按期间临时切进来的工具要回到按住之前的工具
-    if (event.type == KeyEventType.KeyUp) return endTemporaryToolHold(event)
+    // 2. 插件按住型快捷键 / 工具键松开: 先结束插件 hold, 再处理临时切换工具的回切
+    if (event.type == KeyEventType.KeyUp) {
+        val upKey = keyEventToString(event)
+        val normUp = com.reverie.paint.model.normalizeShortcut(upKey)
+        if (normUp.isNotEmpty() && endPluginHoldShortcut("key:$normUp")) return true
+        return endTemporaryToolHold(event)
+    }
 
     if (event.type != KeyEventType.KeyDown) return false
     val keyStr = keyEventToString(event)
@@ -722,6 +764,13 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
     }
 
     if (targetDef != null) {
+        if (targetDef.holdAction) {
+            if (repeatCount == 0) {
+                val normDown = com.reverie.paint.model.normalizeShortcut(keyStr)
+                beginPluginHoldShortcut(targetDef.id, "key:$normDown")
+            }
+            return true
+        }
         beginTemporaryToolHoldIfNeeded(targetDef, keyStr, now)
         executeShortcutAction(targetDef.id)
         return true

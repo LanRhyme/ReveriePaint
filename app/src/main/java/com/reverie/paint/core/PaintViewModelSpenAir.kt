@@ -9,7 +9,6 @@ import android.content.Intent
 import android.provider.Settings
 import android.view.KeyEvent
 import androidx.core.content.edit
-import com.reverie.paint.core.stylus.StylusAction
 import com.reverie.paint.model.SpenAirActions
 import com.reverie.paint.model.SpenAirGesture
 
@@ -37,8 +36,7 @@ fun PaintViewModel.handleSpenAirKeyEvent(event: KeyEvent, strokeActive: Boolean)
 
     // 与侧键动作路径一致: 执行动作前补触觉确认
     stylusDriver?.feedbackManager?.triggerActionConfirmation()
-    executeStylusAction(StylusAction.fromActionId(binding))
-    return true
+    return executeStylusActionId(binding, source = "spen_air:${gesture.gestureKey}")
 }
 
 /**

@@ -1,44 +1,57 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
- * PluginEvents.kt - 粗粒度插件事件总线 (≈Krita Notifier 的 pull 模型子集)
+ * PluginEvents.kt - 粗粒度插件事件总线 (≈Krita Notifier 的 pull 模型 + 节流推送订阅)
  *
  * 主线程钩子 post 事件入环形缓冲; 脚本经 host "events.poll" 拉取 (since 序号),
- * 不长驻 JS 线程、不挂笔画热路径; 缓冲 [CAP] 条, 溢出丢最旧
+ * WebView 面板与 manifest.listeners 也可通过内部观察者按节流规则订阅;
+ * 缓冲 [CAP] 条, 溢出丢最旧
  */
 package com.reverie.paint.core.plugin
+
+import android.os.SystemClock
+import java.util.concurrent.CopyOnWriteArrayList
 
 object PluginEvents {
 
     data class Event(val seq: Long, val type: String, val detail: String)
 
-    /**
-     * 环形缓冲容量。
-     *
-     * 容量规划: 单条 net 流上限 32MiB, 每个 chunk 事件对应一批分片, 一条流满载最多发 64 条
-     * net.chunk + 1 条 net.done; 4 条并发满载流即 4 × 65 ≈ 260 条 —— 旧的 256 会刚好在第 4 条流
-     * 收尾时把最早的 chunk 挤掉 (脚本侧看到"chunk 序号不连续")。取 512 覆盖 4 条满载并发流 + 常规
-     * 文档/图层/选区事件, 且仍是 O(1) 内存 (每条仅 type/detail 两个短字符串)。
-     * [poll] 的单次拉取上限随之放宽到 [CAP] (调用方仍可传更小的 max)。
-     */
     internal const val CAP = 512
     private val lock = Any()
     private val buf = ArrayDeque<Event>()
     private var seq = 0L
+    private val throttleTimestamps = HashMap<String, Long>()
+    private val listeners = CopyOnWriteArrayList<(Event) -> Unit>()
 
-    /**
-     * 入队一条事件。
-     *
-     * **不限于主线程**: 文档/图层/滤镜/选区钩子在主线程 post, 但 `net.chunk` / `net.done` /
-     * `jobs.fired` 由网络与定时任务的后台线程 post —— 内部靠 [lock] 保证线程安全。
-     *
-     * 调用方约束: 后台线程 post 之前必须自行确认目标会话仍然有效, **不得往已清空/已切换的新会话里
-     * 注入旧事件** ([clear] 换文档时清空缓冲, 迟到的后台 post 会让新文档里的插件读到上一个文档的事件)。
-     */
     fun post(type: String, detail: String = "") {
+        val posted: Event
         synchronized(lock) {
             seq++
-            buf.addLast(Event(seq, type, detail))
+            posted = Event(seq, type, detail)
+            buf.addLast(posted)
             while (buf.size > CAP) buf.removeFirst()
+        }
+        for (listener in listeners) {
+            runCatching { listener(posted) }
+        }
+    }
+
+    /**
+     * 高频事件节流写入 (如视图缩放/平移、滑杆调节笔刷大小): 同一 [type] 在 [minIntervalMs] 内合并。
+     */
+    fun postThrottled(type: String, detail: String = "", minIntervalMs: Long = 100L) {
+        val now = SystemClock.uptimeMillis()
+        val posted: Event
+        synchronized(lock) {
+            val prev = throttleTimestamps[type] ?: 0L
+            if (now - prev < minIntervalMs) return
+            throttleTimestamps[type] = now
+            seq++
+            posted = Event(seq, type, detail)
+            buf.addLast(posted)
+            while (buf.size > CAP) buf.removeFirst()
+        }
+        for (listener in listeners) {
+            runCatching { listener(posted) }
         }
     }
 
@@ -49,7 +62,15 @@ object PluginEvents {
         buf.filter { it.seq > since }.take(max.coerceIn(1, CAP))
     }
 
+    internal fun addListener(listener: (Event) -> Unit): () -> Unit {
+        listeners.add(listener)
+        return { listeners.remove(listener) }
+    }
+
     fun clear() {
-        synchronized(lock) { buf.clear() }
+        synchronized(lock) {
+            buf.clear()
+            throttleTimestamps.clear()
+        }
     }
 }

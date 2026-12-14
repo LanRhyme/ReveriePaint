@@ -41,11 +41,59 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.pluginShortcutsRevision
+import com.reverie.paint.model.dynamicShortcutDefinitions
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
+
+/** 将已启用插件声明的快捷键动作追加到笔身按键「名称 -> actionId」列表末尾 */
+@Composable
+internal fun rememberStylusActionOptions(
+    vm: PaintViewModel,
+    builtIn: List<Pair<String, String>>,
+): List<Pair<String, String>> {
+    val rev = vm.pluginShortcutsRevision
+    val pluginDefs = remember(rev) { dynamicShortcutDefinitions().filter { it.stylusBindable } }
+    val pluginItems = pluginDefs.map { def ->
+        val rawLabel = def.dynamicLabel ?: stringResource(def.nameRes)
+        stringResource(R.string.stylus_action_plugin_prefix, rawLabel) to def.id
+    }
+    return remember(builtIn, pluginItems) {
+        val noneIdx = builtIn.indexOfFirst { it.second == "none" }
+        if (noneIdx >= 0) {
+            builtIn.subList(0, noneIdx) + pluginItems + builtIn.subList(noneIdx, builtIn.size)
+        } else {
+            builtIn + pluginItems
+        }
+    }
+}
+
+/** 将已启用插件声明的快捷键动作追加到「actionId -> 显示文案」列表（保持原内置顺序与 none 末尾） */
+@Composable
+internal fun rememberStylusIdLabelOptions(
+    vm: PaintViewModel,
+    builtIn: List<Pair<String, Int>>,
+): List<Pair<String, String>> {
+    val rev = vm.pluginShortcutsRevision
+    val resolvedBuiltIn = builtIn.map { it.first to stringResource(it.second) }
+    val pluginDefs = remember(rev) { dynamicShortcutDefinitions().filter { it.stylusBindable } }
+    val pluginItems = pluginDefs.map { def ->
+        val rawLabel = def.dynamicLabel ?: stringResource(def.nameRes)
+        def.id to stringResource(R.string.stylus_action_plugin_prefix, rawLabel)
+    }
+    return remember(resolvedBuiltIn, pluginItems) {
+        val noneIdx = resolvedBuiltIn.indexOfFirst { it.first == "none" }
+        if (noneIdx >= 0) {
+            resolvedBuiltIn.subList(0, noneIdx) + pluginItems + resolvedBuiltIn.subList(noneIdx, resolvedBuiltIn.size)
+        } else {
+            resolvedBuiltIn + pluginItems
+        }
+    }
+}
 
 /** 手写笔配置弹窗分组卡片容器 (底色为 panelHi，彻底杜绝内部多层嵌套圆角) */
 @Composable

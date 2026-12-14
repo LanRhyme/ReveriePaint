@@ -142,6 +142,8 @@ invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data:
 - **自动注入桥接对象 (`window.reverie`)**:
   - `window.reverie.invoke(method, argsObject)` — 同步调用（返回已解析的 `{ok, value|error}` 对象）；受全局互斥锁限制（超 `2s` 返回 `host busy`）且与宏脚本/控制台互斥
   - `window.reverie.invokeAsync(method, argsObject)` — 在 IO 协程异步执行的 `Promise<{ok, value|error}>`，强烈建议在面板轮询与常规交互中优先使用并做好 `ok === false` 静默降级
+  - `window.reverie.on(type, handler)` / `window.reverie.off(type, handler)` — 订阅宿主推送事件（需具备 `document_meta` 权限），支持精确事件名、`*` 全事件以及 `"pointer"` 实时指针推送（按约 `32ms` 增量节流），`on()` 返回取消订阅函数
+  - `window.reverie.closePanel()` — 从 WebView 内主动关闭当前宿主浮动面板
   - `window.reverie.log(...args)` — 转发至 `PluginDiagnostics`（单条截断 `500` 字符）
 
 ---

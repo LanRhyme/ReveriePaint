@@ -5207,4 +5207,5 @@
     <string name="joint_offset_group_hindlegs">Hind Legs</string>
     <string name="joint_offset_group_tail">Tail</string>
     <string name="joint_offset_group_ears">Ears</string>
+    <string name="stylus_action_plugin_prefix">Plugin · %1$s</string>
 </resources>

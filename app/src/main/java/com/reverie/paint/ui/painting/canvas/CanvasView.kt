@@ -212,6 +212,18 @@ fun CanvasView(
         }
     }
 
+    LaunchedEffect(zoom.value, rotation.value, panX.value, panY.value, flipX, flipY) {
+        val detail = String.format(
+            java.util.Locale.US,
+            "{\"zoom\":%.4f,\"rotation\":%.2f,\"mirrorX\":%b,\"mirrorY\":%b}",
+            zoom.value,
+            rotation.value,
+            flipX,
+            flipY,
+        )
+        com.reverie.paint.core.plugin.PluginEvents.postThrottled("viewport.changed", detail, 100L)
+    }
+
     val context = androidx.compose.ui.platform.LocalContext.current
     val canvasBg = Morandi.canvasBg
     val gridEnabled = vm.canvasGridEnabled

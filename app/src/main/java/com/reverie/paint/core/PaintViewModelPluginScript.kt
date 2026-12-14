@@ -432,16 +432,22 @@ internal fun PaintViewModel.executePluginScript(
  * 入口名在主线程取快照并立即清空: 早退路径 (忙碌/未找到/停用/待授权) 不得把上一个动作的入口留给下一次运行。
  * 插件面板/对话框的"无状态重入"协议复用这条路径, 只是 params 换成 {surface,id,action,value,state}。
  */
+internal fun PaintViewModel.isPluginScriptHostBusy(): Boolean =
+    pluginScriptBusy || pluginConsoleBusy || webViewCallActive.get() || jobCallActive.get()
+
 internal fun PaintViewModel.runPluginScript(
     id: String,
     entry: String,
     paramsJsonProvider: (InstalledPlugin) -> String,
     onEnvelope: (envelope: String, plugin: InstalledPlugin) -> Unit,
+    silentBusy: Boolean = false,
 ) {
     if (!isAppContextReady()) return
-    if (pluginScriptBusy || pluginConsoleBusy || webViewCallActive.get() || jobCallActive.get()) {
-        // 忙碌时静默丢弃会让用户以为快捷键失灵: 明确提示 (插件入口已被消费清空, 不排队)
-        showActionToast(R.string.plugin_host_busy)
+    if (isPluginScriptHostBusy()) {
+        // 忙碌时静默丢弃会让用户以为快捷键失灵: 明确提示 (后台监听等静默路径传 silentBusy=true 跳过)
+        if (!silentBusy) {
+            showActionToast(R.string.plugin_host_busy)
+        }
         return
     }
     val plugin = installedPlugins.find { it.id == id } ?: return
@@ -492,6 +498,8 @@ internal fun PaintViewModel.runPluginScript(
             onEnvelope(envelope, plugin)
             // 脚本里打开的面板/对话框在脚本运行期间只能入队, 这里收尾时排空一次
             drainNextPendingSurfaceAction()
+            // 按住动作若在 down 尚未跑完时提前松开, 这里顺手补派挂起的 up 回调
+            drainPendingPluginHoldReleases()
         }
     }
 }
@@ -508,10 +516,11 @@ private fun isDeclaredPluginScriptEntry(manifest: PluginManifest, entry: String)
     if (!PluginPathGuard.isValidParamKey(entry)) return false
     if (manifest.type != PluginType.SCRIPT_JS || manifest.scriptPath.isNullOrEmpty()) return false
     if (entry == PluginManifest.DEFAULT_SCRIPT_ENTRY) return true
-    return manifest.actions.any { it.entry == entry } ||
+    return manifest.actions.any { it.entry == entry || it.onRelease == entry } ||
         manifest.tools.any { it.entry == entry } ||
         manifest.panels.any { it.entry == entry } ||
-        manifest.dialogs.any { it.entry == entry }
+        manifest.dialogs.any { it.entry == entry } ||
+        manifest.listeners.any { it.entry == entry }
 }
 
 /**
@@ -1632,14 +1641,14 @@ internal fun PaintViewModel.dispatchPluginHostApi(
         }
 
         // ---- 插件私有 KV (≈Krita Document.readSetting/writeSetting 的插件私有子集, 无需额外权限) ----
-        // ---- 插件自开面板/对话框 (内容仍是它自己的控件树或声明式参数, 不新增能力) ----
-        "panel.open", "dialog.open" -> {
+        // ---- 插件自开对话框 (面板控制已迁至 PluginHostPanelUi.kt) ----
+        "dialog.open" -> {
             val id = args.optString("id", "")
             if (id.isBlank()) return PluginHostBridge.error("id required")
-            val key = if (method == "panel.open") pluginPanelKey(pluginId, id) else pluginDialogKey(pluginId, id)
+            val key = pluginDialogKey(pluginId, id)
             // Compose 状态只能在主线程写, 这里只发起请求
             val done = mainSync {
-                if (method == "panel.open") openPluginPanel(key) else openPluginDialog(key)
+                openPluginDialog(key)
             }
             if (!done) return pluginSyncFailure("main thread timeout")
             PluginHostBridge.ok(true)

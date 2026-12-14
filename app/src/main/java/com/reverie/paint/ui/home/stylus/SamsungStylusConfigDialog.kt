@@ -42,14 +42,11 @@ import com.reverie.paint.core.updateSamsungSingleClickAction
 /** 按 actionId 查选项文案, 未命中时回退到 fallbackIdx 对应文案 */
 @Composable
 private fun actionTitle(
-    options: List<Pair<String, Int>>,
-    labels: List<String>,
+    options: List<Pair<String, String>>,
     actionId: String,
     fallbackIdx: Int,
-): String = options.indexOfFirst { it.first == actionId }
-    .takeIf { it >= 0 }
-    ?.let { labels[it] }
-    ?: labels[fallbackIdx]
+): String = options.firstOrNull { it.first == actionId }?.second
+    ?: options[fallbackIdx].second
 
 @Composable
 internal fun SamsungStylusConfigDialog(
@@ -57,8 +54,8 @@ internal fun SamsungStylusConfigDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val options = stylusActionOptions()
-    val optionLabels = options.map { stringResource(it.second) }
+    val options = rememberStylusIdLabelOptions(vm, stylusActionOptions())
+    val optionLabels = options.map { it.second }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -109,7 +106,7 @@ internal fun SamsungStylusConfigDialog(
                     modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
                 )
                 StylusDialogCard {
-                    val singleClickTitle = actionTitle(options, optionLabels, vm.samsungSingleClickAction, 0)
+                    val singleClickTitle = actionTitle(options, vm.samsungSingleClickAction, 0)
                     StylusDialogDropdownItem(
                         title = stringResource(R.string.stylus_samsung_click_action),
                         currentText = singleClickTitle,
@@ -119,7 +116,7 @@ internal fun SamsungStylusConfigDialog(
                         },
                     )
                     StylusDialogDivider()
-                    val doubleClickTitle = actionTitle(options, optionLabels, vm.samsungDoubleClickAction, 1)
+                    val doubleClickTitle = actionTitle(options, vm.samsungDoubleClickAction, 1)
                     StylusDialogDropdownItem(
                         title = stringResource(R.string.stylus_samsung_double_click_action),
                         currentText = doubleClickTitle,
@@ -129,7 +126,7 @@ internal fun SamsungStylusConfigDialog(
                         },
                     )
                     StylusDialogDivider()
-                    val longPressTitle = actionTitle(options, optionLabels, vm.samsungLongPressAction, 3)
+                    val longPressTitle = actionTitle(options, vm.samsungLongPressAction, 3)
                     StylusDialogDropdownItem(
                         title = stringResource(R.string.stylus_samsung_long_press_action),
                         currentText = longPressTitle,

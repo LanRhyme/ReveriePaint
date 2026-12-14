@@ -906,4 +906,77 @@ class PluginManifestTest {
         assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"html": "ui/s.html", "height": 481}""")))
         assertEquals(PluginManifestErrorCode.INVALID_SETTINGS, errCode(scriptJson(""", "settings": {"params": "../s.json"}""")))
     }
+
+    @Test
+    fun `parses hold actions tools panels stylus opt-out and background listeners`() {
+        val m = ok(
+            scriptJson(
+                """,
+                  "actions": [
+                    {"id":"hold_act","name":"Hold Action","entry":"onHoldStart","mode":"hold","onRelease":"onHoldEnd","shortcut":"H","stylus":true},
+                    {"id":"hidden_stylus","name":"Tap Only","stylus":false}
+                  ],
+                  "tools": [{"id":"t_temp","name":"Temp Tool","entry":"toolRun","holdTemporary":true,"stylus":false}],
+                  "panels": [{"id":"p_hold","name":"Hold Panel","entry":"panelRender","holdMode":true,"holdAnchor":"cursor","stylus":true}],
+                  "dialogs": [{"id":"d1","name":"Dialog 1","entry":"dlgRender","stylus":false}],
+                  "listeners": [{"event":"tool.changed","entry":"onToolChanged","throttleMs":150}]
+                """
+            ).replace("\"permissions\": [\"layer_read\", \"layer_write\"]", "\"permissions\": [\"document_meta\", \"layer_read\", \"layer_write\"]")
+        )
+        val holdAct = m.actions[0]
+        assertEquals(PluginManifest.ACTION_MODE_HOLD, holdAct.mode)
+        assertEquals("onHoldEnd", holdAct.onRelease)
+        assertTrue(holdAct.stylus)
+        assertFalse(m.actions[1].stylus)
+
+        assertTrue(m.tools.single().holdTemporary)
+        assertFalse(m.tools.single().stylus)
+
+        assertTrue(m.panels.single().holdMode)
+        assertEquals("cursor", m.panels.single().holdAnchor)
+        assertTrue(m.panels.single().stylus)
+
+        assertFalse(m.dialogs.single().stylus)
+
+        assertEquals(1, m.listeners.size)
+        assertEquals("tool.changed", m.listeners[0].event)
+        assertEquals("onToolChanged", m.listeners[0].entry)
+        assertEquals(150, m.listeners[0].throttleMs)
+
+        // fail-closed: onRelease without hold / unknown action mode / holdAnchor without holdMode / bad listener event or missing permission
+        assertEquals(
+            PluginManifestErrorCode.INVALID_ACTIONS,
+            errCode(scriptJson(""", "actions": [{"id":"a","name":"A","mode":"tap","onRelease":"rel"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_ACTIONS,
+            errCode(scriptJson(""", "actions": [{"id":"a","name":"A","mode":"double"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_PANELS,
+            errCode(scriptJson(""", "panels": [{"id":"p","name":"P","entry":"e","holdAnchor":"cursor"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_LISTENERS,
+            errCode(scriptJson(""", "listeners": [{"event":"unknown.evt","entry":"fn"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_LISTENERS,
+            errCode(scriptJson(""", "listeners": [{"event":"tool.changed","entry":"fn","throttleMs":10}]""")),
+        )
+        val withoutDocMeta = """
+            {
+              "schemaVersion": 1,
+              "id": "com.example.nolisten",
+              "name": "No Perm",
+              "version": "1.0.0",
+              "minAppVersion": "1.12.0",
+              "type": "script_js",
+              "permissions": [],
+              "script": "scripts/main.js",
+              "listeners": [{"event":"tool.changed","entry":"onToolChanged"}]
+            }
+        """.trimIndent()
+        assertEquals(PluginManifestErrorCode.INVALID_LISTENERS, errCode(withoutDocMeta))
+    }
 }

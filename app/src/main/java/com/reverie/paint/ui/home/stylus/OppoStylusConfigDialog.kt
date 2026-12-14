@@ -53,7 +53,7 @@ internal fun OppoStylusConfigDialog(
 ) {
     val colors = Theme.current
     val context = LocalContext.current
-    val actionOptions = listOf(
+    val builtInActionOptions = listOf(
         stringResource(R.string.stylus_action_switch_brush_eraser) to "toggle_eraser",
         stringResource(R.string.stylus_action_eraser_mode) to "eraser_mode",
         stringResource(R.string.stylus_action_undo) to "undo",
@@ -64,6 +64,7 @@ internal fun OppoStylusConfigDialog(
         stringResource(R.string.stylus_action_quick_palette) to "tool_color",
         stringResource(R.string.stylus_action_none) to "none",
     )
+    val actionOptions = rememberStylusActionOptions(vm, builtInActionOptions)
 
     val detectedEditionName = stringResource(vm.detectedOppoPencilModel.editionNameRes)
     val modelOptions = listOf(

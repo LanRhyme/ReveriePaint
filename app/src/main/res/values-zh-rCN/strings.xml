@@ -5206,4 +5206,5 @@
     <string name="joint_offset_group_hindlegs">后肢</string>
     <string name="joint_offset_group_tail">尾巴</string>
     <string name="joint_offset_group_ears">耳</string>
+    <string name="stylus_action_plugin_prefix">插件 · %1$s</string>
 </resources>

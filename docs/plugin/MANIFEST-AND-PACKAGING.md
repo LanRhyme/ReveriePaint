@@ -64,7 +64,8 @@
     "subscribe": ["org.other.signal"]
   },
   "actions": [
-    { "id": "runStep", "name": "Run Step", "entry": "runStep", "description": "Execute step", "shortcut": "Ctrl+Shift+P" }
+    { "id": "runStep", "name": "Run Step", "entry": "runStep", "description": "Execute step", "shortcut": "Ctrl+Shift+P", "mode": "tap", "stylus": true },
+    { "id": "holdTool", "name": "Hold Action", "entry": "onHoldStart", "mode": "hold", "onRelease": "onHoldEnd", "shortcut": "H" }
   ],
   "tools": [
     {
@@ -74,14 +75,19 @@
       "entry": "onToolRun",
       "params": "tool_params.json",
       "shortcut": "Alt+I",
+      "holdTemporary": true,
+      "stylus": true,
       "stroke": { "onStart": "onStrokeStart", "onMove": "onStrokeMove", "onEnd": "onStrokeEnd", "intervalMs": 16 }
     }
   ],
   "panels": [
-    { "id": "mainPanel", "name": "Studio Panel", "html": "ui/panel.html", "width": 260, "height": 320 }
+    { "id": "mainPanel", "name": "Studio Panel", "html": "ui/panel.html", "width": 260, "height": 320, "holdMode": false, "stylus": true }
   ],
   "dialogs": [
-    { "id": "exportDlg", "name": "Settings", "entry": "renderDialog", "width": 320, "height": 280 }
+    { "id": "exportDlg", "name": "Settings", "entry": "renderDialog", "width": 320, "height": 280, "stylus": false }
+  ],
+  "listeners": [
+    { "event": "tool.changed", "entry": "onToolChanged", "throttleMs": 120 }
   ]
 }
 ```
@@ -129,11 +135,23 @@
 - `description`: 可选，`<= 200` 字符
 - `shortcut`: 可选，`<= 64` 字符，仅限可打印 ASCII（`0x20..0x7E`）
 - `icon` / `params`: 安全相对路径，声明即校验存在性与 `PluginParamSchema`
+- `stylus`: 可选布尔值（缺省 `true`），控制该条目是否展示在手写笔侧键/隔空手势绑定器列表中
+- `actions[].mode` / `onRelease`: `mode` 可选 `"tap"`（默认）或 `"hold"`（按住触发）；仅当 `mode == "hold"` 时允许指定 `onRelease` 回调入口，松开按键/笔键或窗口失焦时自动触发收尾并传入 `heldMs` 与 `pointer`
+- `tools[].holdTemporary`: 可选布尔值（缺省 `false`），启用后支持长按快捷键临时切到该工具、松开后自动切回原工具
 - `tools[].stroke`: 可选对象 `{ "onStart", "onMove", "onEnd", "intervalMs"? }`
   - 三个回调函数名均必填且须为 ASCII 标识符
   - `intervalMs` 缺省 `32`，合法范围 `1..32`（`ms`）
-- `panels[]`: 支持 `html` 相对路径及可选 `width` (`160..420`)、`height` (`120..480`)
+- `panels[]`: 支持 `html` 相对路径及可选声明初始宽高 `width` (`160..420`)、`height` (`120..480`)（运行时可通过 `panel.setBounds` 扩展调整到 `120..560` x `96..640 dp`）；支持 `holdMode: true` + `holdAnchor` (`"cursor" | "center" | "last"`) 按住呼出、松开自动收起/关闭
 - `dialogs[]`: 支持 `html` 相对路径及可选 `width` (`220..460`)、`height` (`140..480`)
+
+### 2.6 `listeners` 后台粗粒度事件监听
+
+`script_js` 插件可在 `manifest.json` 顶层声明 `"listeners": [ ... ]`（需具备 `document_meta` 权限，最多 `16` 条）:
+
+- 每条对象仅允许 `{ "event", "entry", "throttleMs"? }`:
+  - `event`: 须属于宿主事件白名单（`document.*`、`layers.changed`、`layer.activeChanged`、`selection.changed`、`brush.changed`、`brush.sizeChanged`、`brush.opacityChanged`、`brush.flowChanged`、`color.changed`、`tool.changed`、`viewport.changed`、`history.changed`、`filter.committed`、`stylus.changed`、`stylus.button`、`animation.frameChanged`、`canvas.resized`、`panel.opened`、`panel.closed`、`panel.collapsed`、`panel.boundsChanged`、`shortcut.down`、`shortcut.up`）
+  - `entry`: ASCII 标识符，宿主在空闲时异步调用并传入 `{ event, detail, seq, pointer }`
+  - `throttleMs`: 可选整数，范围 `50..5000 ms`（缺省 `120 ms`），沙盒忙碌时静默跳过，绝不阻塞触摸与绘制热路径
 
 ### 2.4 `bus` 跨插件消息总线白名单
 

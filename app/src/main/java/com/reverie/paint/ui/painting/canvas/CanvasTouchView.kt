@@ -1819,10 +1819,40 @@ class CanvasTouchView(context: Context) : View(context) {
         }
         val tipApplied = applyTipOffset(event)
         try {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN ->
+                    recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_DOWN, event)
+                MotionEvent.ACTION_MOVE ->
+                    recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_MOVE, event)
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL,
+                -> recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_UP, event)
+                else -> Unit
+            }
             return super.dispatchTouchEvent(event)
         } finally {
             undoTipOffset(event, tipApplied)
         }
+    }
+
+    private fun recordPluginPointerMotion(phase: Int, event: MotionEvent) {
+        ensureViewTransform()
+        val x = event.x
+        val y = event.y
+        viewTransform.screenToDoc(x, y, pointScratch)
+        val toolType = if (event.pointerCount > 0) event.getToolType(0) else MotionEvent.TOOL_TYPE_UNKNOWN
+        com.reverie.paint.core.plugin.PluginPointerTracker.record(
+            phase = phase,
+            screenX = x,
+            screenY = y,
+            canvasX = pointScratch[0],
+            canvasY = pointScratch[1],
+            pressure = event.pressure,
+            tilt = event.getAxisValue(MotionEvent.AXIS_TILT),
+            orientation = event.getAxisValue(MotionEvent.AXIS_ORIENTATION),
+            toolType = toolType,
+            buttonState = event.buttonState,
+        )
     }
 
     fun onDirectHover(localX: Float, localY: Float, actionMasked: Int, correctTipOffset: Boolean = true) {
@@ -1839,6 +1869,21 @@ class CanvasTouchView(context: Context) : View(context) {
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
                 val predPos = calculatePredictedHoverPos(hoverX, hoverY, android.os.SystemClock.uptimeMillis())
                 setLocalCursorPos(predPos.x, predPos.y)
+                v.lastPointerScreenPosition = Offset(hoverX, hoverY)
+                ensureViewTransform()
+                viewTransform.screenToDoc(hoverX, hoverY, pointScratch)
+                com.reverie.paint.core.plugin.PluginPointerTracker.record(
+                    phase = com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_HOVER,
+                    screenX = hoverX,
+                    screenY = hoverY,
+                    canvasX = pointScratch[0],
+                    canvasY = pointScratch[1],
+                    pressure = 0f,
+                    tilt = 0f,
+                    orientation = 0f,
+                    toolType = MotionEvent.TOOL_TYPE_STYLUS,
+                    buttonState = 0,
+                )
                 val overUi = isHoverOverUi(hoverX, hoverY)
                 localIsHovering = !overUi
                 localIsTouching = false
@@ -1862,6 +1907,18 @@ class CanvasTouchView(context: Context) : View(context) {
                 localIsHovering = false
                 localIsTouching = false
                 clearLocalCursorPos()
+                com.reverie.paint.core.plugin.PluginPointerTracker.record(
+                    phase = com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_EXIT,
+                    screenX = hoverX,
+                    screenY = hoverY,
+                    canvasX = 0f,
+                    canvasY = 0f,
+                    pressure = 0f,
+                    tilt = 0f,
+                    orientation = 0f,
+                    toolType = MotionEvent.TOOL_TYPE_STYLUS,
+                    buttonState = 0,
+                )
                 invalidateCursor(null)
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -1943,6 +2000,7 @@ class CanvasTouchView(context: Context) : View(context) {
                 val predPos = calculatePredictedHoverPos(event.x, event.y, event.eventTime)
                 setLocalCursorPos(predPos.x, predPos.y)
                 vm?.lastPointerScreenPosition = Offset(event.x, event.y)
+                recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_HOVER, event)
                 val docPt = screenToDoc(predPos)
                 val isEnter = event.actionMasked == MotionEvent.ACTION_HOVER_ENTER
                 updateCursorAngleFromDocMove(docPt.x, docPt.y, isEnter)
@@ -1984,6 +2042,7 @@ class CanvasTouchView(context: Context) : View(context) {
             MotionEvent.ACTION_HOVER_EXIT -> {
                 // 侧键仍被追踪为按下时笔已离开悬停场: 通知驱动层冲销挂起的按压
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
+                recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_EXIT, event)
                 lastHoverEventTimeMs = 0L
                 if (lastHoverButtonState != 0) {
                     getOrCreateStylusDriver()?.onStylusHoverExited()
@@ -2028,6 +2087,7 @@ class CanvasTouchView(context: Context) : View(context) {
                 val predPos = calculatePredictedHoverPos(event.x, event.y, event.eventTime)
                 setLocalCursorPos(predPos.x, predPos.y)
                 vm?.lastPointerScreenPosition = Offset(event.x, event.y)
+                recordPluginPointerMotion(com.reverie.paint.core.plugin.PluginPointerTracker.PHASE_HOVER, event)
                 val overUi = isHoverOverUi(event.x, event.y)
                 localIsHovering = !overUi
                 localIsTouching = false

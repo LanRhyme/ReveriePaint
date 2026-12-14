@@ -125,6 +125,13 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "settings.reset" to null,
     "panel.setIcon" to null,
     "panel.setStatus" to null,
+    "panel.close" to null,
+    "panel.setBounds" to null,
+    "panel.getBounds" to null,
+
+    // ---------------------------------------------------------------- provider: 笔尖指针与追踪 (PluginHostPointer.kt) ----
+    "pointer.current" to PluginPermission.DOCUMENT_META,
+    "pointer.poll" to PluginPermission.DOCUMENT_META,
 
     // ---------------------------------------------------------------- provider: 调整层与内置滤镜 (PluginHostAdjustment.kt)
     "filters.list" to PluginPermission.DOCUMENT_META,

@@ -15,7 +15,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.executeStylusAction
+import com.reverie.paint.core.beginStylusHoldActionId
+import com.reverie.paint.core.endStylusHoldActionId
+import com.reverie.paint.core.executeStylusActionId
+import com.reverie.paint.core.isStylusHoldActionId
 
 /**
  * Dedicated Stylus Adapter for Samsung Galaxy S Pen and Wacom EMR digitizers.
@@ -114,6 +117,9 @@ class SamsungStylusAdapter : StylusBrandAdapter {
             strokeHappenedSincePress = false
             downX = event.x
             downY = event.y
+            if (vm.isStylusHoldActionId(vm.samsungSingleClickAction)) {
+                vm.beginStylusHoldActionId(vm.samsungSingleClickAction, "stylus:samsung_primary")
+            }
             return true
         } else if (isPrimaryBtnDown && isButtonCurrentlyDown) {
             // 侧键按住期间笔尖接触屏幕并有实质性位移(临时橡皮笔画), 松键时不触发单击/长按动作
@@ -143,6 +149,11 @@ class SamsungStylusAdapter : StylusBrandAdapter {
         feedbackManager: StylusFeedbackManager,
     ): Boolean {
         isButtonCurrentlyDown = false
+        if (vm.endStylusHoldActionId("stylus:samsung_primary")) {
+            lastButtonReleaseTime = now
+            strokeHappenedSincePress = false
+            return true
+        }
 
         // 核心防重：若距上次释放间隔极短 (< MIN_CLICK_INTERVAL_MS)，必为 MotionEvent 与 KeyEvent 跨通道重复到达，直接静默丢弃
         if (now - lastButtonReleaseTime < MIN_CLICK_INTERVAL_MS) {
@@ -260,6 +271,9 @@ class SamsungStylusAdapter : StylusBrandAdapter {
                     isButtonCurrentlyDown = true
                     lastButtonDownTime = now
                     strokeHappenedSincePress = false
+                    if (vm.isStylusHoldActionId(vm.samsungSingleClickAction)) {
+                        vm.beginStylusHoldActionId(vm.samsungSingleClickAction, "stylus:samsung_primary")
+                    }
                 }
                 return true
             }
@@ -278,30 +292,24 @@ class SamsungStylusAdapter : StylusBrandAdapter {
     }
 
     fun handleSingleClick(vm: PaintViewModel, feedbackManager: StylusFeedbackManager): Boolean {
-        val action = StylusAction.fromActionId(vm.samsungSingleClickAction)
-        if (action != StylusAction.NONE) {
+        if (vm.executeStylusActionId(vm.samsungSingleClickAction, source = "samsung_single")) {
             feedbackManager.triggerActionConfirmation()
-            vm.executeStylusAction(action)
             return true
         }
         return false
     }
 
     fun handleDoubleClick(vm: PaintViewModel, feedbackManager: StylusFeedbackManager): Boolean {
-        val action = StylusAction.fromActionId(vm.samsungDoubleClickAction)
-        if (action != StylusAction.NONE) {
+        if (vm.executeStylusActionId(vm.samsungDoubleClickAction, source = "samsung_double")) {
             feedbackManager.triggerActionConfirmation()
-            vm.executeStylusAction(action)
             return true
         }
         return false
     }
 
     fun handleLongPress(vm: PaintViewModel, feedbackManager: StylusFeedbackManager): Boolean {
-        val action = StylusAction.fromActionId(vm.samsungLongPressAction)
-        if (action != StylusAction.NONE) {
+        if (vm.executeStylusActionId(vm.samsungLongPressAction, source = "samsung_long")) {
             feedbackManager.triggerActionConfirmation()
-            vm.executeStylusAction(action)
             return true
         }
         return false

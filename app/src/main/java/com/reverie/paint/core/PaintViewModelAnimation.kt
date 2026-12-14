@@ -763,7 +763,11 @@ internal fun PaintViewModel.animationSeek(
     val t = time.coerceAtLeast(0)
     runCore(
         after = {
+            val prevTime = anim.currentTime
             anim.currentTime = t
+            if (prevTime != t) {
+                com.reverie.paint.core.plugin.PluginEvents.postThrottled("animation.frameChanged", t.toString(), 80L)
+            }
             if (!anim.isMultiSelectMode) {
                 anim.selectedFrames = emptySet()
             }

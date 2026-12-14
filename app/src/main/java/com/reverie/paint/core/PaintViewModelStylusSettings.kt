@@ -774,6 +774,93 @@ internal fun PaintViewModel.executeStylusAction(action: com.reverie.paint.core.s
     }
 }
 
+/**
+ * 执行任意笔身/隔空手势绑定 id (兼容内置动作与 `plugin_sc:` 插件动作)。
+ */
+internal fun PaintViewModel.executeStylusActionId(
+    actionId: String,
+    source: String = "stylus",
+): Boolean {
+    val trimmed = actionId.trim()
+    if (trimmed.isEmpty() || trimmed.equals("none", ignoreCase = true)) return false
+    com.reverie.paint.core.plugin.PluginEvents.post("stylus.button", "$source:$trimmed")
+    if (trimmed.startsWith(PLUGIN_SHORTCUT_ID_PREFIX)) {
+        val ok = executePluginShortcutAction(trimmed)
+        if (ok) {
+            val label = dynamicShortcutDefinitions().firstOrNull { it.id == trimmed }?.dynamicLabel
+            if (!label.isNullOrBlank()) {
+                showActionToast(label, null)
+            }
+        }
+        return ok
+    }
+    val action = com.reverie.paint.core.stylus.StylusAction.fromActionId(trimmed)
+    if (action == com.reverie.paint.core.stylus.StylusAction.NONE) return false
+    executeStylusAction(action)
+    return true
+}
+
+internal fun PaintViewModel.isStylusHoldActionId(actionId: String): Boolean {
+    val trimmed = actionId.trim()
+    return trimmed.startsWith(PLUGIN_SHORTCUT_ID_PREFIX) && isPluginHoldShortcut(trimmed)
+}
+
+internal fun PaintViewModel.beginStylusHoldActionId(actionId: String, sourceKey: String): Boolean {
+    val trimmed = actionId.trim()
+    if (!isStylusHoldActionId(trimmed)) return false
+    com.reverie.paint.core.plugin.PluginEvents.post("stylus.button", "$sourceKey:down:$trimmed")
+    return beginPluginHoldShortcut(trimmed, sourceKey)
+}
+
+internal fun PaintViewModel.endStylusHoldActionId(sourceKey: String): Boolean {
+    val ended = endPluginHoldShortcut(sourceKey)
+    if (ended) {
+        com.reverie.paint.core.plugin.PluginEvents.post("stylus.button", "$sourceKey:up")
+    }
+    return ended
+}
+
+internal fun PaintViewModel.cleanupStylusPluginBindings(pluginId: String) {
+    if (pluginId.isBlank()) return
+    fun belongs(v: String): Boolean = v.startsWith(PLUGIN_SHORTCUT_ID_PREFIX) && pluginShortcutBelongsToPlugin(v, pluginId)
+    if (belongs(xiaomiPrimaryButtonAction)) updateXiaomiPrimaryButtonAction("none")
+    if (belongs(xiaomiSecondaryButtonAction)) updateXiaomiSecondaryButtonAction("none")
+    if (belongs(xiaomiFocusButtonAction)) updateXiaomiFocusButtonAction("none")
+    if (belongs(xiaomiDoubleTapAction)) updateXiaomiDoubleTapAction("none")
+    if (belongs(xiaomiSqueezeAction)) updateXiaomiSqueezeAction("none")
+    if (belongs(huaweiDoubleTapAction)) updateHuaweiDoubleTapAction("none")
+    if (belongs(huaweiSqueezeAction)) updateHuaweiSqueezeAction("none")
+    if (belongs(huaweiSingleClickAction)) updateHuaweiSingleClickAction("none")
+    if (belongs(huaweiLongPressAction)) updateHuaweiLongPressAction("none")
+    if (belongs(honorDoubleTapAction)) updateHonorDoubleTapAction("none")
+    if (belongs(honorSingleClickAction)) updateHonorSingleClickAction("none")
+    if (belongs(oppoDoubleTapAction)) updateOppoDoubleTapAction("none")
+    if (belongs(vivoDoubleTapAction)) updateVivoDoubleTapAction("none")
+    if (belongs(vivoPrimaryClickAction)) updateVivoPrimaryClickAction("none")
+    if (belongs(vivoSecondaryClickAction)) updateVivoSecondaryClickAction("none")
+    if (belongs(samsungSingleClickAction)) updateSamsungSingleClickAction("none")
+    if (belongs(samsungDoubleClickAction)) updateSamsungDoubleClickAction("none")
+    if (belongs(samsungLongPressAction)) updateSamsungLongPressAction("none")
+    if (belongs(genericPrimaryButtonAction)) updateGenericPrimaryButtonAction("none")
+    if (belongs(genericSecondaryButtonAction)) updateGenericSecondaryButtonAction("none")
+    if (belongs(genericTertiaryButtonAction)) updateGenericTertiaryButtonAction("none")
+    if (belongs(genericDoubleTapAction)) updateGenericDoubleTapAction("none")
+    if (belongs(genericLongPressAction)) updateGenericLongPressAction("none")
+    val airGestures = listOf(
+        SpenAirGesture.SWIPE_LEFT,
+        SpenAirGesture.SWIPE_RIGHT,
+        SpenAirGesture.SWIPE_UP,
+        SpenAirGesture.SWIPE_DOWN,
+        SpenAirGesture.CIRCLE_CW,
+        SpenAirGesture.CIRCLE_CCW,
+    )
+    for (g in airGestures) {
+        if (belongs(spenAirBindingFor(g))) {
+            updateSpenAirBinding(g, "none")
+        }
+    }
+}
+
 internal fun PaintViewModel.updatePressureCurvePreset(preset: Int) {
     pressureCurvePreset = preset
     when (preset) {

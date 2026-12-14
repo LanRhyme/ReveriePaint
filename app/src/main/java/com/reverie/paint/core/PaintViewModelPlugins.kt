@@ -27,6 +27,7 @@ import com.reverie.paint.core.plugin.PluginWorkspace
 import com.reverie.paint.core.plugin.resetPluginBus
 import com.reverie.paint.core.plugin.resetPluginGestureSuppressions
 import com.reverie.paint.core.plugin.PluginOverlayState
+import com.reverie.paint.core.plugin.PluginPointerTracker
 import com.reverie.paint.core.plugin.PluginStrokeEvents
 import com.reverie.paint.core.plugin.PluginStrokeParamApply
 import com.reverie.paint.core.plugin.PluginStrokeSession
@@ -120,6 +121,7 @@ private fun PaintViewModel.syncAllPluginRegistries() {
     syncPluginPanels()
     syncPluginDialogs()
     syncPluginShortcuts()
+    syncPluginEventListeners()
 }
 
 // ---------------------------------------------------------------- 扫描与导入
@@ -996,6 +998,7 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     NetJobRegistry.cancelAll(this, "document changed")
     JobScheduler.cancelAll("document changed")
     PluginOverlayState.clear()
+    PluginPointerTracker.clear()
     // 笔画事件缓冲同样跨文档: 不清会让新文档的插件读到上一份文档的笔迹坐标, 且 seq 不复位会让插件保存的 since 静默丢事件
     PluginStrokeEvents.clear()
     // 事件缓冲是应用级: 换文档即清空, 避免上一个文档的事件 (含文件名) 被下一个文档里的插件读到

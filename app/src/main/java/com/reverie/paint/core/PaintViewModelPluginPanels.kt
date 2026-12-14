@@ -13,8 +13,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
+import com.reverie.paint.core.plugin.PluginEvents
 import com.reverie.paint.core.plugin.PluginRepository
 import com.reverie.paint.core.plugin.PluginSurfaceSandbox
+import com.reverie.paint.model.PLUGIN_PANEL_RUNTIME_HEIGHT_RANGE
+import com.reverie.paint.model.PLUGIN_PANEL_RUNTIME_WIDTH_RANGE
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.plugin.PluginPanelCollapsedStatus
 import com.reverie.paint.model.plugin.PluginParamSchema
@@ -61,6 +64,9 @@ internal var PaintViewModel.pluginPanelSlots: Map<String, UiPanelSlot> by mutabl
 internal var PaintViewModel.pluginPanelParams: Map<String, PluginPanelParams> by mutableStateOf(emptyMap())
 internal var PaintViewModel.pluginPanelPositions: Map<String, Pair<Float, Float>> by mutableStateOf(emptyMap())
 
+/** 运行时动态调整的面板尺寸 (panelKey -> widthDp to heightDp; 0 表示使用默认自适应高度) */
+internal var PaintViewModel.pluginPanelSizes: Map<String, Pair<Int, Int>> by mutableStateOf(emptyMap())
+
 /** 折叠成小球的插件面板 key 集合 (与快捷小窗一致的折叠态) */
 internal var PaintViewModel.pluginPanelCollapsed: Set<String> by mutableStateOf(emptySet())
 
@@ -69,6 +75,7 @@ internal var PaintViewModel.pluginPanelStatuses: Map<String, PluginPanelCollapse
 
 private const val PLUGIN_PANEL_ICONS_DIR = "plugin_panel_icons"
 private const val PLUGIN_PANEL_POS_KEY = "plugin_panel_positions"
+private const val PLUGIN_PANEL_SIZES_KEY = "plugin_panel_sizes"
 private const val PLUGIN_PANEL_COLLAPSED_KEY = "plugin_panel_collapsed"
 private var pluginPanelStateLoaded = false
 private var pluginPanelIconSeq = 0L
@@ -76,6 +83,10 @@ private var pluginPanelParamsGen = 0L
 private val loadingPluginPanelParamKeys = HashSet<String>()
 
 /** 读回面板位置与折叠态 (首次打开面板时调用; 读失败一律回落空态) */
+internal fun PaintViewModel.ensurePluginPanelStateLoaded() {
+    if (!pluginPanelStateLoaded) loadPluginPanelState()
+}
+
 internal fun PaintViewModel.loadPluginPanelState() {
     if (!isAppContextReady()) return
     pluginPanelStateLoaded = true
@@ -95,6 +106,19 @@ internal fun PaintViewModel.loadPluginPanelState() {
         val set = HashSet<String>()
         for (i in 0 until arr.length()) set.add(arr.optString(i))
         pluginPanelCollapsed = set
+        val szObj = org.json.JSONObject(prefs.getString(PLUGIN_PANEL_SIZES_KEY, "{}") ?: "{}")
+        val szMap = HashMap<String, Pair<Int, Int>>()
+        szObj.keys().forEach { k ->
+            val v = szObj.optJSONObject(k) ?: return@forEach
+            val w = v.optInt("w", 0)
+            val h = v.optInt("h", 0)
+            val clampedW = if (w > 0) w.coerceIn(PLUGIN_PANEL_RUNTIME_WIDTH_RANGE) else 0
+            val clampedH = if (h > 0) h.coerceIn(PLUGIN_PANEL_RUNTIME_HEIGHT_RANGE) else 0
+            if (clampedW > 0 || clampedH > 0) {
+                szMap[k] = clampedW to clampedH
+            }
+        }
+        pluginPanelSizes = szMap
     }
 }
 
@@ -105,18 +129,29 @@ internal fun PaintViewModel.persistPluginPanelState() {
         pluginPanelPositions.forEach { (k, v) ->
             obj.put(k, org.json.JSONObject().put("x", v.first.toDouble()).put("y", v.second.toDouble()))
         }
+        val szObj = org.json.JSONObject()
+        pluginPanelSizes.forEach { (k, v) ->
+            if (v.first > 0 || v.second > 0) {
+                szObj.put(k, org.json.JSONObject().put("w", v.first).put("h", v.second))
+            }
+        }
         val arr = org.json.JSONArray()
         pluginPanelCollapsed.forEach { arr.put(it) }
         prefs.edit()
             .putString(PLUGIN_PANEL_POS_KEY, obj.toString())
+            .putString(PLUGIN_PANEL_SIZES_KEY, szObj.toString())
             .putString(PLUGIN_PANEL_COLLAPSED_KEY, arr.toString())
             .apply()
     }
 }
 
 internal fun PaintViewModel.setPluginPanelCollapsed(key: String, collapsed: Boolean) {
+    val was = key in pluginPanelCollapsed
     pluginPanelCollapsed = if (collapsed) pluginPanelCollapsed + key else pluginPanelCollapsed - key
     persistPluginPanelState()
+    if (was != collapsed) {
+        PluginEvents.post("panel.collapsed", "$key:$collapsed")
+    }
 }
 
 /** 覆盖升级/卸载插件时作废该插件面板参数缓存与在途 IO 载入 */
@@ -126,6 +161,7 @@ internal fun PaintViewModel.invalidatePluginPanelParams(pluginId: String) {
     loadingPluginPanelParamKeys.removeAll { it.startsWith(prefix) }
     pluginPanelParams = pluginPanelParams.filterKeys { !it.startsWith(prefix) }
     pluginPanelStatuses = pluginPanelStatuses.filterKeys { !it.startsWith(prefix) }
+    pluginPanelSizes = pluginPanelSizes.filterKeys { !it.startsWith(prefix) }
     pluginPanelIcons = pluginPanelIcons.filterKeys { !it.startsWith(prefix) }
     if (isAppContextReady()) {
         clearPersistedPanelIconsForPlugin(appContext, pluginId)
@@ -273,19 +309,22 @@ internal fun PaintViewModel.syncPluginPanels() {
     pluginPanelParams = pluginPanelParams.filterKeys { it in valid }
     pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { it in valid }
     pluginPanelStatuses = pluginPanelStatuses.filterKeys { it in valid }
+    pluginPanelSizes = pluginPanelSizes.filterKeys { it in valid }
 }
 
 internal fun PaintViewModel.openPluginPanel(key: String) {
     if (pluginPanels.none { it.key == key }) return
     if (!pluginPanelStateLoaded) loadPluginPanelState()
+    val newlyOpened = key !in openPluginPanelKeys
     // 关闭时排了宽限期销毁: 重新打开同一 key 立刻作废, 直接复用常驻沙盒 (不必重跑脚本)
     PluginSurfaceSandbox.cancelPendingDestroy(key)
-    if (key !in openPluginPanelKeys) {
+    if (newlyOpened) {
         val next = (openPluginPanelKeys + key).takeLast(PLUGIN_PANEL_MAX_OPEN)
         // 超出上限被挤掉的面板同步释放常驻沙盒与待处理刷新
-        openPluginPanelKeys.filter { it !in next }.forEach {
-            clearPendingSurfaceAction(it)
-            PluginSurfaceSandbox.destroy(it)
+        openPluginPanelKeys.filter { it !in next }.forEach { evicted ->
+            clearPendingSurfaceAction(evicted)
+            PluginSurfaceSandbox.destroy(evicted)
+            PluginEvents.post("panel.closed", evicted)
         }
         openPluginPanelKeys = next
         pluginPanelSlots = pluginPanelSlots.filterKeys { it in next }
@@ -295,6 +334,7 @@ internal fun PaintViewModel.openPluginPanel(key: String) {
             val free = listOf(UiPanelSlot.PLUGIN_PANEL_A, UiPanelSlot.PLUGIN_PANEL_B).firstOrNull { it !in used }
             if (free != null) pluginPanelSlots = pluginPanelSlots + (key to free)
         }
+        PluginEvents.post("panel.opened", key)
     }
     ensurePluginPanelParams(key)
 }
@@ -312,11 +352,15 @@ internal fun PaintViewModel.togglePluginPanel(key: String) {
  * destroyAll), 宽限只延后"面板关闭"这一条路径。
  */
 internal fun PaintViewModel.closePluginPanel(key: String) {
+    val wasOpen = key in openPluginPanelKeys
     clearPendingSurfaceAction(key)
     flushPluginParamPersist(key)
     PluginSurfaceSandbox.scheduleDestroy(key)
     openPluginPanelKeys = openPluginPanelKeys - key
     pluginPanelSlots = pluginPanelSlots - key
+    if (wasOpen) {
+        PluginEvents.post("panel.closed", key)
+    }
 }
 
 internal fun PaintViewModel.pluginPanelSlot(key: String): UiPanelSlot? = pluginPanelSlots[key]
@@ -363,4 +407,46 @@ internal fun PaintViewModel.resetPluginPanelValues(key: String) {
 
 internal fun PaintViewModel.setPluginPanelPosition(key: String, x: Float, y: Float) {
     pluginPanelPositions = pluginPanelPositions + (key to (x to y))
+}
+
+internal fun PaintViewModel.setPluginPanelBounds(
+    key: String,
+    widthDp: Int? = null,
+    heightDp: Int? = null,
+    xPx: Float? = null,
+    yPx: Float? = null,
+    collapsed: Boolean? = null,
+    persist: Boolean = false,
+    reset: Boolean = false,
+) {
+    if (!pluginPanelStateLoaded) loadPluginPanelState()
+    if (reset) {
+        pluginPanelSizes = pluginPanelSizes - key
+        pluginPanelPositions = pluginPanelPositions - key
+        if (collapsed != null) {
+            setPluginPanelCollapsed(key, collapsed)
+        }
+        if (persist) persistPluginPanelState()
+        PluginEvents.post("panel.boundsChanged", key)
+        return
+    }
+    if (widthDp != null || heightDp != null) {
+        val cur = pluginPanelSizes[key] ?: (0 to 0)
+        val nextW = widthDp?.coerceIn(PLUGIN_PANEL_RUNTIME_WIDTH_RANGE) ?: cur.first
+        val nextH = heightDp?.coerceIn(PLUGIN_PANEL_RUNTIME_HEIGHT_RANGE) ?: cur.second
+        pluginPanelSizes = if (nextW == 0 && nextH == 0) {
+            pluginPanelSizes - key
+        } else {
+            pluginPanelSizes + (key to (nextW to nextH))
+        }
+    }
+    if (xPx != null && yPx != null) {
+        pluginPanelPositions = pluginPanelPositions + (key to (xPx to yPx))
+    }
+    if (collapsed != null) {
+        setPluginPanelCollapsed(key, collapsed)
+    } else if (persist) {
+        persistPluginPanelState()
+    }
+    PluginEvents.post("panel.boundsChanged", key)
 }

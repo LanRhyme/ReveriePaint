@@ -52,7 +52,7 @@ internal fun VivoStylusConfigDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val actionOptions = listOf(
+    val builtInActionOptions = listOf(
         stringResource(R.string.stylus_action_switch_brush_eraser) to "toggle_eraser",
         stringResource(R.string.stylus_action_eraser_mode) to "eraser_mode",
         stringResource(R.string.stylus_action_undo) to "undo",
@@ -63,6 +63,7 @@ internal fun VivoStylusConfigDialog(
         stringResource(R.string.stylus_action_quick_palette) to "tool_color",
         stringResource(R.string.stylus_action_none) to "none",
     )
+    val actionOptions = rememberStylusActionOptions(vm, builtInActionOptions)
 
     val detectedEditionName = stringResource(vm.detectedVivoPencilModel.editionNameRes)
     val modelOptions = listOf(

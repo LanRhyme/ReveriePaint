@@ -52,7 +52,7 @@ internal fun HuaweiStylusConfigDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val actionOptions = listOf(
+    val builtInActionOptions = listOf(
         stringResource(R.string.stylus_action_switch_brush_eraser) to "toggle_eraser",
         stringResource(R.string.stylus_action_eraser_mode) to "eraser_mode",
         stringResource(R.string.stylus_action_follow_system) to "system",
@@ -64,6 +64,7 @@ internal fun HuaweiStylusConfigDialog(
         stringResource(R.string.stylus_action_quick_palette) to "tool_color",
         stringResource(R.string.stylus_action_none) to "none",
     )
+    val actionOptions = rememberStylusActionOptions(vm, builtInActionOptions)
 
     val detectedEditionName = stringResource(vm.detectedHuaweiPencilModel.editionNameRes)
     val modelOptions = listOf(

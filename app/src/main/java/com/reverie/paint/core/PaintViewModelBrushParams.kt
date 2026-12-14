@@ -25,6 +25,11 @@ import kotlinx.coroutines.Job
             rememberToolParamSnapshot()
         }
         BrushApply.applyLive(ControlId.FLOW, v)
+        com.reverie.paint.core.plugin.PluginEvents.postThrottled(
+            "brush.flowChanged",
+            String.format(java.util.Locale.US, "%.3f", v),
+            80L,
+        )
     }
 
     internal fun PaintViewModel.updateBrushSpacing(v: Double) {

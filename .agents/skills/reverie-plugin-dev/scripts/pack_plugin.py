@@ -56,6 +56,36 @@ DIALOG_WIDTH_RANGE = (220, 460)
 DIALOG_HEIGHT_RANGE = (140, 480)
 STROKE_KEYS = {"enabled", "onStart", "onMove", "onEnd", "intervalMs"}
 STROKE_INTERVAL_RANGE = (1, 32)
+PANEL_HOLD_ANCHORS = {"cursor", "center", "last"}
+LISTENER_KEYS = {"event", "entry", "throttleMs"}
+LISTENER_THROTTLE_RANGE = (50, 5000)
+SUPPORTED_LISTENER_EVENTS = {
+    "document.opened",
+    "document.saved",
+    "document.closed",
+    "layers.changed",
+    "layer.activeChanged",
+    "selection.changed",
+    "brush.changed",
+    "brush.sizeChanged",
+    "brush.opacityChanged",
+    "brush.flowChanged",
+    "color.changed",
+    "tool.changed",
+    "viewport.changed",
+    "history.changed",
+    "filter.committed",
+    "stylus.changed",
+    "stylus.button",
+    "animation.frameChanged",
+    "canvas.resized",
+    "panel.opened",
+    "panel.closed",
+    "panel.collapsed",
+    "panel.boundsChanged",
+    "shortcut.down",
+    "shortcut.up",
+}
 
 
 def check_opt_int_range(obj: dict, field: str, lo: int, hi: int, ctx: str, errors: list[str]) -> None:
@@ -314,7 +344,12 @@ def validate_plugin_dir(root: Path) -> list[str]:
                     if not entry_s or not PARAM_KEY_RE.match(entry_s):
                         errors.append(f"{ctx}.entry is required (when html is absent) and must be ASCII identifier")
 
+            if "stylus" in item and item["stylus"] is not None and not isinstance(item["stylus"], bool):
+                errors.append(f"{ctx}.stylus must be a boolean")
+
             if decl == "tools":
+                if "holdTemporary" in item and item["holdTemporary"] is not None and not isinstance(item["holdTemporary"], bool):
+                    errors.append(f"{ctx}.holdTemporary must be a boolean")
                 if item.get("width") is not None or item.get("height") is not None:
                     errors.append(f"{ctx}: width/height are not supported for tools")
                 stroke = item.get("stroke")
@@ -340,6 +375,17 @@ def validate_plugin_dir(root: Path) -> list[str]:
             else:
                 check_opt_int_range(item, "width", w_range[0], w_range[1], ctx, errors)
                 check_opt_int_range(item, "height", h_range[0], h_range[1], ctx, errors)
+                if decl == "panels":
+                    hold_mode = item.get("holdMode", False)
+                    if "holdMode" in item and item["holdMode"] is not None and not isinstance(item["holdMode"], bool):
+                        errors.append(f"{ctx}.holdMode must be a boolean")
+                        hold_mode = False
+                    hold_anchor = item.get("holdAnchor")
+                    if hold_anchor is not None:
+                        if not hold_mode:
+                            errors.append(f"{ctx}.holdAnchor requires holdMode: true")
+                        elif not isinstance(hold_anchor, str) or hold_anchor.strip().lower() not in PANEL_HOLD_ANCHORS:
+                            errors.append(f"{ctx}.holdAnchor must be one of {sorted(PANEL_HOLD_ANCHORS)}")
 
             for sub_pf, limit in (("icon", MAX_ICON_BYTES), ("params", MAX_JSON_BYTES)):
                 if item.get(sub_pf) is not None:
@@ -399,6 +445,60 @@ def validate_plugin_dir(root: Path) -> list[str]:
             if sh_val is not None:
                 if not is_int_in_range(sh_val, DIALOG_HEIGHT_RANGE):
                     errors.append(f"settings.height must be within {DIALOG_HEIGHT_RANGE[0]}..{DIALOG_HEIGHT_RANGE[1]}")
+
+    actions = m.get("actions")
+    if actions is not None:
+        if not isinstance(actions, list) or len(actions) > 8:
+            errors.append("actions must be an array of <= 8 items")
+        else:
+            for idx, act in enumerate(actions):
+                if not isinstance(act, dict):
+                    errors.append(f"actions[{idx}] must be an object")
+                    continue
+                mode = act.get("mode", "tap")
+                if mode is not None and (not isinstance(mode, str) or mode.strip().lower() not in {"tap", "hold"}):
+                    errors.append(f"actions[{idx}].mode must be 'tap' or 'hold'")
+                on_rel = act.get("onRelease")
+                if on_rel is not None:
+                    if not isinstance(mode, str) or mode.strip().lower() != "hold":
+                        errors.append(f"actions[{idx}].onRelease requires mode: 'hold'")
+                    elif not isinstance(on_rel, str) or not PARAM_KEY_RE.match(on_rel.strip()):
+                        errors.append(f"actions[{idx}].onRelease must be an ASCII identifier")
+                if "stylus" in act and act["stylus"] is not None and not isinstance(act["stylus"], bool):
+                    errors.append(f"actions[{idx}].stylus must be a boolean")
+
+    listeners = m.get("listeners")
+    if listeners is not None:
+        if ptype != "script_js":
+            errors.append("listeners is only allowed for type 'script_js'")
+        elif "document_meta" not in perms:
+            errors.append("listeners requires 'document_meta' permission")
+        elif not isinstance(listeners, list) or len(listeners) > 16:
+            errors.append("listeners must be an array of <= 16 objects")
+        else:
+            seen_l: set[tuple[str, str]] = set()
+            for idx, item in enumerate(listeners):
+                if not isinstance(item, dict):
+                    errors.append(f"listeners[{idx}] must be an object")
+                    continue
+                unknown_l = set(item.keys()) - LISTENER_KEYS
+                if unknown_l:
+                    errors.append(f"listeners[{idx}] has unknown keys: {sorted(unknown_l)}")
+                ev = item.get("event")
+                en = item.get("entry")
+                if not isinstance(ev, str) or ev.strip() not in SUPPORTED_LISTENER_EVENTS:
+                    errors.append(f"listeners[{idx}].event '{ev}' is not supported")
+                if not isinstance(en, str) or not PARAM_KEY_RE.match(en.strip()):
+                    errors.append(f"listeners[{idx}].entry must be an ASCII identifier")
+                check_opt_int_range(
+                    item, "throttleMs", LISTENER_THROTTLE_RANGE[0], LISTENER_THROTTLE_RANGE[1],
+                    f"listeners[{idx}]", errors,
+                )
+                if isinstance(ev, str) and isinstance(en, str):
+                    pair = (ev.strip(), en.strip())
+                    if pair in seen_l:
+                        errors.append(f"listeners[{idx}] duplicate ({pair[0]}, {pair[1]})")
+                    seen_l.add(pair)
 
     i18n = m.get("i18n")
     if i18n is not None:

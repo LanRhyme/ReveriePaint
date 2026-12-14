@@ -17,12 +17,25 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.util.Base64
+import com.reverie.paint.core.closePluginPanel
+import com.reverie.paint.core.ensurePluginPanelStateLoaded
 import com.reverie.paint.core.mainSync
+import com.reverie.paint.core.openPluginPanel
+import com.reverie.paint.core.openPluginPanelKeys
+import com.reverie.paint.core.pluginPanelCollapsed
 import com.reverie.paint.core.pluginPanelKey
+import com.reverie.paint.core.pluginPanelPositions
+import com.reverie.paint.core.pluginPanelSizes
+import com.reverie.paint.core.pluginPanelSurfaces
 import com.reverie.paint.core.pluginSyncFailure
 import com.reverie.paint.core.resetPluginPanelIcon
+import com.reverie.paint.core.setPluginPanelBounds
 import com.reverie.paint.core.setPluginPanelDynamicIcon
 import com.reverie.paint.core.setPluginPanelStatus
+import com.reverie.paint.model.PLUGIN_PANEL_ANCHORS
+import com.reverie.paint.model.PLUGIN_PANEL_RUNTIME_HEIGHT_RANGE
+import com.reverie.paint.model.PLUGIN_PANEL_RUNTIME_WIDTH_RANGE
+import com.reverie.paint.model.isFloatingWindowPositioned
 import com.reverie.paint.model.plugin.PluginDrawCommand
 import com.reverie.paint.model.plugin.PluginPanelCollapsedStatusParser
 import com.reverie.paint.model.plugin.PluginPanelStatusResult
@@ -30,6 +43,7 @@ import com.reverie.paint.model.plugin.PluginPathGuard
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginWidgetTreeParser
 import com.reverie.paint.model.plugin.parseHexColor
+import com.reverie.paint.model.resolvePluginPanelAnchorOrigin
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.cos
@@ -42,6 +56,10 @@ private const val MAX_ICON_DRAW_COMMANDS = 32
 private const val PANEL_ICON_PX = 96
 
 internal val pluginPanelUiMethods: Map<String, PluginHostHandler> = mapOf(
+    "panel.open" to ::handlePanelOpen,
+    "panel.close" to ::handlePanelClose,
+    "panel.setBounds" to ::handlePanelSetBounds,
+    "panel.getBounds" to ::handlePanelGetBounds,
     "panel.setIcon" to ::handlePanelSetIcon,
     "panel.setStatus" to ::handlePanelSetStatus,
 )
@@ -147,6 +165,203 @@ private fun handlePanelSetStatus(ctx: PluginHostContext): String {
     val ok = ctx.vm.mainSync { ctx.vm.setPluginPanelStatus(key, status) }
     if (!ok) return ctx.vm.pluginSyncFailure("main thread timeout")
     return PluginHostBridge.ok(true)
+}
+
+private fun handlePanelOpen(ctx: PluginHostContext): String = applyPanelWindowControl(ctx, openPanel = true)
+
+private fun handlePanelClose(ctx: PluginHostContext): String {
+    val pair = findDeclaredPanel(ctx)
+        ?: return PluginHostBridge.error("panel not declared in manifest")
+    val key = pluginPanelKey(pair.first.id, pair.second.id)
+    val ok = ctx.vm.mainSync { ctx.vm.closePluginPanel(key) }
+    if (!ok) return ctx.vm.pluginSyncFailure("main thread timeout")
+    return PluginHostBridge.ok(true)
+}
+
+private fun handlePanelSetBounds(ctx: PluginHostContext): String = applyPanelWindowControl(ctx, openPanel = false)
+
+private fun handlePanelGetBounds(ctx: PluginHostContext): String {
+    val pair = findDeclaredPanel(ctx)
+        ?: return PluginHostBridge.error("panel not declared in manifest")
+    val (plugin, panel) = pair
+    val key = pluginPanelKey(plugin.id, panel.id)
+    var outJson: JSONObject? = null
+    val ok = ctx.vm.mainSync {
+        ctx.vm.ensurePluginPanelStateLoaded()
+        outJson = buildBoundsSnapshot(ctx, key, panel)
+    }
+    if (!ok || outJson == null) return ctx.vm.pluginSyncFailure("main thread timeout")
+    return PluginHostBridge.ok(outJson!!)
+}
+
+private fun applyPanelWindowControl(ctx: PluginHostContext, openPanel: Boolean): String {
+    val pair = findDeclaredPanel(ctx)
+        ?: return PluginHostBridge.error("panel not declared in manifest")
+    val (plugin, panel) = pair
+    val key = pluginPanelKey(plugin.id, panel.id)
+    val args = ctx.args
+
+    val reset = args.optBoolean("reset", false)
+    val persist = args.optBoolean("persist", false)
+    val widthDp: Int? = if (args.has("width") && !args.isNull("width")) {
+        val raw = args.optDouble("width", Double.NaN)
+        if (!raw.isFinite()) return PluginHostBridge.error("width must be a number")
+        raw.roundToInt().coerceIn(PLUGIN_PANEL_RUNTIME_WIDTH_RANGE)
+    } else {
+        null
+    }
+    val heightDp: Int? = if (args.has("height") && !args.isNull("height")) {
+        val raw = args.optDouble("height", Double.NaN)
+        if (!raw.isFinite()) return PluginHostBridge.error("height must be a number")
+        raw.roundToInt().coerceIn(PLUGIN_PANEL_RUNTIME_HEIGHT_RANGE)
+    } else {
+        null
+    }
+    val anchor = if (args.has("anchor") && !args.isNull("anchor")) {
+        val a = args.optString("anchor", "").trim().lowercase()
+        if (a.isNotEmpty() && a !in PLUGIN_PANEL_ANCHORS) {
+            return PluginHostBridge.error("unsupported anchor: $a")
+        }
+        a.ifEmpty { null }
+    } else {
+        null
+    }
+    val unit = args.optString("unit", "dp").trim().lowercase().ifEmpty { "dp" }
+    if (unit != "dp" && unit != "ratio" && unit != "px") {
+        return PluginHostBridge.error("unit must be dp, ratio, or px")
+    }
+    val xVal: Float? = if (args.has("x") && !args.isNull("x")) {
+        val v = args.optDouble("x", Double.NaN)
+        if (!v.isFinite()) return PluginHostBridge.error("x must be a number")
+        v.toFloat()
+    } else {
+        null
+    }
+    val yVal: Float? = if (args.has("y") && !args.isNull("y")) {
+        val v = args.optDouble("y", Double.NaN)
+        if (!v.isFinite()) return PluginHostBridge.error("y must be a number")
+        v.toFloat()
+    } else {
+        null
+    }
+    val offXDp = args.optDouble("offsetX", 0.0).let { if (it.isFinite()) it.toFloat() else 0f }
+    val offYDp = args.optDouble("offsetY", 0.0).let { if (it.isFinite()) it.toFloat() else 0f }
+    val collapsedOpt: Boolean? = if (args.has("collapsed") && !args.isNull("collapsed")) {
+        val raw = args.opt("collapsed")
+        if (raw !is Boolean) return PluginHostBridge.error("collapsed must be boolean")
+        raw
+    } else {
+        null
+    }
+    val hasPositionChange = anchor != null || xVal != null || yVal != null
+    if (!openPanel && !reset && widthDp == null && heightDp == null && !hasPositionChange && collapsedOpt == null) {
+        return PluginHostBridge.error("provide width, height, anchor, x, y, collapsed, or reset")
+    }
+
+    var snapshot: JSONObject? = null
+    val ok = ctx.vm.mainSync {
+        val vm = ctx.vm
+        vm.ensurePluginPanelStateLoaded()
+        val density = if (vm.isAppContextReady()) {
+            vm.appContext.resources.displayMetrics.density.coerceAtLeast(0.5f)
+        } else {
+            1f
+        }
+        val hostW = vm.floatingHostWidthPx.takeIf { it > 0f }
+            ?: (if (vm.isAppContextReady()) vm.appContext.resources.displayMetrics.widthPixels.toFloat() else 1280f)
+        val hostH = vm.floatingHostHeightPx.takeIf { it > 0f }
+            ?: (if (vm.isAppContextReady()) vm.appContext.resources.displayMetrics.heightPixels.toFloat() else 800f)
+
+        val runtimeSize = vm.pluginPanelSizes[key]
+        val surfaceTree = vm.pluginPanelSurfaces[key]?.tree
+        val effWidthDp = (widthDp
+            ?: runtimeSize?.first?.takeIf { it > 0 }
+            ?: panel.width
+            ?: surfaceTree?.width
+            ?: 212).coerceIn(PLUGIN_PANEL_RUNTIME_WIDTH_RANGE)
+        val effHeightDp = (heightDp
+            ?: runtimeSize?.second?.takeIf { it > 0 }
+            ?: panel.height
+            ?: 240).coerceIn(PLUGIN_PANEL_RUNTIME_HEIGHT_RANGE)
+
+        val originPx = if (hasPositionChange) {
+            val effAnchor = anchor ?: if (xVal == null && yVal == null) "center" else null
+            resolvePluginPanelAnchorOrigin(
+                anchor = effAnchor,
+                x = xVal,
+                y = yVal,
+                unit = unit,
+                offsetXDp = offXDp,
+                offsetYDp = offYDp,
+                cursorPx = PluginPointerTracker.latestScreenPos(),
+                panelWidthPx = effWidthDp * density,
+                panelHeightPx = (effHeightDp + 24) * density,
+                hostWidthPx = hostW,
+                hostHeightPx = hostH,
+                density = density,
+            )
+        } else {
+            null
+        }
+
+        if (reset || widthDp != null || heightDp != null || originPx != null || collapsedOpt != null) {
+            vm.setPluginPanelBounds(
+                key = key,
+                widthDp = widthDp,
+                heightDp = heightDp,
+                xPx = originPx?.first,
+                yPx = originPx?.second,
+                collapsed = collapsedOpt,
+                persist = persist,
+                reset = reset,
+            )
+        }
+        if (openPanel) {
+            vm.openPluginPanel(key)
+        }
+        snapshot = buildBoundsSnapshot(ctx, key, panel)
+    }
+    if (!ok || snapshot == null) return ctx.vm.pluginSyncFailure("main thread timeout")
+    return PluginHostBridge.ok(snapshot!!)
+}
+
+private fun buildBoundsSnapshot(
+    ctx: PluginHostContext,
+    key: String,
+    panel: com.reverie.paint.model.plugin.PluginPanelDef,
+): JSONObject {
+    val vm = ctx.vm
+    val density = if (vm.isAppContextReady()) {
+        vm.appContext.resources.displayMetrics.density.coerceAtLeast(0.5f)
+    } else {
+        1f
+    }
+    val hostW = vm.floatingHostWidthPx.takeIf { it > 0f }
+        ?: (if (vm.isAppContextReady()) vm.appContext.resources.displayMetrics.widthPixels.toFloat() else 0f)
+    val hostH = vm.floatingHostHeightPx.takeIf { it > 0f }
+        ?: (if (vm.isAppContextReady()) vm.appContext.resources.displayMetrics.heightPixels.toFloat() else 0f)
+    val runtimeSize = vm.pluginPanelSizes[key]
+    val surfaceTree = vm.pluginPanelSurfaces[key]?.tree
+    val widthDp = (runtimeSize?.first?.takeIf { it > 0 }
+        ?: panel.width
+        ?: surfaceTree?.width
+        ?: 212).coerceIn(PLUGIN_PANEL_RUNTIME_WIDTH_RANGE)
+    val heightDp = (runtimeSize?.second?.takeIf { it > 0 }
+        ?: panel.height
+        ?: 0)
+    val pos = vm.pluginPanelPositions[key]?.takeIf { isFloatingWindowPositioned(it.first, it.second) }
+    val xDp = if (pos != null) (pos.first / density).toDouble() else JSONObject.NULL
+    val yDp = if (pos != null) (pos.second / density).toDouble() else JSONObject.NULL
+    return JSONObject()
+        .put("id", panel.id)
+        .put("open", key in vm.openPluginPanelKeys)
+        .put("collapsed", key in vm.pluginPanelCollapsed)
+        .put("width", widthDp)
+        .put("height", if (heightDp > 0) heightDp else JSONObject.NULL)
+        .put("x", xDp)
+        .put("y", yDp)
+        .put("viewportWidth", (hostW / density).toDouble())
+        .put("viewportHeight", (hostH / density).toDouble())
 }
 
 private fun readWorkspaceIconBytes(

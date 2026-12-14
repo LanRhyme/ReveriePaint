@@ -38,6 +38,9 @@ data class PluginAction(
     val entry: String = PluginManifest.DEFAULT_SCRIPT_ENTRY,
     val description: String = "",
     val shortcut: String? = null,
+    val mode: String = PluginManifest.ACTION_MODE_TAP,
+    val onRelease: String? = null,
+    val stylus: Boolean = true,
 )
 
 /**
@@ -74,6 +77,8 @@ data class PluginToolDef(
     val description: String = "",
     val shortcut: String? = null,
     val stroke: PluginToolStrokeDef? = null,
+    val holdTemporary: Boolean = false,
+    val stylus: Boolean = true,
 )
 
 /**
@@ -93,6 +98,9 @@ data class PluginPanelDef(
     val height: Int? = null,
     val description: String = "",
     val shortcut: String? = null,
+    val holdMode: Boolean = false,
+    val holdAnchor: String? = null,
+    val stylus: Boolean = true,
 )
 
 /**
@@ -112,6 +120,16 @@ data class PluginDialogDef(
     val height: Int? = null,
     val description: String = "",
     val shortcut: String? = null,
+    val stylus: Boolean = true,
+)
+
+/**
+ * 脚本插件在 manifest `listeners[]` 里声明的后台粗粒度事件监听条目
+ */
+data class PluginEventListenerDef(
+    val event: String,
+    val entry: String,
+    val throttleMs: Int = PluginManifest.DEFAULT_LISTENER_THROTTLE_MS,
 )
 
 /**
@@ -143,6 +161,7 @@ private data class ParsedDeclaration(
     val height: Int?,
     val description: String,
     val shortcut: String?,
+    val stylus: Boolean,
 )
 
 /**
@@ -203,6 +222,8 @@ data class PluginManifest(
     val busSubscribe: Set<String> = emptySet(),
     /** 可选插件独立持久化设置面板 (挂载在插件详情对话框「设置」标签页) */
     val settings: PluginSettingsDef? = null,
+    /** 可选后台粗粒度事件监听入口列表 (需声明 document_meta 权限, 异步节流回调) */
+    val listeners: List<PluginEventListenerDef> = emptyList(),
 ) {
     val highRiskPermissions: Set<PluginPermission>
         get() = permissions.filterTo(linkedSetOf()) { it.isHighRisk }
@@ -289,6 +310,48 @@ data class PluginManifest(
 
         /** `settings` 对象允许出现的全部键 (未知键一律拒绝) */
         private val SETTINGS_KEYS = setOf("params", "entry", "html", "height")
+
+        /** 动作触发模式 */
+        const val ACTION_MODE_TAP = "tap"
+        const val ACTION_MODE_HOLD = "hold"
+        private val ACTION_MODES = setOf(ACTION_MODE_TAP, ACTION_MODE_HOLD)
+
+        /** 面板按住呼出锚点 */
+        val PANEL_HOLD_ANCHORS = setOf("cursor", "center", "last")
+
+        /** `listeners[]` 配置约束与支持的事件集合 */
+        const val MAX_LISTENERS = 16
+        const val MIN_LISTENER_THROTTLE_MS = 50
+        const val MAX_LISTENER_THROTTLE_MS = 5000
+        const val DEFAULT_LISTENER_THROTTLE_MS = 120
+        private val LISTENER_KEYS = setOf("event", "entry", "throttleMs")
+        val SUPPORTED_LISTENER_EVENTS = setOf(
+            "document.opened",
+            "document.saved",
+            "document.closed",
+            "layers.changed",
+            "layer.activeChanged",
+            "selection.changed",
+            "brush.changed",
+            "brush.sizeChanged",
+            "brush.opacityChanged",
+            "brush.flowChanged",
+            "color.changed",
+            "tool.changed",
+            "viewport.changed",
+            "history.changed",
+            "filter.committed",
+            "stylus.changed",
+            "stylus.button",
+            "animation.frameChanged",
+            "canvas.resized",
+            "panel.opened",
+            "panel.closed",
+            "panel.collapsed",
+            "panel.boundsChanged",
+            "shortcut.down",
+            "shortcut.up",
+        )
 
         /**
          * 总线主题名是否合法 (manifest 解析与宿主运行时共用同一口径, 不做 trim)。
@@ -396,6 +459,8 @@ data class PluginManifest(
             if (!settingsOk) {
                 return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_SETTINGS)
             }
+            val listeners = parseListeners(root, type, permissions)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_LISTENERS)
 
             val paths = HashMap<String, String?>()
             for (field in PATH_FIELDS) {
@@ -421,6 +486,8 @@ data class PluginManifest(
             // panels 与 dialogs 的解析规则与错误码保持原样 (它们身上的 stroke 只是被忽略的未知字段)
             val toolStrokes = parseToolStrokes(root, type, toolDeclarations.size)
                 ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_TOOLS)
+            val toolHoldTemps = parseToolHoldTemporary(root, type, toolDeclarations.size)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_TOOLS)
             val tools = toolDeclarations.mapIndexed { i, it ->
                 PluginToolDef(
                     id = it.id,
@@ -431,14 +498,19 @@ data class PluginManifest(
                     description = it.description,
                     shortcut = it.shortcut,
                     stroke = toolStrokes[i],
+                    holdTemporary = toolHoldTemps[i],
+                    stylus = it.stylus,
                 )
             }
-            val panels = parseDeclarations(
+            val panelDeclarations = parseDeclarations(
                 root, type, "panels", MAX_PANELS,
                 allowHtml = true,
                 widthRange = PANEL_WIDTH_RANGE,
                 heightRange = PANEL_HEIGHT_RANGE,
-            )?.map {
+            ) ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_PANELS)
+            val panelHoldOpts = parsePanelHoldOptions(root, type, panelDeclarations.size)
+                ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_PANELS)
+            val panels = panelDeclarations.mapIndexed { i, it ->
                 PluginPanelDef(
                     id = it.id,
                     name = it.name,
@@ -450,8 +522,11 @@ data class PluginManifest(
                     height = it.height,
                     description = it.description,
                     shortcut = it.shortcut,
+                    holdMode = panelHoldOpts[i].first,
+                    holdAnchor = panelHoldOpts[i].second,
+                    stylus = it.stylus,
                 )
-            } ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_PANELS)
+            }
             val dialogs = parseDeclarations(
                 root, type, "dialogs", MAX_DIALOGS,
                 allowHtml = true,
@@ -469,6 +544,7 @@ data class PluginManifest(
                     height = it.height,
                     description = it.description,
                     shortcut = it.shortcut,
+                    stylus = it.stylus,
                 )
             } ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_DIALOGS)
             val manifest = PluginManifest(
@@ -505,6 +581,7 @@ data class PluginManifest(
                 busPublish = bus.first,
                 busSubscribe = bus.second,
                 settings = settings,
+                listeners = listeners,
             )
             if (manifest.primaryEntryPath() == null) {
                 val field = when (type) {
@@ -590,7 +667,25 @@ data class PluginManifest(
                 val description = parseOptionalItemDescription(obj) ?: return null
                 val (shortcutOk, shortcut) = parseOptionalShortcut(obj)
                 if (!shortcutOk) return null
-                result.add(PluginAction(id, name, entry, description, shortcut))
+                val mode = if (!obj.has("mode") || obj.isNull("mode")) {
+                    ACTION_MODE_TAP
+                } else {
+                    val m = (obj.opt("mode") as? String)?.trim()?.lowercase() ?: return null
+                    if (m !in ACTION_MODES) return null
+                    m
+                }
+                val onRelease = if (!obj.has("onRelease") || obj.isNull("onRelease")) {
+                    null
+                } else {
+                    if (mode != ACTION_MODE_HOLD) return null
+                    val raw = obj.opt("onRelease") as? String ?: return null
+                    val trimmed = raw.trim()
+                    if (!PluginPathGuard.isValidParamKey(trimmed)) return null
+                    trimmed
+                }
+                val (stylusOk, stylus) = parseOptionalBoolean(obj, "stylus", true)
+                if (!stylusOk) return null
+                result.add(PluginAction(id, name, entry, description, shortcut, mode, onRelease, stylus))
             }
             return result
         }
@@ -663,6 +758,8 @@ data class PluginManifest(
                 val description = parseOptionalItemDescription(obj) ?: return null
                 val (shortcutOk, shortcut) = parseOptionalShortcut(obj)
                 if (!shortcutOk) return null
+                val (stylusOk, stylus) = parseOptionalBoolean(obj, "stylus", true)
+                if (!stylusOk) return null
                 result.add(
                     ParsedDeclaration(
                         id = id,
@@ -675,6 +772,7 @@ data class PluginManifest(
                         height = height,
                         description = description,
                         shortcut = shortcut,
+                        stylus = stylus,
                     )
                 )
             }
@@ -895,6 +993,89 @@ data class PluginManifest(
                 height = height,
             )
         }
+
+        private fun parseOptionalBoolean(obj: JSONObject, field: String, defaultValue: Boolean): Pair<Boolean, Boolean> {
+            if (!obj.has(field) || obj.isNull(field)) return true to defaultValue
+            val v = obj.opt(field) as? Boolean ?: return false to defaultValue
+            return true to v
+        }
+
+        private fun parseToolHoldTemporary(root: JSONObject, type: PluginType, count: Int): List<Boolean>? {
+            if (count == 0) return emptyList()
+            if (type != PluginType.SCRIPT_JS) return null
+            val arr = root.optJSONArray("tools") ?: return null
+            if (arr.length() != count) return null
+            val out = ArrayList<Boolean>(count)
+            for (i in 0 until count) {
+                val obj = arr.optJSONObject(i) ?: return null
+                val (ok, v) = parseOptionalBoolean(obj, "holdTemporary", false)
+                if (!ok) return null
+                out.add(v)
+            }
+            return out
+        }
+
+        private fun parsePanelHoldOptions(
+            root: JSONObject,
+            type: PluginType,
+            count: Int,
+        ): List<Pair<Boolean, String?>>? {
+            if (count == 0) return emptyList()
+            if (type != PluginType.SCRIPT_JS) return null
+            val arr = root.optJSONArray("panels") ?: return null
+            if (arr.length() != count) return null
+            val out = ArrayList<Pair<Boolean, String?>>(count)
+            for (i in 0 until count) {
+                val obj = arr.optJSONObject(i) ?: return null
+                val (holdOk, holdMode) = parseOptionalBoolean(obj, "holdMode", false)
+                if (!holdOk) return null
+                val holdAnchor = if (!obj.has("holdAnchor") || obj.isNull("holdAnchor")) {
+                    null
+                } else {
+                    if (!holdMode) return null
+                    val raw = (obj.opt("holdAnchor") as? String)?.trim()?.lowercase() ?: return null
+                    if (raw !in PANEL_HOLD_ANCHORS) return null
+                    raw
+                }
+                out.add(holdMode to holdAnchor)
+            }
+            return out
+        }
+
+        private fun parseListeners(
+            root: JSONObject,
+            type: PluginType,
+            permissions: Set<PluginPermission>,
+        ): List<PluginEventListenerDef>? {
+            if (!root.has("listeners") || root.isNull("listeners")) return emptyList()
+            if (type != PluginType.SCRIPT_JS || PluginPermission.DOCUMENT_META !in permissions) return null
+            val arr = root.optJSONArray("listeners") ?: return null
+            if (arr.length() > MAX_LISTENERS) return null
+            val out = ArrayList<PluginEventListenerDef>(arr.length())
+            val seen = HashSet<Pair<String, String>>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: return null
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    if (keys.next() !in LISTENER_KEYS) return null
+                }
+                val event = (obj.opt("event") as? String)?.trim() ?: return null
+                if (event !in SUPPORTED_LISTENER_EVENTS) return null
+                val entry = (obj.opt("entry") as? String)?.trim() ?: return null
+                if (!PluginPathGuard.isValidParamKey(entry)) return null
+                if (!isOptionalIntInRange(obj, "throttleMs", MIN_LISTENER_THROTTLE_MS, MAX_LISTENER_THROTTLE_MS)) {
+                    return null
+                }
+                val throttleMs = if (obj.has("throttleMs") && !obj.isNull("throttleMs")) {
+                    obj.getInt("throttleMs")
+                } else {
+                    DEFAULT_LISTENER_THROTTLE_MS
+                }
+                if (!seen.add(event to entry)) return null
+                out.add(PluginEventListenerDef(event = event, entry = entry, throttleMs = throttleMs))
+            }
+            return out
+        }
     }
 }
 
@@ -919,6 +1100,7 @@ enum class PluginManifestErrorCode {
     INVALID_DIALOGS,
     INVALID_BUS,
     INVALID_SETTINGS,
+    INVALID_LISTENERS,
 }
 
 sealed class PluginManifestResult {
