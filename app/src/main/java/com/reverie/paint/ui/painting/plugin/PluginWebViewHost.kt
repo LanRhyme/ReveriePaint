@@ -142,6 +142,7 @@ private class PluginWebNativeBridge(
     private val scope: CoroutineScope,
     private val onOpenSelect: (WebSelectRequest) -> Unit,
     private val onOpenColorPicker: (WebColorPickerRequest) -> Unit,
+    private val onClosePanel: () -> Unit,
 ) {
     @Volatile
     var webView: WebView? = null
@@ -228,6 +229,17 @@ private class PluginWebNativeBridge(
             }
         }
     }
+
+    @JavascriptInterface
+    fun closePanel() {
+        if (disposed) return
+        val wv = webView ?: return
+        wv.post {
+            if (!disposed) {
+                onClosePanel()
+            }
+        }
+    }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -237,7 +249,9 @@ internal fun PluginWebViewHost(
     plugin: InstalledPlugin,
     htmlPath: String,
     modifier: Modifier = Modifier,
+    onClosePanel: (() -> Unit)? = null,
 ) {
+    val latestOnClosePanel by rememberUpdatedState(onClosePanel)
     val colors = Theme.current
     val corners = Theme.corners
     val docGen = vm.pluginDocGeneration
@@ -293,6 +307,7 @@ internal fun PluginWebViewHost(
                 onOpenColorPicker = { req ->
                     activeColorPicker = req
                 },
+                onClosePanel = { latestOnClosePanel?.invoke() },
             )
         }
 
@@ -743,6 +758,9 @@ private fun injectPreludeIntoHtml(html: String, initialCssVars: String): String 
                   parts.push(typeof a === "string" ? a : JSON.stringify(a));
                 }
                 $JS_BRIDGE_NAME.log(parts.join(" "));
+              },
+              closePanel: function() {
+                try { $JS_BRIDGE_NAME.closePanel(); } catch (_) {}
               }
             };
           }

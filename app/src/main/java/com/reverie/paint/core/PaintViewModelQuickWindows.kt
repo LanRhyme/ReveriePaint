@@ -342,14 +342,16 @@ private fun PaintViewModel.resolveGeomWithGrip(
 }
 
 private fun PaintViewModel.referenceGeometry(density: Float): QuickWindowGeom {
-    val w = referenceWindowWidth * density
-    val h = referenceWindowHeight * density
-    val barH = if (referenceBarsCollapsed) {
-        DragGripSpec.REFERENCE_STRIP_HEIGHT_DP
-    } else {
-        DragGripSpec.REFERENCE_TOP_BAR_HEIGHT_DP
+    if (referenceWindowCollapsed) {
+        val ball = 46f * density
+        return resolveGeomWithGrip(referenceGrip, ball, ball, 0f, 0f, ball, ball)
     }
-    return resolveGeomWithGrip(referenceGrip, w, h, 0f, 0f, w, minOf(barH * density, h))
+    val w = referenceWindowWidth * density
+    val gripW = minOf(DragGripSpec.EXTERNAL_PILL_WIDTH_DP * density, w)
+    val gripH = DragGripSpec.EXTERNAL_PILL_HEIGHT_DP * density
+    val h = referenceWindowHeight * density + gripH
+    val gripLeft = ((w - gripW) / 2f).coerceAtLeast(0f)
+    return resolveGeomWithGrip(referenceGrip, w, h, gripLeft, 0f, gripW, gripH)
 }
 
 private fun PaintViewModel.quickActionGeometry(density: Float): QuickWindowGeom {
@@ -505,9 +507,9 @@ private fun PaintViewModel.quickColorGeometry(density: Float): QuickWindowGeom {
         gripW = w
         gripH = h
     } else {
-        val barW = DragGripSpec.PILL_WIDTH_DP * density
+        val barW = DragGripSpec.EXTERNAL_PILL_WIDTH_DP * density
         gripW = minOf(barW, w)
-        gripH = minOf(DragGripSpec.PILL_HEIGHT_DP * density, h)
+        gripH = minOf(DragGripSpec.EXTERNAL_PILL_HEIGHT_DP * density, h)
         gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
     }
     return resolveGeomWithGrip(quickColorGrip, w, h, gripLeft, 0f, gripW, gripH)
@@ -526,9 +528,9 @@ private fun PaintViewModel.quickOklchGeometry(density: Float): QuickWindowGeom {
         gripW = w
         gripH = h
     } else {
-        val barW = DragGripSpec.PILL_WIDTH_DP * density
+        val barW = DragGripSpec.EXTERNAL_PILL_WIDTH_DP * density
         gripW = minOf(barW, w)
-        gripH = minOf(DragGripSpec.PILL_HEIGHT_DP * density, h)
+        gripH = minOf(DragGripSpec.EXTERNAL_PILL_HEIGHT_DP * density, h)
         gripLeft = ((w - barW) / 2f).coerceAtLeast(0f)
     }
     return resolveGeomWithGrip(quickOklchGrip, w, h, gripLeft, 0f, gripW, gripH)

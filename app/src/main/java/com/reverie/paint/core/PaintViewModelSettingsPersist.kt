@@ -599,6 +599,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         referenceAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("ref_window_anchor_land", null))
         referenceAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("ref_window_anchor_port", null))
         initAnchorSlotActive(referenceAnchors, isLand, referenceWindowX, referenceWindowY)
+        referenceWindowCollapsed = prefs.getBoolean("ref_window_collapsed", false)
 
         // 快捷操作浮窗持久化恢复
         quickActionWindowOpen = prefs.getBoolean("quick_action_open", false)

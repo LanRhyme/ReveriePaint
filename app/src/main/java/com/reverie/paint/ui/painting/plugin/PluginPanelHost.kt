@@ -11,6 +11,8 @@ package com.reverie.paint.ui.painting.plugin
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,8 +20,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,18 +52,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
@@ -96,20 +94,27 @@ import com.reverie.paint.core.resetPluginPanelValues
 import com.reverie.paint.core.setPluginPanelCollapsed
 import com.reverie.paint.core.setPluginPanelPosition
 import com.reverie.paint.core.updatePluginPanelValue
+import com.reverie.paint.model.DragGripSpec
+import com.reverie.paint.model.FloatingCollapseAnchorMode
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.clampPlacedWindowOrigin
 import com.reverie.paint.model.isFloatingWindowPositioned
+import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
-import com.reverie.paint.ui.components.DragPillHandle
-import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.ReDropdownMenu
+import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
+import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
+import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
+import com.reverie.paint.ui.painting.externalPillTouchWidthDp
+import com.reverie.paint.ui.painting.floatingGripGestures
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
@@ -178,7 +183,11 @@ private fun PluginPanelWindow(
         if (collapsed) CircleShape else RoundedCornerShape(corners.panel)
     }
     var windowSize by remember(entry.key) { mutableStateOf(IntSize.Zero) }
+    var closeMenuOpen by remember(entry.key) { mutableStateOf(false) }
+    var isDragging by remember(entry.key) { mutableStateOf(false) }
+    var collapseTransition by remember(entry.key) { mutableStateOf<FloatingPillCollapseTransition?>(null) }
     val clampOut = remember(entry.key) { WindowOrigin() }
+    val transitionScratch = remember(entry.key) { WindowOrigin() }
     val icon = vm.pluginPanelIcons[entry.key]
     val params = vm.pluginPanelParams[entry.key]
     val surface = vm.pluginPanelSurfaces[entry.key]
@@ -194,7 +203,11 @@ private fun PluginPanelWindow(
     }
     val maxPanelContentHeightDp = (hostHeightDp - 96f).roundToInt().coerceIn(120, 480)
     val defaultW = with(density) { (if (collapsed) 46 else panelWidthDp).dp.toPx() }
-    val defaultH = with(density) { (if (collapsed) 46 else 240).dp.toPx() }
+    val defaultH = with(density) {
+        (if (collapsed) 46f else 240f + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx()
+    }
+    val pillGripW = with(density) { externalPillTouchWidthDp(panelWidthDp.toFloat()).dp.toPx() }
+    val pillGripH = with(density) { DragGripSpec.EXTERNAL_PILL_HEIGHT_DP.dp.toPx() }
 
     fun computeCenteredOrigin(): Pair<Float, Float> {
         val hostW = if (vm.floatingHostWidthPx > 0f) vm.floatingHostWidthPx else screenWidthPx
@@ -204,8 +217,52 @@ private fun PluginPanelWindow(
         return ((hostW - curW) / 2f).coerceAtLeast(0f) to ((hostH - curH) / 2f).coerceAtLeast(0f)
     }
 
+    fun clampWithCurrentGrip(x: Float, y: Float, hostW: Float, hostH: Float): Pair<Float, Float> {
+        val w = windowSize.width.toFloat()
+        val h = windowSize.height.toFloat()
+        val gripLeft = if (collapsed) 0f else ((w - pillGripW) / 2f).coerceAtLeast(0f)
+        val gripW = if (collapsed) w else minOf(pillGripW, w)
+        val gripH = if (collapsed) h else minOf(pillGripH, h)
+        clampPlacedWindowOrigin(
+            x, y, hostW, hostH,
+            gripLeft, 0f, gripW, gripH,
+            48f * density.density,
+            clampOut,
+        )
+        return clampOut.x to clampOut.y
+    }
+
+    LaunchedEffect(collapsed, windowSize) {
+        if (collapseTransition != null && windowSize != IntSize.Zero) {
+            if (Motion.currentSpeed != UiAnimationSpeed.OFF) {
+                delay(220)
+            }
+            collapseTransition = null
+            vm.persistPluginPanelState()
+        }
+    }
+
+    fun toggleCollapsed(nextCollapsed: Boolean) {
+        val hostW = vm.floatingHostWidthPx.takeIf { it > 0f } ?: screenWidthPx
+        val hostH = vm.floatingHostHeightPx.takeIf { it > 0f } ?: screenHeightPx
+        val pos = vm.pluginPanelPositions[entry.key]
+        val (startX, startY) = if (pos != null && isFloatingWindowPositioned(pos.first, pos.second)) {
+            if (windowSize.width > 0) clampWithCurrentGrip(pos.first, pos.second, hostW, hostH) else pos
+        } else {
+            computeCenteredOrigin()
+        }
+        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
+        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
+        collapseTransition = FloatingPillCollapseTransition(
+            originX = startX,
+            originY = startY,
+            oldW = curW,
+            oldH = curH,
+        )
+        vm.setPluginPanelCollapsed(entry.key, nextCollapsed)
+    }
+
     // 拖拽: 首次未定位时先从当前居中位置起步 (不再跳回 (0,0)), 旋转后先夹取起点再叠加拖拽位移
-    // 只吃 dragAmount: 折叠小球自己 consume 事件, 展开态的手柄交给共享的 DragPillHandle (内部已 consume)
     val onDragAmount: (androidx.compose.ui.geometry.Offset) -> Unit =
         { dragAmount ->
             val cur = vm.pluginPanelPositions[entry.key]
@@ -214,23 +271,9 @@ private fun PluginPanelWindow(
             val hostW = vm.floatingHostWidthPx
             val hostH = vm.floatingHostHeightPx
             if (hostW > 0f && hostH > 0f && windowSize.width > 0) {
-                clampPlacedWindowOrigin(
-                    cur.first, cur.second, hostW, hostH,
-                    0f, 0f,
-                    windowSize.width.toFloat(), windowSize.height.toFloat(),
-                    48f * density.density,
-                    clampOut,
-                )
-                val nx = clampOut.x + dragAmount.x
-                val ny = clampOut.y + dragAmount.y
-                clampPlacedWindowOrigin(
-                    nx, ny, hostW, hostH,
-                    0f, 0f,
-                    windowSize.width.toFloat(), windowSize.height.toFloat(),
-                    48f * density.density,
-                    clampOut,
-                )
-                vm.setPluginPanelPosition(entry.key, clampOut.x, clampOut.y)
+                val (cx, cy) = clampWithCurrentGrip(cur.first, cur.second, hostW, hostH)
+                val (nx, ny) = clampWithCurrentGrip(cx + dragAmount.x, cy + dragAmount.y, hostW, hostH)
+                vm.setPluginPanelPosition(entry.key, nx, ny)
             } else {
                 val nx = cur.first + dragAmount.x
                 val ny = cur.second + dragAmount.y
@@ -238,35 +281,88 @@ private fun PluginPanelWindow(
             }
         }
 
-    Box(
-        modifier = Modifier.offset {
-            // 位置只在布局阶段读: 拖拽每帧改位不会触发整窗 (含控件树/WebView) 重组, 与内置快捷窗同一手法
-            val pos = vm.pluginPanelPositions[entry.key]
-            if (pos != null && isFloatingWindowPositioned(pos.first, pos.second)) {
-                val hostW = vm.floatingHostWidthPx
-                val hostH = vm.floatingHostHeightPx
-                if (hostW > 0f && hostH > 0f && windowSize.width > 0) {
-                    clampPlacedWindowOrigin(
-                        pos.first, pos.second, hostW, hostH,
-                        0f, 0f,
-                        windowSize.width.toFloat(), windowSize.height.toFloat(),
-                        48f * density.density,
-                        clampOut,
-                    )
-                    IntOffset(clampOut.x.roundToInt(), clampOut.y.roundToInt())
+    Column(
+        modifier = Modifier
+            .offset {
+                // 位置只在布局阶段读: 拖拽每帧改位不会触发整窗 (含控件树/WebView) 重组, 与内置快捷窗同一手法
+                val pos = vm.pluginPanelPositions[entry.key]
+                if (pos != null && isFloatingWindowPositioned(pos.first, pos.second)) {
+                    val hostW = vm.floatingHostWidthPx
+                    val hostH = vm.floatingHostHeightPx
+                    if (hostW > 0f && hostH > 0f && windowSize.width > 0) {
+                        val (cx, cy) = clampWithCurrentGrip(pos.first, pos.second, hostW, hostH)
+                        IntOffset(cx.roundToInt(), cy.roundToInt())
+                    } else {
+                        IntOffset(pos.first.roundToInt(), pos.second.roundToInt())
+                    }
                 } else {
-                    IntOffset(pos.first.roundToInt(), pos.second.roundToInt())
+                    val origin = computeCenteredOrigin()
+                    IntOffset(origin.first.roundToInt(), origin.second.roundToInt())
                 }
-            } else {
-                val origin = computeCenteredOrigin()
-                IntOffset(origin.first.roundToInt(), origin.second.roundToInt())
             }
-        },
+            .onSizeChanged { size ->
+                windowSize = size
+                if (!isDragging) {
+                    val transition = collapseTransition
+                    if (transition != null) {
+                        val hostW = vm.floatingHostWidthPx.takeIf { it > 0f } ?: screenWidthPx
+                        val hostH = vm.floatingHostHeightPx.takeIf { it > 0f } ?: screenHeightPx
+                        resolveCollapseTransitionOrigin(
+                            originX = transition.originX,
+                            originY = transition.originY,
+                            oldW = transition.oldW,
+                            oldH = transition.oldH,
+                            newW = size.width.toFloat(),
+                            newH = size.height.toFloat(),
+                            parentW = hostW,
+                            parentH = hostH,
+                            edgeSnapThresholdPx = 0f,
+                            mode = FloatingCollapseAnchorMode.TOP_CENTER,
+                            out = transitionScratch,
+                        )
+                        vm.setPluginPanelPosition(entry.key, transitionScratch.x, transitionScratch.y)
+                    }
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (!collapsed) {
+            Box(contentAlignment = Alignment.Center) {
+                ExternalFloatingPillHandle(
+                    panelWidthDp = panelWidthDp.toFloat(),
+                    gestureKey = entry.key,
+                    onDragStart = {
+                        isDragging = true
+                        collapseTransition = null
+                    },
+                    onDrag = onDragAmount,
+                    onDragEnd = {
+                        isDragging = false
+                        vm.persistPluginPanelState()
+                    },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        toggleCollapsed(true)
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        closeMenuOpen = true
+                    },
+                )
+                PluginPanelCloseMenu(
+                    expanded = closeMenuOpen,
+                    onDismiss = { closeMenuOpen = false },
+                    onClosePanel = {
+                        closeMenuOpen = false
+                        vm.closePluginPanel(entry.key)
+                    },
+                )
+            }
+        }
+
         Box(
             modifier = Modifier
                 .then(if (reportSlot) Modifier.reportUiSlot(vm, slot) else Modifier)
-                .onSizeChanged { windowSize = it }
                 .clip(windowShape)
                 .evadablePanelSurface(
                     vm = vm,
@@ -280,33 +376,53 @@ private fun PluginPanelWindow(
             AnimatedContent(
                 targetState = collapsed,
                 transitionSpec = {
-                    (fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.86f))
-                        .togetherWith(fadeOut(Motion.exitTween(120)) + scaleOut(Motion.exitTween(120), targetScale = 0.86f))
-                        .using(SizeTransform(clip = false))
+                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(Motion.enterSpring()) + scaleIn(
+                            Motion.enterSpring(),
+                            initialScale = 0.86f,
+                            transformOrigin = TransformOrigin(0.5f, 0f),
+                        ))
+                            .togetherWith(
+                                fadeOut(Motion.exitTween(120)) + scaleOut(
+                                    Motion.exitTween(120),
+                                    targetScale = 0.86f,
+                                    transformOrigin = TransformOrigin(0.5f, 0f),
+                                ),
+                            )
+                            .using(SizeTransform(clip = false))
+                    }
                 },
                 label = "pluginPanelCollapse",
             ) { isCollapsed ->
                 if (isCollapsed) {
-                    // ---- 折叠态: 悬浮小球, 拖拽移动 / 点击展开 (照快捷小窗的做法) ----
+                    // ---- 折叠态: 悬浮小球, 拖拽移动 / 点击展开 / 长按弹出关闭菜单 ----
                     val ballSource = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
                             .size(46.dp)
                             .pressScale(ballSource, pressedScale = 0.92f)
-                            .pointerInput(entry.key) {
-                                detectDragGestures(
-                                    onDragEnd = { vm.persistPluginPanelState() },
-                                    onDragCancel = { vm.persistPluginPanelState() },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        onDragAmount(dragAmount)
-                                    },
-                                )
-                            }
-                            .clickable(interactionSource = ballSource, indication = null) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                vm.setPluginPanelCollapsed(entry.key, false)
-                            },
+                            .floatingGripGestures(
+                                gestureKey = entry.key,
+                                onDragStart = {
+                                    isDragging = true
+                                    collapseTransition = null
+                                },
+                                onDrag = onDragAmount,
+                                onDragEnd = {
+                                    isDragging = false
+                                    vm.persistPluginPanelState()
+                                },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    toggleCollapsed(false)
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    closeMenuOpen = true
+                                },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (icon != null) {
@@ -323,89 +439,42 @@ private fun PluginPanelWindow(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
+                        PluginPanelCloseMenu(
+                            expanded = closeMenuOpen,
+                            onDismiss = { closeMenuOpen = false },
+                            onClosePanel = {
+                                closeMenuOpen = false
+                                vm.closePluginPanel(entry.key)
+                            },
+                        )
                     }
                 } else {
-                    Column(
-                        modifier = Modifier
-                            .width(panelWidthDp.dp)
-                            .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        // 1. 顶部居中拖动手柄 (与 QuickColorWindow / QuickLayerWindow 同款, 避免与按钮抢手势)
-                        //    共享组件的几何/颜色与原手绘完全一致; 原来就没有 onDragStart, 这里也不补, 保持行为不变
-                        DragPillHandle(
-                            onDrag = onDragAmount,
-                            onDragEnd = { vm.persistPluginPanelState() },
-                        )
-
-                        Spacer(Modifier.height(2.dp))
-
-                        // 2. 标题与操作按钮行 (纯点击, 无拖拽冲突)
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            if (icon != null) {
-                                Image(
-                                    bitmap = icon.asImageBitmap(),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            } else {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_plugin),
-                                    contentDescription = null,
-                                    tint = colors.accent,
-                                    modifier = Modifier.size(15.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = entry.name,
-                                color = colors.text,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
+                    val htmlMode = pluginPanelUsesHtml(entry)
+                    val widgetMode = pluginPanelUsesWidgets(entry)
+                    if (htmlMode) {
+                        val plugin = vm.installedPlugins.firstOrNull { it.id == entry.pluginId }
+                        val htmlPath = entry.htmlPath
+                        if (plugin != null && htmlPath != null) {
+                            val h = (entry.height ?: 240).coerceIn(120, maxPanelContentHeightDp)
+                            PluginWebViewHost(
+                                vm = vm,
+                                plugin = plugin,
+                                htmlPath = htmlPath,
+                                onClosePanel = { vm.closePluginPanel(entry.key) },
+                                modifier = Modifier
+                                    .width(panelWidthDp.dp)
+                                    .height(h.dp),
                             )
-                            ReIconButton(
-                                icon = R.drawable.ic_chevron_down,
-                                desc = stringResource(R.string.collapse),
-                                onTap = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    vm.setPluginPanelCollapsed(entry.key, true)
-                                },
-                                modifier = Modifier.size(22.dp),
-                                size = 22.dp,
-                                iconSize = 13.dp,
-                                tint = colors.subText,
-                            )
-                            PanelCloseButton(onClose = { vm.closePluginPanel(entry.key) }, modifier = Modifier.size(22.dp))
                         }
-
-                        Spacer(Modifier.height(8.dp))
-
-                        val htmlMode = pluginPanelUsesHtml(entry)
-                        val widgetMode = pluginPanelUsesWidgets(entry)
-                        if (htmlMode) {
-                            val plugin = vm.installedPlugins.firstOrNull { it.id == entry.pluginId }
-                            val htmlPath = entry.htmlPath
-                            if (plugin != null && htmlPath != null) {
-                                val h = (entry.height ?: 240).coerceIn(120, maxPanelContentHeightDp)
-                                PluginWebViewHost(
-                                    vm = vm,
-                                    plugin = plugin,
-                                    htmlPath = htmlPath,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(h.dp),
-                                )
-                            }
-                        } else if (widgetMode) {
-                            LaunchedEffect(entry.key, vm.pluginDocGeneration) {
-                                vm.refreshPluginPanelSurface(entry.key)
-                            }
+                    } else if (widgetMode) {
+                        LaunchedEffect(entry.key, vm.pluginDocGeneration) {
+                            vm.refreshPluginPanelSurface(entry.key)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .width(panelWidthDp.dp)
+                                .padding(4.dp),
+                        ) {
                             val tree = surface?.tree
                             when {
                                 surface?.error != null -> PluginSurfaceErrorState(
@@ -435,7 +504,13 @@ private fun PluginPanelWindow(
                                         .verticalScroll(rememberScrollState()),
                                 )
                             }
-                        } else {
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .width(panelWidthDp.dp)
+                                .padding(4.dp),
+                        ) {
                             val schema = params?.schema
                             if (schema == null) {
                                 PluginSurfaceLoadingState(
@@ -517,6 +592,26 @@ private fun PluginPanelWindow(
 
 /** surface 加载态的兜底时长: 超过它仍没有内容就改成超时提示 + 重试入口 */
 private const val PLUGIN_SURFACE_LOAD_TIMEOUT_MS = 5_000L
+
+@Composable
+private fun PluginPanelCloseMenu(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    onClosePanel: () -> Unit,
+) {
+    ReDropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        minWidth = 120.dp,
+    ) {
+        ReDropdownMenuItem(
+            text = stringResource(R.string.common_close),
+            icon = R.drawable.ic_x,
+            isDestructive = true,
+            onClick = onClosePanel,
+        )
+    }
+}
 
 /**
  * 面板/对话框共用的 surface 加载态 (无内容且无错误时挂载)。

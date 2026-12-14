@@ -456,6 +456,7 @@ class PaintViewModel : ViewModel() {
     var referenceIsFlipped by mutableStateOf(false)
     var referenceActiveTab by mutableIntStateOf(0) // 0: 图片, 1: 画布
     var referenceBarsCollapsed by mutableStateOf(false)
+    var referenceWindowCollapsed by mutableStateOf(false)
     /** 是否正在导入媒体资源 (图片/视频/参考图), 用于防止频繁连续点击导致并发 OOM 崩溃 */
     var isImportingMedia by mutableStateOf(false)
 

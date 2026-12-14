@@ -85,15 +85,20 @@ import androidx.compose.ui.window.Dialog
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.updateBrushColor
-import com.reverie.paint.model.DragGripSpec
+import com.reverie.paint.model.FloatingCollapseAnchorMode
 import com.reverie.paint.model.OklchColor
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.isFloatingWindowUnpositioned
+import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
+import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
 import com.reverie.paint.ui.theme.Glass
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Morandi
@@ -155,10 +160,39 @@ fun QuickOklchWindow(
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isDragging by remember { mutableStateOf(false) }
+    var collapseTransition by remember { mutableStateOf<FloatingPillCollapseTransition?>(null) }
+    val transitionScratch = remember { WindowOrigin() }
     val isCollapsed = vm.quickOklchCollapsed
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
         if (isCollapsed) CircleShape else corners.shape(20.dp)
+    }
+
+    LaunchedEffect(isCollapsed, windowSize) {
+        if (collapseTransition != null && windowSize != IntSize.Zero) {
+            if (Motion.currentSpeed != UiAnimationSpeed.OFF) {
+                kotlinx.coroutines.delay(220)
+            }
+            collapseTransition = null
+            vm.persistQuickOklchState(updateAnchor = true)
+        }
+    }
+
+    fun toggleCollapsed(nextCollapsed: Boolean) {
+        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
+        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
+        if (isFloatingWindowUnpositioned(vm.quickOklchWindowX, vm.quickOklchWindowY)) {
+            vm.quickOklchWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
+            vm.quickOklchWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
+        }
+        collapseTransition = FloatingPillCollapseTransition(
+            originX = vm.quickOklchWindowX,
+            originY = vm.quickOklchWindowY,
+            oldW = curW,
+            oldH = curH,
+        )
+        vm.quickOklchCollapsed = nextCollapsed
+        vm.persistQuickOklchState(updateAnchor = false)
     }
 
     var pickerMode by rememberSaveable { mutableStateOf(OklchPickerMode.HUE_PLANE) }
@@ -206,7 +240,7 @@ fun QuickOklchWindow(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .offset {
                 val unpositioned = isFloatingWindowUnpositioned(vm.quickOklchWindowX, vm.quickOklchWindowY)
@@ -224,18 +258,82 @@ fun QuickOklchWindow(
                 }
                 IntOffset(x, y)
             }
-    ) {
-        Box(
-            modifier = Modifier
-                .reportUiSlot(vm, UiPanelSlot.QUICK_OKLCH)
-                .onSizeChanged { size ->
-                    windowSize = size
-                    vm.quickOklchWindowWidth = size.width.toFloat()
-                    vm.quickOklchWindowHeight = size.height.toFloat()
-                    if (!isDragging) {
+            .onSizeChanged { size ->
+                windowSize = size
+                vm.quickOklchWindowWidth = size.width.toFloat()
+                vm.quickOklchWindowHeight = size.height.toFloat()
+                if (!isDragging) {
+                    val transition = collapseTransition
+                    if (transition != null) {
+                        val hostW = vm.floatingHostWidthPx.takeIf { it > 0f } ?: screenWidthPx
+                        val hostH = vm.floatingHostHeightPx.takeIf { it > 0f } ?: screenHeightPx
+                        resolveCollapseTransitionOrigin(
+                            originX = transition.originX,
+                            originY = transition.originY,
+                            oldW = transition.oldW,
+                            oldH = transition.oldH,
+                            newW = size.width.toFloat(),
+                            newH = size.height.toFloat(),
+                            parentW = hostW,
+                            parentH = hostH,
+                            edgeSnapThresholdPx = 0f,
+                            mode = FloatingCollapseAnchorMode.TOP_CENTER,
+                            out = transitionScratch,
+                        )
+                        vm.quickOklchWindowX = transitionScratch.x
+                        vm.quickOklchWindowY = transitionScratch.y
+                    } else {
                         vm.reapplyQuickOklchAnchor(density.density)
                     }
                 }
+            }
+            .onGloballyPositioned { windowCoords = it },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (!isCollapsed) {
+            ExternalFloatingPillHandle(
+                panelWidthDp = 256f,
+                onDragStart = {
+                    isDragging = true
+                    collapseTransition = null
+                    if (isFloatingWindowUnpositioned(vm.quickOklchWindowX, vm.quickOklchWindowY)) {
+                        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
+                        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
+                        vm.quickOklchWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
+                        vm.quickOklchWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
+                    }
+                },
+                onDrag = { dragAmount ->
+                    vm.quickOklchWindowX += dragAmount.x
+                    vm.quickOklchWindowY += dragAmount.y
+                    vm.clampQuickWindowsToSafeArea(
+                        vm.floatingHostWidthPx,
+                        vm.floatingHostHeightPx,
+                        density.density,
+                        persist = false,
+                    )
+                },
+                onDragEnd = {
+                    isDragging = false
+                    vm.persistQuickOklchState(updateAnchor = true)
+                },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    toggleCollapsed(true)
+                },
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    val root = windowCoords ?: return@onGloballyPositioned
+                    val pos = root.localPositionOf(coords, Offset.Zero)
+                    vm.quickOklchGrip.update(
+                        pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
+                    )
+                },
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .reportUiSlot(vm, UiPanelSlot.QUICK_OKLCH)
                 .systemHoverIcon(context)
                 .clip(windowShape)
                 .evadablePanelSurface(
@@ -247,7 +345,6 @@ fun QuickOklchWindow(
                 )
                 .evadablePanelContent(vm, UiPanelSlot.QUICK_OKLCH)
                 .animateContentSize(Motion.enterSpring())
-                .onGloballyPositioned { windowCoords = it }
         ) {
             if (isCollapsed) {
                 DisposableEffect(Unit) {
@@ -268,6 +365,7 @@ fun QuickOklchWindow(
                             detectDragGestures(
                                 onDragStart = {
                                     isDragging = true
+                                    collapseTransition = null
                                     if (isFloatingWindowUnpositioned(vm.quickOklchWindowX, vm.quickOklchWindowY)) {
                                         val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                         val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -297,8 +395,7 @@ fun QuickOklchWindow(
                         }
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            vm.quickOklchCollapsed = false
-                            vm.persistQuickOklchState()
+                            toggleCollapsed(false)
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -318,73 +415,9 @@ fun QuickOklchWindow(
                 Column(
                     modifier = Modifier
                         .width(256.dp)
-                        .padding(start = 9.dp, end = 9.dp, top = 4.dp, bottom = 6.dp),
+                        .padding(start = 9.dp, end = 9.dp, top = 5.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 1. 顶部小横条: 兼具拖动手柄与点击收起折叠 (独立居中，避免与操作项重叠)
-                    val handleSource = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .size(DragGripSpec.PILL_WIDTH_DP.dp, DragGripSpec.PILL_HEIGHT_DP.dp)
-                            .onGloballyPositioned { coords ->
-                                val root = windowCoords ?: return@onGloballyPositioned
-                                val pos = root.localPositionOf(coords, Offset.Zero)
-                                vm.quickOklchGrip.update(
-                                    pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
-                                )
-                            }
-                            .pointerInput(Unit) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        isDragging = true
-                                        if (isFloatingWindowUnpositioned(vm.quickOklchWindowX, vm.quickOklchWindowY)) {
-                                            val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
-                                            val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
-                                            vm.quickOklchWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
-                                            vm.quickOklchWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        isDragging = false
-                                        vm.persistQuickOklchState(updateAnchor = true)
-                                    },
-                                    onDragCancel = {
-                                        isDragging = false
-                                        vm.persistQuickOklchState(updateAnchor = true)
-                                    },
-                                ) { change, dragAmount ->
-                                    change.consume()
-                                    vm.quickOklchWindowX += dragAmount.x
-                                    vm.quickOklchWindowY += dragAmount.y
-                                    vm.clampQuickWindowsToSafeArea(
-                                        vm.floatingHostWidthPx,
-                                        vm.floatingHostHeightPx,
-                                        density.density,
-                                        persist = false,
-                                    )
-                                }
-                            }
-                            .pressScale(handleSource, pressedScale = 0.92f)
-                            .clickable(
-                                interactionSource = handleSource,
-                                indication = null,
-                            ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                vm.quickOklchCollapsed = true
-                                vm.persistQuickOklchState()
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp, 3.5.dp)
-                                .clip(CircleShape)
-                                .background(Morandi.subText.copy(alpha = 0.5f))
-                        )
-                    }
-
-                    Spacer(Modifier.height(2.dp))
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -442,7 +475,7 @@ fun QuickOklchWindow(
                             }
                         }
 
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
 
                     // 2. 视角模式分段切换 (切片 / 色轮 / 滑块)
                     OklchModeSegmentedTabs(

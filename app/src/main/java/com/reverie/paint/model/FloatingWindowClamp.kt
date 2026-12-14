@@ -52,6 +52,10 @@ object DragGripSpec {
     const val PILL_WIDTH_DP = 60f
     const val PILL_HEIGHT_DP = 16f
 
+    /** 外置悬浮极简小横条热区尺寸 */
+    const val EXTERNAL_PILL_WIDTH_DP = 64f
+    const val EXTERNAL_PILL_HEIGHT_DP = 15f
+
     /** 参考窗顶栏 (展开态) */
     const val REFERENCE_TOP_BAR_HEIGHT_DP = 38f
 
@@ -251,11 +255,13 @@ fun resolveEdgeAnchor(
 /**
  * 悬浮小窗折叠/展开切换时的位置锚定策略。
  * - [TOP_GRIP]: 竖条模式（顶部横向抓握条），切换时顶缘固定在抓握条所在 Y，水平按贴边/居中对齐。
+ * - [TOP_CENTER]: 顶部外置居中横条模式，切换时始终以顶缘正中横条位置对称对齐，不向左右贴边吸附。
  * - [LEFT_GRIP]: 横条模式（左侧纵向抓握条），切换时左缘固定在抓握条所在 X，垂直居中对齐。
  * - [TOP_LEFT]: 多列网格模式（左上角折叠入口），切换时固定左上角原点。
  */
 enum class FloatingCollapseAnchorMode {
     TOP_GRIP,
+    TOP_CENTER,
     LEFT_GRIP,
     TOP_LEFT,
 }
@@ -290,6 +296,10 @@ fun resolveCollapseTransitionOrigin(
                 distLeft <= edgeSnapThresholdPx -> originX
                 else -> originX + (oldW - newW) / 2f
             }
+        }
+        FloatingCollapseAnchorMode.TOP_CENTER -> {
+            rawX = originX + (oldW - newW) / 2f
+            rawY = originY
         }
         FloatingCollapseAnchorMode.LEFT_GRIP -> {
             rawX = originX

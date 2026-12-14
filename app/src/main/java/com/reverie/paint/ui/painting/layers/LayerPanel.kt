@@ -143,9 +143,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.mutableStateListOf
 import android.widget.Toast
-import com.reverie.paint.ui.components.DragPillHandle
-import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.PinButton
+import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.UiPanelSlot
@@ -292,8 +290,77 @@ fun LayerPanel(
 
     val cardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
-            modifier =
-                cardModifier
+            modifier = cardModifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (vm.panelPinningEnabled) {
+                val config = androidx.compose.ui.platform.LocalConfiguration.current
+                val hostW = if (vm.floatingHostWidthPx > 0f) {
+                    vm.floatingHostWidthPx
+                } else {
+                    with(density) { config.screenWidthDp.dp.toPx() }
+                }
+                val hostH = if (vm.floatingHostHeightPx > 0f) {
+                    vm.floatingHostHeightPx
+                } else {
+                    with(density) { config.screenHeightDp.dp.toPx() }
+                }
+                val keepInside = 48f * density.density
+
+                ExternalPinnedPanelTopBar(
+                    panelWidthDp = 300f,
+                    isPinned = vm.isLayerPanelPinned,
+                    onTogglePin = {
+                        vm.isLayerPanelPinned = !vm.isLayerPanelPinned
+                        if (!vm.isLayerPanelPinned) {
+                            vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                        }
+                        Toast.makeText(
+                            context,
+                            if (vm.isLayerPanelPinned) context.getString(R.string.layer_pin_hint) else context.getString(R.string.layer_unpin_hint),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onClose = onClose,
+                    onDragStart = { isDraggingPanel = true },
+                    onDrag = { dragAmount ->
+                        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+                        val nextOffset = clampFloatingDragOffset(
+                            restX = restX,
+                            restY = restY,
+                            currentOffset = vm.layerPanelOffset,
+                            dragAmount = dragAmount,
+                            hostW = hostW,
+                            hostH = hostH,
+                            panelW = panelW,
+                            panelH = panelH,
+                            gripLeft = pillGripRect[0],
+                            gripTop = pillGripRect[1],
+                            gripW = pillGripRect[2],
+                            gripH = pillGripRect[3],
+                            keepInsidePx = keepInside,
+                            out = panelClampOut,
+                        )
+                        vm.setLayerPanelOffsetResolved(nextOffset)
+                    },
+                    onDragEnd = {
+                        isDraggingPanel = false
+                        if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
+                            captureEdgeAnchor(
+                                restX + vm.layerPanelOffset.x,
+                                restY + vm.layerPanelOffset.y,
+                                panelW,
+                                panelH,
+                                hostW,
+                                hostH,
+                            )?.let { vm.layerPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
+                        }
+                    },
+                )
+            }
+
+            Column(
+                modifier = Modifier
                     .systemHoverIcon(context)
                     .width(300.dp)
                     .heightIn(max = (LocalConfiguration.current.screenHeightDp * 3 / 4).dp)
@@ -329,89 +396,7 @@ fun LayerPanel(
                         indication = null,
                         onClick = {},
                     ),
-        ) {
-            // Header Bar: Drag Handle Pill in center, Pin Button & Close Button on right (only when enabled)
-            if (vm.panelPinningEnabled) {
-                val config = androidx.compose.ui.platform.LocalConfiguration.current
-                val hostW = if (vm.floatingHostWidthPx > 0f) {
-                    vm.floatingHostWidthPx
-                } else {
-                    with(density) { config.screenWidthDp.dp.toPx() }
-                }
-                val hostH = if (vm.floatingHostHeightPx > 0f) {
-                    vm.floatingHostHeightPx
-                } else {
-                    with(density) { config.screenHeightDp.dp.toPx() }
-                }
-                val keepInside = 48f * density.density
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
-                ) {
-                    DragPillHandle(
-                        onDragStart = { isDraggingPanel = true },
-                        onDrag = { dragAmount ->
-                            topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
-                            val nextOffset = clampFloatingDragOffset(
-                                restX = restX,
-                                restY = restY,
-                                currentOffset = vm.layerPanelOffset,
-                                dragAmount = dragAmount,
-                                hostW = hostW,
-                                hostH = hostH,
-                                panelW = panelW,
-                                panelH = panelH,
-                                gripLeft = pillGripRect[0],
-                                gripTop = pillGripRect[1],
-                                gripW = pillGripRect[2],
-                                gripH = pillGripRect[3],
-                                keepInsidePx = keepInside,
-                                out = panelClampOut,
-                            )
-                            vm.setLayerPanelOffsetResolved(nextOffset)
-                        },
-                        onDragEnd = {
-                            isDraggingPanel = false
-                            if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
-                                captureEdgeAnchor(
-                                    restX + vm.layerPanelOffset.x,
-                                    restY + vm.layerPanelOffset.y,
-                                    panelW,
-                                    panelH,
-                                    hostW,
-                                    hostH,
-                                )?.let { vm.layerPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                    Row(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        PinButton(
-                            isPinned = vm.isLayerPanelPinned,
-                            onClick = {
-                                vm.isLayerPanelPinned = !vm.isLayerPanelPinned
-                                if (!vm.isLayerPanelPinned) {
-                                    vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
-                                }
-                                Toast.makeText(
-                                    context,
-                                    if (vm.isLayerPanelPinned) context.getString(R.string.layer_pin_hint) else context.getString(R.string.layer_unpin_hint),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                        if (vm.isLayerPanelPinned) {
-                            PanelCloseButton(onClose = onClose)
-                        }
-                    }
-                }
-            }
+            ) {
 
             AnimatedContent(
                 targetState = view,
@@ -558,6 +543,7 @@ fun LayerPanel(
                     }
                 }
             }
+        }
         }
     }
 

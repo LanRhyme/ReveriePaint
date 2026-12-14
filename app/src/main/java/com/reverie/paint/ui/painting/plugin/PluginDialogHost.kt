@@ -116,6 +116,7 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                     vm = vm,
                     plugin = plugin,
                     htmlPath = htmlPath,
+                    onClosePanel = { vm.closePluginDialog() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(dialogContentHeight),

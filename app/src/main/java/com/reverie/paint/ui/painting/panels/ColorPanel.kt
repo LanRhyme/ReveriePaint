@@ -46,13 +46,11 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.captureEdgeAnchor
+import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
 import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
 import com.reverie.paint.ui.painting.clampFloatingDragOffset
 import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.painting.topCenteredPillGrip
-import com.reverie.paint.ui.components.DragPillHandle
-import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.PinButton
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
@@ -146,108 +144,117 @@ fun ColorPanel(
 
     val cardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
-            modifier = cardModifier
-                .systemHoverIcon(context)
-                .width(280.dp)
-                .clip(panelShape)
-                .evadablePanelSurface(
-                    vm = vm,
-                    slot = UiPanelSlot.PINNED_COLOR_PANEL,
-                    shape = panelShape,
-                    baseOpacity = opacity,
-                    hazeState = hazeState,
-                    drawBorder = vm.panelPinningEnabled && vm.isColorPanelPinned,
-                )
-                .evadablePanelContent(vm, UiPanelSlot.PINNED_COLOR_PANEL)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
-                .padding(12.dp)
+            modifier = cardModifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            val config = androidx.compose.ui.platform.LocalConfiguration.current
-            val hostW = if (vm.floatingHostWidthPx > 0f) {
-                vm.floatingHostWidthPx
-            } else {
-                with(density) { config.screenWidthDp.dp.toPx() }
-            }
-            val hostH = if (vm.floatingHostHeightPx > 0f) {
-                vm.floatingHostHeightPx
-            } else {
-                with(density) { config.screenHeightDp.dp.toPx() }
-            }
-            val keepInside = 48f * density.density
+            if (vm.panelPinningEnabled) {
+                val config = androidx.compose.ui.platform.LocalConfiguration.current
+                val hostW = if (vm.floatingHostWidthPx > 0f) {
+                    vm.floatingHostWidthPx
+                } else {
+                    with(density) { config.screenWidthDp.dp.toPx() }
+                }
+                val hostH = if (vm.floatingHostHeightPx > 0f) {
+                    vm.floatingHostHeightPx
+                } else {
+                    with(density) { config.screenHeightDp.dp.toPx() }
+                }
+                val keepInside = 48f * density.density
 
-            // 1. Header: Drag handle pill + Title + Pin button + Color Preview Swatches
-            ColorPanelHeader(
-                activeTab = vm.colorPanelTab,
-                brushColor = vm.brushColor,
-                secondaryColor = vm.brushSecondaryColor,
-                pinningEnabled = vm.panelPinningEnabled,
-                isPinned = vm.panelPinningEnabled && vm.isColorPanelPinned,
-                onTogglePin = {
-                    vm.isColorPanelPinned = !vm.isColorPanelPinned
-                    if (!vm.isColorPanelPinned) {
-                        vm.colorPanelOffset = androidx.compose.ui.geometry.Offset.Zero
-                    }
-                    Toast.makeText(
-                        context,
-                        if (vm.isColorPanelPinned) context.getString(R.string.color_pin_hint) else context.getString(R.string.color_unpin_hint),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                },
-                onClose = onClose,
-                onSwapColors = {
-                    try {
-                        val c = android.graphics.Color.parseColor(vm.brushSecondaryColor)
-                        val modelHsv = rgbToHsvModel(c, vm.colorModel)
-                        hue = modelHsv[0]
-                        sat = modelHsv[1]
-                        valB = modelHsv[2]
-                    } catch (_: Exception) {}
-                    lastSelfUpdatedHex = ""
-                    vm.swapColors()
-                },
-                onDragHandleStart = { isDraggingPanel = true },
-                onDragHandle = { dragAmount ->
-                    topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
-                    val nextOffset = clampFloatingDragOffset(
-                        restX = restX,
-                        restY = restY,
-                        currentOffset = vm.colorPanelOffset,
-                        dragAmount = dragAmount,
-                        hostW = hostW,
-                        hostH = hostH,
-                        panelW = panelW,
-                        panelH = panelH,
-                        gripLeft = pillGripRect[0],
-                        gripTop = pillGripRect[1],
-                        gripW = pillGripRect[2],
-                        gripH = pillGripRect[3],
-                        keepInsidePx = keepInside,
-                        out = panelClampOut,
+                ExternalPinnedPanelTopBar(
+                    panelWidthDp = 280f,
+                    isPinned = vm.isColorPanelPinned,
+                    onTogglePin = {
+                        vm.isColorPanelPinned = !vm.isColorPanelPinned
+                        if (!vm.isColorPanelPinned) {
+                            vm.colorPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                        }
+                        Toast.makeText(
+                            context,
+                            if (vm.isColorPanelPinned) context.getString(R.string.color_pin_hint) else context.getString(R.string.color_unpin_hint),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onClose = onClose,
+                    onDragStart = { isDraggingPanel = true },
+                    onDrag = { dragAmount ->
+                        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+                        val nextOffset = clampFloatingDragOffset(
+                            restX = restX,
+                            restY = restY,
+                            currentOffset = vm.colorPanelOffset,
+                            dragAmount = dragAmount,
+                            hostW = hostW,
+                            hostH = hostH,
+                            panelW = panelW,
+                            panelH = panelH,
+                            gripLeft = pillGripRect[0],
+                            gripTop = pillGripRect[1],
+                            gripW = pillGripRect[2],
+                            gripH = pillGripRect[3],
+                            keepInsidePx = keepInside,
+                            out = panelClampOut,
+                        )
+                        vm.setColorPanelOffsetResolved(nextOffset)
+                    },
+                    onDragEnd = {
+                        isDraggingPanel = false
+                        if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
+                            captureEdgeAnchor(
+                                restX + vm.colorPanelOffset.x,
+                                restY + vm.colorPanelOffset.y,
+                                panelW,
+                                panelH,
+                                hostW,
+                                hostH,
+                            )?.let { vm.colorPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
+                        }
+                    },
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .systemHoverIcon(context)
+                    .width(280.dp)
+                    .clip(panelShape)
+                    .evadablePanelSurface(
+                        vm = vm,
+                        slot = UiPanelSlot.PINNED_COLOR_PANEL,
+                        shape = panelShape,
+                        baseOpacity = opacity,
+                        hazeState = hazeState,
+                        drawBorder = vm.panelPinningEnabled && vm.isColorPanelPinned,
                     )
-                    vm.setColorPanelOffsetResolved(nextOffset)
-                },
-                onDragHandleEnd = {
-                    isDraggingPanel = false
-                    if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
-                        captureEdgeAnchor(
-                            restX + vm.colorPanelOffset.x,
-                            restY + vm.colorPanelOffset.y,
-                            panelW,
-                            panelH,
-                            hostW,
-                            hostH,
-                        )?.let { vm.colorPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
-                    }
-                },
-                onColorDropStart = onColorDropStart,
-                onColorDropMove = onColorDropMove,
-                onColorDropEnd = onColorDropEnd,
-                onColorDropCancel = onColorDropCancel,
-            )
+                    .evadablePanelContent(vm, UiPanelSlot.PINNED_COLOR_PANEL)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(12.dp)
+            ) {
+                // 1. Header: Title + Color Preview Swatches
+                ColorPanelHeader(
+                    activeTab = vm.colorPanelTab,
+                    brushColor = vm.brushColor,
+                    secondaryColor = vm.brushSecondaryColor,
+                    onSwapColors = {
+                        try {
+                            val c = android.graphics.Color.parseColor(vm.brushSecondaryColor)
+                            val modelHsv = rgbToHsvModel(c, vm.colorModel)
+                            hue = modelHsv[0]
+                            sat = modelHsv[1]
+                            valB = modelHsv[2]
+                        } catch (_: Exception) {}
+                        lastSelfUpdatedHex = ""
+                        vm.swapColors()
+                    },
+                    onColorDropStart = onColorDropStart,
+                    onColorDropMove = onColorDropMove,
+                    onColorDropEnd = onColorDropEnd,
+                    onColorDropCancel = onColorDropCancel,
+                )
 
             Spacer(Modifier.height(8.dp))
 
@@ -330,6 +337,7 @@ fun ColorPanel(
                     vm.updateColorPanelTab(newTab)
                 }
             )
+            }
         }
     }
 
@@ -443,104 +451,59 @@ private fun ColorPanelHeader(
     activeTab: Int,
     brushColor: String,
     secondaryColor: String,
-    pinningEnabled: Boolean = false,
-    isPinned: Boolean,
-    onTogglePin: () -> Unit,
-    onClose: () -> Unit,
     onSwapColors: () -> Unit,
-    onDragHandle: (Offset) -> Unit,
-    onDragHandleStart: () -> Unit = {},
-    onDragHandleEnd: () -> Unit = {},
     onColorDropStart: ((Offset) -> Unit)? = null,
     onColorDropMove: ((Offset) -> Unit)? = null,
     onColorDropEnd: ((Offset) -> Unit)? = null,
     onColorDropCancel: (() -> Unit)? = null,
 ) {
-    Column(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        if (pinningEnabled) {
-            // Drag Handle Pill (supports dragging to move panel freely)
-            DragPillHandle(
-                onDrag = onDragHandle,
-                onDragStart = onDragHandleStart,
-                onDragEnd = onDragHandleEnd,
-            )
-            Spacer(Modifier.height(2.dp))
-        }
+        Text(
+            text = when (activeTab) {
+                0 -> stringResource(R.string.color_tab_wheel)
+                1 -> stringResource(R.string.color_tab_square)
+                2 -> stringResource(R.string.color_tab_harmony)
+                3 -> stringResource(R.string.color_tab_palette)
+                else -> stringResource(R.string.color_tab_slider)
+            },
+            color = Morandi.text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold
+        )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // Right controls: Foreground / Background Colors Swap Box
+        Box(
+            modifier = Modifier
+                .size(34.dp, 24.dp)
+                .tapOrDragGesture(
+                    onTap = onSwapColors,
+                    onDragStart = onColorDropStart,
+                    onDragMove = onColorDropMove,
+                    onDragEnd = onColorDropEnd,
+                    onDragCancel = onColorDropCancel,
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            // Title + Pin toggle button
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = when (activeTab) {
-                        0 -> stringResource(R.string.color_tab_wheel)
-                        1 -> stringResource(R.string.color_tab_square)
-                        2 -> stringResource(R.string.color_tab_harmony)
-                        3 -> stringResource(R.string.color_tab_palette)
-                        else -> stringResource(R.string.color_tab_slider)
-                    },
-                    color = Morandi.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                if (pinningEnabled) {
-                    // Pin toggle icon button
-                    PinButton(
-                        isPinned = isPinned,
-                        onClick = onTogglePin,
-                    )
-                }
-            }
-
-            // Right controls: Foreground / Background Colors Swap Box & Optional Close Button when Pinned
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp, 24.dp)
-                        .tapOrDragGesture(
-                            onTap = onSwapColors,
-                            onDragStart = onColorDropStart,
-                            onDragMove = onColorDropMove,
-                            onDragEnd = onColorDropEnd,
-                            onDragCancel = onColorDropCancel,
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Background Color Box (bottom right)
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .align(Alignment.BottomEnd)
-                            .clip(Theme.cornerShape(4.dp))
-                            .background(Color(android.graphics.Color.parseColor(secondaryColor)))
-                    )
-                    // Foreground Color Box (top left)
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .align(Alignment.TopStart)
-                            .clip(Theme.cornerShape(4.dp))
-                            .background(Color(android.graphics.Color.parseColor(brushColor)))
-                    )
-                }
-
-                if (isPinned) {
-                    PanelCloseButton(onClose = onClose)
-                }
-            }
+            // Background Color Box (bottom right)
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .align(Alignment.BottomEnd)
+                    .clip(Theme.cornerShape(4.dp))
+                    .background(Color(android.graphics.Color.parseColor(secondaryColor)))
+            )
+            // Foreground Color Box (top left)
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .align(Alignment.TopStart)
+                    .clip(Theme.cornerShape(4.dp))
+                    .background(Color(android.graphics.Color.parseColor(brushColor)))
+            )
         }
     }
 }

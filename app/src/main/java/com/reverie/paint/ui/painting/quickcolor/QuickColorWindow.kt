@@ -64,9 +64,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.model.FloatingCollapseAnchorMode
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.isFloatingWindowUnpositioned
-import com.reverie.paint.ui.components.DragPillHandle
+import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.PanelCloseButton
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
@@ -74,6 +77,8 @@ import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
+import com.reverie.paint.ui.painting.ExternalFloatingPillHandle
+import com.reverie.paint.ui.painting.FloatingPillCollapseTransition
 import com.reverie.paint.ui.painting.panels.CompactHsvSlider
 import com.reverie.paint.ui.painting.panels.RainbowHueColors
 import com.reverie.paint.ui.painting.panels.SquarePaletteSwatchesGrid
@@ -129,6 +134,8 @@ fun QuickColorWindow(
     var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var isDragging by remember { mutableStateOf(false) }
+    var collapseTransition by remember { mutableStateOf<FloatingPillCollapseTransition?>(null) }
+    val transitionScratch = remember { WindowOrigin() }
     // 顶部「面板偏好」菜单(随笔尖弹出 / 落笔自动收起)
     var quickColorSettingsOpen by remember { mutableStateOf(false) }
 
@@ -138,6 +145,33 @@ fun QuickColorWindow(
     val marginPx = with(density) { 8.dp.toPx() }
     val defaultW = with(density) { if (isCollapsed) 48.dp.toPx() else 212.dp.toPx() }
     val defaultH = with(density) { if (isCollapsed) 48.dp.toPx() else 272.dp.toPx() }
+
+    LaunchedEffect(isCollapsed, windowSize) {
+        if (collapseTransition != null && windowSize != IntSize.Zero) {
+            if (Motion.currentSpeed != UiAnimationSpeed.OFF) {
+                kotlinx.coroutines.delay(220)
+            }
+            collapseTransition = null
+            vm.persistQuickColorState(updateAnchor = true)
+        }
+    }
+
+    fun toggleCollapsed(nextCollapsed: Boolean) {
+        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
+        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
+        if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
+            vm.quickColorWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
+            vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
+        }
+        collapseTransition = FloatingPillCollapseTransition(
+            originX = vm.quickColorWindowX,
+            originY = vm.quickColorWindowY,
+            oldW = curW,
+            oldH = curH,
+        )
+        vm.quickColorCollapsed = nextCollapsed
+        vm.persistQuickColorState(updateAnchor = false)
+    }
 
     // HSV 颜色状态 (严格跟随 vm.colorModel 进行非线性映射)
     val initialHsv = remember(vm.colorModel) {
@@ -206,7 +240,7 @@ fun QuickColorWindow(
         }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .offset {
                 val unpositioned = isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)
@@ -224,18 +258,82 @@ fun QuickColorWindow(
                 }
                 IntOffset(x, y)
             }
-    ) {
-        Box(
-            modifier = Modifier
-                .reportUiSlot(vm, UiPanelSlot.QUICK_COLOR)
-                .onSizeChanged { size ->
-                    windowSize = size
-                    vm.quickColorWindowWidth = size.width.toFloat()
-                    vm.quickColorWindowHeight = size.height.toFloat()
-                    if (!isDragging) {
+            .onSizeChanged { size ->
+                windowSize = size
+                vm.quickColorWindowWidth = size.width.toFloat()
+                vm.quickColorWindowHeight = size.height.toFloat()
+                if (!isDragging) {
+                    val transition = collapseTransition
+                    if (transition != null) {
+                        val hostW = vm.floatingHostWidthPx.takeIf { it > 0f } ?: screenWidthPx
+                        val hostH = vm.floatingHostHeightPx.takeIf { it > 0f } ?: screenHeightPx
+                        resolveCollapseTransitionOrigin(
+                            originX = transition.originX,
+                            originY = transition.originY,
+                            oldW = transition.oldW,
+                            oldH = transition.oldH,
+                            newW = size.width.toFloat(),
+                            newH = size.height.toFloat(),
+                            parentW = hostW,
+                            parentH = hostH,
+                            edgeSnapThresholdPx = 0f,
+                            mode = FloatingCollapseAnchorMode.TOP_CENTER,
+                            out = transitionScratch,
+                        )
+                        vm.quickColorWindowX = transitionScratch.x
+                        vm.quickColorWindowY = transitionScratch.y
+                    } else {
                         vm.reapplyQuickColorAnchor(density.density)
                     }
                 }
+            }
+            .onGloballyPositioned { windowCoords = it },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (!isCollapsed) {
+            ExternalFloatingPillHandle(
+                panelWidthDp = 212f,
+                onDragStart = {
+                    isDragging = true
+                    collapseTransition = null
+                    if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
+                        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
+                        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
+                        vm.quickColorWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
+                        vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
+                    }
+                },
+                onDrag = { dragAmount ->
+                    vm.quickColorWindowX += dragAmount.x
+                    vm.quickColorWindowY += dragAmount.y
+                    vm.clampQuickWindowsToSafeArea(
+                        vm.floatingHostWidthPx,
+                        vm.floatingHostHeightPx,
+                        density.density,
+                        persist = false,
+                    )
+                },
+                onDragEnd = {
+                    isDragging = false
+                    vm.persistQuickColorState(updateAnchor = true)
+                },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    toggleCollapsed(true)
+                },
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    val root = windowCoords ?: return@onGloballyPositioned
+                    val pos = root.localPositionOf(coords, Offset.Zero)
+                    vm.quickColorGrip.update(
+                        pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
+                    )
+                },
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .reportUiSlot(vm, UiPanelSlot.QUICK_COLOR)
                 .systemHoverIcon(context)
                 .clip(windowShape)
                 .evadablePanelSurface(
@@ -248,7 +346,6 @@ fun QuickColorWindow(
                 .evadablePanelContent(vm, UiPanelSlot.QUICK_COLOR)
                 // 去掉 animateContentSize: 它与该面板的 haze/阴影图层叠加时, 过渡帧会渲染
                 // 成偏小的错误边界 (只露出顶部约 33% 宽 × 49% 高), 观感是"先露一小块再展开"。
-                .onGloballyPositioned { windowCoords = it }
         ) {
             if (isCollapsed) {
                 DisposableEffect(Unit) {
@@ -269,6 +366,7 @@ fun QuickColorWindow(
                             detectDragGestures(
                                 onDragStart = {
                                     isDragging = true
+                                    collapseTransition = null
                                     if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
                                         val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
                                         val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
@@ -298,8 +396,7 @@ fun QuickColorWindow(
                         }
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            vm.quickColorCollapsed = false
-                            vm.persistQuickColorState()
+                            toggleCollapsed(false)
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -319,45 +416,9 @@ fun QuickColorWindow(
                 Column(
                     modifier = Modifier
                         .width(212.dp)
-                        .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 6.dp),
+                        .padding(start = 8.dp, end = 8.dp, top = 5.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    // 1. 顶部操作栏: 拖动手柄 (独立居中，避免与操作项重叠)
-                    DragPillHandle(
-                        onDragStart = {
-                            isDragging = true
-                            if (isFloatingWindowUnpositioned(vm.quickColorWindowX, vm.quickColorWindowY)) {
-                                val curW = if (windowSize.width > 0) windowSize.width.toFloat() else defaultW
-                                val curH = if (windowSize.height > 0) windowSize.height.toFloat() else defaultH
-                                vm.quickColorWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
-                                vm.quickColorWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
-                            }
-                        },
-                        onDrag = { dragAmount ->
-                            vm.quickColorWindowX += dragAmount.x
-                            vm.quickColorWindowY += dragAmount.y
-                            vm.clampQuickWindowsToSafeArea(
-                                vm.floatingHostWidthPx,
-                                vm.floatingHostHeightPx,
-                                density.density,
-                                persist = false,
-                            )
-                        },
-                        onDragEnd = {
-                            isDragging = false
-                            vm.persistQuickColorState(updateAnchor = true)
-                        },
-                        modifier = Modifier.onGloballyPositioned { coords ->
-                            val root = windowCoords ?: return@onGloballyPositioned
-                            val pos = root.localPositionOf(coords, Offset.Zero)
-                            vm.quickColorGrip.update(
-                                pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
-                            )
-                        },
-                    )
-
-                    Spacer(Modifier.height(2.dp))
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -491,7 +552,7 @@ fun QuickColorWindow(
                                     val settingsColors = com.reverie.paint.ui.theme.Theme.current
                                     Box(
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(24.dp)
                                             .clip(CircleShape)
                                             .clickable { quickColorSettingsOpen = true },
                                         contentAlignment = Alignment.Center,

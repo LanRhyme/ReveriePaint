@@ -7,13 +7,21 @@ package com.reverie.paint.ui.painting
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -42,6 +50,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -70,10 +79,14 @@ import com.reverie.paint.core.switchToBrushAfterLongPressPick
 import com.reverie.paint.core.updateBrushColor
 import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.EyedropperLoupeStyle
+import com.reverie.paint.model.FloatingCollapseAnchorMode
+import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
+import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.model.isFloatingWindowUnpositioned
+import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.model.shouldUseDarkEyedropperCrosshair
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.reportUiSlot
@@ -99,6 +112,7 @@ import com.reverie.paint.core.applyReferenceAlbumSelection
 import com.reverie.paint.core.clearReferenceImage
 import com.reverie.paint.core.importReferenceImagesFromUris
 import com.reverie.paint.core.persistReferenceState
+import com.reverie.paint.core.reapplyReferenceAnchor
 import com.reverie.paint.core.resetReferenceTransform
 import com.reverie.paint.core.updateReferenceAllowRotation
 
@@ -141,8 +155,51 @@ fun ReferenceWindow(
             }
         }
     }
-    val windowShape = Theme.cornerShape(16.dp)
+    val isCollapsed = vm.referenceWindowCollapsed
+    val corners = Theme.corners
+    val windowShape = remember(isCollapsed, corners) {
+        if (isCollapsed) CircleShape else corners.shape(16.dp)
+    }
+    var windowSize by remember { mutableStateOf(IntSize.Zero) }
     var windowCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var isDragging by remember { mutableStateOf(false) }
+    var collapseTransition by remember { mutableStateOf<FloatingPillCollapseTransition?>(null) }
+    val transitionScratch = remember { WindowOrigin() }
+
+    DisposableEffect(Unit) {
+        onDispose { vm.referenceGrip.clear() }
+    }
+
+    LaunchedEffect(isCollapsed, windowSize) {
+        if (collapseTransition != null && windowSize != IntSize.Zero) {
+            if (Motion.currentSpeed != UiAnimationSpeed.OFF) {
+                kotlinx.coroutines.delay(220)
+            }
+            collapseTransition = null
+            vm.persistReferenceState(updateAnchor = true)
+        }
+    }
+
+    fun toggleCollapsed(nextCollapsed: Boolean) {
+        val fallbackW = with(density) { (if (isCollapsed) 46f else vm.referenceWindowWidth).dp.toPx() }
+        val fallbackH = with(density) {
+            (if (isCollapsed) 46f else vm.referenceWindowHeight + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx()
+        }
+        val curW = if (windowSize.width > 0) windowSize.width.toFloat() else fallbackW
+        val curH = if (windowSize.height > 0) windowSize.height.toFloat() else fallbackH
+        if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) {
+            vm.referenceWindowX = ((screenWidthPx - curW) / 2f).coerceAtLeast(0f)
+            vm.referenceWindowY = ((screenHeightPx - curH) / 2f).coerceAtLeast(0f)
+        }
+        collapseTransition = FloatingPillCollapseTransition(
+            originX = vm.referenceWindowX,
+            originY = vm.referenceWindowY,
+            oldW = curW,
+            oldH = curH,
+        )
+        vm.referenceWindowCollapsed = nextCollapsed
+        vm.persistReferenceState(updateAnchor = false)
+    }
 
     val haptic = LocalHapticFeedback.current
     var isEyedropping by remember { mutableStateOf(false) }
@@ -165,38 +222,208 @@ fun ReferenceWindow(
     var lastTapTimeMs by remember { mutableLongStateOf(0L) }
 
     // Floating Window Container
-    Box(
+    Column(
         modifier = modifier
             .offset {
                 val unpositioned = isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)
+                val defaultW = with(density) { (if (isCollapsed) 46f else vm.referenceWindowWidth).dp.toPx() }
+                val defaultH = with(density) {
+                    (if (isCollapsed) 46f else vm.referenceWindowHeight + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx()
+                }
                 val x = if (!unpositioned) {
                     vm.referenceWindowX.roundToInt()
                 } else {
-                    val panelWPx = with(density) { vm.referenceWindowWidth.dp.toPx() }
-                    ((screenWidthPx - panelWPx) / 2f).coerceAtLeast(0f).roundToInt()
+                    ((screenWidthPx - defaultW) / 2f).coerceAtLeast(0f).roundToInt()
                 }
                 val y = if (!unpositioned) {
                     vm.referenceWindowY.roundToInt()
                 } else {
-                    val panelHPx = with(density) { vm.referenceWindowHeight.dp.toPx() }
-                    ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f).roundToInt()
+                    ((screenHeightPx - defaultH) / 2f).coerceAtLeast(0f).roundToInt()
                 }
                 IntOffset(x, y)
             }
-            .size(vm.referenceWindowWidth.dp, vm.referenceWindowHeight.dp)
-            .reportUiSlot(vm, UiPanelSlot.REFERENCE_WINDOW)
-            .systemHoverIcon(context)
-            .clip(windowShape)
-            .evadablePanelSurface(
-                vm = vm,
-                slot = UiPanelSlot.REFERENCE_WINDOW,
-                shape = windowShape,
-                baseOpacity = opacity,
-                hazeState = hazeState,
-            )
-            .evadablePanelContent(vm, UiPanelSlot.REFERENCE_WINDOW)
-            .onGloballyPositioned { windowCoords = it }
+            .onSizeChanged { size ->
+                windowSize = size
+                if (!isDragging) {
+                    val transition = collapseTransition
+                    if (transition != null) {
+                        val hostW = vm.floatingHostWidthPx.takeIf { it > 0f } ?: screenWidthPx
+                        val hostH = vm.floatingHostHeightPx.takeIf { it > 0f } ?: screenHeightPx
+                        resolveCollapseTransitionOrigin(
+                            originX = transition.originX,
+                            originY = transition.originY,
+                            oldW = transition.oldW,
+                            oldH = transition.oldH,
+                            newW = size.width.toFloat(),
+                            newH = size.height.toFloat(),
+                            parentW = hostW,
+                            parentH = hostH,
+                            edgeSnapThresholdPx = 0f,
+                            mode = FloatingCollapseAnchorMode.TOP_CENTER,
+                            out = transitionScratch,
+                        )
+                        vm.referenceWindowX = transitionScratch.x
+                        vm.referenceWindowY = transitionScratch.y
+                    } else {
+                        vm.reapplyReferenceAnchor(density.density)
+                    }
+                }
+            }
+            .onGloballyPositioned { windowCoords = it },
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (!isCollapsed) {
+            ExternalFloatingPillHandle(
+                panelWidthDp = vm.referenceWindowWidth,
+                onDragStart = {
+                    isDragging = true
+                    collapseTransition = null
+                    if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) {
+                        val panelWPx = with(density) { vm.referenceWindowWidth.dp.toPx() }
+                        val panelHPx = with(density) {
+                            (vm.referenceWindowHeight + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx()
+                        }
+                        vm.referenceWindowX = ((screenWidthPx - panelWPx) / 2f).coerceAtLeast(0f)
+                        vm.referenceWindowY = ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f)
+                    }
+                },
+                onDrag = { dragAmount ->
+                    vm.referenceWindowX += dragAmount.x
+                    vm.referenceWindowY += dragAmount.y
+                    vm.clampQuickWindowsToSafeArea(
+                        vm.floatingHostWidthPx,
+                        vm.floatingHostHeightPx,
+                        density.density,
+                        persist = false,
+                    )
+                },
+                onDragEnd = {
+                    isDragging = false
+                    vm.persistReferenceState(updateAnchor = true)
+                },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    toggleCollapsed(true)
+                },
+                modifier = Modifier.onGloballyPositioned { coords ->
+                    if (!isCollapsed) {
+                        val root = windowCoords ?: return@onGloballyPositioned
+                        val pos = root.localPositionOf(coords, Offset.Zero)
+                        vm.referenceGrip.update(
+                            pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
+                        )
+                    }
+                },
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .reportUiSlot(vm, UiPanelSlot.REFERENCE_WINDOW)
+                .systemHoverIcon(context)
+                .clip(windowShape)
+                .evadablePanelSurface(
+                    vm = vm,
+                    slot = UiPanelSlot.REFERENCE_WINDOW,
+                    shape = windowShape,
+                    baseOpacity = opacity,
+                    hazeState = hazeState,
+                )
+                .evadablePanelContent(vm, UiPanelSlot.REFERENCE_WINDOW),
+        ) {
+            AnimatedContent(
+                targetState = isCollapsed,
+                transitionSpec = {
+                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(Motion.enterSpring()) + scaleIn(
+                            Motion.enterSpring(),
+                            initialScale = 0.86f,
+                            transformOrigin = TransformOrigin(0.5f, 0f),
+                        ))
+                            .togetherWith(
+                                fadeOut(Motion.exitTween(120)) + scaleOut(
+                                    Motion.exitTween(120),
+                                    targetScale = 0.86f,
+                                    transformOrigin = TransformOrigin(0.5f, 0f),
+                                ),
+                            )
+                            .using(SizeTransform(clip = false))
+                    }
+                },
+                label = "referencePanelCollapse",
+            ) { collapsedState ->
+                if (collapsedState) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .onGloballyPositioned { coords ->
+                                if (isCollapsed) {
+                                    val root = windowCoords ?: return@onGloballyPositioned
+                                    val pos = root.localPositionOf(coords, Offset.Zero)
+                                    vm.referenceGrip.update(
+                                        pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
+                                    )
+                                }
+                            }
+                            .floatingGripGestures(
+                                gestureKey = "ref_ball",
+                                onDragStart = {
+                                    isDragging = true
+                                    collapseTransition = null
+                                    if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) {
+                                        val ballPx = with(density) { 46.dp.toPx() }
+                                        vm.referenceWindowX = ((screenWidthPx - ballPx) / 2f).coerceAtLeast(0f)
+                                        vm.referenceWindowY = ((screenHeightPx - ballPx) / 2f).coerceAtLeast(0f)
+                                    }
+                                },
+                                onDrag = { dragAmount ->
+                                    vm.referenceWindowX += dragAmount.x
+                                    vm.referenceWindowY += dragAmount.y
+                                    vm.clampQuickWindowsToSafeArea(
+                                        vm.floatingHostWidthPx,
+                                        vm.floatingHostHeightPx,
+                                        density.density,
+                                        persist = false,
+                                    )
+                                },
+                                onDragEnd = {
+                                    isDragging = false
+                                    vm.persistReferenceState(updateAnchor = true)
+                                },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    toggleCollapsed(false)
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val thumbBitmap = if (vm.referenceActiveTab == 0) vm.referenceImages.firstOrNull() else null
+                        if (thumbBitmap != null && !thumbBitmap.isRecycled) {
+                            Image(
+                                bitmap = thumbBitmap.asImageBitmap(),
+                                contentDescription = stringResource(R.string.reference_title),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape),
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_image),
+                                contentDescription = stringResource(R.string.reference_title),
+                                tint = Morandi.accent,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(vm.referenceWindowWidth.dp, vm.referenceWindowHeight.dp),
+                    ) {
         // 1. Full-bleed Viewport Content (Underneath navigation bars)
         Box(
             modifier = Modifier
@@ -525,69 +752,13 @@ fun ReferenceWindow(
             }
         }
 
-        // 2. Persistent Top Drag Handle when bars are collapsed
-        if (vm.referenceBarsCollapsed) {
-            DisposableEffect(Unit) {
-                onDispose { vm.referenceGrip.clear() }
-            }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(DragGripSpec.REFERENCE_STRIP_HEIGHT_DP.dp)
-                    .onGloballyPositioned { coords ->
-                        val root = windowCoords ?: return@onGloballyPositioned
-                        val pos = root.localPositionOf(coords, Offset.Zero)
-                        vm.referenceGrip.update(
-                            pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
-                        )
-                    }
-                    .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = {
-                                if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) {
-                                    val panelWPx = with(density) { vm.referenceWindowWidth.dp.toPx() }
-                                    val panelHPx = with(density) { vm.referenceWindowHeight.dp.toPx() }
-                                    vm.referenceWindowX = ((screenWidthPx - panelWPx) / 2f).coerceAtLeast(0f)
-                                    vm.referenceWindowY = ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f)
-                                }
-                            },
-                            onDragEnd = { vm.persistReferenceState(updateAnchor = true) },
-                            onDragCancel = { vm.persistReferenceState(updateAnchor = true) },
-                        ) { change, dragAmount ->
-                            change.consume()
-                            vm.referenceWindowX += dragAmount.x
-                            vm.referenceWindowY += dragAmount.y
-                            vm.clampQuickWindowsToSafeArea(
-                                vm.floatingHostWidthPx,
-                                vm.floatingHostHeightPx,
-                                density.density,
-                                persist = false,
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(top = 6.dp)
-                        .size(36.dp, 3.5.dp)
-                        .clip(CircleShape)
-                        .background(Morandi.subText.copy(alpha = 0.45f))
-                )
-            }
-        }
-
-        // 3. Top Navigation Bar (Overlaid on top)
-        AnimatedVisibility(
+        // 2. Top Navigation Bar (Overlaid on top)
+        androidx.compose.animation.AnimatedVisibility(
             visible = !vm.referenceBarsCollapsed,
             enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { -it },
             exit = fadeOut(Motion.exitTween(150)) + slideOutVertically(Motion.exitTween(150)) { -it },
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
-            DisposableEffect(Unit) {
-                onDispose { vm.referenceGrip.clear() }
-            }
             ReferenceTopBar(
                 activeTab = vm.referenceActiveTab,
                 hasImages = vm.referenceImages.isNotEmpty(),
@@ -597,10 +768,13 @@ fun ReferenceWindow(
                     vm.persistReferenceState()
                 },
                 onOpenAlbum = { showAlbumPicker = true },
+                onDragStart = { isDragging = true },
                 onDrag = { dx, dy ->
                     if (isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)) {
                         val panelWPx = with(density) { vm.referenceWindowWidth.dp.toPx() }
-                        val panelHPx = with(density) { vm.referenceWindowHeight.dp.toPx() }
+                        val panelHPx = with(density) {
+                            (vm.referenceWindowHeight + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP).dp.toPx()
+                        }
                         vm.referenceWindowX = ((screenWidthPx - panelWPx) / 2f).coerceAtLeast(0f)
                         vm.referenceWindowY = ((screenHeightPx - panelHPx) / 2f).coerceAtLeast(0f)
                     }
@@ -613,7 +787,10 @@ fun ReferenceWindow(
                         persist = false,
                     )
                 },
-                onDragEnd = { vm.persistReferenceState(updateAnchor = true) },
+                onDragEnd = {
+                    isDragging = false
+                    vm.persistReferenceState(updateAnchor = true)
+                },
                 onToggleSettings = { showSettingsPopup = !showSettingsPopup },
                 onClose = {
                     vm.referenceWindowOpen = false
@@ -621,18 +798,11 @@ fun ReferenceWindow(
                     vm.scheduleReleaseUnusedTileSnapshots()
                     onClose()
                 },
-                onGripPositioned = { coords ->
-                    val root = windowCoords ?: return@ReferenceTopBar
-                    val pos = root.localPositionOf(coords, Offset.Zero)
-                    vm.referenceGrip.update(
-                        pos.x, pos.y, coords.size.width.toFloat(), coords.size.height.toFloat(),
-                    )
-                },
             )
         }
 
         // 4. Bottom Navigation Bar (Overlaid at bottom)
-        AnimatedVisibility(
+        androidx.compose.animation.AnimatedVisibility(
             visible = !vm.referenceBarsCollapsed,
             enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it },
             exit = fadeOut(Motion.exitTween(150)) + slideOutVertically(Motion.exitTween(150)) { it },
@@ -717,7 +887,7 @@ fun ReferenceWindow(
         )
 
         // 7. In-App Album Picker (Directly select & deselect reference photos)
-        AnimatedVisibility(
+        androidx.compose.animation.AnimatedVisibility(
             visible = showAlbumPicker,
             enter = fadeIn(Motion.enterSpring()),
             exit = fadeOut(Motion.exitTween(150)),
@@ -742,6 +912,10 @@ fun ReferenceWindow(
                 loupeStyle = vm.eyedropperLoupeStyle,
             )
         }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -755,7 +929,6 @@ private fun ReferenceTopBar(
     onDrag: (Float, Float) -> Unit,
     onToggleSettings: () -> Unit,
     onClose: () -> Unit,
-    onGripPositioned: (LayoutCoordinates) -> Unit = {},
     onDragStart: () -> Unit = {},
     onDragEnd: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -764,7 +937,6 @@ private fun ReferenceTopBar(
         modifier = modifier
             .fillMaxWidth()
             .height(DragGripSpec.REFERENCE_TOP_BAR_HEIGHT_DP.dp)
-            .onGloballyPositioned(onGripPositioned)
             .background(Morandi.panel.copy(alpha = 0.92f))
             .pointerInput(Unit) {
                 detectDragGestures(
@@ -779,16 +951,6 @@ private fun ReferenceTopBar(
             .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        // Drag Pill Handle in center top
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 4.dp)
-                .size(36.dp, 3.5.dp)
-                .clip(CircleShape)
-                .background(Morandi.subText.copy(alpha = 0.5f))
-        )
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

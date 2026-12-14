@@ -102,9 +102,7 @@ import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.DragPillHandle
-import com.reverie.paint.ui.components.PanelCloseButton
-import com.reverie.paint.ui.components.PinButton
+import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -543,28 +541,9 @@ fun BrushPanel(
 
     val cardContent: @Composable (Modifier) -> Unit = { cardModifier ->
         Column(
-            modifier = cardModifier
-                .systemHoverIcon(context)
-                .width(320.dp)
-                .fillMaxHeight(0.75f)
-                .clip(panelShape)
-                .evadablePanelSurface(
-                    vm = vm,
-                    slot = UiPanelSlot.PINNED_BRUSH_PANEL,
-                    shape = panelShape,
-                    baseOpacity = opacity,
-                    hazeState = hazeState,
-                    isBarStyle = true,
-                    drawBorder = vm.panelPinningEnabled && vm.isBrushPanelPinned,
-                )
-                .evadablePanelContent(vm, UiPanelSlot.PINNED_BRUSH_PANEL)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
+            modifier = cardModifier,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Header Bar: Drag Handle Pill in center, Pin Button & Close Button on right (only when enabled)
             if (vm.panelPinningEnabled) {
                 val config = androidx.compose.ui.platform.LocalConfiguration.current
                 val hostW = if (vm.floatingHostWidthPx > 0f) {
@@ -579,73 +558,80 @@ fun BrushPanel(
                 }
                 val keepInside = 48f * density.density
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 2.dp),
-                ) {
-                    DragPillHandle(
-                        onDragStart = { isDraggingPanel = true },
-                        onDrag = { dragAmount ->
-                            topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
-                            val nextOffset = clampFloatingDragOffset(
-                                restX = restX,
-                                restY = restY,
-                                currentOffset = vm.brushPanelOffset,
-                                dragAmount = dragAmount,
-                                hostW = hostW,
-                                hostH = hostH,
-                                panelW = panelW,
-                                panelH = panelH,
-                                gripLeft = pillGripRect[0],
-                                gripTop = pillGripRect[1],
-                                gripW = pillGripRect[2],
-                                gripH = pillGripRect[3],
-                                keepInsidePx = keepInside,
-                                out = panelClampOut,
-                            )
-                            vm.setBrushPanelOffsetResolved(nextOffset)
-                        },
-                        onDragEnd = {
-                            isDraggingPanel = false
-                            if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
-                                captureEdgeAnchor(
-                                    restX + vm.brushPanelOffset.x,
-                                    restY + vm.brushPanelOffset.y,
-                                    panelW,
-                                    panelH,
-                                    hostW,
-                                    hostH,
-                                )?.let { vm.brushPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
-                            }
-                        },
-                        modifier = Modifier.align(Alignment.Center)
-                    )
-                    Row(
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        PinButton(
-                            isPinned = vm.isBrushPanelPinned,
-                            onClick = {
-                                vm.isBrushPanelPinned = !vm.isBrushPanelPinned
-                                if (!vm.isBrushPanelPinned) {
-                                    vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
-                                }
-                                Toast.makeText(
-                                    context,
-                                    if (vm.isBrushPanelPinned) context.getString(R.string.brush_pin_hint) else context.getString(R.string.brush_unpin_hint),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                        if (vm.isBrushPanelPinned) {
-                            PanelCloseButton(onClose = onClose)
+                ExternalPinnedPanelTopBar(
+                    panelWidthDp = 320f,
+                    isPinned = vm.isBrushPanelPinned,
+                    onTogglePin = {
+                        vm.isBrushPanelPinned = !vm.isBrushPanelPinned
+                        if (!vm.isBrushPanelPinned) {
+                            vm.brushPanelOffset = androidx.compose.ui.geometry.Offset.Zero
                         }
-                    }
-                }
+                        Toast.makeText(
+                            context,
+                            if (vm.isBrushPanelPinned) context.getString(R.string.brush_pin_hint) else context.getString(R.string.brush_unpin_hint),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    },
+                    onClose = onClose,
+                    onDragStart = { isDraggingPanel = true },
+                    onDrag = { dragAmount ->
+                        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+                        val nextOffset = clampFloatingDragOffset(
+                            restX = restX,
+                            restY = restY,
+                            currentOffset = vm.brushPanelOffset,
+                            dragAmount = dragAmount,
+                            hostW = hostW,
+                            hostH = hostH,
+                            panelW = panelW,
+                            panelH = panelH,
+                            gripLeft = pillGripRect[0],
+                            gripTop = pillGripRect[1],
+                            gripW = pillGripRect[2],
+                            gripH = pillGripRect[3],
+                            keepInsidePx = keepInside,
+                            out = panelClampOut,
+                        )
+                        vm.setBrushPanelOffsetResolved(nextOffset)
+                    },
+                    onDragEnd = {
+                        isDraggingPanel = false
+                        if (hostW > 0f && hostH > 0f && panelW > 0f && panelH > 0f) {
+                            captureEdgeAnchor(
+                                restX + vm.brushPanelOffset.x,
+                                restY + vm.brushPanelOffset.y,
+                                panelW,
+                                panelH,
+                                hostW,
+                                hostH,
+                            )?.let { vm.brushPanelAnchors.setForOrientation(vm.isLandscapeMode, it) }
+                        }
+                    },
+                )
             }
+
+            Column(
+                modifier = Modifier
+                    .systemHoverIcon(context)
+                    .width(320.dp)
+                    .fillMaxHeight(0.75f)
+                    .clip(panelShape)
+                    .evadablePanelSurface(
+                        vm = vm,
+                        slot = UiPanelSlot.PINNED_BRUSH_PANEL,
+                        shape = panelShape,
+                        baseOpacity = opacity,
+                        hazeState = hazeState,
+                        isBarStyle = true,
+                        drawBorder = vm.panelPinningEnabled && vm.isBrushPanelPinned,
+                    )
+                    .evadablePanelContent(vm, UiPanelSlot.PINNED_BRUSH_PANEL)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+            ) {
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 AnimatedContent(
@@ -1823,6 +1809,7 @@ fun BrushPanel(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.core.content.edit
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.ProjectReferences
 import com.reverie.paint.model.ReferenceViewState
 import com.reverie.paint.model.captureEdgeAnchor
@@ -102,11 +103,21 @@ internal fun PaintViewModel.persistProjectReferenceState(updateAnchor: Boolean =
         val hostH = floatingHostHeightPx
         if (hostW > 0f && hostH > 0f) {
             val density = appContext.resources.displayMetrics.density
+            val anchorW = if (referenceWindowCollapsed) {
+                46f * density
+            } else {
+                referenceWindowWidth * density
+            }
+            val anchorH = if (referenceWindowCollapsed) {
+                46f * density
+            } else {
+                (referenceWindowHeight + DragGripSpec.EXTERNAL_PILL_HEIGHT_DP) * density
+            }
             captureEdgeAnchor(
                 referenceWindowX,
                 referenceWindowY,
-                referenceWindowWidth * density,
-                referenceWindowHeight * density,
+                anchorW,
+                anchorH,
                 hostW,
                 hostH,
             )?.let { referenceAnchors.setForOrientation(isLandscapeMode, it) }
@@ -115,6 +126,7 @@ internal fun PaintViewModel.persistProjectReferenceState(updateAnchor: Boolean =
     prefs.edit {
         putFloat("ref_window_w", referenceWindowWidth); putFloat("ref_window_h", referenceWindowHeight)
         putBoolean("ref_allow_rotation", referenceAllowRotation)
+        putBoolean("ref_window_collapsed", referenceWindowCollapsed)
         putFloat("ref_window_x", referenceWindowX)
         putFloat("ref_window_y", referenceWindowY)
         putFloat("ref_window_x_land", referenceWindowX_land)

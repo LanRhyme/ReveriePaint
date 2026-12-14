@@ -399,4 +399,65 @@ class FloatingWindowClampTest {
         assertEquals(hostH - 400f, out.y)
         assertTrue(out.x in 0f..(hostW - 100f))
     }
+
+    @Test
+    fun `resolveCollapseTransitionOrigin centers TOP_CENTER panels at external pill without edge snap`() {
+        val out = WindowOrigin()
+        val hostW = 1280f
+        val hostH = 800f
+        val panelW = 212f
+        val panelH = 290f
+        val ballSize = 46f
+
+        // 贴近左边时收起：依然锚定在面板顶部正中外置横条中心，不吸附到 x=0
+        resolveCollapseTransitionOrigin(
+            originX = 0f,
+            originY = 120f,
+            oldW = panelW,
+            oldH = panelH,
+            newW = ballSize,
+            newH = ballSize,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = 0f,
+            mode = FloatingCollapseAnchorMode.TOP_CENTER,
+            out = out,
+        )
+        assertEquals((panelW - ballSize) / 2f, out.x)
+        assertEquals(120f, out.y)
+
+        // 从该球位置展开：精准还原到原本的 (0f, 120f)
+        resolveCollapseTransitionOrigin(
+            originX = out.x,
+            originY = out.y,
+            oldW = ballSize,
+            oldH = ballSize,
+            newW = panelW,
+            newH = panelH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = 0f,
+            mode = FloatingCollapseAnchorMode.TOP_CENTER,
+            out = out,
+        )
+        assertEquals(0f, out.x)
+        assertEquals(120f, out.y)
+
+        // 贴近右下边界时收起/展开：水平与垂直均安全夹取在宿主范围内
+        resolveCollapseTransitionOrigin(
+            originX = hostW - 60f,
+            originY = hostH - 120f,
+            oldW = ballSize,
+            oldH = ballSize,
+            newW = panelW,
+            newH = panelH,
+            parentW = hostW,
+            parentH = hostH,
+            edgeSnapThresholdPx = 0f,
+            mode = FloatingCollapseAnchorMode.TOP_CENTER,
+            out = out,
+        )
+        assertEquals(hostW - panelW, out.x)
+        assertEquals(hostH - panelH, out.y)
+    }
 }
