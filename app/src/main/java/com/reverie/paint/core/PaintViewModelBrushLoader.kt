@@ -405,6 +405,7 @@ private fun PaintViewModel.loadBrushPresetsAfterAssets(
                 if (rank.isEmpty()) list.toList()
                 else list.toList().sortedBy { rank[it.id] ?: (rank.size + it.index) }
             cachedToolPresetSizes.clear()
+            com.reverie.paint.core.brushstore.BrushApply.invalidateNativeMetaCache()
             brushPresets = ordered
             brushPresetsLoaded = true
             if (ordered.isNotEmpty()) {

@@ -21,6 +21,7 @@ import com.reverie.paint.core.brushOpacity
 import com.reverie.paint.core.brushRotation
 import com.reverie.paint.core.brushSize
 import com.reverie.paint.core.tipAngleForBase
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * select 的尺寸决策（纯函数，输入均为基础类型，供 JVM 单测；只服务 select 完整分支，轻量 reload 不用）：
@@ -126,12 +127,39 @@ object BrushApply {
         override fun setBrushFade(v: Double) = ReverieCoreBridge.setBrushFade(v)
     }
 
+    private data class NativePresetMeta(
+        val compositeOp: String?,
+        val paintOpId: String?,
+        val defaults: DoubleArray?,
+    )
+
+    private val nativeMetaCache = ConcurrentHashMap<String, NativePresetMeta>()
+
+    internal fun cachedDefaultSize(presetId: String): Double? =
+        nativeMetaCache[presetId]?.defaults?.getOrNull(0)?.takeIf { it.isFinite() && it > 0.0 }
+
+    internal fun invalidateNativeMetaCache(presetId: String? = null) {
+        if (presetId == null) nativeMetaCache.clear() else nativeMetaCache.remove(presetId)
+    }
+
+    /** 仅应在引擎线程 (runCore) 调用: 查询并缓存原生 preset 元数据, 绝不阻塞 UI 主线程。 */
+    internal fun resolveAndCacheNativeDefaultSizeOnEngineThread(presetId: String, index: Int): Double? {
+        cachedDefaultSize(presetId)?.let { return it }
+        if (index < 0) return null
+        val defaults = engine.brushPresetDefaults(index)
+        val comp = ReverieCoreBridge.brushPresetCompositeOp(index)
+        val opId = ReverieCoreBridge.brushPresetPaintOpId(index)
+        nativeMetaCache[presetId] = NativePresetMeta(comp, opId, defaults)
+        return defaults.getOrNull(0)?.takeIf { it.isFinite() && it > 0.0 }
+    }
+
     var engine: EngineFacade = NativeEngine
     var replayEngine: ReplayEngine = NativeReplay
 
     fun resetEngineForTest() {
         engine = NativeEngine
         replayEngine = NativeReplay
+        nativeMetaCache.clear()
     }
 
     /** CONTEXT 事件的实时值：必须在 loadBrushPreset(File) 之后施加，预设加载会重置尺寸/不透明度/流量 */
@@ -373,37 +401,30 @@ object BrushApply {
             return
         }
         val id = preset.id
-        val read = BrushStoreVm.readback(id)
+        val isKpp = BrushStoreVm.resolveEntry(id)?.ext?.equals("kpp", ignoreCase = true) != false
+        val read = if (isKpp) BrushStoreVm.readback(id) else null
         val eff = read?.first ?: run {
-            BrushDiagnostics.log("select_readback_missing", "id" to id, "fallback" to "baseline")
+            if (isKpp) BrushDiagnostics.log("select_readback_missing", "id" to id, "fallback" to "baseline")
             PresetReadback.baseline(id)
         }
-        val nativeCompOp = if (index >= 0) ReverieCoreBridge.brushPresetCompositeOp(index) else "normal"
-        val isKpp = BrushStoreVm.resolveEntry(id)?.ext?.equals("kpp", ignoreCase = true) != false
+        val cachedMeta = nativeMetaCache[id]
         val presetEraser = if (read != null && isKpp) eff.eraserMode else isEraserPreset
         val displayCompOp = eff.compositeOp.takeIf { it.isNotBlank() && it != "erase" }
-            ?: nativeCompOp.takeIf { it.isNotBlank() && it != "erase" }
+            ?: cachedMeta?.compositeOp?.takeIf { it.isNotBlank() && it != "erase" }
             ?: "normal"
         val effectiveEraser = vm.currentToolId == "eraser" || presetEraser
-        val effectiveCompOp = if (effectiveEraser) "erase" else displayCompOp
-        // 大小/不透明度/流量只由按工具记忆决定；没有记忆时大小看 kpp 是否显式声明：
-        // 显式 → 快照出厂值；未声明（原生 inkP/水彩位图笔尖）→ 引擎解析的原生尺寸兜底，
-        // 否则 20px 缺省会覆写引擎从原生预设读出的真实尺寸（见 resolveSelectSize）
         val mem = vm.toolBrushStates[vm.currentToolId]?.paramMemory?.get(id)
-        val nativeDefaults = if (index >= 0) engine.brushPresetDefaults(index) else null
         val rawSize = read?.second?.takeIf { it.isFile }?.let { f -> PresetReadback.rawSize(f) }
-        val finalSize = resolveSelectSize(mem?.getOrNull(0), eff.size, rawSize != null, nativeDefaults)
+        val finalSize = resolveSelectSize(mem?.getOrNull(0), eff.size, rawSize != null, cachedMeta?.defaults)
         val finalOpacity = mem?.getOrNull(1) ?: eff.opacity
         val finalFlow = mem?.getOrNull(2) ?: eff.flow
         val resolvedPaintOpId = if (eff.paintOpId.isBlank() || eff.paintOpId == "defaultpaintop") {
-            if (index >= 0) ReverieCoreBridge.brushPresetPaintOpId(index) else "paintbrush"
+            cachedMeta?.paintOpId?.takeIf { it.isNotBlank() } ?: "paintbrush"
         } else {
             eff.paintOpId
         }
 
-        // 唯一所有者 brushParams 在主线程立即同步换成目标预设值: 切工具时光标环与滑块无需等待
-        // renderHandler 异步加载完成即可与 currentToolId 同帧对齐, 也不会被快速连切误快照旧尺寸。
-        vm.brushParams = eff.copy(
+        val optimisticParams = eff.copy(
             size = finalSize,
             opacity = finalOpacity,
             flow = finalFlow,
@@ -413,36 +434,95 @@ object BrushApply {
             author = if (preset.isBuiltIn) "Krita" else eff.author,
             isAuthorLocked = if (preset.isBuiltIn) true else eff.isAuthorLocked,
         )
+        // 唯一所有者 brushParams 在主线程立即同步换成目标预设值: 全程不调阻塞 JNI, 防止主线程 ANR。
+        vm.brushParams = optimisticParams
         // 曲线 UI 只从有效 kpp 回读值灌入: 不清掉就会沿用上一支笔的曲线
         vm.applySensorXmlToDynamicOptions(eff.dynamicOptions)
         vm.checkBrushSizeLimit()
 
+        var resolvedParamsOnEngine: BrushParams? = null
+        var resolvedDynamicOptionsOnEngine: Map<String, String>? = null
         try {
             vm.runCore(after = {
                 try {
+                    val refined = resolvedParamsOnEngine
+                    if (refined != null && vm.brushPresetIndex == index) {
+                        if (refined != vm.brushParams) {
+                            vm.brushParams = refined
+                            vm.checkBrushSizeLimit()
+                        }
+                        resolvedDynamicOptionsOnEngine?.let { vm.applySensorXmlToDynamicOptions(it) }
+                    }
                     vm.fetchBrushOutlinePolygons()
                 } finally {
                     onComplete?.invoke()
                 }
             }) {
+                val engineRead = if (!isKpp) BrushStoreVm.readback(id) else read
+                val engineEff = engineRead?.first ?: eff
+                val engineEraser = if (engineRead != null && isKpp) engineEff.eraserMode else isEraserPreset
+                val needsComp = engineEff.compositeOp.isBlank() || engineEff.compositeOp == "erase"
+                val needsSize = mem?.getOrNull(0) == null && rawSize == null
+                val needsPaintOp = engineEff.paintOpId.isBlank() || engineEff.paintOpId == "defaultpaintop"
+
+                var meta = nativeMetaCache[id]
+                if (index >= 0 && (needsComp || needsSize || needsPaintOp) && meta == null) {
+                    val comp = if (needsComp) ReverieCoreBridge.brushPresetCompositeOp(index) else null
+                    val defaults = if (needsSize) engine.brushPresetDefaults(index) else null
+                    val opId = if (needsPaintOp) ReverieCoreBridge.brushPresetPaintOpId(index) else null
+                    meta = NativePresetMeta(comp, opId, defaults)
+                    nativeMetaCache[id] = meta
+                } else if (index >= 0 && meta != null) {
+                    val comp = if (needsComp && meta.compositeOp == null) ReverieCoreBridge.brushPresetCompositeOp(index) else meta.compositeOp
+                    val defaults = if (needsSize && meta.defaults == null) engine.brushPresetDefaults(index) else meta.defaults
+                    val opId = if (needsPaintOp && meta.paintOpId == null) ReverieCoreBridge.brushPresetPaintOpId(index) else meta.paintOpId
+                    if (comp !== meta.compositeOp || defaults !== meta.defaults || opId !== meta.paintOpId) {
+                        meta = NativePresetMeta(comp, opId, defaults)
+                        nativeMetaCache[id] = meta
+                    }
+                }
+
+                val exactDisplayComp = engineEff.compositeOp.takeIf { it.isNotBlank() && it != "erase" }
+                    ?: meta?.compositeOp?.takeIf { it.isNotBlank() && it != "erase" }
+                    ?: "normal"
+                val exactEffectiveEraser = (vm.currentToolId == "eraser") || engineEraser
+                val exactEffectiveComp = if (exactEffectiveEraser) "erase" else exactDisplayComp
+                val exactSize = resolveSelectSize(mem?.getOrNull(0), engineEff.size, rawSize != null, meta?.defaults)
+                val exactOpacity = mem?.getOrNull(1) ?: engineEff.opacity
+                val exactFlow = mem?.getOrNull(2) ?: engineEff.flow
+                val exactPaintOp = if (engineEff.paintOpId.isBlank() || engineEff.paintOpId == "defaultpaintop") {
+                    meta?.paintOpId?.takeIf { it.isNotBlank() } ?: "paintbrush"
+                } else {
+                    engineEff.paintOpId
+                }
+                resolvedParamsOnEngine = engineEff.copy(
+                    size = exactSize,
+                    opacity = exactOpacity,
+                    flow = exactFlow,
+                    compositeOp = exactDisplayComp,
+                    eraserMode = engineEraser,
+                    paintOpId = exactPaintOp,
+                    author = if (preset.isBuiltIn) "Krita" else engineEff.author,
+                    isAuthorLocked = if (preset.isBuiltIn) true else engineEff.isAuthorLocked,
+                )
+                if (!isKpp) {
+                    resolvedDynamicOptionsOnEngine = engineEff.dynamicOptions
+                }
+
                 val loaded = engine.loadBrushPreset(index)
                 if (loaded) {
                     com.reverie.paint.core.Breadcrumbs.record("Brush", "Load preset [$index]: ${preset.name}")
                 }
-                // 预设加载失败也**必须**把"是不是橡皮 / 混合模式"这两个引擎状态推下去:
-                // 引擎里"预设是橡皮"是个显式覆盖位 (setPresetIsEraser), 加载失败时若整段
-                // 跳过, 它会保留上一支笔(常常是橡皮)的值 —— 用户看到的就是"切回自定义画笔
-                // 却还在擦除"。加载成功与否只影响预设内部参数, 不影响这两项的归属。
                 val nonPreset = NonPresetState(
-                    isEraser = effectiveEraser,
+                    isEraser = exactEffectiveEraser,
                     color = vm.brushColor,
                     secondaryColor = vm.brushSecondaryColor,
-                    compositeOverride = effectiveCompOp,
-                    size = finalSize,
-                    opacity = finalOpacity,
-                    flow = finalFlow,
-                    angleDeg = vm.tipAngleForBase(eff.angle, eff.rotationSensor),
-                    rotationDeg = eff.rotation,
+                    compositeOverride = exactEffectiveComp,
+                    size = exactSize,
+                    opacity = exactOpacity,
+                    flow = exactFlow,
+                    angleDeg = vm.tipAngleForBase(engineEff.angle, engineEff.rotationSensor),
+                    rotationDeg = engineEff.rotation,
                 )
                 applyAfterLoad(engine, nonPreset)
             }

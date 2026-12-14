@@ -96,11 +96,18 @@ class FrontBufferProbeTest {
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "Infinix", mfg = "INFINIX"))
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "ZTE", mfg = "ZTE"))
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "realme", mfg = "realme"))
+        assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "OPPO", mfg = "OPPO", model = "CPH2553"))
+        assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "OnePlus", mfg = "OnePlus"))
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "samsung", mfg = "samsung", device = "gta4xlwifi", model = "SM-P610"))
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "samsung", mfg = "samsung", device = "gta4xl", model = "SM-P615"))
+        assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "samsung", mfg = "samsung", device = "gts7lwifi", model = "SM-T870"))
+        assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "samsung", mfg = "samsung", device = "a32x", model = "SM-A326U"))
 
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 31, brand = "HUAWEI", mfg = "HUAWEI"))
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 31, brand = "HONOR", mfg = "HONOR"))
+        assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 31, brand = "OPPO", mfg = "OPPO", model = "PCLM10"))
+        assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 31, brand = "OnePlus", mfg = "OnePlus"))
+        assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 31, brand = "realme", mfg = "realme"))
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 31, brand = "XPPen", mfg = "XPPen"))
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 31, brand = "XPPen", mfg = "", device = "Titan_XPPen"))
         assertTrue(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 31, brand = "TCL", mfg = "TCL", device = "Titan_Vis_Wifi"))
@@ -108,6 +115,8 @@ class FrontBufferProbeTest {
 
         // Other Android versions are not affected
         assertFalse(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 34, brand = "XPPen", mfg = "XPPen"))
+        assertFalse(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 34, brand = "OPPO", mfg = "OPPO", model = "CPH2553"))
+        assertFalse(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 34, brand = "samsung", mfg = "samsung", device = "gts7lwifi", model = "SM-T870"))
         assertFalse(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 34, brand = "TCL", mfg = "TCL", device = "Titan_Vis_Wifi"))
         assertFalse(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 34, brand = "Infinix", mfg = "INFINIX"))
         assertFalse(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 34, brand = "ZTE", mfg = "ZTE"))

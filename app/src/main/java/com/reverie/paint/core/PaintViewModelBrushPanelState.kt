@@ -211,6 +211,8 @@ internal fun PaintViewModel.saveCategoryPresetScroll(cat: String, index: Int, of
     }
 }
 
+private val warmingToolPresetSizeIds = java.util.Collections.synchronizedSet(HashSet<String>())
+
 /**
  * 获取指定工具 (如 "eraser") 的当前有效笔尖尺寸
  */
@@ -222,26 +224,34 @@ internal fun PaintViewModel.getToolEffectiveSize(toolId: String): Double {
     mem?.getOrNull(0)?.let { return it }
     if (!pid.isNullOrBlank()) {
         cachedToolPresetSizes[pid]?.let { return it }
-        val read = BrushStoreVm.readback(pid)
+        val isKpp = BrushStoreVm.resolveEntry(pid)?.ext?.equals("kpp", ignoreCase = true) != false
+        val read = if (isKpp) BrushStoreVm.readback(pid) else null
         if (read != null) {
             val eff = read.first
-            val presetIdx = curPreset?.index ?: -1
-            val nativeDefaults = if (presetIdx >= 0) {
-                com.reverie.paint.core.brushstore.BrushApply.engine.brushPresetDefaults(presetIdx)
-            } else {
-                null
-            }
             val rawSize = read.second.takeIf { it.isFile }?.let { f ->
                 com.reverie.paint.core.brushstore.PresetReadback.rawSize(f)
             }
-            val resolved = com.reverie.paint.core.brushstore.resolveSelectSize(
-                memSize = null,
-                effSize = eff.size,
-                sizeExplicit = rawSize != null,
-                nativeDefaults = nativeDefaults,
-            )
-            cachedToolPresetSizes[pid] = resolved
-            return resolved
+            if (rawSize != null) {
+                cachedToolPresetSizes[pid] = eff.size
+                return eff.size
+            }
+            val cachedNativeSize = com.reverie.paint.core.brushstore.BrushApply.cachedDefaultSize(pid)
+            if (cachedNativeSize != null) {
+                cachedToolPresetSizes[pid] = cachedNativeSize
+                return cachedNativeSize
+            }
+            val presetIdx = curPreset?.index ?: -1
+            if (presetIdx >= 0 && warmingToolPresetSizeIds.add(pid)) {
+                var warmedSize: Double? = null
+                runCore(render = false, after = {
+                    warmingToolPresetSizeIds.remove(pid)
+                    warmedSize?.let { cachedToolPresetSizes[pid] = it }
+                }) {
+                    warmedSize = com.reverie.paint.core.brushstore.BrushApply
+                        .resolveAndCacheNativeDefaultSizeOnEngineThread(pid, presetIdx)
+                }
+            }
+            return eff.size
         }
     }
     return brushSize

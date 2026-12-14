@@ -52,10 +52,9 @@ object FrontBufferProbe {
 
     /**
      * 已知存在系统级 libgui registerSurfaceControlForCallback 空指针或事务并发引用计数损坏的 ROM 组合:
-     * 1. Android 13 (SDK 33) 的小米/红米、vivo/iQOO、INFINIX、ZTE 与 realme 机型 (线上 d8f74afe88 / e08be7f0df / 0c9db10540 / a34378376d)。
-     * 2. Android 12 (SDK 31) 的华为/荣耀鸿蒙 ROM (线上 1.9.0 b245be222a, 1.9.1 c0304d67e3 / 6401162f4a / a7b289ea37 / 127c50c4de)。
-     * 3. Android 12 (SDK 31) 的 XPPen / Ugee Titan 系列绘画平板 (Titan_XPPen #232、TCL UT1 / Titan_Vis_Wifi 97a75a3d7a)。
-     * 4. Android 13 (SDK 33) 的三星 Galaxy Tab S6 Lite 2020 (SM-P610 / SM-P615 / gta4xl*, #249)。
+     * 1. Android 13 (SDK 33) 的小米/红米、vivo/iQOO、OPPO/一加/realme、INFINIX、ZTE 与三星部分机型 (线上 d8f74afe88 / e08be7f0df / 0c9db10540 / a34378376d / 1e2247a089 / 74bb84c55e / f79403efbc)。
+     * 2. Android 12 (SDK 31) 的华为/荣耀鸿蒙 ROM、OPPO/一加/realme ROM (PCLM10 / PFUM10 / PFGM00 等 3 机命中) 与 XPPen / Ugee Titan 系列绘画平板 (Titan_XPPen #232、TCL UT1 / Titan_Vis_Wifi 97a75a3d7a)。
+     * 3. Android 13 (SDK 33) 的三星 Galaxy Tab S6 Lite 2020 (SM-P610 / SM-P615 / gta4xl*)、Tab S7 (SM-T870 / gts7l*) 与 Galaxy A32 5G (SM-A326* / a32x)。
      * 该系统缺陷在 SurfaceControl 事务与 BLASTBufferQueue 中解引用空指针或 RefBase 强弱引用断言失败导致崩溃，需前置规避。
      */
     internal fun isKnownDefectiveVendorRom(
@@ -74,12 +73,16 @@ object FrontBufferProbe {
                 b.contains("vivo") || b.contains("iqoo") || m.contains("vivo") ||
                 b.contains("infinix") || m.contains("infinix") ||
                 b.contains("zte") || m.contains("zte") ||
+                b.contains("oppo") || m.contains("oppo") ||
+                b.contains("oneplus") || m.contains("oneplus") ||
                 b.contains("realme") || m.contains("realme")
             ) {
                 return true
             }
             if ((b.contains("samsung") || m.contains("samsung")) &&
-                (d.contains("gta4xl") || mod.contains("sm-p610") || mod.contains("sm-p615"))
+                (d.contains("gta4xl") || mod.contains("sm-p610") || mod.contains("sm-p615") ||
+                    d.contains("gts7l") || mod.contains("sm-t87") ||
+                    d.contains("a32x") || mod.contains("sm-a326"))
             ) {
                 return true
             }
@@ -87,6 +90,9 @@ object FrontBufferProbe {
         if (sdk == 31) {
             if (b.contains("huawei") || m.contains("huawei") ||
                 b.contains("honor") || m.contains("honor") ||
+                b.contains("oppo") || m.contains("oppo") ||
+                b.contains("oneplus") || m.contains("oneplus") ||
+                b.contains("realme") || m.contains("realme") ||
                 b.contains("xppen") || m.contains("xppen") || d.contains("xppen") ||
                 b.contains("ugee") || m.contains("ugee") || d.contains("titan")
             ) {

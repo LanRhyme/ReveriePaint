@@ -2632,8 +2632,8 @@
     <string name="stylus_category_touch_prediction">触控与笔画预测</string>
     <string name="stylus_category_cursor">光标与准星指示</string>
     <string name="stylus_pen_mode_desc">开启后禁止手指绘制，单指可平移画布，双指可缩放与旋转画布</string>
-    <string name="stylus_prediction_title">超低延迟笔迹预测</string>
-    <string name="stylus_prediction_desc">降低运笔跟手延迟，采用软件自研预测算法让墨迹更贴近笔尖</string>
+    <string name="stylus_prediction_title">前缓冲预测</string>
+    <string name="stylus_prediction_desc">通过前缓冲直出与软件预测算法降低运笔跟手延迟，部分系统环境下可能会出现兼容或闪退问题</string>
     <string name="stylus_prediction_algo_hardware">硬件SDK算法</string>
     <string name="stylus_prediction_algo_hardware_desc">调用系统及厂商原生 SDK 预测（支持 OPPO、vivo、华为、小米等）</string>
     <string name="stylus_prediction_algo_software">APP软件算法</string>

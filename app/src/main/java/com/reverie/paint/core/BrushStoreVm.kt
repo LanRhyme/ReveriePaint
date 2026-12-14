@@ -338,6 +338,7 @@ internal object BrushStoreVm {
         }
         BrushOverrideStore.replace(e.id, initial.overrides)
         EffectivePresetBuilder.materialize(e.id, dir)
+        BrushApply.invalidateNativeMetaCache(e.id)
         BrushStrokePreviewCache.invalidate(e.id)
         BrushDiagnostics.log("studio_revert", "id" to e.id, "controls" to initial.overrides.controls.size)
         val s = states[initial.toolId] ?: return states
@@ -356,6 +357,7 @@ internal object BrushStoreVm {
             pendingControls.remove(e.id)
         }
         BrushEditSession.reset(e.id, dir) ?: return false
+        BrushApply.invalidateNativeMetaCache(e.id)
         BrushStrokePreviewCache.invalidate(e.id)
         val pid = e.id
         vm.toolBrushStates = vm.toolBrushStates.mapValues { (_, s) -> s.copy(paramMemory = s.paramMemory - pid) }
