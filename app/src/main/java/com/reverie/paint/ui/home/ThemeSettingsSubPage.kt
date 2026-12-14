@@ -76,6 +76,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.labelRes
@@ -98,6 +99,8 @@ import com.reverie.paint.core.updateHomeBgBlurDp
 import com.reverie.paint.core.updateHomeBgMaskAlpha
 import com.reverie.paint.core.updateHomeBgOpacity
 import com.reverie.paint.core.updateHomeBgScaleMode
+import com.reverie.paint.core.updateHomeShaderEnabled
+import com.reverie.paint.core.updateHomeShaderPreset
 import com.reverie.paint.core.updateMonetEnabled
 import com.reverie.paint.core.updateThemeContrast
 import com.reverie.paint.core.updateThemeMode
@@ -650,13 +653,14 @@ internal fun ThemeSettingsSubPage(
             SettingCategoryTitle(stringResource(R.string.theme_category_effects))
             SettingGroup {
                 val effectSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                val effectsCount = if (vm.homeShaderEnabled) 5 else 4
                 SettingSwitchGroupItem(
                     icon = Icons.Rounded.BlurOn,
                     title = stringResource(R.string.theme_blur_title),
                     summary = if (effectSupported) stringResource(R.string.theme_blur_desc) else stringResource(R.string.theme_blur_unsupported),
                     checked = vm.blurBackground,
                     enabled = effectSupported,
-                    shape = settingGroupShape(0, 3),
+                    shape = settingGroupShape(0, effectsCount),
                     onCheckedChange = { vm.updateBlurBackground(it) },
                 )
 
@@ -666,7 +670,7 @@ internal fun ThemeSettingsSubPage(
                     summary = if (effectSupported) stringResource(R.string.theme_canvas_wave_desc) else stringResource(R.string.theme_canvas_wave_unsupported),
                     checked = vm.canvasOpenWaveEnabled && effectSupported,
                     enabled = effectSupported,
-                    shape = settingGroupShape(1, 3),
+                    shape = settingGroupShape(1, effectsCount),
                     onCheckedChange = { vm.updateCanvasOpenWaveEnabled(it) },
                 )
 
@@ -678,9 +682,37 @@ internal fun ThemeSettingsSubPage(
                         it to stringResource(it.labelRes())
                     },
                     selected = vm.uiAnimationSpeed,
-                    shape = settingGroupShape(2, 3),
+                    shape = settingGroupShape(2, effectsCount),
                     onSelect = { vm.updateUiAnimationSpeed(it) },
                 )
+
+                SettingSwitchGroupItem(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = stringResource(R.string.theme_home_shader_title),
+                    summary = stringResource(R.string.theme_home_shader_desc),
+                    checked = vm.homeShaderEnabled,
+                    shape = settingGroupShape(3, effectsCount),
+                    onCheckedChange = { vm.updateHomeShaderEnabled(it) },
+                )
+
+                AnimatedVisibility(
+                    visible = vm.homeShaderEnabled,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    SettingSegmentGroupItem(
+                        icon = Icons.Rounded.Palette,
+                        title = stringResource(R.string.theme_home_shader_preset_title),
+                        options = listOf(
+                            HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
+                            HomeShaderPreset.SOFT_STARDUST to stringResource(R.string.theme_home_shader_stardust),
+                            HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
+                        ),
+                        selected = vm.homeShaderPreset,
+                        shape = settingGroupShape(4, effectsCount),
+                        onSelect = { vm.updateHomeShaderPreset(it) },
+                    )
+                }
             }
 
             Spacer(Modifier.height(80.dp))

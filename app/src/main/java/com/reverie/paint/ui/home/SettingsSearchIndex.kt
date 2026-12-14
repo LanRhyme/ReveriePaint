@@ -18,6 +18,7 @@ internal data class SettingsSearchEntry(
 internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     // 通用
     e(R.string.settings_language, R.string.settings_language_sub, R.string.settings_category_basic, SettingsSubPage.GENERAL),
+    e(R.string.layout_home_default_tab_title, R.string.layout_home_default_tab_desc, R.string.settings_category_basic, SettingsSubPage.GENERAL),
     e(R.string.settings_prompt_save_exit, R.string.settings_prompt_save_exit_sub, R.string.settings_category_basic, SettingsSubPage.GENERAL),
     e(R.string.settings_auto_save_enable, R.string.settings_auto_save_enable_sub, R.string.settings_auto_save, SettingsSubPage.GENERAL),
     e(R.string.settings_auto_save_interval, R.string.settings_auto_save_interval_sub, R.string.settings_auto_save, SettingsSubPage.GENERAL),
@@ -53,6 +54,7 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.theme_blur_title, null, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.theme_canvas_wave_title, null, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.settings_anim_speed_title, R.string.settings_anim_speed_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
+    e(R.string.theme_home_shader_title, R.string.theme_home_shader_desc, R.string.theme_category_effects, SettingsSubPage.THEME),
     e(R.string.theme_opacity_main_panel, R.string.theme_opacity_main_panel_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_opacity_floating_panel, R.string.theme_opacity_floating_panel_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_ui_scale_title, R.string.theme_ui_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),

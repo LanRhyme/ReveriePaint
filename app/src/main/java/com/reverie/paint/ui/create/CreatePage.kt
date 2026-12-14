@@ -182,7 +182,11 @@ fun CreatePage(vm: PaintViewModel) {
     // Mode Switcher: (0 = 尺寸预设, 1 = 模板工程)
     // In Wide Landscape: presetTab (0 = 系统预设, 1 = 我的预设)
     // In Portrait / Phone: portraitTab (0 = 常用预设, 1 = 自定义尺寸)
-    var createMode by remember { mutableIntStateOf(0) }
+    var createMode by remember {
+        mutableIntStateOf(vm.createInitialMode.coerceIn(0, 1)).also {
+            vm.createInitialMode = 0
+        }
+    }
     var presetTab by remember { mutableIntStateOf(0) }
     var portraitTab by remember { mutableIntStateOf(0) }
 

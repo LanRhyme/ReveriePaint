@@ -761,13 +761,20 @@ class PaintViewModel : ViewModel() {
     /** 自由悬浮布局配置 (平板专属) */
     var floatingUiConfig by mutableStateOf(com.reverie.paint.model.FloatingUiConfig())
 
-    // Custom Home Background Image settings (persisted)
+    // Custom Home Background Image & Shader Art Backdrop settings (persisted)
     var homeCustomBgEnabled by mutableStateOf(false)
     var homeCustomBgOpacity by mutableFloatStateOf(0.85f)
     var homeCustomBgBlurDp by mutableFloatStateOf(0f)
     var homeCustomBgScaleMode by mutableStateOf("CROP") // "CROP" or "FIT"
     var homeCustomBgMaskAlpha by mutableFloatStateOf(0.2f)
     var homeCustomBgVersion by mutableLongStateOf(0L)
+    var homeShaderEnabled by mutableStateOf(true)
+    var homeShaderPreset by mutableStateOf(com.reverie.paint.model.HomeShaderPreset.WATERCOLOR_AURORA)
+    var homeDefaultTab by mutableIntStateOf(0) // 0: Studio Home, 1: Gallery
+    var homeCardLayout by mutableStateOf(com.reverie.paint.model.HomeCardLayoutConfig())
+    var homePaletteMode by mutableIntStateOf(0) // 0: Extract from artwork, 1: Harmony generator
+    internal var homeDefaultTabApplied = false
+    var createInitialMode by mutableIntStateOf(0) // 0: Canvas Size Presets, 1: Templates
 
     // ---- 前缓冲 UI 裁剪槽位状态 (Phase 1) ----
     /** 所有面板槽位的实测边界与 owner token (UI 线程独占)。 */

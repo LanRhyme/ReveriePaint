@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -99,13 +100,14 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.tanh
 
 internal val HOME_DOCK_HEIGHT = 48.dp
 private val DOCK_TRACK_INSET = 3.dp
-private val MIN_TAB_SLOT_WIDTH = 92.dp
+private const val HOME_TAB_COUNT = 3
 
 // 按住悬浮放大倍率（突破底栏上下边界浮出）
 private const val LENS_PRESSED_SCALE = 1.24f
@@ -228,21 +230,23 @@ internal fun HomeBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val effectiveHaze = if (vm.blurBackground) hazeState else null
+    val isCompactPhone = LocalConfiguration.current.screenWidthDp < 440
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = if (isCompactPhone) 12.dp else 20.dp, vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isCompactPhone) 8.dp else 10.dp),
         ) {
             LiquidTabCapsule(
                 colors = colors,
                 selectedTab = selectedTab,
                 hazeState = effectiveHaze,
+                isCompactPhone = isCompactPhone,
                 onSelectTab = { target ->
                     if (vm.homeSelectedTab != target) {
                         vm.homeSelectedTab = target
@@ -375,7 +379,7 @@ private class LiquidLensPhysicsState(initialTab: Int) {
 
     fun stepFrame(dt: Float, speed: UiAnimationSpeed): Boolean {
         if (speed == UiAnimationSpeed.OFF) {
-            snapAllToRest(if (targetValue >= 0.5f) 1 else 0)
+            snapAllToRest(targetValue.roundToInt().coerceIn(0, HOME_TAB_COUNT - 1))
             return true
         }
 
@@ -496,11 +500,13 @@ private fun LiquidTabCapsule(
     colors: AppColors,
     selectedTab: Int,
     hazeState: HazeState?,
+    isCompactPhone: Boolean,
     onSelectTab: (Int) -> Unit,
 ) {
     val view = LocalView.current
     val density = LocalDensity.current
     val isDark = colors.panel.luminance() < 0.5f
+    val minSlotWidth = if (isCompactPhone) 64.dp else 86.dp
 
     val latestSelectedTab by rememberUpdatedState(selectedTab)
     val latestOnSelectTab by rememberUpdatedState(onSelectTab)
@@ -546,7 +552,8 @@ private fun LiquidTabCapsule(
 
     val idleColor = if (isDark) colors.subText else colors.icon
     val cutoutPath = remember { Path() }
-    val slotWidthPx = trackWidthPx * 0.5f
+    val slotWidthPx = trackWidthPx / HOME_TAB_COUNT
+    val maxTabIndex = HOME_TAB_COUNT - 1
     val insetPx = with(density) { DOCK_TRACK_INSET.toPx() }
     val maxPanelShiftPx = with(density) { 4.dp.toPx() }
     val barGrowExtraPx = with(density) { 7.dp.toPx() }
@@ -558,10 +565,10 @@ private fun LiquidTabCapsule(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val width = trackWidthPx
                 if (width <= 1f) return@awaitEachGesture
-                val slotW = width * 0.5f
+                val slotW = width / HOME_TAB_COUNT
                 val dragSlop = min(viewConfiguration.touchSlop * 0.4f, 6.dp.toPx())
                 val downLocalX = (down.position.x - insetPx).coerceIn(0f, width)
-                val downSlot = if (downLocalX < slotW) 0 else 1
+                val downSlot = (downLocalX / slotW).toInt().coerceIn(0, maxTabIndex)
 
                 var activePointerId = down.id
                 var dragging = false
@@ -612,15 +619,16 @@ private fun LiquidTabCapsule(
                             change.consume()
 
                             val rawPos = (localX - dragGrabOffset - slotW * 0.5f) / slotW
+                            val maxPos = maxTabIndex.toFloat()
                             val dampedPos = when {
                                 rawPos < 0f -> -(0.08f * tanh((-rawPos / 0.32f).toDouble())).toFloat()
-                                rawPos > 1f -> 1f + (0.08f * tanh(((rawPos - 1f) / 0.32f).toDouble())).toFloat()
+                                rawPos > maxPos -> maxPos + (0.08f * tanh(((rawPos - maxPos) / 0.32f).toDouble())).toFloat()
                                 else -> rawPos
                             }
 
                             physics.onGestureDrag(dampedPos = dampedPos, dragDxFromDown = dxFromDown)
 
-                            val newPreview = if (dampedPos >= 0.5f) 1 else 0
+                            val newPreview = dampedPos.roundToInt().coerceIn(0, maxTabIndex)
                             if (newPreview != previewTab) {
                                 previewTab = newPreview
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -631,7 +639,7 @@ private fun LiquidTabCapsule(
                     val finalTarget = if (dragging) {
                         previewTab
                     } else if (pointerInVerticalRange && upLocalX >= -24f && upLocalX <= width + 24f) {
-                        val tapped = if (upLocalX < slotW) 0 else 1
+                        val tapped = (upLocalX / slotW).toInt().coerceIn(0, maxTabIndex)
                         if (tapped != previewTab) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
@@ -678,8 +686,9 @@ private fun LiquidTabCapsule(
                 .padding(DOCK_TRACK_INSET),
             contentAlignment = Alignment.Center,
         ) {
-            EqualTwoSlotRow(
-                minSlotWidth = MIN_TAB_SLOT_WIDTH,
+            EqualSlotRow(
+                slotCount = HOME_TAB_COUNT,
+                minSlotWidth = minSlotWidth,
                 modifier = Modifier
                     .onSizeChanged {
                         trackWidthPx = it.width.toFloat()
@@ -690,7 +699,7 @@ private fun LiquidTabCapsule(
                             drawContent()
                             return@drawWithContent
                         }
-                        val slotW = size.width * 0.5f
+                        val slotW = size.width / HOME_TAB_COUNT
                         val h = size.height
 
                         val velocity = physics.visualVelocity / 10f
@@ -723,12 +732,13 @@ private fun LiquidTabCapsule(
                     },
             ) {
                 DockTabSlot(
-                    iconRes = R.drawable.ic_brush,
-                    label = stringResource(R.string.gallery_title),
+                    iconRes = R.drawable.ic_home,
+                    label = stringResource(R.string.home_tab_title),
                     selected = selectedTab == 0,
                     iconColor = idleColor,
                     textColor = idleColor,
                     isBold = false,
+                    isCompactPhone = isCompactPhone,
                     onSemanticClick = {
                         if (selectedTab != 0) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -739,17 +749,35 @@ private fun LiquidTabCapsule(
                 )
 
                 DockTabSlot(
-                    iconRes = R.drawable.ic_settings,
-                    label = stringResource(R.string.settings_title),
+                    iconRes = R.drawable.ic_brush,
+                    label = stringResource(R.string.gallery_title),
                     selected = selectedTab == 1,
                     iconColor = idleColor,
                     textColor = idleColor,
                     isBold = false,
+                    isCompactPhone = isCompactPhone,
                     onSemanticClick = {
                         if (selectedTab != 1) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             physics.onExternalTabChange(1)
                             onSelectTab(1)
+                        }
+                    },
+                )
+
+                DockTabSlot(
+                    iconRes = R.drawable.ic_settings,
+                    label = stringResource(R.string.settings_title),
+                    selected = selectedTab == 2,
+                    iconColor = idleColor,
+                    textColor = idleColor,
+                    isBold = false,
+                    isCompactPhone = isCompactPhone,
+                    onSemanticClick = {
+                        if (selectedTab != 2) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            physics.onExternalTabChange(2)
+                            onSelectTab(2)
                         }
                     },
                 )
@@ -770,6 +798,8 @@ private fun LiquidTabCapsule(
                 slotHDp = slotHDp,
                 slotWidthPx = slotW,
                 maxPanelShiftPx = maxPanelShiftPx,
+                minSlotWidth = minSlotWidth,
+                isCompactPhone = isCompactPhone,
                 physics = physics,
             )
         }
@@ -789,6 +819,8 @@ private fun UnifiedFloatingPill(
     slotHDp: Dp,
     slotWidthPx: Float,
     maxPanelShiftPx: Float,
+    minSlotWidth: Dp,
+    isCompactPhone: Boolean,
     physics: LiquidLensPhysicsState,
 ) {
     val restFill = if (isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.96f)
@@ -812,7 +844,7 @@ private fun UnifiedFloatingPill(
                 val curScaleX = physics.scaleX / (1f - vStretch)
                 val curScaleY = physics.scaleY * (1f - vSquash)
 
-                val trackW = slotWidthPx * 2f
+                val trackW = slotWidthPx * HOME_TAB_COUNT
                 val panelOffset = if (trackW <= 1f) {
                     0f
                 } else {
@@ -858,8 +890,9 @@ private fun UnifiedFloatingPill(
                 },
             contentAlignment = Alignment.CenterStart,
         ) {
-            EqualTwoSlotRow(
-                minSlotWidth = MIN_TAB_SLOT_WIDTH,
+            EqualSlotRow(
+                slotCount = HOME_TAB_COUNT,
+                minSlotWidth = minSlotWidth,
                 modifier = Modifier
                     .wrapContentWidth(unbounded = true, align = Alignment.Start)
                     .clearAndSetSemantics {}
@@ -868,12 +901,23 @@ private fun UnifiedFloatingPill(
                     },
             ) {
                 DockTabSlot(
+                    iconRes = R.drawable.ic_home,
+                    label = stringResource(R.string.home_tab_title),
+                    selected = false,
+                    iconColor = colors.accent,
+                    textColor = colors.text,
+                    isBold = true,
+                    isCompactPhone = isCompactPhone,
+                    onSemanticClick = {},
+                )
+                DockTabSlot(
                     iconRes = R.drawable.ic_brush,
                     label = stringResource(R.string.gallery_title),
                     selected = false,
                     iconColor = colors.accent,
                     textColor = colors.text,
                     isBold = true,
+                    isCompactPhone = isCompactPhone,
                     onSemanticClick = {},
                 )
                 DockTabSlot(
@@ -883,6 +927,7 @@ private fun UnifiedFloatingPill(
                     iconColor = colors.accent,
                     textColor = colors.text,
                     isBold = true,
+                    isCompactPhone = isCompactPhone,
                     onSemanticClick = {},
                 )
             }
@@ -898,6 +943,7 @@ private fun DockTabSlot(
     iconColor: Color,
     textColor: Color,
     isBold: Boolean,
+    isCompactPhone: Boolean,
     onSemanticClick: () -> Unit,
 ) {
     Row(
@@ -912,19 +958,19 @@ private fun DockTabSlot(
                     true
                 }
             }
-            .padding(horizontal = 15.dp, vertical = 8.dp),
+            .padding(horizontal = if (isCompactPhone) 9.dp else 14.dp, vertical = 8.dp),
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
             tint = iconColor,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(if (isCompactPhone) 16.dp else 18.dp),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(if (isCompactPhone) 4.dp else 6.dp))
         Text(
             text = label,
             color = textColor,
-            fontSize = 13.5.sp,
+            fontSize = if (isCompactPhone) 12.5.sp else 13.5.sp,
             fontWeight = if (isBold) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false,
@@ -1087,10 +1133,11 @@ private fun DetachedCreateButton(
 }
 
 /**
- * 严格等宽双槽测量布局：取两槽自然宽与 [minSlotWidth] 最大值，保证左右完全对称且与底槽同心。
+ * 严格等宽多槽测量布局：取各槽自然宽与 [minSlotWidth] 最大值，保证槽位完全对称且与底槽同心。
  */
 @Composable
-private fun EqualTwoSlotRow(
+private fun EqualSlotRow(
+    slotCount: Int,
     minSlotWidth: Dp,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
@@ -1099,32 +1146,31 @@ private fun EqualTwoSlotRow(
         content = content,
         modifier = modifier,
     ) { measurables, constraints ->
-        require(measurables.size == 2) { "EqualTwoSlotRow expects exactly 2 slots" }
+        require(measurables.size == slotCount) { "EqualSlotRow expects exactly $slotCount slots" }
         val trackHeight = if (constraints.hasBoundedHeight) {
             constraints.maxHeight
         } else {
             (HOME_DOCK_HEIGHT - DOCK_TRACK_INSET * 2).roundToPx()
         }
-        val maxHalfWidth = if (constraints.hasBoundedWidth) constraints.maxWidth / 2 else Int.MAX_VALUE
-        val minSlotPx = minSlotWidth.roundToPx().coerceAtMost(maxHalfWidth)
+        val maxSlotWidth = if (constraints.hasBoundedWidth) constraints.maxWidth / slotCount else Int.MAX_VALUE
+        val minSlotPx = minSlotWidth.roundToPx().coerceAtMost(maxSlotWidth)
 
         val looseConstraints = Constraints(
             minWidth = 0,
-            maxWidth = maxHalfWidth,
+            maxWidth = maxSlotWidth,
             minHeight = trackHeight,
             maxHeight = trackHeight,
         )
-        val probe0 = measurables[0].measure(looseConstraints)
-        val probe1 = measurables[1].measure(looseConstraints)
-        val slotWidth = max(minSlotPx, max(probe0.width, probe1.width)).coerceAtMost(maxHalfWidth)
+        val probes = measurables.map { it.measure(looseConstraints) }
+        val naturalMax = probes.maxOfOrNull { it.width } ?: 0
+        val slotWidth = max(minSlotPx, naturalMax).coerceAtMost(maxSlotWidth)
 
-        layout(slotWidth * 2, trackHeight) {
-            val x0 = (slotWidth - probe0.width) / 2
-            val y0 = (trackHeight - probe0.height) / 2
-            val x1 = slotWidth + (slotWidth - probe1.width) / 2
-            val y1 = (trackHeight - probe1.height) / 2
-            probe0.placeRelative(x0, y0)
-            probe1.placeRelative(x1, y1)
+        layout(slotWidth * slotCount, trackHeight) {
+            probes.forEachIndexed { index, placeable ->
+                val x = index * slotWidth + (slotWidth - placeable.width) / 2
+                val y = (trackHeight - placeable.height) / 2
+                placeable.placeRelative(x, y)
+            }
         }
     }
 }

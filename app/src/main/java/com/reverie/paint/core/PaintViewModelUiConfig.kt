@@ -491,3 +491,56 @@ internal fun PaintViewModel.updateHomeBgMaskAlpha(alpha: Float) {
             .apply()
     }
 }
+
+internal fun PaintViewModel.updateHomeShaderEnabled(enabled: Boolean) {
+    homeShaderEnabled = enabled
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("home_shader_enabled", enabled)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeShaderPreset(preset: com.reverie.paint.model.HomeShaderPreset) {
+    homeShaderPreset = preset
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("home_shader_preset", preset.key)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeDefaultTab(tab: Int) {
+    val sanitized = tab.coerceIn(0, 1)
+    homeDefaultTab = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putInt("home_default_tab", sanitized)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeCardLayout(config: com.reverie.paint.model.HomeCardLayoutConfig) {
+    val normalized = config.normalized()
+    homeCardLayout = normalized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("home_card_layout", normalized.toJson())
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomePaletteMode(mode: Int) {
+    val sanitized = mode.coerceIn(0, 1)
+    homePaletteMode = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putInt("home_palette_mode", sanitized)
+            .apply()
+    }
+}

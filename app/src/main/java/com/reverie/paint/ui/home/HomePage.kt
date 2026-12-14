@@ -87,6 +87,8 @@ fun HomePage(vm: PaintViewModel) {
     val selectedTab = vm.homeSelectedTab
     val context = LocalContext.current
     val hazeState = remember { HazeState() }
+    val backdropHazeState = remember { HazeState() }
+    var selectedHeroPath by remember { mutableStateOf<String?>(null) }
 
     // Search and selection modes
     var isSearchActive by remember { mutableStateOf(false) }
@@ -217,26 +219,26 @@ fun HomePage(vm: PaintViewModel) {
         allItemBoundsMap.keys.retainAll(aliveFolders + aliveArtworks)
     }
 
-    // Handle back navigation for nested states (Folder, Selection Mode, Search Mode, Settings Subpage)
-    val backEnabled = currentFolder != null || isSelectMode || isSearchActive || (selectedTab == 1 && vm.settingsInitialSubPage != "MAIN")
+    // Handle back navigation for nested states (Folder, Selection Mode, Search Mode, Secondary Tabs)
+    val backEnabled = (selectedTab == 1 && (currentFolder != null || isSelectMode || isSearchActive)) || selectedTab > 0
     BackHandler(enabled = backEnabled) {
         when {
-            isSelectMode -> {
+            selectedTab == 1 && isSelectMode -> {
                 isSelectMode = false
                 selectedProjects.clear()
             }
 
-            isSearchActive -> {
+            selectedTab == 1 && isSearchActive -> {
                 isSearchActive = false
                 vm.searchQuery = ""
             }
 
-            currentFolder != null -> {
+            selectedTab == 1 && currentFolder != null -> {
                 vm.currentFolder = null
                 vm.refreshProjects()
             }
 
-            selectedTab == 1 -> {
+            selectedTab > 0 -> {
                 vm.homeSelectedTab = 0
             }
         }
@@ -488,6 +490,15 @@ fun HomePage(vm: PaintViewModel) {
         }
     }
 
+    val activeShaderProject = remember(vm.projects, selectedHeroPath) {
+        val artworks = buildList {
+            for (item in vm.projects) {
+                if (item.isFolder) addAll(item.items.filter { !it.isFolder }) else add(item)
+            }
+        }.distinctBy { it.filePath }.sortedByDescending { it.lastModified }
+        artworks.firstOrNull { it.filePath == selectedHeroPath } ?: artworks.firstOrNull()
+    }
+
     Box(
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -499,23 +510,37 @@ fun HomePage(vm: PaintViewModel) {
                     .then(if (vm.blurBackground) Modifier.hazeSource(hazeState) else Modifier)
                     .background(colors.bg),
         ) {
-            if (homeBgBitmap != null && vm.homeCustomBgEnabled) {
-                val scale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop
-                val blurModifier = if (vm.homeCustomBgBlurDp > 0f) Modifier.blur(vm.homeCustomBgBlurDp.dp) else Modifier
-                Image(
-                    bitmap = homeBgBitmap,
-                    contentDescription = null,
-                    contentScale = scale,
-                    alpha = vm.homeCustomBgOpacity,
-                    modifier = Modifier
+            // 独立背景采样源：供主页悬浮玻璃卡片在不形成循环依赖的前提下实时模糊 Shader / 壁纸层
+            Box(
+                modifier =
+                    Modifier
                         .fillMaxSize()
-                        .then(blurModifier),
-                )
-                if (vm.homeCustomBgMaskAlpha > 0f) {
-                    Box(
+                        .then(if (vm.blurBackground) Modifier.hazeSource(backdropHazeState) else Modifier),
+            ) {
+                if (homeBgBitmap != null && vm.homeCustomBgEnabled) {
+                    val scale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop
+                    val blurModifier = if (vm.homeCustomBgBlurDp > 0f) Modifier.blur(vm.homeCustomBgBlurDp.dp) else Modifier
+                    Image(
+                        bitmap = homeBgBitmap,
+                        contentDescription = null,
+                        contentScale = scale,
+                        alpha = vm.homeCustomBgOpacity,
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.Black.copy(alpha = vm.homeCustomBgMaskAlpha)),
+                            .then(blurModifier),
+                    )
+                    if (vm.homeCustomBgMaskAlpha > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = vm.homeCustomBgMaskAlpha)),
+                        )
+                    }
+                } else if (vm.homeShaderEnabled) {
+                    HomeShaderBackdrop(
+                        colors = colors,
+                        preset = vm.homeShaderPreset,
+                        activeProject = activeShaderProject,
                     )
                 }
             }
@@ -539,6 +564,30 @@ fun HomePage(vm: PaintViewModel) {
                 label = "HomeTabTransition",
             ) { tabIndex ->
             if (tabIndex == 0) {
+                StudioHomeContent(
+                    vm = vm,
+                    colors = colors,
+                    backdropHazeState = backdropHazeState,
+                    selectedHeroPath = selectedHeroPath,
+                    onSelectHeroPath = { selectedHeroPath = it },
+                    onOpenStats = {
+                        vm.settingsInitialSubPage = "STATISTICS"
+                        vm.homeSelectedTab = 2
+                    },
+                    onOpenAuthorSettings = {
+                        vm.settingsInitialSubPage = "AUTHOR"
+                        vm.homeSelectedTab = 2
+                    },
+                    onOpenBook3d = { artworks ->
+                        book3dAlbumName = ""
+                        book3dProjects = artworks
+                        showBook3d = true
+                    },
+                    onOpenAutoSaveHistory = {
+                        showAutoSaveHistoryDialog = true
+                    },
+                )
+            } else if (tabIndex == 1) {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val density = LocalDensity.current
                 val containerWidth = maxWidth
@@ -1347,18 +1396,21 @@ fun HomePage(vm: PaintViewModel) {
                 } else {
                 // Settings Tab
                 Box(modifier = Modifier.fillMaxSize()) {
-                    SettingsPageContent(vm)
+                    SettingsPageContent(
+                        vm = vm,
+                        onExit = { vm.homeSelectedTab = 0 },
+                    )
                 }
             }
             }
         }
 
-        val inGallerySelectMode = isSelectMode && selectedTab == 0
+        val inGallerySelectMode = isSelectMode && selectedTab == 1
         val effectiveBarHaze = if (vm.blurBackground) hazeState else null
 
         // 悬浮毛玻璃顶栏 (与底栏同处 hazeSource 兄弟层级以正确采样实时模糊, 切页相位对齐 HomeTabTransition)
         AnimatedVisibility(
-            visible = selectedTab == 0,
+            visible = selectedTab == 1,
             enter = if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
                 EnterTransition.None
             } else {

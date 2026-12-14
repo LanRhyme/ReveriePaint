@@ -272,6 +272,19 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         homeCustomBgScaleMode = prefs.getString("home_custom_bg_scale", "CROP") ?: "CROP"
         homeCustomBgMaskAlpha = prefs.getFloat("home_custom_bg_mask", 0.2f).coerceIn(0f, 0.8f)
         homeCustomBgVersion = System.currentTimeMillis()
+        homeShaderEnabled = prefs.getBoolean("home_shader_enabled", true)
+        homeShaderPreset = com.reverie.paint.model.HomeShaderPreset.fromKey(
+            prefs.getString("home_shader_preset", null),
+        )
+        homeDefaultTab = prefs.getInt("home_default_tab", 0).coerceIn(0, 1)
+        homeCardLayout = com.reverie.paint.model.HomeCardLayoutConfig.fromJson(
+            prefs.getString("home_card_layout", null),
+        )
+        homePaletteMode = prefs.getInt("home_palette_mode", 0).coerceIn(0, 1)
+        if (!homeDefaultTabApplied) {
+            homeSelectedTab = homeDefaultTab
+            homeDefaultTabApplied = true
+        }
         monetEnabled = prefs.getBoolean("monetEnabled", true) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         themeMode = prefs.getString("themeMode", "DARK") ?: "DARK"

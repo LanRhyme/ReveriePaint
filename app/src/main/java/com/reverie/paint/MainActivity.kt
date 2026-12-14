@@ -333,7 +333,7 @@ class MainActivity : ComponentActivity() {
         } else if (route == ROUTE_STATS) {
             currentViewModel?.let { vm ->
                 vm.currentPage = Page.HOME
-                vm.homeSelectedTab = 1
+                vm.homeSelectedTab = 2
                 vm.settingsInitialSubPage = "STATISTICS"
             }
         } else if (route == ROUTE_OPEN_PROJECT) {

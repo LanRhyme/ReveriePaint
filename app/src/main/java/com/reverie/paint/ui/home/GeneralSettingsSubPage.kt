@@ -100,7 +100,7 @@ internal fun GeneralSettingsSubPage(
                 onBack = onBack,
             )
 
-            // Section 1: 基础偏好 (语言 + 项目退出提示)
+            // Section 1: 基础偏好 (语言 + 默认启动页 + 项目退出提示)
             SettingCategoryTitle(stringResource(R.string.settings_category_basic))
             SettingGroup {
                 val currentLang = LanguageManager.currentLanguage
@@ -121,7 +121,7 @@ internal fun GeneralSettingsSubPage(
                     summary = stringResource(R.string.settings_language_sub),
                     currentText = currentText,
                     options = langOptions.map { it.second },
-                    shape = settingGroupShape(0, 2),
+                    shape = settingGroupShape(0, 3),
                     onSelect = { idx ->
                         val selectedLang = langOptions[idx].first
                         if (selectedLang != currentLang && activity != null) {
@@ -130,12 +130,25 @@ internal fun GeneralSettingsSubPage(
                     },
                 )
 
+                SettingSegmentGroupItem(
+                    icon = R.drawable.ic_home,
+                    title = stringResource(R.string.layout_home_default_tab_title),
+                    summary = stringResource(R.string.layout_home_default_tab_desc),
+                    options = listOf(
+                        0 to stringResource(R.string.layout_home_default_studio),
+                        1 to stringResource(R.string.layout_home_default_gallery),
+                    ),
+                    selected = vm.homeDefaultTab,
+                    shape = settingGroupShape(1, 3),
+                    onSelect = { vm.updateHomeDefaultTab(it) },
+                )
+
                 SettingSwitchGroupItem(
                     icon = Icons.AutoMirrored.Rounded.ExitToApp,
                     title = stringResource(R.string.settings_prompt_save_exit),
                     summary = stringResource(R.string.settings_prompt_save_exit_sub),
                     checked = vm.promptSaveOnExit,
-                    shape = settingGroupShape(1, 2),
+                    shape = settingGroupShape(2, 3),
                     onCheckedChange = { vm.updatePromptSaveOnExit(it) },
                 )
             }
