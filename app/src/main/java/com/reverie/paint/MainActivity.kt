@@ -613,6 +613,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        com.reverie.paint.core.MirrorChyanCheckIn.pingIfNeeded(this)
         val vm = currentViewModel
         // 门控用 STARTED 而非 RESUMED: 分屏/悬浮窗失焦时仍算前台, 绘画音效
         // 必须保持可用; 只有真正切到后台才挂起音效管线

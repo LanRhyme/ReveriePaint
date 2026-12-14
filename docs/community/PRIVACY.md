@@ -44,8 +44,10 @@
 
 ## 数据去了哪里
 
-上报发往维护者自建的 `https://telemetry.lanrhyme.top`(Cloudflare Worker + D1),接收端代码在
-[`telemetry/worker/`](../telemetry/worker/) 完全开源。没有接入任何第三方统计或崩溃分析服务。
+- **崩溃与卡顿遥测**：上报发往维护者自建的 `https://telemetry.lanrhyme.top`（Cloudflare Worker + D1），接收端代码在 [`telemetry/worker/`](../telemetry/worker/) 完全开源
+- **每日版本查询（日活统计）**：正式版每日首次进入前台会向分发平台 Mirror酱的版本检查接口（`https://mirrorchyan.com/api/resources/ReveriePaint/latest`）发起一次匿名只读 `GET` 请求，仅携带 `os=android`、更新通道（`stable` / `beta`）、客户端标识（`user_agent=ReveriePaint_Android`）与当前版本号（`current_version`），用于在 Mirror酱 后台统计按 IP 去重的近似日活（DAU），不附带 `cdk`、安装 ID、设备标识符或任何个人与画作数据（Debug 构建不发送，每本地自然日成功一次后当日不再重复）
+
+除此之外没有接入任何第三方统计或广告 SDK
 
 ## 保留期
 
