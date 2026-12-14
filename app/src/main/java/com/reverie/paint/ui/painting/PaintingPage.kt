@@ -59,6 +59,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -339,6 +340,8 @@ fun PaintingPage(
 
     var brushPanelOpen by remember { mutableStateOf(false) }
     var layerPanelOpen by remember { mutableStateOf(false) }
+    // 同画布会话保留图层列表滚动位置 (切换图层设置/混合模式/滤镜子页及开关面板后不回顶)
+    val layerListState = rememberLazyListState()
     // 图层面板未钉住且在滤镜调节页 (无遮罩, 画布可落笔) 时由 LayerPanel 回报。
     var layerPanelPassThrough by remember { mutableStateOf(false) }
     var targetFilterLayers by remember { mutableStateOf<List<Int>?>(null) }
@@ -2881,6 +2884,7 @@ fun PaintingPage(
                 onInitialDetailConsumed = { targetLayerDetailId = null },
                 onCanvasPassThroughChanged = { layerPanelPassThrough = it },
                 initialFilterCategoryId = filterCategoryHint,
+                listState = layerListState,
                 onStartFilterSession = { session ->
                     layerPanelOpen = false
                     targetFilterLayers = null

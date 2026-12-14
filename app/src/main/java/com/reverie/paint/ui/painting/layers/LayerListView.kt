@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -142,6 +143,7 @@ internal fun LayerListView(
     onRenameLayer: ((Int, String) -> Unit)? = null,
     /** 行内混合模式标签直达混合模式选择页; null = 不挂入口 */
     onOpenBlendModes: ((Int) -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
 ) {
     val rowHeight = vm.layerRowHeightDp.dp
     // Local selection (synchronous, not the async JNI currentLayerIndex):
@@ -164,7 +166,6 @@ internal fun LayerListView(
         val pid = vm.panelIdForGroupRow(l.index)
         return if (pid != null) pid in collapsedPanelIds else vm.isGroupCollapsed(l.id)
     }
-    val listState = rememberLazyListState()
     // 惯性滚动中，以及滚动刚停后的 300ms，行内长按不进入拖图层。
     // 以 State 下发给行: 值只在手势回调里读, 滚动起止不会连带重组可见行 (实例恒定, 行可跳过)。
     val layerScrollGuard = remember { mutableLongStateOf(0L) }

@@ -32,7 +32,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -232,6 +234,7 @@ fun LayerPanel(
     onInitialDetailConsumed: () -> Unit = {},
     /** 未钉住时是否处于无遮罩 (画布可落笔) 的滤镜调节页; 宿主据此决定是否挡真墨按住。 */
     onCanvasPassThroughChanged: (Boolean) -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
 ) {
     var view by remember(initialTargetFilters) {
         mutableStateOf<LayerView>(
@@ -441,6 +444,7 @@ fun LayerPanel(
                             onOpenCreateFilter = { view = LayerView.FiltersCreate },
                             onRenameLayer = { idx, name -> renameTarget = LayerRenameTarget(idx, name) },
                             onOpenBlendModes = { view = LayerView.BlendModes(it, fromList = true) },
+                            listState = listState,
                         )
                     }
 
