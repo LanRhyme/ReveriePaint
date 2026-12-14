@@ -176,19 +176,26 @@ internal fun PaintViewModel.activePluginTool(): PluginToolEntry? =
  *
  * 再点一次当前已选中的插件工具 = 取消选中, 回到上一个工具 (胶囊随之收起) —— 否则胶囊没有关闭途径。
  */
-internal fun PaintViewModel.selectPluginToolKey(key: String) {
+internal fun PaintViewModel.selectPluginToolKey(key: String, toggleOffIfSelected: Boolean = true) {
     val tool = pluginTools.firstOrNull { it.key == key } ?: return
     if (activePluginToolKey == key && currentToolId == Tool.PLUGIN.id) {
-        exitPluginTool()
+        if (toggleOffIfSelected) exitPluginTool()
         return
     }
     // 先切工具再提交插件状态: applyTool 在文本图层/快速形状编辑时会早退 (只弹提示),
     // 若先写 activePluginToolKey 并开表单, 就会出现胶囊亮着但 currentToolId 没切过去、
     // 再点一次也退不出的半更新状态
+    val detail = "plugin:${tool.pluginId}:${tool.toolId}"
+    val wasPlugin = currentToolId == Tool.PLUGIN.id
+    pendingPluginToolChangedDetail = detail
     applyTool(Tool.PLUGIN.id, force = true)
+    pendingPluginToolChangedDetail = null
     if (currentToolId != Tool.PLUGIN.id) return
     activePluginToolKey = key
     activePluginToolId = tool.pluginId
+    if (wasPlugin) {
+        com.reverie.paint.core.plugin.notifyPluginToolChanged(detail)
+    }
     // 换工具: 上一个工具的常驻沙盒与参数补丁一律作废
     PluginStrokeSession.destroy()
     refreshPluginStrokeCapability()

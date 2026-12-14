@@ -17,11 +17,13 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.util.Base64
+import com.reverie.paint.core.closePluginDialog
 import com.reverie.paint.core.closePluginPanel
 import com.reverie.paint.core.ensurePluginPanelStateLoaded
 import com.reverie.paint.core.mainSync
 import com.reverie.paint.core.openPluginPanel
 import com.reverie.paint.core.openPluginPanelKeys
+import com.reverie.paint.core.pluginDialogSession
 import com.reverie.paint.core.pluginPanelCollapsed
 import com.reverie.paint.core.pluginPanelKey
 import com.reverie.paint.core.pluginPanelPositions
@@ -32,6 +34,7 @@ import com.reverie.paint.core.resetPluginPanelIcon
 import com.reverie.paint.core.setPluginPanelBounds
 import com.reverie.paint.core.setPluginPanelDynamicIcon
 import com.reverie.paint.core.setPluginPanelStatus
+import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.PLUGIN_PANEL_ANCHORS
 import com.reverie.paint.model.PLUGIN_PANEL_RUNTIME_HEIGHT_RANGE
 import com.reverie.paint.model.PLUGIN_PANEL_RUNTIME_WIDTH_RANGE
@@ -54,14 +57,18 @@ private const val MAX_ICON_BASE64_DECODED_BYTES = 64 * 1024
 private const val MAX_ICON_WORKSPACE_BYTES = 512 * 1024
 private const val MAX_ICON_DRAW_COMMANDS = 32
 private const val PANEL_ICON_PX = 96
+private const val MAX_TOAST_MESSAGE_LEN = 120
 
 internal val pluginPanelUiMethods: Map<String, PluginHostHandler> = mapOf(
     "panel.open" to ::handlePanelOpen,
     "panel.close" to ::handlePanelClose,
+    "panel.list" to ::handlePanelList,
     "panel.setBounds" to ::handlePanelSetBounds,
     "panel.getBounds" to ::handlePanelGetBounds,
     "panel.setIcon" to ::handlePanelSetIcon,
     "panel.setStatus" to ::handlePanelSetStatus,
+    "dialog.close" to ::handleDialogClose,
+    "ui.toast" to ::handleUiToast,
 )
 
 private fun findDeclaredPanel(ctx: PluginHostContext): Pair<InstalledPlugin, com.reverie.paint.model.plugin.PluginPanelDef>? {
@@ -179,6 +186,52 @@ private fun handlePanelClose(ctx: PluginHostContext): String {
 }
 
 private fun handlePanelSetBounds(ctx: PluginHostContext): String = applyPanelWindowControl(ctx, openPanel = false)
+
+private fun handlePanelList(ctx: PluginHostContext): String {
+    val plugin = ctx.snap.plugins.firstOrNull { it.id == ctx.pluginId }
+        ?: return PluginHostBridge.error("plugin unavailable")
+    val panels = plugin.manifest?.panels.orEmpty()
+    val arr = JSONArray()
+    val ok = ctx.vm.mainSync {
+        ctx.vm.ensurePluginPanelStateLoaded()
+        for (p in panels) {
+            val key = pluginPanelKey(plugin.id, p.id)
+            val snap = buildBoundsSnapshot(ctx, key, p).put("name", p.name)
+            arr.put(snap)
+        }
+    }
+    if (!ok) return ctx.vm.pluginSyncFailure("main thread timeout")
+    return PluginHostBridge.ok(JSONObject().put("panels", arr))
+}
+
+private fun handleDialogClose(ctx: PluginHostContext): String {
+    val targetDialogId = (ctx.args.opt("id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+    var closed = false
+    val ok = ctx.vm.mainSync {
+        val cur = ctx.vm.pluginDialogSession
+        if (cur != null && cur.pluginId == ctx.pluginId &&
+            (targetDialogId == null || cur.dialogId == targetDialogId)
+        ) {
+            ctx.vm.closePluginDialog()
+            closed = true
+        }
+    }
+    if (!ok) return ctx.vm.pluginSyncFailure("main thread timeout")
+    return PluginHostBridge.ok(JSONObject().put("closed", closed))
+}
+
+private fun handleUiToast(ctx: PluginHostContext): String {
+    val raw = ctx.args.opt("message") as? String
+        ?: return PluginHostBridge.error("message must be a string")
+    val clean = raw.trim()
+    if (clean.isEmpty()) return PluginHostBridge.error("message must not be blank")
+    if (clean.length > MAX_TOAST_MESSAGE_LEN) {
+        return PluginHostBridge.error("message too long (max $MAX_TOAST_MESSAGE_LEN)")
+    }
+    val ok = ctx.vm.mainSync { ctx.vm.showActionToast(clean) }
+    if (!ok) return ctx.vm.pluginSyncFailure("main thread timeout")
+    return PluginHostBridge.ok(true)
+}
 
 private fun handlePanelGetBounds(ctx: PluginHostContext): String {
     val pair = findDeclaredPanel(ctx)

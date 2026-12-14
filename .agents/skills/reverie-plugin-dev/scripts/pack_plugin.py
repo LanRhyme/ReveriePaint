@@ -72,6 +72,8 @@ SUPPORTED_LISTENER_EVENTS = {
     "brush.flowChanged",
     "color.changed",
     "tool.changed",
+    "tool.options.changed",
+    "guide.changed",
     "viewport.changed",
     "history.changed",
     "filter.committed",

@@ -552,6 +552,7 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("liquify_mode", liquifyMode)
         o.put("liquify_brush_size", liquifyBrushSize.toDouble())
         prefs().edit().putString("tool_options", o.toString()).apply()
+        com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("tools")
     } catch (_: Exception) {
     }
 }

@@ -275,11 +275,12 @@ def check_persisted_keys(explicit_base: str | None) -> tuple[list[Finding], bool
         line = raw[1:]
         if not current.endswith(".kt"):
             continue
-        keys: list[str] = []
-        keys += PERSISTED_WRITE_RE.findall(line)
-        keys += [value for _name, value in PERSISTED_CONST_RE.findall(line)]
-        for key in keys:
+        for key in PERSISTED_WRITE_RE.findall(line):
             if not KEY_RE.fullmatch(key) or key.endswith("_") or "__" in key or len(key) > 64:
+                findings.append(Finding(current, 0, f"new persisted key is not snake_case: '{key}'"))
+        for name, key in PERSISTED_CONST_RE.findall(line):
+            normalized = key[:-1] if name.endswith("_PREFIX") and key.endswith("_") else key
+            if not KEY_RE.fullmatch(normalized) or normalized.endswith("_") or "__" in key or len(key) > 64:
                 findings.append(Finding(current, 0, f"new persisted key is not snake_case: '{key}'"))
     return findings, True
 

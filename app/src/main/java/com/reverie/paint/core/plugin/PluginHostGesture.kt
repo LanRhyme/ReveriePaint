@@ -23,8 +23,19 @@ package com.reverie.paint.core.plugin
 
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.activePluginTool
+import com.reverie.paint.core.activePluginToolId
+import com.reverie.paint.core.activePluginToolKey
+import com.reverie.paint.core.applyTool
+import com.reverie.paint.core.isCurrentLayerText
+import com.reverie.paint.core.isStylusTouching
 import com.reverie.paint.core.mainRead
+import com.reverie.paint.core.mainSync
 import com.reverie.paint.core.pluginSyncFailure
+import com.reverie.paint.core.pluginToolKey
+import com.reverie.paint.core.pluginTools
+import com.reverie.paint.core.refreshPluginStrokeCapability
+import com.reverie.paint.core.selectPluginToolKey
+import com.reverie.paint.core.setEraserModeInternal
 import com.reverie.paint.model.GestureAction
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.plugin.PluginPermission
@@ -213,7 +224,149 @@ internal val pluginGestureMethods: Map<String, PluginHostHandler> = mapOf(
             ?: return@to ctx.vm.pluginSyncFailure("main thread timeout")
         PluginHostBridge.ok(snapshot)
     },
+
+    // 枚举可用内建工具与本插件自己声明的工具 + 当前工具快照
+    "tool.list" to { ctx ->
+        if (!ctx.requirePerm(PluginPermission.DOCUMENT_META)) return@to ctx.denied(PluginPermission.DOCUMENT_META)
+        val payload = ctx.vm.mainRead {
+            val builtIn = JSONArray()
+            for (t in Tool.switchableBuiltIn) {
+                builtIn.put(
+                    JSONObject()
+                        .put("id", t.id)
+                        .put("group", t.group.name.lowercase()),
+                )
+            }
+            val ownTools = JSONArray()
+            for (entry in ctx.vm.pluginTools) {
+                if (entry.pluginId != ctx.pluginId) continue
+                ownTools.put(
+                    JSONObject()
+                        .put("id", entry.toolId)
+                        .put("name", entry.name)
+                        .put("hasStroke", entry.stroke != null),
+                )
+            }
+            JSONObject()
+                .put("current", buildToolSnapshot(ctx.vm))
+                .put("builtIn", builtIn)
+                .put("pluginTools", ownTools)
+        } ?: return@to ctx.vm.pluginSyncFailure("main thread timeout")
+        PluginHostBridge.ok(payload)
+    },
+
+    // 切换当前画布工具 / 切换本插件声明的工具 / 开关画笔橡皮模式
+    "tool.select" to { ctx ->
+        if (!ctx.requirePerm(PluginPermission.DOCUMENT_META)) return@to ctx.denied(PluginPermission.DOCUMENT_META)
+        handleToolSelect(ctx)
+    },
 )
+
+private val switchableBuiltInIds: Set<String> by lazy {
+    Tool.switchableBuiltIn.mapTo(HashSet()) { it.id }
+}
+
+private fun handleToolSelect(ctx: PluginHostContext): String {
+    val args = ctx.args
+    val rawTool = if (args.has("tool") && !args.isNull("tool")) {
+        (args.opt("tool") as? String)?.trim()
+            ?: return PluginHostBridge.error("tool must be a string")
+    } else {
+        null
+    }
+    if (rawTool != null && rawTool.isEmpty()) {
+        return PluginHostBridge.error("tool must not be blank")
+    }
+
+    val pluginToolId = if (args.has("pluginToolId") && !args.isNull("pluginToolId")) {
+        (args.opt("pluginToolId") as? String)?.trim()
+            ?: return PluginHostBridge.error("pluginToolId must be a string")
+    } else {
+        null
+    }
+    if (pluginToolId != null && pluginToolId.isEmpty()) {
+        return PluginHostBridge.error("pluginToolId must not be blank")
+    }
+
+    val hasEraserMode = args.has("eraserMode") && !args.isNull("eraserMode")
+    val eraserMode: Boolean? = if (hasEraserMode) {
+        args.opt("eraserMode") as? Boolean
+            ?: return PluginHostBridge.error("eraserMode must be a boolean")
+    } else {
+        null
+    }
+
+    if (rawTool == null && pluginToolId == null && eraserMode == null) {
+        return PluginHostBridge.error("tool, pluginToolId, or eraserMode required")
+    }
+    if (rawTool == Tool.PLUGIN.id && pluginToolId == null) {
+        return PluginHostBridge.error("pluginToolId required when tool is plugin")
+    }
+    if (pluginToolId != null && rawTool != null && rawTool != Tool.PLUGIN.id) {
+        return PluginHostBridge.error("pluginToolId requires tool=plugin or omitted tool")
+    }
+    if (rawTool != null && rawTool != Tool.PLUGIN.id && rawTool !in switchableBuiltInIds) {
+        return PluginHostBridge.error("unsupported or unknown tool: $rawTool")
+    }
+
+    var reject: String? = null
+    var result: JSONObject? = null
+    val ok = ctx.vm.mainSync {
+        val vm = ctx.vm
+        when {
+            vm.isQuickShapeEditing -> {
+                reject = "quick shape editing in progress"
+                return@mainSync
+            }
+            vm.isStrokeSessionActive || isStylusTouching || vm.activeStrokeToolOverride != null -> {
+                reject = "stroke in progress"
+                return@mainSync
+            }
+        }
+        val effectiveTargetTool = when {
+            pluginToolId != null -> Tool.PLUGIN.id
+            rawTool != null -> rawTool
+            else -> vm.currentToolId
+        }
+        if (vm.isCurrentLayerText && effectiveTargetTool != Tool.TEXT.id) {
+            reject = "text layer active"
+            return@mainSync
+        }
+        if (eraserMode != null && effectiveTargetTool != Tool.BRUSH.id) {
+            reject = "eraserMode only supported when brush tool is active"
+            return@mainSync
+        }
+
+        if (pluginToolId != null) {
+            val targetKey = pluginToolKey(ctx.pluginId, pluginToolId)
+            if (vm.pluginTools.none { it.key == targetKey }) {
+                reject = "unknown or disabled plugin tool: $pluginToolId"
+                return@mainSync
+            }
+            vm.selectPluginToolKey(targetKey, toggleOffIfSelected = false)
+            result = buildToolSnapshot(vm)
+            return@mainSync
+        }
+
+        if (rawTool != null) {
+            if (vm.currentToolId == Tool.PLUGIN.id) {
+                vm.activePluginToolKey = null
+                vm.activePluginToolId = null
+                PluginStrokeSession.destroy()
+                vm.refreshPluginStrokeCapability()
+                resetPluginViewHolds()
+            }
+            vm.applyTool(rawTool)
+        }
+        if (eraserMode != null && vm.currentToolId == Tool.BRUSH.id) {
+            vm.setEraserModeInternal(eraserMode, showToast = false)
+        }
+        result = buildToolSnapshot(vm)
+    }
+    if (!ok) return ctx.vm.pluginSyncFailure("main thread timeout")
+    reject?.let { return PluginHostBridge.error(it) }
+    return PluginHostBridge.ok(result ?: JSONObject())
+}
 
 // ---------------------------------------------------------------- 生命周期与事件
 

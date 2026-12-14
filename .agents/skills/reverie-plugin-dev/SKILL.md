@@ -140,10 +140,11 @@ python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plug
    - 同步 `window.reverie.invoke` 与宏/控制台共享全局互斥锁（超时返回 `host busy`），轮询或高频操作请一律使用 `invokeAsync` 并对瞬时失败静默容错
    - 运行期面板最大高度会被夹取至 `(hostHeightDp - 80)`，页面布局须允许 `overflow-y: auto`；支持通过 `panel.open` 锚点定位、`panel.setBounds` 实时调整宽高与坐标，以及 `window.reverie.on(type, fn)` 订阅画布事件与 `"pointer"` 实时指针位置
    - CSP 策略锁定 `default-src 'self' 'unsafe-inline' data: blob:; connect-src 'self';`（禁止外链字体、CDN 与跨域 `fetch`），宿主注入的 `--rv-*` 颜色变量为 `rgba(...)`、圆角带 `px` 单位，直接通过 `var(--rv-*)` 使用，勿按十六进制解析
-10. **按住快捷键、笔身按键与后台监听 (`listeners[]`)**:
+10. **工具切换/属性调节、按住快捷键、笔身按键与后台监听 (`listeners[]`)**:
    - `actions[].mode = "hold"` 支持按下执行 `entry`、松开执行 `onRelease`（透传 `heldMs` 与 `pointer`），`panels[].holdMode = true` 支持按住弹窗、松开恢复，`tools[].holdTemporary = true` 支持临时切回原工具
+   - `tool.list` / `tool.select` 支持枚举内建工具与本插件工具并切换工具或画笔橡皮模式，`tool.changed` 同步覆盖插件工具间切换与橡皮模式切换；`tool.options.get` / `tool.options.set` 可读写防抖、填充、圈涂、选区、渐变、形状、液化、取色器与标尺选项，`guide.get` / `guide.set` 可读写辅助参考线与对称/透视配置，`ui.toast` 可弹出莫兰迪轻提示
    - 插件声明的动作/工具/面板/对话框默认同步至各品牌手写笔侧键与 S Pen 隔空手势选择列表，可用 `"stylus": false` 单独隐藏
-   - `manifest.json` 的 `settings` 挂载于插件详情「设置」标签页（搭配 `settings.*` API）；`listeners[]` 需 `document_meta` 权限并按 `throttleMs` 异步节流回调
+   - `manifest.json` 的 `settings` 挂载于插件详情「设置」标签页（搭配 `settings.*` API）；`listeners[]` 需 `document_meta` 权限并按 `throttleMs` 异步节流回调（含 `tool.changed`、`tool.options.changed`、`guide.changed` 等）
 
 ---
 

@@ -99,6 +99,8 @@ internal object PluginHostMethods {
             putAll(pluginSettingsMethods)
             putAll(pluginPanelUiMethods)
             putAll(pluginPointerMethods)
+            putAll(pluginToolOptionsMethods)
+            putAll(pluginExtrasMethods)
         }
     }
 

@@ -930,7 +930,11 @@ fun PaintViewModel.toggleEraserMode() {
     setEraserModeInternal(!isEraserMode, showToast = true)
 }
 
-internal fun PaintViewModel.setEraserModeInternal(enabled: Boolean, showToast: Boolean = false) {
+internal fun PaintViewModel.setEraserModeInternal(
+    enabled: Boolean,
+    showToast: Boolean = false,
+    notifyPlugin: Boolean = true,
+) {
     if (isEraserMode == enabled) return
     isEraserMode = enabled
     if (enabled) {
@@ -952,6 +956,10 @@ internal fun PaintViewModel.setEraserModeInternal(enabled: Boolean, showToast: B
         if (showToast) {
             showActionToast(R.string.toast_eraser_mode_off, R.drawable.ic_eraser_mode)
         }
+    }
+    if (notifyPlugin && currentToolId == com.reverie.paint.model.Tool.BRUSH.id) {
+        val detail = if (enabled) "${com.reverie.paint.model.Tool.BRUSH.id}:eraser" else com.reverie.paint.model.Tool.BRUSH.id
+        com.reverie.paint.core.plugin.notifyPluginToolChanged(detail)
     }
 }
 
@@ -981,7 +989,7 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
     }
     pendingToolIdAfterStroke = null
     if (isEraserMode) {
-        setEraserModeInternal(false, showToast = false)
+        setEraserModeInternal(false, showToast = false, notifyPlugin = (toolId == com.reverie.paint.model.Tool.BRUSH.id))
     }
     if (toolId == currentToolId && !isTemporaryPicker && !force) {
         // 同一个工具再点一次: 仍然把工具态重推给引擎。引擎侧的工具态可能被临时橡皮

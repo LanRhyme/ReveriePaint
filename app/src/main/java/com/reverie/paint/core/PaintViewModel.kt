@@ -402,13 +402,16 @@ class PaintViewModel : ViewModel() {
      * 写入语义与 `by mutableStateOf` 完全一致: 同值写入直接早退 (结构相等策略下本来也不会触发重组)。
      */
     private var currentToolIdState by mutableStateOf("brush")
+    internal var pendingPluginToolChangedDetail: String? = null
 
     var currentToolId: String
         get() = currentToolIdState
         internal set(value) {
             if (currentToolIdState == value) return
             currentToolIdState = value
-            com.reverie.paint.core.plugin.notifyPluginToolChanged(value)
+            val detail = pendingPluginToolChangedDetail ?: value
+            pendingPluginToolChangedDetail = null
+            com.reverie.paint.core.plugin.notifyPluginToolChanged(detail)
         }
 
     /** 橡皮模式 (Krita 风格): 当前笔刷不变, 仅将底层绘制模式切换为擦除 */

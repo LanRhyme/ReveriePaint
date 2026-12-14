@@ -338,6 +338,8 @@ data class PluginManifest(
             "brush.flowChanged",
             "color.changed",
             "tool.changed",
+            "tool.options.changed",
+            "guide.changed",
             "viewport.changed",
             "history.changed",
             "filter.committed",

@@ -978,5 +978,18 @@ class PluginManifestTest {
             }
         """.trimIndent()
         assertEquals(PluginManifestErrorCode.INVALID_LISTENERS, errCode(withoutDocMeta))
+
+        val extraListeners = ok(
+            scriptJson(
+                """
+                  ,
+                  "listeners": [
+                    {"event":"tool.options.changed","entry":"onOptsChanged"},
+                    {"event":"guide.changed","entry":"onGuideChanged"}
+                  ]
+                """
+            ).replace("\"permissions\": [\"layer_read\", \"layer_write\"]", "\"permissions\": [\"document_meta\", \"layer_read\", \"layer_write\"]")
+        )
+        assertEquals(listOf("tool.options.changed", "guide.changed"), extraListeners.listeners.map { it.event })
     }
 }

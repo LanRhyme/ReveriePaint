@@ -81,9 +81,15 @@
 | `view.holdRotate` | `document_meta` | `{active}` | 置位/释放临时旋转视图保持态（停用/切文档/授权变更自动收回） |
 | `view.holdPan` | `document_meta` | `{active}` | 置位/释放临时抓手平移视图保持态 |
 | `view.get` | `document_meta` | — | 读取当前视口快照 `{zoom, rotationDeg, mirror, panX, panY, width, height}` |
-| `tool.current` | `document_meta` | — | 返回当前激活的宿主工具 ID（如画笔、橡皮或插件工具键） |
+| `tool.current` | `document_meta` | — | 返回当前激活的宿主工具状态 `{tool, isEraser, isPluginTool, pluginToolId?}` |
+| `tool.list` | `document_meta` | — | 枚举可切换的内建工具（`{id, group}`）、本插件自己声明的工具（`{id, name, hasStroke}`）与当前快照 |
+| `tool.select` | `document_meta` | `{tool?, pluginToolId?, eraserMode?}` | 切换内建工具、激活本插件声明的工具或开关画笔橡皮模式（文本层保护/快速形状编辑/落笔期间拒绝） |
+| `tool.options.get` | `document_meta` | `{section?}` | 读取非笔刷工具选项与防抖设置（`stabilizer` / `fill` / `encloseFill` / `selection` / `gradient` / `shapes` / `liquify` / `picker` / `measure`） |
+| `tool.options.set` | `layer_write` | `{section?, ...}` 或 `{stabilizer?, fill?, ...}` | 修改并持久化防抖、填充、圈涂、选区、渐变、形状、液化、取色器或标尺等工具选项，并触发 `tool.options.changed` |
+| `guide.get` | `document_meta` | — | 读取绘图参考线与对称/透视/辅助绘制完整配置（`visible`, `mode`, `assistedDrawing`, `symmetry*`, `grid*`, `perspective*`, `fisheye*`） |
+| `guide.set` | `layer_write` | `{visible?, mode?, assistedDrawing?, ...}` | 更新参考线显示、对称轴数/旋转/模式、网格尺寸与透视参数，并触发 `guide.changed` |
 
-已接入的 `events.poll` / `listeners` 事件类型（均需声明 `document_meta` 权限）: `document.opened`、`document.saved`、`document.closed`、`layers.changed`、`layer.activeChanged`、`filter.committed`、`selection.changed`、`brush.changed`、`brush.sizeChanged`、`brush.opacityChanged`、`brush.flowChanged`、`color.changed`、`tool.changed`、`viewport.changed`、`history.changed`、`stylus.changed`、`stylus.button`、`animation.frameChanged`、`canvas.resized`、`panel.opened`、`panel.closed`、`panel.collapsed`、`panel.boundsChanged`、`shortcut.down`、`shortcut.up`
+已接入的 `events.poll` / `listeners` 事件类型（均需声明 `document_meta` 权限）: `document.opened`、`document.saved`、`document.closed`、`layers.changed`、`layer.activeChanged`、`filter.committed`、`selection.changed`、`brush.changed`、`brush.sizeChanged`、`brush.opacityChanged`、`brush.flowChanged`、`color.changed`、`tool.changed`、`tool.options.changed`、`guide.changed`、`viewport.changed`、`history.changed`、`stylus.changed`、`stylus.button`、`animation.frameChanged`、`canvas.resized`、`panel.opened`、`panel.closed`、`panel.collapsed`、`panel.boundsChanged`、`shortcut.down`、`shortcut.up`
 
 ---
 
@@ -166,6 +172,7 @@
 | `selection.color.contiguous` / `selection.color.similar` | `selection_write` | `{x, y, tolerance?, mode?}` | 魔棒（连通域）与相似色选区 |
 | `selection.save` | `selection_write` | `{name?}` | 将当前选区存为命名选区，受引擎 `16` 条存储上限约束，返回 `{index, id}` |
 | `selection.load` / `selection.delete` | `selection_write` | `{index, mode?}` | 在引擎侧同一次往返校验索引与暂存过滤并执行，不标脏图层文档 |
+| `selection.copy` / `selection.cut` / `selection.paste` | `selection_write` / `layer_write` | `{name?}` | 复制或剪切当前选区到文档剪贴板，或将剪贴板内容粘贴为新图层并返回 `{index}` |
 
 ---
 
@@ -174,10 +181,11 @@
 | 方法 | 权限 | 关键参数 | 返回值与语义说明 |
 |---|---|---|---|
 | `palettes.list` | `palette_read` | — | 返回全部色板条目 |
-| `colors.current` | `palette_read` | — | 返回对象 `{"foreground": "#RRGGBB"}`（当前前景色） |
+| `colors.current` / `colors.recent` | `palette_read` | — | 查询当前前景色 `{"foreground": "#RRGGBB"}` 或最近使用颜色列表 `{"colors": [...]}` |
 | `colors.set` | `palette_write` | `{color}` | 修改当前画布前景色，色值须严格匹配 `^#[0-9a-fA-F]{6}$`（供纯调色板插件使用，无需申请 `layer_write`） |
 | `palettes.create` | `palette_write` | `{name?, colors[]}` | 创建用户色板；`colors[]` 每项须匹配 `^#[0-9a-fA-F]{6}$`、宿主自动规范化去重（上限 `256` 色），成功返回 `{"id", "name", "count"}` |
 | `palettes.rename` / `delete` | `palette_write` | `{id, name?}` | 仅可修改用户色板（`userPalettes`），内置色板返回 `unknown palette` |
+| `palettes.addColor` / `removeColor` | `palette_write` | `{id, color}` / `{id, index}` | 向指定用户色板追加 `#RRGGBB` 色块或按索引移除颜色，返回 `{id, count}` |
 | `brush.setSize` / `setOpacity` / `setFlow` / `setColor` | `layer_write` | 对应数值 / `#RRGGBB` | 修改当前激活笔刷状态镜像并同步 UI 滑块（`setColor` 严格要求 `^#[0-9a-fA-F]{6}$`，蒙版模式下自动去饱和）；不入撤销栈 |
 | `brush.selectPreset` | `layer_write` | `{id\|name}` | 按稳定 ID 或名称异步切换用户/内置预设 |
 | `brush.presets.list` / `get` | `document_meta` | `{id?}` | 查询所有内置与用户笔刷预设 |
@@ -210,7 +218,9 @@
 | `collab.state` / `layers` / `cursors` / `events` | `collab_read` | `{since?}` | 协同茶绘只读房间状态、图层归属、远端光标与非破坏事件流 |
 | `overlay.set` / `overlay.clear` / `overlay.get` | `layer_read` | `{commands?, width?, height?, pixelsBase64?, clear?}` | 在画布上方渲染矢量/像素叠加层（文档坐标、跟随视口变换，最多 `128` 指令、`33 ms` 节流） |
 | `panel.open` / `dialog.open` | 无（自开自声明入口） | `{id, anchor?, x?, y?, unit?, offsetX?, offsetY?, width?, height?, collapsed?, persist?}` | 打开自声明面板或对话框；`panel.open` 支持在 `cursor`（笔尖旁）/`center`/四角或自定义 `dp`/`ratio`/`px` 坐标处以指定尺寸打开 |
-| `panel.close` | 无（自关自声明面板） | `{id}` | 主动关闭本插件已打开的指定浮动面板 |
+| `panel.close` / `dialog.close` | 无（自关自声明入口） | `{id?}` | 主动关闭本插件已打开的指定浮动面板或对话框（`dialog.close` 仅关闭当前插件自己的对话框并返回 `{closed}`） |
+| `panel.list` | 无 | — | 枚举本插件声明的所有浮动面板及实时开闭/折叠/几何快照 `{panels: [...]}` |
+| `ui.toast` | 无 | `{message}` | 在画布顶部弹出莫兰迪轻提示（限 `<= 120` 字符，适合快捷键/笔身按键/手势静默反馈） |
 | `panel.setBounds` / `panel.getBounds` | 无（自改自查自声明面板） | `{id, width?, height?, anchor?, x?, y?, unit?, offsetX?, offsetY?, collapsed?, persist?, reset?}` | 运行期随时实时修改或读取面板宽高（`120..560` x `96..640 dp`）、位置与折叠态，返回 `{id, open, collapsed, width, height, x, y, viewportWidth, viewportHeight}` |
 | `panel.setIcon` | 无（`workspace` 源需 `workspace`） | `{id, path?, workspace?, base64?, commands?, size?, background?, persist?, reset?}` | 动态修改插件在工具栏/折叠球展示的浮动面板图标（支持矢量绘制指令、`persist: true` 持久化或 `reset: true` 还原默认） |
 | `panel.setStatus` | 无（自改自声明面板） | `{id, text?, subText?, badge?, color?, progress?, progressColor?, clear?}` | 设置浮动面板收起态圆球/自适应胶囊显示的状态文字、角标、指示色与环形进度 |

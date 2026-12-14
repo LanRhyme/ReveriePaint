@@ -82,6 +82,7 @@ internal fun PaintViewModel.updateUndoBarEnabled(enabled: Boolean) {
 internal fun PaintViewModel.updateStrokeStabilizer(value: Float) {
     strokeStabilizer = value.coerceIn(0f, 1f)
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateBrushSizeScalesWithCanvas(enabled: Boolean) {
@@ -110,6 +111,7 @@ internal fun PaintViewModel.toggleCanvasTouchDisabled() {
 internal fun PaintViewModel.updateStrokeSmoothingType(type: Int) {
     strokeSmoothingType = type.coerceIn(0, 2)
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeSmoothnessDistanceMin(value: Double) {
@@ -118,6 +120,7 @@ internal fun PaintViewModel.updateStrokeSmoothnessDistanceMin(value: Double) {
         strokeSmoothnessDistanceMax = strokeSmoothnessDistanceMin
     }
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeSmoothnessDistanceMax(value: Double) {
@@ -126,6 +129,7 @@ internal fun PaintViewModel.updateStrokeSmoothnessDistanceMax(value: Double) {
         strokeSmoothnessDistanceMin = strokeSmoothnessDistanceMax
     }
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeSmoothDistanceLocked(locked: Boolean) {
@@ -134,21 +138,25 @@ internal fun PaintViewModel.updateStrokeSmoothDistanceLocked(locked: Boolean) {
         strokeSmoothnessDistanceMax = strokeSmoothnessDistanceMin
     }
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeSmoothPressure(enabled: Boolean) {
     strokeSmoothPressure = enabled
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeScalableDistance(enabled: Boolean) {
     strokeScalableDistance = enabled
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.updateStrokeTailAggressiveness(value: Double) {
     strokeTailAggressiveness = value.coerceIn(0.0, 1.0)
     saveViewSettings()
+    com.reverie.paint.core.plugin.notifyPluginToolOptionsChanged("stabilizer")
 }
 
 internal fun PaintViewModel.saveViewSettings() {

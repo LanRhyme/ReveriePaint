@@ -74,6 +74,18 @@ enum class Tool(
     companion object {
         fun fromId(id: String): Tool = entries.find { it.id == id } ?: BRUSH
         fun fromIdOrNull(id: String): Tool? = entries.find { it.id == id }
+
+        /** Built-in tools that can be switched directly via toolId (excludes view toggles & guide popups). */
+        val switchableBuiltIn: List<Tool> by lazy {
+            entries.filter { tool ->
+                tool != PLUGIN &&
+                    tool.group != ToolGroup.VIEW &&
+                    tool != DRAWING_GUIDE &&
+                    tool != SYMMETRY &&
+                    tool != PERSPECTIVE &&
+                    tool != SHADING_ASSIST
+            }
+        }
     }
 }
 
