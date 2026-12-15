@@ -1621,6 +1621,7 @@ import kotlinx.coroutines.withContext
                         success = true,
                         presetName = importedPresets.firstOrNull(),
                         groupName = targetFinalGroup,
+                        count = importedPresets.size,
                     )
                 } else {
                     BrushImportResult(success = false)

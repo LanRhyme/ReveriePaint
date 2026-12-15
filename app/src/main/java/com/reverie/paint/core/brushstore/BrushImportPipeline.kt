@@ -9,6 +9,7 @@ import com.reverie.paint.core.KppHelper
 import com.reverie.paint.core.PngChunks
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -27,6 +28,8 @@ import java.util.zip.ZipInputStream
 object BrushImportPipeline {
     const val PROVENANCE_IMPORT = "import"
     const val MAX_DEPTH = 2
+    private const val MYPAINT_ORDER_CONF_MAX_BYTES = 512 * 1024
+    private const val MYPAINT_ICON_MAX_BYTES = 4 * 1024 * 1024
     /** 单文件导入的包名（撞名后缀用）；稳定 ASCII，不随界面语言变化。 */
     const val SINGLE_FILE_PACK = "Imported"
 
@@ -68,6 +71,7 @@ object BrushImportPipeline {
 
     /**
      * 解析 bundle/zip：`paintoppresets/`（含分组子目录）或根目录下的 .kpp/.myb、`brushes/`、`patterns/` 资源；
+     * MyPaint 笔刷包允许 .myb 位于任意子目录, 并按根目录/浅层 `order.conf` 的 `Group:` 建立分组标签；
      * 嵌套 .bundle/.zip 递归（深度 ≤ [MAX_DEPTH]）。`_prev.png` 等其它条目忽略。
      */
     fun parseArchive(bytes: ByteArray, pack: String, depth: Int = 0): Parsed {
@@ -76,6 +80,10 @@ object BrushImportPipeline {
         val skipped = ArrayList<String>()
         val own = ArrayList<Int>() // 本层预设在 presets 里的下标（manifest 可能排在预设之后）
         var tags: Map<String, String> = emptyMap()
+        var orderConf: MyPaintOrderConf.Parsed? = null
+        var orderDir = ""
+        var orderDepth = Int.MAX_VALUE
+        val mybIndices = ArrayList<Pair<String, Int>>()
         ZipInputStream(ByteArrayInputStream(bytes)).use { zin ->
             var e: ZipEntry? = zin.nextEntry
             while (e != null) {
@@ -84,15 +92,29 @@ object BrushImportPipeline {
                     val file = path.substringAfterLast('/')
                     val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
                     val group = presetGroup(path, parent)
+                    val isMyb = file.endsWith(".myb", true)
                     val brushIdx = path.indexOf("brushes/", ignoreCase = true)
-                    val isBrush = brushIdx == 0 || (brushIdx > 0 && path[brushIdx - 1] == '/')
+                    val isResourceFile = !isPreset(file) && !file.endsWith("_prev.png", true)
+                    val isBrush = isResourceFile && (brushIdx == 0 || (brushIdx > 0 && path[brushIdx - 1] == '/'))
                     val patIdx = path.indexOf("patterns/", ignoreCase = true)
-                    val isPattern = patIdx == 0 || (patIdx > 0 && path[patIdx - 1] == '/')
+                    val isPattern = isResourceFile && (patIdx == 0 || (patIdx > 0 && path[patIdx - 1] == '/'))
                     when {
                         file.isBlank() || file.startsWith(".") -> Unit
                         path.equals(MANIFEST_PATH, true) -> tags = parseManifestTags(zin.readBytes())
-                        isPreset(file) && group != null -> {
-                            own += presets.size
+                        file.equals(MyPaintOrderConf.FILE_NAME, true) -> {
+                            val entryDepth = path.count { it == '/' }
+                            if (entryDepth < orderDepth) {
+                                val parsed = runCatching { MyPaintOrderConf.parse(zin.readBytes()) }.getOrNull()
+                                if (parsed != null) {
+                                    orderConf = parsed
+                                    orderDir = path.substringBeforeLast('/', "")
+                                    orderDepth = entryDepth
+                                }
+                            }
+                        }
+                        (isPreset(file) && group != null) || isMyb -> {
+                            val idx = presets.size
+                            own += idx
                             val raw = zin.readBytes()
                             val clean = if (file.endsWith(".kpp", true)) KppHelper.stripKpp(raw) else raw
                             presets += Incoming(
@@ -100,8 +122,9 @@ object BrushImportPipeline {
                                 file.substringAfterLast('.').lowercase(),
                                 clean,
                                 pack,
-                                group.ifEmpty { null },
+                                group?.ifEmpty { null },
                             )
+                            if (isMyb) mybIndices += path to idx
                         }
                         isBrush -> {
                             val relPath = path.substring(brushIdx + 8)
@@ -124,8 +147,61 @@ object BrushImportPipeline {
                 e = zin.nextEntry
             }
         }
+        for ((path, idx) in mybIndices) {
+            val group = myPaintGroupForPath(path, orderDir, orderConf)
+            if (group != null) presets[idx] = presets[idx].copy(tag = group)
+        }
         for (i in own) presets[i] = presets[i].let { it.copy(tag = tags[it.wantedName] ?: it.tag) }
         return Parsed(presets, resources, skipped)
+    }
+
+    private fun myPaintGroupForPath(
+        path: String,
+        orderDir: String,
+        orderConf: MyPaintOrderConf.Parsed?,
+    ): String? {
+        val conf = orderConf ?: return null
+        val clean = path.replace('\\', '/')
+        val relative = if (orderDir.isNotEmpty() && clean.startsWith("$orderDir/")) {
+            clean.removePrefix("$orderDir/")
+        } else {
+            clean
+        }
+        return conf.groupFor(relative) ?: if (relative != clean) conf.groupFor(clean) else null
+    }
+
+    private fun myPaintIconEntry(entriesByPath: Map<String, ZipEntry>, mybPath: String): ZipEntry? {
+        val stem = mybPath.substringBeforeLast('.')
+        for (suffix in listOf("_prev.png", ".png")) {
+            entriesByPath[(stem + suffix).lowercase()]?.let { return it }
+        }
+        return null
+    }
+
+    /** 读 zip 条目前先按声明大小与流式累计双重封顶, 防异常压缩包把图标/配置读成超大内存 */
+    private fun readZipEntryAtMost(
+        zip: java.util.zip.ZipFile,
+        entry: ZipEntry,
+        maxBytes: Int,
+    ): ByteArray? {
+        return try {
+            if (entry.size > maxBytes) return null
+            val out = ByteArrayOutputStream(minOf(maxBytes, 64 * 1024).coerceAtLeast(8192))
+            zip.getInputStream(entry).use { input ->
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxBytes) return null
+                    out.write(buf, 0, n)
+                }
+            }
+            out.toByteArray()
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     const val MANIFEST_PATH = "META-INF/manifest.xml"
@@ -455,6 +531,10 @@ object BrushImportPipeline {
 
         var tags: Map<String, String> = emptyMap()
         val nestedFiles = ArrayList<Pair<String, File>>()
+        var orderConf: MyPaintOrderConf.Parsed? = null
+        var orderDir = ""
+        var orderDepth = Int.MAX_VALUE
+        val entriesByPath = HashMap<String, ZipEntry>()
 
         try {
             java.util.zip.ZipFile(archiveFile).use { zip ->
@@ -471,11 +551,27 @@ object BrushImportPipeline {
                     if (e.isDirectory || path.contains("../") || path.startsWith("__MACOSX/")) continue
                     val file = path.substringAfterLast('/')
                     if (file.isBlank() || file.startsWith(".")) continue
+                    entriesByPath.putIfAbsent(path.lowercase(), e)
+                    if (file.equals(MyPaintOrderConf.FILE_NAME, true)) {
+                        val entryDepth = path.count { it == '/' }
+                        if (entryDepth < orderDepth) {
+                            val confBytes = readZipEntryAtMost(zip, e, MYPAINT_ORDER_CONF_MAX_BYTES)
+                            if (confBytes != null) {
+                                val parsed = runCatching { MyPaintOrderConf.parse(confBytes) }.getOrNull()
+                                if (parsed != null) {
+                                    orderConf = parsed
+                                    orderDir = path.substringBeforeLast('/', "")
+                                    orderDepth = entryDepth
+                                }
+                            }
+                        }
+                    }
 
                     val brushIdx = path.indexOf("brushes/", ignoreCase = true)
-                    val isBrush = brushIdx == 0 || (brushIdx > 0 && path[brushIdx - 1] == '/')
+                    val isResourceFile = !isPreset(file) && !file.endsWith("_prev.png", true)
+                    val isBrush = isResourceFile && (brushIdx == 0 || (brushIdx > 0 && path[brushIdx - 1] == '/'))
                     val patIdx = path.indexOf("patterns/", ignoreCase = true)
-                    val isPattern = patIdx == 0 || (patIdx > 0 && path[patIdx - 1] == '/')
+                    val isPattern = isResourceFile && (patIdx == 0 || (patIdx > 0 && path[patIdx - 1] == '/'))
 
                     when {
                         isBrush || isPattern -> {
@@ -537,9 +633,11 @@ object BrushImportPipeline {
                         val file = path.substringAfterLast('/')
                         val parent = path.substringBeforeLast('/', "").substringAfterLast('/')
                         if (file.isBlank() || file.startsWith(".")) continue
-                        val group = presetGroup(path, parent)
+                        val pathGroup = presetGroup(path, parent)
+                        val isMyb = file.endsWith(".myb", true)
+                        val allowedGroup = if (isMyb) (pathGroup ?: "") else pathGroup
 
-                        if (isPreset(file) && group != null) {
+                        if (isPreset(file) && allowedGroup != null) {
                             val wantedName = file.substringBeforeLast('.')
                             val ext = file.substringAfterLast('.').lowercase()
                             val rawBytes = zip.getInputStream(e).use { it.readBytes() }
@@ -558,7 +656,12 @@ object BrushImportPipeline {
                                 }
                             }
                             val cleanBytes = if (ext == "kpp") KppHelper.stripKpp(rawBytes) else rawBytes
-                            val tag = tags[wantedName] ?: group.ifEmpty { null }
+                            val pathTag = pathGroup?.takeIf { it.isNotEmpty() }
+                            val tag = if (isMyb) {
+                                myPaintGroupForPath(path, orderDir, orderConf) ?: pathTag
+                            } else {
+                                tags[wantedName] ?: pathTag
+                            }
 
                             val name = BrushIdentity.uniqueDisplayName(wantedName, fileName, taken)
                             taken += name
@@ -577,7 +680,29 @@ object BrushImportPipeline {
                             )
                             BrushIdentity.register(BrushIdentity.Entry(id, name, ext, BrushIdentity.Kind.IMPORTED, fileName))
                             if (raw.isNotEmpty()) BrushOverrideStore.replace(id, BrushOverrideStore.Overrides(rawKeys = raw))
-                            EffectivePresetBuilder.materialize(id, presetDir, store)
+                            val materialized = EffectivePresetBuilder.materialize(id, presetDir, store)
+                            if (isMyb) {
+                                val sidecar = File(presetDir, "${name}_prev.png")
+                                sidecar.delete()
+                                val iconEntry = myPaintIconEntry(entriesByPath, path)
+                                val iconBytes = if (materialized != null && iconEntry != null) {
+                                    readZipEntryAtMost(zip, iconEntry, MYPAINT_ICON_MAX_BYTES)
+                                } else {
+                                    null
+                                }
+                                if (iconBytes != null && MyPaintOrderConf.isPng(iconBytes)) {
+                                    try {
+                                        sidecar.writeBytes(iconBytes)
+                                        BrushDiagnostics.log("import_icon", "name" to name, "bytes" to iconBytes.size)
+                                    } catch (t: Throwable) {
+                                        BrushDiagnostics.log(
+                                            "import_icon_failed",
+                                            "name" to name,
+                                            "err" to t.javaClass.simpleName,
+                                        )
+                                    }
+                                }
+                            }
                             imported += Imported(name, ext, id, wantedName, fileName, tag)
                             BrushDiagnostics.log(
                                 "import", "name" to name, "wanted" to wantedName, "pack" to fileName, "id" to id,
