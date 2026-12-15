@@ -38,9 +38,10 @@ ReverieNook/ReveriePaint-Plugins (GitHub Pages)
 
 1. 在你自己的仓库（推荐遵循 [reverie-plugin-dev](../../.agents/skills/reverie-plugin-dev/SKILL.md) 的独立仓库规范）构建并测试 `.revplugin` 打包产物，发布到 GitHub Release
 2. Fork [ReverieNook/ReveriePaint-Plugins](https://github.com/ReverieNook/ReveriePaint-Plugins)，参考 `template/` 在 `plugin/<插件ID>/` 下新增目录：
-   - `manifest.json`：与 `.revplugin` 包内保持一致
+   - `manifest.json`：与 `.revplugin` 包内保持一致；`name` 尽量使用英文或中英混合（CI 强制校验须含至少一个英文字母 `[A-Za-z]`），`description` 必填（建议英文，中文译文放入 `i18n/zh-CN.json` 或 `market.json`）
    - `market.json`：填写 `downloadUrl`（直链）、`repository`（代码插件必填）、`license` 等字段
-   - 可选附上 `icon.png`、`preview.png`、`i18n/<locale>.json`、`README.md`
+   - **必须拆分双语 README**：分别提供英文 `README.md` 与中文 `README.zh-CN.md`（或在 `market.json` 同时提供 `readmeUrl` 与 `readmeI18n["zh-CN"]`）
+   - 可选附上 `icon.png`（透明底单色模板图标会自动跟随主题色）、`preview.png`、`i18n/zh-CN.json`
 3. 本地运行 `bun scripts/validate_plugins.ts` 校验通过后提交 PR，合并后 CI 会自动重建 `index.json` 并部署 GitHub Pages
 
 ---
