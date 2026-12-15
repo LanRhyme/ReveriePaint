@@ -37,6 +37,13 @@ telemetry/worker/node_modules/
 collab/worker/.wrangler/
 collab/worker/node_modules/
 
+# 主页资讯本地开发
+news/worker/.dev.sqlite
+news/worker/.dev-r2/
+news/worker/.dist-pages/
+news/worker/.wrangler/
+news/worker/node_modules/
+
 # 回放保真度验证产物 (scripts/replay-verify.py)
 .replay-verify/
 

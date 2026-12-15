@@ -1,0 +1,32 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "reveriepaint-news"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+# 管理后台走独立一级子域 (*.lanrhyme.top 适配 Cloudflare 免费通配证书),
+# 客户端公开读取直接走 Cloudflare Pages (revp-news.lanrhyme.top / reveriepaint-news.pages.dev),
+# 静态请求与带宽无限且完全不消耗 Worker 10万/天配额
+routes = [
+  { pattern = "revp-news-admin.lanrhyme.top", custom_domain = true }
+]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "reveriepaint_news"
+database_id = "71107565-c595-4dd2-b268-3135e68f05e6"
+
+[vars]
+PUBLIC_BASE_URL = "https://revp-news.lanrhyme.top"
+PAGES_PROJECT_NAME = "reveriepaint-news"
+CF_ACCOUNT_ID = "193b043004e73d4f91b79b65a69c621e"
+GITHUB_REPO = "LanRhyme/ReveriePaint"
+DEFAULT_CACHE_SECONDS = "300"
+
+# 必选密钥:
+#   npx wrangler secret put ADMIN_TOKEN
+# 推荐配置 (配置后管理台点击「保存并发布」即可直接推送到 Cloudflare Pages):
+#   npx wrangler secret put CF_API_TOKEN
+# 可选 (若同时在自定义域开启缓存刷新):
+#   npx wrangler secret put CF_ZONE_ID
+#   npx wrangler secret put CF_PURGE_TOKEN

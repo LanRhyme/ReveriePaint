@@ -5341,4 +5341,17 @@
     <string name="home_palette_rule_monochrome">同色明度阶</string>
     <string name="home_palette_from_art_label">取自《%s》</string>
     <string name="home_palette_no_art_hint">暂无画作，展示随机和谐配色</string>
+    <string name="home_news_dialog_title">画室资讯</string>
+    <string name="home_news_dialog_synced_at">同步于 %s</string>
+    <string name="home_news_dialog_local_subtitle">当前显示本地兜底日志 v%s</string>
+    <string name="home_news_refresh">刷新资讯</string>
+    <string name="home_news_refresh_failed">拉取远端资讯失败，已保留本地缓存或日志</string>
+    <string name="home_news_changelog_btn">更新日志</string>
+    <string name="home_news_pinned">置顶</string>
+    <string name="home_news_action_open_url">打开链接</string>
+    <string name="home_news_action_plugin_market">前往插件市场</string>
+    <string name="home_news_action_changelog">查看完整更新日志</string>
+    <string name="home_news_action_check_update">检查应用更新</string>
+    <string name="home_news_prev_item">上一条资讯</string>
+    <string name="home_news_next_item">下一条资讯</string>
 </resources>

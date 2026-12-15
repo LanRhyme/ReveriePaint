@@ -39,7 +39,7 @@
 
 ### 核心工程与重点事故索引
 - [Krita 上游同步机制](./architecture/KRITA-SYNC.md) · [核心库拆分规划](./plans/CORE-SPLIT.md)
-- [渲染性能与双缓冲优化](./architecture/RENDER-OPTIMIZATION.md) · [遥测数据契约](./architecture/TELEMETRY.md)
+- [渲染性能与双缓冲优化](./architecture/RENDER-OPTIMIZATION.md) · [遥测数据契约](./architecture/TELEMETRY.md) · [主页画室资讯架构](./architecture/HOME-NEWS.md)
 - [撤销重做历史内存损坏复盘 (1.6.4)](./incidents/INCIDENT-1.6.4-HISTORY-REDO-CRASH.md)
 - [预编译闭包缺失引发崩溃复盘 (1.6.2)](./incidents/INCIDENT-1.6.2-CRASHES.md)
 - [MotionPredictor 原生 Abort 复盘 (1.11.4)](./incidents/INCIDENT-1.11.4-MOTIONPREDICTOR-ABORT.md)

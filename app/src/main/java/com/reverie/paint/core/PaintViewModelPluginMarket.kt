@@ -59,6 +59,7 @@ private val marketInflightImages = HashSet<String>()
 private var marketCatalogReqSeq = 0L
 private var marketReadmeReqSeq = 0L
 private var marketConfirmReadmeReqSeq = 0L
+private var marketTargetPluginId: String? = null
 private val marketActiveCall = AtomicReference<Call?>(null)
 private val marketDownloadCancelled = AtomicBoolean(false)
 
@@ -79,10 +80,19 @@ internal fun PaintViewModel.ensurePluginMarketSourceLoaded() {
         ?: PluginMarketRepository.OFFICIAL_MARKET_INDEX_URL
 }
 
-internal fun PaintViewModel.openPluginMarket() {
+internal fun PaintViewModel.openPluginMarket(targetPluginId: String? = null) {
     ensurePluginMarketSourceLoaded()
+    marketTargetPluginId = targetPluginId?.trim()?.takeIf { it.isNotEmpty() }
     pluginMarketOpen = true
-    if (pluginMarketCatalog == null && !pluginMarketLoading) {
+    val target = marketTargetPluginId
+    if (pluginMarketCatalog != null) {
+        if (target != null) {
+            findMarketEntry(target)?.let { entry ->
+                marketTargetPluginId = null
+                requestInstallMarketPlugin(entry)
+            }
+        }
+    } else if (!pluginMarketLoading) {
         refreshPluginMarket()
     }
 }
@@ -109,6 +119,13 @@ internal fun PaintViewModel.refreshPluginMarket() {
             result.onSuccess { cat ->
                 pluginMarketCatalog = cat
                 pluginMarketError = null
+                val target = marketTargetPluginId
+                if (target != null && pluginMarketOpen) {
+                    marketTargetPluginId = null
+                    findMarketEntry(target)?.let { entry ->
+                        requestInstallMarketPlugin(entry)
+                    }
+                }
             }.onFailure { err ->
                 pluginMarketError = err.message ?: err.javaClass.simpleName
             }

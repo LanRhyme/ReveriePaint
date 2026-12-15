@@ -5342,4 +5342,17 @@
     <string name="home_palette_rule_monochrome">Value Ramp</string>
     <string name="home_palette_from_art_label">From %s</string>
     <string name="home_palette_no_art_hint">No artwork yet, showing harmony palette</string>
+    <string name="home_news_dialog_title">Studio News</string>
+    <string name="home_news_dialog_synced_at">Updated %s</string>
+    <string name="home_news_dialog_local_subtitle">Offline fallback · local changelog v%s</string>
+    <string name="home_news_refresh">Refresh news</string>
+    <string name="home_news_refresh_failed">Could not reach studio feed, showing cached content</string>
+    <string name="home_news_changelog_btn">Changelog</string>
+    <string name="home_news_pinned">Pinned</string>
+    <string name="home_news_action_open_url">Open link</string>
+    <string name="home_news_action_plugin_market">Open Plugin Market</string>
+    <string name="home_news_action_changelog">View full changelog</string>
+    <string name="home_news_action_check_update">Check for updates</string>
+    <string name="home_news_prev_item">Previous news</string>
+    <string name="home_news_next_item">Next news</string>
 </resources>

@@ -279,13 +279,3 @@ data class HomeCardLayoutConfig(
         }
     }
 }
-
-/**
- * 主页资讯/动态条目模型（当前接入本地更新日志，后续可直接对接远端新闻/社区公告）。
- */
-data class StudioNewsItem(
-    val id: String,
-    val tag: String,
-    val title: String,
-    val summary: String,
-)

@@ -984,6 +984,10 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
         )
     }
 
+    if (vm.pluginMarketOpen && !vm.pluginManagerOpen) {
+        com.reverie.paint.ui.painting.plugin.PluginMarketDialog(vm = vm)
+    }
+
     val brushImportUris = vm.pendingExternalBrushUris
     if (!brushImportUris.isNullOrEmpty()) {
         com.reverie.paint.ui.dialog.ExternalBrushImportDialog(

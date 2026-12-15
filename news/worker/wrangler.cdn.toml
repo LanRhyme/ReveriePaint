@@ -1,0 +1,15 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "reveriepaint-news-cdn"
+compatibility_date = "2026-10-01"
+workers_dev = true
+
+# Workers Static Assets (无 Worker 脚本, 仅静态托管):
+# 静态请求与带宽完全免费且不计入 Worker 10万/天配额, 并支持 CLI 自动绑定自定义域名
+routes = [
+  { pattern = "revp-news.lanrhyme.top", custom_domain = true }
+]
+
+[assets]
+directory = ".dist-pages"
+html_handling = "none"
+not_found_handling = "none"

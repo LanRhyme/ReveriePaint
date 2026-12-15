@@ -64,6 +64,15 @@ val telemetryKey = if (telemetryOff) {
         ?: localProps.getProperty("TELEMETRY_KEY", "")
 }
 
+val newsFeedOff = (project.findProperty("newsFeed") as? String)?.toBoolean() == false
+val newsFeedUrl = if (newsFeedOff) {
+    ""
+} else {
+    (project.findProperty("newsFeedUrl") as? String)
+        ?: System.getenv("NEWS_FEED_URL")
+        ?: localProps.getProperty("NEWS_FEED_URL", "https://revp-news.lanrhyme.top/feed.json")
+}
+
 abstract class SyncChangelogAssetsTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
@@ -197,6 +206,7 @@ android {
         buildConfigField("String", "AIFADIAN_USER_ID", "\"$aifadianUserId\"")
         buildConfigField("String", "TELEMETRY_ENDPOINT", "\"$telemetryEndpoint\"")
         buildConfigField("String", "TELEMETRY_KEY", "\"$telemetryKey\"")
+        buildConfigField("String", "NEWS_FEED_URL", "\"$newsFeedUrl\"")
         buildConfigField("String", "GRAPHICS_CORE_VERSION", "\"$graphicsCoreVersion\"")
         val builtinBrushAssetsHash: String = run {
             val md = MessageDigest.getInstance("MD5")

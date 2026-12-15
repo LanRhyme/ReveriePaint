@@ -1,0 +1,16 @@
+{
+  "name": "reveriepaint-news",
+  "private": true,
+  "type": "module",
+  "description": "ReveriePaint 主页资讯服务端与管理后台 (Cloudflare Worker + D1 + Cloudflare Pages)",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "test": "node --test test/worker.test.mjs",
+    "db:init": "wrangler d1 execute reveriepaint_news --file=./schema.sql --remote",
+    "sync-pages": "node sync-pages.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
