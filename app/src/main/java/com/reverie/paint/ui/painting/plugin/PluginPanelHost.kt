@@ -495,9 +495,10 @@ private fun PluginPanelWindow(
                                 }
                             }
                             if (icon != null) {
-                                Image(
-                                    bitmap = icon.asImageBitmap(),
+                                PluginBitmapIcon(
+                                    bitmap = icon,
                                     contentDescription = entry.name,
+                                    tint = colors.accent,
                                     modifier = Modifier.size(20.dp),
                                 )
                             } else {

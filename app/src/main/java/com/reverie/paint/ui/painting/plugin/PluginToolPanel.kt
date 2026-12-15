@@ -116,9 +116,10 @@ internal fun PluginToolPanel(
                     modifier = Modifier.widthIn(max = 120.dp),
                 ) {
                     if (toolIcon != null) {
-                        Image(
-                            bitmap = toolIcon.asImageBitmap(),
+                        PluginBitmapIcon(
+                            bitmap = toolIcon,
                             contentDescription = activeTool.name,
+                            tint = colors.accent,
                             modifier = Modifier.size(16.dp),
                         )
                     } else {

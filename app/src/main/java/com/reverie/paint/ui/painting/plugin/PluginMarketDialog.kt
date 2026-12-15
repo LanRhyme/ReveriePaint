@@ -68,14 +68,12 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.cancelMarketDownload
-import com.reverie.paint.core.closeMarketPluginReadme
 import com.reverie.paint.core.confirmInstallMarketPlugin
 import com.reverie.paint.core.currentAppLocaleTag
 import com.reverie.paint.core.currentAppVersionForPlugins
 import com.reverie.paint.core.dismissMarketInstallPrompt
 import com.reverie.paint.core.installedPlugins
 import com.reverie.paint.core.loadMarketImage
-import com.reverie.paint.core.openMarketPluginReadme
 import com.reverie.paint.core.plugin.PluginMarketRepository
 import com.reverie.paint.core.pluginImportBusy
 import com.reverie.paint.core.pluginMarketCatalog
@@ -89,10 +87,6 @@ import com.reverie.paint.core.pluginMarketImages
 import com.reverie.paint.core.pluginMarketInstallPrompt
 import com.reverie.paint.core.pluginMarketLoading
 import com.reverie.paint.core.pluginMarketOpen
-import com.reverie.paint.core.pluginMarketReadmeError
-import com.reverie.paint.core.pluginMarketReadmeLoading
-import com.reverie.paint.core.pluginMarketReadmeTarget
-import com.reverie.paint.core.pluginMarketReadmeText
 import com.reverie.paint.core.pluginMarketSourceUrl
 import com.reverie.paint.core.refreshPluginMarket
 import com.reverie.paint.core.requestInstallMarketPlugin
@@ -471,20 +465,17 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
         }
     }
 
-    // ---- 子弹窗: 安装前权限/README 两段式确认 ----
+    // ---- 子弹窗: 安装确认与详情预览 ----
     vm.pluginMarketInstallPrompt?.let { entry ->
         val installed = installedById[entry.id]
         PluginMarketInstallConfirmDialog(
             vm = vm,
             entry = entry,
+            isInstalled = installed != null,
             isUpdate = installed != null && entry.hasUpdateFor(installed.storedVersion),
+            isCompatible = entry.isCompatibleWith(appVersion),
             localeTag = localeTag,
         )
-    }
-
-    // ---- 子弹窗: 独立远端 README 阅读器 ----
-    vm.pluginMarketReadmeTarget?.let { entry ->
-        PluginMarketReadmeDialog(vm = vm, entry = entry, localeTag = localeTag)
     }
 
     // ---- 子弹窗: 市场源 URL 设置 ----
@@ -516,7 +507,6 @@ private fun MarketSquareAction(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MarketPluginCard(
     vm: PaintViewModel,
@@ -527,117 +517,113 @@ private fun MarketPluginCard(
     localeTag: String,
 ) {
     val colors = Theme.current
-    val uriHandler = LocalUriHandler.current
     val cardShape = RoundedCornerShape(Theme.corners.card)
     val hasUpdate = installedVersion != null && entry.hasUpdateFor(installedVersion)
     val isDownloading = vm.pluginMarketDownloadingId == entry.id
     val displayName = entry.localizedName(localeTag)
     val displayDesc = entry.localizedDescription(localeTag)
-    val readmeUrl = entry.localizedReadmeUrl(localeTag)
+    val typeTint = entry.type?.let { pluginTypeTint(it) } ?: colors.accent
 
     LaunchedEffect(entry.iconUrl) { vm.loadMarketImage(entry.iconUrl) }
-    LaunchedEffect(entry.previewUrl) { vm.loadMarketImage(entry.previewUrl) }
-
     val iconBmp = entry.iconUrl?.let { vm.pluginMarketImages[it] }
-    val previewBmp = entry.previewUrl?.let { vm.pluginMarketImages[it] }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
             .background(colors.panelHi)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .clickable { vm.requestInstallMarketPlugin(entry) },
     ) {
-        if (previewBmp != null) {
-            Image(
-                bitmap = previewBmp.asImageBitmap(),
-                contentDescription = displayName,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .heightIn(max = 150.dp)
-                    .clip(RoundedCornerShape(Theme.corners.md)),
-            )
-        }
-
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(38.dp)
                     .clip(RoundedCornerShape(Theme.corners.md))
-                    .background(
-                        (entry.type?.let { pluginTypeTint(it) } ?: colors.subText).copy(alpha = 0.14f),
-                    ),
+                    .background(typeTint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (iconBmp != null) {
-                    Image(
-                        bitmap = iconBmp.asImageBitmap(),
+                if (iconBmp != null && !iconBmp.isRecycled) {
+                    val isMono = remember(iconBmp) { isMonochromeTemplateBitmap(iconBmp) }
+                    PluginBitmapIcon(
+                        bitmap = iconBmp,
                         contentDescription = null,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(Theme.corners.md)),
+                        tint = typeTint,
+                        modifier = if (isMono) {
+                            Modifier.size(21.dp)
+                        } else {
+                            Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(Theme.corners.md))
+                        },
                     )
                 } else {
                     Icon(
                         painter = painterResource(R.drawable.ic_plugin),
                         contentDescription = null,
-                        tint = entry.type?.let { pluginTypeTint(it) } ?: colors.subText,
-                        modifier = Modifier.size(20.dp),
+                        tint = typeTint,
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                FlowRow(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = displayName,
                         color = colors.text,
-                        fontSize = 14.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
-                    PluginStatusPill(
-                        text = "v${entry.version}",
-                        tint = colors.accent,
-                    )
-                    entry.type?.let { type ->
-                        PluginStatusPill(
-                            text = pluginTypeLabel(type),
-                            tint = pluginTypeTint(type),
-                        )
-                    }
                     when {
                         !isCompatible -> PluginStatusPill(
                             text = stringResource(R.string.plugin_market_incompatible),
                             tint = colors.error,
                         )
                         hasUpdate -> PluginStatusPill(
-                            text = stringResource(R.string.plugin_market_update_available),
+                            text = stringResource(R.string.plugin_market_update_badge, entry.version),
                             tint = colors.warning,
                         )
                         isInstalled -> PluginStatusPill(
                             text = stringResource(R.string.plugin_market_installed),
                             tint = colors.accentHi,
                         )
+                        else -> entry.type?.let { type ->
+                            PluginStatusPill(
+                                text = pluginTypeLabel(type),
+                                tint = typeTint,
+                            )
+                        }
                     }
                 }
 
+                val metaText = if (!isCompatible) {
+                    stringResource(R.string.plugin_market_requires_app, entry.minAppVersion)
+                } else {
+                    buildList {
+                        add(stringResource(R.string.plugin_version, entry.version))
+                        if (entry.author.isNotBlank()) add(entry.author)
+                        if (entry.license.isNotBlank()) add(entry.license)
+                    }.joinToString(" · ")
+                }
                 Text(
-                    text = entry.id,
-                    color = colors.subText.copy(alpha = 0.72f),
-                    fontSize = 11.sp,
+                    text = metaText,
+                    color = if (isCompatible) colors.subText else colors.error,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -645,102 +631,14 @@ private fun MarketPluginCard(
                 if (displayDesc.isNotBlank()) {
                     Text(
                         text = displayDesc,
-                        color = colors.subText,
-                        fontSize = 12.sp,
-                        lineHeight = 16.5.sp,
-                        maxLines = 3,
+                        color = colors.subText.copy(alpha = 0.78f),
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-
-                if (entry.permissions.isNotEmpty() || entry.tags.isNotEmpty()) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        entry.permissions.forEach { perm ->
-                            PluginStatusPill(
-                                text = pluginPermissionLabel(perm),
-                                tint = if (perm.isHighRisk) colors.warning else colors.subText,
-                            )
-                        }
-                        entry.tags.forEach { tag ->
-                            PluginStatusPill(
-                                text = "#$tag",
-                                tint = colors.subText,
-                            )
-                        }
-                    }
-                }
-
-                val metaParts = buildList {
-                    if (entry.author.isNotBlank()) add(stringResource(R.string.plugin_author, entry.author))
-                    if (entry.license.isNotBlank()) add(entry.license)
-                    if (!isCompatible) add(stringResource(R.string.plugin_market_requires_app, entry.minAppVersion))
-                }
-                if (metaParts.isNotEmpty()) {
-                    Text(
-                        text = metaParts.joinToString(" · "),
-                        color = if (isCompatible) colors.subText.copy(alpha = 0.8f) else colors.error,
-                        fontSize = 11.sp,
-                    )
-                }
             }
-        }
 
-        if (isDownloading) {
-            val total = vm.pluginMarketDownloadTotalBytes
-            val downloaded = vm.pluginMarketDownloadBytes
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (total > 0L) {
-                    val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = colors.accent,
-                        trackColor = colors.hairline,
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp)),
-                        color = colors.accent,
-                        trackColor = colors.hairline,
-                    )
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (readmeUrl != null) {
-                ReTextButton(
-                    text = stringResource(R.string.plugin_market_readme),
-                    onClick = { vm.openMarketPluginReadme(entry) },
-                    containerColor = colors.panel,
-                    textColor = colors.text,
-                    fontSize = 12.sp,
-                )
-            }
-            val linkUrl = entry.homepage.ifBlank { entry.repository }
-            if (linkUrl.isNotBlank()) {
-                ReTextButton(
-                    text = stringResource(R.string.plugin_detail_homepage_label),
-                    onClick = { runCatching { uriHandler.openUri(linkUrl) } },
-                    containerColor = colors.panel,
-                    textColor = colors.text,
-                    fontSize = 12.sp,
-                )
-            }
-            Spacer(Modifier.weight(1f))
             when {
                 isDownloading -> {
                     val total = vm.pluginMarketDownloadTotalBytes
@@ -756,7 +654,7 @@ private fun MarketPluginCard(
                         onClick = { vm.cancelMarketDownload() },
                         containerColor = colors.error.copy(alpha = 0.14f),
                         textColor = colors.error,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                     )
                 }
                 !isCompatible -> {
@@ -766,26 +664,25 @@ private fun MarketPluginCard(
                         enabled = false,
                         containerColor = colors.panel,
                         textColor = colors.subText,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                     )
                 }
                 hasUpdate -> {
                     ReTextButton(
-                        text = stringResource(R.string.plugin_market_update_to, entry.version),
+                        text = stringResource(R.string.plugin_market_update_confirm),
                         onClick = { vm.requestInstallMarketPlugin(entry) },
                         primary = true,
                         enabled = !vm.pluginImportBusy && vm.pluginMarketDownloadingId == null,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                     )
                 }
                 isInstalled -> {
                     ReTextButton(
                         text = stringResource(R.string.plugin_market_installed),
-                        onClick = {},
-                        enabled = false,
+                        onClick = { vm.requestInstallMarketPlugin(entry) },
                         containerColor = colors.panel,
                         textColor = colors.subText,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                     )
                 }
                 else -> {
@@ -794,29 +691,60 @@ private fun MarketPluginCard(
                         onClick = { vm.requestInstallMarketPlugin(entry) },
                         primary = true,
                         enabled = !vm.pluginImportBusy && vm.pluginMarketDownloadingId == null,
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                     )
                 }
+            }
+        }
+
+        if (isDownloading) {
+            val total = vm.pluginMarketDownloadTotalBytes
+            val downloaded = vm.pluginMarketDownloadBytes
+            if (total > 0L) {
+                val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                    color = colors.accent,
+                    trackColor = colors.hairline,
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                    color = colors.accent,
+                    trackColor = colors.hairline,
+                )
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PluginMarketInstallConfirmDialog(
     vm: PaintViewModel,
     entry: MarketPluginEntry,
+    isInstalled: Boolean,
     isUpdate: Boolean,
+    isCompatible: Boolean,
     localeTag: String,
 ) {
     val colors = Theme.current
+    val uriHandler = LocalUriHandler.current
     val displayName = entry.localizedName(localeTag)
     val hasHighRisk = entry.highRiskPermissions.isNotEmpty()
-    val dialogHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.78f).coerceAtMost(560.dp)
+    val dialogHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.80f).coerceAtMost(580.dp)
+
+    LaunchedEffect(entry.previewUrl) { vm.loadMarketImage(entry.previewUrl) }
+    val previewBmp = entry.previewUrl?.let { vm.pluginMarketImages[it] }
 
     ReDialogSurface(
         onDismissRequest = { vm.dismissMarketInstallPrompt() },
-        maxWidth = 480.dp,
+        maxWidth = 500.dp,
         containerColor = colors.panel,
         modifier = Modifier.heightIn(max = dialogHeight),
     ) {
@@ -853,6 +781,19 @@ private fun PluginMarketInstallConfirmDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (previewBmp != null) {
+                    Image(
+                        bitmap = previewBmp.asImageBitmap(),
+                        contentDescription = displayName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .heightIn(max = 160.dp)
+                            .clip(RoundedCornerShape(Theme.corners.card)),
+                    )
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -862,11 +803,27 @@ private fun PluginMarketInstallConfirmDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     val infoLine = buildList {
+                        entry.type?.let { add(pluginTypeLabel(it)) }
                         if (entry.author.isNotBlank()) add(stringResource(R.string.plugin_author, entry.author))
                         if (entry.license.isNotBlank()) add(entry.license)
                     }.joinToString(" · ")
                     if (infoLine.isNotBlank()) {
                         Text(text = infoLine, color = colors.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Text(
+                        text = entry.id,
+                        color = colors.subText,
+                        fontSize = 11.sp,
+                    )
+                    if (entry.tags.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            entry.tags.forEach { tag ->
+                                PluginStatusPill(text = "#$tag", tint = colors.subText)
+                            }
+                        }
                     }
                     Text(
                         text = stringResource(R.string.plugin_market_confirm_source, entry.downloadUrl),
@@ -945,121 +902,35 @@ private fun PluginMarketInstallConfirmDialog(
             Spacer(Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val linkUrl = entry.homepage.ifBlank { entry.repository }
+                if (linkUrl.isNotBlank()) {
+                    ReTextButton(
+                        text = stringResource(R.string.plugin_detail_homepage_label),
+                        onClick = { runCatching { uriHandler.openUri(linkUrl) } },
+                        fontSize = 12.5.sp,
+                        textColor = colors.subText,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
                 ReTextButton(
                     text = stringResource(R.string.cancel),
                     onClick = { vm.dismissMarketInstallPrompt() },
                     fontSize = 13.sp,
                     textColor = colors.subText,
                 )
-                Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    text = stringResource(
-                        if (isUpdate) R.string.plugin_market_update_confirm
-                        else R.string.plugin_market_install,
-                    ),
-                    onClick = { vm.confirmInstallMarketPlugin(entry) },
-                    primary = true,
-                    fontSize = 13.sp,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun PluginMarketReadmeDialog(
-    vm: PaintViewModel,
-    entry: MarketPluginEntry,
-    localeTag: String,
-) {
-    val colors = Theme.current
-    val dialogHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.80f).coerceAtMost(580.dp)
-    ReDialogSurface(
-        onDismissRequest = { vm.closeMarketPluginReadme() },
-        maxWidth = 540.dp,
-        containerColor = colors.panel,
-        modifier = Modifier.height(dialogHeight),
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${entry.localizedName(localeTag)} · README",
-                    color = colors.text,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                MarketSquareAction(
-                    desc = stringResource(R.string.common_close),
-                    onClick = { vm.closeMarketPluginReadme() },
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.common_close),
-                        tint = colors.icon,
-                        modifier = Modifier.size(16.dp),
+                if (isCompatible && (!isInstalled || isUpdate)) {
+                    Spacer(Modifier.width(8.dp))
+                    ReTextButton(
+                        text = stringResource(
+                            if (isUpdate) R.string.plugin_market_update_confirm
+                            else R.string.plugin_market_install,
+                        ),
+                        onClick = { vm.confirmInstallMarketPlugin(entry) },
+                        primary = true,
+                        fontSize = 13.sp,
                     )
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(Theme.corners.card))
-                    .background(colors.panelHi)
-                    .padding(14.dp),
-            ) {
-                when {
-                    vm.pluginMarketReadmeLoading -> {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                text = stringResource(R.string.plugin_doc_loading),
-                                color = colors.subText,
-                                fontSize = 13.sp,
-                            )
-                        }
-                    }
-                    vm.pluginMarketReadmeError != null -> {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = vm.pluginMarketReadmeError.orEmpty(),
-                                color = colors.error,
-                                fontSize = 12.5.sp,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            ReTextButton(
-                                text = stringResource(R.string.plugin_market_retry),
-                                onClick = { vm.openMarketPluginReadme(entry) },
-                                primary = true,
-                                fontSize = 12.5.sp,
-                            )
-                        }
-                    }
-                    else -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                        ) {
-                            MarkdownView(
-                                markdown = vm.pluginMarketReadmeText.orEmpty(),
-                                allowedLinkSchemes = setOf("https", "http"),
-                            )
-                        }
-                    }
                 }
             }
         }

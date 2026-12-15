@@ -960,6 +960,9 @@ private fun PinnedPluginRailButtons(
         val pluginPanel = if (pluginTool == null) panelsByKey[key] else null
         val label = pluginTool?.name ?: pluginPanel?.name ?: return@forEach
         val iconBitmap = if (pluginTool != null) vm.pluginToolIcons[key] else vm.pluginPanelIcons[key]
+        val isMono = remember(iconBitmap) {
+            iconBitmap != null && com.reverie.paint.ui.painting.plugin.isMonochromeTemplateBitmap(iconBitmap)
+        }
         val isSelected = if (pluginTool != null) {
             tool == Tool.PLUGIN && vm.activePluginToolKey == key
         } else {
@@ -970,16 +973,17 @@ private fun PinnedPluginRailButtons(
                 desc = label,
                 modifier = buttonModifier,
                 selected = isSelected,
-                emphasizeColorIconOnSelect = iconBitmap != null,
+                emphasizeColorIconOnSelect = iconBitmap != null && !isMono,
                 onTap = {
                     onClearTooltip()
                     if (pluginTool != null) vm.selectPluginToolKey(key) else vm.togglePluginPanel(key)
                 },
             ) { tintColor, iconSize ->
                 if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap.asImageBitmap(),
+                    com.reverie.paint.ui.painting.plugin.PluginBitmapIcon(
+                        bitmap = iconBitmap,
                         contentDescription = label,
+                        tint = tintColor,
                         modifier = Modifier.size(iconSize),
                     )
                 } else {

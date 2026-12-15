@@ -212,9 +212,10 @@ private fun PluginHomeWidgetHeader(
         ) {
             val iconBitmap = vm.pluginHomeWidgetIcons[entry.key] ?: vm.pluginIcons[entry.pluginId]
             if (iconBitmap != null && !iconBitmap.isRecycled) {
-                Image(
-                    bitmap = iconBitmap.asImageBitmap(),
+                com.reverie.paint.ui.painting.plugin.PluginBitmapIcon(
+                    bitmap = iconBitmap,
                     contentDescription = null,
+                    tint = colors.accent,
                     modifier = Modifier.size(18.dp),
                 )
             } else {

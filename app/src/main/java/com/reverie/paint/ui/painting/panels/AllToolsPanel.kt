@@ -522,9 +522,10 @@ private fun AllToolCell(
                     .padding(horizontal = 7.dp)
             ) {
                 if (icon != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = icon.asImageBitmap(),
+                    com.reverie.paint.ui.painting.plugin.PluginBitmapIcon(
+                        bitmap = icon,
                         contentDescription = toolLabel,
+                        tint = if (isSelected) Morandi.accentHi else Morandi.icon,
                         modifier = Modifier.size(17.dp),
                     )
                 } else {
@@ -575,9 +576,10 @@ private fun AllToolCell(
                     .padding(horizontal = 7.dp)
             ) {
                 if (icon != null) {
-                    androidx.compose.foundation.Image(
-                        bitmap = icon.asImageBitmap(),
+                    com.reverie.paint.ui.painting.plugin.PluginBitmapIcon(
+                        bitmap = icon,
                         contentDescription = toolLabel,
+                        tint = if (isSelected) Morandi.accentHi else Morandi.icon,
                         modifier = Modifier.size(17.dp),
                     )
                 } else {

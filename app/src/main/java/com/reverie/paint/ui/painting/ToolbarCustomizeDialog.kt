@@ -599,9 +599,10 @@ private fun PluginEntryRow(
             contentAlignment = Alignment.Center,
         ) {
             if (entry.icon != null) {
-                Image(
-                    bitmap = entry.icon.asImageBitmap(),
+                com.reverie.paint.ui.painting.plugin.PluginBitmapIcon(
+                    bitmap = entry.icon,
                     contentDescription = entry.name,
+                    tint = if (isEnabled) Morandi.accent else Morandi.icon,
                     modifier = Modifier.size(20.dp),
                 )
             } else {

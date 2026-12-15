@@ -8,6 +8,7 @@
  */
 package com.reverie.paint.ui.painting.plugin
 
+import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,7 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -259,6 +262,58 @@ internal fun pluginTypeTint(type: PluginType): Color {
 }
 
 /**
+ * 检测位图是否为单色模板图标 (非透明采样像素均满足 R≈G≈B):
+ * 单色模板图标会按主题色自动着色, 彩色 Logo 则保持原色显示
+ */
+internal fun isMonochromeTemplateBitmap(bitmap: Bitmap): Boolean {
+    if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return false
+    val w = bitmap.width
+    val h = bitmap.height
+    val stepX = (w / 16).coerceAtLeast(1)
+    val stepY = (h / 16).coerceAtLeast(1)
+    var opaqueSamples = 0
+    var y = 0
+    while (y < h) {
+        var x = 0
+        while (x < w) {
+            val px = bitmap.getPixel(x, y)
+            val a = (px ushr 24) and 0xFF
+            if (a >= 32) {
+                opaqueSamples++
+                val r = (px ushr 16) and 0xFF
+                val g = (px ushr 8) and 0xFF
+                val b = px and 0xFF
+                val maxCh = maxOf(r, g, b)
+                val minCh = minOf(r, g, b)
+                if (maxCh - minCh > 18) return false
+            }
+            x += stepX
+        }
+        y += stepY
+    }
+    return opaqueSamples > 0
+}
+
+/** 渲染插件位图图标: 单色模板图标跟随 [tint], 彩色图标保持原色 */
+@Composable
+internal fun PluginBitmapIcon(
+    bitmap: Bitmap,
+    contentDescription: String?,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+) {
+    val isMono = remember(bitmap) { isMonochromeTemplateBitmap(bitmap) }
+    Image(
+        bitmap = bitmap.asImageBitmap(),
+        contentDescription = contentDescription,
+        contentScale = ContentScale.Fit,
+        colorFilter = if (isMono) ColorFilter.tint(tint) else null,
+        modifier = modifier.alpha(alpha),
+    )
+}
+
+/**
  * 插件图标块: 自带图标优先, 否则按类型着色的圆角方块默认图标; 停用态降透明并叠加遮罩
  */
 @Composable
@@ -280,15 +335,35 @@ internal fun PluginIconTile(
     }
 
     Box(modifier = Modifier.size(size), contentAlignment = Alignment.Center) {
-        if (icon != null) {
-            Image(
-                bitmap = icon.asImageBitmap(),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(size)
-                    .clip(tileShape)
-                    .alpha(dimAlpha),
-            )
+        if (icon != null && !icon.isRecycled) {
+            val isMono = remember(icon) { isMonochromeTemplateBitmap(icon) }
+            if (isMono) {
+                Box(
+                    modifier = Modifier
+                        .size(size)
+                        .clip(tileShape)
+                        .background(defaultTint.copy(alpha = 0.14f))
+                        .alpha(dimAlpha),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        bitmap = icon.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.tint(defaultTint),
+                        modifier = Modifier.size(size * 0.54f),
+                    )
+                }
+            } else {
+                Image(
+                    bitmap = icon.asImageBitmap(),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(size)
+                        .clip(tileShape)
+                        .alpha(dimAlpha),
+                )
+            }
         } else {
             Box(
                 modifier = Modifier

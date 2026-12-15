@@ -194,9 +194,10 @@ private fun PluginWindowEntry(vm: PaintViewModel, plugin: InstalledPlugin) {
         ) {
             val icon = vm.pluginIcons[plugin.id]
             if (icon != null) {
-                Image(
-                    bitmap = icon.asImageBitmap(),
+                PluginBitmapIcon(
+                    bitmap = icon,
                     contentDescription = null,
+                    tint = colors.icon,
                     modifier = Modifier
                         .size(22.dp)
                         .clip(RoundedCornerShape(Theme.corners.sm)),
