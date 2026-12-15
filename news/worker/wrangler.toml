@@ -21,7 +21,7 @@ PUBLIC_BASE_URL = "https://revp-news.lanrhyme.top"
 PAGES_PROJECT_NAME = "reveriepaint-news"
 CF_ACCOUNT_ID = "193b043004e73d4f91b79b65a69c621e"
 GITHUB_REPO = "LanRhyme/ReveriePaint"
-DEFAULT_CACHE_SECONDS = "300"
+DEFAULT_CACHE_SECONDS = "60"
 
 # 必选密钥:
 #   npx wrangler secret put ADMIN_TOKEN

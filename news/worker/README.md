@@ -4,7 +4,7 @@
 
 ## 架构概览（免绑卡 · 无限静态分发）
 
-- **公开读取**：Client 读取绑定在 Workers Static Assets 上的自定义域名 `https://revp-news.lanrhyme.top/feed.json`（回退 `https://reveriepaint-news.pages.dev/feed.json`），纯静态资产分发不计入 Worker `10万/天` 请求配额，无限流量，无需开通 R2 绑卡，且可直接通过 `wrangler deploy -c wrangler.cdn.toml` 自动绑定自定义域名
+- **公开读取**：Client 读取 Cloudflare Pages 自定义域名 `https://revp-news.lanrhyme.top/feed.json`（回退 `https://reveriepaint-news.pages.dev/feed.json`），纯静态资产分发不计入 Worker `10万/天` 请求配额，无限流量，无需开通 R2 绑卡
 - **管理写入**：作者访问 Worker 管理后台 `https://revp-news-admin.lanrhyme.top`，通过 `ADMIN_TOKEN` 登录后编辑双语公告、定时上下线、版本过滤、封面图与快捷动作；数据保存在 D1（`reveriepaint_news`），若配置了 `CF_API_TOKEN` 则保存时直接调用 Cloudflare Pages Direct Upload 同步静态产物，也可执行 `npm run sync-pages` 本地一键推送
 
 ## 本地联调与单测
@@ -39,10 +39,12 @@ npx wrangler secret put ADMIN_TOKEN        # 管理后台登录与 API 鉴权口
 # 推荐：配置仅含 Account -> Cloudflare Pages: Edit 的 API Token 后，管理台点保存即可自动发布到 Pages
 npx wrangler secret put CF_API_TOKEN
 npx wrangler deploy -c wrangler.toml          # 部署管理端 (revp-news-admin.lanrhyme.top)
-ADMIN_TOKEN=<口令> npm run sync-pages            # 导出并部署静态包至 revp-news.lanrhyme.top & Pages
+ADMIN_TOKEN=<口令> npm run sync-pages            # 导出并部署静态包至 Cloudflare Pages (revp-news.lanrhyme.top & pages.dev)
 ```
 
-无需在 Dashboard 手动配置 DNS 或自定义域名，`wrangler.cdn.toml` 已通过 CLI 自动绑定 `revp-news.lanrhyme.top`
+3. 在 Cloudflare Pages 项目 `reveriepaint-news` 绑定的自定义域中添加 `revp-news.lanrhyme.top`，并在 DNS 中添加指向 `reveriepaint-news.pages.dev` 的 CNAME 记录
+
+配置完成后，管理台点击「保存并发布」会写入 D1 并自动上传到 Pages，主域与 `pages.dev` 同时生效；`npm run sync-pages` 仍可作为离线兜底
 
 ## 接口清单
 

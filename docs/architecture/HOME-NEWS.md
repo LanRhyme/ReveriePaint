@@ -9,9 +9,9 @@
 ```
 作者管理操作 ──> revp-news-admin.lanrhyme.top (CF Worker + ADMIN_TOKEN)
                       ├── 读写状态与封面图 ──> D1: reveriepaint_news (免费 5GB)
-                      └── sync-pages / Direct Upload ──> Workers Static Assets + Pages
+                      └── sync-pages / Direct Upload ──> Cloudflare Pages
 
-用户端读取   ──> revp-news.lanrhyme.top/feed.json (回退 reveriepaint-news.pages.dev/feed.json)
+用户端读取   ──> revp-news.lanrhyme.top/feed.json (Pages 自定义域，回退 reveriepaint-news.pages.dev/feed.json)
                       └── 纯静态资产分发：0 Worker 请求消耗、无限请求与带宽、无需绑卡
 ```
 

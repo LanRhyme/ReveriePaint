@@ -73,12 +73,6 @@ for (const asset of data.assets || []) {
 
 execFileSync(
   wranglerBin,
-  ['deploy', '-c', 'wrangler.cdn.toml'],
-  { stdio: 'inherit', cwd: here },
-);
-
-execFileSync(
-  wranglerBin,
   ['pages', 'deploy', '.', '--project-name', projectName, '--branch', 'main', '--commit-dirty=true'],
   { stdio: 'inherit', cwd: outDir },
 );
