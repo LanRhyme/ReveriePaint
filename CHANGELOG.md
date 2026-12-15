@@ -2,6 +2,18 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.14.0] - 2026-12-15
+
+### Features
+- **Studio Home & Shader Art Backdrop**: Added a new Studio Home page with an optional AGSL flowing shader backdrop (`Watercolor`, `Stardust`, `Paper Ripple`), customizable drag-and-drop cards (Continue Painting easel & draft switcher, Creation Rhythm heatmap, Daily Quote, Quick Canvas, Studio Shortcuts, Favorite Brushes, Color Inspiration with artwork/harmony palettes, and Studio Overview), and a Startup Landing Page preference (Studio Home / Gallery)
+- **Built-in Plugin Market**: Integrated Plugin Market browsing directly in-app (`ReverieNook/ReveriePaint-Plugins`) with search, category & update filters, bilingual README preview, custom index source support, two-step install permission confirmation, and monochrome plugin icon theme tinting; extracted the built-in countdown window into the standalone sample plugin `top.lanrhyme.countdown`
+- **Controllable Studio News**: Upgraded the Studio News card and viewer to pull live remote announcements (Cloudflare Workers Static Assets + D1) with multi-item carousel, cover thumbnails, Markdown details, deep links to Plugin Market / Changelog / App Update, and automatic offline changelog fallback
+- **Plugin Home Widgets & Partial Image Stamping**: Allowed `script_js` plugins to declare and render interactive widgets on Studio Home, and added `layers.stampImage` Host API for partial image stamping on large canvases (Refs #316)
+- **MyPaint Brush Zip Import**: Added support for importing zipped MyPaint brush packages with group association and icon preservation (Refs #317)
+
+### Bug Fixes & Improvements
+- **Android API 23 Compatibility & Home Efficiency**: Replaced `BrushImportPipeline#putIfAbsent` to fix `minSdk 23` compatibility, and optimized Studio Home card loading, plugin widget lifecycles, and shader backdrop power consumption
+
 ## [v1.13.1] - 2026-12-14
 
 ### Features
