@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val PLUGIN_HOME_WIDGET_SURFACE = "home_widget"
-private const val PLUGIN_HOME_WIDGET_KEY_PREFIX = "home_widget:"
+private const val PLUGIN_HOME_WIDGET_PREFIX = "home_widget:"
 
 /** 一个已注册的插件主页小组件 (manifest homeWidgets[] 的一条) */
 internal data class PluginHomeWidgetEntry(
@@ -43,9 +43,9 @@ internal data class PluginHomeWidgetEntry(
 }
 
 internal fun pluginHomeWidgetKey(pluginId: String, widgetId: String): String =
-    "$PLUGIN_HOME_WIDGET_KEY_PREFIX$pluginId:$widgetId"
+    "$PLUGIN_HOME_WIDGET_PREFIX$pluginId:$widgetId"
 
-private fun pluginHomeWidgetKeyPrefix(pluginId: String): String = "$PLUGIN_HOME_WIDGET_KEY_PREFIX$pluginId:"
+private fun pluginHomeWidgetKeyPrefix(pluginId: String): String = "$PLUGIN_HOME_WIDGET_PREFIX$pluginId:"
 
 internal var PaintViewModel.pluginHomeWidgets: List<PluginHomeWidgetEntry> by mutableStateOf(emptyList())
 internal var PaintViewModel.pluginHomeWidgetIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
