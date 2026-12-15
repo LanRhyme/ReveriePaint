@@ -103,7 +103,7 @@
 - **主页小组件 (`homeWidgets[]`)**:
   - `script_js` 插件最多声明 8 个主页小组件；内容支持控件树入口 `entry`（`surface == "home_widget"`）或沙盒 WebView `html`（固定 `height`），HTML 优先
   - 小组件与内建主页卡片共用 `home_card_layout` 布局（键 `plugin:<pluginId>:<widgetId>`），在主页「编辑布局」的「已隐藏卡片」托盘中添加，支持与内建卡片一起自由拖拽排序与隐藏；同时可见的插件小组件上限 4 个
-  - 只有当前可见的小组件才会创建常驻沙盒；隐藏/离开主页立即回收，插件停用/卸载同步隐藏并清理，覆盖升级自动刷新控件树或重载 WebView
+  - 只有滚动进入视口的小组件才保留常驻沙盒；滚出视口会销毁沙盒并保留控件树缓存以稳定布局高度，HTML 小组件的 WebView 同时卸载，隐藏/离开主页则完全清理，插件停用/卸载同步隐藏并清理，覆盖升级自动刷新控件树或重载 WebView
   - 主页没有打开的文档，小组件入口只应依赖 `store.*` / `settings.*` / `palette.*` / `net.*` 等应用级能力；文档相关 `host.invoke` 可能失败或无效，须检查 `ok` 字段并做好降级
 - **快捷操作与全局快捷键**: 所有启用插件的入口、动作、工具、面板、对话框及滤镜会自动注册进 `ShortcutCatalog`（`plugin_sc:<kind>:<pluginId>[:<itemId>]`）与 `QuickActionCatalog`（`plugin:<pluginId>...`），支持 manifest 内建议快捷键（低优先级兜底，不覆盖内置或用户自定义绑定）
 - **脚本控制台与运行日志**: 管理页内置脚本控制台（64 KiB 输入 / 64 KiB 滚动输出，可绑定已启用脚本插件继承权限）与 `PluginDiagnostics` 运行日志（512 KiB 滚动缓冲，支持一键导出进诊断报告）

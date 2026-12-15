@@ -154,7 +154,7 @@ invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data:
 - **添加与布局**: 用户在主页右上角「编辑布局」中从「已隐藏卡片」托盘添加，小组件与内建卡片一起拖拽排序、隐藏并持久化到 `home_card_layout`；最多同时展示 4 个插件小组件
 - **控件树入口**: 宿主以 `{ surface: "home_widget", id: "<widgetId>", action, value, state }` 调用 `entry`，脚本返回 `{ tree, state }`（控件树结构、上限与交互回传规则同面板）。卡片宽度由主页栏宽决定，`tree.width` 被忽略；`tree.title` 可选（卡片标题由宿主显示 `homeWidgets[].name`）
 - **HTML 入口**: 复用与面板相同的沙盒 WebView、CSP、`--rv-*` 主题变量与 `window.reverie` 桥接，页面填满声明高度的内容区；进入编辑布局时暂停加载，完成后重新载入
-- **刷新与生命周期**: 卡片右上角刷新按钮对控件树重新调用入口（`action = null`），对 HTML 重新载入 WebView；只有当前可见的小组件才会创建常驻沙盒，隐藏或离开主页即回收，插件停用/卸载同步隐藏并清理，覆盖升级自动刷新
+- **刷新与生命周期**: 卡片右上角刷新按钮对控件树重新调用入口（`action = null`），对 HTML 重新载入 WebView；只有滚动进入视口的小组件才保留常驻沙盒，滚出视口会销毁沙盒并保留控件树缓存、HTML WebView 同步卸载，隐藏或离开主页则完全清理；编辑布局时 HTML WebView 也会暂停加载；插件停用/卸载同步隐藏并清理，覆盖升级自动刷新
 - **运行上下文**: 主页没有打开的画布文档，`document.*` / `layers.*` / `pixels.*` 等文档接口可能失败或返回空，请优先使用 `store.*` / `settings.*` / `palette.*` / `net.*` 等应用级接口并始终检查返回值的 `ok`。权限校验与其它 `script_js` 入口完全一致
 
 ```json

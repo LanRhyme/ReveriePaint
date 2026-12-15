@@ -88,7 +88,7 @@ fun HomePage(vm: PaintViewModel) {
     val context = LocalContext.current
     val hazeState = remember { HazeState() }
     val backdropHazeState = remember { HazeState() }
-    var selectedHeroPath by remember { mutableStateOf<String?>(null) }
+    val selectedHeroPath = vm.homeHeroProjectPath
 
     // Search and selection modes
     var isSearchActive by remember { mutableStateOf(false) }
@@ -569,7 +569,7 @@ fun HomePage(vm: PaintViewModel) {
                     colors = colors,
                     backdropHazeState = backdropHazeState,
                     selectedHeroPath = selectedHeroPath,
-                    onSelectHeroPath = { selectedHeroPath = it },
+                    onSelectHeroPath = { vm.updateHomeHeroProjectPath(it) },
                     onOpenStats = {
                         vm.settingsInitialSubPage = "STATISTICS"
                         vm.homeSelectedTab = 2
@@ -1664,4 +1664,3 @@ private data class GalleryGridCells(
         }
     }
 }
-

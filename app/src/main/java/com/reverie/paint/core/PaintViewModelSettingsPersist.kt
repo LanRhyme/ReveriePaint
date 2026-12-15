@@ -281,6 +281,8 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             prefs.getString("home_card_layout", null),
         )
         homePaletteMode = prefs.getInt("home_palette_mode", 0).coerceIn(0, 1)
+        homeHeroProjectPath = prefs.getString("home_hero_project_path", null)
+            ?.takeIf { it.isNotBlank() }
         if (!homeDefaultTabApplied) {
             homeSelectedTab = homeDefaultTab
             homeDefaultTabApplied = true

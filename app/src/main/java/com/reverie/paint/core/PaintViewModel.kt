@@ -773,6 +773,7 @@ class PaintViewModel : ViewModel() {
     var homeDefaultTab by mutableIntStateOf(0) // 0: Studio Home, 1: Gallery
     var homeCardLayout by mutableStateOf(com.reverie.paint.model.HomeCardLayoutConfig())
     var homePaletteMode by mutableIntStateOf(0) // 0: Extract from artwork, 1: Harmony generator
+    var homeHeroProjectPath by mutableStateOf<String?>(null) // 上次主页焦点画作 (跨重启保留)
     internal var homeDefaultTabApplied = false
     var createInitialMode by mutableIntStateOf(0) // 0: Canvas Size Presets, 1: Templates
 

@@ -4,18 +4,28 @@
 
 package com.reverie.paint.ui.home
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 internal data class DailyQuote(
     val text: String,
     val author: String,
     val source: String = "",
+)
+
+internal data class CachedDailyQuote(
+    val quote: DailyQuote,
+    val day: String,
+    val preferChinese: Boolean,
 )
 
 /**
@@ -25,6 +35,16 @@ internal data class DailyQuote(
  * - 全网离线时自动回退本地精选池，保证永远不出现空白卡
  */
 internal object DailyQuoteStore {
+    private const val PREFS_NAME = "home_quote_cache"
+    private const val KEY_TEXT = "quote_text"
+    private const val KEY_AUTHOR = "quote_author"
+    private const val KEY_SOURCE = "quote_source"
+    private const val KEY_LANGUAGE = "quote_language"
+    private const val KEY_DAY = "quote_day"
+
+    @Volatile
+    private var memoryCache: CachedDailyQuote? = null
+
     private val fallbackZh = listOf(
         DailyQuote("凡是过往，皆为序章。", "莎士比亚", "暴风雨"),
         DailyQuote("黑夜给了我黑色的眼睛，我却用它寻找光明。", "顾城", "一代人"),
@@ -53,7 +73,59 @@ internal object DailyQuoteStore {
         return pool[idx]
     }
 
-    suspend fun fetchLiveQuote(preferChinese: Boolean, fallbackOffset: Int = 0): DailyQuote =
+    private fun languageKey(preferChinese: Boolean): String = if (preferChinese) "zh" else "en"
+
+    private fun todayKey(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    fun isToday(day: String): Boolean = day == todayKey()
+
+    /** 仅读内存缓存 (主线程可用, 不会触碰磁盘) */
+    fun peekCached(preferChinese: Boolean): DailyQuote? {
+        val cached = memoryCache ?: return null
+        if (cached.quote.text.isBlank()) return null
+        return if (cached.preferChinese == preferChinese) cached.quote else null
+    }
+
+    /** 从 SharedPreferences 读取缓存 (调用方应在 IO 线程调用) */
+    @Synchronized
+    fun loadCached(context: Context, preferChinese: Boolean): CachedDailyQuote? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val language = languageKey(preferChinese)
+        if (prefs.getString(KEY_LANGUAGE, null) != language) return null
+        val text = prefs.getString(KEY_TEXT, null)?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        val quote = DailyQuote(
+            text = text,
+            author = prefs.getString(KEY_AUTHOR, null).orEmpty(),
+            source = prefs.getString(KEY_SOURCE, null).orEmpty(),
+        )
+        val entry = CachedDailyQuote(
+            quote = quote,
+            day = prefs.getString(KEY_DAY, null).orEmpty(),
+            preferChinese = preferChinese,
+        )
+        memoryCache = entry
+        return entry
+    }
+
+    /** 写入缓存 (调用方应在 IO 线程调用) */
+    @Synchronized
+    fun saveCached(context: Context, preferChinese: Boolean, quote: DailyQuote) {
+        val day = todayKey()
+        memoryCache = CachedDailyQuote(quote = quote, day = day, preferChinese = preferChinese)
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putString(KEY_TEXT, quote.text)
+            .putString(KEY_AUTHOR, quote.author)
+            .putString(KEY_SOURCE, quote.source)
+            .putString(KEY_LANGUAGE, languageKey(preferChinese))
+            .putString(KEY_DAY, day)
+            .apply()
+    }
+
+    /** 请求公开接口; 全部失败返回 null, 由调用方保留现有内容 (不覆盖为兜底语录) */
+    suspend fun fetchLiveQuote(preferChinese: Boolean): DailyQuote? =
         withContext(Dispatchers.IO) {
             if (preferChinese) {
                 fetchHitokoto("https://v1.hitokoto.cn/?encode=json")?.let { return@withContext it }
@@ -63,7 +135,15 @@ internal object DailyQuoteStore {
                 fetchDummyJsonQuote()?.let { return@withContext it }
                 fetchZenQuote()?.let { return@withContext it }
             }
-            fallbackQuote(preferChinese, fallbackOffset)
+            null
+        }
+
+    /** 拉取成功时同步写入缓存, 避免页面重组/取消导致已拿到的语录丢失 */
+    suspend fun fetchAndCache(context: Context, preferChinese: Boolean): DailyQuote? =
+        withContext(Dispatchers.IO) {
+            val quote = fetchLiveQuote(preferChinese) ?: return@withContext null
+            saveCached(context, preferChinese, quote)
+            quote
         }
 
     private fun fetchHitokoto(endpoint: String): DailyQuote? {

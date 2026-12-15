@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +58,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.CreationStatsManager
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.CreationStatsSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.reverie.paint.model.DailyActivity
 import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.theme.Theme
@@ -76,10 +79,17 @@ fun StatisticsSettingsSubPage(
 ) {
     val colors = Theme.current
     val context = LocalContext.current
-    // 清空统计后要立刻重算一次汇总 (getSummary 走文件缓存, 没有可观察状态)
+    // 清空统计后要立刻重算一次汇总; 读取与聚合统一放到 IO 线程, 首帧复用上次汇总
     var statsEpoch by remember { mutableStateOf(0) }
-    val stats = remember(vm.projects, statsEpoch) {
-        CreationStatsManager.getSummary(context, vm.projects)
+    val stats by produceState(
+        initialValue = CreationStatsManager.peekCachedSummary() ?: CreationStatsSummary(),
+        key1 = vm.projects,
+        key2 = statsEpoch,
+    ) {
+        val projects = vm.projects
+        value = withContext(Dispatchers.IO) {
+            CreationStatsManager.getSummary(context, projects)
+        }
     }
 
     val hasCustomBg = vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null

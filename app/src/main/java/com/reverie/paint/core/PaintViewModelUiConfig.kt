@@ -534,6 +534,18 @@ internal fun PaintViewModel.updateHomeCardLayout(config: com.reverie.paint.model
     }
 }
 
+internal fun PaintViewModel.updateHomeHeroProjectPath(path: String?) {
+    val sanitized = path?.takeIf { it.isNotBlank() }
+    if (homeHeroProjectPath == sanitized) return
+    homeHeroProjectPath = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("home_hero_project_path", sanitized)
+            .apply()
+    }
+}
+
 internal fun PaintViewModel.updateHomePaletteMode(mode: Int) {
     val sanitized = mode.coerceIn(0, 1)
     homePaletteMode = sanitized

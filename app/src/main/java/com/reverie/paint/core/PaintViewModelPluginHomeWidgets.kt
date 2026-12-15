@@ -128,20 +128,34 @@ internal fun PaintViewModel.syncPluginHomeWidgets() {
 }
 
 /**
- * 主页可见小组件集合变化时调用: 回收不再可见的小组件状态并首次渲染新可见的小组件。
- * 已渲染的小组件不会重复请求；覆盖升级通过清空 surface 后再次进入本函数触发刷新。
+ * 主页布局可见集合或视口可见集合变化时调用:
+ * - 布局已隐藏/移除: 丢弃控件树缓存与常驻沙盒
+ * - 仍在布局但滚出视口: 保留控件树缓存以稳定布局高度, 仅销毁沙盒并丢弃排队交互
+ * - 进入视口且尚未渲染: 首次调用脚本入口
+ * 覆盖升级通过清空 surface 后再次进入本函数触发刷新。
  */
-internal fun PaintViewModel.refreshPluginHomeWidgets(visibleKeys: List<String>) {
+internal fun PaintViewModel.refreshPluginHomeWidgets(
+    layoutVisibleKeys: List<String>,
+    onScreenKeys: List<String>,
+) {
     pluginHomeWidgetHostActive = true
-    val visible = visibleKeys.toSet()
-    val stale = pluginHomeWidgetSurfaces.keys.filter { it !in visible }
-    for (key in stale) {
+    val layoutVisible = layoutVisibleKeys.toSet()
+    val onScreen = onScreenKeys.toSet()
+    val removed = pluginHomeWidgetSurfaces.keys.filter { it !in layoutVisible }
+    for (key in removed) {
         clearPendingSurfaceAction(key)
-        pluginHomeWidgetSurfaces = pluginHomeWidgetSurfaces - key
         PluginSurfaceSandbox.destroy(key)
     }
+    pluginHomeWidgetSurfaces = pluginHomeWidgetSurfaces.filterKeys { it in layoutVisible }
+
+    for (key in pluginHomeWidgetSurfaces.keys) {
+        if (key in onScreen) continue
+        clearPendingSurfaceAction(key)
+        PluginSurfaceSandbox.destroy(key)
+    }
+
     for (entry in pluginHomeWidgets) {
-        if (entry.key !in visible) continue
+        if (entry.key !in onScreen) continue
         if (entry.usesHtml) continue
         if (entry.key in pluginHomeWidgetSurfaces) continue
         refreshPluginHomeWidgetSurface(entry.key)

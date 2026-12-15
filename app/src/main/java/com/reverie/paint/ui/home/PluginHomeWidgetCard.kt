@@ -57,7 +57,7 @@ import dev.chrisbanes.haze.HazeState
  * 插件主页小组件卡片 (与内建主页卡片共用毛玻璃外框与编辑态拖拽/隐藏逻辑)
  *
  * - 控件树小组件: 渲染 `PluginWidgetTreeView`, 交互事件回传脚本入口
- * - HTML 小组件: 复用沙盒 WebView 宿主; 编辑布局时暂停加载, 避免误触与无谓重排
+ * - HTML 小组件: 复用沙盒 WebView 宿主; 编辑布局或滚出视口时暂停加载, 避免误触与后台消耗
  */
 @Composable
 internal fun PluginHomeWidgetCard(
@@ -66,6 +66,7 @@ internal fun PluginHomeWidgetCard(
     hazeState: HazeState?,
     entry: PluginHomeWidgetEntry,
     isEditing: Boolean,
+    isOnScreen: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(Theme.corners.panel)
@@ -106,13 +107,15 @@ internal fun PluginHomeWidgetCard(
                             .fillMaxWidth()
                             .height(contentHeight),
                     ) {
-                        key(htmlReloadTick) {
-                            PluginWebViewHost(
-                                vm = vm,
-                                plugin = plugin,
-                                htmlPath = htmlPath,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                        if (isOnScreen) {
+                            key(htmlReloadTick) {
+                                PluginWebViewHost(
+                                    vm = vm,
+                                    plugin = plugin,
+                                    htmlPath = htmlPath,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 } else {
@@ -173,7 +176,7 @@ internal fun PluginHomeWidgetCard(
                 )
                 else -> PluginWidgetTreeView(
                     tree = surface.tree,
-                    enabled = !isEditing && !vm.pluginScriptBusy,
+                    enabled = isOnScreen && !isEditing && !vm.pluginScriptBusy,
                     onAction = { id, value ->
                         vm.dispatchPluginHomeWidgetAction(entry.key, id, value)
                     },

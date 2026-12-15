@@ -85,12 +85,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -128,6 +130,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.ConfigurationCompat
@@ -140,6 +143,7 @@ import com.reverie.paint.core.goCreate
 import com.reverie.paint.core.goReplay
 import com.reverie.paint.core.openProjectFromGallery
 import com.reverie.paint.core.pluginHomeWidgets
+import com.reverie.paint.core.pluginHomeWidgetKey
 import com.reverie.paint.core.pluginUpgradeRevision
 import com.reverie.paint.core.refreshPluginHomeWidgets
 import com.reverie.paint.core.releasePluginHomeWidgetSurfaces
@@ -164,6 +168,7 @@ import com.reverie.paint.ui.theme.glassRimBrush
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -196,20 +201,34 @@ private data class HeroPreviewResult(
     val edgeMatColor: Color?,
 )
 
+private const val HERO_PREVIEW_MIN_EDGE = 720
+private const val HERO_PREVIEW_MAX_EDGE = 1440
+private val latestReleaseNewsCache = java.util.concurrent.ConcurrentHashMap<String, StudioNewsItem>()
+
 private object HeroPreviewCache {
-    private const val MAX_HERO_EDGE = 1440
-    private val cache = object : LruCache<String, HeroPreviewResult>(6) {}
+    /** 按字节预算而非张数限制，避免高分辨率预览图常驻几十 MB 内存 */
+    private val maxCacheBytes: Int = run {
+        val runtimeBudget = Runtime.getRuntime().maxMemory() / 16L
+        runtimeBudget.coerceIn(12L * 1024 * 1024, 40L * 1024 * 1024).toInt()
+    }
+    private val cache = object : LruCache<String, HeroPreviewResult>(maxCacheBytes) {
+        override fun sizeOf(key: String, value: HeroPreviewResult): Int =
+            value.bitmap.byteCount.coerceAtLeast(1)
+    }
     private val zipExts = setOf("revp", "kra")
 
-    fun peek(project: Project): HeroPreviewResult? {
-        val key = "${project.filePath}:${project.lastModified}"
+    private fun cacheKey(project: Project, maxEdge: Int): String =
+        "${project.filePath}:${project.lastModified}:$maxEdge"
+
+    fun peek(project: Project, maxEdge: Int): HeroPreviewResult? {
+        val key = cacheKey(project, maxEdge)
         val cached = cache.get(key) ?: return null
         return if (!cached.bitmap.isRecycled) cached else null
     }
 
-    fun load(project: Project): HeroPreviewResult? {
-        val key = "${project.filePath}:${project.lastModified}"
-        peek(project)?.let { return it }
+    fun load(project: Project, maxEdge: Int): HeroPreviewResult? {
+        val key = cacheKey(project, maxEdge)
+        peek(project, maxEdge)?.let { return it }
 
         var bmp: Bitmap? = null
         val src = project.filePath.takeIf { it.isNotBlank() }?.let(::File)
@@ -223,13 +242,13 @@ private object HeroPreviewCache {
                 }
             }.getOrNull()
             if (bytes != null) {
-                bmp = decodeBytes(bytes)
+                bmp = decodeBytes(bytes, maxEdge)
             }
         }
         if (bmp == null && project.previewPath.isNotBlank()) {
             val thumbFile = File(project.previewPath)
             if (thumbFile.isFile) {
-                bmp = decodeFile(thumbFile)
+                bmp = decodeFile(thumbFile, maxEdge)
             }
         }
         val finalBmp = bmp ?: return null
@@ -239,31 +258,31 @@ private object HeroPreviewCache {
         }
     }
 
-    private fun sampleSize(w: Int, h: Int): Int {
+    private fun sampleSize(w: Int, h: Int, maxEdge: Int): Int {
         if (w <= 0 || h <= 0) return 1
         val longEdge = max(w, h)
         var sample = 1
-        while (longEdge / (sample * 2) >= MAX_HERO_EDGE) {
+        while (longEdge / sample > maxEdge) {
             sample *= 2
         }
         return sample
     }
 
-    private fun decodeBytes(bytes: ByteArray): Bitmap? {
+    private fun decodeBytes(bytes: ByteArray, maxEdge: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val opts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight)
+            inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) }.getOrNull()
     }
 
-    private fun decodeFile(file: File): Bitmap? {
+    private fun decodeFile(file: File, maxEdge: Int): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         val opts = BitmapFactory.Options().apply {
-            inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight)
+            inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         return runCatching { BitmapFactory.decodeFile(file.absolutePath, opts) }.getOrNull()
@@ -300,14 +319,14 @@ private object HeroPreviewCache {
 }
 
 @Composable
-private fun rememberHeroArtworkPreview(project: Project?): HeroPreviewResult? {
+private fun rememberHeroArtworkPreview(project: Project?, maxEdge: Int): HeroPreviewResult? {
     if (project == null) return null
-    val key = "${project.filePath}:${project.lastModified}"
-    val cached = remember(key) { HeroPreviewCache.peek(project) }
+    val key = "${project.filePath}:${project.lastModified}:$maxEdge"
+    val cached = remember(key) { HeroPreviewCache.peek(project, maxEdge) }
     var loaded by remember(key) { mutableStateOf(cached) }
     LaunchedEffect(key) {
         if (loaded == null) {
-            loaded = withContext(Dispatchers.IO) { HeroPreviewCache.load(project) }
+            loaded = withContext(Dispatchers.IO) { HeroPreviewCache.load(project, maxEdge) }
         }
     }
     return loaded
@@ -343,6 +362,7 @@ internal fun StudioHomeContent(
 
     // 自由拖拽状态
     var rootContainerOffset by remember { mutableStateOf(Offset.Zero) }
+    var rootContainerSize by remember { mutableStateOf(IntSize.Zero) }
     val cardBoundsMap = remember { mutableStateMapOf<HomeCardKey, Rect>() }
     val dragHandleBoundsMap = remember { mutableStateMapOf<HomeCardKey, Rect>() }
     val hideButtonBoundsMap = remember { mutableStateMapOf<HomeCardKey, Rect>() }
@@ -386,8 +406,14 @@ internal fun StudioHomeContent(
         }
     }
 
-    val stats = remember(vm.projects, vm.homeSelectedTab) {
-        CreationStatsManager.getSummary(context, vm.projects)
+    val stats by produceState(
+        initialValue = CreationStatsManager.peekCachedSummary() ?: CreationStatsSummary(),
+        key1 = vm.projects,
+    ) {
+        val projects = vm.projects
+        value = withContext(Dispatchers.IO) {
+            CreationStatsManager.getSummary(context, projects)
+        }
     }
 
     val newsBadgeLabel = stringResource(R.string.home_news_badge_update)
@@ -416,30 +442,43 @@ internal fun StudioHomeContent(
         }
     }
 
-    // 一言：首屏先放兜底语录防闪烁，随即异步请求免费公开接口刷新
-    var quoteOffset by remember { mutableIntStateOf(0) }
+    // 一言：优先展示上次缓存，按日期判断是否请求公开接口；请求失败保留旧内容
     var currentQuote by remember(preferChinese) {
-        mutableStateOf(DailyQuoteStore.fallbackQuote(preferChinese))
+        mutableStateOf(
+            DailyQuoteStore.peekCached(preferChinese)
+                ?: DailyQuoteStore.fallbackQuote(preferChinese),
+        )
     }
     var quoteLoading by remember { mutableStateOf(false) }
 
     val refreshLiveQuote: () -> Unit = {
         if (!quoteLoading) {
             quoteLoading = true
-            quoteOffset++
             scope.launch {
-                val fetched = DailyQuoteStore.fetchLiveQuote(preferChinese, quoteOffset)
-                currentQuote = fetched
+                val fetched = DailyQuoteStore.fetchAndCache(context, preferChinese)
+                if (fetched != null) {
+                    currentQuote = fetched
+                }
                 quoteLoading = false
             }
         }
     }
 
     LaunchedEffect(preferChinese) {
-        quoteLoading = true
-        val fetched = DailyQuoteStore.fetchLiveQuote(preferChinese, quoteOffset)
-        currentQuote = fetched
-        quoteLoading = false
+        val cached = withContext(Dispatchers.IO) {
+            DailyQuoteStore.loadCached(context, preferChinese)
+        }
+        if (cached != null) {
+            currentQuote = cached.quote
+        }
+        if (cached == null || !DailyQuoteStore.isToday(cached.day)) {
+            quoteLoading = true
+            val fetched = DailyQuoteStore.fetchAndCache(context, preferChinese)
+            if (fetched != null) {
+                currentQuote = fetched
+            }
+            quoteLoading = false
+        }
     }
 
     val effectiveHaze = if (vm.blurBackground) backdropHazeState else null
@@ -465,8 +504,36 @@ internal fun StudioHomeContent(
     val visiblePluginWidgetKeys = visibleCards
         .filterIsInstance<HomeCardKey.PluginWidget>()
         .mapNotNull { pluginWidgetByCardKey[it]?.key }
-    LaunchedEffect(visiblePluginWidgetKeys, vm.pluginUpgradeRevision) {
-        vm.refreshPluginHomeWidgets(visiblePluginWidgetKeys)
+    val latestVisiblePluginWidgetKeys by rememberUpdatedState(visiblePluginWidgetKeys)
+    val onScreenPluginWidgetKeys by remember {
+        derivedStateOf {
+            if (rootContainerSize == IntSize.Zero) {
+                emptyList()
+            } else {
+                val viewportTop = rootContainerOffset.y
+                val viewportBottom = viewportTop + rootContainerSize.height
+                val expected = latestVisiblePluginWidgetKeys.toSet()
+                cardBoundsMap.entries
+                    .asSequence()
+                    .filter { (key, rect) ->
+                        key is HomeCardKey.PluginWidget &&
+                            rect.bottom > viewportTop &&
+                            rect.top < viewportBottom
+                    }
+                    .mapNotNull { (key, _) ->
+                        val widgetKey = key as? HomeCardKey.PluginWidget ?: return@mapNotNull null
+                        pluginHomeWidgetKey(widgetKey.pluginId, widgetKey.widgetId)
+                            .takeIf { it in expected }
+                    }
+                    .toList()
+            }
+        }
+    }
+    val onScreenPluginWidgetKeySet = remember(onScreenPluginWidgetKeys) {
+        onScreenPluginWidgetKeys.toSet()
+    }
+    LaunchedEffect(visiblePluginWidgetKeys, onScreenPluginWidgetKeys, vm.pluginUpgradeRevision) {
+        vm.refreshPluginHomeWidgets(visiblePluginWidgetKeys, onScreenPluginWidgetKeys)
     }
     DisposableEffect(Unit) {
         onDispose { vm.releasePluginHomeWidgetSurfaces() }
@@ -636,6 +703,7 @@ internal fun StudioHomeContent(
                         hazeState = effectiveHaze,
                         entry = entry,
                         isEditing = isEditingLayout,
+                        isOnScreen = entry.key in onScreenPluginWidgetKeySet,
                     )
                 }
             }
@@ -713,6 +781,7 @@ internal fun StudioHomeContent(
             .fillMaxSize()
             .onGloballyPositioned { coords ->
                 rootContainerOffset = coords.positionInRoot()
+                rootContainerSize = coords.size
             }
             .pointerInput(isEditingLayout) {
                 if (isEditingLayout) {
@@ -1271,7 +1340,7 @@ private fun StudioGreetingHeader(
     onToggleEdit: () -> Unit,
     onResetLayout: () -> Unit,
 ) {
-    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    var hour by remember { mutableIntStateOf(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     val defaultName = stringResource(R.string.home_default_artist_name)
     val displayName = vm.authorProfile.nickname.ifBlank {
         vm.authorProfile.name
@@ -1285,8 +1354,15 @@ private fun StudioGreetingHeader(
     }
     val greetingText = stringResource(greetingRes, displayName)
 
-    val todayKey = remember { CreationStatsManager.getTodayString() }
+    var todayKey by remember { mutableStateOf(CreationStatsManager.getTodayString()) }
     val todaySeconds = stats.dailyActivities[todayKey]?.durationSeconds ?: 0L
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            todayKey = CreationStatsManager.getTodayString()
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -1505,6 +1581,16 @@ private fun EaselSpotlightCard(
     modifier: Modifier = Modifier,
 ) {
     val spotlightBounds = remember { object { var rect: Rect? = null } }
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val heroDecodeEdge = remember(
+        configuration.screenWidthDp,
+        configuration.screenHeightDp,
+        density.density,
+    ) {
+        val shortSidePx = minOf(configuration.screenWidthDp, configuration.screenHeightDp) * density.density
+        shortSidePx.roundToInt().coerceIn(HERO_PREVIEW_MIN_EDGE, HERO_PREVIEW_MAX_EDGE)
+    }
 
     StudioGlassSurface(
         colors = colors,
@@ -1566,7 +1652,7 @@ private fun EaselSpotlightCard(
         val isDark = colors.panel.luminance() < 0.5f
         val previewShape = RoundedCornerShape(Theme.corners.card)
         val previewInteraction = remember { MutableInteractionSource() }
-        val heroPreview = rememberHeroArtworkPreview(heroProject)
+        val heroPreview = rememberHeroArtworkPreview(heroProject, heroDecodeEdge)
         val matBg = heroPreview?.edgeMatColor ?: colors.panelHi.copy(alpha = 0.45f)
 
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2497,6 +2583,10 @@ private fun loadLatestReleaseNewsItem(
     fallbackSummary: String,
     locale: Locale,
 ): StudioNewsItem {
+    val cacheKey = "${locale.toLanguageTag()}|${BuildConfig.VERSION_NAME}|" +
+        "${BuildConfig.VERSION_CODE}|$badge|$titleFmt|$fallbackSummary"
+    latestReleaseNewsCache[cacheKey]?.let { return it }
+
     val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale())
     val candidates = if (preferChinese) {
         listOf("CHANGELOG_ZH.md", "CHANGELOG.md")
@@ -2521,7 +2611,7 @@ private fun loadLatestReleaseNewsItem(
             tag = badge,
             title = String.format(locale, titleFmt, "v${BuildConfig.VERSION_NAME}"),
             summary = fallbackSummary,
-        )
+        ).also { latestReleaseNewsCache[cacheKey] = it }
     }
 
     val lines = rawText.lines()
@@ -2561,5 +2651,5 @@ private fun loadLatestReleaseNewsItem(
         tag = badge,
         title = String.format(locale, titleFmt, versionTag),
         summary = summary,
-    )
+    ).also { latestReleaseNewsCache[cacheKey] = it }
 }
