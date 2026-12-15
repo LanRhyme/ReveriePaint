@@ -640,32 +640,6 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         quickActionAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("quick_action_anchor_port", null))
         initAnchorSlotActive(quickActionAnchors, isLand, quickActionWindowX, quickActionWindowY)
         quickActionCollapsed = prefs.getBoolean("quick_action_collapsed", false)
-        countdownWindowOpen = prefs.getBoolean("countdown_window_open", false)
-        countdownWindowWasOpen = countdownWindowOpen
-        val countdownLegacyX = prefs.getFloat("countdown_window_x", -1f)
-        val countdownLegacyY = prefs.getFloat("countdown_window_y", -1f)
-        countdownWindowX_land = prefs.getFloat("countdown_window_x_land", countdownLegacyX)
-        countdownWindowY_land = prefs.getFloat("countdown_window_y_land", countdownLegacyY)
-        countdownWindowX_port = prefs.getFloat("countdown_window_x_port", -1f)
-        countdownWindowY_port = prefs.getFloat("countdown_window_y_port", -1f)
-        val countdownPositioned = if (isLand) {
-            isFloatingWindowPositioned(countdownWindowX_land, countdownWindowY_land)
-        } else {
-            isFloatingWindowPositioned(countdownWindowX_port, countdownWindowY_port)
-        }
-        countdownWindowX = if (countdownPositioned) {
-            if (isLand) countdownWindowX_land else countdownWindowX_port
-        } else {
-            countdownLegacyX
-        }
-        countdownWindowY = if (countdownPositioned) {
-            if (isLand) countdownWindowY_land else countdownWindowY_port
-        } else {
-            countdownLegacyY
-        }
-        countdownAnchors.land = FloatingEdgeAnchor.decode(prefs.getString("countdown_window_anchor_land", null))
-        countdownAnchors.port = FloatingEdgeAnchor.decode(prefs.getString("countdown_window_anchor_port", null))
-        initAnchorSlotActive(countdownAnchors, isLand, countdownWindowX, countdownWindowY)
         val layoutMode = com.reverie.paint.model.QuickActionLayoutMode.fromId(prefs.getString("quick_action_layout", "column") ?: "column")
         val showLabels = prefs.getBoolean("quick_action_show_labels", false)
         val uiScale = prefs.getFloat("quick_action_ui_scale", 1.0f).coerceIn(0.7f, 1.35f)

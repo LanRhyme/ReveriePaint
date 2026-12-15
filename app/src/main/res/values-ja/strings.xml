@@ -4557,14 +4557,6 @@
     <string name="srt_pdf_export_success">絵コンテPDFを書き出しました</string>
     <string name="srt_pdf_export_failed">絵コンテPDFの書き出しに失敗しました</string>
     <string name="srt_pdf_mapping_error">絵コンテとキーフレームが一致しないため PDF を書き出せません</string>
-    <string name="countdown_title">作画カウントダウン</string>
-    <string name="countdown_minutes">%1$d 分</string>
-    <string name="countdown_custom_minutes">任意の分数</string>
-    <string name="countdown_start">開始</string>
-    <string name="countdown_pause">一時停止</string>
-    <string name="countdown_resume">再開</string>
-    <string name="countdown_reset">リセット</string>
-    <string name="countdown_finished">タイマー終了</string>
     <string name="collab_relay_by_contributor">リレー: %1$s · 提供 %2$s</string>
     <string name="collab_relay_by_contributor_no_region">リレー: 提供 %1$s</string>
     <string name="collab_relay_public_fallback">リレー: EasyTier 公開ノード</string>

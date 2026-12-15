@@ -4552,14 +4552,6 @@
     <string name="srt_pdf_export_success">分镜 PDF 已经叼出去存好啦喵</string>
     <string name="srt_pdf_export_failed">哎呀，分镜 PDF 打包打翻了喵</string>
     <string name="srt_pdf_mapping_error">分镜和关键帧对不上号，暂时打不了 PDF 喵</string>
-    <string name="countdown_title">摸鱼限时倒计时</string>
-    <string name="countdown_minutes">%1$d 分钟</string>
-    <string name="countdown_custom_minutes">自己定几分钟</string>
-    <string name="countdown_start">开跑喵</string>
-    <string name="countdown_pause">喘口气</string>
-    <string name="countdown_resume">继续冲</string>
-    <string name="countdown_reset">重头来</string>
-    <string name="countdown_finished">叮咚！倒计时到点啦喵</string>
     <string name="collab_relay_by_contributor">正在搭桥：%1$s · 由 %2$s 热心投喂</string>
     <string name="collab_relay_by_contributor_no_region">正在搭桥：由 %1$s 热心投喂</string>
     <string name="collab_relay_public_fallback">正在搭桥：EasyTier 公共小路</string>

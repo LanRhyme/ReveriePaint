@@ -350,7 +350,6 @@ fun ToolButtonsContent(
                                 Tool.QUICK_COLOR -> vm.quickColorWindowOpen
                                 Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
                                 Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
-                                Tool.COUNTDOWN -> vm.countdownWindowOpen
                                 Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
                                 Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
                                 Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
@@ -450,7 +449,6 @@ fun ToolButtonsContent(
                                 Tool.QUICK_COLOR -> vm.quickColorWindowOpen
                                 Tool.QUICK_OKLCH -> vm.quickOklchWindowOpen
                                 Tool.QUICK_LAYER -> vm.quickLayerWindowOpen
-                                Tool.COUNTDOWN -> vm.countdownWindowOpen
                                 Tool.DRAWING_GUIDE -> vm.drawingGuide.mode != GuideMode.OFF
                                 Tool.SYMMETRY -> vm.drawingGuide.mode == GuideMode.SYMMETRY
                                 Tool.PERSPECTIVE -> vm.drawingGuide.mode == GuideMode.PERSPECTIVE
@@ -937,7 +935,6 @@ fun toolIcon(tool: Tool): Int =
         Tool.QUICK_COLOR -> R.drawable.ic_palette
         Tool.QUICK_OKLCH -> R.drawable.ic_oklch
         Tool.QUICK_LAYER -> R.drawable.ic_layers
-        Tool.COUNTDOWN -> R.drawable.ic_countdown
         Tool.DRAWING_GUIDE -> R.drawable.ic_grid
         Tool.SYMMETRY -> R.drawable.ic_flip_horizontal
         Tool.PERSPECTIVE -> R.drawable.ic_grid

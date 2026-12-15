@@ -118,48 +118,73 @@ object PluginRepository {
                 return fail(PluginInstallErrorCode.IO_ERROR, e.javaClass.simpleName)
             }
             if (!copied) return fail(PluginInstallErrorCode.PACKAGE_TOO_LARGE)
+            return installFromFile(context, prefs, temp, appVersion)
+        } finally {
+            temp.delete()
+        }
+    }
 
-            // 2. 校验 + 解压到 staging
-            val pluginsRoot = pluginsDir(context).also { it.mkdirs() }
-            val staging = File(pluginsRoot, STAGING_PREFIX + System.nanoTime())
-            val parsed = try {
-                extractAndValidate(temp, staging, appVersion)
-            } catch (e: InstallAbort) {
+    /**
+     * 从本地 .revplugin 压缩包安装/升级 (阻塞 IO, 调用方负责 Dispatchers.IO 与临时文件清理)
+     *
+     * [preconfirmedPermissions]: 来自插件市场安装前弹窗的已确认权限集; 若实际包内权限
+     * 完全被其覆盖则直接授权并启用, 一旦包内出现未确认的高危权限仍强制走二次授权弹窗
+     */
+    fun installFromFile(
+        context: Context,
+        prefs: SharedPreferences,
+        archiveFile: File,
+        appVersion: String,
+        preconfirmedPermissions: Set<PluginPermission>? = null,
+    ): PluginInstallResult {
+        // 校验 + 解压到 staging
+        val pluginsRoot = pluginsDir(context).also { it.mkdirs() }
+        val staging = File(pluginsRoot, STAGING_PREFIX + System.nanoTime())
+        val parsed = try {
+            extractAndValidate(archiveFile, staging, appVersion)
+        } catch (e: InstallAbort) {
+            staging.deleteRecursively()
+            return fail(e.code, e.detail)
+        } catch (e: Exception) {
+            staging.deleteRecursively()
+            PluginDiagnostics.log("install.error", "msg" to e.message)
+            return fail(PluginInstallErrorCode.NOT_ZIP, e.javaClass.simpleName)
+        }
+        val (manifest, schema) = parsed
+
+        // 原子换入正式目录
+        val finalDir = File(pluginsRoot, manifest.id)
+        val oldDir = if (finalDir.exists()) finalDir else null
+        val backup = File(pluginsRoot, ".old-" + manifest.id + "-" + System.nanoTime())
+        try {
+            if (oldDir != null && !oldDir.renameTo(backup)) {
                 staging.deleteRecursively()
-                return fail(e.code, e.detail)
-            } catch (e: Exception) {
-                staging.deleteRecursively()
-                PluginDiagnostics.log("install.error", "msg" to e.message)
-                return fail(PluginInstallErrorCode.NOT_ZIP, e.javaClass.simpleName)
+                return fail(PluginInstallErrorCode.INSTALL_FAILED, "renameOld")
             }
-            val (manifest, schema) = parsed
-
-            // 3. 原子换入正式目录
-            val finalDir = File(pluginsRoot, manifest.id)
-            val oldDir = if (finalDir.exists()) finalDir else null
-            val backup = File(pluginsRoot, ".old-" + manifest.id + "-" + System.nanoTime())
-            try {
-                if (oldDir != null && !oldDir.renameTo(backup)) {
-                    staging.deleteRecursively()
-                    return fail(PluginInstallErrorCode.INSTALL_FAILED, "renameOld")
-                }
-                if (!staging.renameTo(finalDir)) {
-                    backup.renameTo(finalDir)
-                    staging.deleteRecursively()
-                    return fail(PluginInstallErrorCode.INSTALL_FAILED, "renameStaging")
-                }
-                backup.deleteRecursively()
-            } catch (e: Exception) {
+            if (!staging.renameTo(finalDir)) {
+                backup.renameTo(finalDir)
                 staging.deleteRecursively()
-                if (backup.exists()) backup.renameTo(finalDir)
-                return fail(PluginInstallErrorCode.INSTALL_FAILED, e.javaClass.simpleName)
+                return fail(PluginInstallErrorCode.INSTALL_FAILED, "renameStaging")
             }
+            backup.deleteRecursively()
+        } catch (e: Exception) {
+            staging.deleteRecursively()
+            if (backup.exists()) backup.renameTo(finalDir)
+            return fail(PluginInstallErrorCode.INSTALL_FAILED, e.javaClass.simpleName)
+        }
 
-            // 4. 注册表落盘 (权限变化 → 停用待确认)
-            val plugin = synchronized(lock) {
-                val registry = readRegistry(prefs)
-                val old = registry.optJSONObject(manifest.id)
-                // 授权/启停三分支判定抽到 model 层纯函数 (resolvePluginUpgradeAuth), 行为与内联实现逐位等价
+        // 注册表落盘 (权限变化 → 停用待确认; 市场预确认覆盖实际包权限则直接启用)
+        val plugin = synchronized(lock) {
+            val registry = readRegistry(prefs)
+            val old = registry.optJSONObject(manifest.id)
+            val preconfirmed = preconfirmedPermissions != null &&
+                manifest.permissions.all { it in preconfirmedPermissions }
+            val granted: Set<PluginPermission>
+            val enabled: Boolean
+            if (preconfirmed) {
+                granted = manifest.permissions
+                enabled = true
+            } else {
                 val auth = resolvePluginUpgradeAuth(
                     oldEntry = old?.let { prev ->
                         PluginAuthSnapshot(
@@ -174,37 +199,35 @@ object PluginRepository {
                     },
                     newPermissions = manifest.permissions,
                 )
-                val granted = auth.granted
-                val enabled = auth.enabled
-                val entry = JSONObject()
-                    .put("enabled", enabled)
-                    .put("granted", JSONArray(granted.map { it.wireName }))
-                    .put("permissions", JSONArray(manifest.permissions.map { it.wireName }))
-                    .put("installedAt", old?.optLong("installedAt") ?: System.currentTimeMillis())
-                    .put("version", manifest.version)
-                registry.put(manifest.id, entry)
-                prefs.edit().putString(REGISTRY_KEY, registry.toString()).apply()
-                InstalledPlugin(
-                    id = manifest.id,
-                    manifest = manifest,
-                    dir = finalDir,
-                    enabled = enabled,
-                    granted = granted,
-                    installedAt = entry.optLong("installedAt"),
-                    storedVersion = manifest.version,
-                    loadError = null,
-                )
+                granted = auth.granted
+                enabled = auth.enabled
             }
-            // 升级后参数 schema 可能变化, 旧参数值按新 schema 规范化在读取时进行
-            PluginDiagnostics.log(
-                "install.ok", "id" to manifest.id, "version" to manifest.version,
-                "type" to manifest.type.wireName, "enabled" to plugin.enabled,
-                "schemaParams" to schema.params.size,
+            val entry = JSONObject()
+                .put("enabled", enabled)
+                .put("granted", JSONArray(granted.map { it.wireName }))
+                .put("permissions", JSONArray(manifest.permissions.map { it.wireName }))
+                .put("installedAt", old?.optLong("installedAt") ?: System.currentTimeMillis())
+                .put("version", manifest.version)
+            registry.put(manifest.id, entry)
+            prefs.edit().putString(REGISTRY_KEY, registry.toString()).apply()
+            InstalledPlugin(
+                id = manifest.id,
+                manifest = manifest,
+                dir = finalDir,
+                enabled = enabled,
+                granted = granted,
+                installedAt = entry.optLong("installedAt"),
+                storedVersion = manifest.version,
+                loadError = null,
             )
-            return PluginInstallResult.Success(plugin, plugin.needsPermissionConfirm)
-        } finally {
-            temp.delete()
         }
+        // 升级后参数 schema 可能变化, 旧参数值按新 schema 规范化在读取时进行
+        PluginDiagnostics.log(
+            "install.ok", "id" to manifest.id, "version" to manifest.version,
+            "type" to manifest.type.wireName, "enabled" to plugin.enabled,
+            "schemaParams" to schema.params.size,
+        )
+        return PluginInstallResult.Success(plugin, plugin.needsPermissionConfirm)
     }
 
     private class InstallAbort(val code: PluginInstallErrorCode, val detail: String? = null) : Exception()

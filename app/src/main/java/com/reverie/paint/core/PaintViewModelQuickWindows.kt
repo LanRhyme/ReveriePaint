@@ -549,12 +549,6 @@ private fun PaintViewModel.quickLayerGeometry(density: Float): QuickWindowGeom {
     return resolveGeomWithGrip(quickLayerGrip, w, h, 0f, 0f, w, gripH)
 }
 
-private fun PaintViewModel.countdownGeometry(density: Float): QuickWindowGeom {
-    val w = if (countdownWindowWidth > 0f) countdownWindowWidth else 156f * density
-    val h = if (countdownWindowHeight > 0f) countdownWindowHeight else 42f * density
-    return QuickWindowGeom(w, h, 0f, 0f, w, h)
-}
-
 private fun PaintViewModel.captureQuickWindowAnchor(
     x: Float,
     y: Float,
@@ -624,11 +618,6 @@ internal fun PaintViewModel.reapplyQuickLayerAnchor(density: Float) =
     reapplyAnchorForWindow(
         quickLayerWindowX, quickLayerWindowY, quickLayerGeometry(density), quickLayerAnchors, density,
     ) { nx, ny -> quickLayerWindowX = nx; quickLayerWindowY = ny }
-
-internal fun PaintViewModel.reapplyCountdownAnchor(density: Float) =
-    reapplyAnchorForWindow(
-        countdownWindowX, countdownWindowY, countdownGeometry(density), countdownAnchors, density,
-    ) { nx, ny -> countdownWindowX = nx; countdownWindowY = ny }
 
 /**
  * 宿主测量尺寸变化或方向变化时，统一从准确视口尺寸解析所有悬浮小窗位置。
@@ -730,10 +719,6 @@ private fun PaintViewModel.applyOrientationAndResolveWindows(
                 if (oldLand) { quickLayerWindowX_land = x; quickLayerWindowY_land = y }
                 else { quickLayerWindowX_port = x; quickLayerWindowY_port = y }
             }
-            backfillOldAnchor(countdownWindowX, countdownWindowY, countdownGeometry(density), countdownAnchors) { x, y ->
-                if (oldLand) { countdownWindowX_land = x; countdownWindowY_land = y }
-                else { countdownWindowX_port = x; countdownWindowY_port = y }
-            }
         }
 
         // 2. 切换快捷笔刷横竖排记忆（排布变更时清空旧测量宽高与把手，防止第一帧按旧尺寸计算边缘）
@@ -822,12 +807,6 @@ private fun PaintViewModel.applyOrientationAndResolveWindows(
             if (newIsLandscape) quickLayerWindowX_land else quickLayerWindowX_port,
             if (newIsLandscape) quickLayerWindowY_land else quickLayerWindowY_port,
         ) { nx, ny -> quickLayerWindowX = nx; quickLayerWindowY = ny }
-
-        switchSlot(
-            countdownAnchors,
-            if (newIsLandscape) countdownWindowX_land else countdownWindowX_port,
-            if (newIsLandscape) countdownWindowY_land else countdownWindowY_port,
-        ) { nx, ny -> countdownWindowX = nx; countdownWindowY = ny }
 
         // 5. 同步钉住主面板的横竖屏活跃锚点
         brushPanelAnchors.active = brushPanelAnchors.forOrientation(newIsLandscape)
@@ -943,15 +922,6 @@ private fun PaintViewModel.applyOrientationAndResolveWindows(
             else { quickLayerWindowX_port = nx; quickLayerWindowY_port = ny }
         },
         persistPromoted = { persistQuickLayerState(updateAnchor = false) },
-    )
-    resolveWindow(
-        countdownWindowX, countdownWindowY, countdownGeometry(density), countdownAnchors,
-        writeXY = { nx, ny -> countdownWindowX = nx; countdownWindowY = ny },
-        writeLegacySlot = { nx, ny ->
-            if (isLandscapeMode) { countdownWindowX_land = nx; countdownWindowY_land = ny }
-            else { countdownWindowX_port = nx; countdownWindowY_port = ny }
-        },
-        persistPromoted = { persistCountdownWindowState(updateAnchor = false) },
     )
 
     // 插件悬浮小窗: 整窗夹取 (无边缘锚点), 未定位哨兵不夹
@@ -1109,20 +1079,7 @@ internal fun PaintViewModel.clampQuickWindowsToSafeArea(
         )
     }
 
-    if (isFloatingWindowPositioned(countdownWindowX, countdownWindowY)) {
-        val geom = countdownGeometry(density)
-        val maxX = (parentW - geom.w).coerceAtLeast(0f)
-        val maxY = (parentH - geom.h).coerceAtLeast(0f)
-        val nextX = countdownWindowX.coerceIn(0f, maxX)
-        val nextY = countdownWindowY.coerceIn(0f, maxY)
-        if (nextX != countdownWindowX || nextY != countdownWindowY) {
-            countdownWindowX = nextX
-            countdownWindowY = nextY
-            if (persist) persistCountdownWindowState()
-        }
-    }
-
-    // 插件悬浮小窗: 整窗夹取 (同倒计时窗), 未定位哨兵不夹
+    // 插件悬浮小窗: 整窗夹取, 未定位哨兵不夹
     if (isFloatingWindowPositioned(pluginWindowX, pluginWindowY)) {
         val width = if (pluginWindowWidth > 0f) pluginWindowWidth else 240f * density
         val height = if (pluginWindowHeight > 0f) pluginWindowHeight else 160f * density

@@ -12,6 +12,7 @@
 | [HOST-API-REFERENCE.md](./HOST-API-REFERENCE.md) | 17 项权限枚举与全量 216 个 `host.invoke` 方法签名、参数、返回与协同门控 |
 | [SCRIPT-AND-UI-GUIDE.md](./SCRIPT-AND-UI-GUIDE.md) | QuickJS 脚本开发、21 种控件树 DSL、沙盒 WebView HTML 桥、工具落笔回调、总线与异步任务 |
 | [SHADER-WASM-AND-ASSETS.md](./SHADER-WASM-AND-ASSETS.md) | `filter_shader` GLES 着色器、`pixel_wasm` wasm3 协议、`resource_pack` 资源包与调试验证 |
+| [PLUGIN-MARKET.md](./PLUGIN-MARKET.md) | 官方插件市场 `ReverieNook/ReveriePaint-Plugins` 索引架构、两段式安全安装与投稿流程 |
 | [PLUGIN-POLICY.md](./PLUGIN-POLICY.md) | 插件许可例外、商业/资源包边界、安全合规规范与官方分发准入要求 |
 
 ---
@@ -91,8 +92,9 @@
 
 ## 4. 宿主 UI 入口与交互集成
 
-- **插件管理与详情**:
+- **插件管理、插件市场与详情**:
   - 主页设置 → 工具组 → 「插件管理」子页；绘画页设置 → 高级 → 「插件管理」对话框
+  - 顶部「插件市场」按钮弹出 `PluginMarketDialog`（对接 `ReverieNook/ReveriePaint-Plugins` `index.json`，支持自定义源、README 预览、兼容校验、两段式确认与进度条下载安装）
   - 卡片点击打开「插件详情对话框」，分栏展示元信息、`README.md` Markdown 文档、动作与独立持久化「设置」标签页及权限列表
   - 批量「全部启用」支持高危权限插件队列式顺序确认，低风险插件立即启用
 - **插件滤镜**: 滤镜页一级分类末尾「插件滤镜」，支持 `params.json` 参数实时预览、重置、取消与确认应用

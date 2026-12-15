@@ -89,7 +89,7 @@ internal var PaintViewModel.pluginBrushImportBusy: Boolean by mutableStateOf(fal
 internal var PaintViewModel.pluginUpgradeRevision: Int by mutableIntStateOf(0)
 
 /** 单调递增刷新代际, 防止启动并发扫描覆盖最新安装/启停/卸载状态 */
-private var pluginRefreshSeq = 0L
+internal var pluginRefreshSeq = 0L
 
 // ---------------------------------------------------------------- 脚本控制台状态镜像
 
@@ -159,7 +159,7 @@ internal fun PaintViewModel.refreshInstalledPlugins() {
     }
 }
 
-private fun PaintViewModel.loadPluginIcons(list: List<InstalledPlugin>): Map<String, Bitmap> {
+internal fun PaintViewModel.loadPluginIcons(list: List<InstalledPlugin>): Map<String, Bitmap> {
     val result = HashMap<String, Bitmap>()
     for (p in list) {
         if (p.isBroken) continue
@@ -172,7 +172,7 @@ private fun PaintViewModel.loadPluginIcons(list: List<InstalledPlugin>): Map<Str
 internal fun decodePluginEntryIcon(plugin: InstalledPlugin, relativePath: String?, sizePx: Int = 96): Bitmap? =
     PluginRepository.loadIconFromPath(plugin, relativePath, sizePx)
 
-private fun PaintViewModel.loadPluginTexts(list: List<InstalledPlugin>): Map<String, PluginLocalizedText> {
+internal fun PaintViewModel.loadPluginTexts(list: List<InstalledPlugin>): Map<String, PluginLocalizedText> {
     val result = HashMap<String, PluginLocalizedText>()
     for (p in list) {
         if (p.isBroken) continue
@@ -196,81 +196,91 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
         withContext(Dispatchers.Main) {
             pluginRefreshSeq++
             pluginImportBusy = false
-            // 覆盖升级时立刻销毁该插件常驻沙盒并清空缓存的面板参数/控件树/打开中的对话框, 使新脚本与新 schema 即刻生效
-            if (result is PluginInstallResult.Success) {
-                pluginUpgradeRevision++
-                val upgradedId = result.plugin.id
-                PluginSurfaceSandbox.destroyByPlugin(upgradedId)
-                ModelJobRegistry.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
-                clearPendingSurfaceActionsByPlugin(upgradedId)
-                invalidatePluginPanelParams(upgradedId)
-                invalidatePluginHomeWidgets(upgradedId)
-                invalidatePluginSettingsState(upgradedId)
-                val panelPrefix = "panel:$upgradedId:"
-                pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
-                if (pluginDialogSession?.pluginId == upgradedId) {
-                    closePluginDialog()
-                }
-                if (pluginFormPluginId == upgradedId ||
-                    pluginFormLoadingStoreId == upgradedId ||
-                    pluginFormLoadingStoreId?.startsWith("tool:$upgradedId:") == true
-                ) {
-                    pluginFormLoadSeq++
-                    pluginFormLoadingStoreId = null
-                    flushAllPluginParamPersist()
-                    pluginFormPluginId = null
-                    pluginFormStoreId = null
-                    if (pluginFormDialogId == upgradedId) pluginFormDialogId = null
-                    pluginFormSchema = PluginParamSchema.EMPTY
-                    pluginFormValues = emptyMap()
-                }
+            applyInstalledPluginResult(result, list, icons, texts)
+        }
+    }
+}
+
+/** 在主线程同步安装/升级产物并清理被覆盖插件的常驻沙盒与缓存态 (SAF 与插件市场共用) */
+internal fun PaintViewModel.applyInstalledPluginResult(
+    result: PluginInstallResult,
+    list: List<InstalledPlugin>,
+    icons: Map<String, Bitmap>,
+    texts: Map<String, PluginLocalizedText>,
+) {
+    // 覆盖升级时立刻销毁该插件常驻沙盒并清空缓存的面板参数/控件树/打开中的对话框, 使新脚本与新 schema 即刻生效
+    if (result is PluginInstallResult.Success) {
+        pluginUpgradeRevision++
+        val upgradedId = result.plugin.id
+        PluginSurfaceSandbox.destroyByPlugin(upgradedId)
+        ModelJobRegistry.cancelPlugin(this, upgradedId, "plugin upgraded")
+        clearPendingSurfaceActionsByPlugin(upgradedId)
+        invalidatePluginPanelParams(upgradedId)
+        invalidatePluginHomeWidgets(upgradedId)
+        invalidatePluginSettingsState(upgradedId)
+        val panelPrefix = "panel:$upgradedId:"
+        pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
+        if (pluginDialogSession?.pluginId == upgradedId) {
+            closePluginDialog()
+        }
+        if (pluginFormPluginId == upgradedId ||
+            pluginFormLoadingStoreId == upgradedId ||
+            pluginFormLoadingStoreId?.startsWith("tool:$upgradedId:") == true
+        ) {
+            pluginFormLoadSeq++
+            pluginFormLoadingStoreId = null
+            flushAllPluginParamPersist()
+            pluginFormPluginId = null
+            pluginFormStoreId = null
+            if (pluginFormDialogId == upgradedId) pluginFormDialogId = null
+            pluginFormSchema = PluginParamSchema.EMPTY
+            pluginFormValues = emptyMap()
+        }
+    }
+    installedPlugins = list
+    // 覆盖升级后旧作业不得继续写回: 只取消被升级插件自身的网络/文件/定时/总线/手势状态, 不波及其他插件
+    if (result is PluginInstallResult.Success) {
+        val upgradedId = result.plugin.id
+        bumpPluginAuthEpoch()
+        // 覆盖升级后旧版本登记的手势屏蔽不得继续生效 (新版本可能改主意)
+        resetPluginGestureSuppressions(upgradedId)
+        resetPluginBus(upgradedId)
+        NetJobRegistry.cancelPlugin(this, upgradedId, "plugin upgraded")
+        PluginWorkspace.clearPlugin(this, upgradedId, "plugin upgraded")
+        PluginFileJobs.cancelPlugin(this, upgradedId, "plugin upgraded")
+        JobScheduler.cancelPlugin(upgradedId, "plugin upgraded")
+    }
+    pluginIcons = icons
+    pluginTexts = texts
+    syncAllPluginRegistries()
+    if (result is PluginInstallResult.Success) {
+        pruneUpgradedPluginEntries(result.plugin)
+        val upgradedId = result.plugin.id
+        val panelPrefix = "panel:$upgradedId:"
+        openPluginPanelKeys.filter { it.startsWith(panelPrefix) }.forEach { key ->
+            ensurePluginPanelParams(key)
+            refreshPluginPanelSurface(key)
+        }
+        val activeTool = activePluginTool()
+        if (activeTool != null && activeTool.pluginId == upgradedId) {
+            openPluginFormForTool(activeTool)
+        } else if (activePluginToolId == upgradedId) {
+            openPluginForm(upgradedId)
+        }
+        if (pluginDetailId == upgradedId) {
+            openPluginDetail(upgradedId)
+        }
+    }
+    when (result) {
+        is PluginInstallResult.Success -> {
+            if (result.needsPermissionConfirm) {
+                pluginPermissionPrompt = result.plugin
+            } else {
+                showActionToast(R.string.plugin_install_success, null, result.plugin.displayName)
             }
-            installedPlugins = list
-            // 覆盖升级后旧作业不得继续写回: 只取消被升级插件自身的网络/文件/定时/总线/手势状态, 不波及其他插件
-            if (result is PluginInstallResult.Success) {
-                val upgradedId = result.plugin.id
-                bumpPluginAuthEpoch()
-                // 覆盖升级后旧版本登记的手势屏蔽不得继续生效 (新版本可能改主意)
-                resetPluginGestureSuppressions(upgradedId)
-                resetPluginBus(upgradedId)
-                NetJobRegistry.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
-                PluginWorkspace.clearPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
-                PluginFileJobs.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
-                JobScheduler.cancelPlugin(upgradedId, "plugin upgraded")
-            }
-            pluginIcons = icons
-            pluginTexts = texts
-            syncAllPluginRegistries()
-            if (result is PluginInstallResult.Success) {
-                pruneUpgradedPluginEntries(result.plugin)
-                val upgradedId = result.plugin.id
-                val panelPrefix = "panel:$upgradedId:"
-                openPluginPanelKeys.filter { it.startsWith(panelPrefix) }.forEach { key ->
-                    ensurePluginPanelParams(key)
-                    refreshPluginPanelSurface(key)
-                }
-                val activeTool = activePluginTool()
-                if (activeTool != null && activeTool.pluginId == upgradedId) {
-                    openPluginFormForTool(activeTool)
-                } else if (activePluginToolId == upgradedId) {
-                    openPluginForm(upgradedId)
-                }
-                if (pluginDetailId == upgradedId) {
-                    openPluginDetail(upgradedId)
-                }
-            }
-            when (result) {
-                is PluginInstallResult.Success -> {
-                    if (result.needsPermissionConfirm) {
-                        pluginPermissionPrompt = result.plugin
-                    } else {
-                        showActionToast(R.string.plugin_install_success, null, result.plugin.displayName)
-                    }
-                }
-                is PluginInstallResult.Failure -> {
-                    pluginInstallError = PluginInstallFailure(result.code, result.detail)
-                }
-            }
+        }
+        is PluginInstallResult.Failure -> {
+            pluginInstallError = PluginInstallFailure(result.code, result.detail)
         }
     }
 }

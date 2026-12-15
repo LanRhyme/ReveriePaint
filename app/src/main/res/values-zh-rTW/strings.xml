@@ -4552,14 +4552,6 @@
     <string name="srt_pdf_export_success">分鏡 PDF 已匯出</string>
     <string name="srt_pdf_export_failed">分鏡 PDF 匯出失敗</string>
     <string name="srt_pdf_mapping_error">分鏡與關鍵影格不匹配，暫時無法匯出 PDF</string>
-    <string name="countdown_title">繪畫倒數計時</string>
-    <string name="countdown_minutes">%1$d 分鐘</string>
-    <string name="countdown_custom_minutes">自訂分鐘數</string>
-    <string name="countdown_start">開始</string>
-    <string name="countdown_pause">暫停</string>
-    <string name="countdown_resume">繼續</string>
-    <string name="countdown_reset">重設</string>
-    <string name="countdown_finished">倒數計時結束</string>
     <string name="collab_relay_by_contributor">目前中繼：%1$s · 由 %2$s 貢獻</string>
     <string name="collab_relay_by_contributor_no_region">目前中繼：由 %1$s 貢獻</string>
     <string name="collab_relay_public_fallback">目前中繼：EasyTier 公共節點</string>

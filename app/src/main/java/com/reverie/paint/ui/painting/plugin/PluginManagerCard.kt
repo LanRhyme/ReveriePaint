@@ -48,10 +48,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.currentAppVersionForPlugins
+import com.reverie.paint.core.findMarketEntry
 import com.reverie.paint.core.openPluginDetail
 import com.reverie.paint.core.plugin.InstalledPlugin
 import com.reverie.paint.core.pluginIcons
+import com.reverie.paint.core.pluginMarketCatalog
 import com.reverie.paint.core.pluginTexts
+import com.reverie.paint.core.requestInstallMarketPlugin
 import com.reverie.paint.core.setPluginEnabled
 import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
@@ -73,6 +77,15 @@ internal fun PluginCard(
     val manifest = plugin.manifest
     val shape = RoundedCornerShape(Theme.corners.card)
     val interaction = remember { MutableInteractionSource() }
+    val marketEntry = remember(vm.pluginMarketCatalog, plugin.id) {
+        vm.findMarketEntry(plugin.id)
+    }
+    val hasMarketUpdate = remember(marketEntry, plugin.storedVersion) {
+        marketEntry != null && marketEntry.hasUpdateFor(plugin.storedVersion)
+    }
+    val updateCompatible = remember(marketEntry) {
+        marketEntry?.isCompatibleWith(vm.currentAppVersionForPlugins()) == true
+    }
 
     Row(
         modifier = Modifier
@@ -132,6 +145,17 @@ internal fun PluginCard(
                                 tint = pluginTypeTint(manifest.type),
                             )
                         }
+                    }
+                    if (hasMarketUpdate && marketEntry != null) {
+                        PluginStatusPill(
+                            text = stringResource(R.string.plugin_market_update_badge, marketEntry.version),
+                            tint = if (updateCompatible) colors.warning else colors.subText,
+                            modifier = if (updateCompatible) {
+                                Modifier.clickable { vm.requestInstallMarketPlugin(marketEntry) }
+                            } else {
+                                Modifier
+                            },
+                        )
                     }
                 }
 

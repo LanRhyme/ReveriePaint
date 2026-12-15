@@ -36,10 +36,11 @@ ReveriePaint 主程序源码遵循 **GNU General Public License v3.0 or later**�
 - **沙盒与存储隔离**：严格遵守宿主 `store.*`、`workspace.*` 与 `bus.*` 隔离模型，禁止绕过安全校验、路径守卫或试图探测、提取宿主及引擎内部组件
 - **禁止恶意行为**：严禁包含挖矿、恶意后门、破坏用户工程与画作、绕过用户授权或干扰宿主热路径与稳定性的代码
 
-## 3 官方分发与插件市场准入要求（预留规范）
+## 3 官方分发与插件市场准入要求
 
-如后续推出官方精选插件索引或内置插件市场，拟收录或上架的插件需满足以下条件：
+官方插件市场索引仓库为 [ReverieNook/ReveriePaint-Plugins](https://github.com/ReverieNook/ReveriePaint-Plugins)（详见 [PLUGIN-MARKET.md](./PLUGIN-MARKET.md)），拟收录或上架的插件需满足以下条件：
 
-1. **开源准入**：插件源码完全公开，且采用与 GPLv3 兼容的自由/开源许可证（如 GPL-3.0、MIT、Apache-2.0 等）
-2. **审查准入**：闭源或商业化代码插件须经过官方安全、隐私与许可合规审查，并取得相应的上架认证或商业授权
-3. **元信息与本地化规范**：`manifest.json` 需如实填写 `license`、`author`、`permissions` 与说明文档，建议通过 `i18n` 同时提供 `zh-CN` 与 `en` 语言适配
+1. **开源准入**: 代码插件（`script_js`、`filter_shader`、`pixel_wasm`）源码完全公开，采用自由/开源许可证（如 GPL-3.0、MIT、Apache-2.0 等），并在 `market.json` 中提供 `repository` 与 `license`
+2. **审查准入**: 闭源或商业化代码插件须经过官方安全、隐私与许可合规审查，取得书面授权并由维护者在 `market.json` 标记 `reviewed: true`
+3. **纯创意资源包**: `resource_pack` 仅含笔刷、色板、渐变、图案等非可执行数据，不限开源协议且 `market.json` 可省略 `repository`
+4. **元信息与本地化规范**: `manifest.json` 与 `market.json` 需如实填写 `license`、`author`、`permissions`、`downloadUrl` 与说明文档，建议同时提供 `zh-CN` 与英文语言适配

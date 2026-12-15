@@ -62,7 +62,6 @@ enum class Tool(
     QUICK_COLOR("quick_color", ToolGroup.VIEW),
     QUICK_OKLCH("quick_oklch", ToolGroup.VIEW),
     QUICK_LAYER("quick_layer", ToolGroup.VIEW),
-    COUNTDOWN("countdown", ToolGroup.VIEW),
     DRAWING_GUIDE("drawing_guide", ToolGroup.OTHER),
     SYMMETRY("symmetry", ToolGroup.OTHER),
     PERSPECTIVE("perspective", ToolGroup.OTHER),

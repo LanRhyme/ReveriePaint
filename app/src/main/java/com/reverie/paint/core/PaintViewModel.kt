@@ -538,11 +538,6 @@ class PaintViewModel : ViewModel() {
     internal var referenceWindowX_port: Float = -1f
     internal var referenceWindowY_port: Float = -1f
 
-    internal var countdownWindowX_land: Float = -1f
-    internal var countdownWindowY_land: Float = -1f
-    internal var countdownWindowX_port: Float = -1f
-    internal var countdownWindowY_port: Float = -1f
-
     /** 横竖屏独立的边缘锚点槽位 + 当前方向正在使用的生效锚点（供未定制方向随另一方向镜像使用）。 */
     internal class QuickWindowAnchorSlots {
         var land: FloatingEdgeAnchor? = null
@@ -569,7 +564,6 @@ class PaintViewModel : ViewModel() {
     internal val quickOklchAnchors = QuickWindowAnchorSlots()
     internal val quickLayerAnchors = QuickWindowAnchorSlots()
     internal val referenceAnchors = QuickWindowAnchorSlots()
-    internal val countdownAnchors = QuickWindowAnchorSlots()
 
     // 插件悬浮小窗仍走横竖屏独立坐标槽位 (尚未迁移到边缘锚点)
     internal var pluginWindowX_land: Float = -1f
@@ -586,18 +580,6 @@ class PaintViewModel : ViewModel() {
     var quickActionWindowWidth by mutableFloatStateOf(0f)
     var quickActionWindowHeight by mutableFloatStateOf(0f)
     var quickActionCollapsed by mutableStateOf(false)
-
-    // Countdown floating tool window and session state.
-    var countdownWindowOpen by mutableStateOf(false)
-    var countdownWindowWasOpen = false
-    var countdownWindowX by mutableFloatStateOf(-1f)
-    var countdownWindowY by mutableFloatStateOf(-1f)
-    var countdownWindowWidth by mutableFloatStateOf(0f)
-    var countdownWindowHeight by mutableFloatStateOf(0f)
-    var countdownRemainingMs by mutableLongStateOf(0L)
-    var countdownDeadlineElapsedMs by mutableLongStateOf(0L)
-    var countdownRunning by mutableStateOf(false)
-    internal var countdownJob: Job? = null
 
     // Plugin floating tool window state (插件快捷悬浮小窗)
     var pluginWindowOpen by mutableStateOf(false)

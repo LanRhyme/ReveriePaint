@@ -56,7 +56,6 @@ enum class UiPanelSlot(
 
     // 3. 后续新增槽位追加在末尾, 保持既有 ordinal 稳定
     UNDO_SCRUB_BAR(evadable = false, shadowPadHDp = 18f, shadowPadTopDp = 12f, shadowPadBottomDp = 26f),
-    COUNTDOWN_TIMER_WINDOW(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     PLUGIN_WINDOW(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     PLUGIN_FILTER_PANEL(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     PLUGIN_TOOL_PANEL(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
@@ -70,7 +69,7 @@ enum class UiPanelSlot(
     companion object {
         val COUNT: Int get() = entries.size
 
-        /** 参与 50% 避让的槽位（QUICK_* + 钉住/参考 + 绘图辅助面板 + 倒计时 + 插件小窗/面板）。 */
+        /** 参与 50% 避让的槽位（QUICK_* + 钉住/参考 + 绘图辅助面板 + 插件小窗/面板）。 */
         val EVADABLE: List<UiPanelSlot> = entries.filter { it.evadable }
 
         /** [EVADABLE] 的数组形式，供热路径用下标循环遍历（零分配）。 */

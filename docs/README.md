@@ -33,6 +33,7 @@
 - [Host API 全量方法与权限手册](./plugin/HOST-API-REFERENCE.md)
 - [QuickJS 脚本与交互 UI 开发指南](./plugin/SCRIPT-AND-UI-GUIDE.md)
 - [Shader、WASM、资源包与调试验证指南](./plugin/SHADER-WASM-AND-ASSETS.md)
+- [插件市场与分发规范](./plugin/PLUGIN-MARKET.md)
 - [插件许可例外、商业边界与安全合规政策](./plugin/PLUGIN-POLICY.md)
 - [插件制作自动化 Skill](../.agents/skills/reverie-plugin-dev/SKILL.md)
 
