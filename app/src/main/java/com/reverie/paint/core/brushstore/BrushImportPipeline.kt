@@ -551,7 +551,10 @@ object BrushImportPipeline {
                     if (e.isDirectory || path.contains("../") || path.startsWith("__MACOSX/")) continue
                     val file = path.substringAfterLast('/')
                     if (file.isBlank() || file.startsWith(".")) continue
-                    entriesByPath.putIfAbsent(path.lowercase(), e)
+                    val pathKey = path.lowercase()
+                    if (!entriesByPath.containsKey(pathKey)) {
+                        entriesByPath[pathKey] = e
+                    }
                     if (file.equals(MyPaintOrderConf.FILE_NAME, true)) {
                         val entryDepth = path.count { it == '/' }
                         if (entryDepth < orderDepth) {
