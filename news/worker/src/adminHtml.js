@@ -266,6 +266,8 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       border-color: var(--border);
     }
     .btn.danger:hover { background: var(--danger-soft); border-color: var(--danger); }
+    .btn.danger-solid { background: var(--danger); border-color: var(--danger); color: #ffffff; }
+    .btn.danger-solid:hover { background: var(--danger); border-color: var(--danger); opacity: 0.88; }
     .btn.sm { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
     .btn.icon-btn { width: 36px; padding: 0; }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -726,6 +728,22 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       box-shadow: var(--shadow-pop);
       z-index: 99;
     }
+    .dialog {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      z-index: 60;
+      width: min(92vw, 350px);
+      transform: translate(-50%, -50%);
+      padding: 20px;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-pop);
+    }
+    .dialog-title { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+    .dialog-message { font-size: 13px; color: var(--sub); line-height: 1.55; margin-bottom: 18px; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
     /* Mobile nav */
     .mobile-nav { display: none; }
@@ -1019,39 +1037,39 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
           </div>
 
           <div id="langZhFields">
-            <input id="fTitleZh" class="title-input" type="text" placeholder="输入中文标题..." />
+            <input id="fTitleZh" class="title-input" type="text" maxlength="160" placeholder="输入中文标题..." />
             <div class="inline-tag-row">
               <div class="field">
                 <label for="fTagZh">中文徽章</label>
-                <input id="fTagZh" class="input" type="text" placeholder="插件市场 / 公告" />
+                <input id="fTagZh" class="input" type="text" maxlength="32" placeholder="插件市场 / 公告" />
               </div>
               <div class="field">
                 <label for="fSummaryZh">卡片两行摘要</label>
-                <textarea id="fSummaryZh" class="summary-box" placeholder="主页卡片展示的简要描述..."></textarea>
+                <textarea id="fSummaryZh" class="summary-box" maxlength="400" placeholder="主页卡片展示的简要描述..."></textarea>
               </div>
             </div>
             <div class="field">
               <label for="fBodyZh">详情正文（Markdown）</label>
-              <textarea id="fBodyZh" class="body-box" placeholder="## 本期亮点&#10;- 条目说明"></textarea>
+              <textarea id="fBodyZh" class="body-box" maxlength="20000" placeholder="## 本期亮点&#10;- 条目说明"></textarea>
               <div id="fBodyZhPreview" class="md-preview hidden"></div>
             </div>
           </div>
 
           <div id="langEnFields" class="hidden">
-            <input id="fTitle" class="title-input" type="text" placeholder="Enter English headline..." />
+            <input id="fTitle" class="title-input" type="text" maxlength="160" placeholder="Enter English headline..." />
             <div class="inline-tag-row">
               <div class="field">
                 <label for="fTag">Badge</label>
-                <input id="fTag" class="input" type="text" placeholder="Market / Notice" />
+                <input id="fTag" class="input" type="text" maxlength="32" placeholder="Market / Notice" />
               </div>
               <div class="field">
                 <label for="fSummary">Card Summary</label>
-                <textarea id="fSummary" class="summary-box" placeholder="Concise summary for home card..."></textarea>
+                <textarea id="fSummary" class="summary-box" maxlength="400" placeholder="Concise summary for home card..."></textarea>
               </div>
             </div>
             <div class="field">
               <label for="fBody">Article Body (Markdown)</label>
-              <textarea id="fBody" class="body-box" placeholder="## Highlights&#10;- Key detail"></textarea>
+              <textarea id="fBody" class="body-box" maxlength="20000" placeholder="## Highlights&#10;- Key detail"></textarea>
               <div id="fBodyPreview" class="md-preview hidden"></div>
             </div>
           </div>
@@ -1095,7 +1113,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
           </div>
           <div id="coverPreviewSlot" class="hidden"></div>
           <div class="field">
-            <input id="fCoverUrl" class="input mono" type="text" placeholder="https://revp-news.lanrhyme.top/assets/..." />
+            <input id="fCoverUrl" class="input mono" type="text" maxlength="512" placeholder="https://revp-news.lanrhyme.top/assets/..." />
           </div>
           <label class="btn sm file-trigger" style="width: 100%;">
             <span>上传封面图到 D1</span>
@@ -1115,17 +1133,17 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
               <option value="check_update">检查应用更新</option>
             </select>
           </div>
-          <div class="field">
+          <div class="field" id="fActionTargetField">
             <label for="fActionTarget">目标 (URL 或插件 ID)</label>
-            <input id="fActionTarget" class="input mono" type="text" placeholder="top.lanrhyme.countdown" />
+            <input id="fActionTarget" class="input mono" type="text" maxlength="512" placeholder="top.lanrhyme.countdown" />
           </div>
-          <div class="field">
+          <div class="field" id="fActionLabelZhField">
             <label for="fActionLabelZh">中文按钮文案</label>
-            <input id="fActionLabelZh" class="input" type="text" placeholder="前往查看" />
+            <input id="fActionLabelZh" class="input" type="text" maxlength="48" placeholder="前往查看" />
           </div>
-          <div class="field">
+          <div class="field" id="fActionLabelField">
             <label for="fActionLabel">英文按钮文案</label>
-            <input id="fActionLabel" class="input" type="text" placeholder="Open" />
+            <input id="fActionLabel" class="input" type="text" maxlength="48" placeholder="Open" />
           </div>
         </div>
 
@@ -1142,16 +1160,16 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
           <div class="insp-row" style="gap: 8px; margin-bottom: 10px;">
             <div class="field" style="flex: 1; margin-bottom: 0;">
               <label for="fMinVer">最低版本</label>
-              <input id="fMinVer" class="input mono" type="text" placeholder="1.13.0" />
+              <input id="fMinVer" class="input mono" type="text" maxlength="32" placeholder="1.13.0" />
             </div>
             <div class="field" style="flex: 1; margin-bottom: 0;">
               <label for="fMaxVer">最高版本</label>
-              <input id="fMaxVer" class="input mono" type="text" placeholder="不限" />
+              <input id="fMaxVer" class="input mono" type="text" maxlength="32" placeholder="不限" />
             </div>
           </div>
           <div class="field">
             <label for="fId">条目 ID</label>
-            <input id="fId" class="input mono" type="text" />
+            <input id="fId" class="input mono" type="text" maxlength="80" />
           </div>
           <div class="field">
             <label for="fPublishedAt">发布时间 (ISO UTC)</label>
@@ -1188,6 +1206,16 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     </nav>
   </div>
 
+  <div id="confirmBackdrop" class="menu-backdrop hidden"></div>
+  <div id="confirmDialog" class="dialog hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div id="confirmTitle" class="dialog-title">确认</div>
+    <div id="confirmMessage" class="dialog-message"></div>
+    <div class="dialog-actions">
+      <button id="confirmCancelBtn" type="button" class="btn">取消</button>
+      <button id="confirmOkBtn" type="button" class="btn primary">确定</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script>
@@ -1200,16 +1228,37 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     let editLang = 'zh';
     let mdMode = 'write';
     let filterText = '';
+    let baselineSnapshot = '';
+    let baselineItems = new Map();
+    let confirmResolve = null;
+    let importingRelease = false;
+    let uploadingCover = false;
+    const MOBILE_TABS = ['list', 'edit', 'insp'];
 
     const isMobileView = () => window.matchMedia('(max-width: 960px)').matches;
 
-    function setMobileTab(tab) {
+    function currentTabFromHash() {
+      const tab = location.hash.replace(/^#/, '');
+      return MOBILE_TABS.includes(tab) ? tab : 'list';
+    }
+
+    function setMobileTab(tab, opts = {}) {
+      const changed = document.body.dataset.tab !== tab;
       document.body.dataset.tab = tab;
       document.querySelectorAll('.mobile-tab').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.tab === tab);
+        const active = btn.dataset.tab === tab;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
-      const workspace = document.querySelector('.workspace');
-      if (workspace) workspace.scrollTop = 0;
+      if (changed) {
+        const workspace = document.querySelector('.workspace');
+        if (workspace) workspace.scrollTop = 0;
+      }
+      if (opts.push && changed && isMobileView()) {
+        try {
+          history.pushState({ tab }, '', '#' + tab);
+        } catch (_) {}
+      }
     }
 
     function setMoreMenu(open) {
@@ -1220,18 +1269,66 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       $('moreBtn')?.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
+    function askConfirm({ title, message, okText = '确定', danger = false }) {
+      return new Promise((resolve) => {
+        confirmResolve = resolve;
+        $('confirmTitle').textContent = title;
+        $('confirmMessage').textContent = message;
+        $('confirmOkBtn').textContent = okText;
+        $('confirmOkBtn').className = 'btn ' + (danger ? 'danger-solid' : 'primary');
+        $('confirmBackdrop').classList.remove('hidden');
+        $('confirmDialog').classList.remove('hidden');
+        $('confirmOkBtn').focus();
+      });
+    }
+
+    function closeConfirm(result) {
+      if (!confirmResolve) return;
+      const resolve = confirmResolve;
+      confirmResolve = null;
+      $('confirmBackdrop').classList.add('hidden');
+      $('confirmDialog').classList.add('hidden');
+      resolve(result);
+    }
+
     function showToast(msg) {
       const el = $('toast');
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.add('hidden'), 2800);
+      showToast._t = setTimeout(() => el.classList.add('hidden'), 3200);
     }
 
     function setDirty(flag) {
       dirty = flag;
       $('syncDot').className = dirty ? 'status-dot dirty' : 'status-dot';
       $('syncLabel').textContent = dirty ? '未保存' : '已同步';
+    }
+
+    function stableStringify(value) {
+      if (Array.isArray(value)) return '[' + value.map(stableStringify).join(',') + ']';
+      if (value && typeof value === 'object') {
+        return '{' + Object.keys(value).sort().map((key) => JSON.stringify(key) + ':' + stableStringify(value[key])).join(',') + '}';
+      }
+      return JSON.stringify(value);
+    }
+
+    function snapshotState() {
+      return stableStringify({
+        enabled: state.enabled !== false,
+        carouselIntervalMs: state.carouselIntervalMs,
+        items: state.items,
+      });
+    }
+
+    function markSaved() {
+      baselineSnapshot = snapshotState();
+      baselineItems = new Map(state.items.map((item) => [item.id, stableStringify(item)]));
+      setDirty(false);
+    }
+
+    function refreshDirty() {
+      setDirty(snapshotState() !== baselineSnapshot);
     }
 
     function isoToLocalInput(iso) {
@@ -1314,7 +1411,9 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     }
 
     function showLogin(errMsg) {
+      if (confirmResolve) closeConfirm(false);
       setMoreMenu(false);
+      setDirty(false);
       $('loginView').classList.remove('hidden');
       $('appView').classList.add('hidden');
       $('noTokenNotice').classList.toggle('hidden', BOOT.hasTokenConfigured);
@@ -1336,7 +1435,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       $('purgeBtn').classList.toggle('hidden', !BOOT.canPurgeCache);
       $('mPurgeBtn').classList.toggle('hidden', !BOOT.canPurgeCache);
       $('publishLabel').textContent = BOOT.canDeployPages ? '保存并发布' : '保存变更';
-      setMobileTab('list');
+      setMobileTab(isMobileView() ? currentTabFromHash() : 'list');
     }
 
     function updateToneSeg(tone) {
@@ -1423,7 +1522,9 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
         dot.className = st.dot;
         stWrap.appendChild(dot);
         const stText = document.createElement('span');
-        stText.textContent = st.label + (item.pinned ? ' · 置顶' : '');
+        const savedItem = baselineItems.get(item.id);
+        const changedItem = !baselineItems.has(item.id) || savedItem !== stableStringify(item);
+        stText.textContent = st.label + (item.pinned ? ' · 置顶' : '') + (changedItem ? ' · 已修改' : '');
         stWrap.appendChild(stText);
         top.appendChild(stWrap);
 
@@ -1471,11 +1572,21 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       updateCardPreview();
     }
 
-    function selectItem(idx) {
+    function selectItem(idx, opts = {}) {
       selectedIdx = idx;
       renderList();
       renderEditor();
-      if (isMobileView()) setMobileTab('edit');
+      if (isMobileView()) setMobileTab('edit', { push: opts.pushTab !== false });
+    }
+
+    function updateActionFields() {
+      const type = $('fActionType').value;
+      const needsTarget = type === 'url' || type === 'plugin_market';
+      $('fActionTargetField').classList.toggle('hidden', !needsTarget);
+      $('fActionTarget').placeholder = type === 'url' ? 'https://example.com/…' : 'top.lanrhyme.countdown';
+      const hasAction = type !== 'none';
+      $('fActionLabelZhField').classList.toggle('hidden', !hasAction);
+      $('fActionLabelField').classList.toggle('hidden', !hasAction);
     }
 
     function renderEditor() {
@@ -1514,6 +1625,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       $('fActionTarget').value = act.target || '';
       $('fActionLabelZh').value = act.labelZh || '';
       $('fActionLabel').value = act.label || '';
+      updateActionFields();
       updateCoverPreview();
       updateLangAndMdMode();
     }
@@ -1524,7 +1636,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       item.published = $('fPublished').checked;
       item.pinned = $('fPinned').checked;
       item.priority = Number($('fPriority').value || 0);
-      item.id = $('fId').value.trim() || item.id;
+      item.id = $('fId').value.trim();
       item.publishedAt = $('fPublishedAt').value.trim() || new Date().toISOString();
       item.tagZh = $('fTagZh').value;
       item.tag = $('fTag').value;
@@ -1545,7 +1657,8 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
         labelZh: $('fActionLabelZh').value.trim(),
         label: $('fActionLabel').value.trim(),
       };
-      setDirty(true);
+      updateActionFields();
+      refreshDirty();
       updateCardPreview();
       renderList();
     }
@@ -1574,8 +1687,13 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
         coverUrl: null,
         action: { type: 'none', label: '', labelZh: '', target: null },
       });
-      setDirty(true);
+      editLang = 'zh';
+      refreshDirty();
       selectItem(0);
+      setTimeout(() => {
+        const el = $('fTitleZh');
+        if (el) el.focus();
+      }, 60);
     }
 
     $('searchInput').addEventListener('input', (e) => {
@@ -1589,7 +1707,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       if (!btn || !item) return;
       item.tone = btn.dataset.tone;
       updateToneSeg(item.tone);
-      setDirty(true);
+      refreshDirty();
       updateCardPreview();
     };
 
@@ -1615,11 +1733,22 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
 
     $('globalEnabled').addEventListener('change', () => {
       state.enabled = $('globalEnabled').checked;
-      setDirty(true);
+      refreshDirty();
     });
     $('carouselMs').addEventListener('input', () => {
       state.carouselIntervalMs = Number($('carouselMs').value || 6000);
-      setDirty(true);
+      refreshDirty();
+    });
+    $('carouselMs').addEventListener('change', () => {
+      const value = Number($('carouselMs').value);
+      if (!Number.isFinite(value)) return;
+      const clamped = Math.max(2500, Math.min(30000, Math.round(value)));
+      if (clamped !== value) {
+        state.carouselIntervalMs = clamped;
+        $('carouselMs').value = clamped;
+        refreshDirty();
+        showToast('轮播间隔需在 2500–30000 毫秒之间，已自动调整');
+      }
     });
 
     $('newItemBtn').onclick = createNewItem;
@@ -1632,17 +1761,27 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       copy.id = item.id + '-copy-' + Date.now().toString(36).slice(-4);
       copy.published = false;
       state.items.splice(selectedIdx + 1, 0, copy);
-      setDirty(true);
+      refreshDirty();
       selectItem(selectedIdx + 1);
     };
 
-    $('delItemBtn').onclick = () => {
+    $('delItemBtn').onclick = async () => {
       if (selectedIdx < 0) return;
+      const item = state.items[selectedIdx];
+      const name = item?.titleZh || item?.title || item?.id || '这条资讯';
+      const ok = await askConfirm({
+        title: '删除条目',
+        message: '确定删除「' + name + '」吗？保存变更后才会正式生效。',
+        okText: '删除',
+        danger: true,
+      });
+      if (!ok) return;
       state.items.splice(selectedIdx, 1);
       selectedIdx = state.items.length ? Math.min(selectedIdx, state.items.length - 1) : -1;
-      setDirty(true);
+      refreshDirty();
       renderList();
       renderEditor();
+      if (isMobileView()) setMobileTab('list', { push: true });
     };
 
     $('clearCoverBtn').onclick = () => {
@@ -1654,6 +1793,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     $('coverFile').onchange = async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
+      uploadingCover = true;
       try {
         showToast('正在上传封面...');
         const fd = new FormData();
@@ -1666,22 +1806,29 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       } catch (err) {
         showToast(err.message || '上传失败');
       } finally {
+        uploadingCover = false;
         e.target.value = '';
       }
     };
 
     async function importFromGitHub() {
+      if (importingRelease) return;
+      importingRelease = true;
       try {
         showToast('正在拉取最新 GitHub Release...');
         const data = await api('/api/import-github', { method: 'POST' });
         if (data.item) {
           state.items.unshift(data.item);
-          setDirty(true);
+          refreshDirty();
           selectItem(0);
           showToast('已生成版本草稿');
+        } else {
+          showToast('没有可导入的 Release 条目');
         }
       } catch (err) {
         showToast(err.message || '导入失败');
+      } finally {
+        importingRelease = false;
       }
     }
 
@@ -1695,8 +1842,21 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     }
 
     async function logoutAdmin() {
-      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
-      showLogin();
+      if (dirty) {
+        const ok = await askConfirm({
+          title: '退出登录',
+          message: '有未保存的更改，退出后这些修改会丢失。',
+          okText: '退出',
+          danger: true,
+        });
+        if (!ok) return;
+      }
+      try {
+        await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+        showLogin();
+      } catch (_) {
+        showToast('退出失败，请检查网络后重试');
+      }
     }
 
     function bindAction(desktopId, mobileId, handler) {
@@ -1709,7 +1869,61 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     bindAction('purgeBtn', 'mPurgeBtn', purgeCache);
     bindAction('logoutBtn', 'mLogoutBtn', logoutAdmin);
 
+    function validateState() {
+      const interval = Number(state.carouselIntervalMs);
+      if (!Number.isFinite(interval) || interval < 2500 || interval > 30000) {
+        return { tab: 'list', fieldId: 'carouselMs', message: '轮播间隔需在 2500–30000 毫秒之间' };
+      }
+      const seen = new Set();
+      for (let i = 0; i < state.items.length; i += 1) {
+        const item = state.items[i];
+        const id = String(item.id || '').trim();
+        if (!id) return { index: i, tab: 'insp', fieldId: 'fId', message: '有条目缺少 ID，请补上条目 ID' };
+        if (!/^[a-z0-9._-]+$/.test(id)) return { index: i, tab: 'insp', fieldId: 'fId', message: '条目 ID「' + id + '」只能包含小写字母、数字、点、下划线和短横线' };
+        if (seen.has(id)) return { index: i, tab: 'insp', fieldId: 'fId', message: '条目 ID 重复：' + id };
+        seen.add(id);
+        if (!String(item.titleZh || '').trim() && !String(item.title || '').trim()) {
+          return { index: i, tab: 'edit', fieldId: 'fTitleZh', editLang: 'zh', message: '有条目缺少标题（中文和英文至少填一个）' };
+        }
+        if (item.startsAt && item.endsAt && Date.parse(item.endsAt) <= Date.parse(item.startsAt)) {
+          return { index: i, tab: 'insp', fieldId: 'fEndsAt', message: '自动过期时间需要晚于生效开始时间' };
+        }
+        if (item.action?.type === 'url' && !item.action.target) {
+          return { index: i, tab: 'insp', fieldId: 'fActionTarget', message: '“打开网页链接”动作需要填写目标 URL' };
+        }
+      }
+      return null;
+    }
+
+    function jumpToIssue(issue) {
+      if (typeof issue.index === 'number') {
+        if (issue.editLang) editLang = issue.editLang;
+        selectItem(issue.index, { pushTab: false });
+        if ((issue.tab === 'insp' || issue.tab === 'list') && isMobileView()) {
+          setMobileTab(issue.tab, { push: false });
+        }
+      } else if (issue.tab && isMobileView()) {
+        setMobileTab(issue.tab, { push: false });
+      }
+      const field = issue.fieldId ? $(issue.fieldId) : null;
+      if (field) {
+        field.focus({ preventScroll: true });
+        field.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+      showToast(issue.message);
+    }
+
     $('publishBtn').onclick = async () => {
+      if (uploadingCover) {
+        showToast('封面图还在上传，请稍候再保存');
+        return;
+      }
+      const issue = validateState();
+      if (issue) {
+        jumpToIssue(issue);
+        return;
+      }
+      const currentId = selectedIdx >= 0 ? state.items[selectedIdx]?.id : null;
       const btn = $('publishBtn');
       const label = $('publishLabel');
       btn.disabled = true;
@@ -1721,14 +1935,13 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
           body: JSON.stringify(state),
         });
         state = res.state;
-        if (selectedIdx >= state.items.length) selectedIdx = state.items.length ? 0 : -1;
-        setDirty(false);
+        const nextIdx = currentId ? state.items.findIndex((item) => item.id === currentId) : -1;
+        selectedIdx = nextIdx >= 0 ? nextIdx : (state.items.length ? 0 : -1);
+        markSaved();
         renderList();
         renderEditor();
-        const extra = res.pagesDeploy?.ok
-          ? ' · 已同步静态端'
-          : ' · 已保存至 D1（可执行 npm run sync-pages 同步到静态域名）';
-        showToast('已保存 ' + res.publishedCount + ' 条生效资讯' + extra);
+        const synced = Boolean(res.pagesDeploy?.ok);
+        showToast('已保存，' + res.publishedCount + ' 条生效' + (synced ? '，已同步公网静态端' : '；公网静态端尚未同步'));
       } catch (err) {
         showToast(err.message || '保存失败');
       } finally {
@@ -1748,7 +1961,20 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
 
     $('mobileNav').addEventListener('click', (e) => {
       const btn = e.target.closest('.mobile-tab');
-      if (btn) setMobileTab(btn.dataset.tab);
+      if (btn) setMobileTab(btn.dataset.tab, { push: true });
+    });
+
+    $('confirmOkBtn').onclick = () => closeConfirm(true);
+    $('confirmCancelBtn').onclick = () => closeConfirm(false);
+    $('confirmBackdrop').onclick = () => closeConfirm(false);
+
+    $('toast').addEventListener('click', () => $('toast').classList.add('hidden'));
+
+    window.addEventListener('popstate', () => {
+      if (!isMobileView()) return;
+      if (confirmResolve) closeConfirm(false);
+      setMoreMenu(false);
+      setMobileTab(currentTabFromHash(), { push: false });
     });
 
     window.addEventListener('beforeunload', (e) => {
@@ -1758,9 +1984,16 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     });
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') setMoreMenu(false);
+      if (e.key === 'Escape') {
+        if (confirmResolve) {
+          closeConfirm(false);
+          return;
+        }
+        setMoreMenu(false);
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-        if ($('appView').classList.contains('hidden')) return;
+        if ($('appView').classList.contains('hidden') || confirmResolve) return;
         e.preventDefault();
         $('publishBtn').click();
       }
@@ -1785,7 +2018,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       const data = await api('/api/state');
       state = data.state;
       selectedIdx = state.items.length > 0 ? 0 : -1;
-      setDirty(false);
+      markSaved();
       showApp();
       renderList();
       renderEditor();
