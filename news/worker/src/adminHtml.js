@@ -13,59 +13,66 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#fbfaf9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#13121d" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%236d5bd0'/%3E%3Cpath d='M12 4l1.8 4.4L18 10l-4.2 1.6L12 16l-1.8-4.4L6 10l4.2-1.6z' fill='%23fff'/%3E%3C/svg%3E" />
   <title>ReveriePaint · Studio News</title>
   <style>
     :root {
-      --bg: #ffffff;
-      --rail: #f6f7f9;
-      --field: #f3f5f8;
-      --field-hover: #ebedf2;
-      --active-row: #e8eef7;
-      --border: rgba(20, 29, 44, 0.085);
-      --border-strong: rgba(20, 29, 44, 0.16);
-      --text: #161d29;
-      --text-2: #4a5568;
-      --sub: #6c7789;
-      --accent: #3c5c8a;
-      --accent-hover: #304c75;
+      --bg: #fbfaf9;
+      --surface: #ffffff;
+      --rail: #f5f3f0;
+      --field: #f5f3f0;
+      --field-hover: #edeae5;
+      --active-row: #efecfd;
+      --border: rgba(36, 31, 54, 0.09);
+      --border-strong: rgba(36, 31, 54, 0.17);
+      --text: #241f36;
+      --text-2: #575170;
+      --sub: #807a97;
+      --accent: #6d5bd0;
+      --accent-hover: #5b48bf;
       --accent-fg: #ffffff;
-      --accent-soft: rgba(60, 92, 138, 0.11);
-      --ok: #2e7d5b;
-      --ok-soft: rgba(46, 125, 91, 0.11);
-      --warn: #b56032;
-      --warn-soft: rgba(181, 96, 50, 0.12);
-      --danger: #b44343;
-      --danger-soft: rgba(180, 67, 67, 0.10);
-      --focus-ring: 0 0 0 3px rgba(60, 92, 138, 0.22);
-      --shadow-pop: 0 12px 32px -8px rgba(15, 23, 42, 0.16);
+      --accent-soft: rgba(109, 91, 208, 0.11);
+      --ok: #2f8f6f;
+      --ok-soft: rgba(47, 143, 111, 0.12);
+      --warn: #b46a35;
+      --warn-soft: rgba(180, 106, 53, 0.12);
+      --danger: #c14b5c;
+      --danger-soft: rgba(193, 75, 92, 0.10);
+      --focus-ring: 0 0 0 3px rgba(109, 91, 208, 0.22);
+      --shadow-soft: 0 1px 2px rgba(36, 31, 54, 0.04);
+      --shadow-pop: 0 18px 40px -14px rgba(36, 31, 54, 0.28), 0 2px 6px rgba(36, 31, 54, 0.05);
       --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #13161b;
-        --rail: #181c22;
-        --field: #1e232b;
-        --field-hover: #252b35;
-        --active-row: rgba(136, 166, 214, 0.14);
-        --border: rgba(235, 241, 250, 0.085);
-        --border-strong: rgba(235, 241, 250, 0.16);
-        --text: #edf1f7;
-        --text-2: #bac4d4;
-        --sub: #8893a6;
-        --accent: #88a6d6;
-        --accent-hover: #9db7e0;
-        --accent-fg: #0e141e;
-        --accent-soft: rgba(136, 166, 214, 0.15);
-        --ok: #68b590;
-        --ok-soft: rgba(104, 181, 144, 0.15);
-        --warn: #e0966c;
-        --warn-soft: rgba(224, 150, 108, 0.15);
-        --danger: #e07b7b;
-        --danger-soft: rgba(224, 123, 123, 0.14);
-        --focus-ring: 0 0 0 3px rgba(136, 166, 214, 0.25);
-        --shadow-pop: 0 16px 40px -8px rgba(0, 0, 0, 0.55);
+        --bg: #13121d;
+        --surface: #191827;
+        --rail: #161522;
+        --field: #1f1d30;
+        --field-hover: #282540;
+        --active-row: rgba(166, 149, 255, 0.16);
+        --border: rgba(230, 228, 255, 0.08);
+        --border-strong: rgba(230, 228, 255, 0.16);
+        --text: #efedf9;
+        --text-2: #c0bcd9;
+        --sub: #8f8aa8;
+        --accent: #a695ff;
+        --accent-hover: #b9acff;
+        --accent-fg: #14111f;
+        --accent-soft: rgba(166, 149, 255, 0.15);
+        --ok: #72c7a5;
+        --ok-soft: rgba(114, 199, 165, 0.14);
+        --warn: #e4a26f;
+        --warn-soft: rgba(228, 162, 111, 0.14);
+        --danger: #ee8c98;
+        --danger-soft: rgba(238, 140, 152, 0.13);
+        --focus-ring: 0 0 0 3px rgba(166, 149, 255, 0.25);
+        --shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.3);
+        --shadow-pop: 0 22px 50px -12px rgba(0, 0, 0, 0.6);
       }
     }
 
@@ -77,56 +84,62 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
-      font-size: 13.5px;
+      font-size: 14px;
       font-variant-numeric: tabular-nums;
       -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
     }
     ::-webkit-scrollbar { width: 7px; height: 7px; }
     ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
     ::-webkit-scrollbar-track { background: transparent; }
 
     button, input, select, textarea { font: inherit; color: inherit; }
+    input, select, textarea { -webkit-appearance: none; appearance: none; }
     a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
     a:hover { text-decoration: underline; }
     .hidden { display: none !important; }
     .mono { font-family: var(--mono); font-size: 12px; }
     .muted { color: var(--sub); font-size: 12px; }
+    .mobile-only { display: none !important; }
+    ::placeholder { color: var(--sub); opacity: 0.62; }
 
     /* Login Gate */
     .login-screen {
-      min-height: 100vh;
+      min-height: 100dvh;
       display: grid;
       place-items: center;
       background:
-        radial-gradient(60% 50% at 50% 0%, var(--accent-soft), transparent 70%),
+        radial-gradient(ellipse 60% 42% at 50% -8%, rgba(109, 91, 208, 0.2), transparent 70%),
+        radial-gradient(ellipse 46% 36% at 100% 100%, rgba(143, 125, 246, 0.14), transparent 70%),
         var(--rail);
-      padding: 24px;
+      padding: 24px 18px;
     }
     .login-box {
       width: 100%;
-      max-width: 380px;
-      background: var(--bg);
+      max-width: 370px;
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 28px;
+      border-radius: 22px;
+      padding: 30px 26px 26px;
       box-shadow: var(--shadow-pop);
     }
     .brand-row {
       display: flex;
       align-items: center;
-      gap: 11px;
-      margin-bottom: 20px;
+      gap: 12px;
+      margin-bottom: 22px;
     }
     .brand-mark {
-      width: 32px;
-      height: 32px;
-      border-radius: 9px;
-      background: var(--accent);
-      color: var(--accent-fg);
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #7d6ae0, #9b8bf6);
+      color: #ffffff;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 14px -6px rgba(109, 91, 208, 0.6);
     }
     .brand-row h1 {
       margin: 0;
@@ -134,13 +147,17 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       font-weight: 700;
       letter-spacing: -0.015em;
     }
+    .login-submit { width: 100%; height: 40px; margin-top: 12px; }
+    #loginError { color: var(--danger); margin: 8px 0; font-size: 12.5px; }
 
     /* App Shell */
     .app-shell {
       display: grid;
-      grid-template-rows: 54px 1fr;
+      grid-template-rows: 56px 1fr;
       height: 100vh;
+      height: 100dvh;
       overflow: hidden;
+      background: var(--bg);
     }
     .header {
       display: flex;
@@ -149,15 +166,16 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       gap: 12px;
       padding: 0 18px;
       border-bottom: 1px solid var(--border);
-      background: var(--bg);
-      z-index: 10;
+      background: var(--surface);
+      z-index: 20;
     }
     .header-left {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 11px;
       min-width: 0;
     }
+    .header .brand-mark { width: 28px; height: 28px; border-radius: 9px; }
     .header-title {
       font-size: 14.5px;
       font-weight: 700;
@@ -169,6 +187,14 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       height: 16px;
       background: var(--border-strong);
     }
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--sub);
+      font-size: 12px;
+      white-space: nowrap;
+    }
     .feed-chip {
       display: inline-flex;
       align-items: center;
@@ -179,7 +205,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       border: 1px solid var(--border);
       color: var(--text-2);
       font-size: 12px;
-      max-width: 300px;
+      max-width: 280px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
@@ -209,17 +235,17 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       align-items: center;
       justify-content: center;
       gap: 6px;
-      height: 32px;
-      padding: 0 12px;
-      border-radius: 8px;
+      height: 34px;
+      padding: 0 13px;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      background: var(--bg);
+      background: var(--surface);
       color: var(--text);
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
-      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease, color 0.12s ease;
     }
     .btn:hover { background: var(--field); border-color: var(--border-strong); }
     .btn:active { transform: translateY(0.5px); }
@@ -228,6 +254,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       background: var(--accent);
       border-color: var(--accent);
       color: var(--accent-fg);
+      box-shadow: 0 5px 14px -8px rgba(109, 91, 208, 0.7);
     }
     .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
     .btn.ghost {
@@ -241,14 +268,49 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       background: var(--danger-soft);
       border-color: transparent;
     }
-    .btn.danger:hover { border-color: rgba(180, 67, 67, 0.28); }
-    .btn.sm { height: 28px; padding: 0 9px; font-size: 12px; border-radius: 7px; }
+    .btn.danger:hover { border-color: var(--danger); }
+    .btn.sm { height: 30px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+    .btn.icon-btn { width: 36px; padding: 0; }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    /* More Menu */
+    .menu {
+      position: fixed;
+      top: 60px;
+      right: 14px;
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 196px;
+      padding: 6px;
+      border-radius: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow-pop);
+    }
+    .menu-item {
+      display: flex;
+      align-items: center;
+      height: 42px;
+      padding: 0 12px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .menu-item:hover, .menu-item:active { background: var(--field); text-decoration: none; }
+    .menu-item.danger { color: var(--danger); }
 
     /* 3-Pane Workspace */
     .workspace {
       display: grid;
-      grid-template-columns: 296px minmax(0, 1fr) 316px;
+      grid-template-columns: 300px minmax(0, 1fr) 320px;
       min-height: 0;
       overflow: hidden;
     }
@@ -262,11 +324,11 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       min-height: 0;
     }
     .rail-head {
-      padding: 12px 12px 10px;
+      padding: 14px 12px 10px;
       border-bottom: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
     }
     .rail-head-top {
       display: flex;
@@ -283,11 +345,11 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     }
     .search-input {
       width: 100%;
-      height: 31px;
-      padding: 0 10px;
-      border-radius: 8px;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      background: var(--bg);
+      background: var(--surface);
       font-size: 12.5px;
       outline: none;
     }
@@ -298,11 +360,11 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       padding: 8px;
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 3px;
     }
     .nav-item {
       padding: 10px 11px;
-      border-radius: 9px;
+      border-radius: 11px;
       cursor: pointer;
       border: 1px solid transparent;
       transition: background 0.12s ease, border-color 0.12s ease;
@@ -310,7 +372,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     .nav-item:hover { background: var(--field-hover); }
     .nav-item.active {
       background: var(--active-row);
-      border-color: rgba(60, 92, 138, 0.22);
+      border-color: rgba(109, 91, 208, 0.24);
     }
     .nav-item-top {
       display: flex;
@@ -348,11 +410,11 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     }
 
     .rail-foot {
-      padding: 11px 13px;
+      padding: 12px 13px;
       border-top: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 10px;
       background: var(--rail);
     }
     .foot-row {
@@ -366,10 +428,10 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     .canvas {
       overflow-y: auto;
       background: var(--bg);
-      padding: 22px 28px 48px;
+      padding: 24px 30px 56px;
     }
     .canvas-inner {
-      max-width: 720px;
+      max-width: 760px;
       margin: 0 auto;
     }
     .empty-canvas {
@@ -380,17 +442,18 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       color: var(--sub);
     }
 
-    /* Tablet Card Live Preview */
+    /* Card Live Preview */
     .preview-bar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 13px 16px;
-      border-radius: 14px;
-      background: var(--rail);
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: var(--surface);
       border: 1px solid var(--border);
-      margin-bottom: 20px;
+      box-shadow: var(--shadow-soft);
+      margin-bottom: 22px;
     }
     .preview-main { min-width: 0; flex: 1; }
     .preview-top {
@@ -398,6 +461,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       align-items: center;
       gap: 7px;
       margin-bottom: 5px;
+      min-width: 0;
     }
     .badge {
       display: inline-flex;
@@ -409,6 +473,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       font-weight: 700;
       background: var(--accent-soft);
       color: var(--accent);
+      flex-shrink: 0;
     }
     .badge.warn { background: var(--warn-soft); color: var(--warn); }
     .badge.ok { background: var(--ok-soft); color: var(--ok); }
@@ -418,6 +483,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      min-width: 0;
     }
     .preview-desc {
       font-size: 12px;
@@ -430,7 +496,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     .preview-thumb {
       width: 68px;
       height: 44px;
-      border-radius: 8px;
+      border-radius: 9px;
       object-fit: cover;
       border: 1px solid var(--border);
       flex-shrink: 0;
@@ -443,12 +509,12 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 16px;
+      margin-bottom: 18px;
     }
     .seg {
       display: inline-flex;
-      padding: 2px;
-      border-radius: 8px;
+      padding: 3px;
+      border-radius: 10px;
       background: var(--field);
       border: 1px solid var(--border);
       gap: 2px;
@@ -456,17 +522,18 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     .seg button {
       border: 0;
       background: transparent;
-      padding: 4px 10px;
-      border-radius: 6px;
+      padding: 5px 11px;
+      border-radius: 7px;
       font-size: 12px;
       font-weight: 600;
       color: var(--sub);
       cursor: pointer;
+      white-space: nowrap;
     }
     .seg button.active {
-      background: var(--bg);
+      background: var(--surface);
       color: var(--text);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      box-shadow: var(--shadow-soft);
     }
 
     .title-input {
@@ -474,62 +541,63 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       border: 0;
       outline: none;
       background: transparent;
-      font-size: 23px;
+      font-size: 26px;
       font-weight: 750;
       letter-spacing: -0.02em;
-      padding: 4px 0 8px;
+      padding: 4px 0 10px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 14px;
+      margin-bottom: 16px;
+      transition: border-color 0.12s ease;
     }
     .title-input:focus { border-bottom-color: var(--accent); }
 
     .inline-tag-row {
       display: grid;
-      grid-template-columns: 180px 1fr;
-      gap: 12px;
+      grid-template-columns: 170px 1fr;
+      gap: 14px;
       margin-bottom: 14px;
     }
     .field {
       display: flex;
       flex-direction: column;
-      gap: 5px;
-      margin-bottom: 12px;
+      gap: 6px;
+      margin-bottom: 14px;
     }
     .field:last-child { margin-bottom: 0; }
     label {
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 600;
       color: var(--sub);
     }
     .input, select, textarea {
       width: 100%;
-      padding: 7px 10px;
-      border-radius: 8px;
+      padding: 9px 11px;
+      border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--field);
       font-size: 13px;
       outline: none;
-      transition: border-color 0.12s ease, background 0.12s ease;
+      transition: border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease;
     }
     .input:hover, select:hover, textarea:hover { background: var(--field-hover); }
     .input:focus, select:focus, textarea:focus {
-      background: var(--bg);
+      background: var(--surface);
       border-color: var(--accent);
       box-shadow: var(--focus-ring);
     }
-    textarea.summary-box { min-height: 64px; resize: vertical; }
+    textarea.summary-box { min-height: 70px; resize: vertical; }
     textarea.body-box {
-      min-height: 300px;
+      min-height: 320px;
       resize: vertical;
       line-height: 1.65;
-      padding: 12px 14px;
+      padding: 13px 15px;
     }
     .md-preview {
-      min-height: 300px;
-      padding: 14px 16px;
-      border-radius: 8px;
+      min-height: 320px;
+      padding: 15px 18px;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      background: var(--rail);
+      background: var(--surface);
       line-height: 1.65;
     }
     .md-preview h1, .md-preview h2, .md-preview h3 { margin: 10px 0 6px; font-size: 15px; }
@@ -550,15 +618,15 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       min-height: 0;
     }
     .insp-sec {
-      padding: 14px 16px;
+      padding: 16px 18px;
       border-bottom: 1px solid var(--border);
     }
     .insp-sec:last-child { border-bottom: 0; }
     .insp-title {
-      font-size: 11.5px;
+      font-size: 12px;
       font-weight: 700;
       color: var(--sub);
-      margin-bottom: 10px;
+      margin-bottom: 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -581,11 +649,12 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       user-select: none;
       font-size: 12.5px;
       font-weight: 600;
+      min-height: 28px;
     }
     .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
     .switch-track {
-      width: 34px;
-      height: 19px;
+      width: 36px;
+      height: 20px;
       border-radius: 999px;
       background: var(--border-strong);
       position: relative;
@@ -597,25 +666,25 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       position: absolute;
       top: 2.5px;
       left: 2.5px;
-      width: 14px;
-      height: 14px;
+      width: 15px;
+      height: 15px;
       border-radius: 50%;
-      background: #fff;
+      background: #ffffff;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
       transition: transform 0.16s ease;
     }
     .switch input:checked + .switch-track { background: var(--accent); }
-    .switch input:checked + .switch-track::after { transform: translateX(15px); }
+    .switch input:checked + .switch-track::after { transform: translateX(16px); }
     .switch input:focus-visible + .switch-track { box-shadow: var(--focus-ring); }
 
     .cover-thumb {
       width: 100%;
-      height: 112px;
+      height: 118px;
       object-fit: cover;
-      border-radius: 8px;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      margin-bottom: 8px;
-      background: var(--bg);
+      margin-bottom: 10px;
+      background: var(--surface);
     }
     .file-trigger { position: relative; overflow: hidden; }
     .file-trigger input[type="file"] {
@@ -627,10 +696,10 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
 
     .toast {
       position: fixed;
-      right: 20px;
-      bottom: 20px;
-      padding: 9px 15px;
-      border-radius: 9px;
+      right: 22px;
+      bottom: 22px;
+      padding: 10px 16px;
+      border-radius: 12px;
       background: var(--text);
       color: var(--bg);
       font-size: 12.5px;
@@ -639,14 +708,125 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       z-index: 99;
     }
 
-    @media (max-width: 1080px) {
-      .app-shell { height: auto; min-height: 100vh; overflow: visible; }
-      .workspace { grid-template-columns: 1fr; overflow: visible; }
-      .left-rail { border-right: 0; border-bottom: 1px solid var(--border); }
-      .rail-list { max-height: 260px; }
-      .inspector { border-left: 0; border-top: 1px solid var(--border); }
-      .canvas { padding: 18px 16px 28px; }
-      .inline-tag-row { grid-template-columns: 1fr; }
+    /* Mobile Bottom Navigation */
+    .mobile-nav { display: none; }
+
+    @media (max-width: 1180px) and (min-width: 961px) {
+      .workspace { grid-template-columns: 244px minmax(0, 1fr) 284px; }
+      .canvas { padding: 22px 22px 48px; }
+      .header { padding: 0 14px; }
+      .feed-chip { max-width: 200px; }
+    }
+
+    @media (max-width: 960px) {
+      .desktop-only { display: none !important; }
+      .mobile-only { display: inline-flex !important; }
+
+      body { font-size: 15px; }
+      .app-shell { grid-template-rows: 54px 1fr; }
+      .header { padding: 0 14px; gap: 10px; }
+      .header-left { gap: 9px; }
+      .header-title { font-size: 15px; }
+      .header-sep, .feed-chip { display: none; }
+      .sync-pill { font-size: 11.5px; }
+      .header-actions { gap: 6px; }
+      .btn { height: 38px; padding: 0 13px; font-size: 13.5px; border-radius: 10px; }
+      .btn.icon-btn { width: 38px; height: 38px; }
+      .btn.sm { height: 34px; font-size: 13px; padding: 0 11px; }
+      .btn.primary { box-shadow: none; }
+
+      .workspace {
+        display: block;
+        overflow-y: auto;
+        overflow-x: hidden;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: calc(66px + env(safe-area-inset-bottom));
+      }
+      .left-rail, .canvas, .inspector {
+        display: none;
+        height: auto;
+        min-height: 0;
+        overflow: visible;
+        border: 0;
+      }
+      body[data-tab="list"] .left-rail { display: grid; grid-template-rows: auto 1fr auto; background: var(--bg); }
+      body[data-tab="edit"] .canvas { display: block; }
+      body[data-tab="insp"] .inspector { display: block; background: var(--bg); }
+
+      .rail-head { padding: 14px 14px 10px; }
+      .rail-head-top h2 { font-size: 13px; }
+      .search-input { height: 40px; font-size: 15px; border-radius: 10px; }
+      .rail-list { overflow: visible; padding: 10px 12px; gap: 6px; max-height: none; }
+      .nav-item { padding: 12px 13px; border-radius: 12px; }
+      .nav-item-title { font-size: 14.5px; }
+      .nav-item-sub { font-size: 12.5px; }
+      .rail-foot { padding: 14px; background: var(--bg); }
+
+      .canvas { background: var(--bg); padding: 14px 14px 30px; }
+      .canvas-inner { max-width: none; }
+      .preview-bar { padding: 12px 13px; border-radius: 14px; margin-bottom: 16px; gap: 10px; }
+      .preview-thumb { width: 58px; height: 42px; }
+      .toolbar-row { flex-direction: column; align-items: stretch; gap: 8px; margin-bottom: 14px; }
+      .seg { width: 100%; display: flex; }
+      .seg button { flex: 1; padding: 8px 8px; font-size: 13px; min-height: 34px; }
+      .title-input { font-size: 22px; padding: 6px 0 10px; margin-bottom: 14px; }
+      .inline-tag-row { grid-template-columns: 1fr; gap: 0; margin-bottom: 0; }
+      .inline-tag-row .field:first-child { margin-bottom: 12px; }
+      .input, select, textarea { font-size: 16px; padding: 10px 12px; border-radius: 10px; }
+      label { font-size: 12.5px; }
+      textarea.summary-box { min-height: 76px; }
+      textarea.body-box, .md-preview { min-height: 240px; padding: 12px 13px; border-radius: 10px; }
+
+      .insp-sec { padding: 16px 14px; }
+      .insp-title { font-size: 12.5px; margin-bottom: 12px; }
+      .switch { font-size: 14px; gap: 9px; min-height: 36px; }
+      .switch-track { width: 38px; height: 22px; }
+      .switch-track::after { width: 17px; height: 17px; }
+      .switch input:checked + .switch-track::after { transform: translateX(16px); }
+      .cover-thumb { height: 130px; }
+      .file-trigger { height: 38px !important; }
+
+      .mobile-nav {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 40;
+        gap: 4px;
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+        padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+        box-shadow: 0 -8px 24px -18px rgba(0, 0, 0, 0.35);
+      }
+      .mobile-tab {
+        height: 44px;
+        border: 0;
+        border-radius: 12px;
+        background: transparent;
+        color: var(--sub);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .mobile-tab.active { background: var(--accent-soft); color: var(--accent); }
+
+      .toast {
+        left: 14px;
+        right: 14px;
+        bottom: calc(70px + env(safe-area-inset-bottom));
+        text-align: center;
+        padding: 11px 14px;
+        font-size: 13px;
+      }
+      .menu { top: 58px; right: 12px; }
+      .login-box { padding: 26px 20px 22px; border-radius: 20px; }
+      .login-submit { height: 44px; font-size: 15px; }
+    }
+    @media (max-width: 360px) {
+      .header { padding: 0 11px; }
+      .header-title { display: none; }
     }
   </style>
 </head>
@@ -671,34 +851,46 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
         <label for="tokenInput">管理口令 (ADMIN_TOKEN)</label>
         <input id="tokenInput" class="input mono" type="password" autocomplete="current-password" placeholder="输入管理口令登录" required />
       </div>
-      <p id="loginError" class="muted hidden" style="color: var(--danger); margin: 8px 0;"></p>
-      <button type="submit" class="btn primary" style="width: 100%; height: 36px; margin-top: 10px;">进入控制台</button>
+      <p id="loginError" class="muted hidden"></p>
+      <button type="submit" class="btn primary login-submit">进入控制台</button>
     </form>
   </div>
 
   <div id="appView" class="app-shell hidden">
     <header class="header">
       <div class="header-left">
-        <span class="brand-mark" style="width: 26px; height: 26px; border-radius: 7px;">
+        <span class="brand-mark">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path d="M12 3l2.1 5.1L19.5 10l-5.4 1.9L12 17l-2.1-5.1L4.5 10l5.4-1.9L12 3z" stroke-linejoin="round"/>
           </svg>
         </span>
         <span class="header-title">Studio News</span>
         <span class="header-sep"></span>
-        <span id="syncPill" class="muted" style="display: inline-flex; align-items: center; gap: 6px;">
+        <span id="syncPill" class="sync-pill">
           <span id="syncDot" class="status-dot"></span>
           <span id="syncLabel">已同步</span>
         </span>
         <a id="feedLink" href="#" target="_blank" rel="noopener" class="feed-chip mono">feed.json</a>
       </div>
       <div class="header-actions">
-        <button id="importGhBtn" type="button" class="btn">导入 Release</button>
-        <button id="purgeBtn" type="button" class="btn hidden">刷新缓存</button>
+        <button id="importGhBtn" type="button" class="btn desktop-only">导入 Release</button>
+        <button id="purgeBtn" type="button" class="btn desktop-only hidden">刷新缓存</button>
         <button id="publishBtn" type="button" class="btn primary">保存变更</button>
-        <button id="logoutBtn" type="button" class="btn ghost">退出</button>
+        <button id="logoutBtn" type="button" class="btn ghost desktop-only">退出</button>
+        <button id="moreBtn" type="button" class="btn icon-btn mobile-only" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
+          </svg>
+        </button>
       </div>
     </header>
+
+    <div id="moreMenu" class="menu hidden" role="menu">
+      <button id="mImportGhBtn" type="button" class="menu-item" role="menuitem">导入 GitHub Release</button>
+      <button id="mPurgeBtn" type="button" class="menu-item hidden" role="menuitem">刷新缓存</button>
+      <a id="mFeedLink" href="#" target="_blank" rel="noopener" class="menu-item" role="menuitem">打开 feed.json</a>
+      <button id="mLogoutBtn" type="button" class="menu-item danger" role="menuitem">退出登录</button>
+    </div>
 
     <div class="workspace">
       <!-- Left Rail -->
@@ -907,9 +1099,15 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
         </div>
       </aside>
     </div>
+
+    <nav id="mobileNav" class="mobile-nav" aria-label="工作区导航">
+      <button type="button" class="mobile-tab active" data-tab="list">条目</button>
+      <button type="button" class="mobile-tab" data-tab="edit">内容</button>
+      <button type="button" class="mobile-tab" data-tab="insp">设置</button>
+    </nav>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script>
     const BOOT = ${bootstrap};
@@ -921,6 +1119,24 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     let editLang = 'zh';
     let mdMode = 'write';
     let filterText = '';
+
+    const isMobileView = () => window.matchMedia('(max-width: 960px)').matches;
+
+    function setMobileTab(tab) {
+      document.body.dataset.tab = tab;
+      document.querySelectorAll('.mobile-tab').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      const workspace = document.querySelector('.workspace');
+      if (workspace) workspace.scrollTop = 0;
+    }
+
+    function setMoreMenu(open) {
+      const menu = $('moreMenu');
+      if (!menu) return;
+      menu.classList.toggle('hidden', !open);
+      $('moreBtn')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
 
     function showToast(msg) {
       const el = $('toast');
@@ -1016,6 +1232,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
     }
 
     function showLogin(errMsg) {
+      setMoreMenu(false);
       $('loginView').classList.remove('hidden');
       $('appView').classList.add('hidden');
       $('noTokenNotice').classList.toggle('hidden', BOOT.hasTokenConfigured);
@@ -1033,8 +1250,11 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       const base = (BOOT.publicBaseUrl || location.origin).replace(/\\/+$/, '');
       $('feedLink').href = base + '/feed.json';
       $('feedLink').textContent = base.replace(/^https?:\\/\\//, '') + '/feed.json';
+      $('mFeedLink').href = base + '/feed.json';
       $('purgeBtn').classList.toggle('hidden', !BOOT.canPurgeCache);
+      $('mPurgeBtn').classList.toggle('hidden', !BOOT.canPurgeCache);
       $('publishBtn').textContent = BOOT.canDeployPages ? '保存并发布' : '保存变更';
+      setMobileTab('list');
     }
 
     function updateToneSeg(tone) {
@@ -1173,6 +1393,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       selectedIdx = idx;
       renderList();
       renderEditor();
+      if (isMobileView()) setMobileTab('edit');
     }
 
     function renderEditor() {
@@ -1367,7 +1588,7 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       }
     };
 
-    $('importGhBtn').onclick = async () => {
+    async function importFromGitHub() {
       try {
         showToast('正在拉取最新 GitHub Release...');
         const data = await api('/api/import-github', { method: 'POST' });
@@ -1380,11 +1601,36 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
       } catch (err) {
         showToast(err.message || '导入失败');
       }
-    };
+    }
+
+    async function purgeCache() {
+      try {
+        const res = await api('/api/purge', { method: 'POST' });
+        showToast(res.purge?.ok ? 'CDN 缓存已刷新' : ('未刷新: ' + (res.purge?.reason || '失败')));
+      } catch (err) {
+        showToast(err.message || '刷新失败');
+      }
+    }
+
+    async function logoutAdmin() {
+      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
+      showLogin();
+    }
+
+    function bindAction(desktopId, mobileId, handler) {
+      $(desktopId).onclick = handler;
+      const mobileBtn = $(mobileId);
+      if (mobileBtn) mobileBtn.onclick = () => { setMoreMenu(false); handler(); };
+    }
+
+    bindAction('importGhBtn', 'mImportGhBtn', importFromGitHub);
+    bindAction('purgeBtn', 'mPurgeBtn', purgeCache);
+    bindAction('logoutBtn', 'mLogoutBtn', logoutAdmin);
 
     $('publishBtn').onclick = async () => {
       const btn = $('publishBtn');
       btn.disabled = true;
+      btn.textContent = '保存中…';
       try {
         const res = await api('/api/state', {
           method: 'PUT',
@@ -1404,22 +1650,38 @@ export function renderAdminHtml({ publicBaseUrl, githubRepo, canPurgeCache, canD
         showToast(err.message || '保存失败');
       } finally {
         btn.disabled = false;
+        btn.textContent = BOOT.canDeployPages ? '保存并发布' : '保存变更';
       }
     };
 
-    $('purgeBtn').onclick = async () => {
-      try {
-        const res = await api('/api/purge', { method: 'POST' });
-        showToast(res.purge?.ok ? 'CDN 缓存已刷新' : ('未刷新: ' + (res.purge?.reason || '失败')));
-      } catch (err) {
-        showToast(err.message || '刷新失败');
-      }
+    $('moreBtn').onclick = (e) => {
+      e.stopPropagation();
+      setMoreMenu($('moreMenu').classList.contains('hidden'));
     };
 
-    $('logoutBtn').onclick = async () => {
-      await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' });
-      showLogin();
-    };
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#moreMenu') && !e.target.closest('#moreBtn')) setMoreMenu(false);
+    });
+
+    $('mobileNav').addEventListener('click', (e) => {
+      const btn = e.target.closest('.mobile-tab');
+      if (btn) setMobileTab(btn.dataset.tab);
+    });
+
+    window.addEventListener('beforeunload', (e) => {
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') setMoreMenu(false);
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        if ($('appView').classList.contains('hidden')) return;
+        e.preventDefault();
+        $('publishBtn').click();
+      }
+    });
 
     $('loginForm').onsubmit = async (e) => {
       e.preventDefault();
