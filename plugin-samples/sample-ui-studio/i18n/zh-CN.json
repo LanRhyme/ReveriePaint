@@ -14,5 +14,8 @@
   },
   "dialogs": {
     "prefsDialog": "工坊参数设置"
+  },
+  "homeWidgets": {
+    "studioHome": "工坊今日色板"
   }
 }

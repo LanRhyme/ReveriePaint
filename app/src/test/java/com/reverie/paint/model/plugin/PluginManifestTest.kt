@@ -600,6 +600,69 @@ class PluginManifestTest {
     }
 
     @Test
+    fun `parses home widget declarations with tree and html forms`() {
+        val m = ok(
+            scriptJson(
+                """,
+                  "homeWidgets": [
+                    {"id":"palette","name":"Home Palette","description":"Quick swatches","icon":"icons/widget.png","entry":"homePalette"},
+                    {"id":"htmlNote","name":"HTML Note","html":"ui/note.html","height":220}
+                  ]
+                """
+            )
+        )
+        assertTrue(m.panels.isEmpty())
+        assertEquals(2, m.homeWidgets.size)
+        val treeWidget = m.homeWidgets[0]
+        assertEquals("palette", treeWidget.id)
+        assertEquals("Home Palette", treeWidget.name)
+        assertEquals("homePalette", treeWidget.entry)
+        assertEquals("icons/widget.png", treeWidget.iconPath)
+        assertNull(treeWidget.htmlPath)
+        val htmlWidget = m.homeWidgets[1]
+        assertEquals("htmlNote", htmlWidget.id)
+        assertEquals("ui/note.html", htmlWidget.htmlPath)
+        assertEquals("", htmlWidget.entry)
+        assertEquals(220, htmlWidget.height)
+    }
+
+    @Test
+    fun `home widgets fail closed on invalid declarations`() {
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [{"id":"w","name":"W"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [{"id":"w","name":"W","entry":"bad entry"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [{"id":"w","name":"W","entry":"e","html":"../evil.html"}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [{"id":"w","name":"W","html":"ui/w.html","height":60}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(
+                scriptJson(
+                    """, "homeWidgets": [{"id":"w","name":"W","entry":"e"},{"id":"w","name":"W2","entry":"e2"}]"""
+                )
+            ),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(scriptJson(""", "homeWidgets": [${declarations(PluginManifest.MAX_HOME_WIDGETS + 1)}]""")),
+        )
+        assertEquals(
+            PluginManifestErrorCode.INVALID_HOME_WIDGETS,
+            errCode(manifestJson(extra = """, "homeWidgets": [{"id":"w","name":"W","entry":"e"}]""")),
+        )
+    }
+
+    @Test
     fun `parses optional metadata fields and defaults`() {
         val defaults = ok(manifestJson())
         assertEquals("", defaults.license)

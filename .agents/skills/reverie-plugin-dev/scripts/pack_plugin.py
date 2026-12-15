@@ -54,6 +54,7 @@ PANEL_WIDTH_RANGE = (160, 420)
 PANEL_HEIGHT_RANGE = (120, 480)
 DIALOG_WIDTH_RANGE = (220, 460)
 DIALOG_HEIGHT_RANGE = (140, 480)
+HOME_WIDGET_HEIGHT_RANGE = (96, 480)
 STROKE_KEYS = {"enabled", "onStart", "onMove", "onEnd", "intervalMs"}
 STROKE_INTERVAL_RANGE = (1, 32)
 PANEL_HOLD_ANCHORS = {"cursor", "center", "last"}
@@ -278,6 +279,7 @@ def validate_plugin_dir(root: Path) -> list[str]:
         "tools": (False, None, None),
         "panels": (True, PANEL_WIDTH_RANGE, PANEL_HEIGHT_RANGE),
         "dialogs": (True, DIALOG_WIDTH_RANGE, DIALOG_HEIGHT_RANGE),
+        "homeWidgets": (True, None, HOME_WIDGET_HEIGHT_RANGE),
     }
     for decl, (allow_html, w_range, h_range) in decl_specs.items():
         arr = m.get(decl)
@@ -375,8 +377,10 @@ def validate_plugin_dir(root: Path) -> list[str]:
                                 f"{ctx}.stroke", errors,
                             )
             else:
-                check_opt_int_range(item, "width", w_range[0], w_range[1], ctx, errors)
-                check_opt_int_range(item, "height", h_range[0], h_range[1], ctx, errors)
+                if w_range is not None:
+                    check_opt_int_range(item, "width", w_range[0], w_range[1], ctx, errors)
+                if h_range is not None:
+                    check_opt_int_range(item, "height", h_range[0], h_range[1], ctx, errors)
                 if decl == "panels":
                     hold_mode = item.get("holdMode", False)
                     if "holdMode" in item and item["holdMode"] is not None and not isinstance(item["holdMode"], bool):

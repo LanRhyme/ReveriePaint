@@ -5177,6 +5177,7 @@
     <string name="plugin_detail_enable_now">立即启用</string>
     <string name="plugin_detail_tools_summary">注册工具（%1$d）</string>
     <string name="plugin_detail_panels_summary">注册面板（%1$d）</string>
+    <string name="plugin_detail_home_widgets">主页小组件</string>
     <string name="plugin_detail_broken_code">错误码：%1$s</string>
     <string name="plugin_webview_load_failed">插件视图加载失败</string>
     <string name="plugin_detail_filter_run">启动滤镜</string>
@@ -5287,6 +5288,10 @@
     <string name="home_card_quote_title">每日一言</string>
     <string name="home_quote_refresh">换一句</string>
     <string name="home_quote_copied">已复制一言</string>
+    <string name="home_plugin_widget_limit">主页最多同时展示 %1$d 个插件小组件</string>
+    <string name="plugin_home_widget_refresh">刷新小组件</string>
+    <string name="plugin_home_widget_unavailable">插件小组件暂不可用</string>
+    <string name="plugin_home_widget_edit_mode">WebView 小组件将在完成编辑后显示</string>
     <string name="home_edit_drag_hint">按住卡片自由拖拽排序，或点下方卡片添回主页</string>
     <string name="home_card_palette_title">今日灵感色板</string>
     <string name="home_palette_refresh">换一组</string>

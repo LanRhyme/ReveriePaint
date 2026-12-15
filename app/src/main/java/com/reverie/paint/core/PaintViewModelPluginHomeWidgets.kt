@@ -1,0 +1,224 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * PaintViewModelPluginHomeWidgets.kt - 插件声明式主页小组件 (ViewModel partial, AGENTS.md §6)
+ *
+ * 插件在 manifest 的 homeWidgets[] 里声明的每一条都可作为画室主页卡片展示:
+ * - 控件树小组件按无状态重入协议调用入口 (surface == "home_widget")，与面板共用运行令牌与忙碌位
+ * - HTML 小组件直接复用沙盒 WebView 宿主，不经过控件树状态机
+ * - 小组件与内建卡片共用 home_card_layout 的排序/显隐配置 (键为 plugin:<pluginId>:<widgetId>)
+ * - 只有当前可见的小组件才会创建常驻沙盒；隐藏/离开主页立即回收，插件停用/升级/卸载同步清理
+ */
+package com.reverie.paint.core
+
+import android.graphics.Bitmap
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewModelScope
+import com.reverie.paint.core.plugin.PluginSurfaceSandbox
+import com.reverie.paint.model.HomeCardKey
+import com.reverie.paint.model.plugin.PluginType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal const val PLUGIN_HOME_WIDGET_SURFACE = "home_widget"
+private const val PLUGIN_HOME_WIDGET_KEY_PREFIX = "home_widget:"
+
+/** 一个已注册的插件主页小组件 (manifest homeWidgets[] 的一条) */
+internal data class PluginHomeWidgetEntry(
+    val key: String,
+    val pluginId: String,
+    val widgetId: String,
+    val pluginName: String,
+    val name: String,
+    val entry: String,
+    val description: String = "",
+    val iconPath: String? = null,
+    val htmlPath: String? = null,
+    val height: Int? = null,
+) {
+    val cardKey: HomeCardKey.PluginWidget get() = HomeCardKey.PluginWidget(pluginId, widgetId)
+    val usesHtml: Boolean get() = htmlPath != null
+}
+
+internal fun pluginHomeWidgetKey(pluginId: String, widgetId: String): String =
+    "$PLUGIN_HOME_WIDGET_KEY_PREFIX$pluginId:$widgetId"
+
+private fun pluginHomeWidgetKeyPrefix(pluginId: String): String = "$PLUGIN_HOME_WIDGET_KEY_PREFIX$pluginId:"
+
+internal var PaintViewModel.pluginHomeWidgets: List<PluginHomeWidgetEntry> by mutableStateOf(emptyList())
+internal var PaintViewModel.pluginHomeWidgetIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginHomeWidgetSurfaces: Map<String, PluginSurfaceState> by mutableStateOf(emptyMap())
+
+/** 主页当前是否处于展示状态 (控件小组件沙盒只在展示期间允许运行) */
+@Volatile
+private var pluginHomeWidgetHostActive: Boolean = false
+
+private var pluginHomeWidgetIconSeq = 0L
+
+/** 当前主页布局里实际可见的插件小组件卡片键 */
+internal fun PaintViewModel.visiblePluginHomeWidgetCardKeys(): List<HomeCardKey.PluginWidget> =
+    homeCardLayout
+        .visibleCards(pluginHomeWidgets.map { it.cardKey })
+        .filterIsInstance<HomeCardKey.PluginWidget>()
+
+internal fun PaintViewModel.isPluginHomeWidgetVisible(key: String): Boolean {
+    val entry = pluginHomeWidgets.firstOrNull { it.key == key } ?: return false
+    return entry.cardKey in visiblePluginHomeWidgetCardKeys()
+}
+
+/** 按已安装插件重建主页小组件表 (安装/启停/升级/卸载后调用) */
+internal fun PaintViewModel.syncPluginHomeWidgets() {
+    val list = ArrayList<PluginHomeWidgetEntry>()
+    for (p in installedPlugins) {
+        if (p.isBroken || !p.enabled || p.needsPermissionConfirm) continue
+        val manifest = p.manifest ?: continue
+        if (manifest.type != PluginType.SCRIPT_JS) continue
+        val texts = pluginTexts[p.id]
+        val pluginName = texts?.name ?: p.displayName
+        for (d in manifest.homeWidgets) {
+            list.add(
+                PluginHomeWidgetEntry(
+                    key = pluginHomeWidgetKey(p.id, d.id),
+                    pluginId = p.id,
+                    widgetId = d.id,
+                    pluginName = pluginName,
+                    name = texts?.homeWidgetNames?.get(d.id) ?: d.name,
+                    entry = d.entry,
+                    description = d.description,
+                    iconPath = d.iconPath,
+                    htmlPath = d.htmlPath,
+                    height = d.height,
+                ),
+            )
+        }
+    }
+    pluginHomeWidgets = list
+
+    val valid = list.map { it.key }.toSet()
+    val stale = pluginHomeWidgetSurfaces.keys.filter { it !in valid }
+    for (key in stale) {
+        clearPendingSurfaceAction(key)
+        PluginSurfaceSandbox.destroy(key)
+    }
+    pluginHomeWidgetSurfaces = pluginHomeWidgetSurfaces.filterKeys { it in valid }
+
+    val iconTasks = list.mapNotNull { entry ->
+        val path = entry.iconPath ?: return@mapNotNull null
+        val plugin = installedPlugins.firstOrNull { it.id == entry.pluginId } ?: return@mapNotNull null
+        Triple(entry, plugin, path)
+    }
+    val iconSeq = ++pluginHomeWidgetIconSeq
+    if (iconTasks.isEmpty()) {
+        pluginHomeWidgetIcons = emptyMap()
+    } else {
+        pluginHomeWidgetIcons = pluginHomeWidgetIcons.filterKeys { it in valid }
+        viewModelScope.launch(Dispatchers.IO) {
+            val icons = HashMap<String, Bitmap>(iconTasks.size)
+            for ((entry, plugin, path) in iconTasks) {
+                decodePluginEntryIcon(plugin, path, 64)?.let { icons[entry.key] = it }
+            }
+            withContext(Dispatchers.Main) {
+                if (iconSeq != pluginHomeWidgetIconSeq) return@withContext
+                pluginHomeWidgetIcons = icons
+            }
+        }
+    }
+}
+
+/**
+ * 主页可见小组件集合变化时调用: 回收不再可见的小组件状态并首次渲染新可见的小组件。
+ * 已渲染的小组件不会重复请求；覆盖升级通过清空 surface 后再次进入本函数触发刷新。
+ */
+internal fun PaintViewModel.refreshPluginHomeWidgets(visibleKeys: List<String>) {
+    pluginHomeWidgetHostActive = true
+    val visible = visibleKeys.toSet()
+    val stale = pluginHomeWidgetSurfaces.keys.filter { it !in visible }
+    for (key in stale) {
+        clearPendingSurfaceAction(key)
+        pluginHomeWidgetSurfaces = pluginHomeWidgetSurfaces - key
+        PluginSurfaceSandbox.destroy(key)
+    }
+    for (entry in pluginHomeWidgets) {
+        if (entry.key !in visible) continue
+        if (entry.usesHtml) continue
+        if (entry.key in pluginHomeWidgetSurfaces) continue
+        refreshPluginHomeWidgetSurface(entry.key)
+    }
+}
+
+/** 重新执行控件树小组件入口; [force] 为 true 时即使已有控件树也会重新渲染 */
+internal fun PaintViewModel.refreshPluginHomeWidgetSurface(key: String, force: Boolean = false) {
+    val entry = pluginHomeWidgets.firstOrNull { it.key == key } ?: return
+    if (entry.usesHtml) return
+    if (!force && pluginHomeWidgetSurfaces.containsKey(key)) return
+    if (!pluginHomeWidgetHostActive) return
+    if (!isPluginHomeWidgetVisible(key)) return
+    if (isSurfaceHostBusy()) {
+        enqueuePendingSurfaceActionByKind(PENDING_SURFACE_HOME_WIDGET, key, null, null)
+        return
+    }
+    val prev = pluginHomeWidgetSurfaces[key]?.stateJson ?: "{}"
+    runPluginSurface(key, entry.pluginId, entry.entry, PLUGIN_HOME_WIDGET_SURFACE, entry.widgetId, null, null, prev) { st ->
+        if (pluginHomeWidgetHostActive && isPluginHomeWidgetVisible(key)) {
+            pluginHomeWidgetSurfaces = pluginHomeWidgetSurfaces + (key to st)
+        }
+    }
+}
+
+/** 把控件树小组件内的交互回传给脚本入口 */
+internal fun PaintViewModel.dispatchPluginHomeWidgetAction(key: String, actionId: String, value: Any?) {
+    val entry = pluginHomeWidgets.firstOrNull { it.key == key } ?: return
+    if (entry.usesHtml) return
+    if (!pluginHomeWidgetHostActive) return
+    if (!isPluginHomeWidgetVisible(key)) return
+    if (isSurfaceHostBusy()) {
+        enqueuePendingSurfaceActionByKind(PENDING_SURFACE_HOME_WIDGET, key, actionId, value)
+        return
+    }
+    val prev = pluginHomeWidgetSurfaces[key]?.stateJson ?: "{}"
+    runPluginSurface(key, entry.pluginId, entry.entry, PLUGIN_HOME_WIDGET_SURFACE, entry.widgetId, actionId, value, prev) { st ->
+        if (pluginHomeWidgetHostActive && isPluginHomeWidgetVisible(key)) {
+            pluginHomeWidgetSurfaces = pluginHomeWidgetSurfaces + (key to st)
+        }
+    }
+}
+
+/** 离开主页时立即回收所有插件小组件沙盒，避免与绘画页的引擎内存争用 */
+internal fun PaintViewModel.releasePluginHomeWidgetSurfaces() {
+    pluginHomeWidgetHostActive = false
+    for (entry in pluginHomeWidgets) {
+        clearPendingSurfaceAction(entry.key)
+    }
+    val keys = pluginHomeWidgetSurfaces.keys.toList()
+    if (keys.isEmpty()) return
+    for (key in keys) {
+        clearPendingSurfaceAction(key)
+        PluginSurfaceSandbox.destroy(key)
+    }
+    pluginHomeWidgetSurfaces = emptyMap()
+}
+
+/** 覆盖升级时丢弃旧版本的小组件控件树与图标，等待主页重新渲染 */
+internal fun PaintViewModel.invalidatePluginHomeWidgets(pluginId: String) {
+    val prefix = pluginHomeWidgetKeyPrefix(pluginId)
+    val stale = pluginHomeWidgetSurfaces.keys.filter { it.startsWith(prefix) }
+    for (key in stale) {
+        clearPendingSurfaceAction(key)
+        PluginSurfaceSandbox.destroy(key)
+    }
+    pluginHomeWidgetSurfaces = pluginHomeWidgetSurfaces.filterKeys { !it.startsWith(prefix) }
+    pluginHomeWidgetIcons = pluginHomeWidgetIcons.filterKeys { !it.startsWith(prefix) }
+}
+
+internal fun isPluginHomeWidgetHostActive(): Boolean = pluginHomeWidgetHostActive
+
+/** 卸载插件时从持久化主页布局中移除它的小组件位置与显隐配置 */
+internal fun PaintViewModel.prunePluginHomeWidgetCards(pluginId: String) {
+    val current = homeCardLayout
+    val next = current.withoutPluginWidgets(pluginId)
+    if (next != current) {
+        updateHomeCardLayout(next)
+    }
+}

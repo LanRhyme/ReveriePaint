@@ -34,6 +34,7 @@ class PluginLocalizationTest {
         assertTrue(t.toolNames.isEmpty())
         assertTrue(t.panelNames.isEmpty())
         assertTrue(t.dialogNames.isEmpty())
+        assertTrue(t.homeWidgetNames.isEmpty())
     }
 
     @Test
@@ -85,7 +86,8 @@ class PluginLocalizationTest {
               "actions": {"run": "运行", "blank": "   ", "bad": 42},
               "tools": {"invert": "反色工具", "empty": ""},
               "panels": {"palette": "色板面板", "bad": null},
-              "dialogs": {"settings": "插件设置", "nested": {"x": "y"}}
+              "dialogs": {"settings": "插件设置", "nested": {"x": "y"}},
+              "homeWidgets": {"palette": "主页色板", "blank": "  "}
             }
             """.trimIndent(),
         )!!
@@ -94,6 +96,7 @@ class PluginLocalizationTest {
         assertEquals(mapOf("invert" to "反色工具"), t.toolNames)
         assertEquals(mapOf("palette" to "色板面板"), t.panelNames)
         assertEquals(mapOf("settings" to "插件设置"), t.dialogNames)
+        assertEquals(mapOf("palette" to "主页色板"), t.homeWidgetNames)
     }
 
     @Test

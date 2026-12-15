@@ -38,6 +38,7 @@ private const val MAX_PENDING_SURFACE_ACTIONS = 8
 internal const val PENDING_SURFACE_PANEL = 0
 internal const val PENDING_SURFACE_DIALOG = 1
 internal const val PENDING_SURFACE_SETTINGS = 2
+internal const val PENDING_SURFACE_HOME_WIDGET = 3
 
 private class PendingSurfaceAction(
     val kind: Int,
@@ -133,11 +134,14 @@ internal fun clearPendingSurfaceAction(key: String) {
 internal fun clearPendingSurfaceActionsByPlugin(pluginId: String) {
     val panelPrefix = "panel:$pluginId:"
     val dialogPrefix = "dialog:$pluginId:"
+    val homeWidgetPrefix = "home_widget:$pluginId:"
     val settingsKey = pluginSettingsSurfaceKey(pluginId)
     val iter = pendingSurfaceActions.keys.iterator()
     while (iter.hasNext()) {
         val k = iter.next()
-        if (k.startsWith(panelPrefix) || k.startsWith(dialogPrefix) || k == settingsKey) {
+        if (k.startsWith(panelPrefix) || k.startsWith(dialogPrefix) ||
+            k.startsWith(homeWidgetPrefix) || k == settingsKey
+        ) {
             iter.remove()
         }
     }
@@ -291,6 +295,15 @@ internal fun PaintViewModel.drainNextPendingSurfaceAction() {
                         refreshPluginSettingsSurface(pending.pluginId)
                     } else {
                         dispatchPluginSettingsSurfaceAction(pending.pluginId, pending.actionId, pending.value)
+                    }
+                }
+                PENDING_SURFACE_HOME_WIDGET -> {
+                    if (!isPluginHomeWidgetHostActive()) continue
+                    if (pluginHomeWidgets.none { it.key == pending.key }) continue
+                    if (pending.actionId == null) {
+                        refreshPluginHomeWidgetSurface(pending.key, force = true)
+                    } else {
+                        dispatchPluginHomeWidgetAction(pending.key, pending.actionId, pending.value)
                     }
                 }
                 else -> {

@@ -5178,6 +5178,7 @@
     <string name="plugin_detail_enable_now">Enable</string>
     <string name="plugin_detail_tools_summary">Registered tools (%1$d)</string>
     <string name="plugin_detail_panels_summary">Registered panels (%1$d)</string>
+    <string name="plugin_detail_home_widgets">Home widgets</string>
     <string name="plugin_detail_broken_code">Error code: %1$s</string>
     <string name="plugin_webview_load_failed">Failed to load plugin view</string>
     <string name="plugin_detail_filter_run">Launch filter</string>
@@ -5288,6 +5289,10 @@
     <string name="home_card_quote_title">Daily Quote</string>
     <string name="home_quote_refresh">Next quote</string>
     <string name="home_quote_copied">Quote copied</string>
+    <string name="home_plugin_widget_limit">Up to %1$d plugin widgets can be shown on the home page</string>
+    <string name="plugin_home_widget_refresh">Refresh widget</string>
+    <string name="plugin_home_widget_unavailable">Plugin widget is unavailable</string>
+    <string name="plugin_home_widget_edit_mode">WebView widget appears after editing</string>
     <string name="home_edit_drag_hint">Drag cards freely to reorder, or tap + below to add more</string>
     <string name="home_card_palette_title">Color Inspiration</string>
     <string name="home_palette_refresh">Shuffle</string>

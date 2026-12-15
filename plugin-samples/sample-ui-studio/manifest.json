@@ -70,5 +70,13 @@
       "width": 320,
       "height": 260
     }
+  ],
+  "homeWidgets": [
+    {
+      "id": "studioHome",
+      "name": "Studio Home Palette",
+      "description": "Quick brush tint swatches on the home page",
+      "entry": "homeWidgetStudio"
+    }
   ]
 }

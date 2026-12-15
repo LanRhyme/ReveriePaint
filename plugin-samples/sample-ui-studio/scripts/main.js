@@ -78,3 +78,23 @@ function panelWidgetStudio(ctx) {
     }
   };
 }
+
+function homeWidgetStudio(ctx) {
+  var state = ctx.state || {};
+  if (typeof state.swatch !== "number") state.swatch = 0;
+  var palette = ["#6D8A96", "#A68A7B", "#8E9E82", "#B58D8D"];
+  if (ctx.action === "homeSwatches" && typeof ctx.value === "number") {
+    state.swatch = ctx.value;
+    invokeJson("brush.setColor", { color: palette[state.swatch] || palette[0] });
+  }
+  return {
+    state: state,
+    tree: {
+      items: [
+        { type: "text", label: "Brush tint", value: palette[state.swatch] || palette[0] },
+        { type: "swatches", id: "homeSwatches", colors: palette, selected: state.swatch, columns: 4 },
+        { type: "callout", text: "Tap a swatch to set the brush color", tone: "info" }
+      ]
+    }
+  };
+}

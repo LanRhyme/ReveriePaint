@@ -8,6 +8,7 @@ Demonstrates metadata, multi-entry UI integration, and Markdown documentation in
 - **Tool**: `Note Layer Tool` registers onto the tool rail with dedicated parameters
 - **Panels**: `Widget Studio` (declarative widget tree) and `WebView Studio` (sandboxed HTML UI)
 - **Dialog**: `Studio Preferences` opens a declarative parameter form
+- **Home widget**: `Studio Home Palette` shows quick brush tint swatches on the home page (add it from the home edit tray)
 
 ## Quick Start
 

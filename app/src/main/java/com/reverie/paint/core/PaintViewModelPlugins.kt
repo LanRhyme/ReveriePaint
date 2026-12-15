@@ -120,6 +120,7 @@ private fun PaintViewModel.syncAllPluginRegistries() {
     syncPluginTools()
     syncPluginPanels()
     syncPluginDialogs()
+    syncPluginHomeWidgets()
     syncPluginShortcuts()
     syncPluginEventListeners()
 }
@@ -203,6 +204,7 @@ internal fun PaintViewModel.importPluginFromUri(uri: Uri) {
                 ModelJobRegistry.cancelPlugin(this@importPluginFromUri, upgradedId, "plugin upgraded")
                 clearPendingSurfaceActionsByPlugin(upgradedId)
                 invalidatePluginPanelParams(upgradedId)
+                invalidatePluginHomeWidgets(upgradedId)
                 invalidatePluginSettingsState(upgradedId)
                 val panelPrefix = "panel:$upgradedId:"
                 pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
@@ -378,6 +380,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
     resetPluginGestureSuppressions(id)
     clearPendingSurfaceActionsByPlugin(id)
     invalidatePluginPanelParams(id)
+    invalidatePluginHomeWidgets(id)
     invalidatePluginSettingsState(id)
     val panelPrefix = "panel:$id:"
     pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { !it.startsWith(panelPrefix) }
@@ -416,6 +419,7 @@ internal fun PaintViewModel.confirmUninstallPlugin(id: String) {
             }
             cleanupUninstalledPluginShortcuts(id)
             syncAllPluginRegistries()
+            prunePluginHomeWidgetCards(id)
             if (pluginFormPluginId == id) closePluginForm()
             if (pluginDetailId == id) closePluginDetail()
             if (pluginConsolePluginId == id) {
@@ -1009,6 +1013,7 @@ internal fun PaintViewModel.resetPluginRuntimeState() {
     closePluginDetail()
     pluginBrushImportBusy = false
     pluginPanelSurfaces = emptyMap()
+    releasePluginHomeWidgetSurfaces()
     closePluginDialog()
     clearAllPendingSurfaceActions()
     PluginSurfaceSandbox.destroyAll()

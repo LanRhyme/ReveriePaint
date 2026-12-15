@@ -86,6 +86,10 @@
   "dialogs": [
     { "id": "exportDlg", "name": "Settings", "entry": "renderDialog", "width": 320, "height": 280, "stylus": false }
   ],
+  "homeWidgets": [
+    { "id": "palette", "name": "Home Palette", "description": "Quick swatches", "entry": "homePalette", "icon": "icons/palette.png" },
+    { "id": "note", "name": "Quick Note", "html": "ui/note.html", "height": 180 }
+  ],
   "listeners": [
     { "event": "tool.changed", "entry": "onToolChanged", "throttleMs": 120 }
   ]
@@ -120,14 +124,14 @@
 |---|---|---|
 | `filter_shader` | `shader` | Fragment Shader 相对路径（如 `shaders/main.frag`），可附带 `params` |
 | `pixel_wasm` | `wasm` | WASM 模块相对路径（如 `wasm/main.wasm`），可附带 `params` |
-| `script_js` | `script` | QuickJS 脚本相对路径（如 `scripts/main.js`），可附带 `params`、`actions`、`tools`、`panels`、`dialogs`、`bus`、`models.json` |
+| `script_js` | `script` | QuickJS 脚本相对路径（如 `scripts/main.js`），可附带 `params`、`actions`、`tools`、`panels`、`dialogs`、`homeWidgets`、`bus`、`models.json` |
 | `resource_pack` | 以下至少其一 | `palette` / `gradient` / `pattern` / `brushes`（`.kpp` / `.abr` 数组，上限 `32` 条） |
 
-> 非 `script_js` 类型若声明 `tools`、`panels` 或 `dialogs` 会直接导致整份 `manifest.json` 被拒绝
+> 非 `script_js` 类型若声明 `tools`、`panels`、`dialogs` 或 `homeWidgets` 会直接导致整份 `manifest.json` 被拒绝
 
-### 2.3 `actions` / `tools` / `panels` / `dialogs` 子声明规范
+### 2.3 `actions` / `tools` / `panels` / `dialogs` / `homeWidgets` 子声明规范
 
-四类条目均最多声明 `8` 条，共享同一套可选说明与快捷键字段:
+五类条目均最多声明 `8` 条，共享同一套可选说明与快捷键字段（`homeWidgets` 不使用 `shortcut` / `stylus`）:
 
 - `id`: 必填，ASCII 标识符（`^[A-Za-z_][A-Za-z0-9_]{0,63}$`），在同数组内唯一
 - `name`: 必填，非空且 `<= 100` 字符
@@ -143,6 +147,7 @@
   - `intervalMs` 缺省 `32`，合法范围 `1..32`（`ms`）
 - `panels[]`: 支持 `html` 相对路径及可选声明初始宽高 `width` (`160..420`)、`height` (`120..480`)（运行时可通过 `panel.setBounds` 扩展调整到 `120..560` x `96..640 dp`）；支持 `holdMode: true` + `holdAnchor` (`"cursor" | "center" | "last"`) 按住呼出、松开自动收起/关闭
 - `dialogs[]`: 支持 `html` 相对路径及可选 `width` (`220..460`)、`height` (`140..480`)
+- `homeWidgets[]`: 声明主页小组件，`entry` 与 `html` 至少给出其一（`html` 优先），`html` 可附带 `height` (`96..480`，控件树形态自适应内容高度)；`icon` 用作卡片与托盘图标；小组件键为 `plugin:<pluginId>:<widgetId>`
 
 ### 2.6 `listeners` 后台粗粒度事件监听
 
@@ -251,9 +256,11 @@
   "actions": { "runStep": "执行步骤" },
   "tools": { "inkHelper": "勾线助手" },
   "panels": { "mainPanel": "工作室面板" },
-  "dialogs": { "exportDlg": "导出设置" }
+  "dialogs": { "exportDlg": "导出设置" },
+  "homeWidgets": { "palette": "主页色板" }
 }
 ```
 
 - 匹配顺序: 先精确匹配完整区域标签（如 `zh-CN` / `zh-Hans`），未命中再回落语言主标签（如 `zh`），最后回落 `manifest.json` / `params.json` 原文
 - `readme` 字段若在本地化文件内覆盖，同样须通过 `PluginPathGuard` 与 `128 KiB` 大小上限校验
+- `homeWidgets` 映射的小组件 id 与 `manifest.json` 中 `homeWidgets[].id` 一致，用于主页卡片标题与编辑托盘显示

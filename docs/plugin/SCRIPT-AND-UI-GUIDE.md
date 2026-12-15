@@ -14,7 +14,7 @@
   - `host.log(...args)`: 写入 `PluginDiagnostics` 日志流（底层经内部 `__log` 通道）；在「脚本控制台」执行期间同步以 `[log] <msg>` 实时回显至控制台输出区
   - `console.log` / `console.info` / `console.warn` / `console.error`: `host.log` 的标准全局别名，同样写入 `PluginDiagnostics` 并实时回显到脚本控制台
   - `host.base64.encode(Uint8Array) -> string` / `host.base64.decode(string) -> Uint8Array`: 沙盒启动时注入的零依赖二进制编解码，专为 `pixels.read` / `pixels.write` / `wasm.run` / `workspace.*` / `file.*` 服务
-- **入口函数**: 默认 `function main(params)`；若通过 `actions[]` / `tools[]` / `panels[]` / `dialogs[]` / `jobs.afterScript` 触发，宿主按声明调用对应全局函数名，函数必须声明在全局作用域
+- **入口函数**: 默认 `function main(params)`；若通过 `actions[]` / `tools[]` / `panels[]` / `dialogs[]` / `homeWidgets[]` / `jobs.afterScript` 触发，宿主按声明调用对应全局函数名，函数必须声明在全局作用域
 
 ```js
 function invoke(method, args) {
@@ -52,9 +52,9 @@ invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data:
 
 ## 2. 控件树 DSL (`PluginWidgetTree`)
 
-当 `panels[]` 或 `dialogs[]` 未声明 `html` 且未声明 `params` 时，宿主在 `PluginSurfaceSandbox` 内保留 `16 MiB` 常驻 QuickJS 实例并按无状态重入协议渲染控件树:
+当 `panels[]` 或 `dialogs[]` 未声明 `html` 且未声明 `params` 时，以及 `homeWidgets[]` 未声明 `html` 时，宿主在 `PluginSurfaceSandbox` 内保留 `16 MiB` 常驻 QuickJS 实例并按无状态重入协议渲染控件树:
 
-- **入参 `ctx`**: `{ "surface": "panel" | "dialog", "id": "<panelOrDialogId>", "action": string | null, "value": any, "state": object }`（点击对话框「确定」按钮时下发 `action = "__confirm__"`）
+- **入参 `ctx`**: `{ "surface": "panel" | "dialog" | "home_widget", "id": "<panelOrDialogId | widgetId>", "action": string | null, "value": any, "state": object }`（点击对话框「确定」按钮时下发 `action = "__confirm__"`；主页小组件的 `surface` 为 `"home_widget"`，`id` 为小组件 id）
 - **返回值**: `{ "tree": { "title"?: string, "width"?: number, "items": [...] }, "state"?: object }`
 - **严格校验**: 控件树校验采用 fail-closed，数值不自动钳制、缺失 `label` 不回落，任何违规直接整树报错
 
@@ -143,8 +143,46 @@ invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data:
   - `window.reverie.invoke(method, argsObject)` — 同步调用（返回已解析的 `{ok, value|error}` 对象）；受全局互斥锁限制（超 `2s` 返回 `host busy`）且与宏脚本/控制台互斥
   - `window.reverie.invokeAsync(method, argsObject)` — 在 IO 协程异步执行的 `Promise<{ok, value|error}>`，强烈建议在面板轮询与常规交互中优先使用并做好 `ok === false` 静默降级
   - `window.reverie.on(type, handler)` / `window.reverie.off(type, handler)` — 订阅宿主推送事件（需具备 `document_meta` 权限），支持精确事件名、`*` 全事件以及 `"pointer"` 实时指针推送（按约 `32ms` 增量节流），`on()` 返回取消订阅函数
-  - `window.reverie.closePanel()` — 从 WebView 内主动关闭当前宿主浮动面板
-  - `window.reverie.log(...args)` — 转发至 `PluginDiagnostics`（单条截断 `500` 字符）
+- `window.reverie.closePanel()` — 从 WebView 内主动关闭当前宿主浮动面板（主页小组件没有可关闭的浮动面板，调用为空操作）
+- `window.reverie.log(...args)` — 转发至 `PluginDiagnostics`（单条截断 `500` 字符）
+
+### 3.1 主页小组件 (`homeWidgets[]`)
+
+`script_js` 插件可在 `manifest.json` 声明 `homeWidgets[]`，宿主将其注册为画室主页的可自定义卡片:
+
+- **声明字段**: `id`（ASCII 标识符）、`name`、`description?`、`icon?`、`entry`（控件树入口）与 `html`（沙盒 HTML 入口）至少给出其一；给出 `html` 时可附带 `height`（`96..480 dp`，内容区高度）；单插件最多 8 个
+- **添加与布局**: 用户在主页右上角「编辑布局」中从「已隐藏卡片」托盘添加，小组件与内建卡片一起拖拽排序、隐藏并持久化到 `home_card_layout`；最多同时展示 4 个插件小组件
+- **控件树入口**: 宿主以 `{ surface: "home_widget", id: "<widgetId>", action, value, state }` 调用 `entry`，脚本返回 `{ tree, state }`（控件树结构、上限与交互回传规则同面板）。卡片宽度由主页栏宽决定，`tree.width` 被忽略；`tree.title` 可选（卡片标题由宿主显示 `homeWidgets[].name`）
+- **HTML 入口**: 复用与面板相同的沙盒 WebView、CSP、`--rv-*` 主题变量与 `window.reverie` 桥接，页面填满声明高度的内容区；进入编辑布局时暂停加载，完成后重新载入
+- **刷新与生命周期**: 卡片右上角刷新按钮对控件树重新调用入口（`action = null`），对 HTML 重新载入 WebView；只有当前可见的小组件才会创建常驻沙盒，隐藏或离开主页即回收，插件停用/卸载同步隐藏并清理，覆盖升级自动刷新
+- **运行上下文**: 主页没有打开的画布文档，`document.*` / `layers.*` / `pixels.*` 等文档接口可能失败或返回空，请优先使用 `store.*` / `settings.*` / `palette.*` / `net.*` 等应用级接口并始终检查返回值的 `ok`。权限校验与其它 `script_js` 入口完全一致
+
+```json
+{
+  "id": "palette",
+  "name": "Home Palette",
+  "description": "Quick swatches on the home page",
+  "entry": "homePalette"
+}
+```
+
+```js
+function homePalette(ctx) {
+  var state = ctx.state || {};
+  if (typeof state.swatch !== "number") state.swatch = 0;
+  if (ctx.action === "pick" && typeof ctx.value === "number") state.swatch = ctx.value;
+  var colors = ["#6D8A96", "#A68A7B", "#8E9E82", "#B58D8D"];
+  return {
+    state: state,
+    tree: {
+      items: [
+        { type: "swatches", id: "pick", colors: colors, selected: state.swatch, columns: 4 },
+        { type: "text", label: "Selected", value: colors[state.swatch] }
+      ]
+    }
+  };
+}
+```
 
 ---
 

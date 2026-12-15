@@ -25,7 +25,7 @@ description: 设计、脚手架生成、校验并打包 ReveriePaint `.revplugin
 
 | 需求场景 | 推荐 `type` | UI / 入口形态 |
 |---|---|---|
-| 图层/选区/笔刷/导出/动画自动化、文件交互、网络或 AI 推理 | `script_js` | 主入口 / `actions[]` 多动作 / `tools[]` 工具 / `panels[]` 面板 / `dialogs[]` 对话框 |
+| 图层/选区/笔刷/导出/动画自动化、文件交互、网络或 AI 推理 | `script_js` | 主入口 / `actions[]` 多动作 / `tools[]` 工具 / `panels[]` 面板 / `dialogs[]` 对话框 / `homeWidgets[]` 主页小组件 |
 | 实时 GPU 图像滤镜（调色、卷积、光学特效） | `filter_shader` | `shaders/main.frag` + `params.json` |
 | CPU 密集像素算法（C/C++/Rust/Zig 编译产物） | `pixel_wasm` | `wasm/main.wasm` + `params.json` |
 | 色板、渐变、图案、`.kpp`/`.abr` 笔刷合集分发 | `resource_pack` | `palette` / `gradient` / `pattern` / `brushes` + `palette_write` 权限 |
@@ -145,6 +145,10 @@ python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plug
    - `tool.list` / `tool.select` 支持枚举内建工具与本插件工具并切换工具或画笔橡皮模式，`tool.changed` 同步覆盖插件工具间切换与橡皮模式切换；`tool.options.get` / `tool.options.set` 可读写防抖、填充、圈涂、选区、渐变、形状、液化、取色器与标尺选项，`guide.get` / `guide.set` 可读写辅助参考线与对称/透视配置，`ui.toast` 可弹出莫兰迪轻提示
    - 插件声明的动作/工具/面板/对话框默认同步至各品牌手写笔侧键与 S Pen 隔空手势选择列表，可用 `"stylus": false` 单独隐藏
    - `manifest.json` 的 `settings` 挂载于插件详情「设置」标签页（搭配 `settings.*` API）；`listeners[]` 需 `document_meta` 权限并按 `throttleMs` 异步节流回调（含 `tool.changed`、`tool.options.changed`、`guide.changed` 等）
+11. **主页小组件 (`homeWidgets[]`)**:
+    - 仅 `script_js` 可声明，单插件最多 `8` 个；`entry`（控件树，`ctx.surface == "home_widget"`，`ctx.id == widgetId`，返回 `{tree, state}`）与 `html`（沙盒 WebView，可配 `height: 96..480`）至少给出其一，`html` 优先
+    - 用户从主页「编辑布局」的隐藏卡片托盘添加；小组件与内建主页卡片共用拖拽/显隐布局，最多同时展示 `4` 个插件小组件
+    - 主页没有打开的文档，小组件入口应只使用 `store.*` / `settings.*` / `palette.*` / `net.*` 等应用级接口并检查 `ok`；可见时才驻留沙盒，隐藏/离开主页立即回收
 
 ---
 

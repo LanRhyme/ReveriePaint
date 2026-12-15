@@ -83,6 +83,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -138,10 +139,15 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.goCreate
 import com.reverie.paint.core.goReplay
 import com.reverie.paint.core.openProjectFromGallery
+import com.reverie.paint.core.pluginHomeWidgets
+import com.reverie.paint.core.pluginUpgradeRevision
+import com.reverie.paint.core.refreshPluginHomeWidgets
+import com.reverie.paint.core.releasePluginHomeWidgetSurfaces
 import com.reverie.paint.core.startPainting
 import com.reverie.paint.core.updateHomeCardLayout
 import com.reverie.paint.model.CreationStatsSummary
 import com.reverie.paint.model.HomeCardId
+import com.reverie.paint.model.HomeCardKey
 import com.reverie.paint.model.HomeCardLayoutConfig
 import com.reverie.paint.model.Project
 import com.reverie.paint.model.ReleaseNotesLocalizer
@@ -337,15 +343,15 @@ internal fun StudioHomeContent(
 
     // 自由拖拽状态
     var rootContainerOffset by remember { mutableStateOf(Offset.Zero) }
-    val cardBoundsMap = remember { mutableStateMapOf<HomeCardId, Rect>() }
-    val dragHandleBoundsMap = remember { mutableStateMapOf<HomeCardId, Rect>() }
-    val hideButtonBoundsMap = remember { mutableStateMapOf<HomeCardId, Rect>() }
-    var draggingCardId by remember { mutableStateOf<HomeCardId?>(null) }
+    val cardBoundsMap = remember { mutableStateMapOf<HomeCardKey, Rect>() }
+    val dragHandleBoundsMap = remember { mutableStateMapOf<HomeCardKey, Rect>() }
+    val hideButtonBoundsMap = remember { mutableStateMapOf<HomeCardKey, Rect>() }
+    var draggingCardId by remember { mutableStateOf<HomeCardKey?>(null) }
     var dragOriginRect by remember { mutableStateOf<Rect?>(null) }
     var dragStartPointerRoot by remember { mutableStateOf(Offset.Zero) }
     var dragDelta by remember { mutableStateOf(Offset.Zero) }
     var lastSwapTimeMs by remember { mutableLongStateOf(0L) }
-    var lastSwappedWith by remember { mutableStateOf<HomeCardId?>(null) }
+    var lastSwappedWith by remember { mutableStateOf<HomeCardKey?>(null) }
 
     BackHandler(enabled = isEditingLayout) {
         isEditingLayout = false
@@ -440,11 +446,31 @@ internal fun StudioHomeContent(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val pluginWidgetEntries = vm.pluginHomeWidgets
+    val availablePluginCards = remember(pluginWidgetEntries) { pluginWidgetEntries.map { it.cardKey } }
+    val pluginWidgetByCardKey = remember(pluginWidgetEntries) {
+        pluginWidgetEntries.associateBy { it.cardKey }
+    }
+    val pluginWidgetTitles = remember(pluginWidgetEntries) {
+        pluginWidgetEntries.associate { it.cardKey to it.name }
+    }
     val layoutConfig = vm.homeCardLayout.normalized()
-    val visibleCards = layoutConfig.visibleCards
-    val hiddenCards = layoutConfig.order.filter { it in layoutConfig.hidden }
+    val visibleCards = layoutConfig.visibleCards(availablePluginCards)
+    val hiddenCards = layoutConfig.hiddenCards(availablePluginCards)
+    val heroCardKey = HomeCardKey.Builtin(HomeCardId.CONTINUE_ARTWORK)
     val latestVisibleCards by rememberUpdatedState(visibleCards)
     val latestConfig by rememberUpdatedState(layoutConfig)
+    val latestAvailablePluginCards by rememberUpdatedState(availablePluginCards)
+
+    val visiblePluginWidgetKeys = visibleCards
+        .filterIsInstance<HomeCardKey.PluginWidget>()
+        .mapNotNull { pluginWidgetByCardKey[it]?.key }
+    LaunchedEffect(visiblePluginWidgetKeys, vm.pluginUpgradeRevision) {
+        vm.refreshPluginHomeWidgets(visiblePluginWidgetKeys)
+    }
+    DisposableEffect(Unit) {
+        onDispose { vm.releasePluginHomeWidgetSurfaces() }
+    }
 
     LaunchedEffect(visibleCards) {
         cardBoundsMap.keys.retainAll(visibleCards.toSet())
@@ -453,8 +479,12 @@ internal fun StudioHomeContent(
     }
 
     val quoteCopiedToast = stringResource(R.string.home_quote_copied)
+    val pluginWidgetLimitToast = stringResource(
+        R.string.home_plugin_widget_limit,
+        HomeCardLayoutConfig.MAX_VISIBLE_PLUGIN_WIDGETS,
+    )
 
-    val renderCardBody: @Composable (HomeCardId) -> Unit = { cardId ->
+    val renderBuiltinCardBody: @Composable (HomeCardId) -> Unit = { cardId ->
         when (cardId) {
             HomeCardId.CONTINUE_ARTWORK -> EaselSpotlightCard(
                 colors = colors,
@@ -594,7 +624,25 @@ internal fun StudioHomeContent(
         }
     }
 
-    val startCardDrag: (HomeCardId, Offset, Boolean) -> Unit = { cardId, pointerRoot, enterEdit ->
+    val renderCardBody: @Composable (HomeCardKey) -> Unit = { cardKey ->
+        when (cardKey) {
+            is HomeCardKey.Builtin -> renderBuiltinCardBody(cardKey.id)
+            is HomeCardKey.PluginWidget -> {
+                val entry = pluginWidgetByCardKey[cardKey]
+                if (entry != null) {
+                    PluginHomeWidgetCard(
+                        vm = vm,
+                        colors = colors,
+                        hazeState = effectiveHaze,
+                        entry = entry,
+                        isEditing = isEditingLayout,
+                    )
+                }
+            }
+        }
+    }
+
+    val startCardDrag: (HomeCardKey, Offset, Boolean) -> Unit = { cardId, pointerRoot, enterEdit ->
         if (enterEdit) {
             isEditingLayout = true
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -622,7 +670,7 @@ internal fun StudioHomeContent(
                 if (target != null && (target != lastSwappedWith || now - lastSwapTimeMs > 550L)) {
                     lastSwapTimeMs = now
                     lastSwappedWith = target
-                    vm.updateHomeCardLayout(latestConfig.moveTo(activeId, target))
+                    vm.updateHomeCardLayout(latestConfig.moveTo(activeId, target, latestAvailablePluginCards))
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 }
             }
@@ -636,24 +684,26 @@ internal fun StudioHomeContent(
         lastSwappedWith = null
     }
 
-    val renderDraggableModule: @Composable (HomeCardId, Modifier) -> Unit = { cardId, mod ->
-        key(cardId) {
-            val isBeingDragged = draggingCardId == cardId
+    val renderDraggableModule: @Composable (HomeCardKey, Modifier) -> Unit = { cardKey, mod ->
+        key(cardKey) {
+            val isBeingDragged = draggingCardId == cardKey
             EditableCardSlot(
-                cardId = cardId,
+                cardKey = cardKey,
                 isEditing = isEditingLayout,
                 isBeingDragged = isBeingDragged,
                 canHide = visibleCards.size > 1,
                 colors = colors,
-                onBoundsChanged = { rect -> cardBoundsMap[cardId] = rect },
-                onHandleBoundsChanged = { rect -> dragHandleBoundsMap[cardId] = rect },
-                onHideBoundsChanged = { rect -> hideButtonBoundsMap[cardId] = rect },
+                onBoundsChanged = { rect -> cardBoundsMap[cardKey] = rect },
+                onHandleBoundsChanged = { rect -> dragHandleBoundsMap[cardKey] = rect },
+                onHideBoundsChanged = { rect -> hideButtonBoundsMap[cardKey] = rect },
                 onHide = {
-                    vm.updateHomeCardLayout(latestConfig.toggleVisibility(cardId))
+                    vm.updateHomeCardLayout(
+                        latestConfig.toggleVisibility(cardKey, latestAvailablePluginCards),
+                    )
                 },
                 modifier = mod,
             ) {
-                renderCardBody(cardId)
+                renderCardBody(cardKey)
             }
         }
     }
@@ -837,7 +887,7 @@ internal fun StudioHomeContent(
 
                         when {
                             isLandscapeSplit -> {
-                                val leftCount = if (HomeCardId.CONTINUE_ARTWORK in visibleCards) {
+                                val leftCount = if (heroCardKey in visibleCards) {
                                     (visibleCards.size / 3).coerceIn(1, 2)
                                 } else {
                                     (visibleCards.size + 1) / 2
@@ -851,20 +901,20 @@ internal fun StudioHomeContent(
                                     verticalAlignment = Alignment.Top,
                                 ) {
                                     Column(
-                                        modifier = Modifier.weight(if (HomeCardId.CONTINUE_ARTWORK in leftCards) 1.12f else 1f),
+                                        modifier = Modifier.weight(if (heroCardKey in leftCards) 1.12f else 1f),
                                         verticalArrangement = Arrangement.spacedBy(14.dp),
                                     ) {
-                                        for (cardId in leftCards) {
-                                            renderDraggableModule(cardId, Modifier.fillMaxWidth())
+                                        for (cardKey in leftCards) {
+                                            renderDraggableModule(cardKey, Modifier.fillMaxWidth())
                                         }
                                     }
                                     if (rightCards.isNotEmpty()) {
                                         Column(
-                                            modifier = Modifier.weight(if (HomeCardId.CONTINUE_ARTWORK in leftCards) 0.95f else 1f),
+                                            modifier = Modifier.weight(if (heroCardKey in leftCards) 0.95f else 1f),
                                             verticalArrangement = Arrangement.spacedBy(12.dp),
                                         ) {
-                                            for (cardId in rightCards) {
-                                                renderDraggableModule(cardId, Modifier.fillMaxWidth())
+                                            for (cardKey in rightCards) {
+                                                renderDraggableModule(cardKey, Modifier.fillMaxWidth())
                                             }
                                         }
                                     }
@@ -872,8 +922,8 @@ internal fun StudioHomeContent(
                             }
 
                             isTabletPortrait -> {
-                                val heroFirst = visibleCards.firstOrNull() == HomeCardId.CONTINUE_ARTWORK
-                                val topHero = if (heroFirst) HomeCardId.CONTINUE_ARTWORK else null
+                                val heroFirst = visibleCards.firstOrNull() == heroCardKey
+                                val topHero = if (heroFirst) heroCardKey else null
                                 val rest = if (heroFirst) visibleCards.drop(1) else visibleCards
 
                                 if (topHero != null) {
@@ -891,8 +941,8 @@ internal fun StudioHomeContent(
                                             modifier = Modifier.weight(1f),
                                             verticalArrangement = Arrangement.spacedBy(14.dp),
                                         ) {
-                                            for (cardId in colA) {
-                                                renderDraggableModule(cardId, Modifier.fillMaxWidth())
+                                            for (cardKey in colA) {
+                                                renderDraggableModule(cardKey, Modifier.fillMaxWidth())
                                             }
                                         }
                                         if (colB.isNotEmpty()) {
@@ -900,8 +950,8 @@ internal fun StudioHomeContent(
                                                 modifier = Modifier.weight(1f),
                                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                                             ) {
-                                                for (cardId in colB) {
-                                                    renderDraggableModule(cardId, Modifier.fillMaxWidth())
+                                                for (cardKey in colB) {
+                                                    renderDraggableModule(cardKey, Modifier.fillMaxWidth())
                                                 }
                                             }
                                         }
@@ -914,8 +964,8 @@ internal fun StudioHomeContent(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    for (cardId in visibleCards) {
-                                        renderDraggableModule(cardId, Modifier.fillMaxWidth())
+                                    for (cardKey in visibleCards) {
+                                        renderDraggableModule(cardKey, Modifier.fillMaxWidth())
                                     }
                                 }
                             }
@@ -928,10 +978,25 @@ internal fun StudioHomeContent(
                         ) {
                             HiddenCardsTray(
                                 hiddenCards = hiddenCards,
+                                pluginWidgetTitles = pluginWidgetTitles,
                                 colors = colors,
                                 hazeState = effectiveHaze,
-                                onRestoreCard = { cardId ->
-                                    vm.updateHomeCardLayout(layoutConfig.toggleVisibility(cardId))
+                                onRestoreCard = { cardKey ->
+                                    val visiblePluginWidgetCount =
+                                        visibleCards.count { it is HomeCardKey.PluginWidget }
+                                    if (cardKey is HomeCardKey.PluginWidget &&
+                                        visiblePluginWidgetCount >= HomeCardLayoutConfig.MAX_VISIBLE_PLUGIN_WIDGETS
+                                    ) {
+                                        Toast.makeText(
+                                            context,
+                                            pluginWidgetLimitToast,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    } else {
+                                        vm.updateHomeCardLayout(
+                                            layoutConfig.toggleVisibility(cardKey, availablePluginCards),
+                                        )
+                                    }
                                 },
                             )
                         }
@@ -972,7 +1037,7 @@ internal fun StudioHomeContent(
 
 @Composable
 private fun EditableCardSlot(
-    cardId: HomeCardId,
+    cardKey: HomeCardKey,
     isEditing: Boolean,
     isBeingDragged: Boolean,
     canHide: Boolean,
@@ -987,7 +1052,7 @@ private fun EditableCardSlot(
     val scale by animateFloatAsState(
         targetValue = if (isEditing && !isBeingDragged) 0.988f else 1f,
         animationSpec = Motion.springSpec(dampingRatio = 0.8f, stiffness = 420f),
-        label = "EditCardScale_${cardId.key}",
+        label = "EditCardScale_${cardKey.key}",
     )
 
     Box(
@@ -1071,10 +1136,11 @@ private fun EditableCardSlot(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HiddenCardsTray(
-    hiddenCards: List<HomeCardId>,
+    hiddenCards: List<HomeCardKey>,
+    pluginWidgetTitles: Map<HomeCardKey.PluginWidget, String>,
     colors: AppColors,
     hazeState: HazeState?,
-    onRestoreCard: (HomeCardId) -> Unit,
+    onRestoreCard: (HomeCardKey) -> Unit,
 ) {
     StudioGlassSurface(
         colors = colors,
@@ -1095,13 +1161,13 @@ private fun HiddenCardsTray(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (id in hiddenCards) {
+                for (cardKey in hiddenCards) {
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(colors.accent.copy(alpha = 0.14f))
                             .border(0.75.dp, colors.accent.copy(alpha = 0.35f), CircleShape)
-                            .clickable { onRestoreCard(id) }
+                            .clickable { onRestoreCard(cardKey) }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -1113,7 +1179,10 @@ private fun HiddenCardsTray(
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
-                            text = stringResource(cardTitleRes(id)),
+                            text = when (cardKey) {
+                                is HomeCardKey.Builtin -> stringResource(cardTitleRes(cardKey.id))
+                                is HomeCardKey.PluginWidget -> pluginWidgetTitles[cardKey] ?: cardKey.widgetId
+                            },
                             color = colors.text,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,

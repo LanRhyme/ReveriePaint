@@ -426,6 +426,14 @@ private fun OverviewTabContent(
             label = stringResource(R.string.plugin_detail_compatibility),
             value = compatText,
         )
+        if (manifest.homeWidgets.isNotEmpty()) {
+            DetailMetaRow(
+                label = stringResource(R.string.plugin_detail_home_widgets),
+                value = manifest.homeWidgets.joinToString(", ") { widget ->
+                    localized?.homeWidgetNames?.get(widget.id) ?: widget.name
+                },
+            )
+        }
         if (manifest.category.isNotBlank()) {
             DetailMetaRow(
                 label = stringResource(R.string.plugin_detail_category),

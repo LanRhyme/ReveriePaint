@@ -124,6 +124,25 @@ data class PluginDialogDef(
 )
 
 /**
+ * 脚本插件声明的主页小组件 (宿主渲染为画室主页的可拖拽卡片)
+ *
+ * 两种内容形态至少给出其一 (HTML 优先于控件树):
+ * - [entry]: QuickJS 控件树入口 (`surface == "home_widget"`)
+ * - [htmlPath]: 沙盒 WebView HTML 入口
+ *
+ * [height] 仅用于 HTML 小组件的内容区高度 (dp); 控件树小组件随内容自适应
+ */
+data class PluginHomeWidgetDef(
+    val id: String,
+    val name: String,
+    val entry: String,
+    val iconPath: String? = null,
+    val htmlPath: String? = null,
+    val height: Int? = null,
+    val description: String = "",
+)
+
+/**
  * 脚本插件在 manifest `listeners[]` 里声明的后台粗粒度事件监听条目
  */
 data class PluginEventListenerDef(
@@ -198,6 +217,8 @@ data class PluginManifest(
     val panels: List<PluginPanelDef> = emptyList(),
     /** 可选对话框声明 (仅 script_js 可声明; 空 = 不注册对话框) */
     val dialogs: List<PluginDialogDef> = emptyList(),
+    /** 可选主页小组件声明 (仅 script_js 可声明; 空 = 不注册主页小组件) */
+    val homeWidgets: List<PluginHomeWidgetDef> = emptyList(),
     /** 可选开源许可证标识 (≤64 字符, 如 MIT / GPL-3.0) */
     val license: String = "",
     /** 可选主页 URL (≤256 字符, 非空时仅允许 http:// 或 https://) */
@@ -264,6 +285,7 @@ data class PluginManifest(
         val PANEL_HEIGHT_RANGE: IntRange = 120..480
         val DIALOG_WIDTH_RANGE: IntRange = 220..460
         val DIALOG_HEIGHT_RANGE: IntRange = 140..480
+        val HOME_WIDGET_HEIGHT_RANGE: IntRange = 96..480
 
         /** 单插件动作数上限 (≈Krita Extension 动作集合的移动端子集) */
         const val MAX_ACTIONS = 8
@@ -282,6 +304,9 @@ data class PluginManifest(
 
         /** 单插件对话框声明数上限 */
         const val MAX_DIALOGS = 8
+
+        /** 单插件主页小组件声明数上限 */
+        const val MAX_HOME_WIDGETS = 8
 
         /** 资源包笔刷条目上限 */
         const val MAX_BRUSH_ENTRIES = 32
@@ -549,6 +574,21 @@ data class PluginManifest(
                     stylus = it.stylus,
                 )
             } ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_DIALOGS)
+            val homeWidgets = parseDeclarations(
+                root, type, "homeWidgets", MAX_HOME_WIDGETS,
+                allowHtml = true,
+                heightRange = HOME_WIDGET_HEIGHT_RANGE,
+            )?.map {
+                PluginHomeWidgetDef(
+                    id = it.id,
+                    name = it.name,
+                    entry = it.entry,
+                    iconPath = it.iconPath,
+                    htmlPath = it.htmlPath,
+                    height = it.height,
+                    description = it.description,
+                )
+            } ?: return PluginManifestResult.Err(PluginManifestErrorCode.INVALID_HOME_WIDGETS)
             val manifest = PluginManifest(
                 schemaVersion = schemaVersion,
                 id = id,
@@ -573,6 +613,7 @@ data class PluginManifest(
                 tools = tools,
                 panels = panels,
                 dialogs = dialogs,
+                homeWidgets = homeWidgets,
                 license = license,
                 homepage = homepage,
                 category = category,
@@ -1103,6 +1144,7 @@ enum class PluginManifestErrorCode {
     INVALID_BUS,
     INVALID_SETTINGS,
     INVALID_LISTENERS,
+    INVALID_HOME_WIDGETS,
 }
 
 sealed class PluginManifestResult {

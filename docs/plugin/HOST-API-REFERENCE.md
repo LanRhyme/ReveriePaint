@@ -225,6 +225,8 @@
 | `panel.setIcon` | 无（`workspace` 源需 `workspace`） | `{id, path?, workspace?, base64?, commands?, size?, background?, persist?, reset?}` | 动态修改插件在工具栏/折叠球展示的浮动面板图标（支持矢量绘制指令、`persist: true` 持久化或 `reset: true` 还原默认） |
 | `panel.setStatus` | 无（自改自声明面板） | `{id, text?, subText?, badge?, color?, progress?, progressColor?, clear?}` | 设置浮动面板收起态圆球/自适应胶囊显示的状态文字、角标、指示色与环形进度 |
 
+> `panel.*` / `dialog.*` 仅作用于 `panels[]` / `dialogs[]` 声明的浮动面板与对话框；`homeWidgets[]` 没有运行期开闭/尺寸接口，其渲染与刷新由主页卡片宿主管理（用户点击卡片刷新按钮时，宿主会以 `action = null` 重新调用控件树入口，对 HTML 小组件则重载 WebView）
+
 ---
 
 ### 3.7 网络、定时任务、私有存储、独立设置、工作区、文件字节通道、端侧推理与总线
