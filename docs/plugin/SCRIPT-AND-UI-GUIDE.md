@@ -48,6 +48,24 @@ const out = invoke("wasm.run", {
 invoke("pixels.write", { x: 0, y: 0, width: out.width, height: out.height, data: out.data });
 ```
 
+### 1.2 大画布局部贴图 (`layers.stampImage`)
+
+`pixels.write` 受文档总像素 `4M px` 上限约束，在 A4 300dpi、3K/4K 等大画布上即使只写一张 `1024×1024` 小图也会被拒。只需把一张 PNG/WebP 合成进目标图层时，改用 `layers.stampImage`（仅需 `layer_write` 权限，不限制画布总像素）:
+
+```js
+// data: PNG/WebP 原始字节的 Base64（例如由 Canvas.toDataURL 去掉 data URL 前缀）
+const res = invoke("layers.stampImage", { index, x: 120, y: 80, data: pngBase64 });
+
+// 或先用项目 workspace 暂存图片字节，再按 key 引用（workspace.put 需要 workspace 权限）
+invoke("workspace.put", { key: "render/latest.png", data: pngBase64 });
+const res2 = invoke("layers.stampImage", { index, x: 120, y: 80, workspace: "render/latest.png" });
+```
+
+- **输入**: Base64 PNG/WebP (`data`) 或本插件 `workspace` key（`workspace`），二者只能传一个；单张最长边 `<= 2048 px`、编码 `<= 16 MiB`。只限制贴图自身尺寸，不限制文档总像素
+- **放置**: `x`/`y` 为文档坐标且缺省为 `0`；允许贴图部分出画，按画布边界裁剪；`index` 缺省当前图层
+- **写入语义**: 按 Alpha 叠加到目标图层，不按选区裁剪；复用引擎 `stampBitmap` 形成单步撤销；返回 `{index, x, y, width, height}`；蒙版、锁定、组、背景层与调整层会被拒绝
+- **线程与会话**: 解码和 workspace 读取在工作线程进行，必须在非主线程调用（WebView 请走 `window.reverie.invokeAsync`）；滤镜会话、变换预览、实时容差填充、落笔过程与协同不可编辑图层会被拒绝
+
 ---
 
 ## 2. 控件树 DSL (`PluginWidgetTree`)

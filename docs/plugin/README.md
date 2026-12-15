@@ -78,7 +78,7 @@
 - **授权纪元 (`authEpoch`)**: 启停、授权变更或包覆盖升级时递增，立即中止已在途的多段操作与后台定时器（打开插件列表但未发生状态变更的扫描刷新不会触发递增）
 - **同步桥超时预算**:
   - 常规 Host API 引擎等待: `2500 ms` / 主线程等待: `1500 ms`
-  - 像素与几何类操作（`pixels.*` / `layers.flip` / `layers.transform` 等）引擎等待放宽至 `8000 ms`
+  - 像素与几何类操作（`pixels.*` / `layers.stampImage` / `layers.flip` / `layers.transform` 等）引擎等待放宽至 `8000 ms`
   - JS 沙盒默认 `eval 5000 ms` / `call 10000 ms` / QuickJS 堆上限 `32 MiB`（常驻面板与落笔会话为 `16 MiB`）、栈上限 `1 MiB`
 
 ### 3.3 撤销与会话互斥

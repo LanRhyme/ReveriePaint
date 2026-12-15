@@ -85,6 +85,7 @@ internal object PluginHostMethods {
             putAll(pluginCollabMethods)
             putAll(pluginAssetMethods)
             putAll(pluginLayerExtrasMethods)
+            putAll(pluginLayerStampMethods)
             putAll(pluginStrokeDrawMethods)
             putAll(pluginViewMethods)
             putAll(pluginModelMethods)

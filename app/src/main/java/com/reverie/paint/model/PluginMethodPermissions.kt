@@ -254,6 +254,9 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     "layers.extras.moveOut" to PluginPermission.LAYER_WRITE,
     "layers.extras.stamp" to PluginPermission.LAYER_WRITE,
 
+    // ---------------------------------------------------------------- provider: 大画布局部贴图 (PluginHostLayerStamp.kt)
+    "layers.stampImage" to PluginPermission.LAYER_WRITE,
+
     // ---------------------------------------------------------------- provider: 工程内嵌资产 (PluginHostAsset.kt)
     // 键强制落在 reverie.anim.plugin.<pluginId>.* 命名空间, 插件互相不可见, 也碰不到用户音频/动画标记
     "asset.list" to PluginPermission.DOCUMENT_META,

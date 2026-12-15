@@ -125,6 +125,7 @@
 | `layers.extras.setAlphaInherited` | `layer_write` | `{index, value}` | 组内 Alpha 继承开关 |
 | `layers.extras.setPassThrough` | `layer_write` | `{index, value}` | 图层组穿透模式开关 |
 | `layers.extras.stamp` | `layer_write` | `{name?}` | 可见图层盖印为新图层（合并可见投影） |
+| `layers.stampImage` | `layer_write` | `{data? \| workspace?, index?, x?, y?}` | 把 PNG/WebP（Base64 的 `data` 或本插件 `workspace` key，二选一）原位合成到目标图层（`index` 缺省当前层）；单张最长边 `<= 2048` 且编码 `<= 16 MiB`，不限制画布总像素；按画布边界裁剪、不按选区裁剪，单步撤销；返回 `{index, x, y, width, height}` |
 | `layers.flip` | `layer_write` | `{index?, axis?}` | 图层水平/垂直翻转 |
 | `layers.transform` | `layer_write` | `{index?, scaleX?, scaleY?, shearX?, shearY?, rotationDeg?, translateX?, translateY?, originX?, originY?}` | 仿射变换（`|scale|/|shear| <= 64`、`|rotationDeg| <= 36000`、`|translate| <= 1e6`，`originX/Y < 0` 时自动取内容中心） |
 | `layers.fill` | `layer_write` | `{index?, color}` | 仅针对填充层替换 `#RRGGBB` 填充色 |
