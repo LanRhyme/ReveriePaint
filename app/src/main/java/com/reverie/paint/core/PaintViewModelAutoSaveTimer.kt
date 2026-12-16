@@ -107,7 +107,6 @@ internal fun PaintViewModel.checkAutoSave() {
     // 无感化门控: 引擎队列非空 (笔画/滤镜/撤销在途) 或刚抬笔不久时不触发,
     // 防止 saveRevp 的秒级序列化排在下一笔前面造成卡顿/撤销迟滞。
     if (pendingCoreOps.get() > 0) return
-    if (filterPreviewJob?.isActive == true) return
     val sinceStrokeEnd = android.os.SystemClock.elapsedRealtime() - lastStrokeEndElapsedMs
     if (lastStrokeEndElapsedMs != 0L && sinceStrokeEnd < 4_000L) return
 

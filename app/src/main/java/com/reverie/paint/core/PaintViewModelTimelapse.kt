@@ -37,61 +37,74 @@ private val timelapseExecutor = Executors.newSingleThreadExecutor { r ->
     }
 }
 
-/** 同一时刻只允许一个抓帧任务在跑 */
-private val isTimelapseCapturing = AtomicBoolean(false)
-/** 当正在抓帧时又有新的变化产生，标记在当前抓帧结束后自动补抓一帧 */
-private val pendingTimelapseCapture = AtomicBoolean(false)
+/** 只有抓帧任务可访问缓存。文档退出时若编码还在使用它，最后一个使用者负责释放。 */
+internal class CaptureBuffer<T : Any>(private val release: (T) -> Unit) {
+    private var retired = false
+    @Volatile var busy = false
+        private set
+    private var value: T? = null
 
-/** 标记当前笔触是否处于触控绘制中 */
-@Volatile
-internal var isStylusTouching: Boolean = false
+    @Synchronized fun begin(): Boolean {
+        if (retired || busy) return false
+        busy = true
+        return true
+    }
 
-/** 上次成功触发捕获的时间戳 (毫秒) */
-private var lastCaptureTriggerTimeMs: Long = 0L
-
-/** 节流窗口补齐收尾帧 Runnable 引用 */
-private var pendingIdleCaptureRunnable: Runnable? = null
-
-/** 当前激活的帧捕获器缓存 */
-private var cachedFrameRecorder: FrameRecorder? = null
-private var cachedFramesDirPath: String? = null
-
-/** 复用抓帧位图，避免每笔分配/回收 1080p+ ARGB_8888 引起内存抖动 */
-private val captureBitmapLock = Any()
-private var cachedCaptureBitmap: Bitmap? = null
-
-private fun acquireCaptureBitmap(targetW: Int, targetH: Int): Bitmap {
-    synchronized(captureBitmapLock) {
-        val existing = cachedCaptureBitmap
-        if (existing != null && !existing.isRecycled && existing.width == targetW && existing.height == targetH) {
-            existing.eraseColor(0)
-            return existing
+    // 渲染线程独占，分配/清空位图期间不持锁，以免阻塞主线程切换文档。
+    fun acquire(matches: (T) -> Boolean, create: () -> T): T {
+        check(busy)
+        value?.let {
+            if (matches(it)) return it
+            value = null
+            release(it)
         }
-        if (existing != null && !existing.isRecycled) {
-            existing.recycle()
-        }
-        val created = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
-        cachedCaptureBitmap = created
-        return created
+        return create().also { value = it }
+    }
+
+    @Synchronized fun finish() {
+        busy = false
+        if (retired) clear()
+    }
+
+    @Synchronized fun retire() {
+        retired = true
+        if (!busy) clear()
+    }
+
+    private fun clear() {
+        value?.let(release)
+        value = null
     }
 }
 
-private fun releaseCaptureBitmapCache() {
-    synchronized(captureBitmapLock) {
-        val existing = cachedCaptureBitmap
-        cachedCaptureBitmap = null
-        if (existing != null && !existing.isRecycled && !isTimelapseCapturing.get()) {
-            existing.recycle()
-        }
-    }
+internal class TimelapseCaptureState {
+    val buffer = CaptureBuffer<Bitmap> { it.recycle() }
+    val pending = AtomicBoolean(false)
+    @Volatile var isStylusTouching = false
+    var lastCaptureTriggerTimeMs = 0L
+    var pendingIdleCaptureRunnable: Runnable? = null
+    var cachedFrameRecorder: FrameRecorder? = null
+    var cachedFramesDirPath: String? = null
+
+    fun acquireCaptureBitmap(width: Int, height: Int): Bitmap = buffer.acquire(
+        matches = {
+            if (!it.isRecycled && it.width == width && it.height == height) {
+                it.eraseColor(0)
+                true
+            } else {
+                false
+            }
+        },
+        create = { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) },
+    )
 }
 
-/**
- * 重置延时摄影录制器缓存
- */
+internal val PaintViewModel.isStylusTouching: Boolean get() = documentTasks.capture.isStylusTouching
+
 internal fun PaintViewModel.resetTimelapseRecorderCache() {
-    cachedFrameRecorder = null
-    cachedFramesDirPath = null
+    val state = documentTasks.capture
+    state.cachedFrameRecorder = null
+    state.cachedFramesDirPath = null
 }
 
 /**
@@ -124,7 +137,7 @@ fun PaintViewModel.updateTimelapseMinInterval(intervalMs: Long) {
     prefs.edit {
         putLong("timelapse_min_interval_ms", timelapseMinIntervalMs)
     }
-    cachedFrameRecorder = null // 参数变动使捕获器缓存失效重置
+    resetTimelapseRecorderCache() // 参数变动使捕获器缓存失效重置
 }
 
 /**
@@ -135,7 +148,7 @@ fun PaintViewModel.updateTimelapseMaxFrames(maxFrames: Int) {
     prefs.edit {
         putInt("timelapse_max_frames", timelapseMaxFrames)
     }
-    cachedFrameRecorder = null
+    resetTimelapseRecorderCache()
 }
 
 /**
@@ -146,7 +159,7 @@ fun PaintViewModel.updateTimelapseResolution(resolution: Int) {
     prefs.edit {
         putInt("timelapse_resolution", timelapseResolution)
     }
-    cachedFrameRecorder = null
+    resetTimelapseRecorderCache()
 }
 
 /**
@@ -157,7 +170,7 @@ fun PaintViewModel.updateTimelapseQuality(quality: Int) {
     prefs.edit {
         putInt("timelapse_quality", timelapseQuality)
     }
-    cachedFrameRecorder = null
+    resetTimelapseRecorderCache()
 }
 
 /**
@@ -272,8 +285,7 @@ fun PaintViewModel.renameTimelapseData(oldFile: File, newFile: File) {
             oldDir.deleteRecursively()
         }
     }
-    cachedFrameRecorder = null
-    cachedFramesDirPath = null
+    resetTimelapseRecorderCache()
 }
 
 /**
@@ -300,8 +312,7 @@ fun PaintViewModel.renameTimelapseFolder(oldFolderName: String, newFolderName: S
             }
         }
     }
-    cachedFrameRecorder = null
-    cachedFramesDirPath = null
+    resetTimelapseRecorderCache()
 }
 
 /**
@@ -317,8 +328,7 @@ fun PaintViewModel.cleanTimelapseFolder(folderName: String) {
             dir.deleteRecursively()
         }
     }
-    cachedFrameRecorder = null
-    cachedFramesDirPath = null
+    resetTimelapseRecorderCache()
 }
 
 /**
@@ -342,8 +352,7 @@ fun PaintViewModel.renameTimelapseData(oldName: String, newName: String) {
             oldDir.deleteRecursively()
         }
     }
-    cachedFrameRecorder = null
-    cachedFramesDirPath = null
+    resetTimelapseRecorderCache()
 }
 
 /**
@@ -367,8 +376,7 @@ fun PaintViewModel.deleteTimelapseData(project: Project) {
             }
         }
     }
-    cachedFrameRecorder = null
-    cachedFramesDirPath = null
+    resetTimelapseRecorderCache()
 }
 
 /**
@@ -398,9 +406,10 @@ fun PaintViewModel.getTimelapseFrameFiles(project: Project? = null): List<File> 
  * 获取或创建当前工程的 FrameRecorder 实例。
  */
 private fun PaintViewModel.getOrCreateFrameRecorder(): FrameRecorder? {
+    val state = documentTasks.capture
     val framesDir = getTimelapseFramesDir() ?: return null
-    if (cachedFrameRecorder != null && cachedFramesDirPath == framesDir.absolutePath) {
-        return cachedFrameRecorder
+    if (state.cachedFrameRecorder != null && state.cachedFramesDirPath == framesDir.absolutePath) {
+        return state.cachedFrameRecorder
     }
     return FrameRecorder(
         dir = framesDir,
@@ -408,8 +417,8 @@ private fun PaintViewModel.getOrCreateFrameRecorder(): FrameRecorder? {
         maxFrames = timelapseMaxFrames,
         quality = timelapseQuality,
     ).also {
-        cachedFrameRecorder = it
-        cachedFramesDirPath = framesDir.absolutePath
+        state.cachedFrameRecorder = it
+        state.cachedFramesDirPath = framesDir.absolutePath
     }
 }
 
@@ -417,11 +426,12 @@ private fun PaintViewModel.getOrCreateFrameRecorder(): FrameRecorder? {
  * 触摸落笔通知：标记触控中并取消待执行的延迟补帧，避免运笔途中抢占单渲染线程
  */
 fun PaintViewModel.onStylusStrokeStarted() {
-    isStylusTouching = true
-    pendingIdleCaptureRunnable?.let {
+    val state = documentTasks.capture
+    state.isStylusTouching = true
+    state.pendingIdleCaptureRunnable?.let {
         mainHandler.removeCallbacks(it)
-        pendingIdleCaptureRunnable = null
-        pendingTimelapseCapture.set(true)
+        state.pendingIdleCaptureRunnable = null
+        state.pending.set(true)
     }
 }
 
@@ -429,44 +439,21 @@ fun PaintViewModel.onStylusStrokeStarted() {
  * 触摸抬笔通知：恢复因运笔中而延后的抓帧请求
  */
 fun PaintViewModel.onStylusStrokeEnded() {
-    isStylusTouching = false
-    if (!isTimelapseCapturing.get() && pendingTimelapseCapture.compareAndSet(true, false)) {
-        mainHandler.post {
-            if (!isStylusTouching) {
-                triggerTimelapseCapture(isChanged = true, force = false)
-            } else {
-                pendingTimelapseCapture.set(true)
-            }
-        }
-    }
+    val state = documentTasks.capture
+    state.isStylusTouching = false
+    resumePendingCapture(state)
 }
 
 /**
  * 立即冲刷任何处于防抖等待队列中的快照任务 (在保存工程或进入回放前调用，确保最新笔迹入帧)
  */
 fun PaintViewModel.flushPendingTimelapseCapture() {
-    pendingIdleCaptureRunnable?.let {
+    val state = documentTasks.capture
+    state.pendingIdleCaptureRunnable?.let {
         mainHandler.removeCallbacks(it)
-        pendingIdleCaptureRunnable = null
+        state.pendingIdleCaptureRunnable = null
         executeTimelapseCaptureNow(force = true)
     }
-}
-
-/**
- * 重置延时摄影运行时捕获状态
- */
-fun PaintViewModel.resetTimelapseCaptureState() {
-    isStylusTouching = false
-    pendingIdleCaptureRunnable?.let {
-        mainHandler.removeCallbacks(it)
-        pendingIdleCaptureRunnable = null
-    }
-    isTimelapseCapturing.set(false)
-    pendingTimelapseCapture.set(false)
-    lastCaptureTriggerTimeMs = 0L
-    cachedFrameRecorder = null
-    cachedFramesDirPath = null
-    releaseCaptureBitmapCache()
 }
 
 /**
@@ -477,14 +464,15 @@ fun PaintViewModel.resetTimelapseCaptureState() {
  * - 节流期内：调度轻量定时器，保证收尾终帧必定补齐，不遗漏最新笔画
  */
 fun PaintViewModel.triggerTimelapseCapture(isChanged: Boolean = true, force: Boolean = false) {
+    val state = documentTasks.capture
     if (!timelapseRecordingEnabled || currentProjectFile == null) {
         return
     }
 
     if (force) {
-        pendingIdleCaptureRunnable?.let {
+        state.pendingIdleCaptureRunnable?.let {
             mainHandler.removeCallbacks(it)
-            pendingIdleCaptureRunnable = null
+            state.pendingIdleCaptureRunnable = null
         }
         executeTimelapseCaptureNow(force = true)
         return
@@ -492,34 +480,35 @@ fun PaintViewModel.triggerTimelapseCapture(isChanged: Boolean = true, force: Boo
 
     if (!isChanged) return
 
-    if (isStylusTouching) {
-        pendingIdleCaptureRunnable?.let {
+    if (state.isStylusTouching) {
+        state.pendingIdleCaptureRunnable?.let {
             mainHandler.removeCallbacks(it)
-            pendingIdleCaptureRunnable = null
+            state.pendingIdleCaptureRunnable = null
         }
-        pendingTimelapseCapture.set(true)
+        state.pending.set(true)
         return
     }
 
     val nowUptime = SystemClock.uptimeMillis()
-    val elapsed = nowUptime - lastCaptureTriggerTimeMs
+    val elapsed = nowUptime - state.lastCaptureTriggerTimeMs
     val minInterval = timelapseMinIntervalMs.coerceIn(50L, 5000L)
 
     if (elapsed >= minInterval) {
-        pendingIdleCaptureRunnable?.let {
+        state.pendingIdleCaptureRunnable?.let {
             mainHandler.removeCallbacks(it)
-            pendingIdleCaptureRunnable = null
+            state.pendingIdleCaptureRunnable = null
         }
         executeTimelapseCaptureNow(force = false)
     } else {
         // 处于节流窗口：调度补齐收尾帧
-        if (pendingIdleCaptureRunnable == null) {
+        if (state.pendingIdleCaptureRunnable == null) {
             val remainDelay = (minInterval - elapsed).coerceAtLeast(10L)
             val runnable = Runnable {
-                pendingIdleCaptureRunnable = null
+                if (documentTasks.capture !== state) return@Runnable
+                state.pendingIdleCaptureRunnable = null
                 executeTimelapseCaptureNow(force = false)
             }
-            pendingIdleCaptureRunnable = runnable
+            state.pendingIdleCaptureRunnable = runnable
             mainHandler.postDelayed(runnable, remainDelay)
         }
     }
@@ -529,29 +518,23 @@ fun PaintViewModel.triggerTimelapseCapture(isChanged: Boolean = true, force: Boo
  * 真正执行抓帧操作
  */
 private fun PaintViewModel.executeTimelapseCaptureNow(force: Boolean) {
+    val state = documentTasks.capture
     if (!timelapseRecordingEnabled || currentProjectFile == null) {
         return
     }
-    if (!force && isStylusTouching) {
-        pendingTimelapseCapture.set(true)
+    if (!force && state.isStylusTouching) {
+        state.pending.set(true)
         return
     }
 
-    if (!isTimelapseCapturing.compareAndSet(false, true)) {
-        pendingTimelapseCapture.set(true)
-        return
-    }
-
+    if (renderHandler == null) return
     val nowMs = System.currentTimeMillis()
-    val recorder = getOrCreateFrameRecorder()
-    if (recorder == null) {
-        isTimelapseCapturing.set(false)
-        return
-    }
-
-    val captureSize = TimelapseStorage.computeCaptureSize(docWidth, docHeight, timelapseResolution)
-    if (captureSize == null) {
-        isTimelapseCapturing.set(false)
+    val recorder = getOrCreateFrameRecorder() ?: return
+    val captureSize = TimelapseStorage.computeCaptureSize(docWidth, docHeight, timelapseResolution) ?: return
+    if (!state.buffer.begin()) {
+        state.pending.set(true)
+        // 编码线程可能已在 begin 和标记之间完成，重新检查以免漏掉收尾帧。
+        resumePendingCapture(state)
         return
     }
     val (targetW, targetH) = captureSize
@@ -559,18 +542,22 @@ private fun PaintViewModel.executeTimelapseCaptureNow(force: Boolean) {
     // 记录抓帧时的工程: 后台压缩期间用户可能切工程/删工程数据, 落盘前要再确认一次
     val projectPathAtSchedule = currentProjectFile
 
-    lastCaptureTriggerTimeMs = SystemClock.uptimeMillis()
+    state.lastCaptureTriggerTimeMs = SystemClock.uptimeMillis()
     runCore(render = false) {
-        if (!force && isStylusTouching) {
-            pendingTimelapseCapture.set(true)
-            isTimelapseCapturing.set(false)
+        if (documentTasks.capture !== state) {
+            state.buffer.finish()
+            return@runCore
+        }
+        if (!force && state.isStylusTouching) {
+            state.pending.set(true)
+            finishTimelapseCapture(state)
             return@runCore
         }
         val captureBitmap = try {
-            acquireCaptureBitmap(targetW, targetH)
+            state.acquireCaptureBitmap(targetW, targetH)
         } catch (e: Throwable) {
             Log.e(TAG_TIMELAPSE, "Failed to allocate capture bitmap", e)
-            isTimelapseCapturing.set(false)
+            state.buffer.finish()
             return@runCore
         }
         val renderStart = SystemClock.uptimeMillis()
@@ -589,7 +576,7 @@ private fun PaintViewModel.executeTimelapseCaptureNow(force: Boolean) {
             timelapseExecutor.execute {
                 val startUptime = SystemClock.uptimeMillis()
                 try {
-                    if (currentProjectFile != projectPathAtSchedule) {
+                    if (documentTasks.capture !== state || currentProjectFile != projectPathAtSchedule) {
                         Log.i(TAG_TIMELAPSE, "skip frame: project switched during capture")
                         return@execute
                     }
@@ -600,37 +587,28 @@ private fun PaintViewModel.executeTimelapseCaptureNow(force: Boolean) {
                 } catch (t: Throwable) {
                     Log.e(TAG_TIMELAPSE, "Exception during timelapse capture processing", t)
                 } finally {
-                    val shouldRecycleOrphan = synchronized(captureBitmapLock) {
-                        cachedCaptureBitmap !== captureBitmap
-                    }
-                    if (shouldRecycleOrphan && !captureBitmap.isRecycled) {
-                        captureBitmap.recycle()
-                    }
                     val elapsed = SystemClock.uptimeMillis() - startUptime
                     if (elapsed > 300L) {
                         Log.w(TAG_TIMELAPSE, "Timelapse capture processing took ${elapsed}ms > 300ms")
                     }
-                    isTimelapseCapturing.set(false)
-                    if (pendingTimelapseCapture.compareAndSet(true, false)) {
-                        mainHandler.post {
-                            triggerTimelapseCapture(isChanged = true, force = false)
-                        }
-                    }
+                    finishTimelapseCapture(state)
                 }
             }
         } else {
-            val shouldRecycleOrphan = synchronized(captureBitmapLock) {
-                cachedCaptureBitmap !== captureBitmap
-            }
-            if (shouldRecycleOrphan && !captureBitmap.isRecycled) {
-                captureBitmap.recycle()
-            }
-            isTimelapseCapturing.set(false)
-            if (pendingTimelapseCapture.compareAndSet(true, false)) {
-                mainHandler.post {
-                    triggerTimelapseCapture(isChanged = true, force = false)
-                }
-            }
+            finishTimelapseCapture(state)
+        }
+    }
+}
+
+private fun PaintViewModel.finishTimelapseCapture(state: TimelapseCaptureState) {
+    state.buffer.finish()
+    resumePendingCapture(state)
+}
+
+private fun PaintViewModel.resumePendingCapture(state: TimelapseCaptureState) {
+    if (!state.buffer.busy && !state.isStylusTouching && state.pending.getAndSet(false)) {
+        mainHandler.post {
+            if (documentTasks.capture === state) triggerTimelapseCapture(isChanged = true, force = false)
         }
     }
 }
@@ -1019,8 +997,7 @@ fun PaintViewModel.clearTimelapseData(project: Project? = null): Long {
     } catch (e: Exception) {
         Log.e(TAG_TIMELAPSE, "clearTimelapseData failed", e)
     }
-    cachedFrameRecorder = null
-    cachedFramesDirPath = null
+    resetTimelapseRecorderCache()
     return freed
 }
 
@@ -1038,8 +1015,7 @@ fun PaintViewModel.compactTimelapseData(project: Project? = null): Pair<Int, Lon
     val afterBytes = getTimelapseTotalBytes(project)
     val freed = (beforeBytes - afterBytes).coerceAtLeast(0L)
 
-    cachedFrameRecorder = null
-    cachedFramesDirPath = null
+    resetTimelapseRecorderCache()
     return newCount to freed
 }
 

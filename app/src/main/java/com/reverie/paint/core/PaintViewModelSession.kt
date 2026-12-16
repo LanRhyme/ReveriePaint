@@ -329,3 +329,22 @@ internal fun PaintViewModel.schedulePersistToolBrushStates(delayMs: Long = 250L)
     mainHandler.removeCallbacks(persistToolStatesRunnable)
     mainHandler.postDelayed(persistToolStatesRunnable, delayMs)
 }
+
+/** 每次进入或离开文档都更换实例，同一路径重开也不能接收上次的回调。 */
+internal class DocumentTasks {
+    val autoSave = AutoSaveSession()
+    val capture = TimelapseCaptureState()
+    val filterPreview = java.util.concurrent.atomic.AtomicReference<Runnable?>()
+}
+
+internal fun PaintViewModel.resetDocumentTasks() {
+    val previous = documentTasks
+    documentTasks = DocumentTasks()
+    previous.capture.pendingIdleCaptureRunnable?.let { mainHandler.removeCallbacks(it) }
+    previous.capture.buffer.retire()
+    previous.filterPreview.getAndSet(null)?.let { renderHandler?.removeCallbacks(it) }
+    isFilterAdjustActive = false
+    isAutoSaving = false
+    strokesSinceLastAutoSave = 0
+    resetHistorySession()
+}

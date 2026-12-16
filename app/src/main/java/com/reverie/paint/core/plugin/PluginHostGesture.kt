@@ -318,7 +318,7 @@ private fun handleToolSelect(ctx: PluginHostContext): String {
                 reject = "quick shape editing in progress"
                 return@mainSync
             }
-            vm.isStrokeSessionActive || isStylusTouching || vm.activeStrokeToolOverride != null -> {
+            vm.isStrokeSessionActive || vm.isStylusTouching || vm.activeStrokeToolOverride != null -> {
                 reject = "stroke in progress"
                 return@mainSync
             }

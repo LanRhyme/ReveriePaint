@@ -122,7 +122,9 @@ class PaintViewModel : ViewModel() {
     var autoSaveToastEnabled by mutableStateOf(true)
     var layerFlashEnabled by mutableStateOf(false)
     var strokesSinceLastAutoSave by mutableIntStateOf(0)
-    var hasPendingMajorOp by mutableStateOf(false)
+    var hasPendingMajorOp: Boolean
+        get() = documentTasks.autoSave.majorOperation.dirty
+        set(value) { documentTasks.autoSave.majorOperation.dirty = value }
 
     // Timelapse Recording state (default enabled for seamless replay)
     var timelapseRecordingEnabled by mutableStateOf(true)
@@ -142,8 +144,9 @@ class PaintViewModel : ViewModel() {
      * (见 [onAppBackgrounded]) —— 那本来就是既有的保存时机, 用户也预期此时会存。
      * 任何一次真实保存完成后清掉。
      */
-    @Volatile
-    internal var selectionDirty = false
+    internal var selectionDirty: Boolean
+        get() = documentTasks.autoSave.selection.dirty
+        set(value) { documentTasks.autoSave.selection.dirty = value }
 
     /**
      * 性能标尺 (画布左上角实时显示渲染路径/纹理重传/保存阶段耗时)。见 [PerfTrace]。
@@ -1641,7 +1644,7 @@ class PaintViewModel : ViewModel() {
     internal var isAppForeground = true
 
     override fun onCleared() {
-        resetHistorySession()
+        resetDocumentTasks()
         windowActivity?.let { detachWindow(it) }
         canvasHost?.let { detachCanvasHost(it) }
         if (currentInstance == this) {
@@ -1690,6 +1693,8 @@ class PaintViewModel : ViewModel() {
     internal val persistToolStatesRunnable = Runnable { persistToolBrushStates() }
 
     internal val pendingCoreOps = java.util.concurrent.atomic.AtomicInteger(0)
+    internal val projectLibrary = ProjectLibraryState()
+    @Volatile internal var documentTasks = DocumentTasks()
     internal var historySession by mutableStateOf(HistorySessionState())
 
     /**
@@ -2333,8 +2338,6 @@ class PaintViewModel : ViewModel() {
 
     var pickerCurrentLayerOnly by mutableStateOf(false)
     var isFilterAdjustActive by mutableStateOf(false)
-
-    internal var filterPreviewJob: kotlinx.coroutines.Job? = null
 
     // ---- Replay (延时摄影回放) ----
     var replayProject by mutableStateOf<com.reverie.paint.model.Project?>(null)

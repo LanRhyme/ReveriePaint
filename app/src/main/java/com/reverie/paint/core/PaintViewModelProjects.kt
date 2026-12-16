@@ -49,26 +49,47 @@ import java.util.zip.ZipFile
 /** 自动保存连续失败达到该次数时提醒一次；成功一次即复位（按失败次数计数，成功/跳过不计） */
 private const val AUTOSAVE_FAILURE_WARN_THRESHOLD = 3
 
-/**
- * 连续自动保存失败计数。
- * 会从 engine 线程（runCore op）与 IO 协程两处递增，必须原子；
- * 手动保存成功会复位，避免"换个工程后 1 次失败就弹连续失败提示"。
- */
-private val consecutiveAutoSaveFailures = AtomicInteger(0)
+private const val DISK_PRECHECK_RECORD_INTERVAL_MS = 5 * 60_000L
 
-private fun noteAutoSaveFailure(): Boolean =
-    consecutiveAutoSaveFailures.incrementAndGet() == AUTOSAVE_FAILURE_WARN_THRESHOLD
+/** 即使已经标记为脏，再次修改也必须使旧快照失效。 */
+internal class SaveDirtyFlag {
+    private val revision = AtomicLong()
+    val version: Long get() = revision.get()
+    var dirty: Boolean
+        get() = version != 0L
+        set(value) {
+            if (value) revision.incrementAndGet() else revision.set(0L)
+        }
 
-private fun resetAutoSaveFailures() {
-    consecutiveAutoSaveFailures.set(0)
+    fun acknowledge(submitted: Long) {
+        revision.compareAndSet(submitted, 0L)
+    }
 }
 
-/** 磁盘预检失败会随每个计时 tick 重复触发（1s/次），落盘记录按该间隔节流，避免磁盘已满时每秒写一次失败记录 */
-private const val DISK_PRECHECK_RECORD_INTERVAL_MS = 5 * 60_000L
-private val lastDiskPrecheckRecordAtMs = AtomicLong(0L)
+internal class AutoSaveSession {
+    val majorOperation = SaveDirtyFlag()
+    val selection = SaveDirtyFlag()
+    private val failures = AtomicInteger()
+    private val lastDiskRecord = AtomicLong(0L)
+
+    fun noteFailure(): Boolean = failures.incrementAndGet() == AUTOSAVE_FAILURE_WARN_THRESHOLD
+
+    fun resetFailures() = failures.set(0)
+
+    fun shouldRecordDiskFailure(now: Long): Boolean {
+        val last = lastDiskRecord.get()
+        return (last == 0L || now - last >= DISK_PRECHECK_RECORD_INTERVAL_MS) &&
+            lastDiskRecord.compareAndSet(last, now)
+    }
+}
 
 /** 自动保存本次尝试的结果；SKIPPED 表示因手势/变换中提前退出，既不算成功也不算失败 */
-private enum class AutoSaveOutcome { SKIPPED, ACCEPTED, REJECTED }
+internal enum class AutoSaveOutcome {
+    SKIPPED, ACCEPTED, REJECTED;
+
+    fun remainingStrokes(current: Int, submitted: Int): Int =
+        if (this == ACCEPTED) (current - submitted).coerceAtLeast(0) else current
+}
 
 internal fun PaintViewModel.projectDir(): java.io.File {
     val intDir = java.io.File(appContext.filesDir, "projects")
@@ -164,6 +185,7 @@ internal fun PaintViewModel.saveProject(
     }
 
     val referenceProfile = referenceProfileId
+    val session = documentTasks.autoSave
     val previousReferencePath = currentProjectFile
     if (isMemoryTight()) {
         releaseReclaimableCaches(aggressive = true)
@@ -182,6 +204,7 @@ internal fun PaintViewModel.saveProject(
     val orientationJson = canvasOrientationJsonFragment()
     runCore(
         after = {
+            if (documentTasks.autoSave !== session) return@runCore
             isBlockingLoading = false
             val targetFile = savedFile
             if (targetFile == null) {
@@ -227,7 +250,7 @@ internal fun PaintViewModel.saveProject(
             }
             Breadcrumbs.record("Save", "saveProject SUCCESS: $name ($totalStrokes strokes)")
             // 手动保存成功说明存储链路可用，连续自动保存失败计数没有继续累计的意义
-            resetAutoSaveFailures()
+            session.resetFailures()
             // 只上报"自上次上报以来"的增量 (工程累计值在 recordCreationSession 内部求差)
             recordCreationSession()
             currentProjectFile = targetFile.absolutePath
@@ -342,7 +365,8 @@ internal fun PaintViewModel.saveProject(
 
 internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
     if (isCollabFullSaveRestricted()) return
-    if (isAutoSaving || isBlockingLoading) return
+    if (isAutoSaving || isBlockingLoading || isFilterAdjustActive || pluginFilterSession != null) return
+    val session = documentTasks.autoSave
     val touchView = canvasHost
     if (touchView?.isInteracting == true || touchView?.isTransformActive == true) return
 
@@ -371,17 +395,20 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
             availableDiskBytes = freeBytes,
         )
         val now = android.os.SystemClock.elapsedRealtime()
-        val lastRecord = lastDiskPrecheckRecordAtMs.get()
-        if (lastRecord == 0L || now - lastRecord >= DISK_PRECHECK_RECORD_INTERVAL_MS) {
-            lastDiskPrecheckRecordAtMs.set(now)
+        if (session.shouldRecordDiskFailure(now)) {
             viewModelScope.launch(Dispatchers.IO) { SaveFailureRecorder.recordFailure(appContext, failure) }
         }
-        if (noteAutoSaveFailure()) {
+        if (session.noteFailure()) {
             showActionToast(R.string.toast_autosave_consecutive_failed, R.drawable.ic_alert_triangle)
         }
         return
     }
 
+    val submittedStrokes = strokesSinceLastAutoSave
+    val submittedSelection = session.selection.version
+    val submittedOperation = session.majorOperation.version
+    val savedWidth = docWidth
+    val savedHeight = docHeight
     isAutoSaving = true
     tickPaintingTimer()
     val strokeCount = totalStrokes
@@ -397,10 +424,15 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
     runCore(
         render = false,
         after = {
-            lastAutoSaveTimeMs = android.os.SystemClock.elapsedRealtime()
-            strokesSinceLastAutoSave = 0
-            hasPendingMajorOp = false
-            selectionDirty = false // 这次快照已经把 selectedLayerIndex 一起写进去了
+            if (documentTasks.autoSave !== session) return@runCore
+            if (autoSaveOutcome != AutoSaveOutcome.SKIPPED) {
+                lastAutoSaveTimeMs = android.os.SystemClock.elapsedRealtime()
+            }
+            strokesSinceLastAutoSave = autoSaveOutcome.remainingStrokes(strokesSinceLastAutoSave, submittedStrokes)
+            if (autoSaveOutcome == AutoSaveOutcome.ACCEPTED) {
+                session.majorOperation.acknowledge(submittedOperation)
+                session.selection.acknowledge(submittedSelection)
+            }
             isAutoSaving = false
             // 自动保存同样是"把这段作画落定"的时刻: 顺手把增量记进每日统计, 否则
             // 进程被系统杀掉时这一段时长会永远丢掉 (只记增量, 不会重复计数)
@@ -416,14 +448,14 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
                         detail = "saveRevpAsync rejected the request",
                         targetPath = autoSaveFile.absolutePath,
                         isAutoSave = true,
-                        docWidth = docWidth,
-                        docHeight = docHeight,
+                        docWidth = savedWidth,
+                        docHeight = savedHeight,
                         layerCount = layerCount,
                     )
                     viewModelScope.launch(Dispatchers.IO) {
                         SaveFailureRecorder.recordFailure(appContext, failure)
                     }
-                    if (noteAutoSaveFailure()) {
+                    if (session.noteFailure()) {
                         showActionToast(R.string.toast_autosave_consecutive_failed, R.drawable.ic_alert_triangle)
                     }
                 }
@@ -484,8 +516,8 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
                 nativeJson = ReverieCoreBridge.getLastSaveError(),
                 targetPath = autoSaveFile.absolutePath,
                 isAutoSave = true,
-                docWidth = docWidth,
-                docHeight = docHeight,
+                docWidth = savedWidth,
+                docHeight = savedHeight,
                 layerCount = layerCount,
                 context = appContext,
             )
@@ -513,7 +545,7 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
                     }
                     if (isValid) {
                         success = true
-                        resetAutoSaveFailures()
+                        session.resetFailures()
                         if (backupFile.exists() && oldFileSize > 100_000L && autoSaveFile.length() < oldFileSize * 0.3) {
                             android.util.Log.w("RP_IO", "autoSaveRevpAsync: size dropped drastically (${oldFileSize} -> ${autoSaveFile.length()}), backup preserved at ${backupFile.name}")
                         } else if (backupFile.exists()) {
@@ -537,8 +569,8 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
                     nativeJson = ReverieCoreBridge.getLastSaveError(),
                     targetPath = autoSaveFile.absolutePath,
                     isAutoSave = true,
-                    docWidth = docWidth,
-                    docHeight = docHeight,
+                    docWidth = savedWidth,
+                    docHeight = savedHeight,
                     layerCount = layerCount,
                     context = appContext,
                 )
@@ -554,8 +586,9 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
                     native
                 }
                 SaveFailureRecorder.recordFailure(appContext, failure)
-                if (noteAutoSaveFailure()) {
-                    launch(Dispatchers.Main) {
+                if (session.noteFailure()) {
+                    launch(Dispatchers.Main) notify@{
+                        if (documentTasks.autoSave !== session) return@notify
                         showActionToast(R.string.toast_autosave_consecutive_failed, R.drawable.ic_alert_triangle)
                     }
                 }
@@ -738,7 +771,7 @@ internal fun PaintViewModel.openProjectFromGallery(
 
 /** 画廊转场蓄力期间发生工程加载失败时安全退回画廊 (不触发返回收拢波, 避免暴露空白画布)。 */
 internal fun PaintViewModel.abortFailedGalleryLoadToHome() {
-    resetHistorySession()
+    resetDocumentTasks()
     isBlockingLoading = false
     collab.pendingCreateMode = false
     cancelAwaitingFirstFrameAfterLoad()
@@ -750,7 +783,7 @@ internal fun PaintViewModel.abortFailedGalleryLoadToHome() {
 }
 
 internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
-    resetHistorySession()
+    resetDocumentTasks()
     android.util.Log.d("RP_IO", "loadProject START: name=${p.name}, path=${p.filePath}, isAutoSaved=${p.isAutoSaved}")
     if (quickShapeDraft?.nativeOriginalActive == true) {
         touchCancel()
@@ -1186,8 +1219,8 @@ private fun PaintViewModel.moveSingleProjectFile(srcFile: File, destDir: File) {
     if (srcFile.renameTo(destFile)) {
         referenceStore.move(srcFile, destFile)
         renameTimelapseData(oldFile = srcFile, newFile = destFile)
-        projectMetaCache.remove(srcFile.absolutePath)
-        projectMetaCache.remove(destFile.absolutePath)
+        projectLibrary.metadata.remove(srcFile.absolutePath)
+        projectLibrary.metadata.remove(destFile.absolutePath)
         dropProjectThumbCache(srcFile.nameWithoutExtension)
         dropProjectThumbCache(destFile.nameWithoutExtension)
     }
@@ -1374,8 +1407,8 @@ internal fun PaintViewModel.renameProject(
         val oldFile = result.oldFile
         val target = result.newFile
         referenceStore.move(oldFile, target)
-        projectMetaCache.remove(oldFile.absolutePath)
-        projectMetaCache.remove(target.absolutePath)
+        projectLibrary.metadata.remove(oldFile.absolutePath)
+        projectLibrary.metadata.remove(target.absolutePath)
         if (p.isFolder) {
             renameTimelapseFolder(p.name, target.name)
             if (currentFolder?.filePath == oldFile.absolutePath) {
@@ -1598,8 +1631,10 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
     // Metadata cache: parsing re-opens the ZIP per file per refresh, which
     // adds up quickly with many projects on the home page. The entry is
     // valid while the file's mtime and size are unchanged.
-    val cached = projectMetaCache[f.absolutePath]
-    if (cached != null && cached.mtime == f.lastModified() && cached.size == f.length()) {
+    val mtime = f.lastModified()
+    val size = f.length()
+    val cached = projectLibrary.metadata[f.absolutePath]
+    if (cached != null && cached.mtime == mtime && cached.size == size) {
         return cached.project
     }
     var w = 1080
@@ -1715,19 +1750,22 @@ internal fun PaintViewModel.parseProjectFromFile(f: File): com.reverie.paint.mod
             isCollab = isCollab,
             collabRoomCode = collabRoomCode,
         ).also { p ->
-            projectMetaCache[f.absolutePath] = ProjectMetaCacheEntry(f.lastModified(), f.length(), p)
+            if (mtime == f.lastModified() && size == f.length()) {
+                projectLibrary.metadata[f.absolutePath] = ProjectMetaCacheEntry(mtime, size, p)
+            }
         }
 }
 
-private class ProjectMetaCacheEntry(
+internal class ProjectMetaCacheEntry(
     val mtime: Long,
     val size: Long,
     val project: com.reverie.paint.model.Project,
 )
 
-private val projectMetaCache = HashMap<String, ProjectMetaCacheEntry>()
-
-private var projectsRefreshJob: Job? = null
+internal class ProjectLibraryState {
+    val metadata = java.util.concurrent.ConcurrentHashMap<String, ProjectMetaCacheEntry>()
+    var refreshJob: Job? = null
+}
 
 /**
  * 刷新工程列表。
@@ -1740,14 +1778,16 @@ private var projectsRefreshJob: Job? = null
  * 工程一多就是明显的卡顿 —— 这是"保存很慢"体感的重要来源之一。
  */
 internal fun PaintViewModel.refreshProjects() {
-    projectsRefreshJob?.cancel()
-    projectsRefreshJob =
+    projectLibrary.refreshJob?.cancel()
+    projectLibrary.refreshJob =
         viewModelScope.launch {
             val folder = currentFolder
             if (folder != null && folder.isFolder && !File(folder.filePath).exists()) {
                 currentFolder = null
             }
-            val list = withContext(Dispatchers.IO) { buildProjectList() }
+            val target = currentFolder
+            val list = withContext(Dispatchers.IO) { buildProjectList(target) }
+            if (currentFolder?.filePath != target?.filePath) return@launch
             projects = list
             try {
                 appContext.appServices?.refreshRecentProjectWidget()
@@ -1756,13 +1796,14 @@ internal fun PaintViewModel.refreshProjects() {
 }
 
 /** 纯 IO 部分: 扫描目录并把每个工程解析成 [Project] (带 mtime/size 元数据缓存) */
-private fun PaintViewModel.buildProjectList(): List<com.reverie.paint.model.Project> {
+private fun PaintViewModel.buildProjectList(
+    folder: com.reverie.paint.model.Project?,
+): List<com.reverie.paint.model.Project> {
     migrateLegacyTimelapseStorage()
     val rootDir = projectDir()
     if (!rootDir.exists()) return emptyList()
 
     // If currently inside a folder, read projects inside that subfolder
-    val folder = currentFolder
     if (folder != null && folder.isFolder) {
         val dir = File(folder.filePath)
         if (!dir.exists()) return emptyList()
@@ -2159,7 +2200,7 @@ internal fun PaintViewModel.goHome() {
 }
 
 private fun PaintViewModel.performGoHomeNow() {
-    resetHistorySession()
+    resetDocumentTasks()
     if (collab.isActive) {
         leaveCollabRoom()
     }
@@ -2186,7 +2227,6 @@ private fun PaintViewModel.performGoHomeNow() {
         clearInheritedRevAssets()
     }
     currentProjectFile = null
-    resetTimelapseCaptureState()
     // 退出即清待恢复方向；丢弃退出不写盘，方向回落到上次保存值。
     pendingCanvasOrientation = null
     docName = ""
@@ -2265,7 +2305,7 @@ internal fun PaintViewModel.startPainting(
     animation: Boolean = false,
     animationFps: Int = DEFAULT_ANIMATION_FPS,
 ) {
-    resetHistorySession()
+    resetDocumentTasks()
     if (quickShapeDraft?.nativeOriginalActive == true) {
         touchCancel()
         quickShapeDraft = null

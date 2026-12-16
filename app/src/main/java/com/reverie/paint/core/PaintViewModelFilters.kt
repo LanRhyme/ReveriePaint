@@ -47,20 +47,22 @@ internal fun PaintViewModel.applyFilter(
     applyFilter(listOf(index), filterType)
 }
 
-private var pendingFilterPreviewRunnable: Runnable? = null
+private fun PaintViewModel.cancelPendingFilterPreview() {
+    documentTasks.filterPreview.getAndSet(null)?.let { renderHandler?.removeCallbacks(it) }
+}
 
-internal fun PaintViewModel.runFilterPreview(
-    op: () -> Unit,
-) {
-    val h = renderHandler ?: return
-    pendingFilterPreviewRunnable?.let { h.removeCallbacks(it) }
-    val r = Runnable {
-        pendingFilterPreviewRunnable = null
-        op()
-        scheduleRender()
+internal fun PaintViewModel.runFilterPreview(op: () -> Unit) {
+    val handler = renderHandler ?: return
+    val pending = documentTasks.filterPreview
+    val task = object : Runnable {
+        override fun run() {
+            if (!pending.compareAndSet(this, null)) return
+            op()
+            scheduleRender()
+        }
     }
-    pendingFilterPreviewRunnable = r
-    h.post(r)
+    pending.getAndSet(task)?.let { handler.removeCallbacks(it) }
+    if (!handler.post(task)) pending.compareAndSet(task, null)
 }
 
 internal fun PaintViewModel.beginFilterPreview(indices: List<Int>) {
@@ -68,11 +70,7 @@ internal fun PaintViewModel.beginFilterPreview(indices: List<Int>) {
     // 插件滤镜会话占用同一备份表: 先回滚插件预览再开内置会话 (引擎队列 FIFO 保序)
     if (pluginFilterSession != null) cancelPluginFilter()
     isFilterAdjustActive = true
-    val h = renderHandler
-    if (h != null) {
-        pendingFilterPreviewRunnable?.let { h.removeCallbacks(it) }
-    }
-    pendingFilterPreviewRunnable = null
+    cancelPendingFilterPreview()
     runCore(render = false) {
         ReverieCoreBridge.beginFilterPreviewMulti(indices.toIntArray())
     }
@@ -151,13 +149,10 @@ internal fun PaintViewModel.commitFilter(
 ) {
     if (indices.isEmpty()) return
     isFilterAdjustActive = false
-    val h = renderHandler
-    if (h != null) {
-        pendingFilterPreviewRunnable?.let { h.removeCallbacks(it) }
-    }
-    pendingFilterPreviewRunnable = null
-    filterPreviewJob?.cancel()
+    cancelPendingFilterPreview()
+    val session = documentTasks
     runCore(after = {
+        if (documentTasks !== session) return@runCore
         notifyLayerChanged()
         com.reverie.paint.core.plugin.PluginEvents.post("filter.committed", filterName)
     }) {
@@ -175,13 +170,9 @@ internal fun PaintViewModel.commitFilter(
 internal fun PaintViewModel.cancelFilter(indices: List<Int>) {
     if (indices.isEmpty()) return
     isFilterAdjustActive = false
-    val h = renderHandler
-    if (h != null) {
-        pendingFilterPreviewRunnable?.let { h.removeCallbacks(it) }
-    }
-    pendingFilterPreviewRunnable = null
-    filterPreviewJob?.cancel()
-    runCore(render = true, after = ::notifyLayerChanged) {
+    cancelPendingFilterPreview()
+    val session = documentTasks
+    runCore(render = true, after = { if (documentTasks === session) notifyLayerChanged() }) {
         ReverieCoreBridge.cancelFilterMulti(indices.toIntArray())
     }
 }
