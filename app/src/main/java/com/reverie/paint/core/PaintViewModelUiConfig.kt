@@ -102,6 +102,16 @@ internal fun PaintViewModel.updateQuickSliderHeight(height: Int) {
     }
 }
 
+internal fun PaintViewModel.updateQuickSliderStyle(style: QuickSliderStyle) {
+    quickSliderStyle = style
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putString("quick_slider_style", style.id)
+            .apply()
+    }
+}
+
 internal fun PaintViewModel.updateLeftHandMode(enabled: Boolean) {
     leftHandMode = enabled
     if (isAppContextReady()) {

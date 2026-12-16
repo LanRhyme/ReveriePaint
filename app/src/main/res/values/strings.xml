@@ -3263,6 +3263,12 @@
     <string name="theme_ui_scale_desc">Scale toolbars, top bar, and floating panels around the canvas</string>
     <string name="theme_quick_slider_height_title">Side Slider Panel Length</string>
     <string name="theme_quick_slider_height_desc">Adjust the length of brush size and opacity sliders in the bottom-left panel</string>
+    <string name="layout_quick_slider_style_title">Side Slider Style</string>
+    <string name="layout_quick_slider_style_desc">Switch visual style of brush size, opacity, and flow sliders</string>
+    <string name="layout_quick_slider_style_classic">Classic</string>
+    <string name="layout_quick_slider_style_pill">Knob</string>
+    <string name="layout_quick_slider_style_pill_fill">Filled</string>
+    <string name="layout_quick_slider_style_capy">Capy</string>
     <string name="theme_corner_scale_title">UI Corner Radius</string>
     <string name="theme_corner_scale_desc">Adjust global corner roundness for panels, cards, and dialogs</string>
     <string name="theme_left_hand_mode_title">Left-Handed Mode</string>

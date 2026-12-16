@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
@@ -83,6 +84,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
+import com.reverie.paint.model.QuickSliderStyle
 import androidx.compose.ui.composed
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
@@ -638,6 +640,158 @@ fun SliderFineTunePopup(
 }
 
 // ---------- vertical capsule slider (brush size / opacity) ----------
+private val QUICK_SLIDER_PILL_END_PADDING = 3.dp
+private val QUICK_SLIDER_CAPY_END_PADDING = 1.5.dp
+private const val QUICK_SLIDER_CAPY_THUMB_AXIS_DP = 6.5f
+
+private fun quickSliderKnobRestDp(crossTrackDp: Int): Float =
+    (crossTrackDp - 6).coerceAtLeast(12).toFloat()
+
+private fun mapQuickSliderDragFraction(
+    touchPx: Float,
+    trackPx: Int,
+    crossTrackDp: Int,
+    sliderStyle: QuickSliderStyle,
+    invert: Boolean,
+    density: androidx.compose.ui.unit.Density,
+): Float {
+    val raw = when (sliderStyle) {
+        QuickSliderStyle.PILL_KNOB -> {
+            val centerInsetPx = with(density) {
+                (QUICK_SLIDER_PILL_END_PADDING + (quickSliderKnobRestDp(crossTrackDp) * 0.5f).dp).toPx()
+            }
+            val span = (trackPx.toFloat() - 2f * centerInsetPx).coerceAtLeast(1f)
+            ((touchPx - centerInsetPx) / span).coerceIn(0f, 1f)
+        }
+        QuickSliderStyle.PILL_FILL -> {
+            val insetPx = with(density) { QUICK_SLIDER_PILL_END_PADDING.toPx() }
+            val span = (trackPx.toFloat() - 2f * insetPx).coerceAtLeast(1f)
+            ((touchPx - insetPx) / span).coerceIn(0f, 1f)
+        }
+        QuickSliderStyle.CAPY -> {
+            val centerInsetPx = with(density) {
+                (QUICK_SLIDER_CAPY_END_PADDING + (QUICK_SLIDER_CAPY_THUMB_AXIS_DP * 0.5f).dp).toPx()
+            }
+            val span = (trackPx.toFloat() - 2f * centerInsetPx).coerceAtLeast(1f)
+            ((touchPx - centerInsetPx) / span).coerceIn(0f, 1f)
+        }
+        QuickSliderStyle.CLASSIC -> (touchPx / trackPx.toFloat()).coerceIn(0f, 1f)
+    }
+    return if (invert) 1f - raw else raw
+}
+
+private fun computeQuickSliderFillFraction(
+    displayFraction: Float,
+    sliderStyle: QuickSliderStyle,
+    endPadPx: Float,
+    travelPx: Float,
+    indicatorAxisPx: Float,
+    trackTotalPx: Float,
+): Float {
+    return when (sliderStyle) {
+        QuickSliderStyle.CLASSIC, QuickSliderStyle.PILL_FILL -> displayFraction
+        QuickSliderStyle.PILL_KNOB, QuickSliderStyle.CAPY -> when {
+            displayFraction <= 0.001f -> 0f
+            displayFraction >= 0.999f -> 1f
+            else -> ((endPadPx + displayFraction * travelPx + indicatorAxisPx * 0.5f) / trackTotalPx.coerceAtLeast(1f))
+                .coerceIn(0f, 1f)
+        }
+    }
+}
+
+private fun buildCapyVerticalWedgePath(
+    widthPx: Float,
+    heightPx: Float,
+    rMinPx: Float,
+    rMaxPx: Float,
+): Path {
+    val cx = widthPx * 0.5f
+    val topCy = rMaxPx
+    val botCy = (heightPx - rMinPx).coerceAtLeast(topCy + 1f)
+    return Path().apply {
+        arcTo(
+            rect = androidx.compose.ui.geometry.Rect(cx - rMaxPx, topCy - rMaxPx, cx + rMaxPx, topCy + rMaxPx),
+            startAngleDegrees = 180f,
+            sweepAngleDegrees = 180f,
+            forceMoveTo = false,
+        )
+        lineTo(cx + rMinPx, botCy)
+        arcTo(
+            rect = androidx.compose.ui.geometry.Rect(cx - rMinPx, botCy - rMinPx, cx + rMinPx, botCy + rMinPx),
+            startAngleDegrees = 0f,
+            sweepAngleDegrees = 180f,
+            forceMoveTo = false,
+        )
+        close()
+    }
+}
+
+private fun buildCapyHorizontalWedgePath(
+    widthPx: Float,
+    heightPx: Float,
+    rMinPx: Float,
+    rMaxPx: Float,
+): Path {
+    val cy = heightPx * 0.5f
+    val startCx = rMinPx
+    val endCx = (widthPx - rMaxPx).coerceAtLeast(startCx + 1f)
+    return Path().apply {
+        arcTo(
+            rect = androidx.compose.ui.geometry.Rect(endCx - rMaxPx, cy - rMaxPx, endCx + rMaxPx, cy + rMaxPx),
+            startAngleDegrees = -90f,
+            sweepAngleDegrees = 180f,
+            forceMoveTo = false,
+        )
+        lineTo(startCx, cy + rMinPx)
+        arcTo(
+            rect = androidx.compose.ui.geometry.Rect(startCx - rMinPx, cy - rMinPx, startCx + rMinPx, cy + rMinPx),
+            startAngleDegrees = 90f,
+            sweepAngleDegrees = 180f,
+            forceMoveTo = false,
+        )
+        close()
+    }
+}
+
+@Composable
+internal fun QuickSliderStyleSelector(
+    selected: QuickSliderStyle,
+    onSelect: (QuickSliderStyle) -> Unit,
+    modifier: Modifier = Modifier,
+    height: Dp = 34.dp,
+    fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
+    trackColor: Color = Morandi.panel,
+) {
+    val options = listOf(
+        QuickSliderStyle.CLASSIC to R.string.layout_quick_slider_style_classic,
+        QuickSliderStyle.PILL_KNOB to R.string.layout_quick_slider_style_pill,
+        QuickSliderStyle.PILL_FILL to R.string.layout_quick_slider_style_pill_fill,
+        QuickSliderStyle.CAPY to R.string.layout_quick_slider_style_capy,
+    )
+    val selectedIdx = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    LiquidSegmentedBar(
+        count = options.size,
+        selectedIndex = selectedIdx,
+        onSelect = { idx -> options.getOrNull(idx)?.let { onSelect(it.first) } },
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height),
+        trackColor = trackColor,
+        pillColor = Morandi.accent,
+        trackCornerRadius = com.reverie.paint.ui.theme.Theme.corners.md,
+        pillCornerRadius = com.reverie.paint.ui.theme.Theme.corners.sm,
+    ) { idx, isActive ->
+        Text(
+            text = stringResource(options[idx].second),
+            color = if (isActive) Morandi.onAccent else Morandi.subText,
+            fontSize = fontSize,
+            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+    }
+}
+
 @Composable
 fun ReVerticalSlider(
     label: String,
@@ -746,6 +900,8 @@ fun ReVerticalSlider(
                 )
             }
 
+            val sliderStyle = vm?.quickSliderStyle ?: QuickSliderStyle.CLASSIC
+            val isSizeSlider = previewCircleRadiusPx != null
             Box(
                 modifier =
                     Modifier
@@ -760,7 +916,7 @@ fun ReVerticalSlider(
                                 }
                             )
                         }
-                        .pointerInput(Unit) {
+                        .pointerInput(sliderStyle, trackWidth) {
                             var lastEventMs = 0L
                             detectDragGestures(
                                 onDragStart = {
@@ -786,7 +942,14 @@ fun ReVerticalSlider(
                                 val velDpPerSec = (kotlin.math.abs(dragAmount.y) / density.density) / dtSec
                                 val normSpeed = ((velDpPerSec - 60f) / 45f).coerceIn(0f, 16f)
                                 dragSpeed = maxOf(dragSpeed * 0.7f, normSpeed)
-                                val value = 1f - (change.position.y / trackPx.toFloat()).coerceIn(0f, 1f)
+                                val value = mapQuickSliderDragFraction(
+                                    touchPx = change.position.y,
+                                    trackPx = trackPx,
+                                    crossTrackDp = trackWidth,
+                                    sliderStyle = sliderStyle,
+                                    invert = true,
+                                    density = density,
+                                )
                                 scope.launch { fractionAnim.snapTo(value) }
                                 onFraction(value)
                                 val curStep = (value * 50).toInt()
@@ -819,76 +982,236 @@ fun ReVerticalSlider(
                 } else {
                     Color.Black.copy(alpha = (0.08f * panelAlpha).coerceIn(0.04f, 0.12f))
                 }
-                Box(
-                    modifier = Modifier
-                        .width(trackWidth.dp)
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            scaleX = capsuleGrow
-                            scaleY = 1f
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
-                        }
-                        .clip(RoundedCornerShape(capsuleRadius))
-                        .background(trackBgColor)
-                        .border(
-                            0.5.dp,
-                            trackBorderColor,
-                            RoundedCornerShape(capsuleRadius)
-                        )
-                ) {
-                    // Active progress fill level
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(displayFraction)
-                            .align(Alignment.BottomCenter)
-                            .background(colors.accent.copy(alpha = (0.24f * panelAlpha).coerceIn(0.10f, 0.28f)))
-                    )
-                }
-
-                // 动量微拉伸：拖拽时沿滑动轴随真实物理速度 (dp/s) 伸长 0~14dp，横向微压缩保持流体体积感
+                // 动量微拉伸：拖拽时沿滑动轴随真实物理速度 (dp/s) 伸长，横向微压缩保持流体体积感
                 val dynamicStretch by animateFloatAsState(
                     targetValue = if (isDragging) (dragSpeed * 0.9f).coerceIn(0f, 14f) else 0f,
                     animationSpec = Motion.springSpec(dampingRatio = 0.70f, stiffness = 560f),
                     label = "ind_stretch"
                 )
 
-                // Dynamic Indicator Line (Spring animations with momentum stretch & squash)
+                val knobRestDp = quickSliderKnobRestDp(trackWidth)
                 val indicatorHeight by animateDpAsState(
-                    targetValue = if (isDragging) (10.0f + dynamicStretch).dp else 3.5.dp,
+                    targetValue = when (sliderStyle) {
+                        QuickSliderStyle.PILL_KNOB -> if (isDragging) (knobRestDp + 1.5f + dynamicStretch * 0.55f).dp else knobRestDp.dp
+                        QuickSliderStyle.CAPY -> if (isDragging) (8.0f + dynamicStretch * 0.45f).dp else QUICK_SLIDER_CAPY_THUMB_AXIS_DP.dp
+                        QuickSliderStyle.PILL_FILL -> 0.dp
+                        QuickSliderStyle.CLASSIC -> if (isDragging) (10.0f + dynamicStretch).dp else 3.5.dp
+                    },
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_h"
                 )
                 val indicatorWidth by animateDpAsState(
-                    targetValue = if (isDragging) ((trackWidth + 2f) - dynamicStretch * 0.35f).coerceAtLeast(10f).dp else (trackWidth - 2f).dp,
+                    targetValue = when (sliderStyle) {
+                        QuickSliderStyle.PILL_KNOB -> if (isDragging) {
+                            (knobRestDp + 1.5f - dynamicStretch * 0.14f).coerceAtLeast(12f).dp
+                        } else {
+                            knobRestDp.dp
+                        }
+                        QuickSliderStyle.CAPY -> {
+                            val base = (trackWidth - 3).coerceAtLeast(16).toFloat()
+                            if (isDragging) (base + 2f - dynamicStretch * 0.12f).coerceAtLeast(14f).dp else base.dp
+                        }
+                        QuickSliderStyle.PILL_FILL -> 0.dp
+                        QuickSliderStyle.CLASSIC -> if (isDragging) ((trackWidth + 2f) - dynamicStretch * 0.35f).coerceAtLeast(10f).dp else (trackWidth - 2f).dp
+                    },
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_w"
                 )
                 val indicatorAlpha by animateFloatAsState(
-                    targetValue = if (isDragging) 0.94f else 0.78f,
+                    targetValue = when {
+                        sliderStyle == QuickSliderStyle.CAPY && isDragging -> 0.98f
+                        sliderStyle == QuickSliderStyle.CAPY -> 0.92f
+                        sliderStyle == QuickSliderStyle.PILL_KNOB && isDragging -> 0.98f
+                        sliderStyle == QuickSliderStyle.PILL_KNOB -> 0.90f
+                        isDragging -> 0.94f
+                        else -> 0.78f
+                    },
                     animationSpec = Motion.springSpec(dampingRatio = 0.80f, stiffness = 460f),
                     label = "ind_alpha"
                 )
 
-                val travelPx = with(density) { (trackHeight.dp - indicatorHeight).toPx() }
-                val indicatorColor = androidx.compose.ui.graphics.lerp(colors.text, colors.accent, 0.45f)
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .graphicsLayer {
-                            translationY = -(displayFraction * travelPx)
-                        }
-                        .width(indicatorWidth)
-                        .height(indicatorHeight)
-                        .shadow(
-                            elevation = if (isDragging) 3.5.dp else 1.5.dp,
-                            shape = RoundedCornerShape(indicatorHeight / 2),
-                            spotColor = Color.Black.copy(alpha = 0.22f),
-                        )
-                        .clip(RoundedCornerShape(indicatorHeight / 2))
-                        .background(indicatorColor.copy(alpha = indicatorAlpha))
+                val endPadding = when (sliderStyle) {
+                    QuickSliderStyle.PILL_KNOB -> QUICK_SLIDER_PILL_END_PADDING
+                    QuickSliderStyle.CAPY -> QUICK_SLIDER_CAPY_END_PADDING
+                    QuickSliderStyle.CLASSIC, QuickSliderStyle.PILL_FILL -> 0.dp
+                }
+                val endPadPx = with(density) { endPadding.toPx() }
+                val travelPx = with(density) {
+                    (trackHeight.dp - indicatorHeight - endPadding * 2).coerceAtLeast(1.dp).toPx()
+                }
+                val indicatorHpx = with(density) { indicatorHeight.toPx() }
+                val trackTotalPx = with(density) { trackHeight.dp.toPx() }
+                val fillFraction = computeQuickSliderFillFraction(
+                    displayFraction = displayFraction,
+                    sliderStyle = sliderStyle,
+                    endPadPx = endPadPx,
+                    travelPx = travelPx,
+                    indicatorAxisPx = indicatorHpx,
+                    trackTotalPx = trackTotalPx,
                 )
+
+                when (sliderStyle) {
+                    QuickSliderStyle.CAPY -> {
+                        val capyAccent = colors.accent.copy(alpha = (0.42f * panelAlpha).coerceIn(0.18f, 0.55f))
+                        val capyNeutralTop = lerp(colors.text, colors.accent, 0.25f)
+                        Canvas(
+                            modifier = Modifier
+                                .width(trackWidth.dp)
+                                .fillMaxHeight()
+                                .padding(vertical = 2.dp)
+                                .graphicsLayer {
+                                    scaleX = capsuleGrow
+                                    scaleY = 1f
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
+                                },
+                        ) {
+                            if (isSizeSlider) {
+                                val rMin = 2.dp.toPx()
+                                val rMax = (size.width * 0.27f).coerceIn(5.dp.toPx(), 7.5.dp.toPx())
+                                val wedge = buildCapyVerticalWedgePath(size.width, size.height, rMin, rMax)
+                                drawPath(
+                                    path = wedge,
+                                    color = if (isDark) {
+                                        Color.White.copy(alpha = (0.24f * panelAlpha).coerceIn(0.12f, 0.34f))
+                                    } else {
+                                        Color.Black.copy(alpha = (0.16f * panelAlpha).coerceIn(0.08f, 0.24f))
+                                    },
+                                )
+                                val activeH = (fillFraction * size.height).coerceIn(0f, size.height)
+                                if (activeH > 0.5f) {
+                                    clipPath(wedge) {
+                                        drawRect(
+                                            color = capyAccent,
+                                            topLeft = Offset(0f, size.height - activeH),
+                                            size = Size(size.width, activeH),
+                                        )
+                                    }
+                                }
+                            } else {
+                                val barW = (size.width * 0.42f).coerceIn(9.dp.toPx(), 12.dp.toPx())
+                                val barLeft = (size.width - barW) * 0.5f
+                                val barRadius = barW * 0.5f
+                                drawRoundRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            capyNeutralTop.copy(alpha = (if (isDark) 0.56f else 0.50f) * panelAlpha),
+                                            capyNeutralTop.copy(alpha = 0.06f * panelAlpha),
+                                        ),
+                                    ),
+                                    topLeft = Offset(barLeft, 0f),
+                                    size = Size(barW, size.height),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barRadius, barRadius),
+                                )
+                                drawRoundRect(
+                                    color = colors.text.copy(alpha = 0.10f * panelAlpha),
+                                    topLeft = Offset(barLeft, 0f),
+                                    size = Size(barW, size.height),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barRadius, barRadius),
+                                    style = Stroke(width = 0.5.dp.toPx()),
+                                )
+                            }
+                        }
+                    }
+
+                    QuickSliderStyle.PILL_FILL -> {
+                        val innerRadius = ((trackWidth - 6).coerceAtLeast(8) / 2f).dp
+                        val fillColor = lerp(colors.accent, colors.text, if (isDragging) 0.30f else 0.20f)
+                            .copy(alpha = (if (isDragging) 0.96f else 0.86f) * panelAlpha.coerceIn(0.75f, 1f))
+                        Box(
+                            modifier = Modifier
+                                .width(trackWidth.dp)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    scaleX = capsuleGrow
+                                    scaleY = 1f
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
+                                }
+                                .clip(RoundedCornerShape(capsuleRadius))
+                                .background(trackBgColor)
+                                .border(0.5.dp, trackBorderColor, RoundedCornerShape(capsuleRadius))
+                                .padding(QUICK_SLIDER_PILL_END_PADDING),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(innerRadius)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .fillMaxHeight(fillFraction)
+                                        .align(Alignment.BottomCenter)
+                                        .background(fillColor),
+                                )
+                            }
+                        }
+                    }
+
+                    QuickSliderStyle.CLASSIC, QuickSliderStyle.PILL_KNOB -> {
+                        Box(
+                            modifier = Modifier
+                                .width(trackWidth.dp)
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    scaleX = capsuleGrow
+                                    scaleY = 1f
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
+                                }
+                                .clip(RoundedCornerShape(capsuleRadius))
+                                .background(trackBgColor)
+                                .border(
+                                    0.5.dp,
+                                    trackBorderColor,
+                                    RoundedCornerShape(capsuleRadius)
+                                )
+                        ) {
+                            // Active progress fill level
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .fillMaxHeight(fillFraction)
+                                    .align(Alignment.BottomCenter)
+                                    .background(colors.accent.copy(alpha = (0.24f * panelAlpha).coerceIn(0.10f, 0.28f)))
+                            )
+                        }
+                    }
+                }
+
+                if (sliderStyle != QuickSliderStyle.PILL_FILL) {
+                    val indicatorShape = RoundedCornerShape(
+                        when (sliderStyle) {
+                            QuickSliderStyle.PILL_KNOB -> minOf(indicatorWidth, indicatorHeight) / 2
+                            QuickSliderStyle.CAPY -> com.reverie.paint.ui.theme.Theme.corner(3.25.dp)
+                            else -> indicatorHeight / 2
+                        },
+                    )
+                    val indicatorColor = lerp(
+                        colors.text,
+                        colors.accent,
+                        when (sliderStyle) {
+                            QuickSliderStyle.PILL_KNOB -> 0.55f
+                            QuickSliderStyle.CAPY -> 0.20f
+                            else -> 0.45f
+                        },
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .graphicsLayer {
+                                translationY = -(endPadPx + displayFraction * travelPx)
+                            }
+                            .width(indicatorWidth)
+                            .height(indicatorHeight)
+                            .shadow(
+                                elevation = if (isDragging) 3.5.dp else 1.5.dp,
+                                shape = indicatorShape,
+                                spotColor = Color.Black.copy(alpha = 0.22f),
+                            )
+                            .clip(indicatorShape)
+                            .background(indicatorColor.copy(alpha = indicatorAlpha))
+                    )
+                }
 
                 // Live floating tooltip (Fixed cleanly at Center-Start/Center-End of the slider, no jumping/jittering)
                 val isLeftHand = vm?.leftHandMode == true
@@ -1011,6 +1334,8 @@ fun ReHorizontalSlider(
                 )
             }
 
+            val sliderStyle = vm?.quickSliderStyle ?: QuickSliderStyle.CLASSIC
+            val isSizeSlider = previewCircleRadiusPx != null
             Box(
                 modifier = Modifier
                     .width(trackWidth.dp)
@@ -1024,7 +1349,7 @@ fun ReHorizontalSlider(
                             }
                         )
                     }
-                    .pointerInput(Unit) {
+                    .pointerInput(sliderStyle, trackHeight) {
                         var lastEventMs = 0L
                         detectDragGestures(
                             onDragStart = {
@@ -1050,7 +1375,14 @@ fun ReHorizontalSlider(
                                 val velDpPerSec = (kotlin.math.abs(dragAmount.x) / density.density) / dtSec
                                 val normSpeed = ((velDpPerSec - 60f) / 45f).coerceIn(0f, 16f)
                                 dragSpeed = maxOf(dragSpeed * 0.7f, normSpeed)
-                                val value = (change.position.x / trackPx.toFloat()).coerceIn(0f, 1f)
+                                val value = mapQuickSliderDragFraction(
+                                    touchPx = change.position.x,
+                                    trackPx = trackPx,
+                                    crossTrackDp = trackHeight,
+                                    sliderStyle = sliderStyle,
+                                    invert = false,
+                                    density = density,
+                                )
                                 scope.launch { fractionAnim.snapTo(value) }
                                 onFraction(value)
                             val curStep = (value * 50).toInt()
@@ -1082,75 +1414,235 @@ fun ReHorizontalSlider(
                 } else {
                     Color.Black.copy(alpha = (0.08f * panelAlpha).coerceIn(0.04f, 0.12f))
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(trackHeight.dp)
-                        .graphicsLayer {
-                            scaleY = capsuleGrow
-                            scaleX = 1f
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
-                        }
-                        .clip(RoundedCornerShape(capsuleRadius))
-                        .background(trackBgColor)
-                        .border(
-                            0.5.dp,
-                            trackBorderColor,
-                            RoundedCornerShape(capsuleRadius)
-                        )
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(displayFraction)
-                            .align(Alignment.CenterStart)
-                            .background(colors.accent.copy(alpha = (0.24f * panelAlpha).coerceIn(0.10f, 0.28f)))
-                    )
-                }
-
-                // 动量微拉伸：拖拽时沿水平轴随真实物理速度 (dp/s) 伸长 0~14dp，纵向微压缩保持流体体积感
+                // 动量微拉伸：拖拽时沿水平轴随真实物理速度 (dp/s) 伸长，纵向微压缩保持流体体积感
                 val dynamicStretch by animateFloatAsState(
                     targetValue = if (isDragging) (dragSpeed * 0.9f).coerceIn(0f, 14f) else 0f,
                     animationSpec = Motion.springSpec(dampingRatio = 0.70f, stiffness = 560f),
                     label = "ind_stretch_h"
                 )
 
-                // Dynamic Indicator Line (Spring animations with momentum stretch & squash)
+                val knobRestDp = quickSliderKnobRestDp(trackHeight)
                 val indicatorWidth by animateDpAsState(
-                    targetValue = if (isDragging) (10.0f + dynamicStretch).dp else 3.5.dp,
+                    targetValue = when (sliderStyle) {
+                        QuickSliderStyle.PILL_KNOB -> if (isDragging) (knobRestDp + 1.5f + dynamicStretch * 0.55f).dp else knobRestDp.dp
+                        QuickSliderStyle.CAPY -> if (isDragging) (8.0f + dynamicStretch * 0.45f).dp else QUICK_SLIDER_CAPY_THUMB_AXIS_DP.dp
+                        QuickSliderStyle.PILL_FILL -> 0.dp
+                        QuickSliderStyle.CLASSIC -> if (isDragging) (10.0f + dynamicStretch).dp else 3.5.dp
+                    },
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_w_h"
                 )
                 val indicatorHeight by animateDpAsState(
-                    targetValue = if (isDragging) ((trackHeight + 2f) - dynamicStretch * 0.35f).coerceAtLeast(10f).dp else (trackHeight - 2f).dp,
+                    targetValue = when (sliderStyle) {
+                        QuickSliderStyle.PILL_KNOB -> if (isDragging) {
+                            (knobRestDp + 1.5f - dynamicStretch * 0.14f).coerceAtLeast(12f).dp
+                        } else {
+                            knobRestDp.dp
+                        }
+                        QuickSliderStyle.CAPY -> {
+                            val base = (trackHeight - 3).coerceAtLeast(16).toFloat()
+                            if (isDragging) (base + 2f - dynamicStretch * 0.12f).coerceAtLeast(14f).dp else base.dp
+                        }
+                        QuickSliderStyle.PILL_FILL -> 0.dp
+                        QuickSliderStyle.CLASSIC -> if (isDragging) ((trackHeight + 2f) - dynamicStretch * 0.35f).coerceAtLeast(10f).dp else (trackHeight - 2f).dp
+                    },
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_h_h"
                 )
                 val indicatorAlpha by animateFloatAsState(
-                    targetValue = if (isDragging) 0.94f else 0.78f,
+                    targetValue = when {
+                        sliderStyle == QuickSliderStyle.CAPY && isDragging -> 0.98f
+                        sliderStyle == QuickSliderStyle.CAPY -> 0.92f
+                        sliderStyle == QuickSliderStyle.PILL_KNOB && isDragging -> 0.98f
+                        sliderStyle == QuickSliderStyle.PILL_KNOB -> 0.90f
+                        isDragging -> 0.94f
+                        else -> 0.78f
+                    },
                     animationSpec = Motion.springSpec(dampingRatio = 0.80f, stiffness = 460f),
                     label = "ind_alpha_h"
                 )
 
-                val travelPx = with(density) { (trackWidth.dp - indicatorWidth).toPx() }
-                val indicatorColor = androidx.compose.ui.graphics.lerp(colors.text, colors.accent, 0.45f)
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .graphicsLayer {
-                            translationX = displayFraction * travelPx
-                        }
-                        .width(indicatorWidth)
-                        .height(indicatorHeight)
-                        .shadow(
-                            elevation = if (isDragging) 3.5.dp else 1.5.dp,
-                            shape = RoundedCornerShape(indicatorWidth / 2),
-                            spotColor = Color.Black.copy(alpha = 0.22f),
-                        )
-                        .clip(RoundedCornerShape(indicatorWidth / 2))
-                        .background(indicatorColor.copy(alpha = indicatorAlpha))
+                val endPadding = when (sliderStyle) {
+                    QuickSliderStyle.PILL_KNOB -> QUICK_SLIDER_PILL_END_PADDING
+                    QuickSliderStyle.CAPY -> QUICK_SLIDER_CAPY_END_PADDING
+                    QuickSliderStyle.CLASSIC, QuickSliderStyle.PILL_FILL -> 0.dp
+                }
+                val endPadPx = with(density) { endPadding.toPx() }
+                val travelPx = with(density) {
+                    (trackWidth.dp - indicatorWidth - endPadding * 2).coerceAtLeast(1.dp).toPx()
+                }
+                val indicatorWpx = with(density) { indicatorWidth.toPx() }
+                val trackTotalPx = with(density) { trackWidth.dp.toPx() }
+                val fillFraction = computeQuickSliderFillFraction(
+                    displayFraction = displayFraction,
+                    sliderStyle = sliderStyle,
+                    endPadPx = endPadPx,
+                    travelPx = travelPx,
+                    indicatorAxisPx = indicatorWpx,
+                    trackTotalPx = trackTotalPx,
                 )
+
+                when (sliderStyle) {
+                    QuickSliderStyle.CAPY -> {
+                        val capyAccent = colors.accent.copy(alpha = (0.42f * panelAlpha).coerceIn(0.18f, 0.55f))
+                        val capyNeutralTop = lerp(colors.text, colors.accent, 0.25f)
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(trackHeight.dp)
+                                .padding(horizontal = 2.dp)
+                                .graphicsLayer {
+                                    scaleY = capsuleGrow
+                                    scaleX = 1f
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
+                                },
+                        ) {
+                            if (isSizeSlider) {
+                                val rMin = 2.dp.toPx()
+                                val rMax = (size.height * 0.27f).coerceIn(5.dp.toPx(), 7.5.dp.toPx())
+                                val wedge = buildCapyHorizontalWedgePath(size.width, size.height, rMin, rMax)
+                                drawPath(
+                                    path = wedge,
+                                    color = if (isDark) {
+                                        Color.White.copy(alpha = (0.24f * panelAlpha).coerceIn(0.12f, 0.34f))
+                                    } else {
+                                        Color.Black.copy(alpha = (0.16f * panelAlpha).coerceIn(0.08f, 0.24f))
+                                    },
+                                )
+                                val activeW = (fillFraction * size.width).coerceIn(0f, size.width)
+                                if (activeW > 0.5f) {
+                                    clipPath(wedge) {
+                                        drawRect(
+                                            color = capyAccent,
+                                            topLeft = Offset.Zero,
+                                            size = Size(activeW, size.height),
+                                        )
+                                    }
+                                }
+                            } else {
+                                val barH = (size.height * 0.42f).coerceIn(9.dp.toPx(), 12.dp.toPx())
+                                val barTop = (size.height - barH) * 0.5f
+                                val barRadius = barH * 0.5f
+                                drawRoundRect(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(
+                                            capyNeutralTop.copy(alpha = 0.06f * panelAlpha),
+                                            capyNeutralTop.copy(alpha = (if (isDark) 0.56f else 0.50f) * panelAlpha),
+                                        ),
+                                    ),
+                                    topLeft = Offset(0f, barTop),
+                                    size = Size(size.width, barH),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barRadius, barRadius),
+                                )
+                                drawRoundRect(
+                                    color = colors.text.copy(alpha = 0.10f * panelAlpha),
+                                    topLeft = Offset(0f, barTop),
+                                    size = Size(size.width, barH),
+                                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(barRadius, barRadius),
+                                    style = Stroke(width = 0.5.dp.toPx()),
+                                )
+                            }
+                        }
+                    }
+
+                    QuickSliderStyle.PILL_FILL -> {
+                        val innerRadius = ((trackHeight - 6).coerceAtLeast(8) / 2f).dp
+                        val fillColor = lerp(colors.accent, colors.text, if (isDragging) 0.30f else 0.20f)
+                            .copy(alpha = (if (isDragging) 0.96f else 0.86f) * panelAlpha.coerceIn(0.75f, 1f))
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(trackHeight.dp)
+                                .graphicsLayer {
+                                    scaleY = capsuleGrow
+                                    scaleX = 1f
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
+                                }
+                                .clip(RoundedCornerShape(capsuleRadius))
+                                .background(trackBgColor)
+                                .border(0.5.dp, trackBorderColor, RoundedCornerShape(capsuleRadius))
+                                .padding(QUICK_SLIDER_PILL_END_PADDING),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(innerRadius)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(fillFraction)
+                                        .align(Alignment.CenterStart)
+                                        .background(fillColor),
+                                )
+                            }
+                        }
+                    }
+
+                    QuickSliderStyle.CLASSIC, QuickSliderStyle.PILL_KNOB -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(trackHeight.dp)
+                                .graphicsLayer {
+                                    scaleY = capsuleGrow
+                                    scaleX = 1f
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)
+                                }
+                                .clip(RoundedCornerShape(capsuleRadius))
+                                .background(trackBgColor)
+                                .border(
+                                    0.5.dp,
+                                    trackBorderColor,
+                                    RoundedCornerShape(capsuleRadius)
+                                )
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(fillFraction)
+                                    .align(Alignment.CenterStart)
+                                    .background(colors.accent.copy(alpha = (0.24f * panelAlpha).coerceIn(0.10f, 0.28f)))
+                            )
+                        }
+                    }
+                }
+
+                if (sliderStyle != QuickSliderStyle.PILL_FILL) {
+                    val indicatorShape = RoundedCornerShape(
+                        when (sliderStyle) {
+                            QuickSliderStyle.PILL_KNOB -> minOf(indicatorWidth, indicatorHeight) / 2
+                            QuickSliderStyle.CAPY -> com.reverie.paint.ui.theme.Theme.corner(3.25.dp)
+                            else -> indicatorWidth / 2
+                        },
+                    )
+                    val indicatorColor = lerp(
+                        colors.text,
+                        colors.accent,
+                        when (sliderStyle) {
+                            QuickSliderStyle.PILL_KNOB -> 0.55f
+                            QuickSliderStyle.CAPY -> 0.20f
+                            else -> 0.45f
+                        },
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .graphicsLayer {
+                                translationX = endPadPx + displayFraction * travelPx
+                            }
+                            .width(indicatorWidth)
+                            .height(indicatorHeight)
+                            .shadow(
+                                elevation = if (isDragging) 3.5.dp else 1.5.dp,
+                                shape = indicatorShape,
+                                spotColor = Color.Black.copy(alpha = 0.22f),
+                            )
+                            .clip(indicatorShape)
+                            .background(indicatorColor.copy(alpha = indicatorAlpha))
+                    )
+                }
 
                 val tooltipOffsetYPx = with(density) { -(trackHeight + 28).dp.roundToPx() }
                 SliderDragTooltipPopup(

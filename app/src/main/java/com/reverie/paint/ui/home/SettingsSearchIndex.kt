@@ -62,6 +62,7 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.theme_opacity_floating_panel, R.string.theme_opacity_floating_panel_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_ui_scale_title, R.string.theme_ui_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_quick_slider_height_title, R.string.theme_quick_slider_height_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
+    e(R.string.layout_quick_slider_style_title, R.string.layout_quick_slider_style_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_corner_scale_title, R.string.theme_corner_scale_desc, R.string.theme_category_panels_scale, SettingsSubPage.LAYOUT),
     e(R.string.theme_layout_docked, R.string.theme_layout_docked_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
     e(R.string.theme_layout_floating, R.string.theme_layout_floating_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),

@@ -3263,6 +3263,12 @@
     <string name="theme_ui_scale_desc">缩放画布四周的工具栏、顶栏及各浮动面板</string>
     <string name="theme_quick_slider_height_title">侧边滑块面板长度</string>
     <string name="theme_quick_slider_height_desc">调整绘画界面左下角笔刷大小与不透明度滑块的长度</string>
+    <string name="layout_quick_slider_style_title">侧边滑块外观</string>
+    <string name="layout_quick_slider_style_desc">切换画布侧边笔刷大小、不透明度与流量滑块的视觉样式</string>
+    <string name="layout_quick_slider_style_classic">经典线条</string>
+    <string name="layout_quick_slider_style_pill">胶囊圆钮</string>
+    <string name="layout_quick_slider_style_pill_fill">填充胶囊</string>
+    <string name="layout_quick_slider_style_capy">Capy</string>
     <string name="theme_corner_scale_title">界面圆角大小</string>
     <string name="theme_corner_scale_desc">调节面板、卡片与弹窗的全局圆角弧度</string>
     <string name="theme_left_hand_mode_title">左手作画模式</string>

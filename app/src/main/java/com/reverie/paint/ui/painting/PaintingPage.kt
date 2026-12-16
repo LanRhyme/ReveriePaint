@@ -2950,6 +2950,14 @@ fun PaintingPage(
             AllToolsPanel(
                 vm = vm,
                 tool = tool,
+                onOpenFilters = { targetIndices ->
+                    moreToolsOpen = false
+                    targetFilterLayers = targetIndices
+                    layerPanelOpen = true
+                    if (!(vm.panelPinningEnabled && vm.isLayerPanelPinned)) {
+                        vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                    }
+                },
                 onTool = {
                     when (it) {
                         Tool.SHADING_ASSIST -> {

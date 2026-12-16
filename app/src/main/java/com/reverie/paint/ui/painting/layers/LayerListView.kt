@@ -4,6 +4,8 @@
 
 package com.reverie.paint.ui.painting.layers
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -604,6 +606,13 @@ internal fun LayerListView(
 
     var showNewLayerMenu by remember { mutableStateOf(false) }
     var lastLayerOpTime by remember { mutableLongStateOf(0L) }
+    val importImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            vm.importImageUriToNewLayer(uri, context, activateTransform = true)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         val haptic = LocalHapticFeedback.current
@@ -802,6 +811,14 @@ internal fun LayerListView(
                                     vm.clearLayerSelection()
                                     vm.stampVisibleLayers()
                                 }
+                            },
+                        )
+                        ReDropdownMenuItem(
+                            text = stringResource(R.string.canvas_action_import_image),
+                            icon = R.drawable.ic_image,
+                            onClick = {
+                                showNewLayerMenu = false
+                                importImageLauncher.launch("image/*")
                             },
                         )
                     }

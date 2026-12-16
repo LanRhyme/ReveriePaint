@@ -70,6 +70,7 @@ import com.reverie.paint.model.EyedropperOffsetDirection
 import com.reverie.paint.model.RotationSnap
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
 import com.reverie.paint.ui.components.LiquidSegmentedBar
+import com.reverie.paint.ui.components.QuickSliderStyleSelector
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
@@ -191,6 +192,31 @@ internal fun SettingsTabPage(
                                     )
                                 }
                             }
+                        }
+
+                        SettingsInnerDivider()
+
+                        // 侧边滑块外观样式
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.layout_quick_slider_style_title),
+                                color = Morandi.text,
+                                fontSize = 13.sp,
+                            )
+                            Text(
+                                text = stringResource(R.string.layout_quick_slider_style_desc),
+                                color = Morandi.subText,
+                                fontSize = 11.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            QuickSliderStyleSelector(
+                                selected = vm.quickSliderStyle,
+                                onSelect = { vm.updateQuickSliderStyle(it) },
+                            )
                         }
 
                         SettingsInnerDivider()

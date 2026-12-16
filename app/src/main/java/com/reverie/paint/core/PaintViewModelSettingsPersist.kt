@@ -207,6 +207,9 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         com.reverie.paint.ui.theme.Theme.cornerScale = uiCornerScale
         layerRowHeightDp = prefs.getInt("layerRowHeightDp", 52).coerceIn(40, 80)
         quickSliderHeightDp = prefs.getInt("quickSliderHeightDp", 175).coerceIn(100, 260)
+        quickSliderStyle = com.reverie.paint.model.QuickSliderStyle.fromId(
+            prefs.getString("quick_slider_style", null),
+        )
         toolbarSqueezedWarningDismissed = prefs.getBoolean("toolbarSqueezedWarningDismissed", false)
         panelPinningEnabled = prefs.getBoolean("panelPinningEnabled", false)
         loadPanelSnapPrefs()
