@@ -901,34 +901,24 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         return nextPanX to nextPanY
     }
 
-    /**
-     * 插件 `view.get` 用的视图几何快照 (纯基本类型数组, 避免 core 反向依赖 ui 的数据类)。
-     *
-     * 下标: 0 zoom / 1 fitScale / 2 docToScreenScale (= zoom × fitScale) / 3 rotationDeg /
-     * 4 panX / 5 panY (屏幕空间平移量, 屏幕像素) / 6 viewportWidth / 7 viewportHeight /
-     * 8 docWidth / 9 docHeight / 10 viewportCenterDocX / 11 viewportCenterDocY /
-     * 12 flipX (1|0) / 13 flipY (1|0)。
-     *
-     * 只读快照、非热路径 (允许分配); 与绘制/命中判定共用 [ensureViewTransform] 同一套公式。
-     */
-    override fun viewGeometrySnapshot(): DoubleArray {
+    /** 插件 `view.get` 的只读快照，沿用绘制和命中判定的坐标变换。 */
+    override fun viewGeometrySnapshot(): CanvasViewportSnapshot {
         ensureViewTransform()
         val center = screenToDoc(Offset(viewW / 2f, viewH / 2f))
-        return doubleArrayOf(
-            canvasZoom.toDouble(),
-            canvasFitScale.toDouble(),
-            (canvasZoom * canvasFitScale).toDouble(),
-            canvasRotation.toDouble(),
-            canvasPanX.toDouble(),
-            canvasPanY.toDouble(),
-            viewW.toDouble(),
-            viewH.toDouble(),
-            (vm?.docWidth ?: 0).toDouble(),
-            (vm?.docHeight ?: 0).toDouble(),
-            center.x.toDouble(),
-            center.y.toDouble(),
-            if (canvasFlipX) 1.0 else 0.0,
-            if (canvasFlipY) 1.0 else 0.0,
+        return CanvasViewportSnapshot(
+            zoom = canvasZoom,
+            fitScale = canvasFitScale,
+            rotationDeg = canvasRotation,
+            panX = canvasPanX,
+            panY = canvasPanY,
+            viewportWidth = viewW,
+            viewportHeight = viewH,
+            docWidth = vm?.docWidth ?: 0,
+            docHeight = vm?.docHeight ?: 0,
+            viewportCenterDocX = center.x,
+            viewportCenterDocY = center.y,
+            flipX = canvasFlipX,
+            flipY = canvasFlipY,
         )
     }
 

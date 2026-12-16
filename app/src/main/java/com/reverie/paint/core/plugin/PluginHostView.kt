@@ -34,6 +34,7 @@ import com.reverie.paint.core.pluginSyncFailure
 import com.reverie.paint.core.rotateHoldSources
 import com.reverie.paint.core.setPanHoldSource
 import com.reverie.paint.core.setRotateHoldSource
+import com.reverie.paint.model.CanvasViewportSnapshot
 import com.reverie.paint.model.plugin.PluginPermission
 import org.json.JSONObject
 
@@ -151,28 +152,9 @@ internal val pluginViewMethods: Map<String, PluginHostHandler> = mapOf(
             if (view == null) {
                 ViewStateRead(true, null)
             } else {
-                // 下标含义见 CanvasTouchView.viewGeometrySnapshot 的注释
-                val g = view.viewGeometrySnapshot()
                 ViewStateRead(
                     false,
-                    JSONObject()
-                        // zoom 只是画布缩放, **不含**适应缩放; 文档像素 → 屏幕像素看 docToScreenScale
-                        .put("zoom", g[0])
-                        .put("fitScale", g[1])
-                        .put("docToScreenScale", g[2])
-                        .put("rotationDeg", g[3])
-                        // 屏幕空间平移量 (视口中心相对画布中心的偏移), 不是文档像素
-                        .put("panX", g[4])
-                        .put("panY", g[5])
-                        .put("viewportWidth", g[6])
-                        .put("viewportHeight", g[7])
-                        .put("docWidth", g[8])
-                        .put("docHeight", g[9])
-                        // 视口中心当前对准的文档坐标 (插件不必自己用 panX/panY 反算)
-                        .put("viewportCenterDocX", g[10])
-                        .put("viewportCenterDocY", g[11])
-                        .put("flipX", g[12] != 0.0)
-                        .put("flipY", g[13] != 0.0)
+                    view.viewGeometrySnapshot().toPluginJson()
                         .put("rotateHolding", vm.isRotateHolding)
                         .put("panHolding", vm.isSpacePanning)
                         // 来源位 (1=键盘 2=手势 4=插件; 0=无人按住), 便于插件判断"保持态是谁按住的"
@@ -188,3 +170,20 @@ internal val pluginViewMethods: Map<String, PluginHostHandler> = mapOf(
         PluginHostBridge.ok(read.json)
     },
 )
+
+/** 保留 view.get 的数值精度与布尔类型，避免快照内部字段顺序影响插件协议。 */
+internal fun CanvasViewportSnapshot.toPluginJson(): JSONObject = JSONObject()
+    .put("zoom", zoom.toDouble())
+    .put("fitScale", fitScale.toDouble())
+    .put("docToScreenScale", docToScreenScale.toDouble())
+    .put("rotationDeg", rotationDeg.toDouble())
+    .put("panX", panX.toDouble())
+    .put("panY", panY.toDouble())
+    .put("viewportWidth", viewportWidth.toDouble())
+    .put("viewportHeight", viewportHeight.toDouble())
+    .put("docWidth", docWidth.toDouble())
+    .put("docHeight", docHeight.toDouble())
+    .put("viewportCenterDocX", viewportCenterDocX.toDouble())
+    .put("viewportCenterDocY", viewportCenterDocY.toDouble())
+    .put("flipX", flipX)
+    .put("flipY", flipY)

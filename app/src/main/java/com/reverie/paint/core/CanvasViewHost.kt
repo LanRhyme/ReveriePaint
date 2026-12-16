@@ -6,6 +6,7 @@ package com.reverie.paint.core
 
 import androidx.annotation.AnyThread
 import androidx.annotation.MainThread
+import com.reverie.paint.model.CanvasViewportSnapshot
 
 /**
  * core 层对当前画布视图的最小契约 (视口状态 / 失效 / 手势收口)。
@@ -28,7 +29,7 @@ interface CanvasViewHost {
 
     @MainThread fun applyViewTransform(zoom: Float, rotation: Float, panX: Float, panY: Float)
     @MainThread fun panCenteringDocPoint(docX: Float, docY: Float): Pair<Float, Float>?
-    @MainThread fun viewGeometrySnapshot(): DoubleArray
+    @MainThread fun viewGeometrySnapshot(): CanvasViewportSnapshot
     @MainThread fun updateSystemGestureExclusion()
     @MainThread fun endGestureRotateHold()
     @MainThread fun abortActiveStrokeForHistory(): Boolean
