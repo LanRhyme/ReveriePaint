@@ -72,6 +72,16 @@ class FrontBufferSurfaceGateTest {
         assertTrue(FrontBufferSurfaceGate.poseChangeReleases(true, a, pose(bmpW = 1920)))
     }
 
+    @Test
+    fun `half pixel displacement releases hold including when only the far corner crosses the threshold`() {
+        val base = pose()
+        assertFalse(FrontBufferSurfaceGate.poseChangeReleases(true, base, pose(cx = 1280.49f)))
+        assertTrue(FrontBufferSurfaceGate.poseChangeReleases(true, base, pose(cx = 1280.5f)))
+        // Translation cancels most of the scale change at the upper left.
+        val moved = base.copy(centerX = 1280.23f, centerY = 800.13f, scale = 0.50012f)
+        assertTrue(FrontBufferSurfaceGate.poseChangeReleases(true, base, moved))
+    }
+
     @Test fun poseChangeWhenNotHeldOrFirstPublishKeepsGoing() {
         assertFalse(FrontBufferSurfaceGate.poseChangeReleases(false, pose(), pose(cx = 0f)))
         assertFalse(FrontBufferSurfaceGate.poseChangeReleases(true, null, pose()))

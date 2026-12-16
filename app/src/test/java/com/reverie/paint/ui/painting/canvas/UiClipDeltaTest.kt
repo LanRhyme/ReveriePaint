@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.painting.canvas
 
 import com.reverie.paint.model.CanvasPose
+import com.reverie.paint.model.poseNeedsRelease
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

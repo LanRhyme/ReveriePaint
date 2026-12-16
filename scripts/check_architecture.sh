@@ -11,11 +11,21 @@ ERRORS=0
 
 echo "[1/4] Checking unidirectional dependencies (ui -> core -> model)..."
 
-# Rule: model must not depend on core or ui
-if grep -rnE "import com\.reverie\.paint\.(core|ui)" app/src/main/java/com/reverie/paint/model/ 2>/dev/null; then
-    echo "ERROR: Architecture violation: 'model' layer cannot import 'core' or 'ui'"
-    ERRORS=$((ERRORS + 1))
-fi
+# Match imports and inline qualified names in both layers, excluding comment-only lines.
+check_layer_references() {
+    local layer="$1" forbidden="$2" matches
+    matches=$(grep -rnE --include='*.kt' "com\.reverie\.paint\.($forbidden)\\b" \
+        "app/src/main/java/com/reverie/paint/$layer/" \
+        | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)' || true)
+    if [ -n "$matches" ]; then
+        echo "ERROR: Architecture violation: '$layer' cannot reference $forbidden:"
+        echo "$matches"
+        ERRORS=$((ERRORS + 1))
+    fi
+}
+
+check_layer_references model 'core|ui|MainActivity'
+check_layer_references core 'ui|MainActivity'
 
 # Rule: model must not depend on Android runtime APIs (androidx.annotation is compile-time only and allowed)
 MODEL_ANDROID=$(grep -rnE '^[[:space:]]*import[[:space:]]+(android|androidx)\.' app/src/main/java/com/reverie/paint/model/ --include='*.kt' 2>/dev/null \
@@ -23,19 +33,6 @@ MODEL_ANDROID=$(grep -rnE '^[[:space:]]*import[[:space:]]+(android|androidx)\.' 
 if [ -n "$MODEL_ANDROID" ]; then
     echo "ERROR: Architecture violation: 'model' layer must stay pure Kotlin (no android.*/androidx.* runtime imports):"
     echo "$MODEL_ANDROID"
-    ERRORS=$((ERRORS + 1))
-fi
-
-# Rule: core must not depend on ui layer / MainActivity.
-# Detect fully-qualified references too, not just `import` lines: the old import-only grep
-# let 40+ reverse references (com.reverie.paint.ui.* inline / com.reverie.paint.MainActivity)
-# slip through while the gate stayed green. Comment lines are excluded.
-CORE_TO_UI=$(grep -rnE "(com\.reverie\.paint\.ui\.|com\.reverie\.paint\.MainActivity\b)" \
-    app/src/main/java/com/reverie/paint/core/ --include='*.kt' 2>/dev/null \
-    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)' || true)
-if [ -n "$CORE_TO_UI" ]; then
-    echo "ERROR: Architecture violation: 'core' layer cannot reference 'ui' or MainActivity:"
-    echo "$CORE_TO_UI"
     ERRORS=$((ERRORS + 1))
 fi
 

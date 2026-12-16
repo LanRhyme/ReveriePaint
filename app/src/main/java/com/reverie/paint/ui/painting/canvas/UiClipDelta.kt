@@ -4,13 +4,9 @@
 
 package com.reverie.paint.ui.painting.canvas
 
-import com.reverie.paint.model.CanvasPose
 import com.reverie.paint.model.UiClipSnapshot
-import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sin
 
 /**
  * 不可变浮点矩形（纯 JVM，零 Android 框架依赖，单测直接覆盖）。
@@ -155,60 +151,6 @@ fun clipChangeAction(
         if (headRect != null && d.intersects(headRect)) return ClipChangeAction.REBAKE
     }
     return ClipChangeAction.KEEP_UPDATE
-}
-
-/**
- * 判定画布 pose 变化是否必须释放 hold：
- * 比较位图四角在屏幕上的最大位移，位移 >= 0.5 px 或 bmpW/bmpH 变化才释放。
- * 0.001 的抖动或微小位移不释放，1 px 平移必须释放。
- */
-fun poseNeedsRelease(
-    old: CanvasPose?,
-    new: CanvasPose,
-): Boolean {
-    if (old == null) return false
-    if (old.bmpW != new.bmpW || old.bmpH != new.bmpH) return true
-
-    val w = new.bmpW.toFloat()
-    val h = new.bmpH.toFloat()
-
-    val corners = floatArrayOf(
-        0f, 0f,
-        w, 0f,
-        w, h,
-        0f, h,
-    )
-
-    val radOld = Math.toRadians(old.rotation.toDouble())
-    val cosOld = cos(radOld).toFloat()
-    val sinOld = sin(radOld).toFloat()
-
-    val radNew = Math.toRadians(new.rotation.toDouble())
-    val cosNew = cos(radNew).toFloat()
-    val sinNew = sin(radNew).toFloat()
-
-    var i = 0
-    while (i < 8) {
-        val bx = corners[i]
-        val by = corners[i + 1]
-
-        val dxOld = (bx - old.halfW) * old.signX * old.scale
-        val dyOld = (by - old.halfH) * old.signY * old.scale
-        val sxOld = old.centerX + (dxOld * cosOld - dyOld * sinOld)
-        val syOld = old.centerY + (dxOld * sinOld + dyOld * cosOld)
-
-        val dxNew = (bx - new.halfW) * new.signX * new.scale
-        val dyNew = (by - new.halfH) * new.signY * new.scale
-        val sxNew = new.centerX + (dxNew * cosNew - dyNew * sinNew)
-        val syNew = new.centerY + (dxNew * sinNew + dyNew * cosNew)
-
-        val dist = hypot((sxNew - sxOld).toDouble(), (syNew - syOld).toDouble()).toFloat()
-        if (dist >= 0.5f) {
-            return true
-        }
-        i += 2
-    }
-    return false
 }
 
 /**
