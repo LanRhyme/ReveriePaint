@@ -112,7 +112,7 @@ fun TopBar(
             ReIconButton(
                 R.drawable.ic_undo, stringResource(R.string.common_undo), onUndo,
                 modifier = Modifier.size(32.dp),
-                enabled = !vm.isHistoryBlockedByTransform || vm.transformCancelHook != null,
+                enabled = !vm.isHistoryBlockedByTransform || vm.transformSession.cancelHook != null,
             )
             ReIconButton(
                 R.drawable.ic_redo, stringResource(R.string.common_redo), onRedo,
@@ -156,7 +156,7 @@ fun TopBar(
             ReIconButton(
                 R.drawable.ic_undo, stringResource(R.string.common_undo), onUndo,
                 modifier = Modifier.size(32.dp),
-                enabled = !vm.isHistoryBlockedByTransform || vm.transformCancelHook != null,
+                enabled = !vm.isHistoryBlockedByTransform || vm.transformSession.cancelHook != null,
             )
             ReIconButton(
                 R.drawable.ic_redo, stringResource(R.string.common_redo), onRedo,

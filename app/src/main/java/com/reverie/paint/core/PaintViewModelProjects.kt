@@ -433,7 +433,8 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
         },
     ) {
         val tv = canvasHost
-        val isTransformToolActive = currentToolId == com.reverie.paint.model.Tool.TRANSFORM.id || transformPreviewBitmap != null
+        val isTransformToolActive = currentToolId == com.reverie.paint.model.Tool.TRANSFORM.id ||
+            transformSession.blocksHistory
         if (tv?.isInteracting == true || tv?.isTransformActive == true || isTransformToolActive) {
             return@runCore
         }

@@ -606,7 +606,7 @@ fun PaintingPage(
 
     val commitTransform: () -> Unit = {
         if (tfState.active) {
-            val isCopyOnly = vm.transformCopyOnly
+            val isCopyOnly = vm.transformSession.copyOnly
             val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
             when (effectiveMode) {
                 TransformMode.PERSPECTIVE -> {
@@ -667,7 +667,7 @@ fun PaintingPage(
                 }
             }
             tfState.active = false
-            vm.isImportTransformPending = false
+            vm.transformSession.importPending = false
             vm.applyTool(Tool.BRUSH.id)
         }
     }
@@ -676,17 +676,16 @@ fun PaintingPage(
         if (tfState.active) {
             vm.cancelTransformPreview()
             tfState.active = false
-            if (vm.isImportTransformPending) {
-                vm.isImportTransformPending = false
+            if (vm.transformSession.importPending) {
+                vm.transformSession.importPending = false
                 vm.removeLayer()
             }
             vm.applyTool(Tool.BRUSH.id)
         }
     }
 
-    androidx.compose.runtime.DisposableEffect(tfState) {
-        vm.transformCancelHook = cancelTransform
-        vm.transformSessionUndoHook = {
+    androidx.compose.runtime.DisposableEffect(vm, tfState) {
+        vm.transformSession.bindHooks(cancelTransform) {
             val undone = tfState.active && tfState.popGestureUndo()
             if (undone && tfState.mode == TransformMode.PUPPET) {
                 vm.solvePuppetWarp(tfState)
@@ -694,17 +693,14 @@ fun PaintingPage(
             undone
         }
         onDispose {
-            if (vm.transformCancelHook === cancelTransform) {
-                vm.transformCancelHook = null
-            }
-            vm.transformSessionUndoHook = null
+            vm.transformSession.unbindHooks(cancelTransform)
         }
     }
 
-    LaunchedEffect(tfState.active, tfState.mode, vm.transformPreviewBitmap) {
+    LaunchedEffect(tfState.active, tfState.mode, vm.transformSession.previewBitmap) {
         if (tfState.active &&
             tfState.mode == TransformMode.PUPPET &&
-            vm.transformPreviewBitmap != null &&
+            vm.transformSession.previewBitmap != null &&
             tfState.puppetMesh == null &&
             !tfState.puppetBuilding
         ) {
@@ -816,10 +812,10 @@ fun PaintingPage(
                 vm.showActionToast(context.getString(R.string.canvas_toast_group_empty), R.drawable.ic_folder)
                 return@LaunchedEffect
             }
-            if (!vm.isSelectionTransformPending) {
-                vm.transformCopyOnly = false
+            if (!vm.transformSession.selectionPending) {
+                vm.transformSession.copyOnly = false
             }
-            val b = vm.clipboardTransformBounds ?: vm.contentBounds()
+            val b = vm.transformSession.clipboardBounds ?: vm.contentBounds()
             if (b != null && b[2] > 0 && b[3] > 0) {
                 tfState.reset(
                     androidx.compose.ui.geometry.Rect(
@@ -842,7 +838,7 @@ fun PaintingPage(
             vm.startTransformPreview()
         } else {
             if (tfState.active) {
-                val isCopyOnly = vm.transformCopyOnly
+                val isCopyOnly = vm.transformSession.copyOnly
                 val effectiveMode = if (isCopyOnly) TransformMode.STANDARD else tfState.mode
                 // Real-time auto-commit on tool switch
                 when (effectiveMode) {
@@ -908,7 +904,7 @@ fun PaintingPage(
                 }
             }
             tfState.active = false
-            vm.isImportTransformPending = false
+            vm.transformSession.importPending = false
         }
         if (tool == Tool.CROP) {
             if (!vm.isCanvasAdjustActive) {
@@ -943,10 +939,10 @@ fun PaintingPage(
     androidx.compose.runtime.DisposableEffect(Unit) {
         onDispose {
             vm.flushPendingTimelapseCapture()
-            if (tfState.active || vm.transformPreviewBitmap != null) {
+            if (tfState.active || vm.transformSession.previewBitmap != null) {
                 vm.cancelTransformPreview()
                 tfState.active = false
-                vm.isImportTransformPending = false
+                vm.transformSession.importPending = false
             }
         }
     }
@@ -2055,8 +2051,6 @@ fun PaintingPage(
                 tfState = tfState,
                 hazeState = hazeState,
                 onReset = {
-                    val wasCopyOnly = vm.transformCopyOnly
-                    val wasPending = vm.isSelectionTransformPending
                     vm.cancelTransformPreview(resetCopyOnly = false)
                     val b = vm.contentBounds()
                     if (b != null && b[2] > 0 && b[3] > 0) {
@@ -2069,8 +2063,6 @@ fun PaintingPage(
                             ),
                         )
                     }
-                    vm.transformCopyOnly = wasCopyOnly
-                    vm.isSelectionTransformPending = wasPending
                     vm.startTransformPreview()
                 },
                 onCommit = commitTransform,

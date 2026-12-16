@@ -155,7 +155,7 @@ fun TransformPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 1. 变换模式下拉
-                val modeItems = if (vm.transformCopyOnly) {
+                val modeItems = if (vm.transformSession.copyOnly) {
                     listOf(
                         ToolDropdownItemData(TransformMode.STANDARD, R.drawable.ic_tf_standard, stringResource(R.string.transform_mode_standard)),
                         ToolDropdownItemData(TransformMode.FREE, R.drawable.ic_tf_free, stringResource(R.string.transform_mode_free)),
@@ -194,7 +194,7 @@ fun TransformPanel(
                             tfState.puppetDeformedVerts = FloatArray(0)
                             tfState.puppetTriOrder = IntArray(0)
                             if (modeVal == TransformMode.PUPPET) {
-                                if (vm.transformPreviewBitmap != null) {
+                                if (vm.transformSession.previewBitmap != null) {
                                     vm.buildPuppetWarpMesh(tfState)
                                 }
                             } else if (wasPuppet) {
@@ -225,7 +225,7 @@ fun TransformPanel(
                         onSelect = { density ->
                             if (tfState.puppetDensity != density) {
                                 tfState.puppetDensity = density
-                                if (vm.transformPreviewBitmap != null) {
+                                if (vm.transformSession.previewBitmap != null) {
                                     vm.buildPuppetWarpMesh(tfState, density = density)
                                 }
                             }

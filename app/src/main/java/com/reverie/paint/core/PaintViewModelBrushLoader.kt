@@ -817,7 +817,7 @@ fun PaintViewModel.importImageUriToNewLayer(
                 withContext(Dispatchers.Main) {
                     importImageToNewLayer(bmp, layerName = layerName) {
                         if (activateTransform) {
-                            isImportTransformPending = true
+                            transformSession.importPending = true
                             applyTool(com.reverie.paint.model.Tool.TRANSFORM.id)
                         } else {
                             showActionToast(R.string.toast_project_inserted_layer, R.drawable.ic_check, layerName)

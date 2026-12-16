@@ -208,7 +208,7 @@ internal fun PaintViewModel.clearSelectionOverlayLocal() {
 }
 
 internal fun PaintViewModel.clearSelectionAction() {
-    if (transientTransformSelectionPending) {
+    if (transformSession.transientSelectionPending) {
         discardTransientTransformSelection()
     }
     pendingSelectionOutlinePath = null
@@ -1331,7 +1331,7 @@ internal fun PaintViewModel.stashPostTransformAndClearSelectionCore() {
 
 internal fun PaintViewModel.stashAndClearSelection() {
     if (!hasSelection) return
-    transientTransformSelectionPending = true
+    transformSession.transientSelectionPending = true
     clearSelectionOverlayLocal()
     runCore(render = false, after = {
         refreshDisplay()
@@ -1341,8 +1341,8 @@ internal fun PaintViewModel.stashAndClearSelection() {
 }
 
 internal fun PaintViewModel.restoreTransientTransformSelection() {
-    if (!transientTransformSelectionPending) return
-    transientTransformSelectionPending = false
+    if (!transformSession.transientSelectionPending) return
+    transformSession.transientSelectionPending = false
     var ov: android.graphics.Bitmap? = null
     var outline: androidx.compose.ui.graphics.Path? = null
     runCore(render = false, after = {
@@ -1378,10 +1378,7 @@ internal fun PaintViewModel.restoreTransientTransformSelection() {
 }
 
 internal fun PaintViewModel.discardTransientTransformSelection() {
-    if (!transientTransformSelectionPending && !canUndoTransformSelection && !canRedoTransformSelection) return
-    transientTransformSelectionPending = false
-    canUndoTransformSelection = false
-    canRedoTransformSelection = false
+    if (!transformSession.discardSelectionHistory()) return
     runCore(render = false) {
         cleanupTransientSelectionStashCore()
     }

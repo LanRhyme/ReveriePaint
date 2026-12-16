@@ -36,11 +36,9 @@ internal fun PaintViewModel.editCanvasClipboard(cut: Boolean = false, paste: Boo
         if (success) {
             if (paste) {
                 if (pasteBmp != null && pasteBounds != null) {
-                    transformSessionToken++
-                    transformCopyOnly = false
-                    isSelectionTransformPending = false
-                    clipboardTransformBounds = pasteBounds
-                    transformPreviewBitmap = pasteBmp!!.asImageBitmap()
+                    transformSession.begin(copyOnly = false, selectionPending = false)
+                    transformSession.clipboardBounds = pasteBounds
+                    transformSession.previewBitmap = pasteBmp!!.asImageBitmap()
                     currentToolId = Tool.TRANSFORM.id
                 } else {
                     if (createdNewLayer) {
@@ -48,9 +46,7 @@ internal fun PaintViewModel.editCanvasClipboard(cut: Boolean = false, paste: Boo
                     }
                     notifyLayerChanged(pixelChanged = true)
                     if (createdNewLayer) {
-                        transformSessionToken++
-                        transformCopyOnly = false
-                        isSelectionTransformPending = false
+                        transformSession.begin(copyOnly = false, selectionPending = false)
                         currentToolId = Tool.TRANSFORM.id
                     }
                 }

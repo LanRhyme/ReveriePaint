@@ -857,7 +857,8 @@ internal fun DrawScope.drawSelectionAndLassoOverlay(
         (tool == Tool.SELECT_POLYGON && polyPoints.isNotEmpty())
     val isTransform = (tool == Tool.TRANSFORM)
     val isSelectionTool = tool.group == ToolGroup.SELECTION
-    val shouldShowZebra = isSelectionTool && !isTransform && !vm.transientTransformSelectionPending && (vm.hasSelection || isSelecting)
+    val shouldShowZebra = isSelectionTool && !isTransform &&
+        !vm.transformSession.transientSelectionPending && (vm.hasSelection || isSelecting)
 
     val invScale = 1f / currentScale
     val rad = Math.toRadians(-rotationDeg.toDouble())
@@ -1183,12 +1184,13 @@ private fun DrawScope.drawSelectionOutlineAndLivePath(
     visRight: Float,
     visBottom: Float,
 ) {
-    val shouldShowOutline = !vm.transientTransformSelectionPending && CanvasDecorGeometry.selectionOutlineVisible(
-        hasSelection = vm.hasSelection,
-        isTransform = isTransform,
-        isSelecting = isSelecting,
-        selectionMode = vm.selectionMode,
-    )
+    val shouldShowOutline = !vm.transformSession.transientSelectionPending &&
+        CanvasDecorGeometry.selectionOutlineVisible(
+            hasSelection = vm.hasSelection,
+            isTransform = isTransform,
+            isSelecting = isSelecting,
+            selectionMode = vm.selectionMode,
+        )
     if (shouldShowOutline) {
         vm.selectionOutlinePath?.let { outlinePath ->
             val pathBounds = outlinePath.getBounds()

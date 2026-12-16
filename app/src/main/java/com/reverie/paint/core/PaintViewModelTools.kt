@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
@@ -79,9 +78,7 @@ internal fun PaintViewModel.touchStart(
     val mirrorSeq = ++mirrorStrokeSeqCounter
     mirrorGate.begin(mirrorSeq, false)
 
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
 
     onPaintingActivity()
     onStylusStrokeStarted()
@@ -1055,13 +1052,11 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
     if (t.group == com.reverie.paint.model.ToolGroup.SELECTION) {
         val sm = selectionMode
         runCore(render = false) { ReverieCoreBridge.setSelectionMode(sm) }
-        if (transientTransformSelectionPending) {
+        if (transformSession.transientSelectionPending) {
             restoreTransientTransformSelection()
         }
     } else if (t != com.reverie.paint.model.Tool.BRUSH) {
-        if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-            discardTransientTransformSelection()
-        }
+        discardTransientTransformSelection()
     }
     if (t == com.reverie.paint.model.Tool.BRUSH || t == com.reverie.paint.model.Tool.ERASER ||
         t == com.reverie.paint.model.Tool.SMUDGE
@@ -1486,386 +1481,18 @@ internal fun PaintViewModel.setShapeFilled(f: Boolean) {
     runCore { ReverieCoreBridge.setShapeFilled(f) }
 }
 
-internal fun PaintViewModel.applyTransform(
-    xscale: Double,
-    yscale: Double,
-    xshear: Double,
-    yshear: Double,
-    rotationRad: Double,
-    xtranslate: Double,
-    ytranslate: Double,
-    originX: Double = -1.0,
-    originY: Double = -1.0,
-) {
-    val layers = editTargetLayers()
-    if (layers.isEmpty() || !ensureCollabEditTargetsEditable(layers)) {
-        cancelTransformPreview()
-        return
-    }
-    val multi = layers.size > 1 || selectedLayerIndices.isNotEmpty()
-    val copyOnly = transformCopyOnly
-    val wasSelectionPending = isSelectionTransformPending
-    val hadSelection = hasSelection
-    val targetTool = com.reverie.paint.model.Tool.fromId(currentToolId)
-    val isTargetSelectionTool = targetTool.group == com.reverie.paint.model.ToolGroup.SELECTION
-    val shouldStashSelection = hadSelection && !isTargetSelectionTool
-
-    if (shouldStashSelection) {
-        transientTransformSelectionPending = true
-        canUndoTransformSelection = true
-        canRedoTransformSelection = false
-        clearSelectionOverlayLocal()
-    }
-
-    // 引擎返回 false = 这次变换一个像素都没写出去 (选区里没有内容 / 落点全在画布外)。
-    // 「复制到当前图层」这种语义下就是用户点了复制却什么都看不到, 必须说出来,
-    // 否则只能收获一句「复制完内容消失了」。
-    var applied = true
-    transformPreviewGen++
-    runCore(render = true, after = {
-        notifyLayerChanged(pixelChanged = true)
-        transformPreviewPending = false
-        transformPreviewBitmap = null
-        clipboardTransformBounds = null
-        transformCopyOnly = false
-        isSelectionTransformPending = false
-        if (!applied && copyOnly) {
-            showActionToast(R.string.toast_transform_nothing_applied, R.drawable.ic_lasso)
-        } else if (copyOnly && xtranslate == 0.0 && ytranslate == 0.0 &&
-            (xscale != 1.0 || yscale != 1.0 || rotationRad != 0.0)
-        ) {
-            // 纯翻转/旋转/缩放的副本以选区中心为轴, 落点与原件完全重合 —— 屏幕上
-            // 只能看到"原件被改", 用户很容易以为复制出来的那份没了。说清楚一句。
-            showActionToast(R.string.toast_transform_copy_overlaps, R.drawable.ic_copy)
-        }
-        if (wasSelectionPending) {
-            clearSelection()
-        } else if (shouldStashSelection) {
-            clearSelectionOverlayLocal()
-        } else {
-            refreshSelection()
-        }
-    }) {
-        if (shouldStashSelection && !wasSelectionPending) {
-            stashPreTransformSelectionCore()
-        }
-        val targets = layers.toIntArray()
-        applied =
-            ReverieCoreBridge.applyTransformLayersEx(
-                targets,
-                xscale,
-                yscale,
-                xshear,
-                yshear,
-                rotationRad,
-                xtranslate,
-                ytranslate,
-                originX,
-                originY,
-                copyOnly,
-            )
-        if (shouldStashSelection && !wasSelectionPending) {
-            stashPostTransformAndClearSelectionCore()
-        }
-    }
-}
-
-internal fun PaintViewModel.applyPerspectiveTransform(
-    x0: Double,
-    y0: Double,
-    x1: Double,
-    y1: Double,
-    x2: Double,
-    y2: Double,
-    x3: Double,
-    y3: Double,
-    origX: Double,
-    origY: Double,
-    origW: Double,
-    origH: Double,
-) {
-    val layers = editTargetLayers()
-    if (layers.isEmpty() || !ensureCollabEditTargetsEditable(layers)) {
-        cancelTransformPreview()
-        return
-    }
-    val wasSelectionPending = isSelectionTransformPending
-    val hadSelection = hasSelection
-    val targetTool = com.reverie.paint.model.Tool.fromId(currentToolId)
-    val isTargetSelectionTool = targetTool.group == com.reverie.paint.model.ToolGroup.SELECTION
-    val shouldStashSelection = hadSelection && !isTargetSelectionTool
-
-    if (shouldStashSelection) {
-        transientTransformSelectionPending = true
-        canUndoTransformSelection = true
-        canRedoTransformSelection = false
-        clearSelectionOverlayLocal()
-    }
-
-    transformPreviewGen++
-    runCore(render = true, after = {
-        notifyLayerChanged(pixelChanged = true)
-        transformPreviewPending = false
-        transformPreviewBitmap = null
-        clipboardTransformBounds = null
-        isSelectionTransformPending = false
-        if (wasSelectionPending) {
-            clearSelection()
-        } else if (shouldStashSelection) {
-            clearSelectionOverlayLocal()
-        } else {
-            refreshSelection()
-        }
-    }) {
-        if (shouldStashSelection && !wasSelectionPending) {
-            stashPreTransformSelectionCore()
-        }
-        ReverieCoreBridge.applyPerspectiveTransformLayers(
-            layers.toIntArray(),
-            x0,
-            y0,
-            x1,
-            y1,
-            x2,
-            y2,
-            x3,
-            y3,
-            origX,
-            origY,
-            origW,
-            origH,
-        )
-        if (shouldStashSelection && !wasSelectionPending) {
-            stashPostTransformAndClearSelectionCore()
-        }
-    }
-}
-
-internal fun PaintViewModel.applyWarpMeshTransform(
-    origPoints: List<androidx.compose.ui.geometry.Offset>,
-    transfPoints: List<androidx.compose.ui.geometry.Offset>,
-    origX: Double,
-    origY: Double,
-    origW: Double,
-    origH: Double,
-) {
-    val layers = editTargetLayers()
-    if (layers.isEmpty() || !ensureCollabEditTargetsEditable(layers)) {
-        cancelTransformPreview()
-        return
-    }
-    val count = origPoints.size
-    val ox = DoubleArray(count) { origPoints[it].x.toDouble() }
-    val oy = DoubleArray(count) { origPoints[it].y.toDouble() }
-    val tx = DoubleArray(count) { transfPoints[it].x.toDouble() }
-    val ty = DoubleArray(count) { transfPoints[it].y.toDouble() }
-
-    val wasSelectionPending = isSelectionTransformPending
-    val hadSelection = hasSelection
-    val targetTool = com.reverie.paint.model.Tool.fromId(currentToolId)
-    val isTargetSelectionTool = targetTool.group == com.reverie.paint.model.ToolGroup.SELECTION
-    val shouldStashSelection = hadSelection && !isTargetSelectionTool
-
-    if (shouldStashSelection) {
-        transientTransformSelectionPending = true
-        canUndoTransformSelection = true
-        canRedoTransformSelection = false
-        clearSelectionOverlayLocal()
-    }
-
-    transformPreviewGen++
-    runCore(render = true, after = {
-        notifyLayerChanged(pixelChanged = true)
-        transformPreviewPending = false
-        transformPreviewBitmap = null
-        clipboardTransformBounds = null
-        isSelectionTransformPending = false
-        if (wasSelectionPending) {
-            clearSelection()
-        } else if (shouldStashSelection) {
-            clearSelectionOverlayLocal()
-        } else {
-            refreshSelection()
-        }
-    }) {
-        if (shouldStashSelection && !wasSelectionPending) {
-            stashPreTransformSelectionCore()
-        }
-        ReverieCoreBridge.applyWarpMeshTransformLayers(
-            layers.toIntArray(),
-            ox,
-            oy,
-            tx,
-            ty,
-            count,
-            origX,
-            origY,
-            origW,
-            origH,
-        )
-        if (shouldStashSelection && !wasSelectionPending) {
-            stashPostTransformAndClearSelectionCore()
-        }
-    }
-}
-
-internal fun PaintViewModel.clearPuppetWarp() {
-    latestPuppetPins = null
-    latestPuppetState = null
-    puppetSolvePending = false
-    runCore(render = false) { ReverieCoreBridge.puppetWarpClear() }
-}
-
-internal fun PaintViewModel.buildPuppetWarpMesh(
-    tfState: TransformState,
-    density: Int = tfState.puppetDensity,
-    expansion: Float = tfState.puppetExpansion,
-) {
-    if (renderHandler == null) return
-    val sessionGen = transformPreviewGen
-    tfState.puppetBuilding = true
-    runCore(render = false) {
-        val packed = ReverieCoreBridge.puppetWarpBuildMesh(density, expansion)
-        val mesh = com.reverie.paint.model.PuppetWarpGeometry.unpackMesh(packed)
-        mainHandler.post {
-            if (sessionGen != transformPreviewGen) {
-                tfState.puppetBuilding = false
-                return@post
-            }
-            tfState.puppetBuilding = false
-            if (tfState.active && tfState.mode == TransformMode.PUPPET && mesh != null) {
-                tfState.puppetMesh = mesh
-                tfState.puppetDeformedVerts = mesh.restVerts.copyOf()
-                tfState.puppetTriOrder = IntArray(mesh.numTris) { it }
-                tfState.puppetMeshVersion++
-                if (tfState.puppetPins.isNotEmpty()) {
-                    solvePuppetWarp(tfState)
-                }
-            }
-        }
-    }
-}
-
-internal fun PaintViewModel.solvePuppetWarp(
-    tfState: TransformState,
-) {
-    val mesh = tfState.puppetMesh ?: return
-    latestPuppetPins = tfState.puppetPins
-    latestPuppetState = tfState
-    if (puppetSolvePending) return
-    puppetSolvePending = true
-    runCore(render = false) {
-        puppetSolvePending = false
-        val pins = latestPuppetPins ?: emptyList()
-        val targetState = latestPuppetState ?: return@runCore
-        val currentMesh = targetState.puppetMesh ?: mesh
-        val nv = currentMesh.numVerts
-        val nt = currentMesh.numTris
-        if (nv <= 0 || nt <= 0) return@runCore
-        val outVerts = FloatArray(nv * 2)
-        val outOrder = IntArray(nt)
-        val packedPins = com.reverie.paint.model.PuppetWarpGeometry.packPins(pins, puppetPinPackScratch)
-        puppetPinPackScratch = packedPins
-        val ok = ReverieCoreBridge.puppetWarpSolve(packedPins, pins.size, outVerts, outOrder)
-        if (ok) {
-            mainHandler.post {
-                if (targetState.active &&
-                    targetState.mode == TransformMode.PUPPET &&
-                    targetState.puppetMesh === currentMesh
-                ) {
-                    targetState.puppetDeformedVerts = outVerts
-                    targetState.puppetTriOrder = outOrder
-                    targetState.puppetMeshVersion++
-                }
-            }
-        }
-    }
-}
-
-internal fun PaintViewModel.applyPuppetWarpTransform(
-    pins: List<com.reverie.paint.model.PuppetPin>,
-) {
-    if (!com.reverie.paint.model.PuppetWarpGeometry.hasMeaningfulDeformation(pins)) {
-        cancelTransformPreview()
-        if (hasSelection) {
-            stashAndClearSelection()
-        }
-        return
-    }
-    val layers = editTargetLayers()
-    if (layers.isEmpty() || !ensureCollabEditTargetsEditable(layers)) {
-        cancelTransformPreview()
-        return
-    }
-    val packedPins = com.reverie.paint.model.PuppetWarpGeometry.packPins(pins)
-
-    val wasSelectionPending = isSelectionTransformPending
-    val hadSelection = hasSelection
-    val targetTool = com.reverie.paint.model.Tool.fromId(currentToolId)
-    val isTargetSelectionTool = targetTool.group == com.reverie.paint.model.ToolGroup.SELECTION
-    val shouldStashSelection = hadSelection && !isTargetSelectionTool
-
-    if (shouldStashSelection) {
-        transientTransformSelectionPending = true
-        canUndoTransformSelection = true
-        canRedoTransformSelection = false
-        clearSelectionOverlayLocal()
-    }
-
-    transformPreviewGen++
-    latestPuppetPins = null
-    latestPuppetState = null
-    puppetSolvePending = false
-    runCore(render = true, after = {
-        notifyLayerChanged(pixelChanged = true)
-        transformPreviewPending = false
-        transformPreviewBitmap = null
-        clipboardTransformBounds = null
-        isSelectionTransformPending = false
-        if (wasSelectionPending) {
-            clearSelection()
-        } else if (shouldStashSelection) {
-            clearSelectionOverlayLocal()
-        } else {
-            refreshSelection()
-        }
-    }) {
-        if (shouldStashSelection && !wasSelectionPending) {
-            stashPreTransformSelectionCore()
-        }
-        ReverieCoreBridge.puppetWarpCommitLayers(layers.toIntArray(), packedPins, pins.size)
-        if (shouldStashSelection && !wasSelectionPending) {
-            stashPostTransformAndClearSelectionCore()
-        }
-    }
-}
-
-/**
- * 变换进行中: 撤销/重做会把预览事务依赖的像素/选区回滚掉, 事务结束 (commit/cancel) 时
- * 直接撞 `KisTransactionData::endTransaction` 的一致性断言 (线上 7738948083 同类路径)。
- *
- * 判据只有 [transformPreviewBitmap]: 它在 `startTransformPreview()` 成功时置位 (与变换框
- * 同时出现), 在确认/取消变换时清空 —— 正是引擎里 `m_previewTransaction` 存活的那段窗口。
- * **不要**用 `CanvasTouchView.isTransformActive`: 那是双指捏合/旋转手势的标志 (渲染线程
- * 用它判断这一笔能否留在前缓冲), 双指轻点撤销本身就会把它置 true, 会让撤销把自己挡住。
- */
-internal val PaintViewModel.isHistoryBlockedByTransform: Boolean
-    get() = transformPreviewPending || transformPreviewBitmap != null
-
 /**
  * 变换期间挡住撤销/重做: 给用户一句提示, 并把链式步 (撤回条泵) 的 settled 回调交还,
  * 避免泵卡在"一步在途"。
  *
  * @return true 表示已拦截, 调用方应立即 return
  */
-private var lastTransformBlockToastAtMs = 0L
-
 private fun PaintViewModel.blockHistoryDuringTransform(settled: (() -> Unit)?): Boolean {
     if (!isHistoryBlockedByTransform) return false
     // 双指/三指连续撤销会每 120ms 调一次 undo: 提示必须节流, 否则整屏都是 toast
     val now = android.os.SystemClock.uptimeMillis()
-    if (undoToastEnabled && now - lastTransformBlockToastAtMs >= 1500L) {
-        lastTransformBlockToastAtMs = now
+    if (undoToastEnabled && now - transformSession.lastBlockToastAtMs >= 1500L) {
+        transformSession.lastBlockToastAtMs = now
         showActionToast(R.string.toast_transform_blocks_undo, R.drawable.ic_tf_standard)
     }
     settled?.invoke()
@@ -1881,12 +1508,12 @@ internal fun PaintViewModel.undo(
     // 落穿安全性: cancelTransformPreview() 先投递引擎线程关闭 m_previewTransactions 并还原像素,
     // runCore 同队列串行, 后续 ReverieCoreBridge.undo() 一定排在关闭之后, 避免 KisTransactionData 断言。
     if (isHistoryBlockedByTransform) {
-        val sessionUndo = transformSessionUndoHook
+        val sessionUndo = transformSession.undoHook
         if (sessionUndo != null && sessionUndo.invoke()) {
             settled?.invoke()
             return
         }
-        val cancelHook = transformCancelHook
+        val cancelHook = transformSession.cancelHook
         if (cancelHook != null) {
             // 会话内手势已撤完 (栈空): 取消变形并落穿到历史撤销, 一次按下即"撤回到变形的上一步"
             cancelHook.invoke()
@@ -1896,7 +1523,7 @@ internal fun PaintViewModel.undo(
         }
     }
     onHistoryActionTriggered(fromPanel)
-    val restoreTransformSel = transientTransformSelectionPending || canUndoTransformSelection
+    val restoreTransformSel = transformSession.transientSelectionPending || transformSession.canUndoSelection
     if (isQuickShapeEditing) { cancelQuickShape(); return }
     if (isTypographyEditing) { cancelTypographyEditing(); return }
     if (customUndoHook?.invoke() == true) {
@@ -1928,8 +1555,8 @@ internal fun PaintViewModel.undo(
         else getString(R.string.toast_undo)
         showActionToast(msg, R.drawable.ic_undo)
     }
-    canUndoTransformSelection = false
-    transientTransformSelectionPending = false
+    transformSession.canUndoSelection = false
+    transformSession.transientSelectionPending = false
     var restoredOverlay: android.graphics.Bitmap? = null
     var restoredOutline: androidx.compose.ui.graphics.Path? = null
     var didUndo = false
@@ -2061,7 +1688,7 @@ internal fun PaintViewModel.undo(
                             ReverieCoreBridge.setUndoCaptureEnabled(true)
                         }
                     }
-                    canRedoTransformSelection = true
+                    transformSession.canRedoSelection = true
                 } else {
                     cleanupTransientSelectionStashCore()
                 }
@@ -2079,7 +1706,7 @@ internal fun PaintViewModel.undo(
 internal fun PaintViewModel.redo(fromPanel: Boolean = false, settled: (() -> Unit)? = null) {
     if (blockHistoryDuringTransform(settled)) return
     onHistoryActionTriggered(fromPanel)
-    val restoreRedoSel = canRedoTransformSelection
+    val restoreRedoSel = transformSession.canRedoSelection
     if (isQuickShapeEditing) return
     if (isCurrentLayer3D && canRedo3D) {
         redo3D()
@@ -2098,7 +1725,7 @@ internal fun PaintViewModel.redo(fromPanel: Boolean = false, settled: (() -> Uni
         else getString(R.string.toast_redo)
         showActionToast(msg, R.drawable.ic_redo)
     }
-    canRedoTransformSelection = false
+    transformSession.canRedoSelection = false
     var didRedo = false
     runCore(render = false, after = {
         pendingHistoryOps.decrementAndGet()
@@ -2211,8 +1838,8 @@ internal fun PaintViewModel.redo(fromPanel: Boolean = false, settled: (() -> Uni
                         ReverieCoreBridge.setUndoCaptureEnabled(true)
                     }
                 }
-                transientTransformSelectionPending = true
-                canUndoTransformSelection = true
+                transformSession.transientSelectionPending = true
+                transformSession.canUndoSelection = true
             } else {
                 cleanupTransientSelectionStashCore()
             }
@@ -2573,128 +2200,5 @@ internal fun PaintViewModel.liquify(
             strength,
             mode,
         )
-    }
-}
-
-// ---- Selection state (mirrored from C++ for the canvas overlay) ----
-
-internal fun PaintViewModel.startTransformPreview() {
-    if (clipboardTransformBounds != null && transformPreviewBitmap != null) return
-    if (docWidth <= 0 || docHeight <= 0) return
-    val targets = editTargetLayers().toIntArray()
-    if (targets.isEmpty() || !ensureCollabEditTargetsEditable(targets.toList())) return
-    val copyOnly = transformCopyOnly
-    val gen = ++transformPreviewGen
-    transformPreviewPending = true
-    runCore(render = true) {
-        // 预览位图按 TransformPreviewPolicy 封顶 (长边 4096): 按文档尺寸来在 6400x10240 上是
-        // 250 MB, 而 CanvasTransformOverlay 会直接 drawBitmap 它 —— 超过 HWUI 单次绘制上限即
-        // 抛 "Canvas: trying to draw too large"。绘制侧按 preview/doc 比例拉伸即可。
-        val (previewW, previewH) = com.reverie.paint.model.TransformPreviewPolicy.previewSize(docWidth, docHeight)
-        val b = android.graphics.Bitmap.createBitmap(
-            previewW.coerceAtLeast(1),
-            previewH.coerceAtLeast(1),
-            android.graphics.Bitmap.Config.ARGB_8888,
-        )
-        b.setPremultiplied(true)
-        val success = ReverieCoreBridge.startTransformPreviewLayersEx(targets, b, copyOnly)
-        if (!success) {
-            ReverieCoreBridge.cancelTransformPreview()
-        }
-        mainHandler.post {
-            if (gen != transformPreviewGen) return@post
-            transformPreviewPending = false
-            if (success) {
-                transformPreviewBitmap = b.asImageBitmap()
-            } else {
-                transformPreviewBitmap = null
-                clipboardTransformBounds = null
-                notifyLayerChanged(forceThumbs = true, immediateRender = true)
-            }
-        }
-    }
-}
-
-internal fun PaintViewModel.cancelTransformPreview(resetCopyOnly: Boolean = true) {
-    val token = transformSessionToken
-    transformPreviewGen++
-    latestPuppetPins = null
-    latestPuppetState = null
-    puppetSolvePending = false
-    // 在引擎线程完成 cancelTransformPreview 之前保持 transformPreviewPending = true,
-    // 防止连点撤销在预览事务尚未关闭前滑入 C++ undo()。
-    transformPreviewPending = true
-    runCore(render = true, after = {
-        transformPreviewPending = false
-        transformPreviewBitmap = null
-        clipboardTransformBounds = null
-        if (resetCopyOnly && token == transformSessionToken) {
-            transformCopyOnly = false
-            isSelectionTransformPending = false
-        }
-        notifyLayerChanged(forceThumbs = true, immediateRender = true)
-    }) {
-        ReverieCoreBridge.puppetWarpClear()
-        ReverieCoreBridge.cancelTransformPreview()
-    }
-}
-
-internal fun PaintViewModel.copyOrCutSelection(cut: Boolean, toNewLayer: Boolean) {
-    if (!hasSelection) {
-        showActionToast(R.string.toast_selection_required, R.drawable.ic_lasso)
-        return
-    }
-
-    if (toNewLayer) {
-        // 新层插在源层上方, 插入之后索引会整体错位: 缩略图重取按图层 id 走,
-        // 先把源层 id 记下来 (索引到那时已经指向别人了)
-        val srcLayerId = layers.getOrNull(currentLayerIndex)?.id
-        var success = false
-        runCore(render = true, after = {
-            if (!success) {
-                showActionToast(R.string.toast_selection_empty_pixels, R.drawable.ic_lasso)
-                return@runCore
-            }
-            syncLayersFromNative()
-            // 这一步动了两层的像素: 源层被抠掉一块、新层多了内容。缩略图必须跟着重取,
-            // 否则图层面板 / 快捷图层小窗会停在"抠之前"的旧图上, 新层干脆是空白格 ——
-            // 复制完看着像没生效 (实测 1.6.1 复现)。
-            // 只重取这两层、不做全量强刷: 全量渲染会排在紧随其后的 contentBounds() 前面,
-            // 上百层的大工程能把它的 120ms 预算吃光, 变换框就退回整张画布了。
-            val thumbIds = setOfNotNull(srcLayerId, layers.getOrNull(currentLayerIndex)?.id)
-            if (thumbIds.isNotEmpty()) {
-                refreshLayerThumbs(force = layerThumbsVisible, onlyLayerIds = thumbIds)
-            }
-            selectedLayerIndices = emptySet()
-            selectionMask = null
-            hasSelection = false
-            selectionOverlayBitmap = null
-            selectionOutlinePath = null
-            transformSessionToken++
-            transformCopyOnly = false
-            isSelectionTransformPending = true
-            currentToolId = Tool.TRANSFORM.id
-        }) {
-            val newIdx = ReverieCoreBridge.copySelectionToNewLayer(cut)
-            if (newIdx >= 0) {
-                ReverieCoreBridge.setLayerName(newIdx, getString(R.string.layer_default_selection, newIdx))
-                success = true
-                ReverieCoreBridge.clearSelection()
-                refreshDisplay()
-            }
-        }
-    } else {
-        // 空选区守卫: 选区内一个像素都没有时不要把用户丢进一个空变换会话。
-        // 不能省这一步 —— 变换工具自己也会算一次内容边界, 但它区分不出"选区内没像素",
-        // 会退而在整张画布上开框, 用户一动就把整层都带走了。
-        val contentRect = contentBounds()
-        if (contentRect == null || contentRect[2] <= 0 || contentRect[3] <= 0) {
-            showActionToast(R.string.toast_selection_empty_pixels, R.drawable.ic_lasso)
-            return
-        }
-        transformSessionToken++
-        transformCopyOnly = !cut
-        isSelectionTransformPending = true
-        currentToolId = Tool.TRANSFORM.id
     }
 }

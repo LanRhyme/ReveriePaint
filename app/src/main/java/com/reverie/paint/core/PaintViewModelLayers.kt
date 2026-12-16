@@ -412,9 +412,7 @@ internal inline fun PaintViewModel.executeAddLayerSafely(
 }
 
 internal fun PaintViewModel.addLayer() {
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     clearLayerSelection()
     val defaultName = generateDefaultLayerName()
     Breadcrumbs.record("Layer", "Add layer: $defaultName")
@@ -530,9 +528,7 @@ internal fun PaintViewModel.removeLayer(index: Int) {
         }
         return
     }
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     clearLayerSelection()
     cancelLayerContentFlash()
     if (active3DLayers.containsKey(target.id)) {
@@ -582,9 +578,7 @@ internal fun PaintViewModel.removeSelectedLayers() {
         return
     }
 
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     clearLayerSelection()
     cancelLayerContentFlash()
     for (layer in deletable) {
@@ -645,7 +639,7 @@ internal fun PaintViewModel.setCurrentLayer(i: Int) {
     val changed = prevIdx != i
 
     currentLayerIndex = i
-    if (changed && (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection)) {
+    if (changed) {
         discardTransientTransformSelection()
     }
     // 选中索引会写进工程 (selectedLayerIndex), 所以记一笔"只差它没落盘": 不触发自动保存,
@@ -1553,9 +1547,7 @@ internal fun PaintViewModel.setGroupPassThrough(
 }
 
 internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = null) {
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     val upper = layers.getOrNull(i)
     if (upper == null || upper.isBackground || upper.locked || upper.nodeType == LayerNodeType.ADJUSTMENT) {
         if (upper?.locked == true) {

@@ -1,0 +1,107 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+package com.reverie.paint.core
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import com.reverie.paint.model.PuppetPin
+
+/** 一次绘画会话的变换预览与选区历史。手势参数仍由画布的 [TransformState] 持有。 */
+internal class TransformSessionState {
+    var previewBitmap by mutableStateOf<ImageBitmap?>(null)
+    var previewPending by mutableStateOf(false)
+    var previewGeneration = 0
+        private set
+    var lastBlockToastAtMs = 0L
+    val blocksHistory get() = previewPending || previewBitmap != null
+
+    // 剪贴板粘贴到当前图层后自动进入变换的边界 [x, y, w, h]。
+    var clipboardBounds by mutableStateOf<IntArray?>(null)
+    var copyOnly by mutableStateOf(false)
+    var selectionPending by mutableStateOf(false)
+    var importPending by mutableStateOf(false)
+
+    var transientSelectionPending by mutableStateOf(false)
+    var canUndoSelection by mutableStateOf(false)
+    var canRedoSelection by mutableStateOf(false)
+
+    var cancelHook: (() -> Unit)? = null
+        private set
+    var undoHook: (() -> Boolean)? = null
+        private set
+
+    // 主线程发布最新手势，渲染线程合并求解。打包缓冲区仅在渲染线程使用。
+    @Volatile var puppetSolvePending = false
+    @Volatile var latestPuppetPins: List<PuppetPin>? = null
+    @Volatile var latestPuppetState: TransformState? = null
+    var puppetPinPackScratch: FloatArray? = null
+
+    fun begin(copyOnly: Boolean, selectionPending: Boolean) {
+        previewGeneration++
+        clearPreview()
+        this.copyOnly = copyOnly
+        this.selectionPending = selectionPending
+    }
+
+    fun beginPreviewOperation(): Int {
+        previewPending = true
+        return ++previewGeneration
+    }
+
+    fun beginCancellation(): Int {
+        clearPendingSolve()
+        return beginPreviewOperation()
+    }
+
+    /** 晚到的提交或取消回调不得清空后续粘贴或重置创建的新预览。 */
+    fun finishPreview(generation: Int, resetCopyOnly: Boolean = true): Boolean {
+        if (generation != previewGeneration) return false
+        clearPreview()
+        if (resetCopyOnly) {
+            copyOnly = false
+            selectionPending = false
+        }
+        return true
+    }
+
+    private fun clearPreview() {
+        previewPending = false
+        previewBitmap = null
+        clipboardBounds = null
+    }
+
+    fun markSelectionStashed() {
+        transientSelectionPending = true
+        canUndoSelection = true
+        canRedoSelection = false
+    }
+
+    fun discardSelectionHistory(): Boolean {
+        if (!transientSelectionPending && !canUndoSelection && !canRedoSelection) return false
+        transientSelectionPending = false
+        canUndoSelection = false
+        canRedoSelection = false
+        return true
+    }
+
+    fun clearPendingSolve() {
+        latestPuppetPins = null
+        latestPuppetState = null
+        puppetSolvePending = false
+    }
+
+    fun bindHooks(cancel: () -> Unit, undo: () -> Boolean) {
+        cancelHook = cancel
+        undoHook = undo
+    }
+
+    fun unbindHooks(cancel: () -> Unit) {
+        if (cancelHook !== cancel) return
+        cancelHook = null
+        undoHook = null
+    }
+}

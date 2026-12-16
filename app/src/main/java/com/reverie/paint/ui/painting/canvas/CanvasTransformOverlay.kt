@@ -79,7 +79,7 @@ internal fun DrawScope.drawTransformPreview(
         val height = bmpHeight.toInt()
     }
                 // Draw transform preview
-                val previewBmp = vm.transformPreviewBitmap
+                val previewBmp = vm.transformSession.previewBitmap
                 @Suppress("UNUSED_VARIABLE")
                 val puppetVer = tfState.puppetMeshVersion
                 if (tool != Tool.TRANSFORM || !tfState.active || tfState.mode != TransformMode.DISTORT || previewBmp == null) {

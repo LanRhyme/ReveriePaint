@@ -1109,9 +1109,7 @@ internal fun PaintViewModel.animationClearKeyframe(layerIndex: Int = -1, time: I
     val index = if (layerIndex >= 0) layerIndex else currentLayerIndex
     val id = layers.getOrNull(index)?.id ?: return
     val generation = anim.storyboard.generation
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     var changed = false
     runCore(after = {
         if (generation == anim.storyboard.generation) {
@@ -1140,9 +1138,7 @@ internal fun PaintViewModel.animationRemoveKeyframe(layerIndex: Int = -1, time: 
     val index = if (layerIndex >= 0) layerIndex else currentLayerIndex
     val id = layers.getOrNull(index)?.id ?: return
     val generation = anim.storyboard.generation
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     var changed = false
     runCore(after = {
         if (generation == anim.storyboard.generation) {
@@ -1198,9 +1194,7 @@ internal fun PaintViewModel.animationRippleDeleteKeyframe(layerIndex: Int, time:
     animationPause()
     val id = layers.getOrNull(layerIndex)?.id ?: return
     val generation = anim.storyboard.generation
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     var changed = false
     runCore(after = {
         if (generation == anim.storyboard.generation) {
@@ -1643,9 +1637,7 @@ internal fun PaintViewModel.animationBatchDeleteSelected(
     animationPause()
     val id = layers.getOrNull(layerIndex)?.id ?: return
     val generation = anim.storyboard.generation
-    if (transientTransformSelectionPending || canUndoTransformSelection || canRedoTransformSelection) {
-        discardTransientTransformSelection()
-    }
+    discardTransientTransformSelection()
     var changed = false
     runCore(after = {
         if (generation == anim.storyboard.generation) {

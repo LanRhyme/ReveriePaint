@@ -1163,9 +1163,6 @@ class PaintViewModel : ViewModel() {
         canvasCirclePreviewRevision++
     }
 
-    // 剪贴板粘贴到当前图层后自动进入变换的边界 [x, y, w, h]
-    var clipboardTransformBounds by mutableStateOf<IntArray?>(null)
-
     var gradientType by mutableIntStateOf(0) // 0: 线性, 1: 径向, 2: 角度
     var gradientRepeat by mutableIntStateOf(0) // 0: 无, 1: 重复, 2: 往返
     var gradientReverse by mutableStateOf(false)
@@ -2317,23 +2314,8 @@ class PaintViewModel : ViewModel() {
     /** 当前笔刷的归一化轮廓多边形集合 (每个多边形为 FloatArray: [x0, y0, x1, y1, ...], 坐标在 [-1, 1]) */
     var brushOutlinePolygons: List<FloatArray>? by mutableStateOf(null)
 
-    var transformPreviewBitmap: androidx.compose.ui.graphics.ImageBitmap? by mutableStateOf(null)
-    var transformPreviewPending: Boolean by mutableStateOf(false)
-    internal var transformPreviewGen: Int = 0
-    @Volatile internal var puppetSolvePending: Boolean = false
-    @Volatile internal var latestPuppetPins: List<com.reverie.paint.model.PuppetPin>? = null
-    @Volatile internal var latestPuppetState: TransformState? = null
-    internal var puppetPinPackScratch: FloatArray? = null
-    var transformCancelHook: (() -> Unit)? = null
-    /** 变形会话内逐手势撤销钩子。返回 true 表示已消费本次撤销做会话弹栈。 */
-    var transformSessionUndoHook: (() -> Boolean)? = null
-    var transformCopyOnly: Boolean by mutableStateOf(false)
-    var isImportTransformPending: Boolean by mutableStateOf(false)
-    var isSelectionTransformPending: Boolean by mutableStateOf(false)
-    var transformSessionToken: Int = 0
-    var transientTransformSelectionPending: Boolean by mutableStateOf(false)
-    var canUndoTransformSelection: Boolean by mutableStateOf(false)
-    var canRedoTransformSelection: Boolean by mutableStateOf(false)
+    internal val transformSession = TransformSessionState()
+
     internal val layerThumbStates = mutableStateMapOf<Int, Bitmap>()
 
     // Name-keyed mirror: layer indices change on every move/group op, so the
