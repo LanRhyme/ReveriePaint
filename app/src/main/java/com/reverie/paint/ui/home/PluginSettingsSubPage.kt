@@ -38,7 +38,7 @@ internal fun PluginSettingsSubPage(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 680.dp)
+                .widthIn(max = LocalSettingsContentMaxWidth.current)
                 .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
         ) {
             SettingSubPageHeader(

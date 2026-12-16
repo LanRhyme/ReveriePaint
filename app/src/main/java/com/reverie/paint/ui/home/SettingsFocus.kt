@@ -76,6 +76,7 @@ internal class SettingsAnchorRegistry(private val scrollState: ScrollState) {
 }
 
 internal val LocalSettingsAnchors = compositionLocalOf<SettingsAnchorRegistry?> { null }
+internal val LocalSettingsContentMaxWidth = compositionLocalOf { 640.dp }
 
 /** 把设置行登记到当前滚动容器的锚点表里, 供搜索跳转后定位 */
 @Composable

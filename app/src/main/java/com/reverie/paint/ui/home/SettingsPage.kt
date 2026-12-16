@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -173,196 +174,81 @@ fun SettingsPageContent(
 
     if (isTabletLandscape) {
         // ==========================================
-        // 平板横屏 Master-Detail 双栏布局
+        // 平板横屏 Material 双栏布局（左侧复用设置主页分组卡片，宽度收窄且不显示滚动条）
         // ==========================================
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .background(if (hasCustomBg) Color.Transparent else colors.bg)
+                .statusBarsPadding()
+                .navigationBarsPadding(),
         ) {
-            // Left: Master Navigation Rail
-            Column(
-                modifier = Modifier
-                    .width(240.dp)
-                    .fillMaxHeight()
-                    .background(if (hasCustomBg) colors.panel.copy(alpha = 0.88f) else colors.panel)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 18.dp)
-            ) {
-                Row(
+            val leftWidth = (maxWidth * 0.32f).coerceIn(320.dp, 430.dp)
+            Row(modifier = Modifier.fillMaxSize()) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 6.dp, end = 6.dp, bottom = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .width(leftWidth)
+                        .fillMaxHeight(),
                 ) {
-                    Text(
-                        text = stringResource(R.string.settings_title),
-                        color = colors.text,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                val navScroll = rememberScrollState()
-                SettingsSearchBar(
-                    query = searchQuery,
-                    onQueryChange = { searchQuery = it },
-                    vm = vm,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clearFocusOnTap(LocalFocusManager.current)
-                            .verticalFeatherEdge(navScroll, edgeHeight = 16.dp)
-                            .verticalScroll(navScroll),
-                    ) {
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_settings,
-                        title = stringResource(R.string.settings_general),
-                        isSelected = subPage == SettingsSubPage.GENERAL,
-                        onClick = { subPage = SettingsSubPage.GENERAL },
-                    )
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_palette,
-                        title = stringResource(R.string.settings_theme),
-                        isSelected = subPage == SettingsSubPage.THEME,
-                        onClick = { subPage = SettingsSubPage.THEME },
-                    )
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_panel_frame,
-                        title = stringResource(R.string.settings_layout),
-                        isSelected = subPage == SettingsSubPage.LAYOUT,
-                        onClick = { subPage = SettingsSubPage.LAYOUT },
-                    )
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_pencil,
-                        title = stringResource(R.string.settings_stylus),
-                        isSelected = subPage == SettingsSubPage.STYLUS,
-                        onClick = { subPage = SettingsSubPage.STYLUS },
-                    )
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_lock,
-                        title = stringResource(R.string.settings_privacy_advanced),
-                        isSelected = subPage == SettingsSubPage.PRIVACY,
-                        onClick = { subPage = SettingsSubPage.PRIVACY },
-                    )
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_author,
-                        title = stringResource(R.string.settings_author_profile),
-                        isSelected = subPage == SettingsSubPage.AUTHOR,
-                        onClick = { subPage = SettingsSubPage.AUTHOR },
-                    )
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_chart_bar,
-                        title = stringResource(R.string.settings_creation_stats),
-                        isSelected = subPage == SettingsSubPage.STATISTICS,
-                        onClick = { subPage = SettingsSubPage.STATISTICS },
-                    )
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_cloud,
-                        title = stringResource(R.string.settings_sync),
-                        isSelected = subPage == SettingsSubPage.SYNC,
-                        onClick = { subPage = SettingsSubPage.SYNC },
-                    )
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_plugin,
-                        title = stringResource(R.string.plugin_manager_entry),
-                        isSelected = subPage == SettingsSubPage.PLUGINS,
-                        onClick = { subPage = SettingsSubPage.PLUGINS },
-                    )
-                    SettingMasterNavRow(
-                        iconRes = R.drawable.ic_info_circle,
-                        title = stringResource(R.string.settings_about),
-                        isSelected = subPage == SettingsSubPage.ABOUT,
-                        onClick = { subPage = SettingsSubPage.ABOUT },
-                    )
-                    }
-                    ReTopRightScrollIndicator(scrollState = navScroll, topPadding = 4.dp, endPadding = 2.dp)
-                }
-            }
-
-            // Divider between Master and Detail
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .fillMaxHeight()
-                    .background(colors.hairline),
-            )
-
-            // Right: Detail Content Pane (Full width to allow swiping anywhere to scroll)
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .background(if (hasCustomBg) Color.Transparent else colors.bg)
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                AnimatedVisibility(
-                    visible = searchQuery.isNotBlank(),
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                ) {
-                    ReSettingsScrollContainer(
-                        backgroundColor = if (hasCustomBg) Color.Transparent else colors.bg,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = 680.dp)
-                                .clearFocusOnTap(LocalFocusManager.current)
-                                .padding(horizontal = 20.dp, vertical = 20.dp),
-                        ) {
-                            SettingsSearchResults(
-                                query = searchQuery,
-                                onPick = { row ->
-                                    SettingsFocus.request(row.title, row.section)
-                                    searchQuery = ""
-                                    subPage = row.entry.subPage
-                                },
-                            )
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = searchQuery.isBlank(),
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                ) {
-                    AnimatedContent(
-                        targetState = subPage,
-                        transitionSpec = {
-                            if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                                EnterTransition.None togetherWith ExitTransition.None
-                            } else {
-                                fadeIn(Motion.exitTween(180)).togetherWith(fadeOut(Motion.exitTween(140)))
-                            }
+                    SettingsMainPage(
+                        vm = vm,
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        selectedSubPage = subPage,
+                        onNavigate = { target ->
+                            searchQuery = ""
+                            subPage = target
                         },
-                        label = "TabletDetailTransition",
-                        modifier = Modifier.fillMaxSize(),
-                    ) { target ->
-                        when (target) {
-                            SettingsSubPage.GENERAL -> GeneralSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.THEME -> ThemeSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.LAYOUT -> LayoutSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.STYLUS -> StylusSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.PRIVACY -> PrivacyAdvancedSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.AUTHOR -> AuthorSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.STATISTICS -> StatisticsSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.SYNC -> SyncSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.PLUGINS -> PluginSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.ABOUT -> AboutSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
-                            SettingsSubPage.MAIN -> GeneralSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                        hasCustomBg = hasCustomBg,
+                        compactPadding = false,
+                        showScrollIndicator = false,
+                    )
+                }
+
+                // Subtle Material divider between list & detail panes
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .fillMaxHeight()
+                        .background(colors.hairline),
+                )
+
+                // Right: Detail Content Pane (参考系统设置双栏比例，卡片贴合右侧留白)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                ) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalSettingsContentMaxWidth provides 840.dp,
+                    ) {
+                        AnimatedContent(
+                            targetState = subPage,
+                            transitionSpec = {
+                                if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
+                                    EnterTransition.None togetherWith ExitTransition.None
+                                } else {
+                                    fadeIn(Motion.exitTween(180)).togetherWith(fadeOut(Motion.exitTween(140)))
+                                }
+                            },
+                            label = "TabletDetailTransition",
+                            modifier = Modifier.fillMaxSize(),
+                        ) { target ->
+                            when (target) {
+                                SettingsSubPage.GENERAL -> GeneralSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.THEME -> ThemeSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.LAYOUT -> LayoutSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.STYLUS -> StylusSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.PRIVACY -> PrivacyAdvancedSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.AUTHOR -> AuthorSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.STATISTICS -> StatisticsSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.SYNC -> SyncSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.PLUGINS -> PluginSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.ABOUT -> AboutSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                                SettingsSubPage.MAIN -> GeneralSettingsSubPage(vm = vm, showBackButton = false, onBack = onExit)
+                            }
                         }
                     }
-                }
                 }
             }
         }
@@ -488,18 +374,25 @@ private fun SettingsMainPage(
     onQueryChange: (String) -> Unit,
     onNavigate: (SettingsSubPage) -> Unit,
     hasCustomBg: Boolean = false,
+    selectedSubPage: SettingsSubPage? = null,
+    compactPadding: Boolean = false,
+    showScrollIndicator: Boolean = true,
 ) {
     val colors = Theme.current
 
     ReSettingsScrollContainer(
         backgroundColor = if (hasCustomBg) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
+        showScrollIndicator = showScrollIndicator,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 680.dp)
-                .padding(horizontal = 20.dp, vertical = 24.dp),
+                .padding(
+                    horizontal = if (compactPadding) 16.dp else 20.dp,
+                    vertical = if (compactPadding) 18.dp else 24.dp,
+                ),
         ) {
             Text(
                 text = stringResource(R.string.settings_title),
@@ -545,7 +438,10 @@ private fun SettingsMainPage(
                     enter = Motion.expandEnter(),
                     exit = Motion.collapseExit(),
                 ) {
-                    SettingsMainGroups(onNavigate = onNavigate)
+                    SettingsMainGroups(
+                        selectedSubPage = selectedSubPage,
+                        onNavigate = onNavigate,
+                    )
                 }
             }
         }
@@ -554,7 +450,10 @@ private fun SettingsMainPage(
 
 
 @Composable
-private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
+private fun SettingsMainGroups(
+    selectedSubPage: SettingsSubPage? = null,
+    onNavigate: (SettingsSubPage) -> Unit,
+) {
     Column {
             SettingCategoryTitle(stringResource(R.string.settings_group_tools))
             SettingGroup {
@@ -563,6 +462,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     title = stringResource(R.string.settings_general),
                     summary = stringResource(R.string.settings_general_sub),
                     shape = settingGroupShape(0, 6),
+                    selected = selectedSubPage == SettingsSubPage.GENERAL,
                     onClick = { onNavigate(SettingsSubPage.GENERAL) },
                 )
                 SettingNavGroupItem(
@@ -570,6 +470,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     title = stringResource(R.string.settings_theme),
                     summary = stringResource(R.string.settings_nav_theme_sub),
                     shape = settingGroupShape(1, 6),
+                    selected = selectedSubPage == SettingsSubPage.THEME,
                     onClick = { onNavigate(SettingsSubPage.THEME) },
                 )
                 SettingNavGroupItem(
@@ -577,6 +478,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     title = stringResource(R.string.settings_layout),
                     summary = stringResource(R.string.settings_layout_sub),
                     shape = settingGroupShape(2, 6),
+                    selected = selectedSubPage == SettingsSubPage.LAYOUT,
                     onClick = { onNavigate(SettingsSubPage.LAYOUT) },
                 )
                 SettingNavGroupItem(
@@ -584,6 +486,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     title = stringResource(R.string.settings_stylus),
                     summary = stringResource(R.string.settings_nav_stylus_sub),
                     shape = settingGroupShape(3, 6),
+                    selected = selectedSubPage == SettingsSubPage.STYLUS,
                     onClick = { onNavigate(SettingsSubPage.STYLUS) },
                 )
                 SettingNavGroupItem(
@@ -591,6 +494,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     title = stringResource(R.string.plugin_manager_entry),
                     summary = stringResource(R.string.plugin_manager_entry_desc),
                     shape = settingGroupShape(4, 6),
+                    selected = selectedSubPage == SettingsSubPage.PLUGINS,
                     onClick = { onNavigate(SettingsSubPage.PLUGINS) },
                 )
                 SettingNavGroupItem(
@@ -598,6 +502,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     title = stringResource(R.string.settings_privacy_advanced),
                     summary = stringResource(R.string.settings_privacy_advanced_sub),
                     shape = settingGroupShape(5, 6),
+                    selected = selectedSubPage == SettingsSubPage.PRIVACY,
                     onClick = { onNavigate(SettingsSubPage.PRIVACY) },
                 )
             }
@@ -611,6 +516,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     title = stringResource(R.string.settings_author_profile),
                     summary = stringResource(R.string.settings_nav_author_sub),
                     shape = settingGroupShape(0, 2),
+                    selected = selectedSubPage == SettingsSubPage.AUTHOR,
                     onClick = { onNavigate(SettingsSubPage.AUTHOR) },
                 )
                 SettingNavGroupItem(
@@ -618,6 +524,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     title = stringResource(R.string.settings_creation_stats),
                     summary = stringResource(R.string.settings_nav_stats_sub),
                     shape = settingGroupShape(1, 2),
+                    selected = selectedSubPage == SettingsSubPage.STATISTICS,
                     onClick = { onNavigate(SettingsSubPage.STATISTICS) },
                 )
             }
@@ -631,6 +538,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     title = stringResource(R.string.settings_sync),
                     summary = stringResource(R.string.settings_nav_sync_sub),
                     shape = settingGroupShape(0, 1),
+                    selected = selectedSubPage == SettingsSubPage.SYNC,
                     onClick = { onNavigate(SettingsSubPage.SYNC) },
                 )
             }
@@ -645,6 +553,7 @@ private fun SettingsMainGroups(onNavigate: (SettingsSubPage) -> Unit) {
                     summary = stringResource(R.string.settings_nav_about_sub),
                     badge = "v${com.reverie.paint.BuildConfig.VERSION_NAME}",
                     shape = settingGroupShape(0, 1),
+                    selected = selectedSubPage == SettingsSubPage.ABOUT,
                     onClick = { onNavigate(SettingsSubPage.ABOUT) },
                 )
             }

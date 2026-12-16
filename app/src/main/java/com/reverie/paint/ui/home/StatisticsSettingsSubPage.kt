@@ -101,7 +101,7 @@ fun StatisticsSettingsSubPage(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 760.dp)
+                .widthIn(max = LocalSettingsContentMaxWidth.current + 40.dp)
                 .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
         ) {
             SettingSubPageHeader(

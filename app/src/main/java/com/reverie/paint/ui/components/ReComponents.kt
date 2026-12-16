@@ -2413,6 +2413,7 @@ fun ReSettingsScrollContainer(
     backgroundColor: Color = Color.Transparent,
     edgeHeight: Dp = 24.dp,
     horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    showScrollIndicator: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -2429,7 +2430,9 @@ fun ReSettingsScrollContainer(
             horizontalAlignment = horizontalAlignment,
             content = content,
         )
-        ReTopRightScrollIndicator(scrollState = scrollState)
+        if (showScrollIndicator) {
+            ReTopRightScrollIndicator(scrollState = scrollState)
+        }
     }
 }
 
