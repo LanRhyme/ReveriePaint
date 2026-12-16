@@ -962,7 +962,11 @@ fun ReVerticalSlider(
                         },
                 contentAlignment = Alignment.BottomCenter,
             ) {
-                val capsuleRadius = (trackWidth / 2).dp
+                val capsuleRadius = if (sliderStyle == QuickSliderStyle.CLASSIC) {
+                    com.reverie.paint.ui.theme.Theme.corner((trackWidth / 2).dp)
+                } else {
+                    (trackWidth / 2).dp
+                }
                 val capsuleGrow by animateFloatAsState(
                     targetValue = if (isDragging) 1.06f else 1f,
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
@@ -1395,7 +1399,11 @@ fun ReHorizontalSlider(
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
-                val capsuleRadius = (trackHeight / 2).dp
+                val capsuleRadius = if (sliderStyle == QuickSliderStyle.CLASSIC) {
+                    com.reverie.paint.ui.theme.Theme.corner((trackHeight / 2).dp)
+                } else {
+                    (trackHeight / 2).dp
+                }
                 val capsuleGrow by animateFloatAsState(
                     targetValue = if (isDragging) 1.06f else 1f,
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
