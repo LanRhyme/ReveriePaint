@@ -47,6 +47,8 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 - **UI Layer**: Jetpack Compose optimized for tablet touch gestures, supporting Material You dynamic colors and custom workspace themes
 - **Core Layer**: C++ native engine wrapping Krita brush engines and compositing pipeline, executing rendering asynchronously off the main thread
 
+Android builds use the system zlib for project archives. Keep libz.so out of the prebuilt directories and run `./scripts/check_native_symbols.sh` after refreshing native libraries.
+
 ---
 
 ## Key Capabilities

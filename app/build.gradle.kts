@@ -363,7 +363,9 @@ android {
             // Compress the native libs so the APK stays small on disk;
             // they're extracted (and decompressed) at install time.
             useLegacyPackaging = true
-            pickFirsts += listOf("**/libreverie_jni.so", "**/*.so")
+            // Use Android zlib even when an old jniLibs directory still contains the NDK link stub.
+            excludes += "**/libz.so"
+            pickFirsts += listOf("**/libreverie_jni.so", "**/libreverie_core.so")
         }
     }
 

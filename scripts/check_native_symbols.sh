@@ -111,6 +111,13 @@ for abi in "${targets[@]}"; do
 		continue
 	fi
 
+	# 链接桩也会导出完整符号，普通缺符号检查无法识别。两个 ABI 都使用系统 zlib。
+	if [ -e "$dir/libz.so" ]; then
+		echo "✗ [$abi] 预编译目录禁止包含 libz.so，请使用 Android 系统 zlib" >&2
+		fail=1
+		continue
+	fi
+
 	tmp="$(mktemp -d)"
 	: >"$tmp/defined.all"
 	: >"$tmp/undefined.all"

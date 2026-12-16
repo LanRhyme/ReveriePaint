@@ -47,6 +47,8 @@ Krita Core Engine (KisImage / KisPainter / KisPaintOp)
 - **界面层**: Jetpack Compose 构建, 针对平板触控与手势深度定制, 支持 Material You 动态色彩与自定义主题
 - **核心层**: C++ 原生引擎, 封装 Krita 笔刷与图像合成流水线, 文档操作与投影合成均在渲染后台异步执行
 
+Android 构建使用系统 zlib 读写工程。预编译目录中请勿放入 libz.so，刷新原生库后请运行 `./scripts/check_native_symbols.sh`。
+
 ---
 
 ## 核心能力
