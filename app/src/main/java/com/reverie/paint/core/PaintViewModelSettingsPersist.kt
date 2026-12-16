@@ -201,10 +201,10 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         paintingUiScale = prefs.getFloat("paintingUiScale", 1.0f).coerceIn(0.70f, 1.40f)
         val rawCornerScale = prefs.getFloat("uiCornerScale", 1.0f)
         uiCornerScale = (if (rawCornerScale.isNaN()) 1.0f else rawCornerScale).coerceIn(
-            com.reverie.paint.ui.theme.MIN_CORNER_SCALE,
-            com.reverie.paint.ui.theme.MAX_CORNER_SCALE,
+            MIN_CORNER_SCALE,
+            MAX_CORNER_SCALE,
         )
-        com.reverie.paint.ui.theme.Theme.cornerScale = uiCornerScale
+        UiHostRegistry.host?.applyCornerScale(uiCornerScale)
         layerRowHeightDp = prefs.getInt("layerRowHeightDp", 52).coerceIn(40, 80)
         quickSliderHeightDp = prefs.getInt("quickSliderHeightDp", 175).coerceIn(100, 260)
         quickSliderStyle = com.reverie.paint.model.QuickSliderStyle.fromId(
@@ -315,7 +315,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         themeMode = prefs.getString("themeMode", "DARK") ?: "DARK"
         themeContrast = prefs.getString("themeContrast", "STANDARD") ?: "STANDARD"
-        themeStyle = prefs.getString("themeStyle", com.reverie.paint.ui.theme.ThemeStyle.MORANDI_TINTED) ?: com.reverie.paint.ui.theme.ThemeStyle.MORANDI_TINTED
+        themeStyle = prefs.getString("themeStyle", ThemeStyle.MORANDI_TINTED) ?: ThemeStyle.MORANDI_TINTED
         gallerySortMode = when (prefs.getString("gallerySortMode", "MODIFIED")) {
             "NAME" -> "NAME"
             "STROKES" -> "STROKES"
@@ -434,7 +434,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         backKeyAction = BackKeyAction.fromId(prefs.getString("backKeyAction", BackKeyAction.NONE.id))
         allowEdgeBackGesture = prefs.getBoolean("allowEdgeBackGesture", true)
         uiAnimationSpeed = com.reverie.paint.model.UiAnimationSpeed.fromId(prefs.getString("uiAnimationSpeed", com.reverie.paint.model.UiAnimationSpeed.NORMAL.id))
-        com.reverie.paint.ui.theme.Motion.currentSpeed = uiAnimationSpeed
+        UiHostRegistry.host?.applyAnimationSpeed(uiAnimationSpeed)
         longPressEyedropperEnabled = prefs.getBoolean("longPressEyedropperEnabled", true)
         eyedropperSensitivity = prefs.getInt("eyedropperSensitivity", 3).coerceIn(1, 5)
         eyedropperOffsetEnabled = prefs.getBoolean("eyedropperOffsetEnabled", true)

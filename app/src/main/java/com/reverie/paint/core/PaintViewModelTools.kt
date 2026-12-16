@@ -416,7 +416,7 @@ internal fun PaintViewModel.touchMove(
                 }
                 lastInputEventTimeMs = inputEventTimeMs
 
-                val tv = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+                val tv = CanvasViewHostRegistry.active
                 val effectiveZoom = (tv?.canvasZoom ?: 1f).toDouble() * (tv?.canvasFitScale ?: 1f).toDouble()
                 val zoomCoeff = if (strokeScalableDistance && effectiveZoom > 0.001) 1.0 / effectiveZoom else 1.0
 
@@ -1717,7 +1717,7 @@ internal fun PaintViewModel.clearPuppetWarp() {
 }
 
 internal fun PaintViewModel.buildPuppetWarpMesh(
-    tfState: com.reverie.paint.ui.painting.canvas.TransformState,
+    tfState: TransformState,
     density: Int = tfState.puppetDensity,
     expansion: Float = tfState.puppetExpansion,
 ) {
@@ -1733,7 +1733,7 @@ internal fun PaintViewModel.buildPuppetWarpMesh(
                 return@post
             }
             tfState.puppetBuilding = false
-            if (tfState.active && tfState.mode == com.reverie.paint.ui.painting.canvas.TransformMode.PUPPET && mesh != null) {
+            if (tfState.active && tfState.mode == TransformMode.PUPPET && mesh != null) {
                 tfState.puppetMesh = mesh
                 tfState.puppetDeformedVerts = mesh.restVerts.copyOf()
                 tfState.puppetTriOrder = IntArray(mesh.numTris) { it }
@@ -1747,7 +1747,7 @@ internal fun PaintViewModel.buildPuppetWarpMesh(
 }
 
 internal fun PaintViewModel.solvePuppetWarp(
-    tfState: com.reverie.paint.ui.painting.canvas.TransformState,
+    tfState: TransformState,
 ) {
     val mesh = tfState.puppetMesh ?: return
     latestPuppetPins = tfState.puppetPins
@@ -1770,7 +1770,7 @@ internal fun PaintViewModel.solvePuppetWarp(
         if (ok) {
             mainHandler.post {
                 if (targetState.active &&
-                    targetState.mode == com.reverie.paint.ui.painting.canvas.TransformMode.PUPPET &&
+                    targetState.mode == TransformMode.PUPPET &&
                     targetState.puppetMesh === currentMesh
                 ) {
                     targetState.puppetDeformedVerts = outVerts
@@ -1917,7 +1917,7 @@ internal fun PaintViewModel.undo(
     // s13-C5: 笔画进行中点了撤销 —— 先按"取消当前笔画"收掉这一笔 (主笔 + 镜像一起回滚、关对称
     // 撤销宏), 再照常撤销上一步, 与双指撤销手势在笔画中的行为一致。不收的话对称模式下撤销宏还开着,
     // 引擎 canUndo()=false 什么都不做, 主笔继续画而镜像在抬笔时被整笔重放。
-    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.abortActiveStrokeForHistory()
+    CanvasViewHostRegistry.active?.abortActiveStrokeForHistory()
     pendingHistoryOps.incrementAndGet()
     stopAirbrush()
     disarmStrokeStartKick()
@@ -2087,7 +2087,7 @@ internal fun PaintViewModel.redo(fromPanel: Boolean = false, settled: (() -> Uni
     }
     if (pendingHistoryOps.get() >= 1) return
     // s13-C5: 同 undo(): 笔画进行中点重做先取消当前笔画
-    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.abortActiveStrokeForHistory()
+    CanvasViewHostRegistry.active?.abortActiveStrokeForHistory()
     pendingHistoryOps.incrementAndGet()
     stopAirbrush()
     disarmStrokeStartKick()

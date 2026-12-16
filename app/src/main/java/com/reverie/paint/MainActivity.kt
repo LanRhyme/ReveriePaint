@@ -49,11 +49,17 @@ import com.reverie.paint.ui.painting.canvas.showsOwnBrushCursorAtWindowPos
 
 class MainActivity : ComponentActivity() {
     companion object {
-        @Volatile
-        var activityInstance: MainActivity? = null
+        var activityInstance: MainActivity?
+            get() = AppRuntime.activity as? MainActivity
+            set(value) {
+                AppRuntime.activity = value
+            }
 
-        @Volatile
-        var currentViewModel: PaintViewModel? = null
+        var currentViewModel: PaintViewModel?
+            get() = AppRuntime.viewModel
+            set(value) {
+                AppRuntime.viewModel = value
+            }
 
         const val EXTRA_ROUTE = "com.reverie.paint.EXTRA_ROUTE"
         const val EXTRA_PROJECT_PATH = "com.reverie.paint.EXTRA_PROJECT_PATH"
@@ -183,6 +189,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activityInstance = this
+        AppRuntime.mainActivityClass = MainActivity::class.java
+        UiHostRegistry.host = com.reverie.paint.ui.AndroidUiHost
         LanguageManager.init(this)
         applyHighRefreshRate(this)
 

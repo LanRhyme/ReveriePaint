@@ -1983,7 +1983,7 @@ private fun PaintViewModel.applyPluginViewport(
 ): String? {
     var reject: String? = null
     val done = mainSync {
-        val view = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+        val view = CanvasViewHostRegistry.active
         when {
             view == null -> reject = "canvas view unavailable"
             isViewTransformLocked -> reject = "view transform locked"

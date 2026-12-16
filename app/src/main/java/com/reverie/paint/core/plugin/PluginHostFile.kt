@@ -26,7 +26,7 @@ import androidx.activity.result.ActivityResultCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
-import com.reverie.paint.MainActivity
+import com.reverie.paint.core.AppRuntime
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.currentPluginAuthEpoch
 import com.reverie.paint.core.pluginDocGeneration
@@ -568,7 +568,7 @@ private fun <I, O> registerAndLaunch(
     var failure: String? = null
     val ran = runOnMain(vm) {
         try {
-            val activity = MainActivity.activityInstance
+            val activity = AppRuntime.activity
             if (activity == null) {
                 failure = "no foreground activity"
             } else {

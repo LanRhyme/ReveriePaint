@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-package com.reverie.paint.ui.painting.canvas
+package com.reverie.paint.core
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -424,4 +424,3 @@ internal object MlsWarp {
         return Offset(rx, ry)
     }
 }
-

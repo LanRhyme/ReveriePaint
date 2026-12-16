@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.model.BrushPreset
 import com.reverie.paint.model.CanvasPreset
+import com.reverie.paint.model.MAX_CORNER_SCALE
+import com.reverie.paint.model.MIN_CORNER_SCALE
+import com.reverie.paint.model.ThemeStyle
 
 /**
  * All UI colors as a data class so a theme system (light / dark / accent /
@@ -107,13 +110,6 @@ fun blendColors(base: Color, tint: Color, tintWeight: Float): Color {
     val g = base.green * (1f - tintWeight) + tint.green * tintWeight
     val b = base.blue * (1f - tintWeight) + tint.blue * tintWeight
     return Color(red = r, green = g, blue = b, alpha = base.alpha)
-}
-
-object ThemeStyle {
-    const val MORANDI_TINTED = "MORANDI_TINTED"
-    const val NEUTRAL_STUDIO = "NEUTRAL_STUDIO"
-    const val WARM_EARTHY = "WARM_EARTHY"
-    const val VIBRANT_GLOW = "VIBRANT_GLOW"
 }
 
 fun colorToHsl(color: Color): FloatArray {
@@ -672,9 +668,6 @@ fun getMonetColors(
     return buildThemeColors(isDark = isDark, accent = fallbackAccent, contrast = contrast, style = style)
 }
 
-const val MIN_CORNER_SCALE: Float = 0.0f
-const val MAX_CORNER_SCALE: Float = 1.6f
-
 /**
  * Global UI corner radius tokens scaled by [scale] (clamped to [MIN_CORNER_SCALE]..[MAX_CORNER_SCALE]).
  * Defaults at `scale = 1.0f`: xs=4dp, sm=8dp, md=12dp, lg=16dp, card=18dp, panel=20dp, dialog=24dp.
@@ -790,6 +783,5 @@ fun systemNullPointerIcon(context: Context): PointerIcon {
 
 fun Modifier.systemHoverIcon(context: Context): Modifier =
     this.pointerHoverIcon(systemDefaultPointerIcon(context), overrideDescendants = true)
-
 
 

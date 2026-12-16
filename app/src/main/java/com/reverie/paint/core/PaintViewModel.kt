@@ -733,7 +733,7 @@ class PaintViewModel : ViewModel() {
     var monetEnabled by mutableStateOf(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) // 莫奈动态取色，默认开启（Android 12 以下不支持）
     var themeMode by mutableStateOf("DARK") // "DARK", "LIGHT", "SYSTEM"
     var themeContrast by mutableStateOf("STANDARD") // "SOFT", "STANDARD", "HIGH"
-    var themeStyle by mutableStateOf(com.reverie.paint.ui.theme.ThemeStyle.MORANDI_TINTED) // MORANDI_TINTED, NEUTRAL_STUDIO, WARM_EARTHY, VIBRANT_GLOW
+    var themeStyle by mutableStateOf(ThemeStyle.MORANDI_TINTED) // MORANDI_TINTED, NEUTRAL_STUDIO, WARM_EARTHY, VIBRANT_GLOW
     var uiCornerScale by mutableFloatStateOf(1.0f) // 全局 UI 圆角缩放 (0.0 - 1.6)
     var appUiScale by mutableFloatStateOf(1.0f) // 全局 UI 缩放 (0.80 - 1.25)
     var appFontScale by mutableFloatStateOf(1.0f) // 全局字体缩放 (0.85 - 1.30)
@@ -2196,7 +2196,7 @@ class PaintViewModel : ViewModel() {
 
     /** 主线程上的画布失效 (预建 Runnable, 每帧投递零分配)。 */
     internal val postedCanvasInvalidate = Runnable {
-        com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.invalidateFromRender()
+        CanvasViewHostRegistry.active?.invalidateFromRender()
     }
 
     var layers by mutableStateOf(listOf<LayerUiState>())
@@ -2298,7 +2298,7 @@ class PaintViewModel : ViewModel() {
     internal var transformPreviewGen: Int = 0
     @Volatile internal var puppetSolvePending: Boolean = false
     @Volatile internal var latestPuppetPins: List<com.reverie.paint.model.PuppetPin>? = null
-    @Volatile internal var latestPuppetState: com.reverie.paint.ui.painting.canvas.TransformState? = null
+    @Volatile internal var latestPuppetState: TransformState? = null
     internal var puppetPinPackScratch: FloatArray? = null
     var transformCancelHook: (() -> Unit)? = null
     /** 变形会话内逐手势撤销钩子。返回 true 表示已消费本次撤销做会话弹栈。 */

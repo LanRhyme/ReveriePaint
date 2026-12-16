@@ -269,7 +269,7 @@ internal fun PaintViewModel.executeRestoreBackup() {
                     loadBrushPresets(force = true)
                 }
                 if (outcome.restoredCreationStats) {
-                    runCatching { com.reverie.paint.ui.widget.CreationStatsWidgetHelper.notifyAllWidgets(appContext) }
+                    runCatching { UiHostRegistry.host?.refreshCreationStatsWidget(appContext) }
                 }
 
                 showActionToast(

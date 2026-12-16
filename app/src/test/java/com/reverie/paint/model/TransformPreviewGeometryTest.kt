@@ -6,8 +6,8 @@ package com.reverie.paint.model
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import com.reverie.paint.ui.painting.canvas.TransformMode
-import com.reverie.paint.ui.painting.canvas.TransformState
+import com.reverie.paint.core.TransformMode
+import com.reverie.paint.core.TransformState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

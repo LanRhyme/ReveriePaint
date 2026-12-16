@@ -83,7 +83,7 @@ import com.reverie.paint.ui.painting.panels.labelRes
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PresetAccentSwatches
 import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.ThemeStyle
+import com.reverie.paint.model.ThemeStyle
 import com.reverie.paint.ui.theme.colorToHsl
 import com.reverie.paint.ui.theme.hslToColor
 import com.reverie.paint.ui.theme.optimalTextColor
@@ -759,5 +759,4 @@ internal fun ThemeSettingsSubPage(
         )
     }
 }
-
 

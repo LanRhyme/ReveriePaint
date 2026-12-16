@@ -19,7 +19,6 @@ import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.reverie.paint.BuildConfig
-import com.reverie.paint.MainActivity
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -150,7 +149,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             .append('\n')
 
         // 崩溃时的应用上下文(ViewModel 还没创建时只有设备信息)
-        val vm = MainActivity.currentViewModel
+        val vm = AppRuntime.viewModel
         if (vm != null) {
             runCatching {
                 sb.append("Current Page: ").append(vm.currentPage.name).append('\n')
@@ -193,12 +192,13 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             try {
                 val ctx = appContext
                 if (ctx != null) {
-                    val fallbackIntent = Intent(ctx, MainActivity::class.java).apply {
+                    val fallbackIntent = (AppRuntime.mainActivityIntent(ctx)
+                        ?: ctx.packageManager.getLaunchIntentForPackage(ctx.packageName))?.apply {
                         action = Intent.ACTION_VIEW
                         `package` = ctx.packageName
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     }
-                    ctx.startActivity(fallbackIntent)
+                    if (fallbackIntent != null) ctx.startActivity(fallbackIntent)
                 }
             } catch (_: Throwable) {}
             // 杀死当前跳板已损坏的进程, 避免主线程死亡后停留在僵尸卡死状态
@@ -288,7 +288,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
 
         // 3. 应用上下文与画布状态
         sb.append("\n--- [App Context & Canvas State] ---\n")
-        val vm = MainActivity.currentViewModel
+        val vm = AppRuntime.viewModel
         if (vm != null) {
             sb.append("Current Page: ${vm.currentPage}\n")
             sb.append("Active Tool: ${vm.currentToolId}\n")

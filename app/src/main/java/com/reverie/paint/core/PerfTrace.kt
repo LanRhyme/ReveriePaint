@@ -636,7 +636,7 @@ object PerfTrace {
         }
     }
 
-    /** GLES 覆盖层的状态短语(就绪 / 失败原因 / 已卸载), 由 [com.reverie.paint.ui.painting.canvas.LiquifyGlesOverlay] 上报。 */
+    /** GLES 覆盖层的状态短语(就绪 / 失败原因 / 已卸载), 由 UI 层的液化覆盖层上报。 */
     @Synchronized
     fun liquifyGlesState(text: String?) {
         if (!enabled) return

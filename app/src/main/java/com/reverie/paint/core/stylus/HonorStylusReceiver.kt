@@ -8,7 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import com.reverie.paint.MainActivity
+import com.reverie.paint.core.AppRuntime
 import com.reverie.paint.core.getOrCreateStylusDriver
 
 /**
@@ -24,8 +24,8 @@ class HonorStylusReceiver : BroadcastReceiver() {
         try {
             val action = intent?.action ?: return
             Log.i(TAG, "Static receiver caught action: $action")
-            val activity = MainActivity.activityInstance
-            val vm = MainActivity.currentViewModel
+            val activity = AppRuntime.activity
+            val vm = AppRuntime.viewModel
             if (activity != null && vm != null) {
                 try {
                     intent.setExtrasClassLoader(context?.classLoader ?: activity.classLoader)

@@ -128,7 +128,7 @@ internal const val FIELD_DAB_STRIDE = 7
  * 3. 悬停抗干扰：悬停事件由硬件独立驱动，绝不独占事件分发，手指手势与空中悬停 100% 并发无阻碍；
  * 4. 连续几何变换：跨碎片会话保持 + 两指近邻欧氏距离配对，0 延迟、0 门槛满帧响应。
  */
-class CanvasTouchView(context: Context) : View(context) {
+class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
     /** 前缓冲真墨呈现 (续 #81), 渲染线程通过 [PaintViewModel.realInkSink] 回调它。 */
     internal val realInk = RealInkController(this)
@@ -214,11 +214,11 @@ class CanvasTouchView(context: Context) : View(context) {
 
     var viewW: Int = 1
     var viewH: Int = 1
-    var canvasZoom: Float = 1f
-    var canvasRotation: Float = 0f
-    var canvasPanX: Float = 0f
-    var canvasPanY: Float = 0f
-    var canvasFitScale: Float = 1f
+    override var canvasZoom: Float = 1f
+    override var canvasRotation: Float = 0f
+    override var canvasPanX: Float = 0f
+    override var canvasPanY: Float = 0f
+    override var canvasFitScale: Float = 1f
     /**
      * 视图翻转 (仅镜像显示, 不触碰像素)。与 canvasZoom/Rotation/Pan 同属视图状态:
      * 开启时位图绕画布中心镜像绘制, 坐标反算走 [CanvasViewTransform] 的 signX/signY,
@@ -311,10 +311,10 @@ class CanvasTouchView(context: Context) : View(context) {
     internal val canvas3DDrawer = com.reverie.paint.core.gl3d.Canvas3DDrawer()
 
     // 触控交互锁 (手指接触期间，阻止外部 Compose 状态回冲覆盖)
-    var isInteracting = false
+    override var isInteracting = false
 
     /** 渲染线程会读它, 判断这一笔还能不能留在前缓冲。 */
-    @Volatile var isTransformActive = false
+    @Volatile override var isTransformActive = false
     var isPinchMotion = false
 
     /**
@@ -692,7 +692,7 @@ class CanvasTouchView(context: Context) : View(context) {
 
     // 防抖撤销任务与 Procreate 风格连续撤销/重做
     internal var pendingUndoRunnable: Runnable? = null
-    internal var isContinuousUndoing = false
+    override var isContinuousUndoing = false
     internal val editMenuSwipe = com.reverie.paint.model.ThreeFingerSwipe()
     internal val editMenuPointerIds = IntArray(3)
     internal var editMenuGestureActive = false
@@ -837,7 +837,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * **只清手势自己的来源位**: 键盘 R 按住 / 插件 view.holdRotate 置的保持态不能被一次抬笔抢走
      * (旧实现无条件写 `isRotateHolding = false`, 键盘按住会被手指抬笔杀掉)。
      */
-    internal fun endGestureRotateHold() {
+    override fun endGestureRotateHold() {
         if (!gestureRotateHoldActive) {
             // 视图侧标记已不在, 来源位仍要清 (防漏: 否则标志会永久停在 true)
             vm?.setRotateHoldSource(ViewHoldSource.GESTURE, false)
@@ -869,7 +869,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 编辑器是 zIndex 最高的全屏 overlay, 双指事件到不了 CanvasTouchView;
      * 由编辑器算好新变换后回写, 编辑期间画布不再被锁死。
      */
-    fun applyViewTransform(zoom: Float, rotation: Float, panX: Float, panY: Float) {
+    override fun applyViewTransform(zoom: Float, rotation: Float, panX: Float, panY: Float) {
         if (!zoom.isFinite() || !rotation.isFinite() || !panX.isFinite() || !panY.isFinite()) return
         cancelCanvasTransformAnimators()
         canvasZoom = zoom.coerceIn(0.02f, 128f)
@@ -888,7 +888,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 走 [ensureViewTransform] + [viewTransform] 这同一套公式, 与绘制/命中判定零偏差。
      * 供插件 `canvas.setPan` 一次性调用 (非热路径, 允许分配)。
      */
-    internal fun panCenteringDocPoint(docX: Float, docY: Float): Pair<Float, Float>? {
+    override fun panCenteringDocPoint(docX: Float, docY: Float): Pair<Float, Float>? {
         if (!docX.isFinite() || !docY.isFinite()) return null
         if (!canvasPanX.isFinite() || !canvasPanY.isFinite()) return null
         ensureViewTransform()
@@ -911,7 +911,7 @@ class CanvasTouchView(context: Context) : View(context) {
      *
      * 只读快照、非热路径 (允许分配); 与绘制/命中判定共用 [ensureViewTransform] 同一套公式。
      */
-    internal fun viewGeometrySnapshot(): DoubleArray {
+    override fun viewGeometrySnapshot(): DoubleArray {
         ensureViewTransform()
         val center = screenToDoc(Offset(viewW / 2f, viewH / 2f))
         return doubleArrayOf(
@@ -1322,6 +1322,10 @@ class CanvasTouchView(context: Context) : View(context) {
     companion object {
         @Volatile
         var activeTouchView: CanvasTouchView? = null
+            set(value) {
+                field = value
+                CanvasViewHostRegistry.active = value
+            }
     }
 
     init {
@@ -1342,7 +1346,7 @@ class CanvasTouchView(context: Context) : View(context) {
     private var lastExclusionW: Int = 0
     private var lastExclusionH: Int = 0
 
-    fun updateSystemGestureExclusion() {
+    override fun updateSystemGestureExclusion() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         val w = width
         val h = height
@@ -1545,6 +1549,14 @@ class CanvasTouchView(context: Context) : View(context) {
         super.postInvalidateOnAnimation()
     }
 
+    override fun requestCanvasInvalidate() {
+        postInvalidate()
+    }
+
+    override fun requestCanvasInvalidateOnAnimation() {
+        postInvalidateOnAnimation()
+    }
+
     override fun onDraw(canvas: Canvas) {
         val tInvalidate = lastInvalidateFromRenderUptimeNs
         if (tInvalidate > 0L) {
@@ -1641,7 +1653,7 @@ class CanvasTouchView(context: Context) : View(context) {
      *
      * 这条路径只服务 AGSL 覆盖层(默认关闭), 其余渲染路径完全不受影响。
      */
-    fun onLiquifyPreviewUpdated() {
+    override fun onLiquifyPreviewUpdated() {
         if (android.os.Looper.myLooper() === android.os.Looper.getMainLooper()) {
             scheduleLiquifyInvalidate()
         } else {
@@ -2166,7 +2178,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 返回是否真的中止了一笔。液化等非画笔工具不处理 (保持原行为)。
      * 插件落笔工具 (Tool.PLUGIN) 与画笔同口径: 回滚引擎笔画 + 给落笔回调会话补空轨迹 END。
      */
-    internal fun abortActiveStrokeForHistory(): Boolean {
+    override fun abortActiveStrokeForHistory(): Boolean {
         if (!strokeStarted) return false
         when (strokeTool) {
             Tool.BRUSH, Tool.ERASER, Tool.SMUDGE, Tool.PLUGIN -> Unit
@@ -2634,7 +2646,7 @@ class CanvasTouchView(context: Context) : View(context) {
      * 镜像笔迹 / 像素网格 / 画布旋转 / 变换会话) 一律回退全量重绘 ——
      * 宁可多画一次, 也不允许出现边缘残影。
      */
-    internal fun invalidateFromRender() {
+    override fun invalidateFromRender() {
         lastInvalidateFromRenderUptimeNs = SystemClock.elapsedRealtimeNanos()
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             postInvalidate()

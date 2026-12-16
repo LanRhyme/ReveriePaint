@@ -19,7 +19,6 @@ import android.util.Log
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.reverie.paint.BuildConfig
-import com.reverie.paint.MainActivity
 import com.reverie.paint.R
 import com.reverie.paint.core.stylus.FrontBufferProbe
 import java.io.BufferedReader
@@ -201,7 +200,7 @@ object DiagnosticsManager {
 
         // 3. 画布与运行期状态
         sb.append("\n--- [Active Canvas & Context] ---\n")
-        val vm = MainActivity.currentViewModel
+        val vm = AppRuntime.viewModel
         if (vm != null) {
             sb.append("Current Page: ${vm.currentPage}\n")
             sb.append("Document: ${vm.docName} (${vm.docWidth} x ${vm.docHeight}, DPI: ${vm.docDpi})\n")
@@ -229,7 +228,7 @@ object DiagnosticsManager {
         // 3.5 渲染延迟与前缓冲配置
         sb.append("\n--- [Latency & Render Config] ---\n")
         val refreshSummary = runCatching {
-            val act = MainActivity.activityInstance
+            val act = AppRuntime.activity
             val disp = if (act != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) act.display else null
             if (disp != null) {
                 val maxHz = disp.supportedModes.maxOfOrNull { it.refreshRate } ?: disp.refreshRate

@@ -69,11 +69,11 @@ internal fun PaintViewModel.updatePaintingUiScale(scale: Float) {
 internal fun PaintViewModel.updateUiCornerScale(scale: Float) {
     val safe = if (scale.isNaN()) 1.0f else scale
     val clamped = safe.coerceIn(
-        com.reverie.paint.ui.theme.MIN_CORNER_SCALE,
-        com.reverie.paint.ui.theme.MAX_CORNER_SCALE,
+        MIN_CORNER_SCALE,
+        MAX_CORNER_SCALE,
     )
     uiCornerScale = clamped
-    com.reverie.paint.ui.theme.Theme.cornerScale = clamped
+    UiHostRegistry.host?.applyCornerScale(clamped)
     if (isAppContextReady()) {
         prefs
             .edit()
@@ -340,31 +340,22 @@ internal fun PaintViewModel.isCurrentlyDark(): Boolean {
 
 internal fun PaintViewModel.applyCurrentTheme() {
     if (!isAppContextReady()) return
-    val dark = isCurrentlyDark()
-    val parsedAccent = com.reverie.paint.ui.theme.parseColor(accentColorHex)
-    val baseTheme = if (monetEnabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-        com.reverie.paint.ui.theme.getMonetColors(appContext, isDark = dark, fallbackAccent = parsedAccent, contrast = themeContrast, style = themeStyle)
-    } else {
-        com.reverie.paint.ui.theme.buildThemeColors(isDark = dark, accent = parsedAccent, contrast = themeContrast, style = themeStyle)
-    }
-
-    com.reverie.paint.ui.theme.Theme.current = if (canvasBgColorHex.isNotBlank() && canvasBgColorHex != "DEFAULT") {
-        try {
-            baseTheme.copy(canvasBg = com.reverie.paint.ui.theme.parseColor(canvasBgColorHex))
-        } catch (_: Exception) {
-            baseTheme
-        }
-    } else {
-        baseTheme
-    }
-    com.reverie.paint.MainActivity.applySystemBarsTheme(com.reverie.paint.ui.theme.Theme.current, dark)
+    val host = UiHostRegistry.host ?: return
+    host.applyTheme(
+        context = appContext,
+        isDark = isCurrentlyDark(),
+        accentColorHex = accentColorHex,
+        monetEnabled = monetEnabled,
+        themeContrast = themeContrast,
+        themeStyle = themeStyle,
+        canvasBgColorHex = canvasBgColorHex,
+    )
 }
 
 internal fun PaintViewModel.updateImmersiveMode(enable: Boolean) {
     immersiveMode = true
     val shouldImmerse = (currentPage == Page.PAINTING)
-    com.reverie.paint.MainActivity
-        .applyImmersive(shouldImmerse, extendToCutout)
+    UiHostRegistry.host?.applyImmersive(shouldImmerse, extendToCutout)
 }
 
 internal fun PaintViewModel.updateExtendToCutout(extend: Boolean) {
@@ -376,8 +367,7 @@ internal fun PaintViewModel.updateExtendToCutout(extend: Boolean) {
             .apply()
     }
     val shouldImmerse = (currentPage == Page.PAINTING)
-    com.reverie.paint.MainActivity
-        .applyImmersive(shouldImmerse, extend)
+    UiHostRegistry.host?.applyImmersive(shouldImmerse, extend)
 }
 
 internal fun PaintViewModel.updateBlurBackground(enable: Boolean) {

@@ -577,11 +577,11 @@ private fun PaintViewModel.animationStep(gen: Int, targetDeadlineNanos: Long) {
 
 /** 播放帧上屏: 与旧整图路径相同的硬件失效出口 (零 Handler hop)。 */
 private fun PaintViewModel.invalidateCanvasForPlayback() {
-    val tv = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+    val tv = CanvasViewHostRegistry.active
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN) {
-        tv?.postInvalidateOnAnimation()
+        tv?.requestCanvasInvalidateOnAnimation()
     } else {
-        tv?.postInvalidate()
+        tv?.requestCanvasInvalidate()
     }
 }
 

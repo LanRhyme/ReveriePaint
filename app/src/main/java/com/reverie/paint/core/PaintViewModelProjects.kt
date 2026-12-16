@@ -343,7 +343,7 @@ internal fun PaintViewModel.saveProject(
 internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
     if (isCollabFullSaveRestricted()) return
     if (isAutoSaving || isBlockingLoading) return
-    val touchView = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+    val touchView = CanvasViewHostRegistry.active
     if (touchView?.isInteracting == true || touchView?.isTransformActive == true) return
 
     val name = docName.ifBlank { getString(R.string.project_default_name).ifBlank { "Untitled Artwork" } }
@@ -432,7 +432,7 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
             }
         },
     ) {
-        val tv = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+        val tv = CanvasViewHostRegistry.active
         val isTransformToolActive = currentToolId == com.reverie.paint.model.Tool.TRANSFORM.id || transformPreviewBitmap != null
         if (tv?.isInteracting == true || tv?.isTransformActive == true || isTransformToolActive) {
             return@runCore
@@ -1745,7 +1745,7 @@ internal fun PaintViewModel.refreshProjects() {
             val list = withContext(Dispatchers.IO) { buildProjectList() }
             projects = list
             try {
-                com.reverie.paint.ui.widget.RecentProjectWidgetHelper.notifyAllWidgets(appContext)
+                UiHostRegistry.host?.refreshRecentProjectWidget(appContext)
             } catch (_: Throwable) {}
         }
 }
@@ -2438,4 +2438,3 @@ internal fun PaintViewModel.openProject(p: com.reverie.paint.model.Project) {
 internal fun PaintViewModel.refreshDisplay() {
     scheduleRender(immediate = true)
 }
-

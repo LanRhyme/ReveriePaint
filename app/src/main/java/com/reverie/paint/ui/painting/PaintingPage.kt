@@ -127,8 +127,8 @@ import kotlin.math.roundToInt
 import com.reverie.paint.ui.painting.brush.BrushPanel
 import com.reverie.paint.ui.painting.brush.BrushStudioPage
 import com.reverie.paint.ui.painting.canvas.CanvasView
-import com.reverie.paint.ui.painting.canvas.TransformMode
-import com.reverie.paint.ui.painting.canvas.TransformState
+import com.reverie.paint.core.TransformMode
+import com.reverie.paint.core.TransformState
 import com.reverie.paint.ui.painting.canvas.widgetToImage
 import com.reverie.paint.ui.painting.canvas.clearMeasure
 import com.reverie.paint.ui.theme.parseColor

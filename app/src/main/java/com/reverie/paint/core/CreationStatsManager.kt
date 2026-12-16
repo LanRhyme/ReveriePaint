@@ -70,7 +70,7 @@ object CreationStatsManager {
                 tmp.delete()
             }
             cachedSummary = null
-            com.reverie.paint.ui.widget.CreationStatsWidgetHelper.notifyAllWidgets(context)
+            UiHostRegistry.host?.refreshCreationStatsWidget(context)
         } catch (_: Exception) {}
     }
 
@@ -124,7 +124,7 @@ object CreationStatsManager {
 
         saveRaw(context, root)
         try {
-            com.reverie.paint.ui.widget.CreationStatsWidgetHelper.notifyAllWidgets(context)
+            UiHostRegistry.host?.refreshCreationStatsWidget(context)
         } catch (_: Throwable) {}
     }
 
@@ -152,7 +152,7 @@ object CreationStatsManager {
         day.put("canvasesCreated", day.optInt("canvasesCreated", 0) + 1)
         saveRaw(context, root)
         try {
-            com.reverie.paint.ui.widget.CreationStatsWidgetHelper.notifyAllWidgets(context)
+            UiHostRegistry.host?.refreshCreationStatsWidget(context)
         } catch (_: Throwable) {}
     }
 

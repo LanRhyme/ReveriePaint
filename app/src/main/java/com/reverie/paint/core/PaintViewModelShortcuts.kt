@@ -680,10 +680,10 @@ internal fun PaintViewModel.resetViewHolds() {
 /**
  * 让触摸视图收掉它自己的手势保持态 (gestureRotateHoldActive / isInteracting)。
  *
- * core 不得反向依赖 ui 层, 故这里用全限定引用 (与 PluginHostView 读 activeTouchView 同一做法)。
+ * 通过 core 侧的 CanvasViewHostRegistry 访问当前画布视图, 不反向依赖 ui 层。
  */
 internal fun notifyViewEndGestureHold() {
-    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.endGestureRotateHold()
+    CanvasViewHostRegistry.active?.endGestureRotateHold()
 }
 
 private fun PaintViewModel.findShortcutDefinitionForKey(keyStr: String): ShortcutDefinition? =

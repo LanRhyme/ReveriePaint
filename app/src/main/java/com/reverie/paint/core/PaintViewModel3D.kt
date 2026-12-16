@@ -726,7 +726,7 @@ internal fun PaintViewModel.reset3DZoom() {
  */
 internal fun PaintViewModel.update3DState(updated: Model3DState) {
     active3DLayers = active3DLayers + (updated.layerId to updated)
-    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.postInvalidate()
+    CanvasViewHostRegistry.active?.requestCanvasInvalidate()
 }
 
 /**

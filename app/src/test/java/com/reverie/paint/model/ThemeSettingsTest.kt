@@ -80,10 +80,10 @@ class ThemeSettingsTest {
     @Test
     fun `ThemeStyle algorithmic generators produce distinct harmonious palettes`() {
         val accent = androidx.compose.ui.graphics.Color(0xFFBDB79A) // Antigravity Gold
-        val morandi = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.ui.theme.ThemeStyle.MORANDI_TINTED)
-        val neutral = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.ui.theme.ThemeStyle.NEUTRAL_STUDIO)
-        val warm = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.ui.theme.ThemeStyle.WARM_EARTHY)
-        val vibrant = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.ui.theme.ThemeStyle.VIBRANT_GLOW)
+        val morandi = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.model.ThemeStyle.MORANDI_TINTED)
+        val neutral = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.model.ThemeStyle.NEUTRAL_STUDIO)
+        val warm = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.model.ThemeStyle.WARM_EARTHY)
+        val vibrant = com.reverie.paint.ui.theme.buildThemeColors(isDark = true, accent = accent, style = com.reverie.paint.model.ThemeStyle.VIBRANT_GLOW)
 
         assertEquals("Accent must be preserved across styles", accent, morandi.accent)
         assertEquals("Accent must be preserved across styles", accent, neutral.accent)
@@ -403,7 +403,6 @@ class ThemeSettingsTest {
         assertEquals("When floating UI is enabled, show 2 radio options + 3 tuning items (5 items)", 5, resolveLayoutCount(true))
     }
 }
-
 
 
 

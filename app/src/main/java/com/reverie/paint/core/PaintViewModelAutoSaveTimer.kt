@@ -101,7 +101,7 @@ internal fun PaintViewModel.checkAutoSave() {
     if (!hasUnsavedChanges()) return
 
     // 避免在用户正在落笔绘画或多指手势时保存，确保绘画热路径零干扰
-    val touchView = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+    val touchView = CanvasViewHostRegistry.active
     if (touchView?.isInteracting == true || touchView?.isTransformActive == true) return
 
     // 无感化门控: 引擎队列非空 (笔画/滤镜/撤销在途) 或刚抬笔不久时不触发,
@@ -395,6 +395,6 @@ internal fun PaintViewModel.pollLiquifyGpuPreview() {
     // Liquify V2 · Phase 2 (docs/LIQUIFY-V2-PLAN.md §4): 改走 CanvasTouchView 的**局部失效**
     // 入口 —— 它回到 UI 线程, 用"本帧文档脏区 ∪ 光标环前后位置"算一个最小重绘矩形,
     // 任一安全条件不满足时自行整屏回退。原来这里是无条件整屏 postInvalidate。
-    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+    CanvasViewHostRegistry.active
         ?.onLiquifyPreviewUpdated()
 }
