@@ -2,6 +2,29 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.14.1] - 2026-12-16
+
+### Features
+- Choose whether the color picker stays active, returns to the previous tool or switches to the brush after sampling
+- Choose Studio Home or a gallery-only layout at first launch, preview interface and text sizes, and adjust them separately later in Settings
+- Open the filter library from the toolbox and import images from the More Layer Types menu in the Layers panel
+- Choose from four styles for the brush size, opacity and flow sliders beside the canvas
+
+### Bug Fixes
+- Fixed small bumps after repeated Liquify pushes in the same direction and brief gaps along edges while dragging
+- Fixed projects failing to save on some devices running in ARM64 compatibility mode
+- Prevented unfinished imports, paste operations, transforms and filter previews from affecting another project after switching artwork
+- Fixed incorrect thumbnails after reordering layers with the same name or undoing changes
+- Fixed daily quotes and release notes ignoring the app language on some devices
+
+### Improvements
+- Home and Settings now share a single-color animated background with deeper dark tones, an optional tint from the featured artwork and Silk Veil in place of Stardust
+- Animated backgrounds require less processing on large screens and refresh less often on low battery, and the default animation switches off if it keeps stuttering
+- Sharpened linework after Liquify edits
+- Adjusted column widths and spacing in Settings on landscape tablets
+- Memory details now show canvas and animation caches separately, and clearing caches frees more temporary data while preserving artwork and undo history
+- Made autosave, time-lapse recording, undo and redo more reliable when switching projects
+
 ## [v1.14.0] - 2026-12-15
 
 ### Features
