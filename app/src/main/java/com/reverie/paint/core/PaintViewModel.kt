@@ -735,6 +735,8 @@ class PaintViewModel : ViewModel() {
     var themeContrast by mutableStateOf("STANDARD") // "SOFT", "STANDARD", "HIGH"
     var themeStyle by mutableStateOf(com.reverie.paint.ui.theme.ThemeStyle.MORANDI_TINTED) // MORANDI_TINTED, NEUTRAL_STUDIO, WARM_EARTHY, VIBRANT_GLOW
     var uiCornerScale by mutableFloatStateOf(1.0f) // 全局 UI 圆角缩放 (0.0 - 1.6)
+    var appUiScale by mutableFloatStateOf(1.0f) // 全局 UI 缩放 (0.80 - 1.25)
+    var appFontScale by mutableFloatStateOf(1.0f) // 全局字体缩放 (0.85 - 1.30)
     var paintingUiScale by mutableFloatStateOf(1.0f) // 绘画页面整体 UI 大小缩放 (0.75 - 1.35)
     var layerRowHeightDp by mutableIntStateOf(52) // 44: 紧凑, 52: 标准, 64: 舒适
     var layerHeaderInheritAlpha by mutableStateOf(false) // 图层面板顶部按钮行为: false 为剪切蒙版, true 为继承透明度
@@ -752,10 +754,16 @@ class PaintViewModel : ViewModel() {
     var homeCustomBgVersion by mutableLongStateOf(0L)
     var homeShaderEnabled by mutableStateOf(true)
     var homeShaderPreset by mutableStateOf(com.reverie.paint.model.HomeShaderPreset.WATERCOLOR_AURORA)
+    var homeShaderFollowArtwork by mutableStateOf(false)
+    var homeShaderUserForced by mutableStateOf(false)
+    var homeShaderPrecheckRecommended by mutableStateOf(true)
+    var homeShaderAutoDisabledNoticePending by mutableStateOf(false)
+    var studioHomeVisible by mutableStateOf(true)
     var homeDefaultTab by mutableIntStateOf(0) // 0: Studio Home, 1: Gallery
     var homeCardLayout by mutableStateOf(com.reverie.paint.model.HomeCardLayoutConfig())
     var homePaletteMode by mutableIntStateOf(0) // 0: Extract from artwork, 1: Harmony generator
     var homeHeroProjectPath by mutableStateOf<String?>(null) // 上次主页焦点画作 (跨重启保留)
+    var showWorkspaceSetupDialog by mutableStateOf(false)
     internal var homeDefaultTabApplied = false
     var createInitialMode by mutableIntStateOf(0) // 0: Canvas Size Presets, 1: Templates
 

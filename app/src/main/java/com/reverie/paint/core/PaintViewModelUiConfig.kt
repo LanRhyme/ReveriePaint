@@ -34,6 +34,28 @@ internal fun PaintViewModel.updatePopupPanelOpacity(v: Float) {
     }
 }
 
+internal fun PaintViewModel.updateAppUiScale(scale: Float) {
+    val sanitized = com.reverie.paint.model.AppScaleConfig.sanitizeUiScale(scale)
+    appUiScale = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putFloat("app_ui_scale", sanitized)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateAppFontScale(scale: Float) {
+    val sanitized = com.reverie.paint.model.AppScaleConfig.sanitizeFontScale(scale)
+    appFontScale = sanitized
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putFloat("app_font_scale", sanitized)
+            .apply()
+    }
+}
+
 internal fun PaintViewModel.updatePaintingUiScale(scale: Float) {
     paintingUiScale = scale.coerceIn(0.70f, 1.40f)
     if (isAppContextReady()) {
@@ -492,12 +514,43 @@ internal fun PaintViewModel.updateHomeBgMaskAlpha(alpha: Float) {
     }
 }
 
-internal fun PaintViewModel.updateHomeShaderEnabled(enabled: Boolean) {
+internal fun PaintViewModel.updateHomeShaderEnabled(
+    enabled: Boolean,
+    fromUserSettings: Boolean = false,
+) {
     homeShaderEnabled = enabled
+    val forced = if (!enabled) false else (fromUserSettings || homeShaderUserForced)
+    homeShaderUserForced = forced
+    if (enabled) {
+        homeShaderAutoDisabledNoticePending = false
+    }
     if (isAppContextReady()) {
         prefs
             .edit()
             .putBoolean("home_shader_enabled", enabled)
+            .putBoolean("home_shader_user_forced", forced)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.updateHomeShaderFollowArtwork(follow: Boolean) {
+    homeShaderFollowArtwork = follow
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("home_shader_follow_artwork", follow)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.autoDisableHomeShaderForPerf() {
+    if (!homeShaderEnabled) return
+    homeShaderEnabled = false
+    homeShaderAutoDisabledNoticePending = true
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("home_shader_enabled", false)
             .apply()
     }
 }
@@ -512,13 +565,70 @@ internal fun PaintViewModel.updateHomeShaderPreset(preset: com.reverie.paint.mod
     }
 }
 
+internal fun PaintViewModel.currentHomeEntryMode(): com.reverie.paint.model.HomeEntryMode =
+    com.reverie.paint.model.HomeEntryMode.fromPrefs(studioHomeVisible, homeDefaultTab)
+
+internal fun PaintViewModel.updateHomeEntryMode(mode: com.reverie.paint.model.HomeEntryMode) {
+    studioHomeVisible = mode.studioHomeVisible
+    homeDefaultTab = mode.defaultTab
+    homeSelectedTab = mode.sanitizeSelectedTab(homeSelectedTab)
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("studio_home_visible", mode.studioHomeVisible)
+            .putInt("home_default_tab", mode.defaultTab)
+            .apply()
+    }
+}
+
 internal fun PaintViewModel.updateHomeDefaultTab(tab: Int) {
     val sanitized = tab.coerceIn(0, 1)
+    studioHomeVisible = true
     homeDefaultTab = sanitized
     if (isAppContextReady()) {
         prefs
             .edit()
+            .putBoolean("studio_home_visible", true)
             .putInt("home_default_tab", sanitized)
+            .apply()
+    }
+}
+
+internal fun PaintViewModel.completeWorkspaceSetup(
+    enableStudioHome: Boolean,
+    enableShader: Boolean,
+    uiScale: Float,
+    fontScale: Float,
+) {
+    val mode = if (enableStudioHome) {
+        com.reverie.paint.model.HomeEntryMode.STUDIO
+    } else {
+        com.reverie.paint.model.HomeEntryMode.HIDDEN
+    }
+    val sanitizedUi = com.reverie.paint.model.AppScaleConfig.sanitizeUiScale(uiScale)
+    val sanitizedFont = com.reverie.paint.model.AppScaleConfig.sanitizeFontScale(fontScale)
+
+    studioHomeVisible = mode.studioHomeVisible
+    homeDefaultTab = mode.defaultTab
+    homeSelectedTab = mode.defaultTab
+    homeDefaultTabApplied = true
+    homeShaderEnabled = enableShader
+    homeShaderUserForced = false
+    homeShaderAutoDisabledNoticePending = false
+    appUiScale = sanitizedUi
+    appFontScale = sanitizedFont
+    showWorkspaceSetupDialog = false
+
+    if (isAppContextReady()) {
+        prefs
+            .edit()
+            .putBoolean("studio_home_visible", mode.studioHomeVisible)
+            .putInt("home_default_tab", mode.defaultTab)
+            .putBoolean("home_shader_enabled", enableShader)
+            .putBoolean("home_shader_user_forced", false)
+            .putFloat("app_ui_scale", sanitizedUi)
+            .putFloat("app_font_scale", sanitizedFont)
+            .putBoolean("workspace_setup_completed_v1", true)
             .apply()
     }
 }

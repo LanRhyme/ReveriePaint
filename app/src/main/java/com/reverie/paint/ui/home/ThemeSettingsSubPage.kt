@@ -100,6 +100,7 @@ import com.reverie.paint.core.updateHomeBgMaskAlpha
 import com.reverie.paint.core.updateHomeBgOpacity
 import com.reverie.paint.core.updateHomeBgScaleMode
 import com.reverie.paint.core.updateHomeShaderEnabled
+import com.reverie.paint.core.updateHomeShaderFollowArtwork
 import com.reverie.paint.core.updateHomeShaderPreset
 import com.reverie.paint.core.updateMonetEnabled
 import com.reverie.paint.core.updateThemeContrast
@@ -653,7 +654,7 @@ internal fun ThemeSettingsSubPage(
             SettingCategoryTitle(stringResource(R.string.theme_category_effects))
             SettingGroup {
                 val effectSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                val effectsCount = if (vm.homeShaderEnabled) 5 else 4
+                val effectsCount = if (vm.homeShaderEnabled) 6 else 4
                 SettingSwitchGroupItem(
                     icon = Icons.Rounded.BlurOn,
                     title = stringResource(R.string.theme_blur_title),
@@ -692,7 +693,7 @@ internal fun ThemeSettingsSubPage(
                     summary = stringResource(R.string.theme_home_shader_desc),
                     checked = vm.homeShaderEnabled,
                     shape = settingGroupShape(3, effectsCount),
-                    onCheckedChange = { vm.updateHomeShaderEnabled(it) },
+                    onCheckedChange = { vm.updateHomeShaderEnabled(it, fromUserSettings = true) },
                 )
 
                 AnimatedVisibility(
@@ -700,18 +701,29 @@ internal fun ThemeSettingsSubPage(
                     enter = Motion.expandEnter(),
                     exit = Motion.collapseExit(),
                 ) {
-                    SettingSegmentGroupItem(
-                        icon = Icons.Rounded.Palette,
-                        title = stringResource(R.string.theme_home_shader_preset_title),
-                        options = listOf(
-                            HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
-                            HomeShaderPreset.SOFT_STARDUST to stringResource(R.string.theme_home_shader_stardust),
-                            HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
-                        ),
-                        selected = vm.homeShaderPreset,
-                        shape = settingGroupShape(4, effectsCount),
-                        onSelect = { vm.updateHomeShaderPreset(it) },
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        SettingSegmentGroupItem(
+                            icon = Icons.Rounded.Palette,
+                            title = stringResource(R.string.theme_home_shader_preset_title),
+                            options = listOf(
+                                HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
+                                HomeShaderPreset.SOFT_STARDUST to stringResource(R.string.theme_home_shader_stardust),
+                                HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
+                            ),
+                            selected = vm.homeShaderPreset,
+                            shape = settingGroupShape(4, effectsCount),
+                            onSelect = { vm.updateHomeShaderPreset(it) },
+                        )
+
+                        SettingSwitchGroupItem(
+                            icon = Icons.Rounded.ColorLens,
+                            title = stringResource(R.string.theme_home_shader_follow_artwork_title),
+                            summary = stringResource(R.string.theme_home_shader_follow_artwork_desc),
+                            checked = vm.homeShaderFollowArtwork,
+                            shape = settingGroupShape(5, effectsCount),
+                            onCheckedChange = { vm.updateHomeShaderFollowArtwork(it) },
+                        )
+                    }
                 }
             }
 

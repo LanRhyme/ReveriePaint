@@ -222,7 +222,9 @@ fun UpdateDialog(
                             .verticalScroll(scrollState)
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
-                        val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale())
+                        val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(
+                            LanguageManager.getLocale(context = context),
+                        )
                         val bodyText = ReleaseNotesLocalizer
                             .selectLanguageSection(release.body, preferChinese)
                             .ifBlank { stringResource(R.string.dialog_update_notes_empty) }

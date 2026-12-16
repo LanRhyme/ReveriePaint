@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.BitmapFactory
 import android.graphics.Paint
+import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.os.BatteryManager
 import android.os.Build
@@ -27,6 +28,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -42,18 +44,22 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.reverie.paint.core.DeviceUtils
 import com.reverie.paint.model.HomeShaderPreset
 import com.reverie.paint.model.Project
+import com.reverie.paint.model.ShaderFrameWatchdog
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.colorToHsl
+import com.reverie.paint.ui.theme.hslToColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private data class ArtworkAtmospherePalette(
@@ -64,15 +70,19 @@ private data class ArtworkAtmospherePalette(
 
 /**
  * 主页 AGSL Shader 动态艺术底景：
- * - API 33+ 使用 [RuntimeShader] 实时渲染三套艺术流光（水彩流体 / 柔焦星尘 / 纸纹波光）
- * - API 23~32（或驱动回退）使用同源动态色板绘制多层柔光径向渐变
- * - [UiAnimationSpeed.OFF] 时定格在静态美学构图帧，零帧循环功耗
+ * - 默认严格跟随当前主题配色；仅在开启 [followArtwork] 时从焦点画作提取氛围色
+ * - API 33+ 使用 [RuntimeShader] 降分辨率离屏渲染三套艺术流光（30fps 节流 + 零重组绘制期读取）
+ * - [paused] 或 [UiAnimationSpeed.OFF] 时暂停帧循环，零后台功耗
  */
 @Composable
 internal fun HomeShaderBackdrop(
     colors: AppColors,
     preset: HomeShaderPreset,
     activeProject: Project?,
+    followArtwork: Boolean = false,
+    paused: Boolean = false,
+    enablePerfWatchdog: Boolean = false,
+    onPerformanceDegraded: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -124,67 +134,77 @@ internal fun HomeShaderBackdrop(
     val lowPower = powerSaveMode || (batteryPercent <= 15 && !batteryCharging)
 
     val isDark = colors.bg.luminance() < 0.5f
-    val fallbackPalette = remember(colors.accent, colors.accentHi, colors.bg, isDark) {
+    val themePalette = remember(colors.accent, colors.accentHi, colors.bg, isDark) {
         defaultAtmospherePalette(colors, isDark)
     }
 
-    var extractedPalette by remember(colors.accent, colors.bg, isDark) {
-        mutableStateOf(fallbackPalette)
+    var activePalette by remember(themePalette, followArtwork) {
+        mutableStateOf(themePalette)
     }
 
-    val previewPath = activeProject?.previewPath.orEmpty()
-    val previewModified = activeProject?.lastModified ?: 0L
-    LaunchedEffect(previewPath, previewModified, colors.accent, colors.bg, isDark) {
-        if (previewPath.isBlank()) {
-            extractedPalette = fallbackPalette
+    val previewPath = if (followArtwork) activeProject?.previewPath.orEmpty() else ""
+    val previewModified = if (followArtwork) activeProject?.lastModified ?: 0L else 0L
+    LaunchedEffect(followArtwork, previewPath, previewModified, themePalette) {
+        if (!followArtwork || previewPath.isBlank()) {
+            activePalette = themePalette
         } else {
             val resolved = withContext(Dispatchers.IO) {
                 extractArtworkAtmosphere(
                     previewPath = previewPath,
-                    fallback = fallbackPalette,
+                    fallback = themePalette,
                     accent = colors.accent,
                     isDark = isDark,
                 )
             }
-            extractedPalette = resolved
+            activePalette = resolved
         }
     }
 
-    val colorAnimSpec = remember { tween<Color>(durationMillis = 720) }
-    val animColorA by animateColorAsState(extractedPalette.colorA, colorAnimSpec, label = "ShaderColorA")
-    val animColorB by animateColorAsState(extractedPalette.colorB, colorAnimSpec, label = "ShaderColorB")
-    val animColorC by animateColorAsState(extractedPalette.colorC, colorAnimSpec, label = "ShaderColorC")
+    val colorAnimSpec = remember { tween<Color>(durationMillis = 600) }
+    val animColorA by animateColorAsState(activePalette.colorA, colorAnimSpec, label = "ShaderColorA")
+    val animColorB by animateColorAsState(activePalette.colorB, colorAnimSpec, label = "ShaderColorB")
+    val animColorC by animateColorAsState(activePalette.colorC, colorAnimSpec, label = "ShaderColorC")
+
+    val latestOnPerfDegraded by rememberUpdatedState(onPerformanceDegraded)
+    val expectedFrameMs = remember(context) { 1000f / DeviceUtils.displayRefreshRateHz(context) }
 
     val speed = Motion.currentSpeed
-    var shaderTime by remember { mutableFloatStateOf(3.2f) }
-    LaunchedEffect(speed, preset, isForeground, lowPower) {
+    val shaderTimeState = remember { mutableFloatStateOf(3.2f) }
+    LaunchedEffect(speed, preset, isForeground, lowPower, paused, enablePerfWatchdog) {
         if (speed == UiAnimationSpeed.OFF) {
-            shaderTime = 3.2f
+            shaderTimeState.floatValue = 3.2f
             return@LaunchedEffect
         }
-        if (!isForeground) return@LaunchedEffect
+        if (!isForeground || paused) return@LaunchedEffect
         val rate = if (speed == UiAnimationSpeed.FAST) 1.35f else 1.0f
-        val minEmitNanos = if (lowPower) 1_000_000_000L / 24L else 0L
+        // 柔和流光背景最高 30fps（省电/低电量 20fps），显著降低 GPU 片元开销
+        val minEmitNanos = if (lowPower) 1_000_000_000L / 20L else 1_000_000_000L / 30L
+        val watchdog = ShaderFrameWatchdog(expectedFrameMs = expectedFrameMs)
+        var degradedTriggered = false
         var lastFrameNanos = 0L
         var lastEmitNanos = 0L
         var pendingAdvance = 0f
         while (true) {
             val now = withFrameNanos { it }
             if (lastFrameNanos != 0L) {
+                val frameMs = (now - lastFrameNanos) / 1_000_000f
+                if (enablePerfWatchdog && !degradedTriggered && watchdog.recordFrameMs(frameMs)) {
+                    degradedTriggered = true
+                    latestOnPerfDegraded()
+                    return@LaunchedEffect
+                }
                 val dt = ((now - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0f, 0.05f)
                 pendingAdvance += dt * rate
             }
             lastFrameNanos = now
-            if (lowPower) {
-                if (lastEmitNanos == 0L) {
-                    lastEmitNanos = now
-                    continue
-                }
-                if (now - lastEmitNanos < minEmitNanos) continue
+            if (lastEmitNanos == 0L) {
+                lastEmitNanos = now
+                continue
             }
+            if (now - lastEmitNanos < minEmitNanos) continue
             lastEmitNanos = now
             if (pendingAdvance > 0f) {
-                shaderTime = (shaderTime + pendingAdvance) % 3600f
+                shaderTimeState.floatValue = (shaderTimeState.floatValue + pendingAdvance) % 3600f
                 pendingAdvance = 0f
             }
         }
@@ -193,7 +213,7 @@ internal fun HomeShaderBackdrop(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         AgslShaderCanvas(
             preset = preset,
-            time = shaderTime,
+            timeProvider = { shaderTimeState.floatValue },
             baseBg = colors.bg,
             colorA = animColorA,
             colorB = animColorB,
@@ -204,7 +224,7 @@ internal fun HomeShaderBackdrop(
     } else {
         FallbackAtmosphereCanvas(
             preset = preset,
-            time = shaderTime,
+            timeProvider = { shaderTimeState.floatValue },
             baseBg = colors.bg,
             colorA = animColorA,
             colorB = animColorB,
@@ -218,11 +238,13 @@ internal fun HomeShaderBackdrop(
 private fun readPowerSaveMode(context: Context): Boolean =
     (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
 
+private const val SHADER_DOWNSAMPLE_DIVISOR = 3f
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun AgslShaderCanvas(
     preset: HomeShaderPreset,
-    time: Float,
+    timeProvider: () -> Float,
     baseBg: Color,
     colorA: Color,
     colorB: Color,
@@ -245,7 +267,7 @@ private fun AgslShaderCanvas(
     if (shader == null) {
         FallbackAtmosphereCanvas(
             preset = preset,
-            time = time,
+            timeProvider = timeProvider,
             baseBg = baseBg,
             colorA = colorA,
             colorB = colorB,
@@ -261,20 +283,52 @@ private fun AgslShaderCanvas(
             this.shader = shader
         }
     }
+    val layerPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    }
+    val renderNode = remember {
+        RenderNode("HomeShaderBackdropNode").apply {
+            setUseCompositingLayer(true, layerPaint)
+        }
+    }
 
     Canvas(modifier = modifier) {
         val w = size.width.coerceAtLeast(1f)
         val h = size.height.coerceAtLeast(1f)
-        shader.setFloatUniform("uResolution", w, h)
-        shader.setFloatUniform("uTime", time)
-        shader.setFloatUniform("uBaseBg", baseBg.red, baseBg.green, baseBg.blue, baseBg.alpha)
-        shader.setFloatUniform("uColorA", colorA.red, colorA.green, colorA.blue, colorA.alpha)
-        shader.setFloatUniform("uColorB", colorB.red, colorB.green, colorB.blue, colorB.alpha)
-        shader.setFloatUniform("uColorC", colorC.red, colorC.green, colorC.blue, colorC.alpha)
-        shader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
+        val time = timeProvider()
 
-        drawIntoCanvas { canvas ->
-            canvas.nativeCanvas.drawRect(0f, 0f, w, h, nativePaint)
+        val native = drawContext.canvas.nativeCanvas
+        if (native.isHardwareAccelerated && w >= 64f && h >= 64f) {
+            val scaledW = (w / SHADER_DOWNSAMPLE_DIVISOR).roundToInt().coerceAtLeast(16)
+            val scaledH = (h / SHADER_DOWNSAMPLE_DIVISOR).roundToInt().coerceAtLeast(16)
+            shader.setFloatUniform("uResolution", scaledW.toFloat(), scaledH.toFloat())
+            shader.setFloatUniform("uTime", time)
+            shader.setFloatUniform("uBaseBg", baseBg.red, baseBg.green, baseBg.blue, baseBg.alpha)
+            shader.setFloatUniform("uColorA", colorA.red, colorA.green, colorA.blue, colorA.alpha)
+            shader.setFloatUniform("uColorB", colorB.red, colorB.green, colorB.blue, colorB.alpha)
+            shader.setFloatUniform("uColorC", colorC.red, colorC.green, colorC.blue, colorC.alpha)
+            shader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
+
+            renderNode.setPosition(0, 0, scaledW, scaledH)
+            val recording = renderNode.beginRecording(scaledW, scaledH)
+            recording.drawRect(0f, 0f, scaledW.toFloat(), scaledH.toFloat(), nativePaint)
+            renderNode.endRecording()
+
+            native.save()
+            native.scale(w / scaledW.toFloat(), h / scaledH.toFloat())
+            native.drawRenderNode(renderNode)
+            native.restore()
+        } else {
+            shader.setFloatUniform("uResolution", w, h)
+            shader.setFloatUniform("uTime", time)
+            shader.setFloatUniform("uBaseBg", baseBg.red, baseBg.green, baseBg.blue, baseBg.alpha)
+            shader.setFloatUniform("uColorA", colorA.red, colorA.green, colorA.blue, colorA.alpha)
+            shader.setFloatUniform("uColorB", colorB.red, colorB.green, colorB.blue, colorB.alpha)
+            shader.setFloatUniform("uColorC", colorC.red, colorC.green, colorC.blue, colorC.alpha)
+            shader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
+            drawIntoCanvas { canvas ->
+                canvas.nativeCanvas.drawRect(0f, 0f, w, h, nativePaint)
+            }
         }
     }
 }
@@ -282,7 +336,7 @@ private fun AgslShaderCanvas(
 @Composable
 private fun FallbackAtmosphereCanvas(
     preset: HomeShaderPreset,
-    time: Float,
+    timeProvider: () -> Float,
     baseBg: Color,
     colorA: Color,
     colorB: Color,
@@ -296,6 +350,7 @@ private fun FallbackAtmosphereCanvas(
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
 
+        val time = timeProvider()
         val t = time * 0.25f
         val driftX1 = 0.24f + 0.08f * sin(t)
         val driftY1 = 0.22f + 0.06f * cos(t * 0.8f)
@@ -355,11 +410,15 @@ private fun FallbackAtmosphereCanvas(
 private fun defaultAtmospherePalette(colors: AppColors, isDark: Boolean): ArtworkAtmospherePalette {
     val accent = colors.accent
     val accentHi = colors.accentHi
-    val warmComplement = if (isDark) Color(0xFFB38B7D) else Color(0xFFD6B4A6)
+    val hsl = colorToHsl(accent)
+    val analogousHue = (hsl[0] + 24f) % 360f
+    val analogousSat = (hsl[1] * 0.85f).coerceIn(0.12f, 0.72f)
+    val analogousLit = if (isDark) hsl[2].coerceIn(0.36f, 0.68f) else hsl[2].coerceIn(0.45f, 0.76f)
+    val analogous = hslToColor(analogousHue, analogousSat, analogousLit)
     return ArtworkAtmospherePalette(
         colorA = accent,
-        colorB = lerp(accentHi, warmComplement, 0.42f),
-        colorC = lerp(accent, colors.bg, 0.25f),
+        colorB = lerp(accentHi, analogous, 0.55f),
+        colorC = lerp(accent, colors.bg, if (isDark) 0.28f else 0.20f),
     )
 }
 
@@ -522,15 +581,19 @@ float noise(float2 p) {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
-float fbm(float2 p) {
+float fbm3(float2 p) {
     float v = 0.0;
     float amp = 0.5;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         v += amp * noise(p);
         p = p * 2.03 + float2(17.1, 31.7);
         amp *= 0.5;
     }
     return v;
+}
+
+float fbm2(float2 p) {
+    return 0.5 * noise(p) + 0.25 * noise(p * 2.03 + float2(17.1, 31.7));
 }
 
 half4 main(float2 fragCoord) {
@@ -540,15 +603,15 @@ half4 main(float2 fragCoord) {
 
     float t = uTime * 0.14;
     float2 q = float2(
-        fbm(p * 1.45 + float2(t * 0.45, -t * 0.28)),
-        fbm(p * 1.45 + float2(-t * 0.32 + 4.2, t * 0.36 + 1.9))
+        fbm2(p * 1.45 + float2(t * 0.45, -t * 0.28)),
+        fbm2(p * 1.45 + float2(-t * 0.32 + 4.2, t * 0.36 + 1.9))
     );
     float2 r = float2(
-        fbm(p * 1.85 + 1.6 * q + float2(t * 0.22, 2.7)),
-        fbm(p * 1.85 + 1.6 * q + float2(-t * 0.19, 6.1))
+        fbm2(p * 1.85 + 1.6 * q + float2(t * 0.22, 2.7)),
+        fbm2(p * 1.85 + 1.6 * q + float2(-t * 0.19, 6.1))
     );
 
-    float flow = fbm(p * 1.35 + 1.5 * r);
+    float flow = fbm3(p * 1.35 + 1.5 * r);
     float spotA = exp(-dot(p - float2(-0.34, -0.26), p - float2(-0.34, -0.26)) * 1.8);
     float spotB = exp(-dot(p - float2(0.36, 0.22), p - float2(0.36, 0.22)) * 1.6);
 
@@ -560,7 +623,6 @@ half4 main(float2 fragCoord) {
     float edgeFade = 1.0 - smoothstep(0.45, 1.25, length(uv - float2(0.5, 0.45))) * 0.32;
 
     half3 col = mix(half3(uBaseBg.rgb), wash, half(mask * strength * edgeFade));
-    // 微量蓝噪抖动，消除暗部大面积平滑渐变色带
     float dither = (hash21(fragCoord) - 0.5) * 0.008;
     col = clamp(col + half3(dither), half3(0.0), half3(1.0));
     return half4(col, 1.0);
@@ -659,7 +721,6 @@ half4 main(float2 fragCoord) {
     float silk = 0.5 + 0.5 * (wave1 * 0.55 + wave2 * 0.45);
     float caustic = pow(silk, 2.2);
 
-    // 柔和冷压画纸肌理
     float grain = (noise(fragCoord * 0.28) - 0.5) * 0.028 + (noise(fragCoord * 0.07) - 0.5) * 0.022;
 
     half3 ribbon = mix(half3(uColorA.rgb), half3(uColorB.rgb), half(0.5 + 0.5 * sin(p.y * 1.8 - p.x * 1.4 + t * 0.5)));

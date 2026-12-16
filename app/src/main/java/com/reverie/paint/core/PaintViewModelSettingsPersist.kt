@@ -192,6 +192,12 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         LiquifyGlesPreview.fieldOverride = liquifyField
         uiOpacity = prefs.getFloat("uiOpacity", 1.0f)
         popupPanelOpacity = prefs.getFloat("popupPanelOpacity", 0.95f)
+        appUiScale = com.reverie.paint.model.AppScaleConfig.sanitizeUiScale(
+            prefs.getFloat("app_ui_scale", 1.0f),
+        )
+        appFontScale = com.reverie.paint.model.AppScaleConfig.sanitizeFontScale(
+            prefs.getFloat("app_font_scale", 1.0f),
+        )
         paintingUiScale = prefs.getFloat("paintingUiScale", 1.0f).coerceIn(0.70f, 1.40f)
         val rawCornerScale = prefs.getFloat("uiCornerScale", 1.0f)
         uiCornerScale = (if (rawCornerScale.isNaN()) 1.0f else rawCornerScale).coerceIn(
@@ -272,11 +278,21 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         homeCustomBgScaleMode = prefs.getString("home_custom_bg_scale", "CROP") ?: "CROP"
         homeCustomBgMaskAlpha = prefs.getFloat("home_custom_bg_mask", 0.2f).coerceIn(0f, 0.8f)
         homeCustomBgVersion = System.currentTimeMillis()
-        homeShaderEnabled = prefs.getBoolean("home_shader_enabled", true)
+        homeShaderPrecheckRecommended = DeviceUtils.isDeviceCapableForDefaultShader(appContext)
+        homeShaderEnabled = if (prefs.contains("home_shader_enabled")) {
+            prefs.getBoolean("home_shader_enabled", homeShaderPrecheckRecommended)
+        } else {
+            homeShaderPrecheckRecommended
+        }
         homeShaderPreset = com.reverie.paint.model.HomeShaderPreset.fromKey(
             prefs.getString("home_shader_preset", null),
         )
-        homeDefaultTab = prefs.getInt("home_default_tab", 0).coerceIn(0, 1)
+        homeShaderFollowArtwork = prefs.getBoolean("home_shader_follow_artwork", false)
+        homeShaderUserForced = prefs.getBoolean("home_shader_user_forced", false)
+        studioHomeVisible = prefs.getBoolean("studio_home_visible", true)
+        val savedDefaultTab = prefs.getInt("home_default_tab", 0).coerceIn(0, 1)
+        val entryMode = com.reverie.paint.model.HomeEntryMode.fromPrefs(studioHomeVisible, savedDefaultTab)
+        homeDefaultTab = entryMode.defaultTab
         homeCardLayout = com.reverie.paint.model.HomeCardLayoutConfig.fromJson(
             prefs.getString("home_card_layout", null),
         )
@@ -284,8 +300,13 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         homeHeroProjectPath = prefs.getString("home_hero_project_path", null)
             ?.takeIf { it.isNotBlank() }
         if (!homeDefaultTabApplied) {
-            homeSelectedTab = homeDefaultTab
+            homeSelectedTab = entryMode.defaultTab
             homeDefaultTabApplied = true
+        } else {
+            homeSelectedTab = entryMode.sanitizeSelectedTab(homeSelectedTab)
+        }
+        if (!prefs.getBoolean("workspace_setup_completed_v1", false)) {
+            showWorkspaceSetupDialog = true
         }
         monetEnabled = prefs.getBoolean("monetEnabled", true) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S

@@ -130,17 +130,19 @@ internal fun GeneralSettingsSubPage(
                     },
                 )
 
+                val currentEntryMode = vm.currentHomeEntryMode()
                 SettingSegmentGroupItem(
                     icon = R.drawable.ic_home,
                     title = stringResource(R.string.layout_home_default_tab_title),
                     summary = stringResource(R.string.layout_home_default_tab_desc),
                     options = listOf(
-                        0 to stringResource(R.string.layout_home_default_studio),
-                        1 to stringResource(R.string.layout_home_default_gallery),
+                        com.reverie.paint.model.HomeEntryMode.STUDIO to stringResource(R.string.layout_home_default_studio),
+                        com.reverie.paint.model.HomeEntryMode.GALLERY to stringResource(R.string.layout_home_default_gallery),
+                        com.reverie.paint.model.HomeEntryMode.HIDDEN to stringResource(R.string.layout_home_default_hidden),
                     ),
-                    selected = vm.homeDefaultTab,
+                    selected = currentEntryMode,
                     shape = settingGroupShape(1, 3),
-                    onSelect = { vm.updateHomeDefaultTab(it) },
+                    onSelect = { vm.updateHomeEntryMode(it) },
                 )
 
                 SettingSwitchGroupItem(

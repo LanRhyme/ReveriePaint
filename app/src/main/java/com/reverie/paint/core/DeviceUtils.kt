@@ -4,11 +4,15 @@
 
 package com.reverie.paint.core
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import android.os.PowerManager
 import android.util.DisplayMetrics
 import android.view.WindowManager
+import com.reverie.paint.model.HomeShaderPerfPolicy
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -70,5 +74,42 @@ object DeviceUtils {
         val sw = config.smallestScreenWidthDp
         val layoutSize = config.screenLayout and Configuration.SCREENLAYOUT_SIZE_MASK
         return isTabletMetrics(sw, layoutSize)
+    }
+
+    /**
+     * Evaluates whether the device hardware is suited to enable the animated home backdrop by default.
+     */
+    fun isDeviceCapableForDefaultShader(context: Context): Boolean {
+        return try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val memInfo = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(memInfo)
+            val totalMemMb = if (memInfo.totalMem > 0L) memInfo.totalMem / (1024L * 1024L) else 0L
+            val isLowRam = am?.isLowRamDevice == true
+            val isPowerSave = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+            val cpuCores = Runtime.getRuntime().availableProcessors()
+            val dm = context.resources.displayMetrics
+            val maxEdge = max(dm.widthPixels, dm.heightPixels)
+            HomeShaderPerfPolicy.isDeviceCapableForDefaultShader(
+                totalMemoryMb = totalMemMb,
+                cpuCores = cpuCores,
+                isLowRamDevice = isLowRam,
+                isPowerSaveMode = isPowerSave,
+                maxDisplayEdgePx = maxEdge,
+                sdkInt = Build.VERSION.SDK_INT,
+            )
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun displayRefreshRateHz(context: Context): Float {
+        return try {
+            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager
+            val rate = dm?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 60f
+            if (rate.isNaN() || rate < 30f) 60f else rate
+        } catch (_: Throwable) {
+            60f
+        }
     }
 }

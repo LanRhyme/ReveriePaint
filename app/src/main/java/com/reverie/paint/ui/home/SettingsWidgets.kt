@@ -599,6 +599,7 @@ internal fun SettingSliderGroupItem(
     valueText: String,
     sliderFraction: Float,
     shape: RoundedCornerShape = RoundedCornerShape(Theme.corners.card),
+    onValueChangeFinished: (() -> Unit)? = null,
     onValueChange: (Float) -> Unit,
 ) {
     val colors = Theme.current
@@ -650,6 +651,7 @@ internal fun SettingSliderGroupItem(
             ReSlider(
                 value = sliderFraction.coerceIn(0f, 1f),
                 onValue = onValueChange,
+                onRelease = onValueChangeFinished,
             )
         }
     }

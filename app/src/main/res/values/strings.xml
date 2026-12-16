@@ -5355,4 +5355,27 @@
     <string name="home_news_action_check_update">Check for updates</string>
     <string name="home_news_prev_item">Previous news</string>
     <string name="home_news_next_item">Next news</string>
+    <string name="layout_home_default_hidden">Hide Home</string>
+    <string name="theme_home_shader_follow_artwork_title">Sample artwork palette</string>
+    <string name="theme_home_shader_follow_artwork_desc">Blend backdrop glow from your focal artwork instead of strictly following theme colors</string>
+    <string name="theme_home_shader_auto_disabled_toast">Animated backdrop was disabled due to frame drops; you can re-enable it in Theme settings</string>
+    <string name="layout_app_ui_scale_title">Overall UI Scale</string>
+    <string name="layout_app_ui_scale_desc">Adjusts global interface density across all pages and dialogs</string>
+    <string name="layout_app_font_scale_title">Font Size</string>
+    <string name="layout_app_font_scale_desc">Independently scales text size across the app</string>
+    <string name="workspace_setup_title">Welcome to ReveriePaint</string>
+    <string name="workspace_setup_subtitle">Tailor your starting workspace and display scale before diving in</string>
+    <string name="workspace_setup_home_title">Studio Home</string>
+    <string name="workspace_setup_home_desc_on">Shows recent canvas spotlight, creation rhythm, studio news, and widgets</string>
+    <string name="workspace_setup_home_desc_off">Hides Studio Home and starts directly in Gallery with a minimal bottom bar</string>
+    <string name="workspace_setup_home_enable">Enable Home</string>
+    <string name="workspace_setup_home_hide">Gallery Only</string>
+    <string name="workspace_setup_shader_title">Animated Backdrop</string>
+    <string name="workspace_setup_shader_desc">Soft theme-tinted ambient flow behind Home and Gallery</string>
+    <string name="workspace_setup_shader_desc_perf_off">Recommended off based on your device performance check</string>
+    <string name="workspace_setup_preview_title">Live Scale Preview</string>
+    <string name="workspace_setup_preview_body">Buttons, panels, and labels will use this proportion</string>
+    <string name="workspace_setup_reset_scale">Reset</string>
+    <string name="workspace_setup_footer_hint">You can change any of these anytime in Settings</string>
+    <string name="workspace_setup_confirm">Start Creating</string>
 </resources>

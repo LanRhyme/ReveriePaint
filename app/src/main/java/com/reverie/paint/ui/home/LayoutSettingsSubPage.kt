@@ -15,13 +15,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.RoundedCorner
+import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -34,6 +37,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.getHomeCustomBgFile
 import com.reverie.paint.core.resetFloatingUiEdges
+import com.reverie.paint.core.updateAppFontScale
+import com.reverie.paint.core.updateAppUiScale
 import com.reverie.paint.core.updateCanvasGridEnabled
 import com.reverie.paint.core.updateCanvasGridOpacity
 import com.reverie.paint.core.updateCanvasGridSizeDp
@@ -137,13 +142,55 @@ internal fun LayoutSettingsSubPage(
             // Section 2: 面板与尺寸
             SettingCategoryTitle(stringResource(R.string.theme_category_panels_scale))
             SettingGroup {
+                val uiMin = com.reverie.paint.model.AppScaleConfig.UI_MIN
+                val uiMax = com.reverie.paint.model.AppScaleConfig.UI_MAX
+                val fontMin = com.reverie.paint.model.AppScaleConfig.FONT_MIN
+                val fontMax = com.reverie.paint.model.AppScaleConfig.FONT_MAX
+
+                var pendingUiScale by remember(vm.appUiScale) { mutableFloatStateOf(vm.appUiScale) }
+                var pendingFontScale by remember(vm.appFontScale) { mutableFloatStateOf(vm.appFontScale) }
+
+                SettingSliderGroupItem(
+                    icon = Icons.Rounded.ZoomOutMap,
+                    title = stringResource(R.string.layout_app_ui_scale_title),
+                    summary = stringResource(R.string.layout_app_ui_scale_desc),
+                    valueText = "${(pendingUiScale * 100).roundToInt()}%",
+                    sliderFraction = ((pendingUiScale - uiMin) / (uiMax - uiMin)).coerceIn(0f, 1f),
+                    shape = settingGroupShape(0, 7),
+                    onValueChange = { fraction ->
+                        pendingUiScale = com.reverie.paint.model.AppScaleConfig.sanitizeUiScale(
+                            uiMin + fraction * (uiMax - uiMin),
+                        )
+                    },
+                    onValueChangeFinished = {
+                        vm.updateAppUiScale(pendingUiScale)
+                    },
+                )
+
+                SettingSliderGroupItem(
+                    icon = Icons.Rounded.FormatSize,
+                    title = stringResource(R.string.layout_app_font_scale_title),
+                    summary = stringResource(R.string.layout_app_font_scale_desc),
+                    valueText = "${(pendingFontScale * 100).roundToInt()}%",
+                    sliderFraction = ((pendingFontScale - fontMin) / (fontMax - fontMin)).coerceIn(0f, 1f),
+                    shape = settingGroupShape(1, 7),
+                    onValueChange = { fraction ->
+                        pendingFontScale = com.reverie.paint.model.AppScaleConfig.sanitizeFontScale(
+                            fontMin + fraction * (fontMax - fontMin),
+                        )
+                    },
+                    onValueChangeFinished = {
+                        vm.updateAppFontScale(pendingFontScale)
+                    },
+                )
+
                 SettingSliderGroupItem(
                     icon = Icons.Rounded.Opacity,
                     title = stringResource(R.string.theme_opacity_main_panel),
                     summary = stringResource(R.string.theme_opacity_main_panel_desc),
                     valueText = "${(vm.uiOpacity * 100).toInt()}%",
                     sliderFraction = ((vm.uiOpacity - 0.2f) / 0.8f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(0, 5),
+                    shape = settingGroupShape(2, 7),
                     onValueChange = { vm.updateUiOpacity((0.2f + it * 0.8f).coerceIn(0.2f, 1f)) },
                 )
 
@@ -153,7 +200,7 @@ internal fun LayoutSettingsSubPage(
                     summary = stringResource(R.string.theme_opacity_floating_panel_desc),
                     valueText = "${(vm.popupPanelOpacity * 100).toInt()}%",
                     sliderFraction = ((vm.popupPanelOpacity - 0.2f) / 0.8f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(1, 5),
+                    shape = settingGroupShape(3, 7),
                     onValueChange = { vm.updatePopupPanelOpacity((0.2f + it * 0.8f).coerceIn(0.2f, 1f)) },
                 )
 
@@ -163,7 +210,7 @@ internal fun LayoutSettingsSubPage(
                     summary = stringResource(R.string.theme_ui_scale_desc),
                     valueText = "${(vm.paintingUiScale * 100).toInt()}%",
                     sliderFraction = ((vm.paintingUiScale - 0.75f) / (1.35f - 0.75f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(2, 5),
+                    shape = settingGroupShape(4, 7),
                     onValueChange = { fraction ->
                         val newScale = 0.75f + fraction * (1.35f - 0.75f)
                         vm.updatePaintingUiScale(newScale)
@@ -176,7 +223,7 @@ internal fun LayoutSettingsSubPage(
                     summary = stringResource(R.string.theme_quick_slider_height_desc),
                     valueText = "${vm.quickSliderHeightDp} dp",
                     sliderFraction = ((vm.quickSliderHeightDp - 100f) / (260f - 100f)).coerceIn(0f, 1f),
-                    shape = settingGroupShape(3, 5),
+                    shape = settingGroupShape(5, 7),
                     onValueChange = { fraction ->
                         val newHeight = (100f + fraction * 160f).roundToInt()
                         vm.updateQuickSliderHeight(newHeight)
@@ -189,7 +236,7 @@ internal fun LayoutSettingsSubPage(
                     summary = stringResource(R.string.theme_corner_scale_desc),
                     valueText = "${(vm.uiCornerScale * 100).roundToInt()}%",
                     sliderFraction = (vm.uiCornerScale / 1.5f).coerceIn(0f, 1f),
-                    shape = settingGroupShape(4, 5),
+                    shape = settingGroupShape(6, 7),
                     onValueChange = { fraction ->
                         val stepped = ((fraction * 30f).roundToInt() / 20f).coerceIn(0f, 1.5f)
                         vm.updateUiCornerScale(stepped)

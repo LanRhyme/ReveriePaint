@@ -860,6 +860,36 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
     } else {
         Modifier
     }
+    val baseDensity = androidx.compose.ui.platform.LocalDensity.current
+    val scaleAnimSpec: androidx.compose.animation.core.AnimationSpec<Float> =
+        if (com.reverie.paint.ui.theme.Motion.currentSpeed == com.reverie.paint.model.UiAnimationSpeed.OFF) {
+            androidx.compose.animation.core.snap()
+        } else {
+            androidx.compose.animation.core.spring(
+                dampingRatio = 0.90f,
+                stiffness = if (com.reverie.paint.ui.theme.Motion.currentSpeed == com.reverie.paint.model.UiAnimationSpeed.FAST) 1200f else 420f,
+                visibilityThreshold = 0.0005f,
+            )
+        }
+    val animatedAppUiScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = vm.appUiScale,
+        animationSpec = scaleAnimSpec,
+        label = "AppUiScaleAnim",
+    )
+    val animatedAppFontScale by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = vm.appFontScale,
+        animationSpec = scaleAnimSpec,
+        label = "AppFontScaleAnim",
+    )
+    val appScaledDensity = androidx.compose.runtime.remember(baseDensity, animatedAppUiScale, animatedAppFontScale) {
+        androidx.compose.ui.unit.Density(
+            density = baseDensity.density * animatedAppUiScale,
+            fontScale = baseDensity.fontScale * animatedAppFontScale,
+        )
+    }
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalDensity provides appScaledDensity,
+    ) {
     com.reverie.paint.ui.components.transition.DistortionWaveStage(vm = vm, modifier = stageHoverModifier) {
         androidx.compose.animation.AnimatedContent(
             targetState = vm.currentPage,
@@ -1050,6 +1080,7 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
                 pendingRecoveryFile = null
             },
         )
+    }
     }
 }
 

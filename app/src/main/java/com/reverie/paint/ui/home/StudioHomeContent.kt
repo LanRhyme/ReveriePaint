@@ -360,7 +360,7 @@ internal fun StudioHomeContent(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
     val uiLocale = ConfigurationCompat.getLocales(LocalConfiguration.current).get(0) ?: Locale.US
-    val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale())
+    val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale(context = context))
 
     var isEditingLayout by remember { mutableStateOf(false) }
     var showChangelogDialog by remember { mutableStateOf(false) }
@@ -665,12 +665,14 @@ internal fun StudioHomeContent(
                 colors = colors,
                 hazeState = effectiveHaze,
                 quote = currentQuote,
+                preferChinese = preferChinese,
                 isLoading = quoteLoading,
                 isEditing = isEditingLayout,
                 onRefresh = refreshLiveQuote,
                 onCopy = {
+                    val dash = if (preferChinese) "——" else "—"
                     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("quote", "${currentQuote.text} —— ${currentQuote.author}"))
+                    cm?.setPrimaryClip(ClipData.newPlainText("quote", "${currentQuote.text} $dash ${currentQuote.author}"))
                     Toast.makeText(context, quoteCopiedToast, Toast.LENGTH_SHORT).show()
                 },
             )
@@ -2075,6 +2077,7 @@ private fun DailyQuoteCard(
     colors: AppColors,
     hazeState: HazeState?,
     quote: DailyQuote,
+    preferChinese: Boolean,
     isLoading: Boolean,
     isEditing: Boolean,
     onRefresh: () -> Unit,
@@ -2162,8 +2165,9 @@ private fun DailyQuoteCard(
                         fontWeight = FontWeight.Medium,
                     )
                     Spacer(Modifier.height(6.dp))
+                    val dash = if (preferChinese) "——" else "—"
                     Text(
-                        text = "—— ${current.author}",
+                        text = "$dash ${current.author}",
                         color = colors.subText,
                         fontSize = 11.5.sp,
                         textAlign = TextAlign.End,

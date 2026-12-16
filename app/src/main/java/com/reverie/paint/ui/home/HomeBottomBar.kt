@@ -107,7 +107,6 @@ import kotlin.math.tanh
 
 internal val HOME_DOCK_HEIGHT = 48.dp
 private val DOCK_TRACK_INSET = 3.dp
-private const val HOME_TAB_COUNT = 3
 
 // 按住悬浮放大倍率（突破底栏上下边界浮出）
 private const val LENS_PRESSED_SCALE = 1.24f
@@ -226,6 +225,7 @@ internal fun HomeBottomBar(
     colors: AppColors,
     vm: PaintViewModel,
     selectedTab: Int,
+    showHomeTab: Boolean = true,
     hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -245,6 +245,7 @@ internal fun HomeBottomBar(
             LiquidTabCapsule(
                 colors = colors,
                 selectedTab = selectedTab,
+                showHomeTab = showHomeTab,
                 hazeState = effectiveHaze,
                 isCompactPhone = isCompactPhone,
                 onSelectTab = { target ->
@@ -377,9 +378,9 @@ private class LiquidLensPhysicsState(initialTab: Int) {
         }
     }
 
-    fun stepFrame(dt: Float, speed: UiAnimationSpeed): Boolean {
+    fun stepFrame(dt: Float, speed: UiAnimationSpeed, tabCount: Int): Boolean {
         if (speed == UiAnimationSpeed.OFF) {
-            snapAllToRest(targetValue.roundToInt().coerceIn(0, HOME_TAB_COUNT - 1))
+            snapAllToRest(targetValue.roundToInt().coerceIn(0, tabCount - 1))
             return true
         }
 
@@ -499,6 +500,7 @@ private class LiquidLensPhysicsState(initialTab: Int) {
 private fun LiquidTabCapsule(
     colors: AppColors,
     selectedTab: Int,
+    showHomeTab: Boolean,
     hazeState: HazeState?,
     isCompactPhone: Boolean,
     onSelectTab: (Int) -> Unit,
@@ -507,26 +509,37 @@ private fun LiquidTabCapsule(
     val density = LocalDensity.current
     val isDark = colors.panel.luminance() < 0.5f
     val minSlotWidth = if (isCompactPhone) 64.dp else 86.dp
+    val tabCount = if (showHomeTab) 3 else 2
+    val selectedSlot = if (showHomeTab) selectedTab.coerceIn(0, 2) else (selectedTab - 1).coerceIn(0, 1)
+    fun slotToTab(slot: Int): Int = if (showHomeTab) slot.coerceIn(0, 2) else (slot + 1).coerceIn(1, 2)
 
-    val latestSelectedTab by rememberUpdatedState(selectedTab)
+    val latestSelectedSlot by rememberUpdatedState(selectedSlot)
+    val latestShowHomeTab by rememberUpdatedState(showHomeTab)
+    val latestTabCount by rememberUpdatedState(tabCount)
     val latestOnSelectTab by rememberUpdatedState(onSelectTab)
     val latestSpeed by rememberUpdatedState(Motion.currentSpeed)
 
-    val physics = remember { LiquidLensPhysicsState(selectedTab) }
+    val physics = remember { LiquidLensPhysicsState(selectedSlot) }
     var trackWidthPx by remember { mutableFloatStateOf(0f) }
     var trackHeightPx by remember { mutableFloatStateOf(0f) }
     var initialized by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedTab) {
+    LaunchedEffect(showHomeTab) {
+        if (initialized) {
+            physics.snapAllToRest(selectedSlot)
+        }
+    }
+
+    LaunchedEffect(selectedSlot) {
         if (!initialized) {
             initialized = true
-            physics.snapAllToRest(selectedTab)
+            physics.snapAllToRest(selectedSlot)
             return@LaunchedEffect
         }
         if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-            physics.snapAllToRest(selectedTab)
+            physics.snapAllToRest(selectedSlot)
         } else {
-            physics.onExternalTabChange(selectedTab)
+            physics.onExternalTabChange(selectedSlot)
         }
     }
 
@@ -543,7 +556,7 @@ private fun LiquidTabCapsule(
                     ((frameNanos - lastNanos) / 1_000_000_000.0).toFloat().coerceIn(1f / 240f, 0.04f)
                 }
                 lastNanos = frameNanos
-                if (physics.stepFrame(dt, latestSpeed)) {
+                if (physics.stepFrame(dt, latestSpeed, latestTabCount)) {
                     break
                 }
             }
@@ -552,8 +565,7 @@ private fun LiquidTabCapsule(
 
     val idleColor = if (isDark) colors.subText else colors.icon
     val cutoutPath = remember { Path() }
-    val slotWidthPx = trackWidthPx / HOME_TAB_COUNT
-    val maxTabIndex = HOME_TAB_COUNT - 1
+    val slotWidthPx = trackWidthPx / tabCount
     val insetPx = with(density) { DOCK_TRACK_INSET.toPx() }
     val maxPanelShiftPx = with(density) { 4.dp.toPx() }
     val barGrowExtraPx = with(density) { 7.dp.toPx() }
@@ -565,23 +577,25 @@ private fun LiquidTabCapsule(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val width = trackWidthPx
                 if (width <= 1f) return@awaitEachGesture
-                val slotW = width / HOME_TAB_COUNT
+                val activeCount = latestTabCount
+                val activeMaxIndex = activeCount - 1
+                val slotW = width / activeCount
                 val dragSlop = min(viewConfiguration.touchSlop * 0.4f, 6.dp.toPx())
                 val downLocalX = (down.position.x - insetPx).coerceIn(0f, width)
-                val downSlot = (downLocalX / slotW).toInt().coerceIn(0, maxTabIndex)
+                val downSlot = (downLocalX / slotW).toInt().coerceIn(0, activeMaxIndex)
 
                 var activePointerId = down.id
                 var dragging = false
-                var previewTab = downSlot
-                var committedTab = latestSelectedTab
+                var previewSlot = downSlot
+                var committedSlot = latestSelectedSlot
                 var dragGrabOffset = 0f
                 var upLocalX = downLocalX
                 var pointerInVerticalRange = true
 
-                if (downSlot != latestSelectedTab) {
+                if (downSlot != latestSelectedSlot) {
                     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 }
-                physics.onGestureDown(downSlot = downSlot, currentTab = latestSelectedTab)
+                physics.onGestureDown(downSlot = downSlot, currentTab = latestSelectedSlot)
 
                 try {
                     while (true) {
@@ -619,7 +633,7 @@ private fun LiquidTabCapsule(
                             change.consume()
 
                             val rawPos = (localX - dragGrabOffset - slotW * 0.5f) / slotW
-                            val maxPos = maxTabIndex.toFloat()
+                            val maxPos = activeMaxIndex.toFloat()
                             val dampedPos = when {
                                 rawPos < 0f -> -(0.08f * tanh((-rawPos / 0.32f).toDouble())).toFloat()
                                 rawPos > maxPos -> maxPos + (0.08f * tanh(((rawPos - maxPos) / 0.32f).toDouble())).toFloat()
@@ -628,32 +642,33 @@ private fun LiquidTabCapsule(
 
                             physics.onGestureDrag(dampedPos = dampedPos, dragDxFromDown = dxFromDown)
 
-                            val newPreview = dampedPos.roundToInt().coerceIn(0, maxTabIndex)
-                            if (newPreview != previewTab) {
-                                previewTab = newPreview
+                            val newPreview = dampedPos.roundToInt().coerceIn(0, activeMaxIndex)
+                            if (newPreview != previewSlot) {
+                                previewSlot = newPreview
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             }
                         }
                     }
 
-                    val finalTarget = if (dragging) {
-                        previewTab
+                    val finalSlot = if (dragging) {
+                        previewSlot
                     } else if (pointerInVerticalRange && upLocalX >= -24f && upLocalX <= width + 24f) {
-                        val tapped = (upLocalX / slotW).toInt().coerceIn(0, maxTabIndex)
-                        if (tapped != previewTab) {
+                        val tapped = (upLocalX / slotW).toInt().coerceIn(0, activeMaxIndex)
+                        if (tapped != previewSlot) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
                         tapped
                     } else {
-                        previewTab
+                        previewSlot
                     }
 
-                    committedTab = finalTarget
-                    if (finalTarget != latestSelectedTab) {
-                        latestOnSelectTab(finalTarget)
+                    committedSlot = finalSlot
+                    val targetTab = if (latestShowHomeTab) finalSlot.coerceIn(0, 2) else (finalSlot + 1).coerceIn(1, 2)
+                    if (finalSlot != latestSelectedSlot) {
+                        latestOnSelectTab(targetTab)
                     }
                 } finally {
-                    physics.onGestureEnd(committedTab)
+                    physics.onGestureEnd(committedSlot)
                 }
             }
         },
@@ -687,7 +702,7 @@ private fun LiquidTabCapsule(
             contentAlignment = Alignment.Center,
         ) {
             EqualSlotRow(
-                slotCount = HOME_TAB_COUNT,
+                slotCount = tabCount,
                 minSlotWidth = minSlotWidth,
                 modifier = Modifier
                     .onSizeChanged {
@@ -699,7 +714,7 @@ private fun LiquidTabCapsule(
                             drawContent()
                             return@drawWithContent
                         }
-                        val slotW = size.width / HOME_TAB_COUNT
+                        val slotW = size.width / tabCount
                         val h = size.height
 
                         val velocity = physics.visualVelocity / 10f
@@ -731,22 +746,24 @@ private fun LiquidTabCapsule(
                         }
                     },
             ) {
-                DockTabSlot(
-                    iconRes = R.drawable.ic_home,
-                    label = stringResource(R.string.home_tab_title),
-                    selected = selectedTab == 0,
-                    iconColor = idleColor,
-                    textColor = idleColor,
-                    isBold = false,
-                    isCompactPhone = isCompactPhone,
-                    onSemanticClick = {
-                        if (selectedTab != 0) {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            physics.onExternalTabChange(0)
-                            onSelectTab(0)
-                        }
-                    },
-                )
+                if (showHomeTab) {
+                    DockTabSlot(
+                        iconRes = R.drawable.ic_home,
+                        label = stringResource(R.string.home_tab_title),
+                        selected = selectedTab == 0,
+                        iconColor = idleColor,
+                        textColor = idleColor,
+                        isBold = false,
+                        isCompactPhone = isCompactPhone,
+                        onSemanticClick = {
+                            if (selectedTab != 0) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                physics.onExternalTabChange(0)
+                                onSelectTab(0)
+                            }
+                        },
+                    )
+                }
 
                 DockTabSlot(
                     iconRes = R.drawable.ic_brush,
@@ -759,7 +776,7 @@ private fun LiquidTabCapsule(
                     onSemanticClick = {
                         if (selectedTab != 1) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            physics.onExternalTabChange(1)
+                            physics.onExternalTabChange(if (showHomeTab) 1 else 0)
                             onSelectTab(1)
                         }
                     },
@@ -776,7 +793,7 @@ private fun LiquidTabCapsule(
                     onSemanticClick = {
                         if (selectedTab != 2) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            physics.onExternalTabChange(2)
+                            physics.onExternalTabChange(slotToTab(tabCount - 1).let { tabCount - 1 })
                             onSelectTab(2)
                         }
                     },
@@ -794,6 +811,8 @@ private fun LiquidTabCapsule(
             UnifiedFloatingPill(
                 colors = colors,
                 isDark = isDark,
+                slotCount = tabCount,
+                showHomeTab = showHomeTab,
                 slotWDp = slotWDp,
                 slotHDp = slotHDp,
                 slotWidthPx = slotW,
@@ -815,6 +834,8 @@ private fun LiquidTabCapsule(
 private fun UnifiedFloatingPill(
     colors: AppColors,
     isDark: Boolean,
+    slotCount: Int,
+    showHomeTab: Boolean,
     slotWDp: Dp,
     slotHDp: Dp,
     slotWidthPx: Float,
@@ -844,7 +865,7 @@ private fun UnifiedFloatingPill(
                 val curScaleX = physics.scaleX / (1f - vStretch)
                 val curScaleY = physics.scaleY * (1f - vSquash)
 
-                val trackW = slotWidthPx * HOME_TAB_COUNT
+                val trackW = slotWidthPx * slotCount
                 val panelOffset = if (trackW <= 1f) {
                     0f
                 } else {
@@ -891,7 +912,7 @@ private fun UnifiedFloatingPill(
             contentAlignment = Alignment.CenterStart,
         ) {
             EqualSlotRow(
-                slotCount = HOME_TAB_COUNT,
+                slotCount = slotCount,
                 minSlotWidth = minSlotWidth,
                 modifier = Modifier
                     .wrapContentWidth(unbounded = true, align = Alignment.Start)
@@ -900,16 +921,18 @@ private fun UnifiedFloatingPill(
                         translationX = -physics.curValue * slotWidthPx
                     },
             ) {
-                DockTabSlot(
-                    iconRes = R.drawable.ic_home,
-                    label = stringResource(R.string.home_tab_title),
-                    selected = false,
-                    iconColor = colors.accent,
-                    textColor = colors.text,
-                    isBold = true,
-                    isCompactPhone = isCompactPhone,
-                    onSemanticClick = {},
-                )
+                if (showHomeTab) {
+                    DockTabSlot(
+                        iconRes = R.drawable.ic_home,
+                        label = stringResource(R.string.home_tab_title),
+                        selected = false,
+                        iconColor = colors.accent,
+                        textColor = colors.text,
+                        isBold = true,
+                        isCompactPhone = isCompactPhone,
+                        onSemanticClick = {},
+                    )
+                }
                 DockTabSlot(
                     iconRes = R.drawable.ic_brush,
                     label = stringResource(R.string.gallery_title),

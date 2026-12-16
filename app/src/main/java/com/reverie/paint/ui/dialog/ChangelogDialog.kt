@@ -62,7 +62,7 @@ fun ChangelogDialog(
 ) {
     val colors = Theme.current
     val context = LocalContext.current
-    val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale())
+    val preferChinese = ReleaseNotesLocalizer.shouldPreferChinese(LanguageManager.getLocale(context = context))
     var markdown by remember(preferChinese) { mutableStateOf<String?>(null) }
 
     LaunchedEffect(preferChinese) {
