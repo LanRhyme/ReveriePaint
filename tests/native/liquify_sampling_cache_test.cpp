@@ -13,6 +13,15 @@ int main()
             for (int i = 0; i < 12; ++i)
                 field.apply(12.f + i*17, 5.f + i*13, 19.f + i*17, 8.f + i*13, .8f, 24.f, mode);
             LiquifyInverseField::SamplingCache cache;
+            LiquifyInverseField::Point row[257];
+            for (int y = 0; y < 193; ++y) {
+                const int start = y % 33;
+                field.sampleRow(start, y, 257 - start, row, cache);
+                for (int x = start; x < 257; ++x) {
+                    const auto ref = field.sample(x + .5f, y + .5f);
+                    assert(row[x - start].x == ref.x && row[x - start].y == ref.y);
+                }
+            }
             for (int y = -2; y <= 195; ++y) {
                 for (int x = -2; x <= 259; ++x) {
                     const auto a = field.sample(x + .37f, y + .81f);

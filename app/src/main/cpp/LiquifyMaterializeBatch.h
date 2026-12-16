@@ -1,20 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// Merge only touching horizontal tiles: never include a gap or cross a row boundary.
-// Rect/Queue are structural so the production policy is testable without Qt.
+#include <cstdint>
+
 namespace LiquifyMaterializeBatch {
-template<class Queue> int adjacentCount(const Queue &queue, int maxWidth) {
-    if (queue.empty()) return 0;
-    const auto &first = queue[0];
+// Bound offset and output scratch even for a canvas-sized brush.
+constexpr int MaxPixels = 128 * 1024;
+template<class Rect> bool fits(const Rect &r) {
+    return int64_t(r.width()) * r.height() <= MaxPixels;
+}
+
+// Merge complete touching rows only. Sparse strokes, clipped edge tiles and
+// disjoint symmetry branches must never cause a gap to be written.
+template<class Queue> int blockCount(const Queue &queue, int start) {
+    const auto &first = queue[start];
     int width = first.width();
-    int count = 1;
-    while (count < int(queue.size())) {
-        const auto &next = queue[count];
+    int columns = 1;
+    const int remaining = int(queue.size()) - start;
+    while (columns < remaining) {
+        const auto &next = queue[start + columns];
         if (next.y() != first.y() || next.height() != first.height() ||
-            next.x() != first.x() + width || width + next.width() > maxWidth) break;
+            next.x() != first.x() + width || (width + next.width()) * first.height() > MaxPixels) break;
         width += next.width();
-        ++count;
+        ++columns;
+    }
+    int height = first.height();
+    int count = columns;
+    while (count + columns <= remaining) {
+        const int rowHeight = queue[start + count].height();
+        if (width * (height + rowHeight) > MaxPixels) break;
+        for (int i = 0; i < columns; ++i) {
+            const auto &tile = queue[start + count + i];
+            const auto &above = queue[start + i];
+            if (tile.x() != above.x() || tile.width() != above.width() ||
+                tile.y() != first.y() + height || tile.height() != rowHeight) return count;
+        }
+        height += rowHeight;
+        count += columns;
     }
     return count;
 }

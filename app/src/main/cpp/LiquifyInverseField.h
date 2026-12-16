@@ -71,6 +71,25 @@ public:
                 (a.y + (b.y - a.y) * fx) * (1 - fy) + (c.y + (d.y - c.y) * fx) * fy};
     }
 
+    // In-document integer pixels only. At unit spacing pixel centres are
+    // exactly field nodes, so fetch one contiguous span per tile.
+    void sampleRow(int x, int y, int count, Point *out, SamplingCache &cache) const {
+        if (m_step != 1) {
+            for (int i = 0; i < count; ++i) out[i] = sample(x + i + .5f, y + .5f, &cache);
+            return;
+        }
+        while (count > 0) {
+            const int local = x & (TileSide - 1);
+            const int span = std::min(count, TileSide - local);
+            const Point *tile = tilePoints(x, y, &cache);
+            if (tile) std::copy_n(tile + (y & (TileSide - 1)) * TileSide + local, span, out);
+            else std::fill_n(out, span, Point{});
+            x += span;
+            out += span;
+            count -= span;
+        }
+    }
+
     // Compact C1 mask, identical to the GLES kernel. A midpoint dab is bounded
     // by size * .22, so |grad(delta * mask)| <= 2 * .22 * 1.5 / 2.5 < 1.
     // Each incremental map is orientation preserving, unlike additive displacement.

@@ -740,15 +740,15 @@ public:
     void liquifyCancel();
 
     /**
-     * Phase 6(稳定性 v2): 物化节流的分帧推进点。
+     * 无新输入时继续尝试写回上次节流留下的形变。
      *
-     * 真机 HUD 证据(test15): 单次 `liquify()` 调用峰值 **128.7ms**, 其中 rebase 段的
-     * 同步物化 126ms —— 相当于一次掉 8 帧, 是拖动期"卡顿/断触"的直接原因。
-     * 现在整块物化会被拆成 64 行的行带入队, 由拖动期与渲染帧**按时间预算**
-     * (`debug.reverie.lqmatbudget`, 默认 4ms) 分批消费; 屏幕在拖动期由覆盖层预览盖住,
-     * 所以"半物化"状态对用户不可见(可用 `debug.reverie.lqmatbudget 0` 一键回到旧行为)。
+     * 引擎预览按完整脏区更新。节流发生在写回开始前，所有分块必须在同一引擎任务内完成，
+     * 否则跨越分块边界的线条会短暂错位。抬笔始终强制写回。
      *
-     * @return true = 仍有积压(调用方应继续按帧调用本方法)。
+     * debug.reverie.lqmatbudget 设定最小更新间隔（默认 8ms），0 表示只在抬笔时写回。
+     * 宿主预览独立更新，不需要调度引擎追帧。
+     *
+     * @return true 表示仍需在下一帧重试。
      */
     bool liquifyMaterializeTick();
 
@@ -874,9 +874,9 @@ private:
     void liquifyRecomposeProjection(const QRect &area);
 
     // ---- Phase 6: 物化节流(见 liquifyMaterializeTick 的说明) ----
-    /** 把一块待落盘区域按 64 行拆成行带追加进队列(超上限时先整体清空, 防积压失控)。 */
+    /** 将大块或不相交的脏区拆为 128×32 瓦片并去重。 */
     void liquifyEnqueueMaterialize(const QRect &rect);
-    /** 按预算消费队列; force = 全部消费。@return true = 队列已清空。 */
+    /** 尝试整批写回，force 跳过节流。返回 false 表示需要追帧。 */
     bool liquifyDrainMaterialize(bool force);
 
     // Phase 2A-2 预览态内部实现(见 LiquifyPreviewMeta 的公开接口说明)
@@ -1585,8 +1585,8 @@ private:
     qint64 m_liquifyLastApplyMs = 0;
     // Union of dab influence rects not yet written back to the layer
     QRect m_liquifyPendingDelta;
-    // Phase 6: 分帧物化队列(每项 = 一个 64 行的行带, 见 liquifyMaterializeTick)。
-    // 拖动期由覆盖层预览盖住, 分批落盘对用户不可见; 抬笔/超限时强制清空。
+    // 与 m_liquifyPendingDelta 共同构成待写回区域。
+    // 相邻瓦片可以合并计算，全部完成后再更新投影。
     QVector<QRect> m_liquifyMatQueue;
     // Phase 7: 队列去重键(=(y<<32)|x)。同一行带重复入队会让队列随帧数线性膨胀,
     // 收口时一次性消费就是几百 ms 的尖峰(test17: rebase 峰值 975ms)。

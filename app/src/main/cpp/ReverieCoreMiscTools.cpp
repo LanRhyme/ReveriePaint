@@ -324,23 +324,9 @@ int liquifyForcedPrecision()
 [[maybe_unused]] const int LIQUIFY_GROW_MAX_DABS = 512;
 
 // ---------------------------------------------------------------------------
-// Phase 6(稳定性 v2): 物化节流参数
-//
-// 真机 HUD 证据(test15): 单次 `liquify()` 调用峰值 **128.7ms**, 其中 rebase 段的同步物化
-// 126ms —— 相当于一次掉 8 帧, 是拖动期"卡顿/断触"的直接原因。现在整块物化会按行带入队,
-// 由拖动期与渲染帧按下面的时间预算分批消费。
-//   预算默认 4ms(≈1/4 帧): 单次调用不再出现 >10ms 的尖峰;
-//   `setprop debug.reverie.lqmatbudget 0` = 一键回到"整块物化"的旧行为(对照实验用)。
-// ---------------------------------------------------------------------------
-// 4ms → 6ms(test17 之后上调): 更快的消费速度 = 更短的队列寿命; 单帧代价仍 <1/2 帧,
-// 而"积压到收口点一次性消费"才是真正的尖峰来源。
+// Pace complete engine frames. Zero defers writeback to pen-up.
 const qint64 LIQUIFY_MAT_BUDGET_MS_DEFAULT = 8;
-// 行带高度: 越小越平滑, 但每带都要过一次 liquifyApplyLocked 的固定开销(选区/合成/统计)
-const int LIQUIFY_MAT_BAND_ROWS = 64;
-// 队列像素上限: 超过就先整体清空(退化为一次性物化), 防止积压无界增长
-const qint64 LIQUIFY_MAT_QUEUE_MAX_PX = 2 * 1024 * 1024;
 
-/** 分帧物化的时间预算(ms); 0 = 关闭分帧(旧行为)。 */
 qint64 liquifyMatBudgetMs()
 {
 #if defined(Q_OS_ANDROID)
@@ -399,12 +385,11 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
     const int areaY = area.y();
     for (int y = 0; y < ah; ++y) {
         const float py = float(areaY + y);
-        const float psy = py + .5f;
         LiquifyInverseField::Point *rowOff = offsets.data() + size_t(y) * aw;
+        field.sampleRow(areaX, areaY + y, aw, rowOff, cache);
         for (int x = 0; x < aw; ++x) {
             const float px = float(areaX + x);
-            const auto off = field.sample(px + .5f, psy, &cache);
-            rowOff[x] = off;
+            const auto off = rowOff[x];
             if (off.x != 0.f || off.y != 0.f) {
                 const float sx = px - off.x;
                 const float sy = py - off.y;
@@ -877,35 +862,42 @@ void ReverieCore::liquifyEnqueueMaterialize(const QRect &rect)
 
 bool ReverieCore::liquifyDrainMaterialize(bool force)
 {
-    if (m_liquifyMatQueue.isEmpty()) return true;
+    if (m_liquifyMatQueue.isEmpty() && m_liquifyPendingDelta.isEmpty()) return true;
     if (!m_document) {
+        m_liquifyPendingDelta = QRect();
         m_liquifyMatQueue.clear();
         m_liquifyMatKeys.clear();
         return true;
     }
-    const qint64 budget = liquifyMatBudgetMs();
-    // 预算 0 = 关闭分帧物化: 队列只在抬笔/超限的 force 调用里被清空(旧行为)
-    if (!force && budget <= 0) return false;
     const qint64 t0 = QDateTime::currentMSecsSinceEpoch();
-    QRect changed;
-    while (!m_liquifyMatQueue.isEmpty()) {
-        // Adjacent tiles on one row share a single warp/painter/composite operation.
-        // Keep the interactive quantum bounded; pen-up can consume a full row.
-        QRect band = m_liquifyMatQueue.first();
-        const int maxWidth = force ? m_document->width() : 512;
-        const int count = LiquifyMaterializeBatch::adjacentCount(m_liquifyMatQueue, maxWidth);
-        band = band.united(m_liquifyMatQueue[count - 1]);
-        for (int i = 0; i < count; ++i) {
-            const QRect &tile = m_liquifyMatQueue[i];
-            m_liquifyMatKeys.remove((qint64(tile.y()) << 32) | quint32(tile.x()));
-        }
-        m_liquifyMatQueue.remove(0, count);
-        // Warp/copy multiple bands first. Recompose once per drain, not once per
-        // 32-row chunk: no renderer can observe this engine-thread batch midway.
-        liquifyApplyLocked(band, false);
-        changed = changed.isEmpty() ? band : changed.united(band);
-        if (!force && QDateTime::currentMSecsSinceEpoch() - t0 >= budget) break;
+    if (!force) {
+        const qint64 budget = liquifyMatBudgetMs();
+        if (!budget || (m_liquifyPreview && liquifyPreviewHostDraw())) return true;
+        if (t0 - m_liquifyLastApplyMs < qMax(budget, m_liquifyApplyIntervalMs)) return false;
     }
+
+    // One engine task must complete the whole dirty set before rendering. Otherwise
+    // a line crossing a band boundary can contain two different displacement fields.
+    QRect changed;
+    const QRect pending = m_liquifyPendingDelta;
+    m_liquifyPendingDelta = QRect();
+    if (m_liquifyMatQueue.isEmpty() && LiquifyMaterializeBatch::fits(pending)) {
+        // Most strokes need just one warp, without padding to 128x32 tile boundaries.
+        changed = pending;
+        liquifyApplyLocked(pending, false);
+    } else {
+        liquifyEnqueueMaterialize(pending);
+        for (int i = 0; i < m_liquifyMatQueue.size();) {
+            const int count = LiquifyMaterializeBatch::blockCount(m_liquifyMatQueue, i);
+            const QRect block = m_liquifyMatQueue[i].united(m_liquifyMatQueue[i + count - 1]);
+            liquifyApplyLocked(block, false);
+            changed = changed.united(block);
+            i += count;
+        }
+        m_liquifyMatQueue.clear();
+        m_liquifyMatKeys.clear();
+    }
+    m_liquifyPendingDabs.clear();
     if (!changed.isEmpty() && !m_soloedNode && m_document) {
         const qint64 compositeStart = QDateTime::currentMSecsSinceEpoch();
         liquifyRecomposeProjection(changed);
@@ -914,15 +906,15 @@ bool ReverieCore::liquifyDrainMaterialize(bool force)
         s_liquifyStats[LqComposite].store(compositeMs, std::memory_order_relaxed);
         s_liquifyStats[LqTotal].store(totalMs, std::memory_order_relaxed);
         s_liquifyStats[LqAreaPx].store(qint64(changed.width()) * changed.height(), std::memory_order_relaxed);
-        m_liquifyLastApplyMs = QDateTime::currentMSecsSinceEpoch();
+        // Measure start-to-start, avoiding another full warp's worth of idle time.
+        m_liquifyLastApplyMs = t0;
         m_liquifyApplyIntervalMs = qBound<qint64>(LIQUIFY_APPLY_MIN_INTERVAL_MS, totalMs + 4, 32);
     }
-    return m_liquifyMatQueue.isEmpty();
+    return true;
 }
 
 bool ReverieCore::liquifyMaterializeTick()
 {
-    if (m_liquifyMatQueue.isEmpty()) return false;
     return !liquifyDrainMaterialize(false);
 }
 
@@ -1086,13 +1078,6 @@ void ReverieCore::liquifyEnd()
     // materialize —— 这是"预览近似、提交精确"的收口点(缺失它就会丢形变)。
     const bool previewWasOn = m_liquifyPreview;
     const QRect previewBounds = m_liquifyWorkerBounds;
-    // Flush any grid displacement that is still under the apply throttle
-    if (!m_liquifyTargets.isEmpty() && !m_liquifyPendingDelta.isNull()) {
-        liquifyEnqueueMaterialize(m_liquifyPendingDelta);
-        m_liquifyPendingDelta = QRect();
-    }
-    // Phase 6: 抬笔收口 —— 队列必须彻底清空。此处允许一次性较大开销(没有输入在等),
-    // 但拖动期"提前物化"已把大部分位移落盘, 收口通常只剩最后几帧的量。
     liquifyDrainMaterialize(true);
     // 预览收口: 摘掉 overlay, 并让这块区域按真实文档重读一遍 —— 渲染循环只在"脏区"里重读,
     // 若不标脏, 预览像素会永远留在显示缓冲里(看起来像形变没提交, 其实只是没刷新)。
@@ -2092,54 +2077,27 @@ void ReverieCore::liquifyAt(qreal fx, qreal fy, qreal tx, qreal ty, qreal streng
             // Sparse field survives rebase, but dirty pixels still need writeback.
             // Never discard an old dirty rectangle merely because an overlay is active.
             liquifyEnqueueMaterialize(m_liquifyPendingDelta);
-            if (m_liquifyBatchRemaining == 0) liquifyDrainMaterialize(false);
             m_liquifyPendingDelta = QRect();
         }
     }
     m_liquifyPendingDelta =
         m_liquifyPendingDelta.isNull() ? dab : m_liquifyPendingDelta.united(dab);
 
-    // Throttled writeback: the grid update is cheap, the re-transform +
-    // layer copy is not - pace it adaptively and flush once at gesture end
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    if (m_liquifyBatchRemaining > 0) {
-        // Publish only after the complete batch, while retaining every subpixel dab.
-    } else if (m_liquifyPreview) {
-        if (liquifyPreviewHostDraw()) {
-            // Phase 2B: 采样在 GPU 上做 —— 引擎完全不碰像素, 只让调用方知道"网格变了"
+    // Only the complete input batch can be shown. Idle ticks also drain the
+    // last throttled delta if the stylus stops moving without lifting.
+    if (m_liquifyBatchRemaining == 0 && !ownBracket) {
+        if (m_liquifyPreview && liquifyPreviewHostDraw()) {
             if (!m_liquifyPreviewSrcRgba.isEmpty()) ++m_liquifyPreviewSeq;
         } else {
-            // Phase 2A-2: 预览态 —— 只重建低分辨率预览; 不 run()、不写图层、不触投影合成
-            liquifyPreviewBuildLocked();
+            if (m_liquifyPreview) liquifyPreviewBuildLocked();
+            const qint64 throttleT0 = QDateTime::currentMSecsSinceEpoch();
+            if (liquifyDrainMaterialize(false)) {
+                const qint64 throttleMs = QDateTime::currentMSecsSinceEpoch() - throttleT0;
+                addRebaseStat(LqrThrottleCount, 1);
+                addRebaseStat(LqrThrottleMs, throttleMs);
+                maxRebaseStat(LqrThrottleMaxMs, throttleMs);
+            }
         }
-        // Phase 6 原做法: "有预览时提前物化" —— 理由是被覆盖层盖住、用户看不见。
-        // 实测不成立: 拖动期按 **band (≤512 宽 × 32 行)** 分批落盘并逐批重组投影, 而覆盖层
-        // 只盖住自己那块, 于是同一帧里"已落盘的带"和"还在预览里的带"相邻出现 —— 快速涂时
-        // 画面像被切开一样(抬笔后预览拆掉、整体物化, 就恢复正常)。
-        //
-        // 现在: 宿主侧(GPU)预览在场时, 拖动期只攒脏区、不落盘; 抬笔/liquifyEnd 的
-        // force 排空一次性物化 (与"预览近似、提交精确"的口径一致)。
-        // 预算守卫仍在上面: 脏区并集超过预算时会先 flush 一次, 防止内存无界增长。
-        if (!m_liquifyPendingDelta.isNull() && liquifyMatBudgetMs() > 0 && !liquifyPreviewHostDraw()) {
-            liquifyEnqueueMaterialize(m_liquifyPendingDelta);
-            const bool drained = m_liquifyBatchRemaining == 0 && liquifyDrainMaterialize(false);
-            m_liquifyPendingDelta = QRect();
-            if (drained) m_liquifyPendingDabs.clear();
-        }
-    } else if (ownBracket || now - m_liquifyLastApplyMs >= m_liquifyApplyIntervalMs) {
-        // Phase 3 埋点: 这条边是**节流**触发的物化, 与 rebase 边分开计 —— 否则会把两者混为一谈
-        const qint64 throttleT0 = QDateTime::currentMSecsSinceEpoch();
-        // Phase 6: 同样走分帧队列(预算内消费); 队列清空后才能丢弃重放列表
-        liquifyEnqueueMaterialize(m_liquifyPendingDelta);
-        const bool drained = m_liquifyBatchRemaining == 0 && liquifyDrainMaterialize(false);
-        const qint64 throttleMs = QDateTime::currentMSecsSinceEpoch() - throttleT0;
-        addRebaseStat(LqrThrottleCount, 1);
-        addRebaseStat(LqrThrottleMs, throttleMs);
-        maxRebaseStat(LqrThrottleMaxMs, throttleMs);
-        m_liquifyPendingDelta = QRect();
-        if (drained) m_liquifyPendingDabs.clear();
-    } else if (!m_liquifyMatQueue.isEmpty()) {
-        liquifyDrainMaterialize(false);
     }
 
     // Phase 3 · Commit 1b 埋点: 记下这一次调用的成本。刻意放在 liquifyEnd() **之前** ——

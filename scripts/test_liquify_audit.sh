@@ -3,6 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 bash scripts/test_liquify_kernel.sh
 bash scripts/test_liquify_live_preview.sh
+g++ -std=c++17 -O2 -Wall -Wextra tests/native/liquify_materialize_test.cpp -o build/liquify-materialize
+./build/liquify-materialize
 g++ -std=c++17 -O2 -Wall -Wextra tests/native/liquify_professional_test.cpp -o build/liquify-professional
 ./build/liquify-professional
 g++ -std=c++17 -O2 -Wall -Wextra tests/native/liquify_pixel_sampling_test.cpp -o build/liquify-pixel-sampling
