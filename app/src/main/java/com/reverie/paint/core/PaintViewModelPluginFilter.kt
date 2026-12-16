@@ -37,40 +37,21 @@ data class PluginFilterSession(
     val isWasm: Boolean = false,
 )
 
-internal var PaintViewModel.pluginFilterSession: PluginFilterSession? by mutableStateOf(null)
-internal var PaintViewModel.pluginFilterPreviewOn: Boolean by mutableStateOf(true)
-internal var PaintViewModel.pluginFilterSchema: PluginParamSchema by mutableStateOf(PluginParamSchema.EMPTY)
-internal var PaintViewModel.pluginFilterValues: Map<String, PluginParamValue> by mutableStateOf(emptyMap())
-internal var PaintViewModel.pluginShaderErrors: Map<String, String> by mutableStateOf(emptyMap())
-
-// 会话级私有持有者 (单实例引擎假设, 同 PaintViewModelFilters 的 pending runnable 惯例)
-private var pfRuntime: PluginPixelRuntime? = null
-private var pfSrcBitmap: Bitmap? = null
-
-// begin 的 IO 协程可能在 withContext 前被取消 (onCleared/文档切换),
-// 已创建的运行时由此持有者兜底销毁, 防 GL/线程泄漏
-@Volatile
-private var pfPendingRuntime: PluginPixelRuntime? = null
-private var pfBusy = false
-private var pfPending = false
-
-/** 链在 GL/引擎线程判失效时读它, 故必须 volatile (写侧全在主线程) */
-@Volatile
-private var pfGeneration = 0
-private var pfSeed = 0f
-
-/** 会话镜像: 链与写回守卫读它, 不跨线程读 Compose 快照状态 */
-@Volatile
-private var pfSessionMirror: PluginFilterSession? = null
-
-/** 提交在途: 期间冻结参数/预览开关/预览重算, 否则代际被顶掉会让提交链中止却仍提交最后一次预览的像素 */
-private var pfCommitting = false
-
-/** 提交请求在预览链在途时挂起: 链收尾后再提交, 避免两条链同时读写同一 src/结果位图 */
-private var pfPendingCommit = false
-
-/** 单层写回目标 (复用单元素数组, 避免每层每帧分配) */
-private val pfWriteTargets = IntArray(1)
+internal var PaintViewModel.pluginFilterSession: PluginFilterSession?
+    get() = pluginFilterState.pluginFilterSession
+    set(value) { pluginFilterState.pluginFilterSession = value }
+internal var PaintViewModel.pluginFilterPreviewOn: Boolean
+    get() = pluginFilterState.pluginFilterPreviewOn
+    set(value) { pluginFilterState.pluginFilterPreviewOn = value }
+internal var PaintViewModel.pluginFilterSchema: PluginParamSchema
+    get() = pluginFilterState.pluginFilterSchema
+    set(value) { pluginFilterState.pluginFilterSchema = value }
+internal var PaintViewModel.pluginFilterValues: Map<String, PluginParamValue>
+    get() = pluginFilterState.pluginFilterValues
+    set(value) { pluginFilterState.pluginFilterValues = value }
+internal var PaintViewModel.pluginShaderErrors: Map<String, String>
+    get() = pluginFilterState.pluginShaderErrors
+    set(value) { pluginFilterState.pluginShaderErrors = value }
 
 /** 逐层管线结果: 失败 / 中止 (会话已失效, 不得提交) / 实际写出的层数 */
 private class PluginFilterChainResult(val error: String?, val aborted: Boolean, val written: Int)
@@ -108,6 +89,8 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
         return
     }
     val beginGen = pluginDocGeneration
+    val request = ++pluginFilterState.pfGeneration
+    val auth = currentPluginAuthEpoch()
     viewModelScope.launch(Dispatchers.IO) {
         val runtime: PluginPixelRuntime? = if (isWasm) {
             val path = manifest.wasmPath
@@ -118,64 +101,67 @@ internal fun PaintViewModel.beginPluginFilter(pluginId: String, indices: IntArra
             val source = path?.let { PluginRepository.readEntryText(plugin, it, 256L * 1024) }
             if (source == null) null else PluginShaderRuntime(source).also { it.start() }
         }
-        val schema = PluginRepository.loadParams(plugin)
-        val values = PluginRepository.loadParamValues(prefs, plugin, schema)
-        pfPendingRuntime = runtime
-        withContext(Dispatchers.Main) {
-            // 协程在途期间文档已切换: 丢弃旧会话意图, 销毁运行时
-            if (beginGen != pluginDocGeneration) {
-                pfPendingRuntime = null
-                runtime?.destroy()
-                return@withContext
+        // 分配到交接完成前由本协程独占。取消、读取失败、重复打开都只释放自己的运行时。
+        var transferred = false
+        try {
+            val schema = PluginRepository.loadParams(plugin)
+            val values = PluginRepository.loadParamValues(prefs, plugin, schema)
+            withContext(Dispatchers.Main) {
+                // 协程在途期间文档已切换: 丢弃旧会话意图, 销毁运行时
+                if (beginGen != pluginDocGeneration || request != pluginFilterState.pfGeneration ||
+                    auth != currentPluginAuthEpoch() || isFilterAdjustActive || isBlockingLoading
+                ) {
+                    return@withContext
+                }
+                if (runtime == null) {
+                    showActionToast(
+                        if (isWasm) R.string.plugin_wasm_read_failed else R.string.plugin_shader_read_failed,
+                    )
+                    return@withContext
+                }
+                if (pluginFilterSession != null) {
+                    return@withContext
+                }
+                val w = docWidth
+                val h = docHeight
+                if (w <= 0 || h <= 0) return@withContext
+                val src = try {
+                    Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                } catch (_: OutOfMemoryError) {
+                    null
+                }
+                if (src == null) {
+                    PluginDiagnostics.log("filter.oom", "id" to pluginId, "w" to w, "h" to h)
+                    showActionToast(R.string.plugin_filter_too_large)
+                    return@withContext
+                }
+                pluginFilterState.pfRuntime = runtime
+                transferred = true
+                pluginFilterState.pfSeed = Math.random().toFloat()
+                pluginFilterState.pfGeneration++
+                pluginFilterState.pfBusy = false
+                pluginFilterState.pfPending = false
+                pluginFilterState.pfSrcBitmap = src
+                pluginFilterSchema = schema
+                pluginFilterValues = values
+                pluginFilterPreviewOn = true
+                pluginFilterSession = PluginFilterSession(pluginId, plugin.displayName, indices, isWasm = isWasm)
+                pluginFilterState.pfSessionMirror = pluginFilterSession
+                PluginDiagnostics.log("filter.begin", "id" to pluginId, "layers" to indices.size)
+                runCore(render = false) {
+                    ReverieCoreBridge.beginFilterPreviewMulti(indices)
+                }
+                requestPluginFilterPreview()
             }
-            if (runtime == null) {
-                pfPendingRuntime = null
-                showActionToast(if (isWasm) R.string.plugin_wasm_read_failed else R.string.plugin_shader_read_failed)
-                return@withContext
-            }
-            if (pluginFilterSession != null) {
-                pfPendingRuntime = null
-                runtime.destroy()
-                return@withContext
-            }
-            val w = docWidth
-            val h = docHeight
-            val src = try {
-                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            } catch (_: OutOfMemoryError) {
-                null
-            }
-            if (src == null) {
-                pfPendingRuntime = null
-                runtime.destroy()
-                PluginDiagnostics.log("filter.oom", "id" to pluginId, "w" to w, "h" to h)
-                showActionToast(R.string.plugin_filter_too_large)
-                return@withContext
-            }
-            pfPendingRuntime = null
-            pfRuntime = runtime
-            pfSeed = Math.random().toFloat()
-            pfGeneration++
-            pfBusy = false
-            pfPending = false
-            pfSrcBitmap = src
-            pluginFilterSchema = schema
-            pluginFilterValues = values
-            pluginFilterPreviewOn = true
-            pluginFilterSession = PluginFilterSession(pluginId, plugin.displayName, indices, isWasm = isWasm)
-            pfSessionMirror = pluginFilterSession
-            PluginDiagnostics.log("filter.begin", "id" to pluginId, "layers" to indices.size)
-            runCore(render = false) {
-                ReverieCoreBridge.beginFilterPreviewMulti(indices)
-            }
-            requestPluginFilterPreview()
+        } finally {
+            if (!transferred) runtime?.destroy()
         }
     }
 }
 
 internal fun PaintViewModel.updatePluginFilterValue(key: String, value: PluginParamValue) {
     val s = pluginFilterSession ?: return
-    if (pfCommitting) return
+    if (pluginFilterState.pfCommitting) return
     val def = pluginFilterSchema.byKey[key] ?: return
     val next = pluginFilterValues + (key to def.coerce(value))
     pluginFilterValues = next
@@ -185,7 +171,7 @@ internal fun PaintViewModel.updatePluginFilterValue(key: String, value: PluginPa
 
 internal fun PaintViewModel.resetPluginFilterValues() {
     val s = pluginFilterSession ?: return
-    if (pfCommitting) return
+    if (pluginFilterState.pfCommitting) return
     val defaults = pluginFilterSchema.defaultValues()
     pluginFilterValues = defaults
     cancelPluginParamPersist(s.pluginId)
@@ -197,10 +183,10 @@ internal fun PaintViewModel.resetPluginFilterValues() {
 
 internal fun PaintViewModel.togglePluginFilterPreview() {
     val s = pluginFilterSession ?: return
-    if (pfCommitting) return
+    if (pluginFilterState.pfCommitting) return
     val next = !pluginFilterPreviewOn
     pluginFilterPreviewOn = next
-    pfGeneration++
+    pluginFilterState.pfGeneration++
     if (next) {
         runCore(render = false) {
             ReverieCoreBridge.beginFilterPreviewMulti(s.indices)
@@ -215,37 +201,39 @@ internal fun PaintViewModel.togglePluginFilterPreview() {
 
 internal fun PaintViewModel.requestPluginFilterPreview() {
     val s = pluginFilterSession ?: return
-    val runtime = pfRuntime ?: return
-    val src = pfSrcBitmap ?: return
+    val runtime = pluginFilterState.pfRuntime ?: return
+    val src = pluginFilterState.pfSrcBitmap ?: return
     if (s.indices.isEmpty()) return
     if (!pluginFilterPreviewOn || runtime.isFailed) return
-    if (pfCommitting) return
-    if (pfBusy) {
-        pfPending = true
+    if (pluginFilterState.pfCommitting) return
+    if (pluginFilterState.pfBusy) {
+        pluginFilterState.pfPending = true
         return
     }
-    pfBusy = true
-    val gen = ++pfGeneration
+    pluginFilterState.pfBusy = true
+    val gen = ++pluginFilterState.pfGeneration
     val schema = pluginFilterSchema
     val values = pluginFilterValues
-    val seed = pfSeed
+    val seed = pluginFilterState.pfSeed
     // 逐层 read(引擎线程) → render(插件线程) → write(引擎线程): 渲染不占引擎线程, 卡死的插件只拖住自己
     renderPluginFilterLayers(s, runtime, src, schema, values, seed, gen) { res ->
         // 旧链的迟到回调: 会话已清/已换或代际已顶掉, 不得动新会话的忙碌位与错误徽标,
         // 也不得在取消回滚之后重起一条链 (否则预览像素会写进已回滚的图层且无撤销项)
-        if (pfSessionMirror !== s || gen != pfGeneration) return@renderPluginFilterLayers
+        if (pluginFilterState.pfSessionMirror !== s || gen != pluginFilterState.pfGeneration) {
+            return@renderPluginFilterLayers
+        }
         if (res.error != null) {
             pluginShaderErrors = pluginShaderErrors + (s.pluginId to res.error)
             showActionToast(if (s.isWasm) R.string.plugin_wasm_compile_failed else R.string.plugin_shader_compile_failed)
         }
-        pfBusy = false
-        if (pfPendingCommit) {
-            pfPendingCommit = false
+        pluginFilterState.pfBusy = false
+        if (pluginFilterState.pfPendingCommit) {
+            pluginFilterState.pfPendingCommit = false
             commitPluginFilter()
             return@renderPluginFilterLayers
         }
-        if (pfPending && !pfCommitting) {
-            pfPending = false
+        if (pluginFilterState.pfPending && !pluginFilterState.pfCommitting) {
+            pluginFilterState.pfPending = false
             requestPluginFilterPreview()
         }
     }
@@ -282,7 +270,8 @@ private fun PaintViewModel.renderPluginFilterLayers(
         }
     }
 
-    fun stale(): Boolean = chainDone.get() || gen != pfGeneration || pfSessionMirror !== s
+    fun stale(): Boolean =
+        chainDone.get() || gen != pluginFilterState.pfGeneration || pluginFilterState.pfSessionMirror !== s
 
     fun next() {
         if (stale()) {
@@ -337,9 +326,9 @@ private fun PaintViewModel.renderPluginFilterLayers(
                     layer++
                     next()
                 }) {
-                    if (gen == pfGeneration && pfSessionMirror === s) {
-                        pfWriteTargets[0] = index
-                        if (ReverieCoreBridge.pluginShaderWritePreview(pfWriteTargets, result)) {
+                    if (gen == pluginFilterState.pfGeneration && pluginFilterState.pfSessionMirror === s) {
+                        pluginFilterState.pfWriteTargets[0] = index
+                        if (ReverieCoreBridge.pluginShaderWritePreview(pluginFilterState.pfWriteTargets, result)) {
                             written.incrementAndGet()
                         } else {
                             PluginDiagnostics.log("filter.writeSkip", "id" to s.pluginId, "layer" to index)
@@ -358,32 +347,33 @@ private fun PaintViewModel.renderPluginFilterLayers(
 /** 提交: 先同步落最终 shader 结果, 再包成单步撤销 (与内置滤镜 commit 语义一致) */
 internal fun PaintViewModel.commitPluginFilter() {
     val s = pluginFilterSession ?: return
-    val runtime = pfRuntime ?: return
-    val src = pfSrcBitmap ?: return
+    val runtime = pluginFilterState.pfRuntime ?: return
+    val src = pluginFilterState.pfSrcBitmap ?: return
     if (s.indices.isEmpty()) {
         cancelPluginFilter()
         return
     }
-    if (pfCommitting) return
+    if (pluginFilterState.pfCommitting) return
     flushPluginParamPersist(s.pluginId)
     // 在途预览链仍占着插件线程并读写同一份 src/结果位图: 顶掉代际只能让它的回调不写回,
     // 挡不住正在跑的渲染, 故先挂起提交, 等链收尾 (onFinished) 再提交
-    if (pfBusy) {
-        pfPendingCommit = true
+    if (pluginFilterState.pfBusy) {
+        pluginFilterState.pfPendingCommit = true
         return
     }
-    pfPendingCommit = false
+    pluginFilterState.pfPendingCommit = false
     val schema = pluginFilterSchema
     val values = pluginFilterValues
-    val seed = pfSeed
+    val seed = pluginFilterState.pfSeed
     // 提交在途期间冻结参数与预览开关: 否则预览链会顶掉提交链的代际, 提交侧却仍提交最后一次预览的像素
-    pfCommitting = true
-    pfGeneration++
-    pfPending = false
-    val gen = pfGeneration
+    pluginFilterState.pfCommitting = true
+    pluginFilterState.pfGeneration++
+    pluginFilterState.pfPending = false
+    val gen = pluginFilterState.pfGeneration
     // 运行时已隔离 (编译失败/超预算/超时): 像素未改动, 走回滚而非提交空撤销
     if (runtime.isFailed) {
         runCore(after = {
+            if (pluginFilterSession !== s || gen != pluginFilterState.pfGeneration) return@runCore
             notifyLayerChanged()
             clearPluginFilterSession()
         }) {
@@ -400,11 +390,11 @@ internal fun PaintViewModel.commitPluginFilter() {
     }
     renderPluginFilterLayers(s, runtime, src, schema, values, seed, gen) { res ->
         // 链跑完到回调之间会话可能已取消/切文档: 引擎备份已被回滚, 再提交只会误报 committed 事件
-        if (pfSessionMirror !== s || gen != pfGeneration) {
+        if (pluginFilterState.pfSessionMirror !== s || gen != pluginFilterState.pfGeneration) {
             PluginDiagnostics.log("filter.commitAborted", "id" to s.pluginId)
             return@renderPluginFilterLayers
         }
-        pfCommitting = false
+        pluginFilterState.pfCommitting = false
         // 中止 = 取消/切换文档已负责回滚与会话清理, 再提交就是把预览残留像素写进撤销栈
         if (res.aborted) {
             PluginDiagnostics.log("filter.commitAborted", "id" to s.pluginId)
@@ -421,6 +411,7 @@ internal fun PaintViewModel.commitPluginFilter() {
                 "err" to (res.error ?: "-"),
             )
             runCore(after = {
+                if (pluginFilterSession !== s || gen != pluginFilterState.pfGeneration) return@runCore
                 notifyLayerChanged()
                 clearPluginFilterSession()
             }) {
@@ -429,6 +420,7 @@ internal fun PaintViewModel.commitPluginFilter() {
             return@renderPluginFilterLayers
         }
         runCore(after = {
+            if (pluginFilterSession !== s || gen != pluginFilterState.pfGeneration) return@runCore
             notifyLayerChanged()
             com.reverie.paint.core.plugin.PluginEvents.post("filter.committed", s.pluginName)
             clearPluginFilterSession()
@@ -442,10 +434,11 @@ internal fun PaintViewModel.commitPluginFilter() {
 internal fun PaintViewModel.cancelPluginFilter() {
     val s = pluginFilterSession ?: return
     flushPluginParamPersist(s.pluginId)
-    pfGeneration++
-    pfPending = false
-    pfPendingCommit = false
+    val gen = ++pluginFilterState.pfGeneration
+    pluginFilterState.pfPending = false
+    pluginFilterState.pfPendingCommit = false
     runCore(after = {
+        if (pluginFilterSession !== s || gen != pluginFilterState.pfGeneration) return@runCore
         notifyLayerChanged()
         clearPluginFilterSession()
     }) {
@@ -457,41 +450,62 @@ internal fun PaintViewModel.cancelPluginFilter() {
 internal fun PaintViewModel.clearPluginFilterSession() {
     pluginFilterSession?.let { flushPluginParamPersist(it.pluginId) }
     pluginFilterSession = null
-    pfSessionMirror = null
+    pluginFilterState.pfSessionMirror = null
     pluginFilterSchema = PluginParamSchema.EMPTY
     pluginFilterValues = emptyMap()
     pluginFilterPreviewOn = true
     // 编译错误是会话级诊断: 会话结束即清, 免得重装/换文档后还挂着上一次的失败徽标
     pluginShaderErrors = emptyMap()
-    val src = pfSrcBitmap
-    pfSrcBitmap = null
-    val owners = listOfNotNull(pfRuntime, pfPendingRuntime).distinct()
-    pfRuntime = null
-    pfPendingRuntime = null
-    if (owners.isEmpty()) {
+    val src = pluginFilterState.pfSrcBitmap
+    pluginFilterState.pfSrcBitmap = null
+    val owner = pluginFilterState.pfRuntime
+    pluginFilterState.pfRuntime = null
+    if (owner == null) {
         src?.recycle()
     } else {
         // 回收与销毁都排在引擎队列之后: 在途的 pluginShaderReadSource 仍可能往位图里写像素,
         // 而 destroy 会关掉工作线程 (之后 recycleSource 只能主线程直接回收, 可能撞上在途 render)
         runCore(render = false, after = {
-            src?.let { owners.first().recycleSource(it) }
-            owners.forEach { it.destroy() }
+            src?.let { owner.recycleSource(it) }
+            owner.destroy()
         }) { }
     }
-    pfBusy = false
-    pfPending = false
-    pfCommitting = false
+    pluginFilterState.pfBusy = false
+    pluginFilterState.pfPending = false
+    pluginFilterState.pfCommitting = false
 }
 
 /** 文档切换/退出时调用 (resetPluginRuntimeState → teardownPluginRuntimes) */
 internal fun PaintViewModel.teardownPluginFilterSession() {
     val s = pluginFilterSession
-    pfGeneration++
+    pluginFilterState.pfGeneration++
     if (s != null) {
         runCore(render = false) {
             ReverieCoreBridge.cancelFilterMulti(s.indices)
         }
     }
-    // 无条件清理: begin 的 IO 协程在途时 pfPendingRuntime 也须销毁
     clearPluginFilterSession()
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginFilterState {
+    var pluginFilterSession: PluginFilterSession? by mutableStateOf(null)
+    var pluginFilterPreviewOn: Boolean by mutableStateOf(true)
+    var pluginFilterSchema: PluginParamSchema by mutableStateOf(PluginParamSchema.EMPTY)
+    var pluginFilterValues: Map<String, PluginParamValue> by mutableStateOf(emptyMap())
+    var pluginShaderErrors: Map<String, String> by mutableStateOf(emptyMap())
+    var pfRuntime: PluginPixelRuntime? = null
+    var pfSrcBitmap: Bitmap? = null
+    var pfBusy = false
+    var pfPending = false
+    @Volatile var pfGeneration = 0
+    var pfSeed = 0f
+    /** 工作线程只读此镜像，不读 Compose 状态。 */
+    @Volatile var pfSessionMirror: PluginFilterSession? = null
+    /** 提交期间冻结参数。 */
+    var pfCommitting = false
+    /** 预览尚在途时等待其完成，避免与提交共用位图。 */
+    var pfPendingCommit = false
+    /** 复用单层写回数组。 */
+    val pfWriteTargets = IntArray(1)
 }

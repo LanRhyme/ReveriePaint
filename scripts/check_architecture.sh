@@ -9,7 +9,7 @@ cd "$ROOT_DIR"
 
 ERRORS=0
 
-echo "[1/4] Checking unidirectional dependencies (ui -> core -> model)..."
+echo "[1/5] Checking unidirectional dependencies (ui -> core -> model)..."
 
 # Match imports and inline qualified names in both layers, excluding comment-only lines.
 check_layer_references() {
@@ -36,7 +36,7 @@ if [ -n "$MODEL_ANDROID" ]; then
     ERRORS=$((ERRORS + 1))
 fi
 
-echo "[2/4] Checking JNI boundary encapsulation..."
+echo "[2/5] Checking JNI boundary encapsulation..."
 
 # Rule: JNI native methods can only be declared in ReverieCoreBridge.kt
 ILLEGAL_NATIVE=$(grep -rn "external fun " app/src/main/java/ 2>/dev/null | grep -v "ReverieCoreBridge.kt" || true)
@@ -46,7 +46,7 @@ if [ -n "$ILLEGAL_NATIVE" ]; then
     ERRORS=$((ERRORS + 1))
 fi
 
-echo "[3/4] Checking C++ SPDX license headers..."
+echo "[3/5] Checking C++ SPDX license headers..."
 
 # Rule: C++ files must contain SPDX GPL header
 for f in $(find app/src/main/cpp -type f \( -name "*.cpp" -o -name "*.h" \)); do
@@ -56,7 +56,7 @@ for f in $(find app/src/main/cpp -type f \( -name "*.cpp" -o -name "*.h" \)); do
     fi
 done
 
-echo "[4/4] Checking banned process-aborting system APIs..."
+echo "[4/5] Checking banned process-aborting system APIs..."
 
 # Rule: never (re)introduce Android's system motion predictor. Its native libinput
 # MotionPredictor::initializeObjects() calls LOG_ALWAYS_FATAL_IF(!mModel) -> abort() the
@@ -75,6 +75,17 @@ fi
 # Rule: the corresponding Jetpack dependency must not come back either
 if grep -qE 'implementation\("androidx\.input:input-motionprediction' app/build.gradle.kts 2>/dev/null; then
     echo "ERROR: Banned dependency androidx.input:input-motionprediction in app/build.gradle.kts"
+    ERRORS=$((ERRORS + 1))
+fi
+
+echo "[5/5] Checking ViewModel state ownership..."
+
+# Kotlin allocates the delegate of a top-level extension once for the entire process.
+SHARED_STATE=$(grep -nE '^(internal |private |public )?(val|var) PaintViewModel\.[[:alnum:]_]+.* by (androidx\.compose\.runtime\.)?mutable(Int|Long|Float|Double)?StateOf\(' \
+    app/src/main/java/com/reverie/paint/core/PaintViewModel*.kt || true)
+if [ -n "$SHARED_STATE" ]; then
+    echo "ERROR: Put Compose state in a ViewModel-owned instance:"
+    echo "$SHARED_STATE"
     ERRORS=$((ERRORS + 1))
 fi
 

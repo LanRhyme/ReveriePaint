@@ -55,41 +55,55 @@ internal data class PluginPanelParams(
 /** 同时打开的面板上限 (对应 PLUGIN_PANEL_A / PLUGIN_PANEL_B 两个槽位) */
 private const val PLUGIN_PANEL_MAX_OPEN = 2
 
-internal var PaintViewModel.pluginPanels: List<PluginPanelEntry> by mutableStateOf(emptyList())
-internal var PaintViewModel.pluginPanelIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
-internal var PaintViewModel.openPluginPanelKeys: List<String> by mutableStateOf(emptyList())
+internal var PaintViewModel.pluginPanels: List<PluginPanelEntry>
+    get() = pluginPanelsState.pluginPanels
+    set(value) { pluginPanelsState.pluginPanels = value }
+internal var PaintViewModel.pluginPanelIcons: Map<String, Bitmap>
+    get() = pluginPanelsState.pluginPanelIcons
+    set(value) { pluginPanelsState.pluginPanelIcons = value }
+internal var PaintViewModel.openPluginPanelKeys: List<String>
+    get() = pluginPanelsState.openPluginPanelKeys
+    set(value) { pluginPanelsState.openPluginPanelKeys = value }
 
 /** 打开时分配的槽位 (保持到关闭, 不随另一面板开关而跳变) */
-internal var PaintViewModel.pluginPanelSlots: Map<String, UiPanelSlot> by mutableStateOf(emptyMap())
-internal var PaintViewModel.pluginPanelParams: Map<String, PluginPanelParams> by mutableStateOf(emptyMap())
-internal var PaintViewModel.pluginPanelPositions: Map<String, Pair<Float, Float>> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginPanelSlots: Map<String, UiPanelSlot>
+    get() = pluginPanelsState.pluginPanelSlots
+    set(value) { pluginPanelsState.pluginPanelSlots = value }
+internal var PaintViewModel.pluginPanelParams: Map<String, PluginPanelParams>
+    get() = pluginPanelsState.pluginPanelParams
+    set(value) { pluginPanelsState.pluginPanelParams = value }
+internal var PaintViewModel.pluginPanelPositions: Map<String, Pair<Float, Float>>
+    get() = pluginPanelsState.pluginPanelPositions
+    set(value) { pluginPanelsState.pluginPanelPositions = value }
 
 /** 运行时动态调整的面板尺寸 (panelKey -> widthDp to heightDp; 0 表示使用默认自适应高度) */
-internal var PaintViewModel.pluginPanelSizes: Map<String, Pair<Int, Int>> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginPanelSizes: Map<String, Pair<Int, Int>>
+    get() = pluginPanelsState.pluginPanelSizes
+    set(value) { pluginPanelsState.pluginPanelSizes = value }
 
 /** 折叠成小球的插件面板 key 集合 (与快捷小窗一致的折叠态) */
-internal var PaintViewModel.pluginPanelCollapsed: Set<String> by mutableStateOf(emptySet())
+internal var PaintViewModel.pluginPanelCollapsed: Set<String>
+    get() = pluginPanelsState.pluginPanelCollapsed
+    set(value) { pluginPanelsState.pluginPanelCollapsed = value }
 
 /** 收起态圆球/胶囊展示的结构化状态信息 (panelKey -> status) */
-internal var PaintViewModel.pluginPanelStatuses: Map<String, PluginPanelCollapsedStatus> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginPanelStatuses: Map<String, PluginPanelCollapsedStatus>
+    get() = pluginPanelsState.pluginPanelStatuses
+    set(value) { pluginPanelsState.pluginPanelStatuses = value }
 
 private const val PLUGIN_PANEL_ICONS_DIR = "plugin_panel_icons"
 private const val PLUGIN_PANEL_POS_KEY = "plugin_panel_positions"
 private const val PLUGIN_PANEL_SIZES_KEY = "plugin_panel_sizes"
 private const val PLUGIN_PANEL_COLLAPSED_KEY = "plugin_panel_collapsed"
-private var pluginPanelStateLoaded = false
-private var pluginPanelIconSeq = 0L
-private var pluginPanelParamsGen = 0L
-private val loadingPluginPanelParamKeys = HashSet<String>()
 
 /** 读回面板位置与折叠态 (首次打开面板时调用; 读失败一律回落空态) */
 internal fun PaintViewModel.ensurePluginPanelStateLoaded() {
-    if (!pluginPanelStateLoaded) loadPluginPanelState()
+    if (!pluginPanelsState.pluginPanelStateLoaded) loadPluginPanelState()
 }
 
 internal fun PaintViewModel.loadPluginPanelState() {
     if (!isAppContextReady()) return
-    pluginPanelStateLoaded = true
+    pluginPanelsState.pluginPanelStateLoaded = true
     runCatching {
         val obj = org.json.JSONObject(prefs.getString(PLUGIN_PANEL_POS_KEY, "{}") ?: "{}")
         val map = HashMap<String, Pair<Float, Float>>()
@@ -156,9 +170,9 @@ internal fun PaintViewModel.setPluginPanelCollapsed(key: String, collapsed: Bool
 
 /** 覆盖升级/卸载插件时作废该插件面板参数缓存与在途 IO 载入 */
 internal fun PaintViewModel.invalidatePluginPanelParams(pluginId: String) {
-    pluginPanelParamsGen++
+    pluginPanelsState.pluginPanelParamsGen++
     val prefix = "panel:$pluginId:"
-    loadingPluginPanelParamKeys.removeAll { it.startsWith(prefix) }
+    pluginPanelsState.loadingPluginPanelParamKeys.removeAll { it.startsWith(prefix) }
     pluginPanelParams = pluginPanelParams.filterKeys { !it.startsWith(prefix) }
     pluginPanelStatuses = pluginPanelStatuses.filterKeys { !it.startsWith(prefix) }
     pluginPanelSizes = pluginPanelSizes.filterKeys { !it.startsWith(prefix) }
@@ -275,7 +289,7 @@ internal fun PaintViewModel.syncPluginPanels() {
         val plugin = installedPlugins.firstOrNull { it.id == e.pluginId } ?: return@mapNotNull null
         Triple(e, plugin, e.iconPath)
     }
-    val iconSeq = ++pluginPanelIconSeq
+    val iconSeq = ++pluginPanelsState.pluginPanelIconSeq
     if (iconTasks.isEmpty()) {
         pluginPanelIcons = emptyMap()
     } else {
@@ -293,7 +307,7 @@ internal fun PaintViewModel.syncPluginPanels() {
                 if (bmp != null) icons[entry.key] = bmp
             }
             withContext(Dispatchers.Main) {
-                if (iconSeq != pluginPanelIconSeq) return@withContext
+                if (iconSeq != pluginPanelsState.pluginPanelIconSeq) return@withContext
                 pluginPanelIcons = icons
             }
         }
@@ -305,7 +319,7 @@ internal fun PaintViewModel.syncPluginPanels() {
     }
     openPluginPanelKeys = openPluginPanelKeys.filter { it in valid }
     pluginPanelSlots = pluginPanelSlots.filterKeys { it in valid }
-    loadingPluginPanelParamKeys.retainAll(valid)
+    pluginPanelsState.loadingPluginPanelParamKeys.retainAll(valid)
     pluginPanelParams = pluginPanelParams.filterKeys { it in valid }
     pluginPanelSurfaces = pluginPanelSurfaces.filterKeys { it in valid }
     pluginPanelStatuses = pluginPanelStatuses.filterKeys { it in valid }
@@ -314,7 +328,7 @@ internal fun PaintViewModel.syncPluginPanels() {
 
 internal fun PaintViewModel.openPluginPanel(key: String) {
     if (pluginPanels.none { it.key == key }) return
-    if (!pluginPanelStateLoaded) loadPluginPanelState()
+    if (!pluginPanelsState.pluginPanelStateLoaded) loadPluginPanelState()
     val newlyOpened = key !in openPluginPanelKeys
     // 关闭时排了宽限期销毁: 重新打开同一 key 立刻作废, 直接复用常驻沙盒 (不必重跑脚本)
     PluginSurfaceSandbox.cancelPendingDestroy(key)
@@ -367,20 +381,20 @@ internal fun PaintViewModel.pluginPanelSlot(key: String): UiPanelSlot? = pluginP
 
 /** 首次打开时在 IO 线程载入声明式参数面板自己的 schema 与已存取值 (HTML / 控件树面板不读参数) */
 internal fun PaintViewModel.ensurePluginPanelParams(key: String) {
-    if (pluginPanelParams.containsKey(key) || key in loadingPluginPanelParamKeys) return
+    if (pluginPanelParams.containsKey(key) || key in pluginPanelsState.loadingPluginPanelParamKeys) return
     val entry = pluginPanels.firstOrNull { it.key == key } ?: return
     if (entry.htmlPath != null || entry.paramsPath == null) return
     val plugin = installedPlugins.firstOrNull { it.id == entry.pluginId } ?: return
     if (!isAppContextReady()) return
     val paramsPath = entry.paramsPath
-    val gen = pluginPanelParamsGen
-    loadingPluginPanelParamKeys.add(key)
+    val gen = pluginPanelsState.pluginPanelParamsGen
+    pluginPanelsState.loadingPluginPanelParamKeys.add(key)
     viewModelScope.launch(Dispatchers.IO) {
         val schema = PluginRepository.loadParamsFromPath(plugin, paramsPath)
         val values = PluginRepository.loadParamValues(prefs, key, schema)
         withContext(Dispatchers.Main) {
-            loadingPluginPanelParamKeys.remove(key)
-            if (gen != pluginPanelParamsGen) return@withContext
+            pluginPanelsState.loadingPluginPanelParamKeys.remove(key)
+            if (gen != pluginPanelsState.pluginPanelParamsGen) return@withContext
             if (pluginPanels.none { it.key == key }) return@withContext
             pluginPanelParams = pluginPanelParams + (key to PluginPanelParams(schema, values))
         }
@@ -419,7 +433,7 @@ internal fun PaintViewModel.setPluginPanelBounds(
     persist: Boolean = false,
     reset: Boolean = false,
 ) {
-    if (!pluginPanelStateLoaded) loadPluginPanelState()
+    if (!pluginPanelsState.pluginPanelStateLoaded) loadPluginPanelState()
     if (reset) {
         pluginPanelSizes = pluginPanelSizes - key
         pluginPanelPositions = pluginPanelPositions - key
@@ -449,4 +463,21 @@ internal fun PaintViewModel.setPluginPanelBounds(
         persistPluginPanelState()
     }
     PluginEvents.post("panel.boundsChanged", key)
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginPanelsState {
+    var pluginPanels: List<PluginPanelEntry> by mutableStateOf(emptyList())
+    var pluginPanelIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
+    var openPluginPanelKeys: List<String> by mutableStateOf(emptyList())
+    var pluginPanelSlots: Map<String, UiPanelSlot> by mutableStateOf(emptyMap())
+    var pluginPanelParams: Map<String, PluginPanelParams> by mutableStateOf(emptyMap())
+    var pluginPanelPositions: Map<String, Pair<Float, Float>> by mutableStateOf(emptyMap())
+    var pluginPanelSizes: Map<String, Pair<Int, Int>> by mutableStateOf(emptyMap())
+    var pluginPanelCollapsed: Set<String> by mutableStateOf(emptySet())
+    var pluginPanelStatuses: Map<String, PluginPanelCollapsedStatus> by mutableStateOf(emptyMap())
+    var pluginPanelStateLoaded = false
+    var pluginPanelIconSeq = 0L
+    var pluginPanelParamsGen = 0L
+    val loadingPluginPanelParamKeys = HashSet<String>()
 }

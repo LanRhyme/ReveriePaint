@@ -35,17 +35,21 @@ internal const val PLUGIN_SETTINGS_QUOTA_BYTES = 64 * 1024
 internal const val SURFACE_SETTINGS = "settings"
 
 private val PLUGIN_SETTINGS_KEY_REGEX = Regex("^[A-Za-z0-9._-]{1,$PLUGIN_SETTINGS_KEY_MAX}$")
-private var pluginSettingsLoadGen = 0L
-private val loadingPluginSettingsIds = HashSet<String>()
 
 /** 声明式参数表单态 (pluginId -> schema + 当前合并值) */
-internal var PaintViewModel.pluginSettingsParams: Map<String, PluginPanelParams> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginSettingsParams: Map<String, PluginPanelParams>
+    get() = pluginSettingsState.pluginSettingsParams
+    set(value) { pluginSettingsState.pluginSettingsParams = value }
 
 /** 控件树态设置页当前树与 opaque state (pluginId -> state) */
-internal var PaintViewModel.pluginSettingsSurfaces: Map<String, PluginSurfaceState> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginSettingsSurfaces: Map<String, PluginSurfaceState>
+    get() = pluginSettingsState.pluginSettingsSurfaces
+    set(value) { pluginSettingsState.pluginSettingsSurfaces = value }
 
 /** 当脚本通过 settings.set/reset 变更设置时递增, 通知已打开的详情设置页刷新 */
-internal var PaintViewModel.pluginSettingsRevision: Int by mutableIntStateOf(0)
+internal var PaintViewModel.pluginSettingsRevision: Int
+    get() = pluginSettingsState.pluginSettingsRevision
+    set(value) { pluginSettingsState.pluginSettingsRevision = value }
 
 internal fun pluginSettingsSurfaceKey(pluginId: String): String = "settings:$pluginId"
 
@@ -127,8 +131,8 @@ internal fun mergePluginSettingsWithSchema(
 }
 
 internal fun PaintViewModel.invalidatePluginSettingsState(pluginId: String) {
-    pluginSettingsLoadGen++
-    loadingPluginSettingsIds.remove(pluginId)
+    pluginSettingsState.pluginSettingsLoadGen++
+    pluginSettingsState.loadingPluginSettingsIds.remove(pluginId)
     pluginSettingsParams = pluginSettingsParams - pluginId
     pluginSettingsSurfaces = pluginSettingsSurfaces - pluginId
     val skey = pluginSettingsSurfaceKey(pluginId)
@@ -145,19 +149,20 @@ internal fun PaintViewModel.reloadLoadedPluginSettingsParams(pluginId: String) {
 }
 
 internal fun PaintViewModel.ensurePluginSettingsParams(pluginId: String, forceReload: Boolean = false) {
-    if (!forceReload && (pluginSettingsParams.containsKey(pluginId) || pluginId in loadingPluginSettingsIds)) return
+    val loading = pluginSettingsState.loadingPluginSettingsIds
+    if (!forceReload && (pluginSettingsParams.containsKey(pluginId) || pluginId in loading)) return
     val plugin = installedPlugins.firstOrNull { it.id == pluginId } ?: return
     val paramsPath = plugin.manifest?.settings?.paramsPath ?: return
     if (!isAppContextReady()) return
-    val gen = pluginSettingsLoadGen
-    loadingPluginSettingsIds.add(pluginId)
+    val gen = pluginSettingsState.pluginSettingsLoadGen
+    pluginSettingsState.loadingPluginSettingsIds.add(pluginId)
     viewModelScope.launch(Dispatchers.IO) {
         val schema = PluginRepository.loadParamsFromPath(plugin, paramsPath)
         val persisted = readPluginSettingsJson(prefs, pluginId)
         val values = mergePluginSettingsWithSchema(schema, persisted)
         withContext(Dispatchers.Main) {
-            loadingPluginSettingsIds.remove(pluginId)
-            if (gen != pluginSettingsLoadGen) return@withContext
+            pluginSettingsState.loadingPluginSettingsIds.remove(pluginId)
+            if (gen != pluginSettingsState.pluginSettingsLoadGen) return@withContext
             if (installedPlugins.none { it.id == pluginId }) return@withContext
             pluginSettingsParams = pluginSettingsParams + (pluginId to PluginPanelParams(schema, values))
         }
@@ -248,4 +253,13 @@ internal fun PaintViewModel.closePluginSettingsSurface(pluginId: String) {
     val skey = pluginSettingsSurfaceKey(pluginId)
     clearPendingSurfaceAction(skey)
     PluginSurfaceSandbox.scheduleDestroy(skey)
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginSettingsState {
+    var pluginSettingsParams: Map<String, PluginPanelParams> by mutableStateOf(emptyMap())
+    var pluginSettingsSurfaces: Map<String, PluginSurfaceState> by mutableStateOf(emptyMap())
+    var pluginSettingsRevision: Int by mutableIntStateOf(0)
+    var pluginSettingsLoadGen = 0L
+    val loadingPluginSettingsIds = HashSet<String>()
 }

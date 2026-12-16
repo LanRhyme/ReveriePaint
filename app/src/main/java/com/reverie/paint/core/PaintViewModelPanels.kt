@@ -81,17 +81,25 @@ internal data class PanelMirror(
     val meta: PanelMeta,
 )
 
-internal var PaintViewModel.panels: List<PanelMirror> by mutableStateOf(emptyList())
+internal var PaintViewModel.panels: List<PanelMirror>
+    get() = panelSessionState.panels
+    set(value) { panelSessionState.panels = value }
 
-internal var PaintViewModel.selectedPanelId: Long? by mutableStateOf(null)
+internal var PaintViewModel.selectedPanelId: Long?
+    get() = panelSessionState.selectedPanelId
+    set(value) { panelSessionState.selectedPanelId = value }
 
-internal var PaintViewModel.panelMultiSelectedIds: Set<Long> by mutableStateOf(emptySet())
+internal var PaintViewModel.panelMultiSelectedIds: Set<Long>
+    get() = panelSessionState.panelMultiSelectedIds
+    set(value) { panelSessionState.panelMultiSelectedIds = value }
 
 /**
  * 切分模式: true = 画布任意位置起笔拖线即切分 (端点吸附边框); false = 既有手势。切离
  * Tool.PANEL 时由 CanvasTouchView 复位。
  */
-internal var PaintViewModel.panelDivideMode: Boolean by mutableStateOf(false)
+internal var PaintViewModel.panelDivideMode: Boolean
+    get() = panelSessionState.panelDivideMode
+    set(value) { panelSessionState.panelDivideMode = value }
 
 /** 进入/退出切分模式 (UI 唯一入口); 不清空选中: 切分中隐藏四角手柄, 轻点不改变选中。 */
 // @JvmName: 与 panelDivideMode 属性 setter 的 JVM 签名 (setPanelDivideMode) 冲突, 仅改 JVM 名
@@ -101,10 +109,14 @@ internal fun PaintViewModel.setPanelDivideMode(on: Boolean) {
 }
 
 /** 切分时是否把接近水平/垂直的切线锁直。工具偏好，不进工程。 */
-internal var PaintViewModel.panelSnapAxis: Boolean by mutableStateOf(true)
+internal var PaintViewModel.panelSnapAxis: Boolean
+    get() = panelSessionState.panelSnapAxis
+    set(value) { panelSessionState.panelSnapAxis = value }
 
 /** 建格时拖动单个格子是否吸到整页水平/垂直中心。工具偏好，不进工程。 */
-internal var PaintViewModel.panelSnapPageCenter: Boolean by mutableStateOf(true)
+internal var PaintViewModel.panelSnapPageCenter: Boolean
+    get() = panelSessionState.panelSnapPageCenter
+    set(value) { panelSessionState.panelSnapPageCenter = value }
 
 @JvmName("updatePanelSnapAxis")
 internal fun PaintViewModel.setPanelSnapAxis(on: Boolean) {
@@ -136,30 +148,42 @@ internal fun PaintViewModel.loadPanelSnapPrefs() {
     }
 }
 
-internal var PaintViewModel.panelDefaults: PanelDefaults by mutableStateOf(DEFAULT_PANEL_DEFAULTS)
+internal var PaintViewModel.panelDefaults: PanelDefaults
+    get() = panelSessionState.panelDefaults
+    set(value) { panelSessionState.panelDefaults = value }
 
 /** 跨格容器组镜像索引 (-1 = 不存在)。 */
-internal var PaintViewModel.panelCrossContainerIdx: Int by mutableIntStateOf(-1)
+internal var PaintViewModel.panelCrossContainerIdx: Int
+    get() = panelSessionState.panelCrossContainerIdx
+    set(value) { panelSessionState.panelCrossContainerIdx = value }
 
 /** 「分格」根组镜像索引 (-1 = 不存在); 主线程判定分格树归属专用, 免 JNI 重扫。 */
-internal var PaintViewModel.panelRootGroupIdx: Int by mutableIntStateOf(-1)
+internal var PaintViewModel.panelRootGroupIdx: Int
+    get() = panelSessionState.panelRootGroupIdx
+    set(value) { panelSessionState.panelRootGroupIdx = value }
 
 /** 跨格内容层镜像索引/节点 id (-1 = 不存在)。 */
-internal var PaintViewModel.panelCrossContentIdx: Int by mutableIntStateOf(-1)
-private var PaintViewModel.panelCrossContentId: Long by mutableLongStateOf(-1L)
+internal var PaintViewModel.panelCrossContentIdx: Int
+    get() = panelSessionState.panelCrossContentIdx
+    set(value) { panelSessionState.panelCrossContentIdx = value }
+private var PaintViewModel.panelCrossContentId: Long
+    get() = panelSessionState.panelCrossContentId
+    set(value) { panelSessionState.panelCrossContentId = value }
 
 /** 跨格容器附属蒙版节点 id (-1 = 不存在); 分格蒙版行识别用 (见 panelCropStateFor)。 */
-internal var PaintViewModel.panelCrossMaskId: Long by mutableLongStateOf(-1L)
+internal var PaintViewModel.panelCrossMaskId: Long
+    get() = panelSessionState.panelCrossMaskId
+    set(value) { panelSessionState.panelCrossMaskId = value }
 
 /** 共用画容器。key 不重要，按 drawId 查。索引会漂，这里只存节点 id。 */
-internal var PaintViewModel.panelShareGroups: List<DrawShareGroup> by mutableStateOf(emptyList())
+internal var PaintViewModel.panelShareGroups: List<DrawShareGroup>
+    get() = panelSessionState.panelShareGroups
+    set(value) { panelSessionState.panelShareGroups = value }
 
-/** 本会话已应用过默认折叠的组名; 每会话每名只折叠一次, 用户手动 toggle 后不再改写。 */
-private val panelDefaultCollapseNames = mutableSetOf<String>()
 
 /** 文档切换/新建时清空分格组默认折叠会话标记 (PaintViewModelProjects 调用点)。 */
 internal fun PaintViewModel.resetPanelDefaultCollapse() {
-    panelDefaultCollapseNames.clear()
+    panelSessionState.panelDefaultCollapseNames.clear()
 }
 
 /**
@@ -186,14 +210,15 @@ internal fun PaintViewModel.resetPanelSessionState() {
 }
 
 /** 已画进跨格蒙版的 quad 集 (去重绘; 空列表 + 容器存在 = 需要重画)。 */
-private var PaintViewModel.panelCrossMaskStamp: List<PanelQuad> by mutableStateOf(emptyList())
+private var PaintViewModel.panelCrossMaskStamp: List<PanelQuad>
+    get() = panelSessionState.panelCrossMaskStamp
+    set(value) { panelSessionState.panelCrossMaskStamp = value }
 
 /** 当前工具是否分格工具 (UI 下一步接 "panel" 工具 id)。 */
 internal fun PaintViewModel.panelSessionActive(): Boolean = currentToolId == "panel"
 
 // ---- 引擎侧扫描 (render thread / main thread 通用) ----
 
-/** 一次引擎侧扫描的结果: 分格镜像 + 根组/跨格容器定位。 */
 /** 同一张画的隐藏容器。内容层不在任何一个格子组里，蒙版是这些格子的并集。 */
 internal class DrawShareGroup(
     val drawId: Long,
@@ -202,6 +227,7 @@ internal class DrawShareGroup(
     val contentId: Long,
 )
 
+/** 一次引擎侧扫描的结果: 分格镜像 + 根组/跨格容器定位。 */
 internal class PanelEngineScan(
     val layers: List<SnapshotLayer>,
     val rootIdx: Int,
@@ -613,8 +639,8 @@ private fun PaintViewModel.ensurePanelGroupsDefaultCollapsed(s: PanelEngineScan)
         if (idx !in s.layers.indices) continue
         val layer = s.layers[idx]
         val key = groupCollapseKey(layer.id)
-        if (key in panelDefaultCollapseNames) continue
-        panelDefaultCollapseNames.add(key)
+        if (key in panelSessionState.panelDefaultCollapseNames) continue
+        panelSessionState.panelDefaultCollapseNames.add(key)
         setGroupCollapsed(layer.id, collapsed = true)
     }
 }
@@ -1380,7 +1406,6 @@ internal fun PaintViewModel.mergeAllPanelDraws(panelIds: Collection<Long>) {
     }
 }
 
-
 /** 图层树眼睛：整格一起显隐。 */
 internal fun PaintViewModel.setPanelRowVisible(panelId: Long, visible: Boolean) {
     val mirror = panels.firstOrNull { it.panelId == panelId } ?: return
@@ -2014,4 +2039,24 @@ internal fun PaintViewModel.panelDefaultsJson(): String {
         "\"hGap\": ${d.hGap}, \"vGap\": ${d.vGap}, \"fillColor\": ${d.fillColor}, " +
         "\"fillEnabled\": ${d.fillEnabled}, \"cornerRadius\": ${d.cornerRadius}, " +
         "\"cropEnabled\": ${d.cropEnabled}}"
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PanelSessionState {
+    var panels: List<PanelMirror> by mutableStateOf(emptyList())
+    var selectedPanelId: Long? by mutableStateOf(null)
+    var panelMultiSelectedIds: Set<Long> by mutableStateOf(emptySet())
+    var panelDivideMode: Boolean by mutableStateOf(false)
+    var panelSnapAxis: Boolean by mutableStateOf(true)
+    var panelSnapPageCenter: Boolean by mutableStateOf(true)
+    var panelDefaults: PanelDefaults by mutableStateOf(DEFAULT_PANEL_DEFAULTS)
+    var panelCrossContainerIdx: Int by mutableIntStateOf(-1)
+    var panelRootGroupIdx: Int by mutableIntStateOf(-1)
+    var panelCrossContentIdx: Int by mutableIntStateOf(-1)
+    var panelCrossContentId: Long by mutableLongStateOf(-1L)
+    var panelCrossMaskId: Long by mutableLongStateOf(-1L)
+    var panelShareGroups: List<DrawShareGroup> by mutableStateOf(emptyList())
+    var panelCrossMaskStamp: List<PanelQuad> by mutableStateOf(emptyList())
+    /** 本会话已应用过默认折叠的组名; 每会话每名只折叠一次, 用户手动 toggle 后不再改写。 */
+    val panelDefaultCollapseNames = mutableSetOf<String>()
 }

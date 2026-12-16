@@ -47,15 +47,16 @@ internal fun pluginHomeWidgetKey(pluginId: String, widgetId: String): String =
 
 private fun pluginHomeWidgetKeyPrefix(pluginId: String): String = "$PLUGIN_HOME_WIDGET_PREFIX$pluginId:"
 
-internal var PaintViewModel.pluginHomeWidgets: List<PluginHomeWidgetEntry> by mutableStateOf(emptyList())
-internal var PaintViewModel.pluginHomeWidgetIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
-internal var PaintViewModel.pluginHomeWidgetSurfaces: Map<String, PluginSurfaceState> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginHomeWidgets: List<PluginHomeWidgetEntry>
+    get() = pluginHomeWidgetsState.pluginHomeWidgets
+    set(value) { pluginHomeWidgetsState.pluginHomeWidgets = value }
+internal var PaintViewModel.pluginHomeWidgetIcons: Map<String, Bitmap>
+    get() = pluginHomeWidgetsState.pluginHomeWidgetIcons
+    set(value) { pluginHomeWidgetsState.pluginHomeWidgetIcons = value }
+internal var PaintViewModel.pluginHomeWidgetSurfaces: Map<String, PluginSurfaceState>
+    get() = pluginHomeWidgetsState.pluginHomeWidgetSurfaces
+    set(value) { pluginHomeWidgetsState.pluginHomeWidgetSurfaces = value }
 
-/** 主页当前是否处于展示状态 (控件小组件沙盒只在展示期间允许运行) */
-@Volatile
-private var pluginHomeWidgetHostActive: Boolean = false
-
-private var pluginHomeWidgetIconSeq = 0L
 
 /** 当前主页布局里实际可见的插件小组件卡片键 */
 internal fun PaintViewModel.visiblePluginHomeWidgetCardKeys(): List<HomeCardKey.PluginWidget> =
@@ -109,7 +110,7 @@ internal fun PaintViewModel.syncPluginHomeWidgets() {
         val plugin = installedPlugins.firstOrNull { it.id == entry.pluginId } ?: return@mapNotNull null
         Triple(entry, plugin, path)
     }
-    val iconSeq = ++pluginHomeWidgetIconSeq
+    val iconSeq = ++pluginHomeWidgetsState.pluginHomeWidgetIconSeq
     if (iconTasks.isEmpty()) {
         pluginHomeWidgetIcons = emptyMap()
     } else {
@@ -120,7 +121,7 @@ internal fun PaintViewModel.syncPluginHomeWidgets() {
                 decodePluginEntryIcon(plugin, path, 64)?.let { icons[entry.key] = it }
             }
             withContext(Dispatchers.Main) {
-                if (iconSeq != pluginHomeWidgetIconSeq) return@withContext
+                if (iconSeq != pluginHomeWidgetsState.pluginHomeWidgetIconSeq) return@withContext
                 pluginHomeWidgetIcons = icons
             }
         }
@@ -138,7 +139,7 @@ internal fun PaintViewModel.refreshPluginHomeWidgets(
     layoutVisibleKeys: List<String>,
     onScreenKeys: List<String>,
 ) {
-    pluginHomeWidgetHostActive = true
+    pluginHomeWidgetsState.pluginHomeWidgetHostActive = true
     val layoutVisible = layoutVisibleKeys.toSet()
     val onScreen = onScreenKeys.toSet()
     val removed = pluginHomeWidgetSurfaces.keys.filter { it !in layoutVisible }
@@ -167,7 +168,7 @@ internal fun PaintViewModel.refreshPluginHomeWidgetSurface(key: String, force: B
     val entry = pluginHomeWidgets.firstOrNull { it.key == key } ?: return
     if (entry.usesHtml) return
     if (!force && pluginHomeWidgetSurfaces.containsKey(key)) return
-    if (!pluginHomeWidgetHostActive) return
+    if (!pluginHomeWidgetsState.pluginHomeWidgetHostActive) return
     if (!isPluginHomeWidgetVisible(key)) return
     if (isSurfaceHostBusy()) {
         enqueuePendingSurfaceActionByKind(PENDING_SURFACE_HOME_WIDGET, key, null, null)
@@ -175,7 +176,7 @@ internal fun PaintViewModel.refreshPluginHomeWidgetSurface(key: String, force: B
     }
     val prev = pluginHomeWidgetSurfaces[key]?.stateJson ?: "{}"
     runPluginSurface(key, entry.pluginId, entry.entry, PLUGIN_HOME_WIDGET_SURFACE, entry.widgetId, null, null, prev) { st ->
-        if (pluginHomeWidgetHostActive && isPluginHomeWidgetVisible(key)) {
+        if (pluginHomeWidgetsState.pluginHomeWidgetHostActive && isPluginHomeWidgetVisible(key)) {
             pluginHomeWidgetSurfaces = pluginHomeWidgetSurfaces + (key to st)
         }
     }
@@ -185,7 +186,7 @@ internal fun PaintViewModel.refreshPluginHomeWidgetSurface(key: String, force: B
 internal fun PaintViewModel.dispatchPluginHomeWidgetAction(key: String, actionId: String, value: Any?) {
     val entry = pluginHomeWidgets.firstOrNull { it.key == key } ?: return
     if (entry.usesHtml) return
-    if (!pluginHomeWidgetHostActive) return
+    if (!pluginHomeWidgetsState.pluginHomeWidgetHostActive) return
     if (!isPluginHomeWidgetVisible(key)) return
     if (isSurfaceHostBusy()) {
         enqueuePendingSurfaceActionByKind(PENDING_SURFACE_HOME_WIDGET, key, actionId, value)
@@ -193,7 +194,7 @@ internal fun PaintViewModel.dispatchPluginHomeWidgetAction(key: String, actionId
     }
     val prev = pluginHomeWidgetSurfaces[key]?.stateJson ?: "{}"
     runPluginSurface(key, entry.pluginId, entry.entry, PLUGIN_HOME_WIDGET_SURFACE, entry.widgetId, actionId, value, prev) { st ->
-        if (pluginHomeWidgetHostActive && isPluginHomeWidgetVisible(key)) {
+        if (pluginHomeWidgetsState.pluginHomeWidgetHostActive && isPluginHomeWidgetVisible(key)) {
             pluginHomeWidgetSurfaces = pluginHomeWidgetSurfaces + (key to st)
         }
     }
@@ -201,7 +202,7 @@ internal fun PaintViewModel.dispatchPluginHomeWidgetAction(key: String, actionId
 
 /** 离开主页时立即回收所有插件小组件沙盒，避免与绘画页的引擎内存争用 */
 internal fun PaintViewModel.releasePluginHomeWidgetSurfaces() {
-    pluginHomeWidgetHostActive = false
+    pluginHomeWidgetsState.pluginHomeWidgetHostActive = false
     for (entry in pluginHomeWidgets) {
         clearPendingSurfaceAction(entry.key)
     }
@@ -226,7 +227,7 @@ internal fun PaintViewModel.invalidatePluginHomeWidgets(pluginId: String) {
     pluginHomeWidgetIcons = pluginHomeWidgetIcons.filterKeys { !it.startsWith(prefix) }
 }
 
-internal fun isPluginHomeWidgetHostActive(): Boolean = pluginHomeWidgetHostActive
+internal fun PaintViewModel.isPluginHomeWidgetHostActive(): Boolean = pluginHomeWidgetsState.pluginHomeWidgetHostActive
 
 /** 卸载插件时从持久化主页布局中移除它的小组件位置与显隐配置 */
 internal fun PaintViewModel.prunePluginHomeWidgetCards(pluginId: String) {
@@ -235,4 +236,14 @@ internal fun PaintViewModel.prunePluginHomeWidgetCards(pluginId: String) {
     if (next != current) {
         updateHomeCardLayout(next)
     }
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginHomeWidgetsState {
+    var pluginHomeWidgets: List<PluginHomeWidgetEntry> by mutableStateOf(emptyList())
+    var pluginHomeWidgetIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
+    var pluginHomeWidgetSurfaces: Map<String, PluginSurfaceState> by mutableStateOf(emptyMap())
+    /** 主页当前是否处于展示状态 (控件小组件沙盒只在展示期间允许运行) */
+    @Volatile var pluginHomeWidgetHostActive: Boolean = false
+    var pluginHomeWidgetIconSeq = 0L
 }

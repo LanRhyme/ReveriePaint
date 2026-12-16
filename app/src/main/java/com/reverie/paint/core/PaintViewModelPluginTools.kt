@@ -56,21 +56,27 @@ internal fun PaintViewModel.openPluginFormForTool(tool: PluginToolEntry) {
     }
 }
 
-internal var PaintViewModel.pluginTools: List<PluginToolEntry> by mutableStateOf(emptyList())
-internal var PaintViewModel.pluginToolIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
+internal var PaintViewModel.pluginTools: List<PluginToolEntry>
+    get() = pluginToolsState.pluginTools
+    set(value) { pluginToolsState.pluginTools = value }
+internal var PaintViewModel.pluginToolIcons: Map<String, Bitmap>
+    get() = pluginToolsState.pluginToolIcons
+    set(value) { pluginToolsState.pluginToolIcons = value }
 
 /** 当前选中的插件工具 key (plugin:<pluginId>:<toolId>); 与 currentToolId == Tool.PLUGIN 一起构成选中态 */
-internal var PaintViewModel.activePluginToolKey: String? by mutableStateOf(null)
+internal var PaintViewModel.activePluginToolKey: String?
+    get() = pluginToolsState.activePluginToolKey
+    set(value) { pluginToolsState.activePluginToolKey = value }
 
 /** 固定到主工具栏的插件工具 / 插件面板 key 列表 (顺序保存) */
-internal var PaintViewModel.pinnedPluginEntries: List<String> by mutableStateOf(emptyList())
+internal var PaintViewModel.pinnedPluginEntries: List<String>
+    get() = pluginToolsState.pinnedPluginEntries
+    set(value) { pluginToolsState.pinnedPluginEntries = value }
 private const val PINNED_PLUGIN_ENTRIES_KEY = "pinned_plugin_entries"
-private var pinnedPluginEntriesLoaded = false
-private var pluginToolIconSeq = 0L
 
 internal fun PaintViewModel.loadPinnedPluginEntries() {
     if (!isAppContextReady()) return
-    pinnedPluginEntriesLoaded = true
+    pluginToolsState.pinnedPluginEntriesLoaded = true
     val raw = prefs.getString(PINNED_PLUGIN_ENTRIES_KEY, null).orEmpty()
     pinnedPluginEntries = raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 }
@@ -78,7 +84,7 @@ internal fun PaintViewModel.loadPinnedPluginEntries() {
 internal fun PaintViewModel.savePinnedPluginEntries(keys: List<String>) {
     val clean = keys.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
     pinnedPluginEntries = clean
-    pinnedPluginEntriesLoaded = true
+    pluginToolsState.pinnedPluginEntriesLoaded = true
     if (!isAppContextReady()) return
     runCatching {
         prefs.edit().putString(PINNED_PLUGIN_ENTRIES_KEY, clean.joinToString(",")).apply()
@@ -110,7 +116,7 @@ private fun PaintViewModel.pluginToolPlugins(): List<InstalledPlugin> =
 
 /** 按已安装插件重建工具表 (安装/启停/授权/卸载后调用) */
 internal fun PaintViewModel.syncPluginTools() {
-    if (!pinnedPluginEntriesLoaded) loadPinnedPluginEntries()
+    if (!pluginToolsState.pinnedPluginEntriesLoaded) loadPinnedPluginEntries()
     val list = ArrayList<PluginToolEntry>()
     for (p in pluginToolPlugins()) {
         val manifest = p.manifest ?: continue
@@ -137,7 +143,7 @@ internal fun PaintViewModel.syncPluginTools() {
         val plugin = installedPlugins.firstOrNull { it.id == e.pluginId } ?: return@mapNotNull null
         Triple(e.key, plugin, path)
     }
-    val iconSeq = ++pluginToolIconSeq
+    val iconSeq = ++pluginToolsState.pluginToolIconSeq
     if (iconTasks.isEmpty()) {
         pluginToolIcons = emptyMap()
     } else {
@@ -148,7 +154,7 @@ internal fun PaintViewModel.syncPluginTools() {
                 decodePluginEntryIcon(plugin, path, 96)?.let { icons[key] = it }
             }
             withContext(Dispatchers.Main) {
-                if (iconSeq != pluginToolIconSeq) return@withContext
+                if (iconSeq != pluginToolsState.pluginToolIconSeq) return@withContext
                 pluginToolIcons = icons
             }
         }
@@ -271,3 +277,13 @@ internal fun PaintViewModel.ensurePluginStrokeSession(): Boolean {
 
 /** 最近一次成功回调产出的参数补丁 (线程安全; 渲染线程直接取用, 失败时沿用上一份) */
 internal fun pluginStrokeLatestPatch(): PluginStrokePatch? = PluginStrokeSession.latestPatch()
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginToolsState {
+    var pluginTools: List<PluginToolEntry> by mutableStateOf(emptyList())
+    var pluginToolIcons: Map<String, Bitmap> by mutableStateOf(emptyMap())
+    var activePluginToolKey: String? by mutableStateOf(null)
+    var pinnedPluginEntries: List<String> by mutableStateOf(emptyList())
+    var pinnedPluginEntriesLoaded = false
+    var pluginToolIconSeq = 0L
+}

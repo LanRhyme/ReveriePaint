@@ -1182,6 +1182,19 @@ class PaintViewModel : ViewModel() {
 
     var selectionMode by mutableIntStateOf(0) // 0: 替换, 1: 添加, 2: 减去, 3: 相交
     var lassoSubMode by mutableIntStateOf(LassoSubMode.FREEHAND) // 0: 自由描画, 1: 折线, 2: 自由+折线
+    internal val panelSessionState = PanelSessionState()
+    internal val pluginManagerState = PluginManagerState()
+    internal val pluginFilterState = PluginFilterState()
+    internal val pluginHomeWidgetsState = PluginHomeWidgetsState()
+    internal val pluginListenersState = PluginListenersState()
+    internal val pluginMarketState = PluginMarketState()
+    internal val pluginPanelsState = PluginPanelsState()
+    internal val pluginScriptState = PluginScriptState()
+    internal val pluginSettingsState = PluginSettingsState()
+    internal val pluginShortcutsState = PluginShortcutsState()
+    internal val pluginSurfacesState = PluginSurfacesState()
+    internal val pluginToolsState = PluginToolsState()
+
     internal val selectionSession = SelectionSessionState()
     val lassoMultiPoints get() = selectionSession.points
     val lassoSegmentCounts get() = selectionSession.segmentCounts
@@ -1653,6 +1666,11 @@ class PaintViewModel : ViewModel() {
         if (collab.isActive) {
             leaveCollabRoom(synchronousNativeStop = true)
         }
+        pluginListenersState.pluginEventsListenerHandle?.invoke()
+        pluginListenersState.pluginEventsListenerHandle = null
+        pluginListenersState.registeredPluginListeners.clear()
+        cancelMarketDownload()
+        flushAllPluginParamPersist()
         resetPluginRuntimeState()
         renderThread?.quitSafely()
         unregisterMemoryPressureCallbacks()

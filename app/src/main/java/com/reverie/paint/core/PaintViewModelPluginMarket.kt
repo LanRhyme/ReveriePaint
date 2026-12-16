@@ -33,35 +33,58 @@ private const val PREF_PLUGIN_MARKET_SOURCE_URL = "plugin_market_source_url"
 
 // ---------------------------------------------------------------- 状态镜像
 
-internal var PaintViewModel.pluginMarketOpen: Boolean by mutableStateOf(false)
-internal var PaintViewModel.pluginMarketSourceUrl: String by mutableStateOf(PluginMarketRepository.OFFICIAL_MARKET_INDEX_URL)
-internal var PaintViewModel.pluginMarketCatalog: PluginMarketCatalog? by mutableStateOf(null)
-internal var PaintViewModel.pluginMarketLoading: Boolean by mutableStateOf(false)
-internal var PaintViewModel.pluginMarketError: String? by mutableStateOf(null)
-private var marketSourceLoaded: Boolean = false
+internal var PaintViewModel.pluginMarketOpen: Boolean
+    get() = pluginMarketState.pluginMarketOpen
+    set(value) { pluginMarketState.pluginMarketOpen = value }
+internal var PaintViewModel.pluginMarketSourceUrl: String
+    get() = pluginMarketState.pluginMarketSourceUrl
+    set(value) { pluginMarketState.pluginMarketSourceUrl = value }
+internal var PaintViewModel.pluginMarketCatalog: PluginMarketCatalog?
+    get() = pluginMarketState.pluginMarketCatalog
+    set(value) { pluginMarketState.pluginMarketCatalog = value }
+internal var PaintViewModel.pluginMarketLoading: Boolean
+    get() = pluginMarketState.pluginMarketLoading
+    set(value) { pluginMarketState.pluginMarketLoading = value }
+internal var PaintViewModel.pluginMarketError: String?
+    get() = pluginMarketState.pluginMarketError
+    set(value) { pluginMarketState.pluginMarketError = value }
 
-internal var PaintViewModel.pluginMarketDownloadingId: String? by mutableStateOf(null)
-internal var PaintViewModel.pluginMarketDownloadBytes: Long by mutableLongStateOf(0L)
-internal var PaintViewModel.pluginMarketDownloadTotalBytes: Long by mutableLongStateOf(-1L)
+internal var PaintViewModel.pluginMarketDownloadingId: String?
+    get() = pluginMarketState.pluginMarketDownloadingId
+    set(value) { pluginMarketState.pluginMarketDownloadingId = value }
+internal var PaintViewModel.pluginMarketDownloadBytes: Long
+    get() = pluginMarketState.pluginMarketDownloadBytes
+    set(value) { pluginMarketState.pluginMarketDownloadBytes = value }
+internal var PaintViewModel.pluginMarketDownloadTotalBytes: Long
+    get() = pluginMarketState.pluginMarketDownloadTotalBytes
+    set(value) { pluginMarketState.pluginMarketDownloadTotalBytes = value }
 
-internal var PaintViewModel.pluginMarketInstallPrompt: MarketPluginEntry? by mutableStateOf(null)
-internal var PaintViewModel.pluginMarketConfirmReadme: String? by mutableStateOf(null)
-internal var PaintViewModel.pluginMarketConfirmReadmeLoading: Boolean by mutableStateOf(false)
+internal var PaintViewModel.pluginMarketInstallPrompt: MarketPluginEntry?
+    get() = pluginMarketState.pluginMarketInstallPrompt
+    set(value) { pluginMarketState.pluginMarketInstallPrompt = value }
+internal var PaintViewModel.pluginMarketConfirmReadme: String?
+    get() = pluginMarketState.pluginMarketConfirmReadme
+    set(value) { pluginMarketState.pluginMarketConfirmReadme = value }
+internal var PaintViewModel.pluginMarketConfirmReadmeLoading: Boolean
+    get() = pluginMarketState.pluginMarketConfirmReadmeLoading
+    set(value) { pluginMarketState.pluginMarketConfirmReadmeLoading = value }
 
-internal var PaintViewModel.pluginMarketReadmeTarget: MarketPluginEntry? by mutableStateOf(null)
-internal var PaintViewModel.pluginMarketReadmeText: String? by mutableStateOf(null)
-internal var PaintViewModel.pluginMarketReadmeLoading: Boolean by mutableStateOf(false)
-internal var PaintViewModel.pluginMarketReadmeError: String? by mutableStateOf(null)
+internal var PaintViewModel.pluginMarketReadmeTarget: MarketPluginEntry?
+    get() = pluginMarketState.pluginMarketReadmeTarget
+    set(value) { pluginMarketState.pluginMarketReadmeTarget = value }
+internal var PaintViewModel.pluginMarketReadmeText: String?
+    get() = pluginMarketState.pluginMarketReadmeText
+    set(value) { pluginMarketState.pluginMarketReadmeText = value }
+internal var PaintViewModel.pluginMarketReadmeLoading: Boolean
+    get() = pluginMarketState.pluginMarketReadmeLoading
+    set(value) { pluginMarketState.pluginMarketReadmeLoading = value }
+internal var PaintViewModel.pluginMarketReadmeError: String?
+    get() = pluginMarketState.pluginMarketReadmeError
+    set(value) { pluginMarketState.pluginMarketReadmeError = value }
 
-internal var PaintViewModel.pluginMarketImages: Map<String, Bitmap> by mutableStateOf(emptyMap())
-
-private val marketInflightImages = HashSet<String>()
-private var marketCatalogReqSeq = 0L
-private var marketReadmeReqSeq = 0L
-private var marketConfirmReadmeReqSeq = 0L
-private var marketTargetPluginId: String? = null
-private val marketActiveCall = AtomicReference<Call?>(null)
-private val marketDownloadCancelled = AtomicBoolean(false)
+internal var PaintViewModel.pluginMarketImages: Map<String, Bitmap>
+    get() = pluginMarketState.pluginMarketImages
+    set(value) { pluginMarketState.pluginMarketImages = value }
 
 internal fun PaintViewModel.currentAppLocaleTag(): String {
     if (!isAppContextReady()) return Locale.getDefault().toLanguageTag()
@@ -73,8 +96,8 @@ internal fun PaintViewModel.currentAppVersionForPlugins(): String =
     BuildConfig.VERSION_NAME.substringBefore('-')
 
 internal fun PaintViewModel.ensurePluginMarketSourceLoaded() {
-    if (!isAppContextReady() || marketSourceLoaded) return
-    marketSourceLoaded = true
+    if (!isAppContextReady() || pluginMarketState.marketSourceLoaded) return
+    pluginMarketState.marketSourceLoaded = true
     val saved = prefs.getString(PREF_PLUGIN_MARKET_SOURCE_URL, null)
     pluginMarketSourceUrl = saved?.let { PluginMarketUrlValidator.normalizeOrNull(it) }
         ?: PluginMarketRepository.OFFICIAL_MARKET_INDEX_URL
@@ -82,13 +105,13 @@ internal fun PaintViewModel.ensurePluginMarketSourceLoaded() {
 
 internal fun PaintViewModel.openPluginMarket(targetPluginId: String? = null) {
     ensurePluginMarketSourceLoaded()
-    marketTargetPluginId = targetPluginId?.trim()?.takeIf { it.isNotEmpty() }
+    pluginMarketState.marketTargetPluginId = targetPluginId?.trim()?.takeIf { it.isNotEmpty() }
     pluginMarketOpen = true
-    val target = marketTargetPluginId
+    val target = pluginMarketState.marketTargetPluginId
     if (pluginMarketCatalog != null) {
         if (target != null) {
             findMarketEntry(target)?.let { entry ->
-                marketTargetPluginId = null
+                pluginMarketState.marketTargetPluginId = null
                 requestInstallMarketPlugin(entry)
             }
         }
@@ -107,21 +130,21 @@ internal fun PaintViewModel.ensurePluginMarketCatalogLoaded() {
 internal fun PaintViewModel.refreshPluginMarket() {
     if (!isAppContextReady()) return
     ensurePluginMarketSourceLoaded()
-    val seq = ++marketCatalogReqSeq
+    val seq = ++pluginMarketState.marketCatalogReqSeq
     val targetUrl = pluginMarketSourceUrl
     pluginMarketLoading = true
     pluginMarketError = null
     viewModelScope.launch(Dispatchers.IO) {
         val result = PluginMarketRepository.fetchCatalog(targetUrl)
         withContext(Dispatchers.Main) {
-            if (seq != marketCatalogReqSeq) return@withContext
+            if (seq != pluginMarketState.marketCatalogReqSeq) return@withContext
             pluginMarketLoading = false
             result.onSuccess { cat ->
                 pluginMarketCatalog = cat
                 pluginMarketError = null
-                val target = marketTargetPluginId
+                val target = pluginMarketState.marketTargetPluginId
                 if (target != null && pluginMarketOpen) {
-                    marketTargetPluginId = null
+                    pluginMarketState.marketTargetPluginId = null
                     findMarketEntry(target)?.let { entry ->
                         requestInstallMarketPlugin(entry)
                     }
@@ -155,11 +178,11 @@ internal fun PaintViewModel.findMarketEntry(pluginId: String): MarketPluginEntry
 
 internal fun PaintViewModel.loadMarketImage(url: String?) {
     val clean = url?.let { PluginMarketUrlValidator.normalizeOrNull(it) } ?: return
-    if (pluginMarketImages.containsKey(clean) || !marketInflightImages.add(clean)) return
+    if (pluginMarketImages.containsKey(clean) || !pluginMarketState.marketInflightImages.add(clean)) return
     viewModelScope.launch(Dispatchers.IO) {
         val bmp = PluginMarketRepository.fetchBitmap(clean)
         withContext(Dispatchers.Main) {
-            marketInflightImages.remove(clean)
+            pluginMarketState.marketInflightImages.remove(clean)
             if (bmp != null) {
                 pluginMarketImages = pluginMarketImages + (clean to bmp)
             }
@@ -169,7 +192,7 @@ internal fun PaintViewModel.loadMarketImage(url: String?) {
 
 internal fun PaintViewModel.openMarketPluginReadme(entry: MarketPluginEntry) {
     val url = entry.localizedReadmeUrl(currentAppLocaleTag()) ?: return
-    val seq = ++marketReadmeReqSeq
+    val seq = ++pluginMarketState.marketReadmeReqSeq
     pluginMarketReadmeTarget = entry
     pluginMarketReadmeText = null
     pluginMarketReadmeError = null
@@ -177,7 +200,7 @@ internal fun PaintViewModel.openMarketPluginReadme(entry: MarketPluginEntry) {
     viewModelScope.launch(Dispatchers.IO) {
         val res = PluginMarketRepository.fetchText(url)
         withContext(Dispatchers.Main) {
-            if (seq != marketReadmeReqSeq) return@withContext
+            if (seq != pluginMarketState.marketReadmeReqSeq) return@withContext
             pluginMarketReadmeLoading = false
             res.onSuccess { text ->
                 pluginMarketReadmeText = text
@@ -189,7 +212,7 @@ internal fun PaintViewModel.openMarketPluginReadme(entry: MarketPluginEntry) {
 }
 
 internal fun PaintViewModel.closeMarketPluginReadme() {
-    marketReadmeReqSeq++
+    pluginMarketState.marketReadmeReqSeq++
     pluginMarketReadmeTarget = null
     pluginMarketReadmeText = null
     pluginMarketReadmeError = null
@@ -198,7 +221,7 @@ internal fun PaintViewModel.closeMarketPluginReadme() {
 
 internal fun PaintViewModel.requestInstallMarketPlugin(entry: MarketPluginEntry) {
     if (pluginMarketDownloadingId != null || pluginImportBusy) return
-    val seq = ++marketConfirmReadmeReqSeq
+    val seq = ++pluginMarketState.marketConfirmReadmeReqSeq
     pluginMarketInstallPrompt = entry
     pluginMarketConfirmReadme = null
     val readmeUrl = entry.localizedReadmeUrl(currentAppLocaleTag())
@@ -210,7 +233,9 @@ internal fun PaintViewModel.requestInstallMarketPlugin(entry: MarketPluginEntry)
     viewModelScope.launch(Dispatchers.IO) {
         val res = PluginMarketRepository.fetchText(readmeUrl)
         withContext(Dispatchers.Main) {
-            if (seq != marketConfirmReadmeReqSeq || pluginMarketInstallPrompt?.id != entry.id) return@withContext
+            if (seq != pluginMarketState.marketConfirmReadmeReqSeq || pluginMarketInstallPrompt?.id != entry.id) {
+                return@withContext
+            }
             pluginMarketConfirmReadmeLoading = false
             pluginMarketConfirmReadme = res.getOrNull()
         }
@@ -218,7 +243,7 @@ internal fun PaintViewModel.requestInstallMarketPlugin(entry: MarketPluginEntry)
 }
 
 internal fun PaintViewModel.dismissMarketInstallPrompt() {
-    marketConfirmReadmeReqSeq++
+    pluginMarketState.marketConfirmReadmeReqSeq++
     pluginMarketInstallPrompt = null
     pluginMarketConfirmReadme = null
     pluginMarketConfirmReadmeLoading = false
@@ -227,7 +252,7 @@ internal fun PaintViewModel.dismissMarketInstallPrompt() {
 internal fun PaintViewModel.confirmInstallMarketPlugin(entry: MarketPluginEntry) {
     if (!isAppContextReady() || pluginMarketDownloadingId != null || pluginImportBusy) return
     dismissMarketInstallPrompt()
-    marketDownloadCancelled.set(false)
+    pluginMarketState.marketDownloadCancelled.set(false)
     pluginMarketDownloadingId = entry.id
     pluginMarketDownloadBytes = 0L
     pluginMarketDownloadTotalBytes = -1L
@@ -241,7 +266,7 @@ internal fun PaintViewModel.confirmInstallMarketPlugin(entry: MarketPluginEntry)
         val dlResult = PluginMarketRepository.downloadToTempFile(
             context = appContext,
             url = entry.downloadUrl,
-            callSlot = marketActiveCall,
+            callSlot = pluginMarketState.marketActiveCall,
         ) { downloaded, total ->
             viewModelScope.launch(Dispatchers.Main) {
                 if (pluginMarketDownloadingId == entry.id) {
@@ -254,7 +279,7 @@ internal fun PaintViewModel.confirmInstallMarketPlugin(entry: MarketPluginEntry)
         val tempFile = dlResult.getOrNull()
         if (tempFile == null) {
             val err = dlResult.exceptionOrNull()
-            val cancelled = marketDownloadCancelled.get()
+            val cancelled = pluginMarketState.marketDownloadCancelled.get()
             withContext(Dispatchers.Main) {
                 pluginMarketDownloadingId = null
                 pluginMarketDownloadBytes = 0L
@@ -284,7 +309,7 @@ internal fun PaintViewModel.confirmInstallMarketPlugin(entry: MarketPluginEntry)
         val icons = loadPluginIcons(list)
         val texts = loadPluginTexts(list)
         withContext(Dispatchers.Main) {
-            pluginRefreshSeq++
+            pluginManagerState.pluginRefreshSeq++
             pluginMarketDownloadingId = null
             pluginMarketDownloadBytes = 0L
             pluginMarketDownloadTotalBytes = -1L
@@ -295,6 +320,34 @@ internal fun PaintViewModel.confirmInstallMarketPlugin(entry: MarketPluginEntry)
 }
 
 internal fun PaintViewModel.cancelMarketDownload() {
-    marketDownloadCancelled.set(true)
-    marketActiveCall.get()?.cancel()
+    pluginMarketState.marketDownloadCancelled.set(true)
+    pluginMarketState.marketActiveCall.get()?.cancel()
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginMarketState {
+    var pluginMarketOpen: Boolean by mutableStateOf(false)
+    var pluginMarketSourceUrl: String by mutableStateOf(PluginMarketRepository.OFFICIAL_MARKET_INDEX_URL)
+    var pluginMarketCatalog: PluginMarketCatalog? by mutableStateOf(null)
+    var pluginMarketLoading: Boolean by mutableStateOf(false)
+    var pluginMarketError: String? by mutableStateOf(null)
+    var pluginMarketDownloadingId: String? by mutableStateOf(null)
+    var pluginMarketDownloadBytes: Long by mutableLongStateOf(0L)
+    var pluginMarketDownloadTotalBytes: Long by mutableLongStateOf(-1L)
+    var pluginMarketInstallPrompt: MarketPluginEntry? by mutableStateOf(null)
+    var pluginMarketConfirmReadme: String? by mutableStateOf(null)
+    var pluginMarketConfirmReadmeLoading: Boolean by mutableStateOf(false)
+    var pluginMarketReadmeTarget: MarketPluginEntry? by mutableStateOf(null)
+    var pluginMarketReadmeText: String? by mutableStateOf(null)
+    var pluginMarketReadmeLoading: Boolean by mutableStateOf(false)
+    var pluginMarketReadmeError: String? by mutableStateOf(null)
+    var pluginMarketImages: Map<String, Bitmap> by mutableStateOf(emptyMap())
+    var marketSourceLoaded: Boolean = false
+    val marketInflightImages = HashSet<String>()
+    var marketCatalogReqSeq = 0L
+    var marketReadmeReqSeq = 0L
+    var marketConfirmReadmeReqSeq = 0L
+    var marketTargetPluginId: String? = null
+    val marketActiveCall = AtomicReference<Call?>(null)
+    val marketDownloadCancelled = AtomicBoolean(false)
 }

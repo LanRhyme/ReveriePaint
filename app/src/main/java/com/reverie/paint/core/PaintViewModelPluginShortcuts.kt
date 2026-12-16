@@ -42,7 +42,9 @@ import com.reverie.paint.model.plugin.PluginType
 import org.json.JSONObject
 
 /** 动态插件快捷键修订号: 每次 [syncPluginShortcuts] 更新后递增, 驱动设置页重组 */
-internal var PaintViewModel.pluginShortcutsRevision: Int by mutableIntStateOf(0)
+internal var PaintViewModel.pluginShortcutsRevision: Int
+    get() = pluginShortcutsState.pluginShortcutsRevision
+    set(value) { pluginShortcutsState.pluginShortcutsRevision = value }
 
 // 接通 manifest 推荐快捷键与 i18n 条目本地化名称
 private fun pluginSuggestedShortcut(action: PluginAction): String? = action.shortcut
@@ -276,7 +278,7 @@ internal fun PaintViewModel.cleanupUninstalledPluginShortcuts(pluginId: String) 
 
 // ---------------------------------------------------------------- 插件快捷键 Press-and-Hold 状态机
 
-private data class ActivePluginHold(
+internal data class ActivePluginHold(
     val shortcutId: String,
     val sourceKey: String,
     val startMs: Long,
@@ -288,9 +290,6 @@ private data class ActivePluginHold(
     val priorPanelOpen: Boolean = false,
     val priorPanelCollapsed: Boolean = false,
 )
-
-private val activePluginHolds = LinkedHashMap<String, ActivePluginHold>()
-private var pendingHoldReleaseTask: (() -> Unit)? = null
 
 private fun PaintViewModel.buildHoldPointerPayload(): JSONObject {
     val density = if (isAppContextReady()) {
@@ -321,7 +320,7 @@ internal fun PaintViewModel.isPluginHoldShortcut(id: String): Boolean {
 }
 
 internal fun PaintViewModel.beginPluginHoldShortcut(id: String, sourceKey: String): Boolean {
-    if (activePluginHolds.containsKey(sourceKey)) return true
+    if (pluginShortcutsState.activePluginHolds.containsKey(sourceKey)) return true
     val ref = parsePluginShortcutId(id) ?: return false
     val plugin = installedPlugins.find { it.id == ref.pluginId } ?: return false
     if (plugin.isBroken || !plugin.enabled) return false
@@ -334,7 +333,7 @@ internal fun PaintViewModel.beginPluginHoldShortcut(id: String, sourceKey: Strin
             if (manifest.type != PluginType.SCRIPT_JS) return false
             val action = manifest.actions.firstOrNull { it.id == itemId } ?: return false
             if (action.mode != PluginManifest.ACTION_MODE_HOLD) return false
-            activePluginHolds[sourceKey] = ActivePluginHold(
+            pluginShortcutsState.activePluginHolds[sourceKey] = ActivePluginHold(
                 shortcutId = id,
                 sourceKey = sourceKey,
                 startMs = now,
@@ -369,7 +368,7 @@ internal fun PaintViewModel.beginPluginHoldShortcut(id: String, sourceKey: Strin
             ensurePluginPanelStateLoaded()
             val wasOpen = key in openPluginPanelKeys
             val wasCollapsed = key in pluginPanelCollapsed
-            activePluginHolds[sourceKey] = ActivePluginHold(
+            pluginShortcutsState.activePluginHolds[sourceKey] = ActivePluginHold(
                 shortcutId = id,
                 sourceKey = sourceKey,
                 startMs = now,
@@ -418,7 +417,7 @@ internal fun PaintViewModel.beginPluginHoldShortcut(id: String, sourceKey: Strin
 }
 
 internal fun PaintViewModel.endPluginHoldShortcut(sourceKey: String): Boolean {
-    val hold = activePluginHolds.remove(sourceKey) ?: return false
+    val hold = pluginShortcutsState.activePluginHolds.remove(sourceKey) ?: return false
     val heldMs = (android.os.SystemClock.uptimeMillis() - hold.startMs).coerceAtLeast(0L)
     PluginEvents.post("shortcut.up", hold.shortcutId)
 
@@ -452,7 +451,7 @@ internal fun PaintViewModel.endPluginHoldShortcut(sourceKey: String): Boolean {
                 )
             }
             if (pluginScriptBusy) {
-                pendingHoldReleaseTask = dispatchRelease
+                pluginShortcutsState.pendingHoldReleaseTask = dispatchRelease
             } else {
                 dispatchRelease()
             }
@@ -462,15 +461,15 @@ internal fun PaintViewModel.endPluginHoldShortcut(sourceKey: String): Boolean {
 }
 
 internal fun PaintViewModel.drainPendingPluginHoldReleases() {
-    val task = pendingHoldReleaseTask ?: return
+    val task = pluginShortcutsState.pendingHoldReleaseTask ?: return
     if (pluginScriptBusy) return
-    pendingHoldReleaseTask = null
+    pluginShortcutsState.pendingHoldReleaseTask = null
     task()
 }
 
 internal fun PaintViewModel.releaseAllPluginHoldShortcuts() {
-    if (activePluginHolds.isEmpty()) return
-    val keys = activePluginHolds.keys.toList()
+    if (pluginShortcutsState.activePluginHolds.isEmpty()) return
+    val keys = pluginShortcutsState.activePluginHolds.keys.toList()
     for (k in keys) {
         endPluginHoldShortcut(k)
     }
@@ -536,4 +535,11 @@ internal fun PaintViewModel.pruneUpgradedPluginShortcuts(plugin: InstalledPlugin
         return true
     }
     return false
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginShortcutsState {
+    var pluginShortcutsRevision: Int by mutableIntStateOf(0)
+    val activePluginHolds = LinkedHashMap<String, ActivePluginHold>()
+    var pendingHoldReleaseTask: (() -> Unit)? = null
 }

@@ -16,14 +16,10 @@ import com.reverie.paint.model.plugin.PluginPermission
 import com.reverie.paint.model.plugin.PluginType
 import org.json.JSONObject
 
-private data class RegisteredPluginListener(
+internal data class RegisteredPluginListener(
     val pluginId: String,
     val def: PluginEventListenerDef,
 )
-
-private val registeredPluginListeners = HashMap<String, List<RegisteredPluginListener>>()
-private val listenerLastDispatchedMs = HashMap<String, Long>()
-private var pluginEventsListenerHandle: (() -> Unit)? = null
 
 internal fun PaintViewModel.syncPluginEventListeners() {
     val byEvent = HashMap<String, MutableList<RegisteredPluginListener>>()
@@ -38,37 +34,40 @@ internal fun PaintViewModel.syncPluginEventListeners() {
             byEvent.getOrPut(l.event) { ArrayList() }.add(RegisteredPluginListener(p.id, l))
         }
     }
-    registeredPluginListeners.clear()
-    registeredPluginListeners.putAll(byEvent)
-    listenerLastDispatchedMs.keys.removeAll { key ->
+    pluginListenersState.registeredPluginListeners.clear()
+    pluginListenersState.registeredPluginListeners.putAll(byEvent)
+    pluginListenersState.listenerLastDispatchedMs.keys.removeAll { key ->
         val pid = key.substringBefore('|')
         pid !in activePlugins
     }
 
-    if (registeredPluginListeners.isEmpty()) {
-        pluginEventsListenerHandle?.invoke()
-        pluginEventsListenerHandle = null
-    } else if (pluginEventsListenerHandle == null) {
-        pluginEventsListenerHandle = PluginEvents.addListener { event ->
-            mainHandler.post { dispatchPluginEventListeners(event) }
+    if (pluginListenersState.registeredPluginListeners.isEmpty()) {
+        pluginListenersState.pluginEventsListenerHandle?.invoke()
+        pluginListenersState.pluginEventsListenerHandle = null
+    } else if (pluginListenersState.pluginEventsListenerHandle == null) {
+        pluginListenersState.pluginEventsListenerHandle = PluginEvents.addListener { event ->
+            val generation = pluginDocGeneration
+            mainHandler.post {
+                if (generation == pluginDocGeneration) dispatchPluginEventListeners(event)
+            }
         }
     }
 }
 
 private fun PaintViewModel.dispatchPluginEventListeners(event: PluginEvents.Event) {
     if (!isAppContextReady() || currentPage != Page.PAINTING) return
-    val targets = registeredPluginListeners[event.type] ?: return
+    val targets = pluginListenersState.registeredPluginListeners[event.type] ?: return
     val now = SystemClock.uptimeMillis()
     val density = appContext.resources.displayMetrics.density.coerceAtLeast(0.5f)
     val pointerJson = PluginPointerTracker.snapshot(density, floatingHostWidthPx, floatingHostHeightPx)
     for (target in targets) {
         val throttleKey = "${target.pluginId}|${target.def.event}|${target.def.entry}"
-        val last = listenerLastDispatchedMs[throttleKey] ?: 0L
+        val last = pluginListenersState.listenerLastDispatchedMs[throttleKey] ?: 0L
         if (now - last < target.def.throttleMs.toLong()) continue
         if (isPluginScriptHostBusy()) {
             continue
         }
-        listenerLastDispatchedMs[throttleKey] = now
+        pluginListenersState.listenerLastDispatchedMs[throttleKey] = now
         val payload = JSONObject()
             .put("event", event.type)
             .put("detail", event.detail)
@@ -83,4 +82,11 @@ private fun PaintViewModel.dispatchPluginEventListeners(event: PluginEvents.Even
             silentBusy = true,
         )
     }
+}
+
+/** 每个 ViewModel 独立持有，扩展属性只转发访问。 */
+internal class PluginListenersState {
+    val registeredPluginListeners = HashMap<String, List<RegisteredPluginListener>>()
+    val listenerLastDispatchedMs = HashMap<String, Long>()
+    var pluginEventsListenerHandle: (() -> Unit)? = null
 }
