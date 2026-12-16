@@ -738,6 +738,7 @@ internal fun PaintViewModel.openProjectFromGallery(
 
 /** 画廊转场蓄力期间发生工程加载失败时安全退回画廊 (不触发返回收拢波, 避免暴露空白画布)。 */
 internal fun PaintViewModel.abortFailedGalleryLoadToHome() {
+    resetHistorySession()
     isBlockingLoading = false
     collab.pendingCreateMode = false
     cancelAwaitingFirstFrameAfterLoad()
@@ -749,6 +750,7 @@ internal fun PaintViewModel.abortFailedGalleryLoadToHome() {
 }
 
 internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
+    resetHistorySession()
     android.util.Log.d("RP_IO", "loadProject START: name=${p.name}, path=${p.filePath}, isAutoSaved=${p.isAutoSaved}")
     if (quickShapeDraft?.nativeOriginalActive == true) {
         touchCancel()
@@ -2157,6 +2159,7 @@ internal fun PaintViewModel.goHome() {
 }
 
 private fun PaintViewModel.performGoHomeNow() {
+    resetHistorySession()
     if (collab.isActive) {
         leaveCollabRoom()
     }
@@ -2262,6 +2265,7 @@ internal fun PaintViewModel.startPainting(
     animation: Boolean = false,
     animationFps: Int = DEFAULT_ANIMATION_FPS,
 ) {
+    resetHistorySession()
     if (quickShapeDraft?.nativeOriginalActive == true) {
         touchCancel()
         quickShapeDraft = null

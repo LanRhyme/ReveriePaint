@@ -211,8 +211,10 @@ internal fun PaintViewModel.manualClearUndoHistory(
 ) {
     if (isHistoryBlockedByTransform) return
     val afterHolder = arrayOfNulls<RuntimeMemorySnapshot>(1)
+    val session = historySession
+    session.hide()
     runCore(render = false, after = {
-        refreshUndoCounts()
+        if (historySession === session && !session.busy) resetHistorySession()
         onDone(afterHolder[0] ?: collectProcessAndSystemSnapshot(null, false))
     }) {
         ReverieCoreBridge.clearUndoHistory()

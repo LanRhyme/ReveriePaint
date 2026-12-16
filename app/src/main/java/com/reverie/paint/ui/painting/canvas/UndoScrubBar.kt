@@ -87,22 +87,19 @@ fun UndoScrubBar(
 ) {
     if (!vm.undoBarEnabled) return
 
-    // 首次进入绘画页: 刷新一次计数镜像 (显示判断由 ViewModel 状态驱动)
-    LaunchedEffect(Unit) {
-        vm.refreshUndoCounts()
-    }
+    val history = vm.historySession
 
     // 展开 -> 隐藏: 空闲 5 秒自动淡出 (拖动中 scrubTo 会持续刷新活跃时间戳, 计时不会在拖动中途触发)
-    LaunchedEffect(undoBarVisible, undoBarLastActivityAt) {
-        if (!undoBarVisible) return@LaunchedEffect
+    LaunchedEffect(history, history.visible, history.lastActivityAt) {
+        if (!history.visible) return@LaunchedEffect
         delay(UNDO_BAR_IDLE_HIDE_MS)
         vm.hideUndoBar()
     }
 
     // canShowUndoBar() 变 false 时立即隐藏。isInteracting/isTransformActive 是
     // 普通字段 (非 Compose 状态), 无重组信号, 周期轮询兜底 (笔画/变换期间隐藏)
-    LaunchedEffect(undoBarVisible) {
-        if (!undoBarVisible) return@LaunchedEffect
+    LaunchedEffect(history, history.visible) {
+        if (!history.visible) return@LaunchedEffect
         while (true) {
             delay(UNDO_BAR_GUARD_POLL_MS)
             if (!vm.canShowUndoBar()) {
@@ -113,17 +110,17 @@ fun UndoScrubBar(
     }
 
     // —— 滑块交互与气泡状态 ——
-    var isScrubbing by remember { mutableStateOf(false) }
+    var isScrubbing by remember(history) { mutableStateOf(false) }
 
     // 拖动 scrub 的目标步数; -1 = 非拖动态
-    var scrubTarget by remember { mutableIntStateOf(-1) }
+    var scrubTarget by remember(history) { mutableIntStateOf(-1) }
     // 拖动开始时的基准步数 (用于计算相对 "+X / -X" 步数); -1 = 非拖动态
-    var dragStartPos by remember { mutableIntStateOf(-1) }
+    var dragStartPos by remember(history) { mutableIntStateOf(-1) }
     // 气泡测量宽 (px)
-    var bubbleWidthPx by remember { mutableFloatStateOf(0f) }
+    var bubbleWidthPx by remember(history) { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(undoBarVisible) {
-        if (!undoBarVisible) {
+    LaunchedEffect(history, history.visible) {
+        if (!history.visible) {
             isScrubbing = false
             scrubTarget = -1
             dragStartPos = -1
@@ -135,14 +132,14 @@ fun UndoScrubBar(
     val capsuleShape = Theme.cornerShape((UNDO_BAR_HEIGHT / 2).dp)
 
     // 拖动中拇指/气泡显示目标位置 (即时跟手), 非拖动显示真实 position
-    val displayPos = if (scrubTarget >= 0) scrubTarget else undoBarPosition
-    val displayFrac = if (undoBarMax > 0) displayPos.toFloat() / undoBarMax else 0f
+    val displayPos = if (scrubTarget >= 0) scrubTarget else history.position
+    val displayFrac = if (history.max > 0) displayPos.toFloat() / history.max else 0f
     val currentVal = displayPos.toFloat()
 
     val showBubble = isScrubbing || scrubTarget >= 0
 
     AnimatedVisibility(
-        visible = undoBarVisible,
+        visible = history.visible,
         enter = fadeIn(Motion.enterSpring()),
         exit = fadeOut(Motion.exitTween(200)),
         modifier = modifier,
@@ -171,7 +168,7 @@ fun UndoScrubBar(
                     .coerceIn(0f, maxOf(0f, effectiveBarWidthPx - bubbleWidthPx))
                 val bubbleTopPx = with(density) { (-32).dp.toPx() }
 
-                val basePos = if (dragStartPos >= 0) dragStartPos else undoBarPosition
+                val basePos = if (dragStartPos >= 0) dragStartPos else history.position
                 val delta = displayPos - basePos
                 val bubbleText = when {
                     delta < 0 -> stringResource(R.string.undo_bar_bubble_undo, -delta)
@@ -220,18 +217,18 @@ fun UndoScrubBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 val positionA11y = stringResource(
-                    R.string.undo_bar_position_a11y, undoBarPosition, undoBarMax
+                    R.string.undo_bar_position_a11y, history.position, history.max
                 )
-                val maxVal = undoBarMax.toFloat().coerceAtLeast(1f)
+                val maxVal = history.max.toFloat().coerceAtLeast(1f)
 
                 ReSlider(
                     value = currentVal.coerceIn(0f, maxVal),
                     onValue = { newVal ->
                         if (dragStartPos < 0) {
-                            dragStartPos = undoBarPosition
+                            dragStartPos = history.position
                         }
                         isScrubbing = true
-                        val t = newVal.roundToInt().coerceIn(0, undoBarMax)
+                        val t = newVal.roundToInt().coerceIn(0, history.max)
                         scrubTarget = t
                         vm.scrubTo(t)
                     },

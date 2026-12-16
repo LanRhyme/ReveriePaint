@@ -1628,6 +1628,7 @@ class PaintViewModel : ViewModel() {
     internal var isAppForeground = true
 
     override fun onCleared() {
+        resetHistorySession()
         windowActivity?.let { detachWindow(it) }
         canvasHost?.let { detachCanvasHost(it) }
         if (currentInstance == this) {
@@ -1671,7 +1672,7 @@ class PaintViewModel : ViewModel() {
     internal val persistToolStatesRunnable = Runnable { persistToolBrushStates() }
 
     internal val pendingCoreOps = java.util.concurrent.atomic.AtomicInteger(0)
-    internal val pendingHistoryOps = java.util.concurrent.atomic.AtomicInteger(0)
+    internal var historySession by mutableStateOf(HistorySessionState())
 
     /**
      * 正在排队或执行中的后端图层结构/属性操作计数。
