@@ -336,7 +336,7 @@ internal class AnimationState {
     var flipOriginalTime by mutableIntStateOf(-1)
 
     /** 播放帧缓存 (RAM Playback Cache: 循环播放 JIT 缓存) */
-    val playbackRamCache = HashMap<Int, Bitmap>()
+    val playbackRamCache = HashMap<Int, Bitmap>() // Render thread only
 
     /** 播放代理帧尺寸 (长边 ≤ PROXY_LONG_EDGE); 播放开始时按文档尺寸计算 */
     var playbackProxyW = 0
@@ -346,7 +346,7 @@ internal class AnimationState {
     var playbackCacheRev = -1
 
     /** 空闲预取代际令牌: 每次重新调度自增, 旧批次自行失效 */
-    var prefetchGen = 0
+    val prefetchGen = java.util.concurrent.atomic.AtomicInteger()
 
     /** 代理渲染脏区回传 scratch (热路径零分配) */
     val proxyDirty = IntArray(4)
@@ -505,7 +505,7 @@ internal class AnimationState {
         playbackProxyW = 0
         playbackProxyH = 0
         playbackCacheRev = -1
-        prefetchGen++
+        prefetchGen.incrementAndGet()
         thumbRetry.clear()
         hasFrameClipboard = false
         audioClockFrame = -1

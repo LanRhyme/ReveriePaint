@@ -51,20 +51,40 @@ object FrameCachePolicy {
         budgetBytes: Long,
         keepFrame: Int,
         maxFrames: Int = MAX_FRAMES,
-    ): List<Int> {
-        if (frameBytes.isEmpty()) return emptyList()
-        var total = 0L
-        for (v in frameBytes.values) total += v
-        var count = frameBytes.size
-        val budget = if (budgetBytes <= 0L) MIN_BUDGET_BYTES else budgetBytes
-        if (total <= budget && count <= maxFrames) return emptyList()
+    ): List<Int> = framesToEvict(frameBytes, budgetBytes, keepFrame, maxFrames) { it }
 
-        val ordered = frameBytes.keys.sortedByDescending { abs(it - keepFrame) }
+    /** Read sizes in place. A full playback cache usually evicts just one frame. */
+    inline fun <T> framesToEvict(
+        frames: Map<Int, T>,
+        budgetBytes: Long,
+        keepFrame: Int,
+        maxFrames: Int = MAX_FRAMES,
+        sizeOf: (T) -> Long,
+    ): List<Int> {
+        if (frames.isEmpty()) return emptyList()
+        val budget = if (budgetBytes <= 0L) MIN_BUDGET_BYTES else budgetBytes
+        var total = 0L
+        var farthest = keepFrame
+        var farthestBytes = 0L
+        var maxDistance = -1L
+        for ((frame, value) in frames) {
+            val bytes = sizeOf(value)
+            total += bytes
+            val distance = abs(frame.toLong() - keepFrame)
+            if (distance > maxDistance) {
+                maxDistance = distance
+                farthest = frame
+                farthestBytes = bytes
+            }
+        }
+        if (total <= budget && frames.size <= maxFrames) return emptyList()
+        if (total - farthestBytes <= budget && frames.size - 1 <= maxFrames) return listOf(farthest)
+
+        val ordered = frames.keys.sortedByDescending { abs(it.toLong() - keepFrame) }
         val out = ArrayList<Int>()
         for (frame in ordered) {
-            if (total <= budget && count <= maxFrames) break
-            total -= frameBytes[frame] ?: 0L
-            count -= 1
+            if (total <= budget && frames.size - out.size <= maxFrames) break
+            total -= sizeOf(frames.getValue(frame))
             out.add(frame)
         }
         return out

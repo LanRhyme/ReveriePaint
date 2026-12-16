@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,7 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.core.*
 import com.reverie.paint.model.MemoryPressureLevel
 import com.reverie.paint.model.ProjectRenameError
@@ -73,7 +72,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeChild
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
-import com.reverie.paint.ui.painting.panels.SettingInfoRow
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 @Composable
 internal fun CanvasTabPage(
@@ -90,9 +90,14 @@ internal fun CanvasTabPage(
     val context = androidx.compose.ui.platform.LocalContext.current
     val resources = androidx.compose.ui.platform.LocalResources.current
 
-    LaunchedEffect(Unit) {
+    // Await each sample before scheduling another. A busy render thread should
+    // never accumulate polls, and a stale result must not overwrite a manual trim.
+    LaunchedEffect(vm, showMemoryDialog, isReleasingMem) {
+        if (isReleasingMem) return@LaunchedEffect
         while (true) {
-            vm.refreshRuntimeMemorySnapshot { memSnapshot = it }
+            memSnapshot = suspendCancellableCoroutine { continuation ->
+                vm.refreshRuntimeMemorySnapshot { continuation.resume(it) }
+            }
             delay(2000L)
         }
     }
@@ -130,62 +135,32 @@ internal fun CanvasTabPage(
     }
 
     if (showClearHistoryConfirm) {
-        Dialog(onDismissRequest = { if (!isReleasingMem) showClearHistoryConfirm = false }) {
-            Box(
-                modifier = Modifier
-                    .width(320.dp)
-                    .clip(Theme.cornerShape(16.dp))
-                    .background(Morandi.panel)
-                    .padding(20.dp),
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.canvas_memory_clear_history_title),
-                        color = Morandi.text,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = stringResource(R.string.canvas_memory_clear_history_desc),
-                        color = Morandi.subText,
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                    )
-                    Spacer(Modifier.height(18.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        ReTextButton(
-                            stringResource(R.string.common_cancel),
-                            { if (!isReleasingMem) showClearHistoryConfirm = false },
-                            textColor = Morandi.subText,
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        ReTextButton(
-                            stringResource(R.string.canvas_memory_btn_clear_history),
-                            onClick = {
-                                if (isReleasingMem) return@ReTextButton
-                                showClearHistoryConfirm = false
-                                isReleasingMem = true
-                                vm.manualClearUndoHistory { after ->
-                                    memSnapshot = after
-                                    isReleasingMem = false
-                                    val msg = resources.getString(
-                                        R.string.canvas_memory_toast_history_cleared,
-                                        RuntimeMemoryPolicy.formatBytes(after.appRssBytes),
-                                    )
-                                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            },
-                            textColor = Morandi.error,
-                            fontWeight = FontWeight.Bold,
+        ReConfirmDialog(
+            title = stringResource(R.string.canvas_memory_clear_history_title),
+            message = stringResource(R.string.canvas_memory_clear_history_desc),
+            confirmText = stringResource(R.string.canvas_memory_btn_clear_history),
+            isDestructive = true,
+            confirmEnabled = !isReleasingMem && memSnapshot.canClearHistory && !vm.isHistoryBlockedByTransform,
+            onDismiss = { showClearHistoryConfirm = false },
+            onConfirm = {
+                if (isReleasingMem || vm.isHistoryBlockedByTransform) return@ReConfirmDialog
+                showClearHistoryConfirm = false
+                isReleasingMem = true
+                vm.manualClearUndoHistory { after ->
+                    isReleasingMem = false
+                    val message = if (after == null) {
+                        resources.getString(R.string.common_failed)
+                    } else {
+                        memSnapshot = after
+                        resources.getString(
+                            R.string.canvas_memory_toast_history_cleared,
+                            RuntimeMemoryPolicy.formatBytes(after.appRssBytes),
                         )
                     }
+                    android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
                 }
-            }
-        }
+            },
+        )
     }
 
     // 解码与导入交给 vm.viewModelScope: 立即关闭设置面板会卸载 CanvasTabPage 并取消本地
@@ -364,10 +339,7 @@ internal fun CanvasTabPage(
                     modifier = Modifier
                         .weight(0.9f)
                         .clip(Theme.cornerShape(8.dp))
-                        .clickable {
-                            vm.refreshRuntimeMemorySnapshot { memSnapshot = it }
-                            showMemoryDialog = true
-                        }
+                        .clickable { showMemoryDialog = true }
                         .padding(horizontal = 4.dp, vertical = 2.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -657,145 +629,3 @@ private fun CanvasActionTile(
         )
     }
 }
-
-@Composable
-private fun RuntimeMemoryDialog(
-    snapshot: RuntimeMemorySnapshot,
-    isBusy: Boolean,
-    canClearHistory: Boolean,
-    onDismiss: () -> Unit,
-    onReleaseCache: () -> Unit,
-    onRequestClearHistory: () -> Unit,
-) {
-    val elevatedColor = remember { blendColors(Morandi.accent, Morandi.error, 0.55f) }
-    val (statusLabelRes, statusColor) = when (snapshot.pressureLevel) {
-        MemoryPressureLevel.NORMAL -> R.string.canvas_memory_status_normal to Morandi.accent
-        MemoryPressureLevel.ELEVATED -> R.string.canvas_memory_status_elevated to elevatedColor
-        MemoryPressureLevel.CRITICAL -> R.string.canvas_memory_status_critical to Morandi.error
-    }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .width(340.dp)
-                .clip(Theme.cornerShape(16.dp))
-                .background(Morandi.panel)
-                .padding(18.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.canvas_memory_dialog_title),
-                        color = Morandi.text,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(statusColor.copy(alpha = 0.16f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(statusLabelRes),
-                            color = statusColor,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(Theme.cornerShape(12.dp))
-                        .background(Morandi.panelHi.copy(alpha = 0.55f))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    SettingInfoRow(
-                        label = stringResource(R.string.canvas_memory_row_app),
-                        value = RuntimeMemoryPolicy.formatBytes(snapshot.appRssBytes),
-                    )
-                    SettingInfoRow(
-                        label = stringResource(R.string.canvas_memory_row_system),
-                        value = if (snapshot.sysTotalBytes > 0L) {
-                            "${RuntimeMemoryPolicy.formatBytes(snapshot.sysAvailBytes)} / ${RuntimeMemoryPolicy.formatBytes(snapshot.sysTotalBytes)}"
-                        } else {
-                            "-"
-                        },
-                    )
-                    SettingInfoRow(
-                        label = stringResource(R.string.canvas_memory_row_canvas_tiles),
-                        value = RuntimeMemoryPolicy.formatBytes(snapshot.kritaRealBytes),
-                    )
-                    SettingInfoRow(
-                        label = stringResource(R.string.canvas_memory_row_history),
-                        value = RuntimeMemoryPolicy.formatBytes(snapshot.kritaHistoryBytes),
-                    )
-                    SettingInfoRow(
-                        label = stringResource(R.string.canvas_memory_row_swap),
-                        value = RuntimeMemoryPolicy.formatBytes(snapshot.kritaSwapBytes),
-                    )
-                }
-
-                Text(
-                    text = stringResource(R.string.canvas_memory_release_hint),
-                    color = Morandi.subText,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(
-                                if (canClearHistory && !isBusy) Morandi.error.copy(alpha = 0.14f)
-                                else Morandi.panelHi.copy(alpha = 0.45f),
-                            )
-                            .clickable(enabled = canClearHistory && !isBusy) { onRequestClearHistory() }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.canvas_memory_btn_clear_history),
-                            color = if (canClearHistory && !isBusy) Morandi.error else Morandi.subText.copy(alpha = 0.5f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(
-                                if (!isBusy) Morandi.accent.copy(alpha = 0.2f)
-                                else Morandi.panelHi.copy(alpha = 0.45f),
-                            )
-                            .clickable(enabled = !isBusy) { onReleaseCache() }
-                            .padding(vertical = 9.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.canvas_memory_btn_release),
-                            color = if (!isBusy) Morandi.accent else Morandi.subText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-

@@ -4848,10 +4848,12 @@
     <string name="canvas_memory_row_system">系统可用 / 总计</string>
     <string name="canvas_memory_row_canvas_tiles">画布图层像素</string>
     <string name="canvas_memory_row_history">撤销历史占用</string>
+    <string name="canvas_memory_row_pool">瓦片缓存池</string>
+    <string name="canvas_memory_row_playback">动画帧缓存</string>
     <string name="canvas_memory_row_swap">磁盘缓存换出</string>
     <string name="canvas_memory_btn_release">立即释放缓存</string>
     <string name="canvas_memory_btn_clear_history">清空历史记录</string>
-    <string name="canvas_memory_release_hint">释放缓存仅清理可重建缓冲并将冷瓦片换出到磁盘，不会影响画布内容与撤销历史</string>
+    <string name="canvas_memory_release_hint">释放缓存会保留画布内容和撤销历史</string>
     <string name="canvas_memory_toast_released">已释放缓存，当前占用 %1$s（回收约 %2$s）</string>
     <string name="canvas_memory_toast_released_simple">已释放可回收缓存，当前占用 %1$s</string>
     <string name="canvas_memory_clear_history_title">确认清空历史记录</string>

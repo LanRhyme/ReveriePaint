@@ -24,6 +24,7 @@ data class RuntimeMemorySnapshot(
     val kritaSwapBytes: Long = 0L,
     val kritaTilesInMemory: Long = 0L,
     val canClearHistory: Boolean = false,
+    val playbackCacheBytes: Long = 0L,
 ) {
     val pressureLevel: MemoryPressureLevel
         get() = RuntimeMemoryPolicy.classifyPressure(appRssBytes, sysAvailBytes, sysTotalBytes, sysLowMemory)

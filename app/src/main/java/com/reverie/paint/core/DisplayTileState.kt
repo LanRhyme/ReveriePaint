@@ -190,11 +190,20 @@ internal class DisplayTileState {
         return cleared
     }
 
-    /** 渲染线程: 在内存紧张或手动清理时收缩空闲瓦片后备池与整图快照 (保留冷却队列以确保 HWUI 安全)。 */
-    fun trimMemory(aggressive: Boolean) {
+    /** Drop references only. Cooling tiles must never be recycled or reused early. */
+    fun trimMemory(aggressive: Boolean, keepSnapshot: Bitmap?) {
         spareReady.clear()
         if (aggressive) {
+            spareCoolingStage0.clear()
+            spareCoolingStage1.clear()
+            spareCoolingStage2.clear()
+        }
+        if (keepSnapshot == null) {
             releaseSnapshots()
+        } else if (aggressive) {
+            for (i in snapshots.indices) {
+                if (snapshots[i] !== keepSnapshot) snapshots[i] = null
+            }
         }
     }
 

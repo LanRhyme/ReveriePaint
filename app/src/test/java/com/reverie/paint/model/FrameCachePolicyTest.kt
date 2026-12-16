@@ -73,4 +73,26 @@ class FrameCachePolicyTest {
     fun `空缓存没有任何淘汰项`() {
         assertTrue(FrameCachePolicy.framesToEvict(emptyMap(), 64L * mb, keepFrame = 0).isEmpty())
     }
+
+    @Test
+    fun `direct cache sizing matches stable farthest first reference`() {
+        val frames = linkedMapOf(1 to "aa", 7 to "bbbb", 0 to "ccc", 4 to "dd", 2 to "e", 6 to "fff")
+        for (keep in listOf(0, 3, 4, Int.MAX_VALUE, Int.MIN_VALUE)) {
+            val order = frames.keys.sortedByDescending { kotlin.math.abs(it.toLong() - keep) }
+            for (budget in 1L..16L) {
+                for (cap in 0..frames.size) {
+                    val expected = mutableListOf<Int>()
+                    var left = frames.values.sumOf { it.length }
+                    for (key in order) {
+                        if (left <= budget && frames.size - expected.size <= cap) break
+                        expected.add(key)
+                        left -= frames.getValue(key).length
+                    }
+                    assertEquals(expected, FrameCachePolicy.framesToEvict(frames, budget, keep, cap) {
+                        it.length.toLong()
+                    })
+                }
+            }
+        }
+    }
 }

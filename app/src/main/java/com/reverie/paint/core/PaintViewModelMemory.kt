@@ -8,7 +8,7 @@ import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
-import android.graphics.Bitmap
+import android.os.Looper
 import android.os.Debug
 import android.system.Os
 import android.system.OsConstants
@@ -47,62 +47,46 @@ internal fun PaintViewModel.maxHeapBytes(): Long {
 internal fun PaintViewModel.playbackCacheBudgetBytes(): Long =
     FrameCachePolicy.budgetBytes(maxHeapBytes())
 
-/**
- * 按字节预算淘汰回放帧缓存。正在显示的位图永不回收 (它马上还要被绘制)。
- * 每缓存一帧调一次, 单帧开销只是遍历已缓存帧号。
- */
+/** Render thread only. Published frames can outlive eviction in an HWUI display list. */
 internal fun PaintViewModel.trimPlaybackRamCache(keepFrame: Int) {
     val cache = anim.playbackRamCache
-    if (cache.isEmpty()) return
-    val frameBytes = HashMap<Int, Long>(cache.size)
-    for ((frame, bmp) in cache) {
-        frameBytes[frame] = bmp.byteCount.toLong()
+    val evict = FrameCachePolicy.framesToEvict(cache, playbackCacheBudgetBytes(), keepFrame) {
+        it.allocationByteCount.toLong()
     }
-    val evict =
-        FrameCachePolicy.framesToEvict(
-            frameBytes,
-            playbackCacheBudgetBytes(),
-            keepFrame,
-            FrameCachePolicy.MAX_FRAMES,
-        )
-    if (evict.isEmpty()) return
-    val showing = displayBitmap
-    for (frame in evict) {
-        val bmp = cache.remove(frame) ?: continue
-        if (bmp === showing) continue
-        if (!bmp.isRecycled) bmp.recycle()
-    }
+    for (frame in evict) cache.remove(frame)
 }
 
-/** 释放可重建的缓存。[aggressive] 为 true 时连图层缩略图一起丢 (内存压力下的选择) */
+private fun PaintViewModel.trimDisplayCaches(aggressive: Boolean) {
+    val inUse = (referenceWindowOpen && referenceActiveTab == 1) ||
+        liquifyPresentation.isPending(liquifyPresentationGesture)
+    val dropSnapshot = !inUse && displayTiles.hasSnapshots && displayTiles.published != null
+    displayTiles.trimMemory(aggressive, if (inUse) displayBitmap else null)
+    if (dropSnapshot) displayBitmap = null
+}
+
+/** Memory callbacks and allocation retries may arrive on different threads. */
 internal fun PaintViewModel.releaseReclaimableCaches(aggressive: Boolean) {
-    val showing = displayBitmap
-    for ((_, bmp) in anim.playbackRamCache) {
-        if (bmp !== showing && !bmp.isRecycled) bmp.recycle()
-    }
-    anim.playbackRamCache.clear()
-    if (aggressive) {
-        clearLayerThumbs()
-    }
+    if (aggressive) clearLayerThumbs()
     BrushThumbCache.trim(aggressive)
     BrushStrokePreviewCache.trim(aggressive)
     BrushThumbCache.trimAllUiCaches(aggressive)
-    val rh = renderHandler
-    if (rh != null) {
-        rh.post {
-            val keepRefSnapshot = referenceWindowOpen && referenceActiveTab == 1
-            displayTiles.trimMemory(aggressive = aggressive || !keepRefSnapshot)
-            if (displayTiles.published != null && !keepRefSnapshot) {
-                displayBitmap = null
-            }
-            runCatching { ReverieCoreBridge.trimNativeMemory(aggressive) }
-        }
+    anim.prefetchGen.incrementAndGet()
+    val rh = renderHandler ?: return
+    val onRenderThread = Looper.myLooper() == rh.looper
+    // An allocation retry on this thread needs room immediately. Defer tile and
+    // native cleanup until the current render has finished using its scratch buffers.
+    if (onRenderThread) anim.playbackRamCache.clear()
+    rh.post {
+        if (!onRenderThread) anim.playbackRamCache.clear()
+        trimDisplayCaches(aggressive)
+        runCatching { ReverieCoreBridge.trimNativeMemory(aggressive) }
     }
 }
 
 private fun PaintViewModel.collectProcessAndSystemSnapshot(
     nativeStats: LongArray?,
     canClearHistory: Boolean,
+    playbackCacheBytes: Long = 0L,
 ): RuntimeMemorySnapshot {
     var availMem = 0L
     var totalMem = 0L
@@ -141,83 +125,58 @@ private fun PaintViewModel.collectProcessAndSystemSnapshot(
         kritaSwapBytes = nativeStats?.getOrNull(4) ?: 0L,
         kritaTilesInMemory = nativeStats?.getOrNull(5) ?: 0L,
         canClearHistory = canClearHistory,
+        playbackCacheBytes = playbackCacheBytes,
     )
 }
 
-/** 在引擎线程采集 Krita 瓦片统计并汇总进程 RSS 与系统可用内存，通过 [onResult] 回到主线程。 */
-internal fun PaintViewModel.refreshRuntimeMemorySnapshot(onResult: (RuntimeMemorySnapshot) -> Unit) {
-    val rh = renderHandler
-    if (rh == null) {
-        onResult(collectProcessAndSystemSnapshot(null, false))
-        return
-    }
-    rh.post {
-        val stats = runCatching { ReverieCoreBridge.nativeMemoryStats() }.getOrNull()
-        val hasHistory = runCatching { ReverieCoreBridge.canUndo() || ReverieCoreBridge.canRedo() }.getOrDefault(false)
-        val snap = collectProcessAndSystemSnapshot(stats, hasHistory)
-        mainHandler.post { onResult(snap) }
-    }
+private fun PaintViewModel.collectRuntimeMemorySnapshot(): RuntimeMemorySnapshot {
+    val stats = runCatching { ReverieCoreBridge.nativeMemoryStats() }.getOrNull()
+    val history = runCatching { ReverieCoreBridge.canUndo() || ReverieCoreBridge.canRedo() }.getOrDefault(false)
+    val playbackBytes = anim.playbackRamCache.values.sumOf { it.allocationByteCount.toLong() }
+    return collectProcessAndSystemSnapshot(stats, history, playbackBytes)
 }
 
-/** 用户主动「立即释放缓存」: 清理可重建缓冲、冷瓦片换出到磁盘，绝不动撤销历史。 */
+internal fun PaintViewModel.refreshRuntimeMemorySnapshot(onResult: (RuntimeMemorySnapshot) -> Unit) {
+    val posted = renderHandler?.post {
+        val snapshot = collectRuntimeMemorySnapshot()
+        mainHandler.post { onResult(snapshot) }
+    }
+    if (posted != true) onResult(collectProcessAndSystemSnapshot(null, false))
+}
+
+/** Measure before dropping any cache, then sample again behind the queued render-thread trim. */
 internal fun PaintViewModel.manualReleaseCaches(
     onDone: (before: RuntimeMemorySnapshot, after: RuntimeMemorySnapshot) -> Unit,
 ) {
-    val beforeHolder = arrayOfNulls<RuntimeMemorySnapshot>(1)
-    val afterHolder = arrayOfNulls<RuntimeMemorySnapshot>(1)
-    val showing = displayBitmap
-    for ((_, bmp) in anim.playbackRamCache) {
-        if (bmp !== showing && !bmp.isRecycled) bmp.recycle()
-    }
-    anim.playbackRamCache.clear()
-    clearLayerThumbs()
-    realInkSink?.trimMemory()
-    runCore(render = false, after = {
-        val before = beforeHolder[0] ?: collectProcessAndSystemSnapshot(null, false)
-        val after = afterHolder[0] ?: collectProcessAndSystemSnapshot(null, false)
-        onDone(before, after)
-    }) {
-        val beforeStats = runCatching { ReverieCoreBridge.nativeMemoryStats() }.getOrNull()
-        val beforeHasHistory = runCatching { ReverieCoreBridge.canUndo() || ReverieCoreBridge.canRedo() }.getOrDefault(false)
-        beforeHolder[0] = collectProcessAndSystemSnapshot(beforeStats, beforeHasHistory)
-
-        displayTiles.trimMemory(aggressive = true)
-        if (displayTiles.published != null && !(referenceWindowOpen && referenceActiveTab == 1)) {
-            displayBitmap = null
-        }
-        runCatching { ReverieCoreBridge.trimNativeMemory(true) }
-        // 用户主动释放: 空闲 ONNX 会话一并摘掉 (close 走后台线程, 不占引擎线程)
+    refreshRuntimeMemorySnapshot { before ->
+        releaseReclaimableCaches(aggressive = true)
+        realInkSink?.trimMemory()
         com.reverie.paint.core.plugin.ModelSessionCache.evictIdle()
-        System.gc()
-
-        val afterStats = runCatching { ReverieCoreBridge.nativeMemoryStats() }.getOrNull()
-        val afterHasHistory = runCatching { ReverieCoreBridge.canUndo() || ReverieCoreBridge.canRedo() }.getOrDefault(false)
-        afterHolder[0] = collectProcessAndSystemSnapshot(afterStats, afterHasHistory)
+        refreshRuntimeMemorySnapshot { after -> onDone(before, after) }
     }
 }
 
 /** 用户二次确认「清空历史记录」: 释放撤销/重做栈占据的大量历史瓦片，不改动当前画布像素。 */
 internal fun PaintViewModel.manualClearUndoHistory(
-    onDone: (after: RuntimeMemorySnapshot) -> Unit,
+    onDone: (after: RuntimeMemorySnapshot?) -> Unit,
 ) {
-    if (isHistoryBlockedByTransform) return
+    if (isHistoryBlockedByTransform) {
+        onDone(null)
+        return
+    }
     val afterHolder = arrayOfNulls<RuntimeMemorySnapshot>(1)
     val session = historySession
     session.hide()
     runCore(render = false, after = {
-        if (historySession === session && !session.busy) resetHistorySession()
-        onDone(afterHolder[0] ?: collectProcessAndSystemSnapshot(null, false))
+        val result = afterHolder[0]?.takeIf { historySession === session }
+        if (result != null && !session.busy) resetHistorySession()
+        onDone(result)
     }) {
+        if (historySession !== session || isHistoryBlockedByTransform) return@runCore
         ReverieCoreBridge.clearUndoHistory()
-        displayTiles.trimMemory(aggressive = true)
-        if (displayTiles.published != null && !(referenceWindowOpen && referenceActiveTab == 1)) {
-            displayBitmap = null
-        }
+        trimDisplayCaches(aggressive = true)
         runCatching { ReverieCoreBridge.trimNativeMemory(true) }
-        System.gc()
-        val stats = runCatching { ReverieCoreBridge.nativeMemoryStats() }.getOrNull()
-        val hasHistory = runCatching { ReverieCoreBridge.canUndo() || ReverieCoreBridge.canRedo() }.getOrDefault(false)
-        afterHolder[0] = collectProcessAndSystemSnapshot(stats, hasHistory)
+        afterHolder[0] = collectRuntimeMemorySnapshot()
     }
 }
 
@@ -267,13 +226,6 @@ internal fun PaintViewModel.unregisterMemoryPressureCallbacks() {
     }
 }
 
-/** 回放/动画结束后释放帧缓存 */
-internal fun PaintViewModel.recyclePlaybackBitmap(bmp: Bitmap?) {
-    if (bmp == null || bmp.isRecycled) return
-    if (bmp === displayBitmap) return
-    bmp.recycle()
-}
-
 /** 当前设备可用内存或 Native 堆是否偏紧（用于保存前主动腾挪缓存） */
 internal fun PaintViewModel.isMemoryTight(): Boolean {
     if (!isAppContextReady()) return false
@@ -308,7 +260,6 @@ internal fun PaintViewModel.releaseCachesAndSave() {
     showLowMemoryDialog = false
     releaseReclaimableCaches(aggressive = true)
     realInkSink?.trimMemory()
-    System.gc()
     val name = docName.ifBlank {
         getString(R.string.project_default_name).ifBlank { "Untitled Artwork" }
     }
