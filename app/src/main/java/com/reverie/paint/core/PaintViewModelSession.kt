@@ -346,6 +346,7 @@ internal fun PaintViewModel.resetDocumentTasks() {
     previous.filterPreview.getAndSet(null)?.let { renderHandler?.removeCallbacks(it) }
     isFilterAdjustActive = false
     transformSession.resetForDocument()
+    if (currentToolId == Tool.TRANSFORM.id) currentToolId = Tool.BRUSH.id
     canvasEditBusy = false
     canvasEditCapabilities = 0
     canvasClipboardAvailable = true

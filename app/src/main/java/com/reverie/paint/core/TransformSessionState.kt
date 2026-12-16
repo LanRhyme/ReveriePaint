@@ -29,6 +29,7 @@ internal class TransformSessionState {
     var canUndoSelection by mutableStateOf(false)
     var canRedoSelection by mutableStateOf(false)
 
+    private var documentResetHook: (() -> Unit)? = null
     var cancelHook: (() -> Unit)? = null
         private set
     var undoHook: (() -> Boolean)? = null
@@ -42,6 +43,8 @@ internal class TransformSessionState {
 
     /** 保留仍挂载的画布回调，但作废上一份文档的预览、求解和选区历史。 */
     fun resetForDocument() {
+        // 先停用 UI 手势，避免离开变换工具时将旧画布上的移动自动提交到新文档。
+        documentResetHook?.invoke()
         begin(copyOnly = false, selectionPending = false)
         clearPendingSolve()
         discardSelectionHistory()
@@ -103,13 +106,15 @@ internal class TransformSessionState {
         puppetSolvePending = false
     }
 
-    fun bindHooks(cancel: () -> Unit, undo: () -> Boolean) {
+    fun bindHooks(cancel: () -> Unit, onDocumentReset: (() -> Unit)? = null, undo: () -> Boolean) {
+        documentResetHook = onDocumentReset
         cancelHook = cancel
         undoHook = undo
     }
 
     fun unbindHooks(cancel: () -> Unit) {
         if (cancelHook !== cancel) return
+        documentResetHook = null
         cancelHook = null
         undoHook = null
     }

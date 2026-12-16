@@ -685,7 +685,7 @@ fun PaintingPage(
     }
 
     androidx.compose.runtime.DisposableEffect(vm, tfState) {
-        vm.transformSession.bindHooks(cancelTransform) {
+        vm.transformSession.bindHooks(cancelTransform, onDocumentReset = { tfState.active = false }) {
             val undone = tfState.active && tfState.popGestureUndo()
             if (undone && tfState.mode == TransformMode.PUPPET) {
                 vm.solvePuppetWarp(tfState)
