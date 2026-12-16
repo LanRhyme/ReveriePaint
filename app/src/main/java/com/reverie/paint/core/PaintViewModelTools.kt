@@ -1028,8 +1028,7 @@ internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
         runCore(render = false) { com.reverie.paint.core.brushstore.BrushApply.applyToolMode(mode) }
     }
     if (toolId != "lasso") {
-        lassoMultiPoints = emptyList()
-        lassoSegmentCounts.clear()
+        selectionSession.clearLasso()
     }
     if (toolId != "picker") {
         isTemporaryPicker = false
@@ -1273,7 +1272,7 @@ internal fun PaintViewModel.selectShape(
     y2: Int,
 ) {
     discardTransientTransformSelection()
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     val vw = (renderW.takeIf { it > 0 } ?: docWidth.coerceAtLeast(1)).toFloat()
     val vh = (renderH.takeIf { it > 0 } ?: docHeight.coerceAtLeast(1)).toFloat()
     val dw = if (docWidth > 0) docWidth.toFloat() else vw
@@ -1294,12 +1293,10 @@ internal fun PaintViewModel.selectShape(
         }
     }
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath ?: (if (ov != null) fallbackPath else null)
-        hasSelection = ov != null
+        selectionSession.overlay = ov
     }) {
         ReverieCoreBridge.selectShape(kind, x1, y1, x2, y2)
-        ov = buildSelectionOverlayLocked()
+        ov = buildSelectionOverlayLocked(fallbackPath)
     }
 }
 
@@ -1308,7 +1305,7 @@ internal fun PaintViewModel.selectPolygon(points: List<Pair<Int, Int>>) {
     discardTransientTransformSelection()
     val xs = IntArray(points.size) { points[it].first }
     val ys = IntArray(points.size) { points[it].second }
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     val vw = (renderW.takeIf { it > 0 } ?: docWidth.coerceAtLeast(1)).toFloat()
     val vh = (renderH.takeIf { it > 0 } ?: docHeight.coerceAtLeast(1)).toFloat()
     val dw = if (docWidth > 0) docWidth.toFloat() else vw
@@ -1325,12 +1322,10 @@ internal fun PaintViewModel.selectPolygon(points: List<Pair<Int, Int>>) {
         close()
     }
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath ?: (if (ov != null) fallbackPath else null)
-        hasSelection = ov != null
+        selectionSession.overlay = ov
     }) {
         ReverieCoreBridge.selectPolygon(xs, ys, points.size)
-        ov = buildSelectionOverlayLocked()
+        ov = buildSelectionOverlayLocked(fallbackPath)
     }
 }
 
@@ -1557,8 +1552,7 @@ internal fun PaintViewModel.undo(
     }
     transformSession.canUndoSelection = false
     transformSession.transientSelectionPending = false
-    var restoredOverlay: android.graphics.Bitmap? = null
-    var restoredOutline: androidx.compose.ui.graphics.Path? = null
+    var restoredOverlay: SelectionOverlay? = null
     var didUndo = false
     runCore(render = false, after = {
         pendingHistoryOps.decrementAndGet()
@@ -1583,9 +1577,7 @@ internal fun PaintViewModel.undo(
             }
         }
         if (restoredOverlay != null) {
-            selectionOverlayBitmap = restoredOverlay
-            selectionOutlinePath = restoredOutline
-            hasSelection = true
+            selectionSession.overlay = restoredOverlay
         } else {
             refreshSelection()
         }
@@ -1682,7 +1674,6 @@ internal fun PaintViewModel.undo(
                     try {
                         ReverieCoreBridge.loadStoredSelection(preIdx, 0)
                         restoredOverlay = buildSelectionOverlayLocked()
-                        restoredOutline = pendingSelectionOutlinePath
                     } finally {
                         if (!collab.isActive) {
                             ReverieCoreBridge.setUndoCaptureEnabled(true)

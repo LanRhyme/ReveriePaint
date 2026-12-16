@@ -842,6 +842,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             // 先清空上一份文档的全部分格会话镜像 (含 panelCrossMaskStamp 等跨格缓存),
             // 再还原本工程的折叠状态与分格默认值
             resetPanelSessionState()
+            selectionSession.reset()
             clearLayerThumbs()
             resetPluginRuntimeState()
             com.reverie.paint.core.plugin.PluginEvents.post("document.opened", docName)
@@ -2165,6 +2166,7 @@ private fun PaintViewModel.performGoHomeNow() {
     resetAnimationState()
     // 分格镜像同样是文档级缓存: 回主页即清, 下次进入任何画布都不会残留旧格框
     resetPanelSessionState()
+    selectionSession.reset()
     resetPluginRuntimeState()
     com.reverie.paint.core.plugin.PluginEvents.post("document.closed")
     // 释放切层闪现位图池, 避免回到主页时常驻内存
@@ -2350,6 +2352,7 @@ internal fun PaintViewModel.startPainting(
             collapsedGroupKeys = emptySet()
             // 新文档无分格树: 清空旧文档的全部分格会话镜像, 避免旧格框残留在新画布
             resetPanelSessionState()
+            selectionSession.reset()
             clearLayerThumbs()
             resetPluginRuntimeState()
             com.reverie.paint.core.plugin.PluginEvents.post("document.opened", docName)
@@ -2370,7 +2373,6 @@ internal fun PaintViewModel.startPainting(
                 renderW = w
                 renderH = h
                 displayBufferInvalid = true
-                mainHandler.post { savedSelections.clear() }
                 val bgName = getString(R.string.layer_default_background)
                 val layer1Name = getString(R.string.layer_default_paint_layer, 1)
                 if (ReverieCoreBridge.layerCount() >= 2) {

@@ -2317,12 +2317,10 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
 
                 // 2. 将本次点击或拖拽段加入点列表
                 if (subMode == LassoSubMode.POLYLINE || isTap) {
-                    v.lassoMultiPoints = v.lassoMultiPoints + (docPos.x.toInt() to docPos.y.toInt())
-                    v.lassoSegmentCounts.add(1)
+                    v.selectionSession.appendPoint(docPos.x.toInt() to docPos.y.toInt())
                 } else {
                     val pts = lassoPoints.map { it.x.toInt() to it.y.toInt() }
-                    v.lassoMultiPoints = v.lassoMultiPoints + pts
-                    v.lassoSegmentCounts.add(pts.size)
+                    v.selectionSession.appendSegment(pts)
                 }
 
                 // 3. 混合模式下：若刚画完的自由笔画本身形成闭环（终点靠近初始起点），直接闭合提交

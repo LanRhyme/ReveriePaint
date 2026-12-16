@@ -1182,8 +1182,9 @@ class PaintViewModel : ViewModel() {
 
     var selectionMode by mutableIntStateOf(0) // 0: 替换, 1: 添加, 2: 减去, 3: 相交
     var lassoSubMode by mutableIntStateOf(LassoSubMode.FREEHAND) // 0: 自由描画, 1: 折线, 2: 自由+折线
-    var lassoMultiPoints by mutableStateOf<List<Pair<Int, Int>>>(emptyList())
-    var lassoSegmentCounts = mutableListOf<Int>()
+    internal val selectionSession = SelectionSessionState()
+    val lassoMultiPoints get() = selectionSession.points
+    val lassoSegmentCounts get() = selectionSession.segmentCounts
     var customUndoHook: (() -> Boolean)? = null
     var selectionTolerance by mutableIntStateOf(24)
     var selectionSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
@@ -1193,7 +1194,7 @@ class PaintViewModel : ViewModel() {
     var selectionSmoothRadius by mutableIntStateOf(0) // 平滑 (0..16 px)
 
     // 存储选区 / 选区历史
-    val savedSelections = androidx.compose.runtime.mutableStateListOf<SavedSelectionUiItem>()
+    val savedSelections get() = selectionSession.saved
     var savedSelectionsPopupOpen by mutableStateOf(false)
 
     var pickerSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
@@ -2300,16 +2301,9 @@ class PaintViewModel : ViewModel() {
         get() = appContext.getSharedPreferences("paint_prefs", android.content.Context.MODE_PRIVATE)
 
 
-    var selectionMask: ByteArray? by mutableStateOf(null)
-    var hasSelection by mutableStateOf(false)
-
-    // Semi-transparent blue overlay bitmap built from the mask, drawn on top
-    // of the canvas so the user can see the active selection (Krita-style)
-    var selectionOverlayBitmap: android.graphics.Bitmap? by mutableStateOf(null)
-
-    // Vector outline path of the active selection (document coords centered at origin)
-    var selectionOutlinePath: androidx.compose.ui.graphics.Path? by mutableStateOf(null)
-    @Volatile internal var pendingSelectionOutlinePath: androidx.compose.ui.graphics.Path? = null
+    val hasSelection get() = selectionSession.overlay != null
+    val selectionOverlayBitmap get() = selectionSession.overlay?.bitmap
+    val selectionOutlinePath get() = selectionSession.overlay?.outline
 
     /** 当前笔刷的归一化轮廓多边形集合 (每个多边形为 FloatArray: [x0, y0, x1, y1, ...], 坐标在 [-1, 1]) */
     var brushOutlinePolygons: List<FloatArray>? by mutableStateOf(null)

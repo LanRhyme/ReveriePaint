@@ -351,10 +351,7 @@ internal fun PaintViewModel.copyOrCutSelection(cut: Boolean, toNewLayer: Boolean
                 refreshLayerThumbs(force = layerThumbsVisible, onlyLayerIds = thumbIds)
             }
             selectedLayerIndices = emptySet()
-            selectionMask = null
-            hasSelection = false
-            selectionOverlayBitmap = null
-            selectionOutlinePath = null
+            selectionSession.overlay = null
             transformSession.begin(copyOnly = false, selectionPending = true)
             currentToolId = Tool.TRANSFORM.id
         }) {

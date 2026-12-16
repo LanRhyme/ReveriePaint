@@ -1323,16 +1323,13 @@ internal fun PaintViewModel.dispatchPluginHostApi(
             // 选区不属于图层内容: 不能 notify (那会把文档标脏, 拉起自动保存/延时摄影/缩略图重刷)
             var invalid = false
             var loaded = false
-            var overlay: android.graphics.Bitmap? = null
-            var outline: androidx.compose.ui.graphics.Path? = null
+            var overlay: SelectionOverlay? = null
             val ok = engineSync(
                 // 镜像更新并入 afterMain: 单独再排一次 mainSync 会在超时时出现"报错但镜像稍后仍生效"
                 afterMain = {
                     if (method == "selection.load") {
                         if (loaded) {
-                            hasSelection = true
-                            selectionOverlayBitmap = overlay
-                            selectionOutlinePath = outline
+                            selectionSession.overlay = overlay
                             PluginEvents.post("selection.changed")
                         }
                     } else {
@@ -1351,8 +1348,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(
                     loaded = ReverieCoreBridge.loadStoredSelection(index, mode)
                     if (loaded) {
                         overlay = buildSelectionOverlayLocked()
-                        // 轮廓与位图必须同源: 在引擎线程一并捕获, 不在主线程重读共享的 pending 字段
-                        outline = pendingSelectionOutlinePath
                         refreshDisplay()
                     }
                     loaded

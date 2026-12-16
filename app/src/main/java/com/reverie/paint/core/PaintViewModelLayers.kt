@@ -1425,12 +1425,9 @@ internal fun PaintViewModel.cancelSoloIfSwitchingLayer() {
 
 
 internal fun PaintViewModel.selectionFromLayer(i: Int, mode: Int = 0) {
-    var ov: android.graphics.Bitmap? = null
-    var has = false
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = has && ov != null
+        selectionSession.overlay = ov
         com.reverie.paint.core.plugin.PluginEvents.post("selection.changed")
         notifyLayerChanged()
         if (hasSelection) {
@@ -1446,17 +1443,14 @@ internal fun PaintViewModel.selectionFromLayer(i: Int, mode: Int = 0) {
         }
     }) {
         val ok = ReverieCoreBridge.selectionFromLayer(i, mode)
-        has = ok && ReverieCoreBridge.hasSelection()
-        if (has) {
+        if (ok && ReverieCoreBridge.hasSelection()) {
             ov = buildSelectionOverlayLocked()
         }
     }
 }
 
 internal fun PaintViewModel.clearSelection() {
-    hasSelection = false
-    selectionOverlayBitmap = null
-    selectionOutlinePath = null
+    selectionSession.overlay = null
     runCore(render = false, after = {
         com.reverie.paint.core.plugin.PluginEvents.post("selection.changed")
         notifyLayerChanged()

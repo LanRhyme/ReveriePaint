@@ -24,11 +24,9 @@ internal fun PaintViewModel.updateSelectionMode(mode: Int) {
 }
 
 internal fun PaintViewModel.featherSelection(radius: Int) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.featherSelection(radius)
@@ -37,11 +35,9 @@ internal fun PaintViewModel.featherSelection(radius: Int) {
 }
 
 internal fun PaintViewModel.expandSelection(px: Int) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.expandSelection(px)
@@ -50,11 +46,9 @@ internal fun PaintViewModel.expandSelection(px: Int) {
 }
 
 internal fun PaintViewModel.contractSelection(px: Int) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.contractSelection(px)
@@ -71,11 +65,9 @@ internal fun PaintViewModel.applySelectionModifiers(
     smooth: Int = selectionSmoothRadius,
     feather: Int = selectionFeatherRadius,
 ) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         refreshUndoCounts()
         PluginEvents.post("selection.changed")
     }) {
@@ -85,11 +77,9 @@ internal fun PaintViewModel.applySelectionModifiers(
 }
 
 internal fun PaintViewModel.smoothSelection(radius: Int) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.smoothSelection(radius)
@@ -110,15 +100,14 @@ internal fun PaintViewModel.selectionOverlaySize(): Pair<Int, Int> =
 /** Build the selection overlay bitmap on the render thread (must be
  *  called inside a runCore op). 叠加层按 [selectionOverlaySize] 的预算降采样,
  *  绘制侧再拉伸到画布矩形。 */
-internal fun PaintViewModel.buildSelectionOverlayLocked(): android.graphics.Bitmap? {
+internal fun PaintViewModel.buildSelectionOverlayLocked(
+    fallbackPath: androidx.compose.ui.graphics.Path? = null,
+): SelectionOverlay? {
     // The C++ side samples the selection mask at the requested stride and
     // returns the ARGB overlay pixels directly - one JNI round trip
     // instead of a full-document mask readBytes plus a 2M-pixel scan here
     val (vw, vh) = selectionOverlaySize()
-    val px = ReverieCoreBridge.selectionOverlayScaled(vw, vh) ?: run {
-        pendingSelectionOutlinePath = null
-        return null
-    }
+    val px = ReverieCoreBridge.selectionOverlayScaled(vw, vh) ?: return null
     val bmp = android.graphics.Bitmap.createBitmap(vw, vh, android.graphics.Bitmap.Config.ARGB_8888)
     bmp.setPixels(px, 0, vw, 0, 0, vw, vh)
 
@@ -127,7 +116,7 @@ internal fun PaintViewModel.buildSelectionOverlayLocked(): android.graphics.Bitm
     } catch (_: Throwable) {
         null
     }
-    if (outlineData != null && outlineData.isNotEmpty()) {
+    val outline = if (outlineData != null && outlineData.isNotEmpty()) {
         val numPolys = outlineData[0]
         val path = androidx.compose.ui.graphics.Path()
         var idx = 1
@@ -178,20 +167,18 @@ internal fun PaintViewModel.buildSelectionOverlayLocked(): android.graphics.Bitm
                 idx += count * 2
             }
         }
-        pendingSelectionOutlinePath = path
+        path
     } else {
-        pendingSelectionOutlinePath = null
+        fallbackPath
     }
 
-    return bmp
+    return SelectionOverlay(bmp, outline)
 }
 
 internal fun PaintViewModel.refreshSelection() {
-    var result: android.graphics.Bitmap? = null
+    var result: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = result
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = result != null
+        selectionSession.overlay = result
     }) {
         result = buildSelectionOverlayLocked()
     }
@@ -200,28 +187,16 @@ internal fun PaintViewModel.refreshSelection() {
 // Clear only the displayed overlay (replace mode: finger-down clears the
 // old selection immediately; the C++ selection is committed on release)
 internal fun PaintViewModel.clearSelectionOverlayLocal() {
-    pendingSelectionOutlinePath = null
-    selectionOverlayBitmap = null
-    selectionOutlinePath = null
-    selectionMask = null
-    hasSelection = false
+    selectionSession.overlay = null
 }
 
 internal fun PaintViewModel.clearSelectionAction() {
     if (transformSession.transientSelectionPending) {
         discardTransientTransformSelection()
     }
-    pendingSelectionOutlinePath = null
-    selectionMask = null
-    hasSelection = false
-    selectionOverlayBitmap = null
-    selectionOutlinePath = null
+    selectionSession.overlay = null
     runCore(after = {
-        pendingSelectionOutlinePath = null
-        selectionMask = null
-        hasSelection = false
-        selectionOverlayBitmap = null
-        selectionOutlinePath = null
+        selectionSession.overlay = null
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.clearSelection()
@@ -232,11 +207,9 @@ internal fun PaintViewModel.clearSelectionAction() {
 internal fun PaintViewModel.selectAllAction() {
     discardTransientTransformSelection()
     val layerIdx = currentLayerIndex
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectionFromLayer(layerIdx)
@@ -247,11 +220,9 @@ internal fun PaintViewModel.selectAllAction() {
 /** 全选整个画布矩形 (区别于 [selectAllAction] 的按图层 alpha 选区)。 */
 internal fun PaintViewModel.selectAllCanvasAction() {
     discardTransientTransformSelection()
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectAll()
@@ -261,11 +232,9 @@ internal fun PaintViewModel.selectAllCanvasAction() {
 
 internal fun PaintViewModel.invertSelectionAction() {
     discardTransientTransformSelection()
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.invertSelection()
@@ -274,56 +243,6 @@ internal fun PaintViewModel.invertSelectionAction() {
 }
 
 
-
-/** Live lasso preview: fill the current polygon into the overlay while
- *  the finger moves (throttled from CanvasView), without committing.
- *  The real selection replaces it on release. */
-internal fun PaintViewModel.previewLasso(points: List<Pair<Int, Int>>) {
-    if (points.size < 3) return
-    val xs = IntArray(points.size) { points[it].first }
-    val ys = IntArray(points.size) { points[it].second }
-    val (vw, vh) = selectionOverlaySize()
-    var ov: android.graphics.Bitmap? = null
-    runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        hasSelection = ov != null
-    }) {
-        val px = ReverieCoreBridge.previewLassoOverlay(xs, ys, points.size, vw, vh)
-        if (px != null) {
-            ov = android.graphics.Bitmap.createBitmap(vw, vh, android.graphics.Bitmap.Config.ARGB_8888)
-            ov!!.setPixels(px, 0, vw, 0, 0, vw, vh)
-        }
-    }
-}
-
-
-
-/** Synchronous final lasso preview: on release, refresh the overlay to
- *  the exact final path BEFORE the committed selection lands, so the
- *  preview -> committed transition has no visible jump. Bounded wait. */
-internal fun PaintViewModel.previewLassoSync(points: List<Pair<Int, Int>>) {
-    if (points.size < 3) return
-    val xs = IntArray(points.size) { points[it].first }
-    val ys = IntArray(points.size) { points[it].second }
-    val (vw, vh) = selectionOverlaySize()
-    var ov: android.graphics.Bitmap? = null
-    val latch = java.util.concurrent.CountDownLatch(1)
-    runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        hasSelection = ov != null
-        latch.countDown()
-    }) {
-        val px = ReverieCoreBridge.previewLassoOverlay(xs, ys, points.size, vw, vh)
-        if (px != null) {
-            ov = android.graphics.Bitmap.createBitmap(vw, vh, android.graphics.Bitmap.Config.ARGB_8888)
-            ov!!.setPixels(px, 0, vw, 0, 0, vw, vh)
-        }
-    }
-    try {
-        latch.await(60, java.util.concurrent.TimeUnit.MILLISECONDS)
-    } catch (_: InterruptedException) {
-    }
-}
 
 internal fun PaintViewModel.lassoSelect(points: List<Pair<Int, Int>>) {
     if (points.size < 3) return
@@ -345,22 +264,19 @@ internal fun PaintViewModel.lassoSelect(points: List<Pair<Int, Int>>) {
         }
         close()
     }
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath ?: (if (ov != null) fallbackPath else null)
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.lassoSelect(xs, ys, points.size)
-        ov = buildSelectionOverlayLocked()
+        ov = buildSelectionOverlayLocked(fallbackPath)
     }
 }
 
 internal fun PaintViewModel.updateLassoSubMode(mode: Int) {
     lassoSubMode = mode.coerceIn(0, 2)
-    lassoMultiPoints = emptyList()
-    lassoSegmentCounts.clear()
+    selectionSession.clearLasso()
     saveToolOptions()
 }
 
@@ -371,26 +287,14 @@ internal fun PaintViewModel.finishLassoMulti() {
     } else if (pts.isNotEmpty()) {
         showActionToast(R.string.toast_selection_points_min, R.drawable.ic_lasso)
     }
-    lassoMultiPoints = emptyList()
-    lassoSegmentCounts.clear()
+    selectionSession.clearLasso()
 }
 
 internal fun PaintViewModel.cancelLassoMulti() {
-    lassoMultiPoints = emptyList()
-    lassoSegmentCounts.clear()
+    selectionSession.clearLasso()
 }
 
-internal fun PaintViewModel.undoLassoPoint(): Boolean {
-    if (lassoMultiPoints.isEmpty()) return false
-    val count = if (lassoSegmentCounts.isNotEmpty()) {
-        lassoSegmentCounts.removeAt(lassoSegmentCounts.lastIndex)
-    } else {
-        1
-    }
-    val newSize = (lassoMultiPoints.size - count).coerceAtLeast(0)
-    lassoMultiPoints = lassoMultiPoints.take(newSize)
-    return true
-}
+internal fun PaintViewModel.undoLassoPoint(): Boolean = selectionSession.undoSegment()
 
 // Magic-wand / similar-color tolerance (0-255, default 24 like Krita)
 
@@ -617,16 +521,14 @@ internal fun PaintViewModel.selectContiguous(
     smooth: Int = selectionSmoothRadius,
 ) {
     discardTransientTransformSelection()
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     val t0 = System.nanoTime()
     runCore(render = false, after = {
         android.util.Log.d(
             "ReverieSel",
             "wand total=${(System.nanoTime() - t0) / 1_000_000}ms (queued=${hQueued()})",
         )
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap, smooth)
@@ -644,16 +546,14 @@ internal fun PaintViewModel.selectSimilar(
     val expand = selectionExpand
     val feather = selectionFeatherRadius
     val smooth = selectionSmoothRadius
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     val t0 = System.nanoTime()
     runCore(render = false, after = {
         android.util.Log.d(
             "ReverieSel",
             "similar total=${(System.nanoTime() - t0) / 1_000_000}ms",
         )
-        selectionOverlayBitmap = ov
-        selectionOutlinePath = pendingSelectionOutlinePath
-        hasSelection = ov != null
+        selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
         ReverieCoreBridge.selectSimilarAt(x, y, tol, sampleMerged, expand, feather, smooth)
@@ -838,16 +738,14 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
     val sCloseGap = selectionCloseGap
     val sSmooth = selectionSmoothRadius
 
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     var started = false
     runCore(render = isFill, after = {
         if (!started) {
             liveToleranceHudVisible = false
             liveTolSessionActive = false
         } else if (!isFill) {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
-            hasSelection = ov != null
+            selectionSession.overlay = ov
         }
         liveTolUpdating.set(false)
         if (started && liveTolSessionActive && liveTolPending.get() != liveTolApplied) {
@@ -893,13 +791,11 @@ private fun PaintViewModel.drainLiveToleranceUpdates() {
         return
     }
     val isFill = liveToleranceTool == Tool.FILL
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     var updated = false
     runCore(render = isFill, after = {
         if (updated && !isFill && liveTolSessionActive) {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
-            hasSelection = ov != null
+            selectionSession.overlay = ov
         }
         liveTolUpdating.set(false)
         if (liveTolSessionActive && liveTolPending.get() != liveTolApplied) {
@@ -931,16 +827,14 @@ internal fun PaintViewModel.commitLiveTolerancePreview(tool: Tool, finalToleranc
         updateSelectionTolerance(tol)
     }
 
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = isFill, after = {
         if (isFill) {
             refreshLayerThumbs(force = false)
             triggerTimelapseCapture(isChanged = true)
             refreshUndoCounts()
         } else {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
-            hasSelection = ov != null
+            selectionSession.overlay = ov
             refreshUndoCounts()
             PluginEvents.post("selection.changed")
         }
@@ -966,12 +860,10 @@ internal fun PaintViewModel.cancelLiveTolerancePreview() {
     val isFill = liveToleranceTool == Tool.FILL
     liveToleranceHudVisible = false
     liveTolSessionActive = false
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     runCore(render = isFill, after = {
         if (!isFill) {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
-            hasSelection = ov != null
+            selectionSession.overlay = ov
         }
     }) {
         if (isFill) {
@@ -1215,8 +1107,7 @@ internal fun PaintViewModel.refreshSavedSelections() {
             list.add(SavedSelectionUiItem(id = id, name = name, thumbnail = bmp))
         }
         mainHandler.post {
-            savedSelections.clear()
-            savedSelections.addAll(list)
+            selectionSession.saved = list
         }
     }
 }
@@ -1237,13 +1128,11 @@ internal fun PaintViewModel.saveCurrentSelectionAction(customName: String? = nul
 }
 
 internal fun PaintViewModel.loadStoredSelectionAction(index: Int, mode: Int = 0) {
-    var ov: android.graphics.Bitmap? = null
+    var ov: SelectionOverlay? = null
     var ok = false
     runCore(render = true, after = {
         if (ok) {
-            hasSelection = true
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = pendingSelectionOutlinePath
+            selectionSession.overlay = ov
             PluginEvents.post("selection.changed")
             val msgRes = when (mode) {
                 1 -> R.string.selection_toast_added
@@ -1343,13 +1232,10 @@ internal fun PaintViewModel.stashAndClearSelection() {
 internal fun PaintViewModel.restoreTransientTransformSelection() {
     if (!transformSession.transientSelectionPending) return
     transformSession.transientSelectionPending = false
-    var ov: android.graphics.Bitmap? = null
-    var outline: androidx.compose.ui.graphics.Path? = null
+    var ov: SelectionOverlay? = null
     runCore(render = false, after = {
         if (ov != null) {
-            selectionOverlayBitmap = ov
-            selectionOutlinePath = outline
-            hasSelection = true
+            selectionSession.overlay = ov
         } else {
             refreshSelection()
         }
@@ -1369,7 +1255,6 @@ internal fun PaintViewModel.restoreTransientTransformSelection() {
                 ReverieCoreBridge.loadStoredSelection(foundIndex, 0)
                 ReverieCoreBridge.deleteStoredSelection(foundIndex)
                 ov = buildSelectionOverlayLocked()
-                outline = pendingSelectionOutlinePath
             } finally {
                 ReverieCoreBridge.setUndoCaptureEnabled(true)
             }
