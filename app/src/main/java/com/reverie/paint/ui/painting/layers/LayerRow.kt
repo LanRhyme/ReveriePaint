@@ -723,7 +723,7 @@ private fun MaskLayerRowContent(
                     shape = Theme.cornerShape(6.dp),
                 ),
         ) {
-            val thumb = vm.thumbFor(layer.index, layer.name)
+            val thumb = vm.thumbFor(layer)
             if (thumb != null && !thumb.isRecycled) {
                 Image(
                     bitmap = thumb.asImageBitmap(),
@@ -951,7 +951,7 @@ internal fun LayerRowContent(
                     )
                 }
             } else if (isMask) {
-                val thumb = vm.thumbFor(layer.index, layer.name)
+                val thumb = vm.thumbFor(layer)
                 if (thumb != null && !thumb.isRecycled) {
                     Image(
                         bitmap = thumb.asImageBitmap(),
@@ -978,9 +978,9 @@ internal fun LayerRowContent(
                 val contentIdx = if (panelId != null) vm.panelContentLayerIndex(panelId) else -1
                 val contentLayer = if (contentIdx >= 0) vm.layers.getOrNull(contentIdx) else null
                 val thumb = if (contentLayer != null) {
-                    vm.thumbFor(contentIdx, contentLayer.name) ?: vm.thumbFor(layer.index, layer.name)
+                    vm.thumbFor(contentLayer) ?: vm.thumbFor(layer)
                 } else {
-                    vm.thumbFor(layer.index, layer.name)
+                    vm.thumbFor(layer)
                 }
                 if (thumb != null && !thumb.isRecycled) {
                     Image(
@@ -1028,7 +1028,7 @@ internal fun LayerRowContent(
                     .noRippleClickable(onSelectMask),
                 contentAlignment = Alignment.Center,
             ) {
-                val mThumb = vm.thumbFor(attachedMask.index, attachedMask.name)
+                val mThumb = vm.thumbFor(attachedMask)
                 val thumbAlpha = if (attachedMask.visible) 1f else 0.45f
                 if (mThumb != null && !mThumb.isRecycled) {
                     Image(

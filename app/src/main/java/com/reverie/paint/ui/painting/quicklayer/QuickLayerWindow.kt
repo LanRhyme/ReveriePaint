@@ -312,7 +312,7 @@ fun QuickLayerWindow(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    val thumb = currentLayer?.let { vm.thumbFor(it.index, it.name) }
+                    val thumb = currentLayer?.let { vm.thumbFor(it) }
                     val collapsedColor = if ((currentLayer?.colorLabel ?: 0) > 0) layerLabelColor(currentLayer!!.colorLabel) else Morandi.accent
                     if (thumb != null && !thumb.isRecycled) {
                         Image(
@@ -1089,7 +1089,7 @@ fun QuickLayerWindow(
                                                         contentAlignment = Alignment.Center,
                                                     ) {
                                                         LightCheckerboard(Modifier.fillMaxSize())
-                                                        val thumb = vm.thumbFor(layer.index, layer.name)
+                                                        val thumb = vm.thumbFor(layer)
                                                         if (thumb != null && !thumb.isRecycled) {
                                                             Image(
                                                                 bitmap = thumb.asImageBitmap(),
@@ -1159,7 +1159,7 @@ fun QuickLayerWindow(
                                                         contentAlignment = Alignment.Center,
                                                     ) {
                                                         LightCheckerboard(Modifier.fillMaxSize())
-                                                        val thumb = vm.thumbFor(layer.index, layer.name)
+                                                        val thumb = vm.thumbFor(layer)
                                                         if (thumb != null && !thumb.isRecycled) {
                                                             Image(
                                                                 bitmap = thumb.asImageBitmap(),
@@ -1219,7 +1219,7 @@ fun QuickLayerWindow(
                                                         contentAlignment = Alignment.Center,
                                                     ) {
                                                         LightCheckerboard(Modifier.fillMaxSize())
-                                                        val thumb = vm.thumbFor(layer.index, layer.name)
+                                                        val thumb = vm.thumbFor(layer)
                                                         if (thumb != null && !thumb.isRecycled) {
                                                             Image(
                                                                 bitmap = thumb.asImageBitmap(),
@@ -1400,7 +1400,7 @@ fun QuickLayerWindow(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            val thumb = vm.thumbFor(draggingLayer.index, draggingLayer.name)
+                            val thumb = vm.thumbFor(draggingLayer)
                             if (thumb != null && !thumb.isRecycled) {
                                 Image(
                                     bitmap = thumb.asImageBitmap(),
@@ -1466,7 +1466,7 @@ private fun QuickPairedMaskThumb(
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            val mThumb = vm.thumbFor(mask.index, mask.name)
+            val mThumb = vm.thumbFor(mask)
             val thumbAlpha = if (mask.visible) 1f else 0.45f
             if (mThumb != null && !mThumb.isRecycled) {
                 Image(

@@ -257,7 +257,7 @@ fun LayerHitPopup(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 LightCheckerboard(Modifier.fillMaxSize())
-                                val thumb = vm.thumbFor(layer.index, layer.name)
+                                val thumb = vm.thumbFor(layer)
                                 if (thumb != null && !thumb.isRecycled) {
                                     Image(
                                         bitmap = thumb.asImageBitmap(),

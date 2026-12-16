@@ -89,7 +89,7 @@ Krita 源码      : /home/lanrhyme/Projects/krita-source
 | 渲染触发 | `:2448 scheduleRender(immediate)` → `:2481 doRender()` |
 | UI 插入点 | `ui/painting/PaintingPage.kt:1324` 之后、`:1327` 之前，`Modifier.align(BottomCenter).zIndex(20f)` |
 | 手势屏蔽同步 | `CanvasView.kt:632` 的 `overlayPanelsOpen` 布尔式需加 `animationPanelOpen` |
-| 帧缩略图复用链路 | `Bridge.renderLayerThumb(index, bitmap)` + `PaintViewModelLayers.kt:38 thumbFor()`（56×56，双键 LRU 缓存，`:2630-2637`） |
+| 帧缩略图复用链路 | `Bridge.renderLayerThumb(index, bitmap)` + `PaintViewModelLayerThumbnails.kt` 中的 `thumbFor(layer)`（56×56，按文档内的图层 ID 缓存） |
 | 导出单帧原语 | `PaintViewModelProjects.kt:604 exportDocument(...)` |
 | 主题 | `Morandi.panel / panelHi / accent / border / text / subText / icon`，配 `Glass.barStyle` + `Motion.enterSpring()`；容器可参照 `LayerPanel.kt:232` 的最大 3/4 屏高约束 |
 
@@ -270,7 +270,7 @@ root 身份运行 gradle 需显式指定 `GRADLE_USER_HOME` 与 `ANDROID_USER_HO
 
 1. 竖屏快速创建入口 `PortraitPresetBottomBar` 尚未接入动画开关（主路径的自定义页已支持）
 2. 洋葱皮接引擎（`KisOnionSkinCompositor`），`AnimationState` 字段已预留
-3. 帧缩略图（可复用 `Bridge.renderLayerThumb` + `thumbFor()` 的 56×56 双键缓存，但需先切时间）
+3. 帧缩略图（可复用 `Bridge.renderLayerThumb` 的 56×56 渲染逻辑，需先切时间。帧缓存还需区分帧号，避免同一图层的不同帧共用缩略图）
 4. 撤销后的关键帧缓存同步（需挂到 undo 流程）
 5. 音频/视频导入（图层即轨道的模型天然容纳音轨层）
 6. 一拍 N / 批量移动等 TVPaint 语义的 UI 入口（引擎侧已实现，缺交互）
