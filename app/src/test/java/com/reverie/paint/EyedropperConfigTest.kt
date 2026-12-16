@@ -6,6 +6,8 @@ package com.reverie.paint
 
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
+import com.reverie.paint.model.PickerAfterAction
+import com.reverie.paint.model.Tool
 import com.reverie.paint.model.computeEyedropperOffsetXDp
 import com.reverie.paint.model.computeEyedropperOffsetYDp
 import com.reverie.paint.model.shouldUseDarkEyedropperCrosshair
@@ -15,6 +17,36 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EyedropperConfigTest {
+
+    @Test
+    fun `picker choice applies to toolbar and temporary picks alike`() {
+        for (temporary in listOf(false, true)) {
+            for (tool in listOf(Tool.ERASER, Tool.SMUDGE, Tool.BRUSH, Tool.FILL)) {
+                assertEquals(Tool.BRUSH.id, PickerAfterAction.BRUSH.targetTool(tool.id, true, temporary))
+                assertEquals(tool.id, PickerAfterAction.PREVIOUS.targetTool(tool.id, true, temporary))
+                assertEquals(null, PickerAfterAction.CONTINUE.targetTool(tool.id, true, temporary))
+            }
+        }
+    }
+
+    @Test
+    fun `cancelled picks restore only a temporary tool and never force brush`() {
+        for (action in PickerAfterAction.entries) {
+            assertEquals(null, action.targetTool(Tool.ERASER.id, sampled = false, temporary = false))
+            assertEquals(Tool.ERASER.id, action.targetTool(Tool.ERASER.id, sampled = false, temporary = true))
+        }
+    }
+
+    @Test
+    fun `picker settings round trip and unset preferences preserve existing behaviour`() {
+        for (action in PickerAfterAction.entries) assertEquals(action, PickerAfterAction.fromId(action.id))
+        assertEquals(null, PickerAfterAction.fromId("unknown"))
+        assertEquals(PickerAfterAction.CONTINUE, PickerAfterAction.defaultFor(temporary = false))
+        assertEquals(PickerAfterAction.PREVIOUS, PickerAfterAction.defaultFor(temporary = true))
+        for (previous in listOf("", Tool.PICKER.id)) {
+            assertEquals(Tool.BRUSH.id, PickerAfterAction.PREVIOUS.targetTool(previous, true, false))
+        }
+    }
 
     @Test
     fun `loupe style defaults to centered and round trips all ids`() {

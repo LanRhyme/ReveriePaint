@@ -22,11 +22,10 @@ internal fun PaintViewModel.popTextInputActive() {
     isTextInputActive = textInputCounter > 0
 }
 
-internal fun PaintViewModel.restorePreviousTool() {
-    if (!isTemporaryPicker) return
+internal fun PaintViewModel.finishPicker(sampled: Boolean) {
+    val target = pickerAfterAction.targetTool(lastToolId, sampled, isTemporaryPicker)
     isTemporaryPicker = false
-    val prev = lastToolId.ifEmpty { "brush" }
-    applyTool(if (prev == "picker") "brush" else prev)
+    if (target != null) applyTool(target)
 }
 
 internal fun PaintViewModel.getBrushDynamicOption(key: String): com.reverie.paint.model.DynamicOptionConfig {

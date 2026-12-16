@@ -642,6 +642,9 @@
     <string name="tool_transform">Transform</string>
     <string name="tool_crop">Crop</string>
     <string name="tool_picker">Eyedropper</string>
+    <string name="picker_return_previous">Previous tool</string>
+    <string name="picker_return_brush">Brush</string>
+    <string name="picker_continue">Keep picking</string>
     <string name="tool_text">Text</string>
     <string name="tool_liquify">Liquify</string>
     <string name="tool_measure">Measure</string>

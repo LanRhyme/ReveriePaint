@@ -263,7 +263,7 @@ class PaintViewModel : ViewModel() {
 
     // 上一次使用的工具 (toggle_last_tool 快捷键用)
     var lastToolId by mutableStateOf("brush")
-    /** 是否是由手写笔侧键或快捷键临时激活的吸管工具 (取色完成后自动切回上一工具) */
+    /** 是否是由手写笔侧键或快捷键临时激活的吸管工具 (完成后按拾色器设置切换工具) */
     var isTemporaryPicker by mutableStateOf(false)
     /** 是否长按空格键临时激活画布抓手平移模式 */
     var isSpacePanning by mutableStateOf(false)
@@ -1220,6 +1220,9 @@ class PaintViewModel : ViewModel() {
     val savedSelections get() = selectionSession.saved
     var savedSelectionsPopupOpen by mutableStateOf(false)
 
+    internal var pickerAfterPreference by mutableStateOf<PickerAfterAction?>(null)
+    val pickerAfterAction: PickerAfterAction
+        get() = pickerAfterPreference ?: PickerAfterAction.defaultFor(isTemporaryPicker)
     var pickerSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
 
     var settingsInitialSubPage by mutableStateOf("MAIN")

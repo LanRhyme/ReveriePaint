@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.reverie.paint.core.*
+import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.UiPanelSlot
@@ -119,15 +120,37 @@ internal fun PickerLayerSourceBar(
                 )
     ) {
         ToolFloatPanel(vm = vm, hazeState = hazeState, slot = UiPanelSlot.PICKER_SOURCE_BAR) {
-            ToolBubbleDropdown(
-                items = listOf(
-                    ToolDropdownItemData(0, R.drawable.ic_layers, stringResource(R.string.selection_current_layer)),
-                    ToolDropdownItemData(1, R.drawable.ic_layerstack, stringResource(R.string.selection_all_layers)),
-                ),
-                selected = vm.pickerSampleLayers,
-                onSelect = { vm.updatePickerSampleLayers(it) },
-                active = true,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                ToolBubbleDropdown(
+                    items = listOf(
+                        ToolDropdownItemData(0, R.drawable.ic_layers, stringResource(R.string.selection_current_layer)),
+                        ToolDropdownItemData(1, R.drawable.ic_layerstack, stringResource(R.string.selection_all_layers)),
+                    ),
+                    selected = vm.pickerSampleLayers,
+                    onSelect = { vm.updatePickerSampleLayers(it) },
+                    active = true,
+                )
+                ToolBubbleDropdown(
+                    items = listOf(
+                        ToolDropdownItemData(
+                            PickerAfterAction.CONTINUE, R.drawable.ic_picker, stringResource(R.string.picker_continue),
+                        ),
+                        ToolDropdownItemData(
+                            PickerAfterAction.PREVIOUS, R.drawable.ic_last_tool,
+                            stringResource(R.string.picker_return_previous),
+                        ),
+                        ToolDropdownItemData(
+                            PickerAfterAction.BRUSH, R.drawable.ic_brush, stringResource(R.string.picker_return_brush),
+                        ),
+                    ),
+                    selected = vm.pickerAfterAction,
+                    onSelect = vm::updatePickerAfterAction,
+                    active = true,
+                )
+            }
         }
     }
 }

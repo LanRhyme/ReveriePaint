@@ -642,6 +642,9 @@
     <string name="tool_transform">变换</string>
     <string name="tool_crop">裁剪</string>
     <string name="tool_picker">拾色</string>
+    <string name="picker_return_previous">返回原工具</string>
+    <string name="picker_return_brush">切回画笔</string>
+    <string name="picker_continue">连续取色</string>
     <string name="tool_text">文本</string>
     <string name="tool_liquify">液化</string>
     <string name="tool_measure">测量</string>

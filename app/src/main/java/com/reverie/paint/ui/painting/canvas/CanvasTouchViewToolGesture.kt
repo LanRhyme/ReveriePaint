@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import com.reverie.paint.BuildConfig
 import com.reverie.paint.R
 import com.reverie.paint.core.*
@@ -610,6 +611,8 @@ internal fun CanvasTouchView.handleToolDown(
             pickerActive?.value = true
             val refHex = v.brushColor
             pickerInitialColor?.value = parseColor(refHex)
+            // A missing display tile may leave the previous gesture's sample untouched.
+            pickerCurrentColor?.value = Color.Transparent
             sampleColorAtScreenPos(previousSinglePos)
         }
         Tool.FILL, Tool.MAGICWAND, Tool.SELECT_SIMILAR -> {
@@ -2521,7 +2524,8 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
         Tool.PICKER -> {
             pickerActive?.value = false
             val curCol = pickerCurrentColor?.value
-            if (curCol != null) {
+            val sampled = !isCancel && curCol != null && curCol.alpha > 0f
+            if (sampled) {
                 val r = (curCol.red * 255).toInt().coerceIn(0, 255)
                 val g = (curCol.green * 255).toInt().coerceIn(0, 255)
                 val b = (curCol.blue * 255).toInt().coerceIn(0, 255)
@@ -2529,9 +2533,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 v.updateBrushColor(hex)
                 v.showActionToast(context.getString(R.string.canvas_toast_color_picked), R.drawable.ic_picker)
             }
-            if (v.isTemporaryPicker) {
-                v.restorePreviousTool()
-            }
+            v.finishPicker(sampled)
         }
         Tool.FILL -> {
             if (liveToleranceAdjusting) {

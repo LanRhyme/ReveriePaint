@@ -138,7 +138,7 @@ private fun PaintViewModel.executeToolShortcutAction(id: String): Boolean {
     when (tool) {
         Tool.PAN -> togglePanTool()
         Tool.ZOOM -> toggleZoomTool()
-        // 临时吸管: 取一次色就回到之前的工具 (数位笔「吸管取色」动作也走这条 id)
+        // 临时吸管: 取色后的工具由拾色器面板设置决定 (数位笔「吸管取色」动作也走这条 id)
         Tool.PICKER -> {
             if (isCurrentLayerText) {
                 showActionToast(R.string.canvas_toast_text_tool_locked, R.drawable.ic_text)

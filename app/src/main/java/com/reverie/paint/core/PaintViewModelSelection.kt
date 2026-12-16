@@ -410,6 +410,11 @@ internal fun PaintViewModel.updateShapeKeepAspect(value: Boolean) {
     saveToolOptions()
 }
 
+internal fun PaintViewModel.updatePickerAfterAction(action: PickerAfterAction) {
+    pickerAfterPreference = action
+    saveToolOptions()
+}
+
 internal fun PaintViewModel.updatePickerSampleLayers(value: Int) {
     pickerSampleLayers = value
     pickerCurrentLayerOnly = value == 0
@@ -441,6 +446,7 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("sel_smooth", selectionSmoothRadius)
         o.put("lasso_sub_mode", lassoSubMode)
         o.put("picker_sample", pickerSampleLayers)
+        pickerAfterPreference?.let { o.put("picker_after_action", it.id) }
         o.put("measure_stroke_w", measureStrokeWidth.toDouble())
         o.put("enc_close_gap", encloseFillCloseGap)
         o.put("enc_tol", encloseFillTolerance)
@@ -489,6 +495,8 @@ internal fun PaintViewModel.loadToolOptions() {
         selectionExpand = o.optInt("sel_expand", 0).coerceIn(-64, 64)
         selectionSmoothRadius = o.optInt("sel_smooth", 0).coerceIn(0, 16)
         pickerSampleLayers = o.optInt("picker_sample", 1)
+        pickerAfterPreference = PickerAfterAction.fromId(o.optString("picker_after_action"))
+            ?: if (o.optBoolean("picker_shortcut_to_brush", false)) PickerAfterAction.BRUSH else null
         pickerCurrentLayerOnly = pickerSampleLayers == 0
         measureStrokeWidth = o.optDouble("measure_stroke_w", 2.5).toFloat().coerceIn(1f, 10f)
         encloseFillCloseGap = o.optInt("enc_close_gap", 4)
