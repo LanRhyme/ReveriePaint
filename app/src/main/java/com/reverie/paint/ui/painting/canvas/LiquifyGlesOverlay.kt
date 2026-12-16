@@ -1287,19 +1287,28 @@ internal class LiquifyGlesOverlay(context: Context) :
             uniform vec2 uDrawOrigin;
             uniform vec2 uDrawSize;
 
-            vec4 sourcePixel(vec2 index) {
-                vec2 valid = step(vec2(0.0), index) * (vec2(1.0) - step(uCropSize, index));
-                return texture2D(uSrc, (index + 0.5) / uCropSize) * valid.x * valid.y;
+            vec4 sampleSrc(vec2 p) {
+                return texture2D(uSrc, p / uCropSize);
             }
             vec4 sourceAt(vec2 pixel) {
-                // Fast hardware filtering for the interior; explicit transparent border at edges.
-                if (all(greaterThanEqual(pixel, vec2(0.5))) &&
-                    all(lessThanEqual(pixel, uCropSize - 0.5)))
-                    return texture2D(uSrc, pixel / uCropSize);
-                vec2 q = pixel - 0.5;
-                vec2 i = floor(q), f = fract(q);
-                return mix(mix(sourcePixel(i), sourcePixel(i + vec2(1.0,0.0)), f.x),
-                           mix(sourcePixel(i + vec2(0.0,1.0)), sourcePixel(i + vec2(1.0)), f.x), f.y);
+                // Catmull-Rom: merge the two positive inner weights using linear filtering.
+                vec2 center = floor(pixel - 0.5) + 0.5;
+                vec2 f = pixel - center;
+                vec2 w0 = -0.5 * f * (1.0 - f) * (1.0 - f);
+                vec2 w3 = -0.5 * f * f * (1.0 - f);
+                vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+                vec2 wm = 1.0 - w0 - w3;
+                vec2 lo = center - 1.0, mid = center + w2 / wm, hi = center + 2.0;
+                vec4 c = w0.y * (w0.x * sampleSrc(lo) + wm.x * sampleSrc(vec2(mid.x, lo.y))
+                    + w3.x * sampleSrc(vec2(hi.x, lo.y)))
+                    + wm.y * (w0.x * sampleSrc(vec2(lo.x, mid.y)) + wm.x * sampleSrc(mid)
+                    + w3.x * sampleSrc(vec2(hi.x, mid.y)))
+                    + w3.y * (w0.x * sampleSrc(vec2(lo.x, hi.y)) + wm.x * sampleSrc(vec2(mid.x, hi.y))
+                    + w3.x * sampleSrc(hi));
+                // Keep associated RGB in [0, alpha] even at negative lobes.
+                if (c.a <= 0.5 / 255.0) return vec4(0.0);
+                float alpha = min(c.a, 1.0);
+                return vec4(clamp(c.rgb / c.a, 0.0, 1.0) * alpha, alpha);
             }
             void main() {
                 // gl_FragCoord 的 y 向上, 画布坐标 y 向下 ⇒ 翻回画布坐标
@@ -1384,15 +1393,22 @@ internal class LiquifyGlesOverlay(context: Context) :
                 float r = length(d) / max(uDabRadius, 0.5);
                 float h = uProfessional == 1 ? uHardness : 0.0;
                 float t = 1.0 - smoothstep(h, 1.0, r);
+                float gain = uDabGain;
+                if (uProfessional == 1 && (uDabMode == 0 || uDabMode == 5 || uDabMode == 6)) {
+                    // Same compact push profile as LiquifyInverseField::dab.
+                    float u = min(1.0, r * r);
+                    t = (1.0 - u) * (1.0 - u) * (1.0 + (0.25 + 1.65 * (h / 0.85)) * u);
+                    gain = gain / (1.0 + 0.10 * gain * gain);
+                }
                 if (t == 0.0) {
                     // Identity outside the circle: preserve both half-float parts.
                     gl_FragColor = texture2D(uOldField,
                         (gl_FragCoord.xy + uOutputOffset) / uFieldTexSize);
                     return;
                 }
-                vec2 delta = uDabDelta * (uDabGain * t);
-                if (uDabMode == 5) delta = vec2(uDabDelta.y, -uDabDelta.x) * (uDabGain * t);
-                if (uDabMode == 6) delta = vec2(-uDabDelta.y, uDabDelta.x) * (uDabGain * t);
+                vec2 delta = uDabDelta * (gain * t);
+                if (uDabMode == 5) delta = vec2(uDabDelta.y, -uDabDelta.x) * (gain * t);
+                if (uDabMode == 6) delta = vec2(-uDabDelta.y, uDabDelta.x) * (gain * t);
                 if (uDabMode == 1 || uDabMode == 2) {
                     float scale = exp((uDabMode == 1 ? -1.0 : 1.0) * uDabGain * t);
                     delta = d * (1.0 - scale);

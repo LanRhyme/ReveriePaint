@@ -97,6 +97,30 @@ internal object LiquifyGpuPreview {
         uniform float2 uGridSize;
         uniform float uSrcScale;
 
+        float4 sampleSrc(float2 p) {
+            return float4(uSrc.eval(p));
+        }
+        float4 sourceAt(float2 pixel) {
+            // Catmull-Rom: merge the two positive inner weights using linear filtering.
+            float2 center = floor(pixel - 0.5) + 0.5;
+            float2 f = pixel - center;
+            float2 w0 = -0.5 * f * (1.0 - f) * (1.0 - f);
+            float2 w3 = -0.5 * f * f * (1.0 - f);
+            float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+            float2 wm = 1.0 - w0 - w3;
+            float2 lo = center - 1.0, mid = center + w2 / wm, hi = center + 2.0;
+            float4 c = w0.y * (w0.x * sampleSrc(lo) + wm.x * sampleSrc(float2(mid.x, lo.y))
+                + w3.x * sampleSrc(float2(hi.x, lo.y)))
+                + wm.y * (w0.x * sampleSrc(float2(lo.x, mid.y)) + wm.x * sampleSrc(mid)
+                + w3.x * sampleSrc(float2(hi.x, mid.y)))
+                + w3.y * (w0.x * sampleSrc(float2(lo.x, hi.y)) + wm.x * sampleSrc(float2(mid.x, hi.y))
+                + w3.x * sampleSrc(hi));
+            // Keep associated RGB in [0, alpha] even at negative lobes.
+            if (c.a <= 0.5 / 255.0) return float4(0.0);
+            float alpha = min(c.a, 1.0);
+            return float4(clamp(c.rgb / c.a, 0.0, 1.0) * alpha, alpha);
+        }
+
         half4 main(float2 fragCoord) {
             float2 d = fragCoord - uOrigin;
             float det = uEx.x * uEy.y - uEx.y * uEy.x;
@@ -113,7 +137,7 @@ internal object LiquifyGpuPreview {
             }
             float2 off = uGrid.eval(g + 0.5).rg;
             // 代理分辨率: uSrc 可能是按比例下采样后的源纹理, 采样坐标要同比缩放(100% 时为 1.0)
-            return uSrc.eval(((doc - uCropOrigin) - off) * uSrcScale);
+            return half4(sourceAt(((doc - uCropOrigin) - off) * uSrcScale));
         }
     """.trimIndent()
 
@@ -476,7 +500,10 @@ internal object LiquifyGpuPreview {
             // 换新位图而不是原地覆写: copyPixelsFromBuffer 不保证推进 generation id,
             // 原地改内容可能让 GPU 继续用旧纹理; 每次新建则可确定会上传。
             srcBitmap = bmp
-            srcShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+            srcShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                // RuntimeShader inputs default to nearest. Catmull-Rom needs linear inner taps.
+                if (Build.VERSION.SDK_INT >= 33) setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+            }
             cropOriginX = crop[2].toFloat()
             cropOriginY = crop[3].toFloat()
             cropW = crop[0]

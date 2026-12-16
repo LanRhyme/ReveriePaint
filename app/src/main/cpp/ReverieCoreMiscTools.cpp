@@ -378,24 +378,6 @@ bool liquifyRebaseNoFlush()
     return false;
 }
 
-// 重采样核: 默认三次卷积 (Catmull-Rom), `setprop debug.reverie.lqbilinear 1` 退回双线性。
-// 为什么换核: 每次手势都会把形变结果落回图层, 下一次手势从落盘结果重新采样 —— 双线性每
-// 过一遍抹平 0.5~1px 边缘, 涂几次线条就糊; 三次卷积单遍基本无损。
-bool liquifyBicubicRequested()
-{
-#if defined(Q_OS_ANDROID)
-    char value[PROP_VALUE_MAX] = {0};
-    if (__system_property_get("debug.reverie.lqbilinear", value) > 0 && value[0]) {
-        return QByteArray(value).toInt() == 0;
-    }
-#else
-    if (qEnvironmentVariableIsSet("REVERIE_LQ_BILINEAR")) {
-        return qgetenv("REVERIE_LQ_BILINEAR").toInt() == 0;
-    }
-#endif
-    return true;
-}
-
 // Materialize an inverse map against the gesture's immutable, tile-shared source.
 // Neither writeback bands nor preview cache windows define source boundaries.
 bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, KisPaintDeviceSP dst,
@@ -408,7 +390,6 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
     float right = float(area.right()), bottom = float(area.bottom());
     // Bounds of a bilinear map attain their extrema at grid vertices. Include
     // every pixel here as the scratch offsets are also used by the sampling pass.
-    const bool bicubic = liquifyBicubicRequested();
     const int aw = area.width();
     const int ah = area.height();
     thread_local std::vector<LiquifyInverseField::Point> offsets;
@@ -436,7 +417,7 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
     }
     // 三次卷积要 2px 邻域: 先把取样矩形外扩, 再夹到文档内 —— 否则四角会取到"透明",
     // 表现为边缘一圈半透黑边。
-    const int kernelPad = bicubic ? 2 : 1;
+    constexpr int kernelPad = 2;
     const QRect need = QRect(QPoint(int(std::floor(left)) - kernelPad, int(std::floor(top)) - kernelPad),
                              QPoint(int(std::ceil(right)) + kernelPad, int(std::ceil(bottom)) + kernelPad)) & doc;
     if (need.isEmpty()) return false;
@@ -453,7 +434,7 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
     const int dxOrigin = areaX - need.x();
     const int dyOrigin = areaY - need.y();
 
-    const auto processRows = [bytes, result, offPtr, aw, needW, needH, needStride, dxOrigin, dyOrigin, ps, bicubic](
+    const auto processRows = [bytes, result, offPtr, aw, needW, needH, needStride, dxOrigin, dyOrigin, ps](
                                  int yStart, int yEnd) {
         for (int y = yStart; y < yEnd; ++y) {
             const size_t rowIdx = size_t(y) * aw;
@@ -476,47 +457,8 @@ bool warpInverseField(const LiquifyInverseField &field, KisPaintDeviceSP src, Ki
                 const float u = float(dxOrigin + x) - off.x;
                 const float v = float(srcRelY) - off.y;
                 const int ix = int(std::floor(u)), iy = int(std::floor(v));
-                if (bicubic) {
-                    if (ps == 4 && ix >= 1 && ix + 2 < needW && iy >= 1 && iy + 2 < needH) {
-                        const uint8_t *rowBase = bytes + size_t(iy - 1) * needStride + size_t(ix - 1) * 4;
-                        LiquifyPixelSampling::bicubic16RowPtr(
-                            rowBase,
-                            rowBase + needStride,
-                            rowBase + needStride * 2,
-                            rowBase + needStride * 3,
-                            u - ix, v - iy, out);
-                    } else {
-                        const uint8_t *tap[16];
-                        for (int j = 0; j < 4; ++j) {
-                            const int py = iy - 1 + j;
-                            const int cy = py < 0 ? 0 : (py >= needH ? needH - 1 : py);
-                            const uint8_t *rowPtr = bytes + size_t(cy) * needStride;
-                            for (int i = 0; i < 4; ++i) {
-                                const int px = ix - 1 + i;
-                                const int cx = px < 0 ? 0 : (px >= needW ? needW - 1 : px);
-                                tap[j * 4 + i] = rowPtr + size_t(cx) * ps;
-                            }
-                        }
-                        LiquifyPixelSampling::bicubic16(tap, u - ix, v - iy, ps, out);
-                    }
-                } else {
-                    if (ix >= 0 && ix + 1 < needW && iy >= 0 && iy + 1 < needH) {
-                        const uint8_t *r0 = bytes + size_t(iy) * needStride + size_t(ix) * ps;
-                        const uint8_t *r1 = r0 + needStride;
-                        LiquifyPixelSampling::bilinear(r0, r0 + ps, r1, r1 + ps, u - ix, v - iy, ps, out);
-                    } else {
-                        const int cx0 = ix < 0 ? 0 : (ix >= needW ? needW - 1 : ix);
-                        const int cx1 = (ix + 1) < 0 ? 0 : ((ix + 1) >= needW ? needW - 1 : (ix + 1));
-                        const int cy0 = iy < 0 ? 0 : (iy >= needH ? needH - 1 : iy);
-                        const int cy1 = (iy + 1) < 0 ? 0 : ((iy + 1) >= needH ? needH - 1 : (iy + 1));
-                        const uint8_t *r0 = bytes + size_t(cy0) * needStride;
-                        const uint8_t *r1 = bytes + size_t(cy1) * needStride;
-                        LiquifyPixelSampling::bilinear(
-                            r0 + size_t(cx0) * ps, r0 + size_t(cx1) * ps,
-                            r1 + size_t(cx0) * ps, r1 + size_t(cx1) * ps,
-                            u - ix, v - iy, ps, out);
-                    }
-                }
+                LiquifyPixelSampling::sampleBicubic(bytes, needW, needH, needStride, ps,
+                                                     ix, iy, u - ix, v - iy, out);
             }
         }
     };
@@ -1486,7 +1428,7 @@ ReverieCore::LiquifyGridExport ReverieCore::liquifyGridExport()
 // 不 run()、不写图层、不触投影, 也能得到几何与方向正确的形变画面。**不追求画质与速度**。
 //
 // 预览用反向采样: dst(p) = src(p - offset(p)), 与 Krita 的前向多边形填充在纯平移下等价;
-// 位移场由网格点双线性插值得到(网格点就是 run() 用的同一批, 所以几何一致, 只有采样核是近似)。
+// 位移场由网格点双线性插值得到(网格点就是 run() 用的同一批, 所以几何一致, 代理分辨率下仅预览尺寸近似)。
 // ---------------------------------------------------------------------------
 void ReverieCore::liquifyPreviewCaptureLocked()
 {
@@ -1587,7 +1529,7 @@ void ReverieCore::liquifyPreviewBuildLocked()
     if (m_liquifyPreviewSrc.isEmpty() || m_liquifyPreviewOut.isEmpty()) return;
 
     const int ps = m_liquifyPreviewSrc.size() / qMax(1, b.width() * b.height());
-    if (ps <= 0) return;
+    if (ps != 4) return;
     const int prec = qMax(1, m_liquifyPrecision);
 
     // 网格点 -> 位移: 权重按 original 坐标算, 这样末尾被吸附到边界的格子也不会错位
@@ -1639,18 +1581,10 @@ void ReverieCore::liquifyPreviewBuildLocked()
             const int y0 = int(std::floor(v));
             const qreal fx = u - x0;
             const qreal fy = v - y0;
-            const quint8 transparent[4] = {0, 0, 0, 0};
-            const auto pixel = [&](int x, int y) -> const quint8 * {
-                return x >= 0 && x < bw && y >= 0 && y < bh
-                    ? src + (size_t(y) * bw + x) * ps : transparent;
-            };
-            const quint8 *p00 = pixel(x0, y0);
-            const quint8 *p10 = pixel(x0 + 1, y0);
-            const quint8 *p01 = pixel(x0, y0 + 1);
-            const quint8 *p11 = pixel(x0 + 1, y0 + 1);
             quint8 *o = out + (size_t(py) * pw + px) * 4;
             uint8_t straight[4];
-            PixelAlpha::bilinear(p00,p10,p01,p11,float(fx),float(fy),straight);
+            LiquifyPixelSampling::sampleBicubic(src, bw, bh, size_t(bw) * ps, ps,
+                                                 x0, y0, float(fx), float(fy), straight);
             PixelAlpha::toDisplay(straight,o,1);
         }
     }

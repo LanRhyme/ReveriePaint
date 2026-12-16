@@ -2,6 +2,8 @@
 #pragma once
 
 #include "PixelAlpha.h"
+#include <algorithm>
+#include <cstddef>
 
 // RGB8 devices use associated-color interpolation; Alpha8 masks are scalar
 // coverage and must not be interpreted as four-byte color pixels.
@@ -157,5 +159,27 @@ inline void bicubic16RowPtr(const uint8_t *r0, const uint8_t *r1, const uint8_t 
     out[0] = clampRoundU8(c0 * invAlpha);
     out[1] = clampRoundU8(c1 * invAlpha);
     out[2] = clampRoundU8(c2 * invAlpha);
+}
+
+// Shared by the CPU overlay and the final warp. Interior BGRA pixels avoid
+// constructing a pointer table. At the boundary duplicate the nearest texel.
+inline void sampleBicubic(const uint8_t *src, int width, int height, size_t stride, int ps,
+                          int ix, int iy, float fx, float fy, uint8_t *out) {
+    if (width <= 0 || height <= 0 || (ps != 1 && ps != 4)) return;
+    if (ps == 4 && ix >= 1 && ix < width - 2 && iy >= 1 && iy < height - 2) {
+        const uint8_t *row = src + size_t(iy - 1) * stride + size_t(ix - 1) * 4;
+        bicubic16RowPtr(row, row + stride, row + stride * 2, row + stride * 3, fx, fy, out);
+        return;
+    }
+    const uint8_t *tap[16];
+    for (int j = 0; j < 4; ++j) {
+        const int y = std::clamp(iy + j - 1, 0, height - 1);
+        const uint8_t *row = src + size_t(y) * stride;
+        for (int i = 0; i < 4; ++i) {
+            const int x = std::clamp(ix + i - 1, 0, width - 1);
+            tap[j * 4 + i] = row + size_t(x) * ps;
+        }
+    }
+    bicubic16(tap, fx, fy, ps, out);
 }
 } // namespace LiquifyPixelSampling

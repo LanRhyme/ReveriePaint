@@ -3,7 +3,38 @@
 #include <cassert>
 #include <cstdio>
 
+// Track a vertical edge through two *separate* identical gestures. The map is
+// inverse, so each output coordinate must be traced back through both strokes.
+static void repeatedPush() {
+    LiquifyInverseField field;
+    field.reset(400, 300, 1);
+    field.apply(120, 150, 180, 150, .9f, 120, 0, true, .5f);
+    float previous = 0, maxSlope = 0;
+    for (int y = 0; y <= 62; ++y) {
+        float left = 120, right = 300;
+        for (int i = 0; i < 20; ++i) {
+            const float x = (left + right) * .5f;
+            const float once = x - field.sample(x, 150 + y).x;
+            const float twice = once - field.sample(once, 150 + y).x;
+            if (twice < 120) left = x;
+            else right = x;
+        }
+        const float displacement = left - 120;
+        if (y == 0) {
+            std::printf("two pushes: centre %.2f px, ", displacement);
+            assert(displacement > 78 && displacement < 86);
+        } else {
+            assert(displacement <= previous + .001f);
+            maxSlope = std::max(maxSlope, previous - displacement);
+        }
+        previous = displacement;
+    }
+    std::printf("max slope %.2f px/px\n", maxSlope);
+    assert(previous == 0.f && maxSlope < 4.f);
+}
+
 int main() {
+    repeatedPush();
     LiquifyInverseField f;
     for (float hardness : {0.f, .5f, 1.f}) for (int mode = 0; mode < 7; ++mode) {
         f.reset(256, 256, 1);
