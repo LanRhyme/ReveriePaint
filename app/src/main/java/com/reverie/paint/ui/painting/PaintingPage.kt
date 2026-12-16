@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting
 
+import com.reverie.paint.ui.painting.canvas.activeTouchView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -270,7 +271,7 @@ fun PaintingPage(
     // 否则只改本页 rotation，由 CanvasView 的 update 块同步。打开工程恢复方向属于静默初始化，不弹出缩放/旋转提示。
     LaunchedEffect(vm.pendingCanvasOrientation) {
         val restored = vm.pendingCanvasOrientation ?: return@LaunchedEffect
-        val view = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+        val view = vm.activeTouchView
         if (view != null) {
             view.applyViewTransform(view.canvasZoom, restored.rotationDegrees, view.canvasPanX, view.canvasPanY)
         } else {
@@ -300,7 +301,7 @@ fun PaintingPage(
             flipX = vm.viewFlipX,
             flipY = vm.viewFlipY,
         )
-        val view = canvasTouchView ?: com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+        val view = canvasTouchView ?: vm.activeTouchView
         if (view != null) {
             view.applyViewTransform(zoom, rotation, targetPanX, targetPanY)
         } else {
@@ -493,7 +494,7 @@ fun PaintingPage(
             }
             "toggle_drawing_guide" -> drawingGuidePanelOpen = !drawingGuidePanelOpen
             "reset_view" -> {
-                com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.animateFitCanvas() ?: run {
+                vm.activeTouchView?.animateFitCanvas() ?: run {
                     zoom = 1f
                     rotation = 0f
                     panX = 0f
@@ -515,7 +516,7 @@ fun PaintingPage(
                 if (canvasEditMenuOpen) {
                     canvasEditMenuOpen = false
                 } else {
-                    val touchView = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+                    val touchView = vm.activeTouchView
                     vm.quickMenuAnchor = touchView?.lastKnownCursorScreenPos
                         ?: touchView?.takeIf { it.width > 0 && it.height > 0 }
                             ?.let { androidx.compose.ui.geometry.Offset(it.width / 2f, it.height / 2f) }
@@ -1143,7 +1144,7 @@ fun PaintingPage(
                     fitScale = fitScale,
                     onViewTransform = { z, r, px, py ->
                         canvasTouchView?.applyViewTransform(z, r, px, py)
-                            ?: com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyViewTransform(z, r, px, py)
+                            ?: vm.activeTouchView?.applyViewTransform(z, r, px, py)
                         if (chromeEntered && vm.transformToastEnabled) {
                             indicatorState.onPinch()
                         }
@@ -2338,7 +2339,7 @@ fun PaintingPage(
                 strokeWidth = vm.measureStrokeWidth,
                 onStrokeWidth = { vm.measureStrokeWidth = it },
                 onClear = {
-                    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.clearMeasure()
+                    vm.activeTouchView?.clearMeasure()
                 },
                 hazeState = hazeState,
             )

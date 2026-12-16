@@ -14,7 +14,7 @@ import com.reverie.paint.model.CanvasOrientation
 /** 当前视图旋转角归一化后的方向；画布视图尚未建立时返回 null，调用方不写该字段。 */
 internal fun PaintViewModel.readCurrentCanvasOrientation(): CanvasOrientation? {
     val angle = runCatching {
-        CanvasViewHostRegistry.active?.canvasRotation
+        canvasHost?.canvasRotation
     }.getOrNull() ?: return null
     return CanvasOrientation.fromAngleDegrees(angle)
 }

@@ -416,7 +416,7 @@ internal fun PaintViewModel.touchMove(
                 }
                 lastInputEventTimeMs = inputEventTimeMs
 
-                val tv = CanvasViewHostRegistry.active
+                val tv = canvasHost
                 val effectiveZoom = (tv?.canvasZoom ?: 1f).toDouble() * (tv?.canvasFitScale ?: 1f).toDouble()
                 val zoomCoeff = if (strokeScalableDistance && effectiveZoom > 0.001) 1.0 / effectiveZoom else 1.0
 
@@ -1917,7 +1917,7 @@ internal fun PaintViewModel.undo(
     // s13-C5: 笔画进行中点了撤销 —— 先按"取消当前笔画"收掉这一笔 (主笔 + 镜像一起回滚、关对称
     // 撤销宏), 再照常撤销上一步, 与双指撤销手势在笔画中的行为一致。不收的话对称模式下撤销宏还开着,
     // 引擎 canUndo()=false 什么都不做, 主笔继续画而镜像在抬笔时被整笔重放。
-    CanvasViewHostRegistry.active?.abortActiveStrokeForHistory()
+    canvasHost?.abortActiveStrokeForHistory()
     pendingHistoryOps.incrementAndGet()
     stopAirbrush()
     disarmStrokeStartKick()
@@ -2087,7 +2087,7 @@ internal fun PaintViewModel.redo(fromPanel: Boolean = false, settled: (() -> Uni
     }
     if (pendingHistoryOps.get() >= 1) return
     // s13-C5: 同 undo(): 笔画进行中点重做先取消当前笔画
-    CanvasViewHostRegistry.active?.abortActiveStrokeForHistory()
+    canvasHost?.abortActiveStrokeForHistory()
     pendingHistoryOps.incrementAndGet()
     stopAirbrush()
     disarmStrokeStartKick()

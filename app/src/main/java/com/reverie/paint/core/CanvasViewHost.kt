@@ -11,7 +11,7 @@ import com.reverie.paint.model.CanvasViewportSnapshot
 /**
  * core 层对当前画布视图的最小契约 (视口状态 / 失效 / 手势收口)。
  *
- * 由 UI 层的 CanvasTouchView 实现并注册到 [CanvasViewHostRegistry],
+ * 由 UI 层的 CanvasTouchView 实现并注册到 [PaintViewModel.attachCanvasHost],
  * 避免 core 直接引用 ui.painting.canvas.CanvasTouchView。
  */
 interface CanvasViewHost {
@@ -39,9 +39,4 @@ interface CanvasViewHost {
     @AnyThread fun requestCanvasInvalidate()
     @AnyThread fun requestCanvasInvalidateOnAnimation()
     @AnyThread fun onLiquifyPreviewUpdated()
-}
-
-object CanvasViewHostRegistry {
-    @Volatile
-    var active: CanvasViewHost? = null
 }

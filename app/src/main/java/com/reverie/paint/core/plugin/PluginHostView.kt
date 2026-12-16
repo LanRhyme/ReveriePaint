@@ -23,7 +23,6 @@
 package com.reverie.paint.core.plugin
 
 import android.os.Looper
-import com.reverie.paint.core.CanvasViewHostRegistry
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.ViewHoldBits
 import com.reverie.paint.core.ViewHoldSource
@@ -95,7 +94,7 @@ private fun holdViewState(ctx: PluginHostContext, rotate: Boolean, active: Boole
     var effective = false
     val done = ctx.vm.mainSync {
         val vm = ctx.vm
-        val view = CanvasViewHostRegistry.active
+        val view = vm.canvasHost
         val source = ViewHoldSource.PLUGIN
         if (!active) {
             if (rotate) vm.setRotateHoldSource(source, false) else vm.setPanHoldSource(source, false)
@@ -148,7 +147,7 @@ internal val pluginViewMethods: Map<String, PluginHostHandler> = mapOf(
         if (!ctx.requirePerm(PluginPermission.DOCUMENT_META)) return@to ctx.denied(PluginPermission.DOCUMENT_META)
         val read = ctx.vm.mainRead {
             val vm = ctx.vm
-            val view = CanvasViewHostRegistry.active
+            val view = vm.canvasHost
             if (view == null) {
                 ViewStateRead(true, null)
             } else {

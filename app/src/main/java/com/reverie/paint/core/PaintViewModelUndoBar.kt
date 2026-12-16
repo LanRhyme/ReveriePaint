@@ -182,7 +182,7 @@ internal fun PaintViewModel.canShowUndoBar(): Boolean {
     if (customUndoHook != null) return false
     if (isCurrentLayer3D && (canUndo3D || canRedo3D)) return false
     if (currentToolId == "lasso" && lassoMultiPoints.isNotEmpty()) return false
-    val touchView = CanvasViewHostRegistry.active
+    val touchView = canvasHost
         ?: return true
     val interacting = touchView.isInteracting && !touchView.isContinuousUndoing
     return !interacting && !touchView.isTransformActive

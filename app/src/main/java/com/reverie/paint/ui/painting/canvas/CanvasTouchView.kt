@@ -137,14 +137,18 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         set(value) {
             val old = field
             if (old === value) return
-            if (old != null && old.realInkSink === realInk) old.realInkSink = null
-            old?.panelOcclusion?.onChanged = null
+            if (old != null) unbindCanvasHost()
             field = value
-            value?.realInkSink = realInk
-            value?.panelOcclusion?.onChanged = { scheduleSnapshotRebuild() }
-            // VM 换人后强制重建, 不沿用旧 VM 的槽位版本。
-            lastUiClipVersion = -1
+            if (isAttachedToWindow) bindCanvasHost()
         }
+
+    private fun bindCanvasHost() {
+        lastUiClipVersion = -1
+        val owner = vm ?: return
+        owner.activeTouchView?.takeIf { it !== this }?.unbindCanvasHost()
+        owner.attachCanvasHost(this, realInk) { scheduleSnapshotRebuild() }
+    }
+
     var tool: Tool = Tool.BRUSH
         set(value) {
             if (field != value) {
@@ -1309,17 +1313,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         PointerIcon.getSystemIcon(context, PointerIcon.TYPE_ZOOM_IN)
     } else null
 
-    companion object {
-        @Volatile
-        var activeTouchView: CanvasTouchView? = null
-            set(value) {
-                field = value
-                CanvasViewHostRegistry.active = value
-            }
-    }
-
     init {
-        activeTouchView = this
         setWillNotDraw(false)
         isFocusable = true
         isFocusableInTouchMode = true
@@ -1380,11 +1374,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        activeTouchView = this
-        vm?.realInkSink = realInk
-        // 重新挂载时 VM 通常未变 (setter 会提前返回), 这里补挂回 detach 时摘掉的回调。
-        vm?.panelOcclusion?.onChanged = { scheduleSnapshotRebuild() }
-        lastUiClipVersion = -1
+        bindCanvasHost()
         getOrCreateStylusDriver()?.syncSettings()
         applyHighRefreshRateAndUnbuffered()
         val maxFps = if (Build.VERSION.SDK_INT >= 30) {
@@ -1442,25 +1432,17 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
             markInteractionFrameRate()
         } else {
             // 切后台: 按键松开事件收不到, 手势保持态也会被系统打断 —— 一并复位 (B2)
-            resetViewHoldStates()
+            if (vm?.canvasHost === this) resetViewHoldStates()
         }
     }
 
-    override fun onDetachedFromWindow() {
-        if (activeTouchView === this) vm?.clearBarrelRoll()
-        vm?.panelOcclusion?.onChanged = null
-        holeMasks.shutdown()
+    /** 新画布可能先于旧画布的 detach 到达，先收尾旧笔画，再交接 VM 回调。 */
+    private fun unbindCanvasHost() {
         removeCallbacks(snapshotRebuildRunnable)
         removeCallbacks(clearEvasionAfterUpRunnable)
         snapshotRebuildPending = false
-        // 12 条强制复位路径之一：视图卸载。
-        vm?.clearAllSlotEvasion()
-        releaseLargeBitmapTiles()
         removeCallbacks(quickShapeHold)
-        vm?.quickShapeCapture = null
-        vm?.cancelQuickShape()
         removeCallbacks(liquifyHoldRunnable)
-        super.onDetachedFromWindow()
         removeCallbacks(continuousUndoRunnable)
         removeCallbacks(continuousRedoRunnable)
         editMenuGestureActive = false
@@ -1470,37 +1452,44 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         removeCallbacks(flushEdgeFingerRunnable)
         isPendingEdgeFinger = false
         removeCallbacks(stylusPostUpHoverGuardRunnable)
-        dismissPickerOverlay()
         longPressToken++
-        if (activeTouchView == this) activeTouchView = null
+
+        val owner = vm ?: return
+        if (owner.canvasHost !== this) return
+        cancelCanvasTransformAnimators()
+        owner.detachCanvasHost(this)
+        owner.clearBarrelRoll()
+        owner.clearAllSlotEvasion()
+        owner.quickShapeCapture = null
+        owner.cancelQuickShape()
+        dismissPickerOverlay()
         abortAndClearRealInk()
-        vm?.let { if (it.realInkSink === realInk) it.realInkSink = null }
         if (strokeStarted) {
-            // 插件落笔工具: 回调会话补空轨迹 END + 还原笔刷参数快照 (否则会话停在 start 态, 插件值留在笔刷上)
-            if (strokeTool == Tool.PLUGIN) vm?.let { pluginStrokeAbort(it) }
-            abortAndClearRealInk()
-            vm?.touchCancel()
+            if (strokeTool == Tool.PLUGIN) pluginStrokeAbort(owner)
+            owner.touchCancel()
             strokeStarted = false
         }
-        // 视图卸载 / 离开绘画页: 保持态的**所有来源**一并复位, 不给下一个 CanvasTouchView 留下
-        // isRotateHolding=true (那会让新视图的每一笔都在旋转)
+        safeEndSymmetryUndoMacro()
         resetViewHoldStates()
-        // 离开绘画页: 喷枪是挂在渲染线程上的自续定时链, 不停掉会让页面之外
-        // 仍周期渲染并保持笔画事务开启; 未投递的笔画样本与起笔 kick 一并丢弃
-        vm?.stopAirbrush()
-        vm?.disarmStrokeStartKick()
-        // Keeping a QuickShape draft queues the normal smoothing/taper finish; do not drop it.
-        if (vm?.isQuickShapeEditing != true) vm?.clearPendingStrokeSamples()
+        owner.stopAirbrush()
+        owner.disarmStrokeStartKick()
+        // 保留 QuickShape 草稿时仍需走平滑收尾，不能丢弃待提交样本。
+        if (!owner.isQuickShapeEditing) owner.clearPendingStrokeSamples()
         cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
         cachedDriver?.feedbackManager?.stopStrokeSound()
         cachedDriver = null
-        cancelCanvasTransformAnimators()
+    }
+
+    override fun onDetachedFromWindow() {
+        unbindCanvasHost()
+        holeMasks.shutdown()
+        releaseLargeBitmapTiles()
+        super.onDetachedFromWindow()
         huaweiPredictor?.destroy()
         huaweiPredictor = null
         xiaomiPredictor?.destroy()
         xiaomiPredictor = null
         clearPredictionState(triggerInvalidate = false)
-        safeEndSymmetryUndoMacro()
         resetMirrorBranches()
         currentStrokeDocPos = Offset.Zero
     }
@@ -2732,3 +2721,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         return super.onKeyUp(keyCode, event)
     }
 }
+
+/** UI 侧需要 View 专有操作时，使用所属绘画会话的已挂载画布。 */
+internal val PaintViewModel.activeTouchView: CanvasTouchView?
+    get() = canvasHost as? CanvasTouchView

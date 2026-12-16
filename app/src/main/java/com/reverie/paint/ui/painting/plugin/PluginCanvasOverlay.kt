@@ -12,6 +12,7 @@
  */
 package com.reverie.paint.ui.painting.plugin
 
+import com.reverie.paint.ui.painting.canvas.activeTouchView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -40,7 +41,6 @@ import com.reverie.paint.core.plugin.PluginOverlayFrame
 import com.reverie.paint.core.plugin.PluginOverlayItem
 import com.reverie.paint.core.plugin.PluginOverlayState
 import com.reverie.paint.model.plugin.PluginPermission
-import com.reverie.paint.ui.painting.canvas.CanvasTouchView
 
 /**
  * 插件叠加层。坐标系: 图元一律文档像素, 经与 CanvasTouchView.drawCanvas / imageToWidget 同一套
@@ -125,7 +125,7 @@ internal fun PluginCanvasOverlay(
                 if (tiles != null) {
                     null
                 } else {
-                    (vm.displayBitmap ?: CanvasTouchView.activeTouchView?.docBitmap)?.takeIf { !it.isRecycled }
+                    (vm.displayBitmap ?: vm.activeTouchView?.docBitmap)?.takeIf { !it.isRecycled }
                 }
             // 动画播放代理帧: 位图是降采样预览, 场景尺寸仍按 renderW/renderH 算 (绘制时拉伸回文档矩形),
             // 叠加层的文档坐标语义因此保持不变。

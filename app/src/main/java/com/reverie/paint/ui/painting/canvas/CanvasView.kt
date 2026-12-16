@@ -343,7 +343,6 @@ fun CanvasView(
                 val _lr = layerRev
                 @Suppress("UNUSED_VARIABLE")
                 val _dr = displayRev
-                CanvasTouchView.activeTouchView = touchView
                 touchView.vm = vm
                 if (touchView.cursorBarrelRoll != vm.appliedBarrelRoll) {
                     touchView.cursorBarrelRoll = vm.appliedBarrelRoll

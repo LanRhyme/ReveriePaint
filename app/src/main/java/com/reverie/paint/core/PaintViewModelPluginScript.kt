@@ -1983,7 +1983,7 @@ private fun PaintViewModel.applyPluginViewport(
 ): String? {
     var reject: String? = null
     val done = mainSync {
-        val view = CanvasViewHostRegistry.active
+        val view = canvasHost
         when {
             view == null -> reject = "canvas view unavailable"
             isViewTransformLocked -> reject = "view transform locked"

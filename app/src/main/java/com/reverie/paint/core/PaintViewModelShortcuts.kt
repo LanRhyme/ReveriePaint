@@ -609,7 +609,7 @@ internal fun PaintViewModel.clearTemporaryToolHold() {
     // 按键丢失 / 切后台 / 离开绘画页: 保持态的所有来源一并复位, 且**必须通知视图侧**收尾
     // (只清 VM 标志会让视图卡在 gestureRotateHoldActive + isInteracting, 之后每个手势都被判成"视图忙")
     resetViewHolds()
-    notifyViewEndGestureHold()
+    canvasHost?.endGestureRotateHold()
 }
 
 // ---------------------------------------------------------------- 视图保持态的来源位 (B1/B2)
@@ -675,15 +675,6 @@ internal fun PaintViewModel.resetViewHolds() {
     ViewHoldBits.clearAll()
     if (isRotateHolding) isRotateHolding = false
     if (isSpacePanning) isSpacePanning = false
-}
-
-/**
- * 让触摸视图收掉它自己的手势保持态 (gestureRotateHoldActive / isInteracting)。
- *
- * 通过 core 侧的 CanvasViewHostRegistry 访问当前画布视图, 不反向依赖 ui 层。
- */
-internal fun notifyViewEndGestureHold() {
-    CanvasViewHostRegistry.active?.endGestureRotateHold()
 }
 
 private fun PaintViewModel.findShortcutDefinitionForKey(keyStr: String): ShortcutDefinition? =

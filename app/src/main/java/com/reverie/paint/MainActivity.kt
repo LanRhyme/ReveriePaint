@@ -4,6 +4,7 @@
 
 package com.reverie.paint
 
+import com.reverie.paint.ui.painting.canvas.activeTouchView
 import android.content.Intent
 import android.net.Uri
 import android.graphics.drawable.ColorDrawable
@@ -577,7 +578,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         applyHighRefreshRate(this)
-        com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyHighRefreshRateAndUnbuffered()
+        currentViewModel?.activeTouchView?.applyHighRefreshRateAndUnbuffered()
         val vm = currentViewModel
         if (vm != null) {
             val driver = vm.stylusDriver ?: vm.getOrCreateStylusDriver(this)
@@ -586,7 +587,7 @@ class MainActivity : ComponentActivity() {
             driver.onActivityResume(this)
             val tabletMgr = vm.tabletManager ?: vm.getOrCreateTabletManager(this)
             tabletMgr.canvasBoundsProvider = { out ->
-                val tv = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+                val tv = vm.activeTouchView
                 if (tv != null && tv.isAttachedToWindow && tv.width > 0 && tv.height > 0) {
                     tv.getLocationInWindow(out)
                     out[2] = tv.width
@@ -597,7 +598,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             tabletMgr.isCanvasCursorActiveProvider = { winX, winY ->
-                com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+                vm.activeTouchView
                     ?.showsOwnBrushCursorAtWindowPos(winX, winY) == true
             }
             tabletMgr.onActivityResume(this)
@@ -633,7 +634,7 @@ class MainActivity : ComponentActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             applyHighRefreshRate(this)
-            com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyHighRefreshRateAndUnbuffered()
+            currentViewModel?.activeTouchView?.applyHighRefreshRateAndUnbuffered()
             currentViewModel?.let { vm ->
                 val shouldImmerse = (vm.currentPage == Page.PAINTING)
                 applyImmersive(shouldImmerse, vm.extendToCutout)
@@ -649,7 +650,7 @@ class MainActivity : ComponentActivity() {
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: android.content.res.Configuration) {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
         applyHighRefreshRate(this)
-        com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.applyHighRefreshRateAndUnbuffered()
+        currentViewModel?.activeTouchView?.applyHighRefreshRateAndUnbuffered()
         currentViewModel?.let { vm ->
             val shouldImmerse = (vm.currentPage == Page.PAINTING)
             applyImmersive(shouldImmerse, vm.extendToCutout)
@@ -740,7 +741,7 @@ class MainActivity : ComponentActivity() {
                 lastGenericMotionButtonState = btn
             }
 
-            val touchView = com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView
+            val touchView = vm?.activeTouchView
             if (touchView != null && touchView.isAttachedToWindow) {
                 try {
                     val action = targetEv.actionMasked
@@ -798,8 +799,7 @@ class MainActivity : ComponentActivity() {
             if (vm.currentPage == com.reverie.paint.core.Page.PAINTING &&
                 !vm.isTextInputActive && !vm.isShortcutRecordingActive
             ) {
-                val strokeActive = com.reverie.paint.ui.painting.canvas.CanvasTouchView
-                    .activeTouchView?.let { it.isAttachedToWindow && it.isInteracting } == true
+                val strokeActive = vm.activeTouchView?.let { it.isAttachedToWindow && it.isInteracting } == true
                 if (vm.handleSpenAirKeyEvent(event, strokeActive)) {
                     return true
                 }

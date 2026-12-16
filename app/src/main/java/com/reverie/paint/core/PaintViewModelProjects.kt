@@ -343,7 +343,7 @@ internal fun PaintViewModel.saveProject(
 internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
     if (isCollabFullSaveRestricted()) return
     if (isAutoSaving || isBlockingLoading) return
-    val touchView = CanvasViewHostRegistry.active
+    val touchView = canvasHost
     if (touchView?.isInteracting == true || touchView?.isTransformActive == true) return
 
     val name = docName.ifBlank { getString(R.string.project_default_name).ifBlank { "Untitled Artwork" } }
@@ -432,7 +432,7 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
             }
         },
     ) {
-        val tv = CanvasViewHostRegistry.active
+        val tv = canvasHost
         val isTransformToolActive = currentToolId == com.reverie.paint.model.Tool.TRANSFORM.id || transformPreviewBitmap != null
         if (tv?.isInteracting == true || tv?.isTransformActive == true || isTransformToolActive) {
             return@runCore

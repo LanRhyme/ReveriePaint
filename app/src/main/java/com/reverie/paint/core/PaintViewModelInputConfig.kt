@@ -295,7 +295,7 @@ internal fun PaintViewModel.updateBackKeyAction(action: BackKeyAction) {
             .putString("backKeyAction", action.id)
             .apply()
     }
-    CanvasViewHostRegistry.active?.updateSystemGestureExclusion()
+    canvasHost?.updateSystemGestureExclusion()
 }
 
 internal fun PaintViewModel.updateAllowEdgeBackGesture(enable: Boolean) {
@@ -307,7 +307,7 @@ internal fun PaintViewModel.updateAllowEdgeBackGesture(enable: Boolean) {
             .putBoolean("allowEdgeBackGesture", enable)
             .apply()
     }
-    CanvasViewHostRegistry.active?.updateSystemGestureExclusion()
+    canvasHost?.updateSystemGestureExclusion()
 }
 
 internal fun PaintViewModel.updateUiAnimationSpeed(speed: com.reverie.paint.model.UiAnimationSpeed) {

@@ -1591,8 +1591,20 @@ class PaintViewModel : ViewModel() {
      * 前缓冲真墨呈现 (续 #81) 的渲染线程接口, 由画布视图注册。core 只认 [RealInkSink],
      * 不引用 ui 包; 为 null 时一切照旧 (主画布逐帧失效)。
      */
-    @Volatile
-    internal var realInkSink: RealInkSink? = null
+    private val canvas = HostSlot<CanvasViewHost, RealInkSink>()
+    internal val canvasHost: CanvasViewHost? get() = canvas.current?.owner
+    internal val realInkSink: RealInkSink? get() = canvas.current?.service
+
+    @androidx.annotation.MainThread
+    internal fun attachCanvasHost(host: CanvasViewHost, sink: RealInkSink, onPanelChanged: () -> Unit) {
+        canvas.attach(host, sink)
+        panelOcclusion.onChanged = onPanelChanged
+    }
+
+    @androidx.annotation.MainThread
+    internal fun detachCanvasHost(host: CanvasViewHost) {
+        if (canvas.detach(host)) panelOcclusion.onChanged = null
+    }
 
     /**
      * 瓦片/整图渲染修订号 (单调递增, 永不归零)。
@@ -1609,6 +1621,7 @@ class PaintViewModel : ViewModel() {
     internal var isAppForeground = true
 
     override fun onCleared() {
+        canvasHost?.let { detachCanvasHost(it) }
         if (currentInstance == this) {
             currentInstance = null
         }
@@ -2196,7 +2209,7 @@ class PaintViewModel : ViewModel() {
 
     /** 主线程上的画布失效 (预建 Runnable, 每帧投递零分配)。 */
     internal val postedCanvasInvalidate = Runnable {
-        CanvasViewHostRegistry.active?.invalidateFromRender()
+        canvasHost?.invalidateFromRender()
     }
 
     var layers by mutableStateOf(listOf<LayerUiState>())

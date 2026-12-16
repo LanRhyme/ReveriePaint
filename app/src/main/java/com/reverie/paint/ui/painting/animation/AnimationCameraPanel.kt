@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.animation
 
+import com.reverie.paint.ui.painting.canvas.activeTouchView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +80,7 @@ internal fun AnimationCameraContent(vm: PaintViewModel) {
                 checked = vm.anim.cameraEnabled,
                 onChecked = {
                     vm.anim.cameraEnabled = it
-                    com.reverie.paint.ui.painting.canvas.CanvasTouchView.activeTouchView?.invalidate()
+                    vm.activeTouchView?.invalidate()
                 },
             )
         }
