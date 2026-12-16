@@ -55,6 +55,14 @@ internal class PublishedTiles(
  *    允许通过 CAS 原子抢占为 TILE_WRITING 并原地增量写入。
  */
 internal class DisplayTileState {
+    // 仅渲染线程访问，复用同一画布进行瓦片复制和快照拼接。
+    val copyCanvas by lazy(LazyThreadSafetyMode.NONE) { android.graphics.Canvas() }
+    val copyPaint by lazy(LazyThreadSafetyMode.NONE) {
+        android.graphics.Paint().apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
+        }
+    }
+
     /** 当前发布给 onDraw 的网格; null = 画布走整图路径 (或网格尚未建立)。 */
     @Volatile
     var published: PublishedTiles? = null

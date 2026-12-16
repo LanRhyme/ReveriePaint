@@ -152,7 +152,9 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
                     // 就地写时 dst 里就是最新的完整像素; 换片时若本帧有某块脏区已完全盖住
                     // 整张瓦片, 也不必先整块拷贝旧像素。
                     if (!inPlace && !isTileCoveredByDirty(dirtyRects, dirtyCount, left, top, tw, th)) {
-                        copyTileInto(old!!, dst)
+                        displayTiles.drawInto(dst) {
+                            drawBitmap(old!!, 0f, 0f, displayTiles.copyPaint)
+                        }
                     }
                     ReverieCoreBridge.renderTileToBuffer(dst, left, top, dirtyRects, written)
                 }
@@ -474,21 +476,14 @@ private fun isTileCoveredByDirty(
     return false
 }
 
-private val tileCopyCanvas = android.graphics.Canvas()
-private val tileCopyPaint =
-    android.graphics.Paint().apply {
-        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
+private inline fun DisplayTileState.drawInto(target: Bitmap, draw: android.graphics.Canvas.() -> Unit) {
+    val canvas = copyCanvas
+    canvas.setBitmap(target)
+    try {
+        canvas.draw()
+    } finally {
+        canvas.setBitmap(null)
     }
-private val tileSnapshotPaint = android.graphics.Paint().apply {
-    xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC)
-}
-
-
-/** 把 [src] 的像素整块 SRC 拷进 [dst] (同尺寸)。只在渲染线程调用。 */
-private fun copyTileInto(src: Bitmap, dst: Bitmap) {
-    tileCopyCanvas.setBitmap(dst)
-    tileCopyCanvas.drawBitmap(src, 0f, 0f, tileCopyPaint)
-    tileCopyCanvas.setBitmap(null)
 }
 
 /**
@@ -528,15 +523,16 @@ private fun PaintViewModel.publishTileSnapshotIfNeeded(
 
 private fun PaintViewModel.composeTileSnapshot(grid: DisplayTileGrid, tiles: AtomicReferenceArray<Bitmap?>): Bitmap? {
     val target = displayTiles.nextSnapshotTarget(grid.width, grid.height) ?: return null
-    tileCopyCanvas.setBitmap(target)
-    for (ty in 0 until grid.rows) {
-        for (tx in 0 until grid.cols) {
-            val b = tiles.get(grid.tileIndex(tx, ty)) ?: continue
-            if (b.isRecycled) continue
-            tileCopyCanvas.drawBitmap(b, grid.tileLeft(tx).toFloat(), grid.tileTop(ty).toFloat(), tileSnapshotPaint)
+    displayTiles.drawInto(target) {
+        val paint = displayTiles.copyPaint
+        for (ty in 0 until grid.rows) {
+            for (tx in 0 until grid.cols) {
+                val b = tiles.get(grid.tileIndex(tx, ty)) ?: continue
+                if (b.isRecycled) continue
+                drawBitmap(b, grid.tileLeft(tx).toFloat(), grid.tileTop(ty).toFloat(), paint)
+            }
         }
     }
-    tileCopyCanvas.setBitmap(null)
     return target
 }
 

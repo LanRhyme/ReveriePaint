@@ -1651,13 +1651,6 @@ internal fun PaintViewModel.liquifyFieldSource(x: Int, y: Int, w: Int, h: Int): 
 private const val LIQUIFY_FIELD_COMMIT_TIMEOUT_MS = 250L
 
 /**
- * Phase 7: 抬笔重放的批量缓冲(复用)。
- *
- * 只在引擎线程使用(与 `liquifyFieldEndFromOverlay` 同一线程), 因此不需要加锁。
- */
-private var lqReplayPack = FloatArray(0)
-
-/**
  * Phase 5 · C3-2: 抬笔收口(场通路) —— **整段都在引擎线程上跑, UI 线程零阻塞**。
  *
  * ① 请 GLES 渲染线程把场的结果渲染到离屏并回读(引擎线程此刻空闲, 阻塞在这里不影响触摸/绘制);
@@ -1792,8 +1785,6 @@ internal fun PaintViewModel.tickLiquifyMaterialize() {
         liquifyMaterializePending = ReverieCoreBridge.liquifyMaterializeTick()
     }
 }
-
-private val liquifyDabBuffers = LiquifyDabBuffers()
 
 internal fun PaintViewModel.liquifyBatch(buf: FloatArray, count: Int) {
     if (count <= 0 || buf.size < count * LIQUIFY_DAB_STRIDE) return

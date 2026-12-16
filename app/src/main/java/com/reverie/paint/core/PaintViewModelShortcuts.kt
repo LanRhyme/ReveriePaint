@@ -346,8 +346,6 @@ internal fun PaintViewModel.loadShortcuts() {
     }
 }
 
-private var lastRepeatActionTime = 0L
-
 private const val REPEAT_INTERVAL_FAST_MS = 50L
 private const val REPEAT_INTERVAL_SLOW_MS = 200L
 

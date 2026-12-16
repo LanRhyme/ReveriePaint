@@ -81,10 +81,14 @@ fi
 echo "[5/5] Checking ViewModel state ownership..."
 
 # Kotlin allocates the delegate of a top-level extension once for the entire process.
-SHARED_STATE=$(grep -nE '^(internal |private |public )?(val|var) PaintViewModel\.[[:alnum:]_]+.* by (androidx\.compose\.runtime\.)?mutable(Int|Long|Float|Double)?StateOf\(' \
+# Top-level vars in partial files also outlive their owner. Match plain properties
+# separately so forwarding extension getters/setters remain allowed.
+SHARED_STATE=$(grep -nE \
+    -e '^(@[[:alnum:]_]+ )*(internal |private |public )?var [[:alnum:]_]+([[:space:]]|:|=|$)' \
+    -e '^(internal |private |public )?(val|var) PaintViewModel\.[[:alnum:]_]+.* by (androidx\.compose\.runtime\.)?mutable(Int|Long|Float|Double)?StateOf\(' \
     app/src/main/java/com/reverie/paint/core/PaintViewModel*.kt || true)
 if [ -n "$SHARED_STATE" ]; then
-    echo "ERROR: Put Compose state in a ViewModel-owned instance:"
+    echo "ERROR: Move shared mutable properties into their owning session or cache:"
     echo "$SHARED_STATE"
     ERRORS=$((ERRORS + 1))
 fi

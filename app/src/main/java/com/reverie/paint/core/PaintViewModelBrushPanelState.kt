@@ -211,8 +211,6 @@ internal fun PaintViewModel.saveCategoryPresetScroll(cat: String, index: Int, of
     }
 }
 
-private val warmingToolPresetSizeIds = java.util.Collections.synchronizedSet(HashSet<String>())
-
 /**
  * 获取指定工具 (如 "eraser") 的当前有效笔尖尺寸
  */

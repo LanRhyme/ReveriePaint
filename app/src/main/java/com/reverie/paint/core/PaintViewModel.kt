@@ -186,6 +186,10 @@ class PaintViewModel : ViewModel() {
     @Volatile
     internal var liquifyMaterializePending: Boolean = false
 
+    // 抬笔重放缓冲仅在引擎线程使用，批量输入缓冲跨线程借还。
+    internal var lqReplayPack = FloatArray(0)
+    internal val liquifyDabBuffers = LiquifyDabBuffers()
+
     /**
      * Phase 5 · C2: 液化预览**由谁画** (0 = 自动 / 1 = 引擎侧 CPU 叠加 / 2 = AGSL 覆盖层 /
      * 3 = GLES 覆盖层)。debug 设置页可改 —— 这是**没有数据线时**做 AGSL↔GLES A/B 的唯一入口
@@ -447,6 +451,8 @@ class PaintViewModel : ViewModel() {
 
     /** 工具预设默认尺寸缓存 (避免 120Hz 光标绘制重复读盘解析 .kpp) */
     internal val cachedToolPresetSizes = HashMap<String, Double>(4)
+    internal val warmingToolPresetSizeIds = java.util.Collections.synchronizedSet(HashSet<String>())
+    @Volatile internal var cachedBuiltInNames: Set<String>? = null
 
     /** 是否正在执行图层复制, 防抖防止连续狂点触发多线程竞态崩溃 */
     var isCopyingLayer by mutableStateOf(false)
@@ -869,6 +875,7 @@ class PaintViewModel : ViewModel() {
     var shortcutBindings by mutableStateOf<Map<String, List<String>>>(emptyMap())
     // 长按按键是否连发 (连续调节类动作; 关掉可避免按住不放连续触发)
     var shortcutAutoRepeatEnabled by mutableStateOf(true)
+    internal var lastRepeatActionTime = 0L
     // 工具键按住时临时切到该工具 (松开回到原工具), 见 PaintViewModelShortcuts.handleKeyEvent
     var shortcutHoldTemporaryTools by mutableStateOf(true)
 
@@ -1503,6 +1510,9 @@ class PaintViewModel : ViewModel() {
 
     /** 动画音频播放器 (导入的音频资源, 播放动画时循环同步播放; 见 PaintViewModelAnimation.kt) */
     internal val animAudioPlayers = mutableListOf<android.media.MediaPlayer>()
+
+    @Volatile internal var cachedMaxHeapBytes = 0L
+    internal var memoryCallbacks: android.content.ComponentCallbacks2? = null
 
     internal var renderThread: HandlerThread? = null
     internal var renderHandler: Handler? = null

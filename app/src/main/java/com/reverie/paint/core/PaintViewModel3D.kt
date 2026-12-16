@@ -41,19 +41,33 @@ private data class DeformKey(
 )
 
 /** 静态形变结果 LRU (烘焙/导出/撤销回放复用), 按浮点元素总量限容 */
-private val deformCache = LinkedHashMap<DeformKey, Deformed3D>(8, 0.75f, true)
-private val deformCacheLock = Any()
-private var deformCacheFloats = 0L
-private const val DEFORM_CACHE_FLOAT_BUDGET = 2_000_000L // ≈ 8MB, 旧实现固定 40 份可达 30MB+
+private object DeformCache {
+    private const val FLOAT_BUDGET = 2_000_000L
+    private val cache = LinkedHashMap<DeformKey, Deformed3D>(8, 0.75f, true)
+    private var floats = 0L
+
+    @Synchronized operator fun get(key: DeformKey): Deformed3D? = cache[key]
+
+    @Synchronized fun put(key: DeformKey, result: Deformed3D) {
+        if (cache.containsKey(key)) return
+        cache[key] = result
+        floats += result.mesh.positions.size + result.mesh.normals.size
+        val iter = cache.entries.iterator()
+        while (floats > FLOAT_BUDGET && iter.hasNext()) {
+            val entry = iter.next()
+            if (entry.key == key) continue
+            floats -= entry.value.mesh.positions.size + entry.value.mesh.normals.size
+            iter.remove()
+        }
+    }
+}
 
 /** 交互拖拽槽位: 复用同一组顶点缓冲, 拖拽时每帧不再产生 300KB 级垃圾 */
-private class InteractiveSlot {
+internal class Interactive3DSlot {
     var state: Model3DState? = null
     var result: Deformed3D? = null
     var buffer: DeformBuffer? = null
 }
-
-private val interactiveSlots = ConcurrentHashMap<Long, InteractiveSlot>()
 
 /**
  * 加载或获取已解析的带骨骼蒙皮 3D 模型 (支持内置 GLB 与外部导入的 .glb / .vrm / .pmx)
@@ -184,23 +198,9 @@ internal fun PaintViewModel.getDeformedForState(state: Model3DState): Deformed3D
         state.jointRestOffsets.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" }
     }
     val key = DeformKey(state.modelType, state.posePreset, state.jointAngles, restSig)
-    synchronized(deformCacheLock) { deformCache[key]?.let { return it } }
-
+    DeformCache[key]?.let { return it }
     val result = deformState(state, null)
-
-    synchronized(deformCacheLock) {
-        if (!deformCache.containsKey(key)) {
-            deformCache[key] = result
-            deformCacheFloats += result.mesh.positions.size + result.mesh.normals.size
-            val iter = deformCache.entries.iterator()
-            while (deformCacheFloats > DEFORM_CACHE_FLOAT_BUDGET && iter.hasNext()) {
-                val entry = iter.next()
-                if (entry.key == key) continue
-                deformCacheFloats -= entry.value.mesh.positions.size + entry.value.mesh.normals.size
-                iter.remove()
-            }
-        }
-    }
+    DeformCache.put(key, result)
     return result
 }
 
@@ -210,8 +210,9 @@ internal fun PaintViewModel.getDeformedForState(state: Model3DState): Deformed3D
  * 返回的 [Mesh3D] 指向可复用缓冲, 只允许"画完即弃", 不要持有到下一帧之后。
  */
 internal fun PaintViewModel.getInteractiveDeformed(state: Model3DState): Deformed3D {
+    val interactiveSlots = documentTasks.interactiveSlots
     if (interactiveSlots.size > 16) interactiveSlots.clear()
-    val slot = interactiveSlots.getOrPut(state.layerId) { InteractiveSlot() }
+    val slot = interactiveSlots.getOrPut(state.layerId) { Interactive3DSlot() }
     val cachedState = slot.state
     if (cachedState != null && slot.result != null && (cachedState === state || cachedState == state)) {
         return slot.result!!
@@ -797,7 +798,7 @@ internal fun PaintViewModel.commit3DLayerPixels(layerId: Long) {
 internal fun PaintViewModel.rasterize3DLayer(layerId: Long) {
     commit3DLayerPixels(layerId)
     active3DLayers = active3DLayers - layerId
-    interactiveSlots.remove(layerId)
+    documentTasks.interactiveSlots.remove(layerId)
     active3DSelectedJointName = null
     live3DPreviewBitmap = null
     showActionToast(R.string.toast_3d_rasterized, R.drawable.ic_layers)

@@ -31,15 +31,6 @@ import java.io.File
  * C++ 的 KisPaintDevice) 一律不动。
  */
 
-/** 设备堆上限 (字节); 读取一次后缓存 */
-private var cachedMaxHeapBytes = 0L
-
-/** 内存压力回调只注册一次 */
-@Volatile
-private var memoryCallbacksRegistered = false
-
-private var memoryCallbacks: ComponentCallbacks2? = null
-
 internal fun PaintViewModel.maxHeapBytes(): Long {
     val cached = cachedMaxHeapBytes
     if (cached > 0L) return cached
@@ -232,7 +223,7 @@ internal fun PaintViewModel.manualClearUndoHistory(
 
 /** 把内存压力回调挂到 application context 上 (幂等) */
 internal fun PaintViewModel.registerMemoryPressureCallbacks() {
-    if (memoryCallbacksRegistered) return
+    if (memoryCallbacks != null) return
     val ctx = if (isAppContextReady()) appContext else return
     val cb =
         object : ComponentCallbacks2 {
@@ -263,16 +254,14 @@ internal fun PaintViewModel.registerMemoryPressureCallbacks() {
 
             override fun onConfigurationChanged(newConfig: Configuration) = Unit
         }
-    memoryCallbacks = cb
     ctx.registerComponentCallbacks(cb)
-    memoryCallbacksRegistered = true
+    memoryCallbacks = cb
 }
 
 /** 解绑内存压力回调 (VM 销毁时调用, 避免 application 持有已销毁的 VM) */
 internal fun PaintViewModel.unregisterMemoryPressureCallbacks() {
     val cb = memoryCallbacks ?: return
     memoryCallbacks = null
-    memoryCallbacksRegistered = false
     if (isAppContextReady()) {
         runCatching { appContext.unregisterComponentCallbacks(cb) }
     }

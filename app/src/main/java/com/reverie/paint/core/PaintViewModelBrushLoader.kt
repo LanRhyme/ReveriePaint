@@ -27,8 +27,6 @@ import java.io.File
 import java.util.zip.ZipFile
 import kotlin.coroutines.resume
 
-private var cachedBuiltInNames: Set<String>? = null
-
 internal fun PaintViewModel.needsBuiltInBrushSync(): Boolean {
     if (!appContextReady) return false
     val lastInstalledHash = prefs.getString("brush_assets_installed_hash", null)

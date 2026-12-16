@@ -38,6 +38,7 @@
 - [插件制作自动化 Skill](../.agents/skills/reverie-plugin-dev/SKILL.md)
 
 ### 核心工程与重点事故索引
+- [绘画会话的状态归属与文档切换](./architecture/VIEWMODEL-STATE.md)
 - [Krita 上游同步机制](./architecture/KRITA-SYNC.md) · [核心库拆分规划](./plans/CORE-SPLIT.md)
 - [渲染性能与双缓冲优化](./architecture/RENDER-OPTIMIZATION.md) · [遥测数据契约](./architecture/TELEMETRY.md) · [主页画室资讯架构](./architecture/HOME-NEWS.md)
 - [ARM64 工程保存失败与 Android 系统 zlib](./incidents/INCIDENT-ANDROID-ZLIB.md)

@@ -334,6 +334,7 @@ internal fun PaintViewModel.schedulePersistToolBrushStates(delayMs: Long = 250L)
 internal class DocumentTasks {
     val autoSave = AutoSaveSession()
     val capture = TimelapseCaptureState()
+    val interactiveSlots = java.util.concurrent.ConcurrentHashMap<Long, Interactive3DSlot>()
     val filterPreview = java.util.concurrent.atomic.AtomicReference<Runnable?>()
 }
 
@@ -344,6 +345,7 @@ internal fun PaintViewModel.resetDocumentTasks() {
     previous.capture.buffer.retire()
     previous.filterPreview.getAndSet(null)?.let { renderHandler?.removeCallbacks(it) }
     isFilterAdjustActive = false
+    lastRepeatActionTime = 0L
     isAutoSaving = false
     strokesSinceLastAutoSave = 0
     resetHistorySession()
