@@ -215,7 +215,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     var viewW: Int = 1
     var viewH: Int = 1
     override var canvasZoom: Float = 1f
-    override var canvasRotation: Float = 0f
+    @Volatile override var canvasRotation: Float = 0f
     override var canvasPanX: Float = 0f
     override var canvasPanY: Float = 0f
     override var canvasFitScale: Float = 1f
@@ -311,7 +311,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     internal val canvas3DDrawer = com.reverie.paint.core.gl3d.Canvas3DDrawer()
 
     // 触控交互锁 (手指接触期间，阻止外部 Compose 状态回冲覆盖)
-    override var isInteracting = false
+    @Volatile override var isInteracting = false
 
     /** 渲染线程会读它, 判断这一笔还能不能留在前缓冲。 */
     @Volatile override var isTransformActive = false
