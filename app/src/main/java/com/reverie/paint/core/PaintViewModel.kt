@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.annotation.MainThread
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.getValue
@@ -1580,11 +1582,18 @@ class PaintViewModel : ViewModel() {
     // removal can ever match).
     @Volatile internal var pendingRenderRunnable: Runnable? = null
 
-    init {
-        currentInstance = this
-        startRenderThread()
-        // 前缓冲内容保留能力的后台探测 (十毫秒级), 进入画布前结论早已就绪。
-        com.reverie.paint.core.stylus.FrontBufferProbe.warmUpPreservedContentCheck()
+    private val windowBinding = HostSlot<ComponentActivity, WindowHost>()
+    internal val windowHost: WindowHost? get() = windowBinding.current?.service
+    internal val windowActivity: ComponentActivity? get() = windowBinding.current?.owner
+
+    @MainThread
+    internal fun attachWindow(activity: ComponentActivity, host: WindowHost) {
+        windowBinding.attach(activity, host)
+    }
+
+    @MainThread
+    internal fun detachWindow(activity: ComponentActivity) {
+        windowBinding.detach(activity)
     }
 
     /**
@@ -1595,13 +1604,13 @@ class PaintViewModel : ViewModel() {
     internal val canvasHost: CanvasViewHost? get() = canvas.current?.owner
     internal val realInkSink: RealInkSink? get() = canvas.current?.service
 
-    @androidx.annotation.MainThread
+    @MainThread
     internal fun attachCanvasHost(host: CanvasViewHost, sink: RealInkSink, onPanelChanged: () -> Unit) {
         canvas.attach(host, sink)
         panelOcclusion.onChanged = onPanelChanged
     }
 
-    @androidx.annotation.MainThread
+    @MainThread
     internal fun detachCanvasHost(host: CanvasViewHost) {
         if (canvas.detach(host)) panelOcclusion.onChanged = null
     }
@@ -1621,6 +1630,7 @@ class PaintViewModel : ViewModel() {
     internal var isAppForeground = true
 
     override fun onCleared() {
+        windowActivity?.let { detachWindow(it) }
         canvasHost?.let { detachCanvasHost(it) }
         if (currentInstance == this) {
             currentInstance = null
@@ -1718,6 +1728,7 @@ class PaintViewModel : ViewModel() {
         const val FIRST_FRAME_GUARD_TIMEOUT_MS = 8_000L
 
         @Volatile var currentInstance: PaintViewModel? = null
+            private set
         const val SMOOTHING_OFF = 0
         const val SMOOTHING_BASIC = 1
         const val SMOOTHING_WEIGHTED = 2
@@ -2345,6 +2356,14 @@ class PaintViewModel : ViewModel() {
     // ---- Replay (延时摄影回放) ----
     var replayProject by mutableStateOf<com.reverie.paint.model.Project?>(null)
         internal set
+
+    // 所有会话字段初始化完成后再启动渲染线程并向外发布实例。
+    init {
+        startRenderThread()
+        // 前缓冲内容保留能力的后台探测 (十毫秒级), 进入画布前结论早已就绪。
+        com.reverie.paint.core.stylus.FrontBufferProbe.warmUpPreservedContentCheck()
+        currentInstance = this
+    }
 }
 
 enum class Page { HOME, CREATE, PAINTING, REPLAY }

@@ -149,7 +149,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             .append('\n')
 
         // 崩溃时的应用上下文(ViewModel 还没创建时只有设备信息)
-        val vm = AppRuntime.viewModel
+        val vm = PaintViewModel.currentInstance
         if (vm != null) {
             runCatching {
                 sb.append("Current Page: ").append(vm.currentPage.name).append('\n')
@@ -288,7 +288,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
 
         // 3. 应用上下文与画布状态
         sb.append("\n--- [App Context & Canvas State] ---\n")
-        val vm = AppRuntime.viewModel
+        val vm = PaintViewModel.currentInstance
         if (vm != null) {
             sb.append("Current Page: ${vm.currentPage}\n")
             sb.append("Active Tool: ${vm.currentToolId}\n")

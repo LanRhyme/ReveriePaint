@@ -11,7 +11,6 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import com.reverie.paint.MainActivity
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.Page
 import com.reverie.paint.core.ReverieCoreBridge
@@ -81,7 +80,7 @@ class ReplayVerifyReceiver : BroadcastReceiver() {
             .split(',')
             .mapNotNull { it.trim().toFloatOrNull() }
             .ifEmpty { listOf(1f) }
-        val vm = MainActivity.currentViewModel
+        val vm = PaintViewModel.currentInstance?.takeIf { it.windowActivity != null }
         if (vm == null) {
             Log.e(TAG, "no view model (app not started?)")
             return

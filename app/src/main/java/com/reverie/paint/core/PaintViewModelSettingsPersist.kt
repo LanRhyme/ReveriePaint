@@ -204,7 +204,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             MIN_CORNER_SCALE,
             MAX_CORNER_SCALE,
         )
-        UiHostRegistry.host?.applyCornerScale(uiCornerScale)
+        windowHost?.applyCornerScale(uiCornerScale)
         layerRowHeightDp = prefs.getInt("layerRowHeightDp", 52).coerceIn(40, 80)
         quickSliderHeightDp = prefs.getInt("quickSliderHeightDp", 175).coerceIn(100, 260)
         quickSliderStyle = com.reverie.paint.model.QuickSliderStyle.fromId(
@@ -434,7 +434,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         backKeyAction = BackKeyAction.fromId(prefs.getString("backKeyAction", BackKeyAction.NONE.id))
         allowEdgeBackGesture = prefs.getBoolean("allowEdgeBackGesture", true)
         uiAnimationSpeed = com.reverie.paint.model.UiAnimationSpeed.fromId(prefs.getString("uiAnimationSpeed", com.reverie.paint.model.UiAnimationSpeed.NORMAL.id))
-        UiHostRegistry.host?.applyAnimationSpeed(uiAnimationSpeed)
+        windowHost?.applyAnimationSpeed(uiAnimationSpeed)
         longPressEyedropperEnabled = prefs.getBoolean("longPressEyedropperEnabled", true)
         eyedropperSensitivity = prefs.getInt("eyedropperSensitivity", 3).coerceIn(1, 5)
         eyedropperOffsetEnabled = prefs.getBoolean("eyedropperOffsetEnabled", true)

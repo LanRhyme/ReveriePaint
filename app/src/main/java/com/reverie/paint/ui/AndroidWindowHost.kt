@@ -7,7 +7,7 @@ package com.reverie.paint.ui
 import android.content.Context
 import android.os.Build
 import com.reverie.paint.MainActivity
-import com.reverie.paint.core.UiHost
+import com.reverie.paint.core.WindowHost
 import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
@@ -15,8 +15,7 @@ import com.reverie.paint.ui.theme.buildThemeColors
 import com.reverie.paint.ui.theme.getMonetColors
 import com.reverie.paint.ui.theme.parseColor
 
-/** UI 宿主的正式实现: 在 MainActivity 启动时注册到 core 的 UiHostRegistry。 */
-object AndroidUiHost : UiHost {
+internal class AndroidWindowHost(private val activity: MainActivity) : WindowHost {
     override fun applyTheme(
         context: Context,
         isDark: Boolean,
@@ -52,7 +51,7 @@ object AndroidUiHost : UiHost {
         } else {
             baseTheme
         }
-        MainActivity.applySystemBarsTheme(Theme.current, isDark)
+        activity.applySystemBarsTheme(Theme.current, isDark)
     }
 
     override fun applyCornerScale(scale: Float) {
@@ -64,6 +63,6 @@ object AndroidUiHost : UiHost {
     }
 
     override fun applyImmersive(enable: Boolean, extendToCutout: Boolean) {
-        MainActivity.applyImmersive(enable, extendToCutout)
+        activity.applyImmersive(enable, extendToCutout)
     }
 }

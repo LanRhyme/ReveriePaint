@@ -73,7 +73,7 @@ internal fun PaintViewModel.updateUiCornerScale(scale: Float) {
         MAX_CORNER_SCALE,
     )
     uiCornerScale = clamped
-    UiHostRegistry.host?.applyCornerScale(clamped)
+    windowHost?.applyCornerScale(clamped)
     if (isAppContextReady()) {
         prefs
             .edit()
@@ -340,7 +340,7 @@ internal fun PaintViewModel.isCurrentlyDark(): Boolean {
 
 internal fun PaintViewModel.applyCurrentTheme() {
     if (!isAppContextReady()) return
-    val host = UiHostRegistry.host ?: return
+    val host = windowHost ?: return
     host.applyTheme(
         context = appContext,
         isDark = isCurrentlyDark(),
@@ -355,7 +355,7 @@ internal fun PaintViewModel.applyCurrentTheme() {
 internal fun PaintViewModel.updateImmersiveMode(enable: Boolean) {
     immersiveMode = true
     val shouldImmerse = (currentPage == Page.PAINTING)
-    UiHostRegistry.host?.applyImmersive(shouldImmerse, extendToCutout)
+    windowHost?.applyImmersive(shouldImmerse, extendToCutout)
 }
 
 internal fun PaintViewModel.updateExtendToCutout(extend: Boolean) {
@@ -367,7 +367,7 @@ internal fun PaintViewModel.updateExtendToCutout(extend: Boolean) {
             .apply()
     }
     val shouldImmerse = (currentPage == Page.PAINTING)
-    UiHostRegistry.host?.applyImmersive(shouldImmerse, extend)
+    windowHost?.applyImmersive(shouldImmerse, extend)
 }
 
 internal fun PaintViewModel.updateBlurBackground(enable: Boolean) {

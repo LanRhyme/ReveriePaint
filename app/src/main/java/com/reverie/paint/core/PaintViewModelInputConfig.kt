@@ -313,7 +313,7 @@ internal fun PaintViewModel.updateAllowEdgeBackGesture(enable: Boolean) {
 internal fun PaintViewModel.updateUiAnimationSpeed(speed: com.reverie.paint.model.UiAnimationSpeed) {
     if (uiAnimationSpeed == speed) return
     uiAnimationSpeed = speed
-    UiHostRegistry.host?.applyAnimationSpeed(speed)
+    windowHost?.applyAnimationSpeed(speed)
     if (isAppContextReady()) {
         prefs
             .edit()

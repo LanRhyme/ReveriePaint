@@ -7,13 +7,8 @@ package com.reverie.paint.core
 import android.content.Context
 import com.reverie.paint.model.UiAnimationSpeed
 
-/**
- * core 层对 UI 侧的有限回调: 主题/圆角/动效应用、沉浸式系统栏。
- *
- * 由 UI 层实现并注册到 [UiHostRegistry] (MainActivity 启动时安装),
- * 避免顺序颠倒成 core -> ui/MainActivity 的反向依赖。
- */
-interface UiHost {
+/** 只在所属窗口挂载期间接收主题、动效和系统栏更新。 */
+internal interface WindowHost {
     fun applyTheme(
         context: Context,
         isDark: Boolean,
@@ -29,9 +24,4 @@ interface UiHost {
     fun applyAnimationSpeed(speed: UiAnimationSpeed)
 
     fun applyImmersive(enable: Boolean, extendToCutout: Boolean)
-}
-
-object UiHostRegistry {
-    @Volatile
-    var host: UiHost? = null
 }
