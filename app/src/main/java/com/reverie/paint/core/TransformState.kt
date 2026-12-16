@@ -13,34 +13,9 @@ import androidx.compose.ui.geometry.Rect
 import com.reverie.paint.model.PuppetMeshData
 import com.reverie.paint.model.PuppetPin
 import com.reverie.paint.model.PuppetWarpGeometry
-
-enum class TransformMode {
-    STANDARD,    // 标准: 等比锁定缩放
-    FREE,        // 自由: 自由拉伸缩放
-    PERSPECTIVE, // 透视: 4点透视变形
-    DISTORT,     // 扭曲: 操控变形-3x3网格(16控制点)
-    PUPPET,      // 操控变形: 轮廓三角网格 + ARAP 人偶图钉
-}
-
-private const val GESTURE_UNDO_LIMIT = 50
-
-/**
- * 单次变形手势抬笔前的参数快照。
- *
- * 模型对齐 Infinite Painter `TransformFrame.onUp` 的 downMatrix 模式, 以及 Procreate 的逐手势撤销:
- * 每次抬笔且参数确有变化时压入**手势前**状态, 会话内撤销弹栈还原, 不碰引擎历史栈。
- */
-internal class TransformGestureSnapshot(
-    val scaleX: Float,
-    val scaleY: Float,
-    val rotation: Float,
-    val tx: Float,
-    val ty: Float,
-    val quadCorners: List<Offset>,
-    val meshPoints: List<Offset>,
-    val puppetPins: List<PuppetPin> = emptyList(),
-    val selectedPuppetPin: Int = -1,
-)
+import com.reverie.paint.model.TransformGestureSnapshot
+import com.reverie.paint.model.TransformHistory
+import com.reverie.paint.model.TransformMode
 
 /**
  * Observable state of the transform tool's rubber band (document coords)
@@ -100,7 +75,7 @@ class TransformState {
     var snapCenterY by mutableStateOf(false)
 
     // 会话内逐手势撤销栈 (不用 Compose State 包栈; 提交/取消后 reset 清掉)
-    private val gestureUndoStack = ArrayDeque<TransformGestureSnapshot>()
+    private val gestureUndoStack = TransformHistory<Offset>()
     private var nudgeGestureActive = false
 
     fun clearSnapGuides() {
@@ -155,19 +130,16 @@ class TransformState {
 
     fun pushPuppetPinSnapshot(prevPins: List<PuppetPin>, prevSelected: Int) {
         if (prevPins == puppetPins && prevSelected == selectedPuppetPin) return
-        while (gestureUndoStack.size >= GESTURE_UNDO_LIMIT) {
-            gestureUndoStack.removeFirst()
-        }
-        gestureUndoStack.addLast(
+        gestureUndoStack.push(
             TransformGestureSnapshot(
                 scaleX = scaleX,
                 scaleY = scaleY,
                 rotation = rotation,
                 tx = tx,
                 ty = ty,
-                quadCorners = quadCorners.toList(),
-                meshPoints = meshPoints.toList(),
-                puppetPins = prevPins.toList(),
+                quadCorners = quadCorners,
+                meshPoints = meshPoints,
+                puppetPins = prevPins,
                 selectedPuppetPin = prevSelected,
             ),
         )
@@ -209,7 +181,7 @@ class TransformState {
 
     /**
      * 抬笔且参数相对 start* 确有变化时, 把手势前状态压入会话撤销栈。
-     * `handle == -1` 或参数全等则不入栈。栈超过 [GESTURE_UNDO_LIMIT] 丢最旧。
+     * `handle == -1` 或参数全等则不入栈。
      */
     fun pushGestureUndo(): Boolean {
         if (handle == -1) return false
@@ -224,19 +196,16 @@ class TransformState {
         ) {
             return false
         }
-        while (gestureUndoStack.size >= GESTURE_UNDO_LIMIT) {
-            gestureUndoStack.removeFirst()
-        }
-        gestureUndoStack.addLast(
+        gestureUndoStack.push(
             TransformGestureSnapshot(
                 scaleX = startScaleX,
                 scaleY = startScaleY,
                 rotation = startRotation,
                 tx = startTx,
                 ty = startTy,
-                quadCorners = startQuadCorners.toList(),
-                meshPoints = startMeshPoints.toList(),
-                puppetPins = startPuppetPins.toList(),
+                quadCorners = startQuadCorners,
+                meshPoints = startMeshPoints,
+                puppetPins = startPuppetPins,
                 selectedPuppetPin = startSelectedPuppetPin,
             ),
         )
@@ -247,7 +216,7 @@ class TransformState {
      * 弹出最近一次手势前快照并还原参数。栈空返回 false。
      */
     fun popGestureUndo(): Boolean {
-        val snap = gestureUndoStack.removeLastOrNull() ?: return false
+        val snap = gestureUndoStack.pop() ?: return false
         scaleX = snap.scaleX
         scaleY = snap.scaleY
         rotation = snap.rotation

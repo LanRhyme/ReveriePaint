@@ -59,7 +59,7 @@ import com.reverie.paint.model.NudgeAcceleration
 import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
-import com.reverie.paint.core.TransformMode
+import com.reverie.paint.model.TransformMode
 import com.reverie.paint.core.TransformState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch

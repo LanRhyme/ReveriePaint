@@ -139,45 +139,6 @@ fun CanvasView(
     // 分格工具手势 ↔ 覆盖层共享预览状态 (触摸层写, 覆盖层与长按菜单读)
     val panelInteraction = remember { PanelInteractionState() }
 
-    // ---- Transform tool state (document coords, lifted for the panel) ----
-    // Transformed corner points of the rubber band: 0-3 corners (TL,TR,BR,BL),
-    // 4-7 edge midpoints
-    fun tfTransform(p: Offset): Offset {
-        val c = tfState.bounds.center
-        val dx = p.x - c.x
-        val dy = p.y - c.y
-        val sx = dx * tfState.scaleX
-        val sy = dy * tfState.scaleY
-        val rad = Math.toRadians(tfState.rotation.toDouble())
-        val cos = kotlin.math.cos(rad).toFloat()
-        val sin = kotlin.math.sin(rad).toFloat()
-        val rx = sx * cos - sy * sin
-        val ry = sx * sin + sy * cos
-        return Offset(rx + c.x + tfState.tx, ry + c.y + tfState.ty)
-    }
-
-    fun tfHandles(): List<Offset> {
-        if (tfState.mode == TransformMode.PERSPECTIVE) {
-            return tfState.quadCorners
-        }
-        if (tfState.mode == TransformMode.DISTORT) {
-            return tfState.meshPoints
-        }
-        if (tfState.mode == TransformMode.PUPPET) {
-            return tfState.puppetPins.map { Offset(it.curX, it.curY) }
-        }
-        val r = tfState.bounds
-        val corners = listOf(r.topLeft, r.topRight, r.bottomRight, r.bottomLeft)
-        val mids =
-            listOf(
-                Offset((r.left + r.right) / 2f, r.top),
-                Offset(r.right, (r.top + r.bottom) / 2f),
-                Offset((r.left + r.right) / 2f, r.bottom),
-                Offset(r.left, (r.top + r.bottom) / 2f),
-            )
-        return corners.map { tfTransform(it) } + mids.map { tfTransform(it) }
-    }
-
     // Clear the preview once the committed overlay is ready (no blink), and
     // whenever the active tool is no longer a selection tool
     LaunchedEffect(tool, vm.selectionOverlayBitmap) {
