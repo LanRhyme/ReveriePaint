@@ -9,13 +9,22 @@ import android.app.Application
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
+import com.reverie.paint.core.AppServices
 import com.reverie.paint.core.CrashHandler
 import com.reverie.paint.core.FontManager
 import com.reverie.paint.core.LanguageManager
 import com.reverie.paint.core.telemetry.MainThreadWatchdog
 import com.reverie.paint.core.telemetry.TelemetryReporter
+import com.reverie.paint.ui.widget.CreationStatsWidgetHelper
+import com.reverie.paint.ui.widget.RecentProjectWidgetHelper
 
-class ReverieApplication : Application() {
+class ReverieApplication : Application(), AppServices {
+    override fun mainActivityIntent() = Intent(this, MainActivity::class.java)
+
+    override fun refreshRecentProjectWidget() = RecentProjectWidgetHelper.notifyAllWidgets(this)
+
+    override fun refreshCreationStatsWidget() = CreationStatsWidgetHelper.notifyAllWidgets(this)
+
     override fun onCreate() {
         super.onCreate()
         LanguageManager.init(this)
@@ -53,7 +62,7 @@ class ReverieApplication : Application() {
                         }
                         if (targetIntent == null) {
                             Log.w("ReverieApp", "Trampoline activity launched without ACTION_INTENT, injecting fallback")
-                            val fallbackIntent = Intent(activity, MainActivity::class.java).apply {
+                            val fallbackIntent = mainActivityIntent().apply {
                                 action = Intent.ACTION_VIEW
                                 `package` = activity.packageName
                                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

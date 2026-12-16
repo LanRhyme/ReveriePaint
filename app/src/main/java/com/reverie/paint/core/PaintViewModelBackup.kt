@@ -269,7 +269,7 @@ internal fun PaintViewModel.executeRestoreBackup() {
                     loadBrushPresets(force = true)
                 }
                 if (outcome.restoredCreationStats) {
-                    runCatching { UiHostRegistry.host?.refreshCreationStatsWidget(appContext) }
+                    runCatching { appContext.appServices?.refreshCreationStatsWidget() }
                 }
 
                 showActionToast(

@@ -1745,7 +1745,7 @@ internal fun PaintViewModel.refreshProjects() {
             val list = withContext(Dispatchers.IO) { buildProjectList() }
             projects = list
             try {
-                UiHostRegistry.host?.refreshRecentProjectWidget(appContext)
+                appContext.appServices?.refreshRecentProjectWidget()
             } catch (_: Throwable) {}
         }
 }

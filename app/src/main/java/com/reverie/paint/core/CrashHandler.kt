@@ -192,7 +192,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
             try {
                 val ctx = appContext
                 if (ctx != null) {
-                    val fallbackIntent = (AppRuntime.mainActivityIntent(ctx)
+                    val fallbackIntent = (ctx.appServices?.mainActivityIntent()
                         ?: ctx.packageManager.getLaunchIntentForPackage(ctx.packageName))?.apply {
                         action = Intent.ACTION_VIEW
                         `package` = ctx.packageName

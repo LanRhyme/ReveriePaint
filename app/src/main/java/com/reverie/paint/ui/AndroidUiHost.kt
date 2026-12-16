@@ -14,8 +14,6 @@ import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.buildThemeColors
 import com.reverie.paint.ui.theme.getMonetColors
 import com.reverie.paint.ui.theme.parseColor
-import com.reverie.paint.ui.widget.CreationStatsWidgetHelper
-import com.reverie.paint.ui.widget.RecentProjectWidgetHelper
 
 /** UI 宿主的正式实现: 在 MainActivity 启动时注册到 core 的 UiHostRegistry。 */
 object AndroidUiHost : UiHost {
@@ -67,13 +65,5 @@ object AndroidUiHost : UiHost {
 
     override fun applyImmersive(enable: Boolean, extendToCutout: Boolean) {
         MainActivity.applyImmersive(enable, extendToCutout)
-    }
-
-    override fun refreshRecentProjectWidget(context: Context) {
-        RecentProjectWidgetHelper.notifyAllWidgets(context)
-    }
-
-    override fun refreshCreationStatsWidget(context: Context) {
-        CreationStatsWidgetHelper.notifyAllWidgets(context)
     }
 }

@@ -190,7 +190,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activityInstance = this
-        AppRuntime.mainActivityClass = MainActivity::class.java
         UiHostRegistry.host = com.reverie.paint.ui.AndroidUiHost
         LanguageManager.init(this)
         applyHighRefreshRate(this)
