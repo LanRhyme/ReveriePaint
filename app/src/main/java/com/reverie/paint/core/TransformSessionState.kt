@@ -40,6 +40,15 @@ internal class TransformSessionState {
     @Volatile var latestPuppetState: TransformState? = null
     var puppetPinPackScratch: FloatArray? = null
 
+    /** 保留仍挂载的画布回调，但作废上一份文档的预览、求解和选区历史。 */
+    fun resetForDocument() {
+        begin(copyOnly = false, selectionPending = false)
+        clearPendingSolve()
+        discardSelectionHistory()
+        importPending = false
+        lastBlockToastAtMs = 0L
+    }
+
     fun begin(copyOnly: Boolean, selectionPending: Boolean) {
         previewGeneration++
         clearPreview()

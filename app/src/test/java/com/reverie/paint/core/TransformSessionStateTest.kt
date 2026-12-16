@@ -72,4 +72,27 @@ class TransformSessionStateTest {
         assertNull(session.cancelHook)
         assertNull(session.undoHook)
     }
+
+    @Test
+    fun `document reset invalidates late previews without disconnecting the canvas`() {
+        val session = TransformSessionState()
+        val cancel = {}
+        session.bindHooks(cancel) { false }
+        session.begin(copyOnly = true, selectionPending = true)
+        val old = session.beginPreviewOperation()
+        session.markSelectionStashed()
+        session.importPending = true
+        session.clipboardBounds = intArrayOf(1, 2, 3, 4)
+        session.puppetSolvePending = true
+        session.resetForDocument()
+        assertFalse(session.blocksHistory)
+        assertFalse(session.copyOnly)
+        assertFalse(session.selectionPending)
+        assertFalse(session.importPending)
+        assertFalse(session.puppetSolvePending)
+        assertFalse(session.discardSelectionHistory())
+        assertNull(session.clipboardBounds)
+        assertSame(cancel, session.cancelHook)
+        assertFalse(session.finishPreview(old))
+    }
 }

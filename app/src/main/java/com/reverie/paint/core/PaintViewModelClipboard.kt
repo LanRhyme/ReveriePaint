@@ -8,11 +8,13 @@ import com.reverie.paint.model.Tool
 /** Only capabilities cross into UI state; pixels stay in the native document-local clipboard. */
 internal fun PaintViewModel.refreshCanvasEditCapabilities() {
     if (canvasEditBusy || renderHandler == null) return
+    val session = documentTasks
     canvasEditBusy = true
     canvasEditCapabilities = 0
     var capabilities = 0
     var available = false
     runCore(render = false, after = {
+        if (session !== documentTasks) return@runCore
         canvasEditCapabilities = capabilities
         canvasClipboardAvailable = available
         canvasEditBusy = false
@@ -25,6 +27,7 @@ internal fun PaintViewModel.refreshCanvasEditCapabilities() {
 internal fun PaintViewModel.editCanvasClipboard(cut: Boolean = false, paste: Boolean = false) {
     if (canvasEditBusy || renderHandler == null) return
     val required = if (paste) 4 else if (cut) 2 else 1
+    val session = documentTasks
     canvasEditBusy = true
     var success = false
     var pasteBmp: android.graphics.Bitmap? = null
@@ -32,6 +35,10 @@ internal fun PaintViewModel.editCanvasClipboard(cut: Boolean = false, paste: Boo
     var createdNewLayer = false
     val pastedName = appContext.getString(R.string.canvas_edit_pasted_layer)
     runCore(render = cut || (paste && pasteBmp == null), after = {
+        if (session !== documentTasks) {
+            pasteBmp?.recycle()
+            return@runCore
+        }
         canvasEditBusy = false
         if (success) {
             if (paste) {

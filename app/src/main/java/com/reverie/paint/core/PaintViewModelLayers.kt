@@ -216,6 +216,7 @@ internal fun PaintViewModel.importImageToNewLayer(
     layerName: String = "",
     onComplete: () -> Unit = {},
 ) {
+    val session = documentTasks
     clearLayerSelection()
     val defaultImportName = getString(R.string.layer_default_import_image).ifBlank { "Imported Image" }
     val finalName = layerName.ifBlank { defaultImportName }
@@ -226,6 +227,7 @@ internal fun PaintViewModel.importImageToNewLayer(
     }
     runCore(
         after = {
+            if (documentTasks !== session) return@runCore
             clearLayerSelection()
             notifyLayerChanged(pixelChanged = true)
             onComplete()

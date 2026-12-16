@@ -345,6 +345,12 @@ internal fun PaintViewModel.resetDocumentTasks() {
     previous.capture.buffer.retire()
     previous.filterPreview.getAndSet(null)?.let { renderHandler?.removeCallbacks(it) }
     isFilterAdjustActive = false
+    transformSession.resetForDocument()
+    canvasEditBusy = false
+    canvasEditCapabilities = 0
+    canvasClipboardAvailable = true
+    clearLayerSelection()
+    layerOpacityDragStarts.clear()
     lastRepeatActionTime = 0L
     isAutoSaving = false
     strokesSinceLastAutoSave = 0

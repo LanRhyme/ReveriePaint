@@ -800,6 +800,7 @@ fun PaintViewModel.importImageUriToNewLayer(
     context: android.content.Context,
     activateTransform: Boolean = false,
 ) {
+    val session = documentTasks
     val appCtx = if (isAppContextReady()) appContext else context.applicationContext
     val defaultImportName = if (activateTransform) {
         getString(R.string.layer_default_import_image)
@@ -813,6 +814,10 @@ fun PaintViewModel.importImageUriToNewLayer(
             val bmp = ImageImportHelper.decodeUriSafely(appCtx, uri)
             if (bmp != null) {
                 withContext(Dispatchers.Main) {
+                    if (documentTasks !== session) {
+                        bmp.recycle()
+                        return@withContext
+                    }
                     importImageToNewLayer(bmp, layerName = layerName) {
                         if (activateTransform) {
                             transformSession.importPending = true
@@ -824,6 +829,7 @@ fun PaintViewModel.importImageUriToNewLayer(
                 }
             } else {
                 withContext(Dispatchers.Main) {
+                    if (documentTasks !== session) return@withContext
                     val errRes = if (activateTransform) {
                         R.string.canvas_toast_image_load_failed
                     } else {
@@ -835,6 +841,7 @@ fun PaintViewModel.importImageUriToNewLayer(
         } catch (t: Throwable) {
             android.util.Log.e("RP_IMPORT", "importImageUriToNewLayer failed", t)
             withContext(Dispatchers.Main) {
+                if (documentTasks !== session) return@withContext
                 android.widget.Toast.makeText(
                     appCtx,
                     getString(R.string.toast_project_import_image_failed, t.localizedMessage ?: ""),
