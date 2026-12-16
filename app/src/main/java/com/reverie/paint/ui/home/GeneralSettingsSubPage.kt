@@ -8,7 +8,6 @@ import android.app.Activity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +42,6 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Theme
 
 @Composable
 internal fun GeneralSettingsSubPage(
@@ -52,7 +50,6 @@ internal fun GeneralSettingsSubPage(
     compact: Boolean = false,
     showBackButton: Boolean = true,
 ) {
-    val colors = Theme.current
     val context = LocalContext.current
     val activity = context as? Activity
     var showAutoSaveHistoryDialog by remember { mutableStateOf(false) }
@@ -83,7 +80,6 @@ internal fun GeneralSettingsSubPage(
     )
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(

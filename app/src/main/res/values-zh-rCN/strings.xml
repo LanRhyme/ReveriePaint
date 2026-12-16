@@ -5287,11 +5287,11 @@
     <string name="home_shortcut_autosave_sub">查看可恢复草稿快照</string>
     <string name="home_shortcut_gallery_title">全部画廊</string>
     <string name="home_shortcut_gallery_sub">共 %d 项</string>
-    <string name="theme_home_shader_title">主页动态流光底景</string>
-    <string name="theme_home_shader_desc">在主页底层实时渲染通透光影艺术，无自定义壁纸时自动生效</string>
+    <string name="theme_home_shader_title">动态流光背景</string>
+    <string name="theme_home_shader_desc">在主页和设置页显示动态光影，使用自定义壁纸时暂停</string>
     <string name="theme_home_shader_preset_title">流光艺术风格</string>
     <string name="theme_home_shader_watercolor">水彩流体</string>
-    <string name="theme_home_shader_stardust">柔焦星尘</string>
+    <string name="theme_home_shader_silk">流光纱幕</string>
     <string name="theme_home_shader_paper">纸纹波光</string>
     <string name="layout_home_default_tab_title">启动默认首页</string>
     <string name="layout_home_default_tab_desc">选择进入软件时默认停留的界面</string>

@@ -13,15 +13,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.getHomeCustomBgFile
 import com.reverie.paint.ui.components.ReSettingsScrollContainer
 import com.reverie.paint.ui.painting.plugin.PluginManagerContent
-import com.reverie.paint.ui.theme.Theme
 
 @Composable
 internal fun PluginSettingsSubPage(
@@ -30,9 +27,7 @@ internal fun PluginSettingsSubPage(
     compact: Boolean = false,
     showBackButton: Boolean = true,
 ) {
-    val colors = Theme.current
     ReSettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(

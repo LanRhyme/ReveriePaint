@@ -500,19 +500,6 @@ fun HomePage(vm: PaintViewModel) {
         }
     }
 
-    val activeShaderProject = remember(vm.projects, selectedHeroPath, vm.homeShaderFollowArtwork) {
-        if (!vm.homeShaderFollowArtwork) {
-            null
-        } else {
-            val artworks = buildList {
-                for (item in vm.projects) {
-                    if (item.isFolder) addAll(item.items.filter { !it.isFolder }) else add(item)
-                }
-            }.distinctBy { it.filePath }.sortedByDescending { it.lastModified }
-            artworks.firstOrNull { it.filePath == selectedHeroPath } ?: artworks.firstOrNull()
-        }
-    }
-
     val shaderAutoDisabledMsg = stringResource(R.string.theme_home_shader_auto_disabled_toast)
     LaunchedEffect(vm.homeShaderAutoDisabledNoticePending) {
         if (vm.homeShaderAutoDisabledNoticePending) {
@@ -530,16 +517,7 @@ fun HomePage(vm: PaintViewModel) {
     ) {
         // 动态 Shader 放在 hazeSource 之外：底景本身已是柔光渐变，避免每次步进驱动全屏卡片与栏位每帧重模糊
         if (useAnimatedShader) {
-            HomeShaderBackdrop(
-                colors = colors,
-                preset = vm.homeShaderPreset,
-                activeProject = activeShaderProject,
-                followArtwork = vm.homeShaderFollowArtwork,
-                paused = selectedTab == 2,
-                enablePerfWatchdog = !vm.homeShaderUserForced && !vm.showWorkspaceSetupDialog && selectedTab != 2,
-                onPerformanceDegraded = { vm.autoDisableHomeShaderForPerf() },
-                modifier = Modifier.fillMaxSize(),
-            )
+            HomeShaderBackdrop(vm, inSettings = selectedTab == 2)
         }
 
         // 背景壁纸与主内容作为 haze 源层，与悬浮顶底栏保持兄弟层级

@@ -5234,7 +5234,7 @@
     <string name="theme_home_shader_desc">ホーム画面の背面に柔らかな光影シェーダーをリアルタイム描画します（カスタム壁紙未設定時に有効）</string>
     <string name="theme_home_shader_preset_title">シェーダーアートスタイル</string>
     <string name="theme_home_shader_watercolor">水彩フルイド</string>
-    <string name="theme_home_shader_stardust">スターダスト</string>
+    <string name="theme_home_shader_silk">光のヴェール</string>
     <string name="theme_home_shader_paper">和紙リップル</string>
     <string name="layout_home_default_tab_title">起動時の初期画面</string>
     <string name="layout_home_default_tab_desc">アプリ起動時に最初に開くタブを選択します</string>

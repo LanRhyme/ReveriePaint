@@ -7,7 +7,6 @@ package com.reverie.paint.ui.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -66,7 +65,6 @@ import com.reverie.paint.core.updateBrushCursorMode
 import com.reverie.paint.core.updateCursorOutlineReflectsActualSize
 import com.reverie.paint.core.updateCursorStyleMode
 import com.reverie.paint.core.updateEraserCursorMode
-import com.reverie.paint.core.getHomeCustomBgFile
 import com.reverie.paint.core.stylusTipOffsetForDisplay
 import com.reverie.paint.core.getOrCreateStylusDriver
 import com.reverie.paint.core.updateCustomPressureCurve
@@ -147,7 +145,6 @@ internal fun StylusSettingsSubPage(
     )
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(

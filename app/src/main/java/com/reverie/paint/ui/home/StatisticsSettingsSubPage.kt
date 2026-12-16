@@ -67,7 +67,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import com.reverie.paint.core.getHomeCustomBgFile
 import com.reverie.paint.core.resetCreationStats
 
 @Composable
@@ -92,10 +91,7 @@ fun StatisticsSettingsSubPage(
         }
     }
 
-    val hasCustomBg = vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null
-
     SettingsScrollContainer(
-        backgroundColor = if (compact || hasCustomBg) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(

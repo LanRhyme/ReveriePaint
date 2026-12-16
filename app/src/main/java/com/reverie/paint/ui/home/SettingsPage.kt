@@ -62,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -166,9 +165,8 @@ fun SettingsPageContent(
         onExit()
     }
 
+    // 主页和画布的设置宿主负责绘制底色、壁纸或流光，子页保持透明。
     val colors = Theme.current
-
-    val hasCustomBg = vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null
 
     var searchQuery by remember { mutableStateOf("") }
 
@@ -179,7 +177,6 @@ fun SettingsPageContent(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (hasCustomBg) Color.Transparent else colors.bg)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
@@ -199,7 +196,6 @@ fun SettingsPageContent(
                             searchQuery = ""
                             subPage = target
                         },
-                        hasCustomBg = hasCustomBg,
                         compactPadding = false,
                         showScrollIndicator = false,
                     )
@@ -259,7 +255,6 @@ fun SettingsPageContent(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (hasCustomBg) Color.Transparent else colors.bg)
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
@@ -288,7 +283,6 @@ fun SettingsPageContent(
                             searchQuery = ""
                             subPage = page
                         },
-                        hasCustomBg = hasCustomBg,
                     )
                 }
 
@@ -373,7 +367,6 @@ private fun SettingsMainPage(
     query: String,
     onQueryChange: (String) -> Unit,
     onNavigate: (SettingsSubPage) -> Unit,
-    hasCustomBg: Boolean = false,
     selectedSubPage: SettingsSubPage? = null,
     compactPadding: Boolean = false,
     showScrollIndicator: Boolean = true,
@@ -381,7 +374,6 @@ private fun SettingsMainPage(
     val colors = Theme.current
 
     ReSettingsScrollContainer(
-        backgroundColor = if (hasCustomBg) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
         showScrollIndicator = showScrollIndicator,
     ) {

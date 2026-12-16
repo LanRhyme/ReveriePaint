@@ -29,13 +29,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.getHomeCustomBgFile
 import com.reverie.paint.core.resetFloatingUiEdges
 import com.reverie.paint.core.updateAppFontScale
 import com.reverie.paint.core.updateAppUiScale
@@ -56,7 +54,6 @@ import com.reverie.paint.core.updateUiOpacity
 import com.reverie.paint.model.QuickSliderStyle
 import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 
 /**
@@ -69,14 +66,12 @@ internal fun LayoutSettingsSubPage(
     compact: Boolean = false,
     onBack: () -> Unit,
 ) {
-    val colors = Theme.current
     var showFloatingLayoutDialog by remember { mutableStateOf(false) }
     var showSmallScreenWarningDialog by remember { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val isSmallScreen = configuration.smallestScreenWidthDp < 600 || configuration.screenWidthDp < 600
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
     ) {
         Column(

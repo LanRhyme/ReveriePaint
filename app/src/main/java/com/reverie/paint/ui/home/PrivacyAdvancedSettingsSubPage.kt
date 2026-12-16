@@ -19,13 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.getHomeCustomBgFile
-import com.reverie.paint.ui.theme.Theme
 
 /**
  * 隐私与高级: 崩溃遥测、参考图缓存与开发者选项。
@@ -37,7 +34,6 @@ internal fun PrivacyAdvancedSettingsSubPage(
     compact: Boolean = false,
     onBack: () -> Unit,
 ) {
-    val colors = Theme.current
     var showDeveloperSettings by remember { mutableStateOf(false) }
 
     if (showDeveloperSettings) {
@@ -50,7 +46,6 @@ internal fun PrivacyAdvancedSettingsSubPage(
     }
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(

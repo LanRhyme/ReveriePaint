@@ -47,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -73,7 +72,6 @@ import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.optimalTextColor
-import com.reverie.paint.core.getHomeCustomBgFile
 import com.reverie.paint.core.createAuthorProfilePreset
 import com.reverie.paint.core.deleteAuthorProfilePreset
 import com.reverie.paint.core.duplicateAuthorProfilePreset
@@ -104,7 +102,6 @@ internal fun AuthorSettingsSubPage(
     )
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(

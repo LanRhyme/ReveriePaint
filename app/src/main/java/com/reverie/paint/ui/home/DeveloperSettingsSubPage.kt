@@ -25,15 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.perf.PerfHud
 import com.reverie.paint.ui.dialog.DiagnosticsDialog
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.core.getHomeCustomBgFile
 
 @Composable
 internal fun DeveloperSettingsSubPage(
@@ -43,12 +40,9 @@ internal fun DeveloperSettingsSubPage(
 ) {
     BackHandler(onBack = onBack)
 
-    val colors = Theme.current
-    val hasCustomBg = vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
 
     SettingsScrollContainer(
-        backgroundColor = if (compact || hasCustomBg) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(

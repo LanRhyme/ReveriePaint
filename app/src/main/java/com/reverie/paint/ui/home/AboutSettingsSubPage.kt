@@ -73,7 +73,6 @@ import com.reverie.paint.ui.dialog.SponsorsDialog
 import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.sin
-import com.reverie.paint.core.getHomeCustomBgFile
 
 /**
  * Bespoke Artistic About Page for ReveriePaint
@@ -89,7 +88,6 @@ fun AboutSettingsSubPage(
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
 
-    val hasCustomBg = vm?.homeCustomBgEnabled == true && vm.getHomeCustomBgFile() != null
 
     var showContributorsDialog by remember { mutableStateOf(false) }
     var showSponsorsDialog by remember { mutableStateOf(false) }
@@ -112,7 +110,6 @@ fun AboutSettingsSubPage(
     )
 
     SettingsScrollContainer(
-        backgroundColor = if (compact || hasCustomBg) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(

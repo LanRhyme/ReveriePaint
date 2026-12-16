@@ -5229,7 +5229,7 @@
     <string name="theme_home_shader_desc">在主頁底層即時渲染通透光影藝術，無自訂桌布時自動生效</string>
     <string name="theme_home_shader_preset_title">流光藝術風格</string>
     <string name="theme_home_shader_watercolor">水彩流體</string>
-    <string name="theme_home_shader_stardust">柔焦星塵</string>
+    <string name="theme_home_shader_silk">流光紗幕</string>
     <string name="theme_home_shader_paper">紙紋波光</string>
     <string name="layout_home_default_tab_title">啟動預設首頁</string>
     <string name="layout_home_default_tab_desc">選擇進入軟體時預設停留的介面</string>

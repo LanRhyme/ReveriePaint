@@ -154,7 +154,6 @@ internal fun ThemeSettingsSubPage(
     )
 
     SettingsScrollContainer(
-        backgroundColor = if (vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null) Color.Transparent else colors.bg,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
@@ -707,7 +706,7 @@ internal fun ThemeSettingsSubPage(
                             title = stringResource(R.string.theme_home_shader_preset_title),
                             options = listOf(
                                 HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
-                                HomeShaderPreset.SOFT_STARDUST to stringResource(R.string.theme_home_shader_stardust),
+                                HomeShaderPreset.SILK_VEIL to stringResource(R.string.theme_home_shader_silk),
                                 HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
                             ),
                             selected = vm.homeShaderPreset,

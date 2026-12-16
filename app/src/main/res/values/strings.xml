@@ -5288,11 +5288,11 @@
     <string name="home_shortcut_autosave_sub">Recover snapshots</string>
     <string name="home_shortcut_gallery_title">All Artworks</string>
     <string name="home_shortcut_gallery_sub">%d items</string>
-    <string name="theme_home_shader_title">Home Shader Art Backdrop</string>
-    <string name="theme_home_shader_desc">Render living atmospheric shader art behind Studio Home cards</string>
+    <string name="theme_home_shader_title">Animated background</string>
+    <string name="theme_home_shader_desc">Show animated light and color on Home and Settings unless a custom wallpaper is in use</string>
     <string name="theme_home_shader_preset_title">Shader Art Style</string>
     <string name="theme_home_shader_watercolor">Watercolor</string>
-    <string name="theme_home_shader_stardust">Stardust</string>
+    <string name="theme_home_shader_silk">Silk Veil</string>
     <string name="theme_home_shader_paper">Paper Ripple</string>
     <string name="layout_home_default_tab_title">Startup Landing Page</string>
     <string name="layout_home_default_tab_desc">Choose which tab opens first when launching the app</string>

@@ -18,7 +18,7 @@ import android.os.PowerManager
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,31 +28,32 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.reverie.paint.core.DeviceUtils
+import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.autoDisableHomeShaderForPerf
 import com.reverie.paint.model.HomeShaderPreset
-import com.reverie.paint.model.Project
 import com.reverie.paint.model.ShaderFrameWatchdog
 import com.reverie.paint.model.UiAnimationSpeed
-import com.reverie.paint.ui.theme.AppColors
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.colorToHsl
-import com.reverie.paint.ui.theme.hslToColor
+import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.theme.blendColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -62,29 +63,28 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-private data class ArtworkAtmospherePalette(
-    val colorA: Color,
-    val colorB: Color,
-    val colorC: Color,
-)
-
-/**
- * 主页 AGSL Shader 动态艺术底景：
- * - 默认严格跟随当前主题配色；仅在开启 [followArtwork] 时从焦点画作提取氛围色
- * - API 33+ 使用 [RuntimeShader] 降分辨率离屏渲染三套艺术流光（30fps 节流 + 零重组绘制期读取）
- * - [paused] 或 [UiAnimationSpeed.OFF] 时暂停帧循环，零后台功耗
- */
+/** 主页与设置共用同一帧时钟，避免切换标签时重置颜色和动画相位。 */
 @Composable
-internal fun HomeShaderBackdrop(
-    colors: AppColors,
-    preset: HomeShaderPreset,
-    activeProject: Project?,
-    followArtwork: Boolean = false,
-    paused: Boolean = false,
-    enablePerfWatchdog: Boolean = false,
-    onPerformanceDegraded: () -> Unit = {},
-    modifier: Modifier = Modifier,
-) {
+internal fun HomeShaderBackdrop(vm: PaintViewModel, inSettings: Boolean) {
+    val colors = Theme.current
+    val preset = vm.homeShaderPreset
+    val followArtwork = vm.homeShaderFollowArtwork
+    val enablePerfWatchdog = !inSettings && !vm.homeShaderUserForced && !vm.showWorkspaceSetupDialog
+    val selectedHeroPath = if (followArtwork) vm.homeHeroProjectPath else null
+    val projects = if (followArtwork) vm.projects else emptyList()
+    val activeProject = remember(projects, selectedHeroPath) {
+        if (projects.isEmpty()) {
+            null
+        } else {
+            val artworks = buildList {
+                for (item in projects) {
+                    if (item.isFolder) addAll(item.items.filter { !it.isFolder }) else add(item)
+                }
+            }
+            artworks.firstOrNull { it.filePath == selectedHeroPath } ?: artworks.maxByOrNull { it.lastModified }
+        }
+    }
+
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var isForeground by remember(lifecycleOwner) {
@@ -134,53 +134,40 @@ internal fun HomeShaderBackdrop(
     val lowPower = powerSaveMode || (batteryPercent <= 15 && !batteryCharging)
 
     val isDark = colors.bg.luminance() < 0.5f
-    val themePalette = remember(colors.accent, colors.accentHi, colors.bg, isDark) {
-        defaultAtmospherePalette(colors, isDark)
-    }
-
-    var activePalette by remember(themePalette, followArtwork) {
-        mutableStateOf(themePalette)
-    }
-
-    val previewPath = if (followArtwork) activeProject?.previewPath.orEmpty() else ""
-    val previewModified = if (followArtwork) activeProject?.lastModified ?: 0L else 0L
-    LaunchedEffect(followArtwork, previewPath, previewModified, themePalette) {
-        if (!followArtwork || previewPath.isBlank()) {
-            activePalette = themePalette
-        } else {
-            val resolved = withContext(Dispatchers.IO) {
-                extractArtworkAtmosphere(
-                    previewPath = previewPath,
-                    fallback = themePalette,
-                    accent = colors.accent,
-                    isDark = isDark,
-                )
-            }
-            activePalette = resolved
+    // 只用一个主色，层次由光影而非额外色相产生。
+    val accent = colors.accent
+    var tint by remember(accent, followArtwork, isDark) { mutableStateOf(accent) }
+    val previewPath = activeProject?.previewPath.orEmpty()
+    val previewModified = activeProject?.lastModified ?: 0L
+    LaunchedEffect(previewPath, previewModified, accent, isDark, followArtwork) {
+        tint = if (previewPath.isBlank()) accent else withContext(Dispatchers.IO) {
+            extractArtworkTint(previewPath, accent, isDark)
         }
     }
 
-    val colorAnimSpec = remember { tween<Color>(durationMillis = 600) }
-    val animColorA by animateColorAsState(activePalette.colorA, colorAnimSpec, label = "ShaderColorA")
-    val animColorB by animateColorAsState(activePalette.colorB, colorAnimSpec, label = "ShaderColorB")
-    val animColorC by animateColorAsState(activePalette.colorC, colorAnimSpec, label = "ShaderColorC")
+    val speed = Motion.currentSpeed
+    val colorAnimSpec = remember(speed) {
+        tween<Color>(durationMillis = if (speed == UiAnimationSpeed.OFF) 0 else 600)
+    }
+    val animatedTint by animateColorAsState(tint, colorAnimSpec, label = "BackdropTint")
 
-    val latestOnPerfDegraded by rememberUpdatedState(onPerformanceDegraded)
     val expectedFrameMs = remember(context) { 1000f / DeviceUtils.displayRefreshRateHz(context) }
 
-    val speed = Motion.currentSpeed
     val shaderTimeState = remember { mutableFloatStateOf(3.2f) }
-    LaunchedEffect(speed, preset, isForeground, lowPower, paused, enablePerfWatchdog) {
+    LaunchedEffect(speed, isForeground, lowPower, inSettings, enablePerfWatchdog) {
         if (speed == UiAnimationSpeed.OFF) {
             shaderTimeState.floatValue = 3.2f
             return@LaunchedEffect
         }
-        if (!isForeground || paused) return@LaunchedEffect
+        if (!isForeground) return@LaunchedEffect
         val rate = if (speed == UiAnimationSpeed.FAST) 1.35f else 1.0f
-        // 柔和流光背景最高 30fps（省电/低电量 20fps），显著降低 GPU 片元开销
-        val minEmitNanos = if (lowPower) 1_000_000_000L / 20L else 1_000_000_000L / 30L
+        // 设置页让出滚动预算；低电量时进一步减少刷新
+        val minEmitNanos = 1_000_000_000L / when {
+            lowPower -> 15L
+            inSettings -> 20L
+            else -> 30L
+        }
         val watchdog = ShaderFrameWatchdog(expectedFrameMs = expectedFrameMs)
-        var degradedTriggered = false
         var lastFrameNanos = 0L
         var lastEmitNanos = 0L
         var pendingAdvance = 0f
@@ -188,9 +175,8 @@ internal fun HomeShaderBackdrop(
             val now = withFrameNanos { it }
             if (lastFrameNanos != 0L) {
                 val frameMs = (now - lastFrameNanos) / 1_000_000f
-                if (enablePerfWatchdog && !degradedTriggered && watchdog.recordFrameMs(frameMs)) {
-                    degradedTriggered = true
-                    latestOnPerfDegraded()
+                if (enablePerfWatchdog && watchdog.recordFrameMs(frameMs)) {
+                    vm.autoDisableHomeShaderForPerf()
                     return@LaunchedEffect
                 }
                 val dt = ((now - lastFrameNanos) / 1_000_000_000.0).toFloat().coerceIn(0f, 0.05f)
@@ -210,27 +196,32 @@ internal fun HomeShaderBackdrop(
         }
     }
 
+    // 深色底景单独压暗，避免流光把整页抬亮，保留面板与文字的主题对比度。
+    val baseBg = if (isDark) blendColors(colors.bg, Color.Black, 0.38f) else colors.bg
+    val strength = (if (inSettings) 0.64f else 1f) * (if (isDark) 0.68f else 1f)
+
+    // 将绘制期时间读取与卡片、设置列表隔离。
+    val modifier = Modifier.fillMaxSize().graphicsLayer()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         AgslShaderCanvas(
+            lowPower = lowPower,
             preset = preset,
             timeProvider = { shaderTimeState.floatValue },
-            baseBg = colors.bg,
-            colorA = animColorA,
-            colorB = animColorB,
-            colorC = animColorC,
+            baseBg = baseBg,
+            strength = strength,
+            tint = animatedTint,
             isDark = isDark,
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier,
         )
     } else {
         FallbackAtmosphereCanvas(
             preset = preset,
             timeProvider = { shaderTimeState.floatValue },
-            baseBg = colors.bg,
-            colorA = animColorA,
-            colorB = animColorB,
-            colorC = animColorC,
+            baseBg = baseBg,
+            strength = strength,
+            tint = animatedTint,
             isDark = isDark,
-            modifier = modifier.fillMaxSize(),
+            modifier = modifier,
         )
     }
 }
@@ -238,17 +229,15 @@ internal fun HomeShaderBackdrop(
 private fun readPowerSaveMode(context: Context): Boolean =
     (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
 
-private const val SHADER_DOWNSAMPLE_DIVISOR = 3f
-
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun AgslShaderCanvas(
+    lowPower: Boolean,
     preset: HomeShaderPreset,
     timeProvider: () -> Float,
     baseBg: Color,
-    colorA: Color,
-    colorB: Color,
-    colorC: Color,
+    strength: Float,
+    tint: Color,
     isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -257,7 +246,7 @@ private fun AgslShaderCanvas(
             RuntimeShader(
                 when (preset) {
                     HomeShaderPreset.WATERCOLOR_AURORA -> SHADER_WATERCOLOR_AURORA
-                    HomeShaderPreset.SOFT_STARDUST -> SHADER_SOFT_STARDUST
+                    HomeShaderPreset.SILK_VEIL -> SHADER_SILK_VEIL
                     HomeShaderPreset.PAPER_RIPPLE -> SHADER_PAPER_RIPPLE
                 },
             )
@@ -269,68 +258,58 @@ private fun AgslShaderCanvas(
             preset = preset,
             timeProvider = timeProvider,
             baseBg = baseBg,
-            colorA = colorA,
-            colorB = colorB,
-            colorC = colorC,
+            strength = strength,
+            tint = tint,
             isDark = isDark,
             modifier = modifier,
         )
         return
     }
 
-    val nativePaint = remember(shader) {
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            this.shader = shader
-        }
+    // 纱幕高光和纸纹需要更多细节。长边设上限，避免大屏 GPU 成本随像素数增长。
+    val maxEdge = when {
+        lowPower -> 448f
+        preset == HomeShaderPreset.WATERCOLOR_AURORA -> 576f
+        else -> 768f
     }
-    val layerPaint = remember {
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    }
-    val renderNode = remember {
+    val paint = remember(shader) { Paint().also { it.shader = shader } }
+    val node = remember {
         RenderNode("HomeShaderBackdropNode").apply {
-            setUseCompositingLayer(true, layerPaint)
+            setUseCompositingLayer(true, Paint(Paint.FILTER_BITMAP_FLAG))
         }
     }
+    DisposableEffect(node) { onDispose { node.discardDisplayList() } }
 
-    Canvas(modifier = modifier) {
-        val w = size.width.coerceAtLeast(1f)
-        val h = size.height.coerceAtLeast(1f)
-        val time = timeProvider()
-
-        val native = drawContext.canvas.nativeCanvas
-        if (native.isHardwareAccelerated && w >= 64f && h >= 64f) {
-            val scaledW = (w / SHADER_DOWNSAMPLE_DIVISOR).roundToInt().coerceAtLeast(16)
-            val scaledH = (h / SHADER_DOWNSAMPLE_DIVISOR).roundToInt().coerceAtLeast(16)
-            shader.setFloatUniform("uResolution", scaledW.toFloat(), scaledH.toFloat())
-            shader.setFloatUniform("uTime", time)
-            shader.setFloatUniform("uBaseBg", baseBg.red, baseBg.green, baseBg.blue, baseBg.alpha)
-            shader.setFloatUniform("uColorA", colorA.red, colorA.green, colorA.blue, colorA.alpha)
-            shader.setFloatUniform("uColorB", colorB.red, colorB.green, colorB.blue, colorB.alpha)
-            shader.setFloatUniform("uColorC", colorC.red, colorC.green, colorC.blue, colorC.alpha)
-            shader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
-
-            renderNode.setPosition(0, 0, scaledW, scaledH)
-            val recording = renderNode.beginRecording(scaledW, scaledH)
-            recording.drawRect(0f, 0f, scaledW.toFloat(), scaledH.toFloat(), nativePaint)
-            renderNode.endRecording()
-
+    // 每帧只更新时钟。颜色、尺寸变化时才重新上传其余参数。
+    Spacer(modifier.drawWithCache {
+        val w = size.width
+        val h = size.height
+        val scale = if (min(w, h) >= 64f) min(1f / 3f, maxEdge / max(w, h)) else 1f
+        val sw = (w * scale).roundToInt().coerceAtLeast(1)
+        val sh = (h * scale).roundToInt().coerceAtLeast(1)
+        node.setPosition(0, 0, sw, sh)
+        shader.setFloatUniform("uResolution", sw.toFloat(), sh.toFloat())
+        shader.setFloatUniform("uBaseBg", baseBg.red, baseBg.green, baseBg.blue)
+        shader.setFloatUniform("uTint", tint.red, tint.green, tint.blue)
+        shader.setFloatUniform("uStrength", strength)
+        shader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
+        onDrawBehind {
+            if (w < 1f || h < 1f) return@onDrawBehind
+            val native = drawContext.canvas.nativeCanvas
+            shader.setFloatUniform("uTime", timeProvider())
             native.save()
-            native.scale(w / scaledW.toFloat(), h / scaledH.toFloat())
-            native.drawRenderNode(renderNode)
-            native.restore()
-        } else {
-            shader.setFloatUniform("uResolution", w, h)
-            shader.setFloatUniform("uTime", time)
-            shader.setFloatUniform("uBaseBg", baseBg.red, baseBg.green, baseBg.blue, baseBg.alpha)
-            shader.setFloatUniform("uColorA", colorA.red, colorA.green, colorA.blue, colorA.alpha)
-            shader.setFloatUniform("uColorB", colorB.red, colorB.green, colorB.blue, colorB.alpha)
-            shader.setFloatUniform("uColorC", colorC.red, colorC.green, colorC.blue, colorC.alpha)
-            shader.setFloatUniform("uIsDark", if (isDark) 1f else 0f)
-            drawIntoCanvas { canvas ->
-                canvas.nativeCanvas.drawRect(0f, 0f, w, h, nativePaint)
+            native.scale(w / sw, h / sh)
+            if (native.isHardwareAccelerated) {
+                val recording = node.beginRecording(sw, sh)
+                recording.drawRect(0f, 0f, sw.toFloat(), sh.toFloat(), paint)
+                node.endRecording()
+                native.drawRenderNode(node)
+            } else {
+                native.drawRect(0f, 0f, sw.toFloat(), sh.toFloat(), paint)
             }
+            native.restore()
         }
-    }
+    })
 }
 
 @Composable
@@ -338,96 +317,51 @@ private fun FallbackAtmosphereCanvas(
     preset: HomeShaderPreset,
     timeProvider: () -> Float,
     baseBg: Color,
-    colorA: Color,
-    colorB: Color,
-    colorC: Color,
+    strength: Float,
+    tint: Color,
     isDark: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Canvas(modifier = modifier) {
-        drawRect(color = baseBg)
+    // 旧版 Android 复用以原点为中心的渐变，逐帧只平移画布。
+    Spacer(modifier.drawWithCache {
         val w = size.width
         val h = size.height
-        if (w <= 1f || h <= 1f) return@Canvas
-
-        val time = timeProvider()
-        val t = time * 0.25f
-        val driftX1 = 0.24f + 0.08f * sin(t)
-        val driftY1 = 0.22f + 0.06f * cos(t * 0.8f)
-        val driftX2 = 0.78f + 0.07f * cos(t * 0.7f)
-        val driftY2 = 0.68f + 0.08f * sin(t * 0.9f)
-
-        val alphaPrimary = if (isDark) 0.34f else 0.24f
-        val alphaSecondary = if (isDark) 0.26f else 0.18f
-
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(colorA.copy(alpha = alphaPrimary), Color.Transparent),
-                center = Offset(w * driftX1, h * driftY1),
-                radius = max(w, h) * 0.68f,
-            ),
-            radius = max(w, h) * 0.68f,
-            center = Offset(w * driftX1, h * driftY1),
+        val edge = max(w, h).coerceAtLeast(1f)
+        fun glow(alpha: Float, radius: Float) = Brush.radialGradient(
+            colors = listOf(tint.copy(alpha = alpha * strength), tint.copy(alpha = 0f)),
+            center = Offset.Zero,
+            radius = radius,
         )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(colorB.copy(alpha = alphaSecondary), Color.Transparent),
-                center = Offset(w * driftX2, h * driftY2),
-                radius = max(w, h) * 0.62f,
-            ),
-            radius = max(w, h) * 0.62f,
-            center = Offset(w * driftX2, h * driftY2),
-        )
-
-        if (preset == HomeShaderPreset.SOFT_STARDUST) {
-            val moteColor = lerp(colorC, Color.White, if (isDark) 0.45f else 0.2f)
-            for (i in 0 until 18) {
-                val seed = (i + 1) * 1.6180339f
-                val px = ((seed * 0.37f + sin(t * 0.4f + seed) * 0.03f) % 1f + 1f) % 1f
-                val py = ((seed * 0.61f - (time * 0.018f * (0.6f + (i % 3) * 0.25f))) % 1f + 1f) % 1f
-                val twinkle = 0.35f + 0.65f * (0.5f + 0.5f * sin(time * 1.1f + seed * 4f))
-                val r = (1.5f + (i % 4) * 1.1f) * density
-                drawCircle(
-                    color = moteColor.copy(alpha = (if (isDark) 0.32f else 0.22f) * twinkle),
-                    radius = r,
-                    center = Offset(px * w, py * h),
-                )
+        val primary = glow(if (isDark) 0.34f else 0.24f, edge * 0.68f)
+        val secondary = glow(if (isDark) 0.26f else 0.18f, edge * 0.62f)
+        val wash = glow(if (isDark) 0.22f else 0.15f, edge * 0.55f)
+        onDrawBehind {
+            if (w <= 1f || h <= 1f) return@onDrawBehind
+            drawRect(color = baseBg)
+            val time = timeProvider()
+            val t = time * 0.25f
+            translate(w * (0.24f + 0.08f * sin(t)), h * (0.22f + 0.06f * cos(t * 0.8f))) {
+                drawCircle(primary, edge * 0.68f, Offset.Zero)
             }
-        } else {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colorC.copy(alpha = alphaSecondary * 0.85f), Color.Transparent),
-                    center = Offset(w * 0.52f, h * 0.44f),
-                    radius = max(w, h) * 0.55f,
-                ),
-                radius = max(w, h) * 0.55f,
-                center = Offset(w * 0.52f, h * 0.44f),
-            )
+            translate(w * (0.78f + 0.07f * cos(t * 0.7f)), h * (0.68f + 0.08f * sin(t * 0.9f))) {
+                drawCircle(secondary, edge * 0.62f, Offset.Zero)
+            }
+            if (preset == HomeShaderPreset.SILK_VEIL) {
+                translate(w * 0.5f, h * (0.5f + 0.1f * sin(t))) {
+                    rotate(-32f + 12f * cos(t), pivot = Offset.Zero) {
+                        scale(1.4f, 0.2f, pivot = Offset.Zero) {
+                            drawCircle(wash, edge * 0.55f, Offset.Zero)
+                        }
+                    }
+                }
+            } else {
+                translate(w * 0.52f, h * 0.44f) { drawCircle(wash, edge * 0.55f, Offset.Zero) }
+            }
         }
-    }
+    })
 }
 
-private fun defaultAtmospherePalette(colors: AppColors, isDark: Boolean): ArtworkAtmospherePalette {
-    val accent = colors.accent
-    val accentHi = colors.accentHi
-    val hsl = colorToHsl(accent)
-    val analogousHue = (hsl[0] + 24f) % 360f
-    val analogousSat = (hsl[1] * 0.85f).coerceIn(0.12f, 0.72f)
-    val analogousLit = if (isDark) hsl[2].coerceIn(0.36f, 0.68f) else hsl[2].coerceIn(0.45f, 0.76f)
-    val analogous = hslToColor(analogousHue, analogousSat, analogousLit)
-    return ArtworkAtmospherePalette(
-        colorA = accent,
-        colorB = lerp(accentHi, analogous, 0.55f),
-        colorC = lerp(accent, colors.bg, if (isDark) 0.28f else 0.20f),
-    )
-}
-
-private fun extractArtworkAtmosphere(
-    previewPath: String,
-    fallback: ArtworkAtmospherePalette,
-    accent: Color,
-    isDark: Boolean,
-): ArtworkAtmospherePalette {
+private fun extractArtworkTint(previewPath: String, fallback: Color, isDark: Boolean): Color {
     val file = File(previewPath)
     if (!file.exists() || file.length() <= 0L) return fallback
 
@@ -453,17 +387,12 @@ private fun extractArtworkAtmosphere(
         val h = bmp.height
         if (w <= 0 || h <= 0) return fallback
 
-        // 12 个色相桶，累计高饱和度像素用于挑出主色与副色
+        // 12 个色相桶，只取权重最高的色相，灰度画作沿用主题色
         val bucketCount = 12
         val sumR = FloatArray(bucketCount)
         val sumG = FloatArray(bucketCount)
         val sumB = FloatArray(bucketCount)
         val weight = FloatArray(bucketCount)
-        var allR = 0f
-        var allG = 0f
-        var allB = 0f
-        var allCount = 0
-
         val hsv = FloatArray(3)
         val stepX = max(1, w / 24)
         val stepY = max(1, h / 24)
@@ -478,11 +407,6 @@ private fun extractArtworkAtmosphere(
                     val r = android.graphics.Color.red(px) / 255f
                     val g = android.graphics.Color.green(px) / 255f
                     val b = android.graphics.Color.blue(px) / 255f
-                    allR += r
-                    allG += g
-                    allB += b
-                    allCount++
-
                     android.graphics.Color.colorToHSV(px, hsv)
                     val sat = hsv[1]
                     val valLum = hsv[2]
@@ -500,69 +424,30 @@ private fun extractArtworkAtmosphere(
             y += stepY
         }
 
-        if (allCount == 0) return fallback
-
-        val ranked = (0 until bucketCount)
-            .filter { weight[it] > 0f }
-            .sortedByDescending { weight[it] }
-
-        fun toneForStudio(raw: Color): Color {
-            val targetHsv = FloatArray(3)
-            android.graphics.Color.colorToHSV(raw.toArgb(), targetHsv)
-            if (isDark) {
-                targetHsv[1] = targetHsv[1].coerceIn(0.24f, 0.62f)
-                targetHsv[2] = targetHsv[2].coerceIn(0.45f, 0.78f)
-            } else {
-                targetHsv[1] = targetHsv[1].coerceIn(0.20f, 0.50f)
-                targetHsv[2] = targetHsv[2].coerceIn(0.62f, 0.88f)
-            }
-            return Color(android.graphics.Color.HSVToColor(targetHsv))
-        }
-
-        val avgColor = Color(allR / allCount, allG / allCount, allB / allCount)
-        val primary = if (ranked.isNotEmpty()) {
-            val b0 = ranked[0]
-            toneForStudio(Color(sumR[b0] / weight[b0], sumG[b0] / weight[b0], sumB[b0] / weight[b0]))
-        } else {
-            toneForStudio(lerp(avgColor, accent, 0.45f))
-        }
-
-        val secondaryIdx = ranked.drop(1).firstOrNull { idx ->
-            val diff = kotlin.math.abs(idx - ranked[0])
-            min(diff, bucketCount - diff) >= 2
-        } ?: ranked.getOrNull(1)
-
-        val secondary = if (secondaryIdx != null) {
-            toneForStudio(
-                Color(
-                    sumR[secondaryIdx] / weight[secondaryIdx],
-                    sumG[secondaryIdx] / weight[secondaryIdx],
-                    sumB[secondaryIdx] / weight[secondaryIdx],
-                ),
-            )
-        } else {
-            lerp(primary, fallback.colorB, 0.5f)
-        }
-
-        val tertiary = lerp(primary, secondary, 0.5f)
-        return ArtworkAtmospherePalette(
-            colorA = lerp(primary, accent, 0.16f),
-            colorB = secondary,
-            colorC = tertiary,
+        val best = weight.indices.maxByOrNull { weight[it] } ?: return fallback
+        val total = weight[best]
+        if (total <= 0f) return fallback
+        android.graphics.Color.RGBToHSV(
+            (255f * sumR[best] / total).roundToInt().coerceIn(0, 255),
+            (255f * sumG[best] / total).roundToInt().coerceIn(0, 255),
+            (255f * sumB[best] / total).roundToInt().coerceIn(0, 255),
+            hsv,
         )
+        hsv[1] = hsv[1].coerceAtMost(if (isDark) 0.55f else 0.48f)
+        hsv[2] = if (isDark) hsv[2].coerceIn(0.45f, 0.78f) else hsv[2].coerceIn(0.55f, 0.88f)
+        return Color(android.graphics.Color.HSVToColor(hsv))
     } finally {
         bmp.recycle()
     }
 }
 
-private const val SHADER_WATERCOLOR_AURORA = """
+private const val SHADER_COMMON = """
 uniform float2 uResolution;
 uniform float uTime;
-uniform float4 uBaseBg;
-uniform float4 uColorA;
-uniform float4 uColorB;
-uniform float4 uColorC;
+uniform float3 uBaseBg;
+uniform float3 uTint;
 uniform float uIsDark;
+uniform float uStrength;
 
 float hash21(float2 p) {
     p = fract(p * float2(123.34, 456.21));
@@ -570,164 +455,78 @@ float hash21(float2 p) {
     return fract(p.x * p.y);
 }
 
-float noise(float2 p) {
-    float2 i = floor(p);
-    float2 f = fract(p);
-    float2 u = f * f * (3.0 - 2.0 * f);
-    float a = hash21(i);
-    float b = hash21(i + float2(1.0, 0.0));
-    float c = hash21(i + float2(0.0, 1.0));
-    float d = hash21(i + float2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+float2 position(float2 frag) {
+    return (frag - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
 }
 
-float fbm3(float2 p) {
-    float v = 0.0;
-    float amp = 0.5;
-    for (int i = 0; i < 3; i++) {
-        v += amp * noise(p);
-        p = p * 2.03 + float2(17.1, 31.7);
-        amp *= 0.5;
-    }
-    return v;
-}
-
-float fbm2(float2 p) {
-    return 0.5 * noise(p) + 0.25 * noise(p * 2.03 + float2(17.1, 31.7));
-}
-
-half4 main(float2 fragCoord) {
-    float minDim = max(min(uResolution.x, uResolution.y), 1.0);
-    float2 uv = fragCoord / max(uResolution, float2(1.0));
-    float2 p = (fragCoord - 0.5 * uResolution) / minDim;
-
-    float t = uTime * 0.14;
-    float2 q = float2(
-        fbm2(p * 1.45 + float2(t * 0.45, -t * 0.28)),
-        fbm2(p * 1.45 + float2(-t * 0.32 + 4.2, t * 0.36 + 1.9))
-    );
-    float2 r = float2(
-        fbm2(p * 1.85 + 1.6 * q + float2(t * 0.22, 2.7)),
-        fbm2(p * 1.85 + 1.6 * q + float2(-t * 0.19, 6.1))
-    );
-
-    float flow = fbm3(p * 1.35 + 1.5 * r);
-    float spotA = exp(-dot(p - float2(-0.34, -0.26), p - float2(-0.34, -0.26)) * 1.8);
-    float spotB = exp(-dot(p - float2(0.36, 0.22), p - float2(0.36, 0.22)) * 1.6);
-
-    half3 wash = mix(half3(uColorA.rgb), half3(uColorB.rgb), half(smoothstep(0.22, 0.78, flow)));
-    wash = mix(wash, half3(uColorC.rgb), half(smoothstep(0.30, 0.85, q.x) * 0.55));
-
-    float strength = mix(0.25, 0.38, uIsDark);
-    float mask = clamp(flow * 0.65 + spotA * 0.42 + spotB * 0.38, 0.0, 1.0);
-    float edgeFade = 1.0 - smoothstep(0.45, 1.25, length(uv - float2(0.5, 0.45))) * 0.32;
-
-    half3 col = mix(half3(uBaseBg.rgb), wash, half(mask * strength * edgeFade));
-    float dither = (hash21(fragCoord) - 0.5) * 0.008;
-    col = clamp(col + half3(dither), half3(0.0), half3(1.0));
-    return half4(col, 1.0);
+half4 finishColor(float3 col, float2 frag, float grain) {
+    float dither = fract(52.982 * fract(dot(frag, float2(0.06711, 0.00584)))) - 0.5;
+    return half4(half3(clamp(mix(uBaseBg, col, uStrength) + grain * dither, 0.0, 1.0)), 1.0);
 }
 """
 
-private const val SHADER_SOFT_STARDUST = """
-uniform float2 uResolution;
-uniform float uTime;
-uniform float4 uBaseBg;
-uniform float4 uColorA;
-uniform float4 uColorB;
-uniform float4 uColorC;
-uniform float uIsDark;
-
-float hash21(float2 p) {
-    p = fract(p * float2(234.34, 435.345));
-    p += dot(p, p + 34.23);
-    return fract(p.x * p.y);
-}
-
-float starLayer(float2 uv, float scale, float speed, float time) {
-    float2 st = uv * scale + float2(time * speed * 0.28, -time * speed);
-    float2 id = floor(st);
-    float2 gv = fract(st) - 0.5;
-    float h = hash21(id);
-    if (h < 0.58) return 0.0;
-    float2 off = float2(hash21(id + 13.7), hash21(id + 41.3)) - 0.5;
-    float d = length(gv - off * 0.58);
-    float radius = mix(0.05, 0.16, fract(h * 19.3));
-    float twinkle = 0.45 + 0.55 * sin(time * (0.9 + fract(h * 7.1) * 1.4) + h * 18.0);
-    float glow = smoothstep(radius, 0.0, d);
-    return glow * glow * twinkle;
-}
-
-half4 main(float2 fragCoord) {
-    float minDim = max(min(uResolution.x, uResolution.y), 1.0);
-    float2 p = (fragCoord - 0.5 * uResolution) / minDim;
-
-    float breathe = 0.5 + 0.5 * sin(uTime * 0.35);
-    float glowA = exp(-dot(p - float2(-0.30, -0.25), p - float2(-0.30, -0.25)) * (1.7 + 0.25 * breathe));
-    float glowB = exp(-dot(p - float2(0.38, 0.30), p - float2(0.38, 0.30)) * 1.9);
-
-    half3 col = half3(uBaseBg.rgb);
-    float auraStrength = mix(0.24, 0.38, uIsDark);
-    col = mix(col, half3(uColorA.rgb), half(glowA * auraStrength));
-    col = mix(col, half3(uColorB.rgb), half(glowB * auraStrength * 0.85));
-
-    float dust = 0.0;
-    dust += starLayer(p, 5.2, 0.035, uTime) * 0.85;
-    dust += starLayer(p + float2(3.1, 1.7), 9.0, 0.055, uTime) * 0.55;
-    dust += starLayer(p + float2(7.4, 5.2), 14.5, 0.080, uTime) * 0.35;
-
-    half3 moteTint = mix(half3(uColorC.rgb), half3(1.0, 0.99, 0.96), half(mix(0.30, 0.65, uIsDark)));
-    float dustStrength = mix(0.34, 0.56, uIsDark);
-    col = mix(col, moteTint, half(clamp(dust * dustStrength, 0.0, 0.85)));
-
-    float dither = (hash21(fragCoord) - 0.5) * 0.008;
-    return half4(clamp(col + half3(dither), half3(0.0), half3(1.0)), 1.0);
-}
-"""
-
-private const val SHADER_PAPER_RIPPLE = """
-uniform float2 uResolution;
-uniform float uTime;
-uniform float4 uBaseBg;
-uniform float4 uColorA;
-uniform float4 uColorB;
-uniform float4 uColorC;
-uniform float uIsDark;
-
-float hash21(float2 p) {
-    p = fract(p * float2(127.1, 311.7));
-    p += dot(p, p + 19.19);
-    return fract(p.x * p.y);
-}
-
+private const val SHADER_WATERCOLOR_AURORA = SHADER_COMMON + """
 float noise(float2 p) {
     float2 i = floor(p);
     float2 f = fract(p);
     float2 u = f * f * (3.0 - 2.0 * f);
     return mix(
         mix(hash21(i), hash21(i + float2(1.0, 0.0)), u.x),
-        mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x),
-        u.y
-    );
+        mix(hash21(i + float2(0.0, 1.0)), hash21(i + float2(1.0, 1.0)), u.x), u.y);
 }
 
-half4 main(float2 fragCoord) {
-    float minDim = max(min(uResolution.x, uResolution.y), 1.0);
-    float2 p = (fragCoord - 0.5 * uResolution) / minDim;
-    float t = uTime * 0.24;
+half4 main(float2 frag) {
+    float2 p = position(frag);
+    float t = uTime * 0.075;
+    float a = noise(p * 2.2 + float2(t, -0.6 * t));
+    float b = noise(p * 3.5 + float2(-0.7 * t, t) + a);
+    float f = noise(p * 6.0 + float2(a, b) * 1.6 - t);
+    float flow = 0.45 * a + 0.40 * b + 0.15 * f;
+    float band = p.y + 0.44 * p.x + 0.72 * (flow - 0.5);
+    float rim = 1.0 - smoothstep(0.0, 0.055, abs(band + 0.24));
+    float bloom = 1.0 - smoothstep(0.0, 0.46, abs(band + 0.19));
+    float density = 0.025 + 0.21 * bloom + 0.072 * rim + 0.12 * abs(flow - 0.5)
+                  + 0.14 * smoothstep(0.14, 0.46, band);
+    return finishColor(mix(uBaseBg, uTint, density * mix(0.72, 1.0, uIsDark)), frag, 0.008);
+}
+"""
 
-    float wave1 = sin(p.x * 3.1 + p.y * 2.2 + t + noise(p * 2.4 + t * 0.2) * 1.8);
-    float wave2 = cos(p.x * 2.3 - p.y * 3.4 - t * 0.8 + noise(p * 3.2 - t * 0.15) * 1.4);
-    float silk = 0.5 + 0.5 * (wave1 * 0.55 + wave2 * 0.45);
-    float caustic = pow(silk, 2.2);
+private const val SHADER_SILK_VEIL = SHADER_COMMON + """
+float veil(float d, float width) {
+    float x = d / width;
+    float edge = 1.0 / (1.0 + 575.0 * x * x);
+    float body = 1.0 - smoothstep(-0.05, 1.0, x);
+    float fade = smoothstep(-0.10, 0.10, x);
+    return 0.51 * edge + 0.58 * body * fade;
+}
 
-    float grain = (noise(fragCoord * 0.28) - 0.5) * 0.028 + (noise(fragCoord * 0.07) - 0.5) * 0.022;
+half4 main(float2 frag) {
+    float2 p = frag / uResolution - 0.5;
+    float t = uTime * 0.16;
+    float x = p.x + 0.17 * p.y;
+    float a = sin(4.6 * x + t);
+    float b = sin(3.4 * x - 0.76 * t);
+    float y = p.y + 0.74 * x + 0.12 * a;
+    float bend = 0.22 * b - 0.085;
+    float silk = veil(y + bend, 0.34 + 0.1 * b);
+    float lining = veil(y + 0.72 * bend + 0.045 * a, 0.107);
+    float curl = veil(-y + 0.24 * a + 0.17, 0.28 - 0.09 * b);
+    float haze = 1.0 / (1.0 + 12.0 * y * y);
+    float light = 0.32 * silk + 0.17 * lining + 0.26 * curl + 0.07 * haze;
+    return finishColor(mix(uBaseBg, uTint, light * mix(0.76, 1.0, uIsDark)), frag, 0.008);
+}
+"""
 
-    half3 ribbon = mix(half3(uColorA.rgb), half3(uColorB.rgb), half(0.5 + 0.5 * sin(p.y * 1.8 - p.x * 1.4 + t * 0.5)));
-    float strength = mix(0.22, 0.34, uIsDark);
-    half3 col = mix(half3(uBaseBg.rgb), ribbon, half(caustic * strength));
-    col += half3(grain * mix(0.85, 0.65, uIsDark));
-
-    return half4(clamp(col, half3(0.0), half3(1.0)), 1.0);
+private const val SHADER_PAPER_RIPPLE = SHADER_COMMON + """
+half4 main(float2 frag) {
+    float2 p = position(frag);
+    float t = uTime * 0.18;
+    float arc = p.y + 0.36 * p.x + 0.16 * sin(4.5 * p.x + t);
+    float wave = arc * 2.9 + 0.24 * sin(7.0 * arc - 2.2 * p.x - t) + t * 0.4;
+    float fold = fract(wave);
+    float crest = 1.0 - smoothstep(0.0, 0.045, min(fold, 1.0 - fold));
+    float wash = smoothstep(0.0, 1.0, fold) * (1.0 - smoothstep(0.94, 1.0, fold));
+    float density = 0.034 + wash * 0.185 + crest * 0.14;
+    return finishColor(mix(uBaseBg, uTint, density * mix(0.68, 1.0, uIsDark)), frag, 0.026);
 }
 """

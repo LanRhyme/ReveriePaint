@@ -3067,19 +3067,22 @@ fun PaintingPage(
             modifier = Modifier.zIndex(500f),
         ) {
             val colors = Theme.current
-            val hasCustomBg = vm.homeCustomBgEnabled && vm.getHomeCustomBgFile() != null
             val homeBgFile = remember(vm.homeCustomBgVersion) { vm.getHomeCustomBgFile() }
             val homeBgBitmap = remember(vm.homeCustomBgVersion, vm.homeCustomBgEnabled, homeBgFile?.lastModified()) {
                 if (vm.homeCustomBgEnabled) {
                     homeBgFile?.let { runCatching { BitmapFactory.decodeFile(it.absolutePath)?.asImageBitmap() }.getOrNull() }
                 } else null
             }
+            val showShader = homeBgBitmap == null && vm.homeShaderEnabled
             Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .background(colors.bg),
             ) {
+                if (showShader) {
+                    com.reverie.paint.ui.home.HomeShaderBackdrop(vm, inSettings = true)
+                }
                 if (homeBgBitmap != null && vm.homeCustomBgEnabled) {
                     val scale = if (vm.homeCustomBgScaleMode == "FIT") ContentScale.Fit else ContentScale.Crop
                     val blurModifier = if (vm.homeCustomBgBlurDp > 0f) Modifier.blur(vm.homeCustomBgBlurDp.dp) else Modifier
@@ -3106,7 +3109,11 @@ fun PaintingPage(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .background(if (hasCustomBg) colors.panel.copy(alpha = 0.88f) else colors.panel)
+                                .background(
+                                    if (homeBgBitmap != null || showShader) {
+                                        colors.panel.copy(alpha = 0.88f)
+                                    } else colors.panel,
+                                )
                                 .padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
