@@ -301,7 +301,7 @@ fun CanvasAdjustOverlay(
     val maxLayers = remember(adjustState.targetWidth, adjustState.targetHeight) {
         com.reverie.paint.ui.create.calculateRealMaxLayers(context, adjustState.targetWidth, adjustState.targetHeight)
     }
-    val maxLayersDesc = androidx.compose.ui.res.stringResource(R.string.create_max_layers_desc, maxLayers)
+    val maxLayersDesc = androidx.compose.ui.res.pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers)
     val filterName = androidx.compose.ui.res.stringResource(adjustState.resampleFilter.labelRes)
     val origCompareLabel = androidx.compose.ui.res.stringResource(R.string.filter_compare_original)
 

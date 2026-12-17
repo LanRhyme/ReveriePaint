@@ -206,23 +206,40 @@ def load_strings(path: Path) -> tuple[dict[str, str], list[str]]:
         if key in values:
             dupes.append(key)
         values[key] = "".join(el.itertext())
+    for el in root.findall("plurals"):
+        key = el.get("name", "")
+        if key in values:
+            dupes.append(key)
+            continue
+        items = {it.get("quantity"): "".join(it.itertext()) for it in el.findall("item")}
+        if "other" not in items:
+            dupes.append(key)
+            continue
+        values[key] = items["other"]
     return values, dupes
+
+
+def load_nontranslatable(path: Path) -> set[str]:
+    root = ET.parse(path).getroot()
+    return {el.get("name", "") for el in root.findall("string") if el.get("translatable") == "false"}
 
 
 def check_strings() -> list[Finding]:
     findings: list[Finding] = []
     en, en_dupes = load_strings(STRINGS_EN)
     zh, zh_dupes = load_strings(STRINGS_ZH)
+    nontrans = load_nontranslatable(STRINGS_EN)
+    translatable_en = set(en) - nontrans
     for key in en_dupes:
         findings.append(Finding(str(STRINGS_EN.relative_to(REPO_ROOT)), 0, f"duplicate string key: {key}"))
     for key in zh_dupes:
         findings.append(Finding(str(STRINGS_ZH.relative_to(REPO_ROOT)), 0, f"duplicate string key: {key}"))
 
-    for key in sorted(set(en) - set(zh)):
+    for key in sorted(translatable_en - set(zh)):
         findings.append(Finding(str(STRINGS_ZH.relative_to(REPO_ROOT)), 0, f"missing zh-rCN key: {key}"))
-    for key in sorted(set(zh) - set(en)):
+    for key in sorted(set(zh) - translatable_en):
         findings.append(Finding(str(STRINGS_EN.relative_to(REPO_ROOT)), 0, f"extra zh-rCN key: {key}"))
-    for key in sorted(set(en) & set(zh)):
+    for key in sorted(translatable_en & set(zh)):
         a, b = sorted(placeholders(en[key])), sorted(placeholders(zh[key]))
         if a != b:
             findings.append(

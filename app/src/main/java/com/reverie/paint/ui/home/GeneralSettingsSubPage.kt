@@ -42,6 +42,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.dialog.RecentAutoSavesDialog
 import com.reverie.paint.ui.theme.Motion
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 internal fun GeneralSettingsSubPage(
@@ -73,10 +74,10 @@ internal fun GeneralSettingsSubPage(
     )
 
     val undoOptions = listOf(
-        30 to stringResource(R.string.settings_step_unit, 30),
-        50 to stringResource(R.string.settings_step_recommend, 50),
-        100 to stringResource(R.string.settings_step_unit, 100),
-        200 to stringResource(R.string.settings_step_unit, 200),
+        30 to pluralStringResource(R.plurals.settings_step_unit, 30, 30),
+        50 to pluralStringResource(R.plurals.settings_step_recommend, 50, 50),
+        100 to pluralStringResource(R.plurals.settings_step_unit, 100, 100),
+        200 to pluralStringResource(R.plurals.settings_step_unit, 200, 200),
     )
 
     SettingsScrollContainer(
@@ -294,10 +295,10 @@ internal fun GeneralSettingsSubPage(
                         )
 
                         val maxFramesOptions = listOf(
-                            1000 to stringResource(R.string.settings_timelapse_frames_unit, 1000),
-                            2000 to stringResource(R.string.settings_timelapse_frames_unit, 2000),
-                            3000 to stringResource(R.string.settings_timelapse_frames_unit, 3000),
-                            5000 to stringResource(R.string.settings_timelapse_frames_unit, 5000),
+                            1000 to pluralStringResource(R.plurals.settings_timelapse_frames_unit, 1000, 1000),
+                            2000 to pluralStringResource(R.plurals.settings_timelapse_frames_unit, 2000, 2000),
+                            3000 to pluralStringResource(R.plurals.settings_timelapse_frames_unit, 3000, 3000),
+                            5000 to pluralStringResource(R.plurals.settings_timelapse_frames_unit, 5000, 5000),
                         )
 
                         SettingSegmentGroupItem(
@@ -344,7 +345,7 @@ internal fun GeneralSettingsSubPage(
                     title = stringResource(R.string.settings_max_undo_steps),
                     summary = stringResource(R.string.settings_max_undo_steps_sub),
                     currentText = undoOptions.find { it.first == vm.maxUndoSteps }?.second
-                        ?: stringResource(R.string.settings_step_unit, vm.maxUndoSteps),
+                        ?: pluralStringResource(R.plurals.settings_step_unit, vm.maxUndoSteps, vm.maxUndoSteps),
                     options = undoOptions.map { it.second },
                     shape = settingGroupShape(1, 2),
                     onSelect = { idx ->

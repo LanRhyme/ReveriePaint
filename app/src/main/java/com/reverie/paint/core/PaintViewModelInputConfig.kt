@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
@@ -347,6 +348,28 @@ internal fun PaintViewModel.getString(@StringRes resId: Int, vararg formatArgs: 
     return if (isAppContextReady()) {
         if (formatArgs.isEmpty()) appContext.getString(resId)
         else appContext.getString(resId, *formatArgs)
+    } else ""
+}
+
+internal fun PaintViewModel.showPluralToast(
+    @PluralsRes messageRes: Int,
+    iconRes: Int? = null,
+    quantity: Int,
+    vararg formatArgs: Any,
+) {
+    val msg = if (isAppContextReady()) {
+        appContext.resources.getQuantityString(messageRes, quantity, *formatArgs)
+    } else ""
+    showActionToast(msg, iconRes)
+}
+
+internal fun PaintViewModel.getQuantityString(
+    @PluralsRes resId: Int,
+    quantity: Int,
+    vararg formatArgs: Any,
+): String {
+    return if (isAppContextReady()) {
+        appContext.resources.getQuantityString(resId, quantity, *formatArgs)
     } else ""
 }
 

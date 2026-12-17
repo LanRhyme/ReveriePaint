@@ -594,7 +594,7 @@ fun PaintViewModel.importDocuments(
                     val msg = if (successCount == 1) {
                         getString(R.string.toast_project_import_single_success, lastImportedName)
                     } else {
-                        getString(R.string.toast_project_import_multiple_success, successCount)
+                        getQuantityString(R.plurals.toast_project_import_multiple_success, successCount, successCount)
                     }
                     android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
                 } else {

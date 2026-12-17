@@ -68,6 +68,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import com.reverie.paint.core.resetCreationStats
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 fun StatisticsSettingsSubPage(
@@ -188,10 +189,10 @@ private fun OverviewMetricsCards(stats: CreationStatsSummary) {
     val items = listOf(
         Triple(R.drawable.ic_clock, stringResource(R.string.stats_total_duration), durationText),
         Triple(R.drawable.ic_pencil, stringResource(R.string.stats_total_strokes), stringResource(R.string.stats_strokes_unit, strokesText)),
-        Triple(R.drawable.ic_image, stringResource(R.string.stats_total_canvases), stringResource(R.string.stats_canvases_unit, stats.totalCanvases)),
-        Triple(R.drawable.ic_share, stringResource(R.string.stats_total_exports), stringResource(R.string.stats_times_unit, stats.totalExports)),
-        Triple(R.drawable.ic_star, stringResource(R.string.stats_current_streak), stringResource(R.string.stats_days_unit, stats.currentStreakDays)),
-        Triple(R.drawable.ic_chart_bar, stringResource(R.string.stats_active_days_year), stringResource(R.string.stats_days_unit, stats.activeDaysPastYear)),
+        Triple(R.drawable.ic_image, stringResource(R.string.stats_total_canvases), pluralStringResource(R.plurals.stats_canvases_unit, stats.totalCanvases, stats.totalCanvases)),
+        Triple(R.drawable.ic_share, stringResource(R.string.stats_total_exports), pluralStringResource(R.plurals.stats_times_unit, stats.totalExports, stats.totalExports)),
+        Triple(R.drawable.ic_star, stringResource(R.string.stats_current_streak), pluralStringResource(R.plurals.stats_days_unit, stats.currentStreakDays, stats.currentStreakDays)),
+        Triple(R.drawable.ic_chart_bar, stringResource(R.string.stats_active_days_year), pluralStringResource(R.plurals.stats_days_unit, stats.activeDaysPastYear, stats.activeDaysPastYear)),
     )
 
     FlowRow(
@@ -352,7 +353,7 @@ private fun ActivityHeatmapCard(stats: CreationStatsSummary) {
                         modifier = Modifier.size(12.dp),
                     )
                     Text(
-                        text = "${stringResource(R.string.stats_longest_streak)}: ${stringResource(R.string.stats_days_unit, stats.longestStreakDays)}",
+                        text = "${stringResource(R.string.stats_longest_streak)}: ${pluralStringResource(R.plurals.stats_days_unit, stats.longestStreakDays, stats.longestStreakDays)}",
                         color = colors.accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -620,7 +621,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                                         fontWeight = FontWeight.Medium,
                                     )
                                     Text(
-                                        text = stringResource(R.string.stats_canvases_unit, count),
+                                        text = pluralStringResource(R.plurals.stats_canvases_unit, count, count),
                                         color = colors.subText,
                                         fontSize = 11.sp,
                                     )
@@ -705,7 +706,7 @@ private fun CreationPreferencesCards(stats: CreationStatsSummary) {
                                     modifier = Modifier.weight(1f),
                                 )
                                 Text(
-                                    text = stringResource(R.string.stats_times_unit, count),
+                                    text = pluralStringResource(R.plurals.stats_times_unit, count, count),
                                     color = colors.accent,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,

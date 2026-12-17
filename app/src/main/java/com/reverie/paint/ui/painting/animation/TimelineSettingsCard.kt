@@ -95,6 +95,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlin.math.roundToInt
 import com.reverie.paint.ui.painting.panels.labelRes
+import androidx.compose.ui.res.pluralStringResource
 
 /** 动画设置浮窗: 独立卡片悬在时间轴面板上方 (不占面板高度, 不挤压轨道区) */
 @Composable
@@ -378,7 +379,7 @@ internal fun TimelineSettings(
             var removingAudioName by remember { mutableStateOf<String?>(null) }
             CompactSettingRow(label = stringResource(R.string.anim_settings_audio)) {
                 Text(
-                    text = stringResource(R.string.anim_audio_with_playback, vm.anim.audioClips.size),
+                    text = pluralStringResource(R.plurals.anim_audio_with_playback, vm.anim.audioClips.size, vm.anim.audioClips.size),
                     color = Morandi.subText,
                     fontSize = 12.sp,
                 )

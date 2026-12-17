@@ -101,6 +101,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.reverie.paint.core.applyCanvasAdjustment
 import com.reverie.paint.core.exitCanvasAdjustMode
+import androidx.compose.ui.res.pluralStringResource
 
 /** 面板拖拽时与屏幕边缘/顶栏保持的最小安全间距 */
 private val PANEL_EDGE_MARGIN = 12.dp
@@ -370,7 +371,7 @@ fun CanvasAdjustPanel(
                                     )
                                 }
                                 Text(
-                                    text = stringResource(R.string.create_max_layers_desc, maxLayers),
+                                    text = pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers),
                                     color = Morandi.subText,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,

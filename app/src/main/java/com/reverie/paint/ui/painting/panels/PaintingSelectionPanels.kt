@@ -87,6 +87,7 @@ import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Morandi
 import kotlin.math.min
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * Painting page: full-bleed canvas with touch painting + gestures,
@@ -226,9 +227,9 @@ internal fun SelectionFloatPanel(
                     )
                     Text(
                         if (vm.lassoSubMode == LassoSubMode.POLYLINE) {
-                            stringResource(R.string.selection_count_points, vm.lassoMultiPoints.size)
+                            pluralStringResource(R.plurals.selection_count_points, vm.lassoMultiPoints.size, vm.lassoMultiPoints.size)
                         } else {
-                            stringResource(R.string.selection_count_segments, vm.lassoSegmentCounts.size)
+                            pluralStringResource(R.plurals.selection_count_segments, vm.lassoSegmentCounts.size, vm.lassoSegmentCounts.size)
                         },
                         color = Morandi.subText,
                         fontSize = 11.sp,
@@ -257,7 +258,7 @@ internal fun SelectionFloatPanel(
                         onClick = onPolyCancel
                     )
                     Text(
-                        stringResource(R.string.selection_count_vertices, polyPoints.size),
+                        pluralStringResource(R.plurals.selection_count_vertices, polyPoints.size, polyPoints.size),
                         color = Morandi.subText,
                         fontSize = 11.sp,
                     )

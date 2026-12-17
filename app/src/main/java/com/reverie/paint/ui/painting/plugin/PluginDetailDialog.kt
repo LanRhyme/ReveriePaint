@@ -107,6 +107,7 @@ import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.home.settingGroupShape
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Theme
+import androidx.compose.ui.res.pluralStringResource
 
 private enum class PluginDetailTab(@param:StringRes val labelRes: Int) {
     OVERVIEW(R.string.plugin_detail_tab_overview),
@@ -930,7 +931,7 @@ private fun PermissionsTabContent(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = stringResource(R.string.plugin_manager_perm_count, manifest.permissions.size),
+            text = pluralStringResource(R.plurals.plugin_manager_perm_count, manifest.permissions.size, manifest.permissions.size),
             color = colors.subText,
             fontSize = 12.sp,
             modifier = Modifier.weight(1f),

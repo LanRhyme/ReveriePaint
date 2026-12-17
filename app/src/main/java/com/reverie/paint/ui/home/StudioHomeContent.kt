@@ -185,6 +185,7 @@ import java.util.Locale
 import java.util.zip.ZipFile
 import kotlin.math.max
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
 
 private data class QuickCanvasPreset(
     val id: String,
@@ -1924,7 +1925,7 @@ private fun EaselSpotlightCard(
                             add("${heroProject.width}×${heroProject.height}")
                         }
                         if (heroProject.layerCount > 0) {
-                            add(stringResource(R.string.home_hero_layers_count, heroProject.layerCount))
+                            add(pluralStringResource(R.plurals.home_hero_layers_count, heroProject.layerCount, heroProject.layerCount))
                         }
                         if (heroProject.elapsedSeconds > 0L) {
                             add(formatCompactDuration(heroProject.elapsedSeconds, uiLocale))
@@ -2329,7 +2330,7 @@ private fun DelicateHeatmapCard(
                 ) {
                     val formattedStrokes = String.format(uiLocale, "%,d", stats.totalStrokes)
                     Text(
-                        text = "${stringResource(R.string.home_heatmap_recent_weeks, weeksCount, activeDaysInWindow)} · ${stringResource(R.string.home_heatmap_total_strokes, formattedStrokes)}",
+                        text = "${pluralStringResource(R.plurals.home_heatmap_recent_weeks, weeksCount, weeksCount, activeDaysInWindow)} · ${stringResource(R.string.home_heatmap_total_strokes, formattedStrokes)}",
                         color = colors.subText,
                         fontSize = 10.5.sp,
                         maxLines = 1,

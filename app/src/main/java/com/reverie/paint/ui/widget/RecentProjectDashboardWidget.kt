@@ -207,7 +207,7 @@ class RecentProjectDashboardWidget : GlanceAppWidget() {
                             else -> data.strokeCount.toString()
                         }
                         val dimensionsText = "${data.width} × ${data.height} px" + if (data.layerCount > 1) {
-                            " · ${context.getString(R.string.widget_recent_layers_count, data.layerCount)}"
+                            " · ${context.resources.getQuantityString(R.plurals.widget_recent_layers_count, data.layerCount, data.layerCount)}"
                         } else ""
 
                         Box(

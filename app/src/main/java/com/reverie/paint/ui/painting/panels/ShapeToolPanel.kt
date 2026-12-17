@@ -176,7 +176,7 @@ fun ShapeToolPanel(
                             )
                         }
                         Text(
-                            androidx.compose.ui.res.stringResource(R.string.shape_node_count, state.nodes.size),
+                            androidx.compose.ui.res.pluralStringResource(R.plurals.shape_node_count, state.nodes.size, state.nodes.size),
                             color = Morandi.subText,
                             fontSize = 12.sp,
                         )

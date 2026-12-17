@@ -52,6 +52,7 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * 分格工具属性浮窗。建格/切分共用同一套控件:
@@ -84,7 +85,7 @@ fun PanelToolPanel(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.panel_multi_selected, multiIds.size),
+                        text = pluralStringResource(R.plurals.panel_multi_selected, multiIds.size, multiIds.size),
                         color = Morandi.text,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,

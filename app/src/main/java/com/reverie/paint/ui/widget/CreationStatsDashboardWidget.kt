@@ -159,7 +159,7 @@ class CreationStatsDashboardWidget : GlanceAppWidget() {
                         )
                         Spacer(modifier = GlanceModifier.width(4.dp))
                         Text(
-                            text = context.getString(R.string.widget_streak_days, summary.currentStreakDays),
+                            text = context.resources.getQuantityString(R.plurals.widget_streak_days, summary.currentStreakDays, summary.currentStreakDays),
                             style = TextStyle(
                                 color = GlanceTheme.colors.primary,
                                 fontSize = 13.sp,

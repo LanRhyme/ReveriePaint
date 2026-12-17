@@ -311,7 +311,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                         color = Morandi.accent,
                                     )
                                     Text(
-                                        androidx.compose.ui.res.stringResource(R.string.sponsor_total, 0),
+                                        androidx.compose.ui.res.pluralStringResource(R.plurals.sponsor_total, 0, 0),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Morandi.subText,
                                     )
@@ -392,7 +392,7 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                         color = Morandi.accent,
                                     )
                                     Text(
-                                        androidx.compose.ui.res.stringResource(R.string.sponsor_total, sponsors.size),
+                                        androidx.compose.ui.res.pluralStringResource(R.plurals.sponsor_total, sponsors.size, sponsors.size),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Morandi.subText,
                                     )

@@ -128,6 +128,7 @@ import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.painting.topCenteredPillGrip
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * Brush library panel with Krita's real bundled presets (.kpp).
@@ -1773,7 +1774,7 @@ fun BrushPanel(
                                     Spacer(Modifier.weight(1f))
 
                                     Text(
-                                        stringResource(R.string.brush_presets_count, filtered.size),
+                                        pluralStringResource(R.plurals.brush_presets_count, filtered.size, filtered.size),
                                         color = Morandi.subText,
                                         fontSize = 11.5.sp,
                                     )

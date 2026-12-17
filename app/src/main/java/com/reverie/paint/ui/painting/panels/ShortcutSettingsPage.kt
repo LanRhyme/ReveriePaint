@@ -101,6 +101,8 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.getString
 import com.reverie.paint.core.showActionToast
+import com.reverie.paint.core.showPluralToast
+import androidx.compose.ui.res.pluralStringResource
 
 /** 待确认的冲突：动作、期望按键、被占用的其他动作。 */
 private data class ShortcutConflictRequest(
@@ -187,7 +189,7 @@ internal fun ShortcutSettingsPage(
             Text(
                 text = stringResource(R.string.shortcut_total_count, allDefs.size) +
                     " · " + stringResource(R.string.shortcut_custom_count, customizedCount) +
-                    if (conflictIds.isEmpty()) "" else " · " + stringResource(R.string.shortcut_conflict_count, conflictIds.size),
+                    if (conflictIds.isEmpty()) "" else " · " + pluralStringResource(R.plurals.shortcut_conflict_count, conflictIds.size, conflictIds.size),
                 color = if (conflictIds.isEmpty()) Morandi.subText else Morandi.error,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = 6.dp),
@@ -1306,7 +1308,7 @@ private fun ShortcutSchemeDialog(
                             if (count <= 0) {
                                 vm.showActionToast(R.string.shortcut_import_invalid, R.drawable.ic_alert_triangle)
                             } else {
-                                vm.showActionToast(R.string.shortcut_import_success, R.drawable.ic_check, count)
+                                vm.showPluralToast(R.plurals.shortcut_import_success, R.drawable.ic_check, count, count)
                                 onDismiss()
                             }
                         }

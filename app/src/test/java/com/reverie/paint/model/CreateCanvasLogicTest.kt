@@ -18,18 +18,18 @@ class CreateCanvasLogicTest {
 
     @Test
     fun `getAspectRatioLabel accurately identifies common aspect ratios`() {
-        assertEquals("1:1 正方形", getAspectRatioLabel(2048, 2048))
-        assertEquals("1:1 正方形", getAspectRatioLabel(4096, 4096))
-        assertEquals("16:9 宽屏", getAspectRatioLabel(3840, 2160))
-        assertEquals("16:9 宽屏", getAspectRatioLabel(1920, 1080))
-        assertEquals("9:16 竖屏", getAspectRatioLabel(1080, 1920))
-        assertEquals("4:3 标准", getAspectRatioLabel(2048, 1536))
-        assertEquals("3:4 竖屏", getAspectRatioLabel(1536, 2048))
-        assertEquals("A4 纸张", getAspectRatioLabel(2480, 3508))
-        assertEquals("A4 横版", getAspectRatioLabel(3508, 2480))
-        assertEquals("B5 漫画", getAspectRatioLabel(2150, 3035))
-        assertEquals("20:9 手机壁纸", getAspectRatioLabel(1080, 2400))
-        assertEquals("长图条漫", getAspectRatioLabel(1080, 4000))
+        assertEquals("1:1 Square", getAspectRatioLabel(2048, 2048))
+        assertEquals("1:1 Square", getAspectRatioLabel(4096, 4096))
+        assertEquals("16:9 Widescreen", getAspectRatioLabel(3840, 2160))
+        assertEquals("16:9 Widescreen", getAspectRatioLabel(1920, 1080))
+        assertEquals("9:16 Portrait", getAspectRatioLabel(1080, 1920))
+        assertEquals("4:3 Standard", getAspectRatioLabel(2048, 1536))
+        assertEquals("3:4 Portrait", getAspectRatioLabel(1536, 2048))
+        assertEquals("A4 Paper", getAspectRatioLabel(2480, 3508))
+        assertEquals("A4 Landscape", getAspectRatioLabel(3508, 2480))
+        assertEquals("B5 Comic", getAspectRatioLabel(2150, 3035))
+        assertEquals("20:9 Wallpaper", getAspectRatioLabel(1080, 2400))
+        assertEquals("Webtoon Strip", getAspectRatioLabel(1080, 4000))
     }
 
     @Test
@@ -131,7 +131,7 @@ class CreateCanvasLogicTest {
     fun `minimum canvas size 8px is correctly bounded and labeled`() {
         assertEquals(8, com.reverie.paint.ui.create.MIN_CANVAS_SIZE)
         assertEquals(8192, com.reverie.paint.ui.create.MAX_CANVAS_SIZE)
-        assertEquals("1:1 正方形", getAspectRatioLabel(8, 8))
+        assertEquals("1:1 Square", getAspectRatioLabel(8, 8))
         assertEquals("2:1", getAspectRatioLabel(16, 8))
         assertEquals("1:2", getAspectRatioLabel(8, 16))
 

@@ -47,6 +47,7 @@ import com.reverie.paint.core.animationSetSelectedDuration
 import com.reverie.paint.core.selectedTrackIndex
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * 时间轴多选模式下的底部批量操作栏。
@@ -117,7 +118,7 @@ internal fun TimelineBatchBar(
                 label = "batchCountAnim",
             ) { count ->
                 Text(
-                    text = stringResource(R.string.anim_batch_selected_count, count),
+                    text = pluralStringResource(R.plurals.anim_batch_selected_count, count, count),
                     color = Morandi.accent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
