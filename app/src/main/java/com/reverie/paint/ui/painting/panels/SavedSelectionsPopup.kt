@@ -63,6 +63,7 @@ import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 internal fun SavedSelectionsPopup(
@@ -105,7 +106,7 @@ internal fun SavedSelectionsPopup(
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = stringResource(R.string.selection_count_label, vm.savedSelections.size),
+                    text = pluralStringResource(R.plurals.selection_count_label, vm.savedSelections.size, vm.savedSelections.size),
                     fontSize = 11.sp,
                     color = Morandi.subText,
                 )

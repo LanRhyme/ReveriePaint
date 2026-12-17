@@ -126,6 +126,7 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
 
 data class FilterItemDef(
     val id: Int,
@@ -278,7 +279,7 @@ internal fun FiltersPage(
                 )
             }
             val titleText = selectedCategory?.let { stringResource(it.nameRes) }
-                ?: if (indices.size > 1) stringResource(R.string.filter_library_multi_layers, indices.size)
+                ?: if (indices.size > 1) pluralStringResource(R.plurals.filter_library_multi_layers, indices.size, indices.size)
                 else stringResource(R.string.filter_library_title)
             Text(
                 text = titleText,
@@ -332,7 +333,7 @@ internal fun FiltersPage(
                                 }
                                 Column {
                                     Text(stringResource(cat.nameRes), color = Morandi.text, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                                    Text(stringResource(R.string.filter_count_format, cat.filters.size), color = Morandi.subText, fontSize = 11.sp)
+                                    Text(pluralStringResource(R.plurals.filter_count_format, cat.filters.size, cat.filters.size), color = Morandi.subText, fontSize = 11.sp)
                                 }
                             }
                             Icon(

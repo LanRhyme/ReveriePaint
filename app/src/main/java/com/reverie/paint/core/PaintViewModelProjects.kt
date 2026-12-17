@@ -1532,11 +1532,11 @@ private fun PaintViewModel.duplicateProjectFiles(
                 }
             }
             if (count < sources.size) {
-                showActionToast(R.string.project_copy_result, R.drawable.ic_copy, count, sources.size - count)
+                showPluralToast(R.plurals.project_copy_result, R.drawable.ic_copy, count, count, sources.size - count)
             } else if (single) {
                 showActionToast(R.string.toast_project_duplicate_created, R.drawable.ic_copy, lastName)
             } else {
-                showActionToast(R.string.gallery_toast_batch_duplicated, R.drawable.ic_copy, count)
+                showPluralToast(R.plurals.gallery_toast_batch_duplicated, R.drawable.ic_copy, count, count)
             }
         } finally {
             isBlockingLoading = false
@@ -1615,7 +1615,7 @@ fun shareProjectFiles(context: android.content.Context, projects: List<com.rever
         context.startActivity(
             android.content.Intent.createChooser(
                 intent,
-                context.getString(R.string.project_share_chooser_batch, uris.size),
+                context.resources.getQuantityString(R.plurals.project_share_chooser_batch, uris.size, uris.size),
             ),
         )
     } catch (e: Exception) {

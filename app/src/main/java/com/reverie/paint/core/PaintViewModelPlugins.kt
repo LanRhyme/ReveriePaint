@@ -701,7 +701,7 @@ internal fun PaintViewModel.importPluginPalette(id: String) {
                 createNewPalette(p.name, p.colors)
             }
             PluginDiagnostics.log("palette.import", "id" to id, "count" to palettes.size)
-            showActionToast(R.string.plugin_palette_imported, null, palettes.size)
+            showPluralToast(R.plurals.plugin_palette_imported, null, palettes.size, palettes.size)
         }
     }
 }
@@ -755,12 +755,12 @@ internal fun PaintViewModel.importPluginGradients(id: String) {
                 )
             }.filter { (it.nameStr to it.stops) !in existingKeys }
             if (added.isEmpty()) {
-                showActionToast(R.string.plugin_gradient_imported, null, 0)
+                showPluralToast(R.plurals.plugin_gradient_imported, null, 0, 0)
                 return@withContext
             }
             GradientPresetManager.saveUserPresets(appContext, existing + added)
             PluginDiagnostics.log("gradient.import", "id" to id, "count" to added.size)
-            showActionToast(R.string.plugin_gradient_imported, null, added.size)
+            showPluralToast(R.plurals.plugin_gradient_imported, null, added.size, added.size)
         }
     }
 }
@@ -795,7 +795,7 @@ internal fun PaintViewModel.importPluginPatterns(id: String) {
                 showActionToast(R.string.plugin_pattern_import_failed)
             } else {
                 PluginDiagnostics.log("pattern.import", "id" to id, "count" to imported)
-                showActionToast(R.string.plugin_pattern_imported, null, imported)
+                showPluralToast(R.plurals.plugin_pattern_imported, null, imported, imported)
             }
         }
     }

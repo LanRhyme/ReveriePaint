@@ -139,6 +139,9 @@
 
 ---
 
-## 7. 已知待办
+## 7. 复数（`<plurals>`）现状
 
-- 目前仍有约 245 条含 `%d` 的字符串使用普通 `<string>` 而非 `<plurals>`；英语会出现 `1 items` 这类单复数不匹配，将来接入俄语、波兰语等有复数词形的语言时也无法正确显示。计划单独用一次改动迁移为 `<plurals>` 并同步更新 Kotlin 调用点
+- 65 条单计数英文文案已迁移为 `<plurals>`（`one` / `other`），其余语言提供 `other`
+- Kotlin 侧调用改为 `pluralStringResource` / `Resources.getQuantityString` / `showPluralToast`
+- 多计数文案（如 `%1$d strokes / %2$d layers`）以及通过模板/资源 id 间接拼接的文案仍是普通 `<string>`：Android 的 `<plurals>` 只能按一个 quantity 选形，无法同时处理两个计数，暂时保持现状
+- 新写数量型文案时优先使用 `<plurals>` 并配上 `one` / `other`

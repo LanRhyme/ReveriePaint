@@ -129,8 +129,12 @@
     <string name="gallery_badge_anim">动画</string>
     <string name="gallery_time_just_now">刚刚</string>
     <string name="gallery_status_autosave">悄悄藏好的草稿</string>
-    <string name="gallery_stack_artworks_count">%d 个作品</string>
-    <string name="gallery_stroke_count">%d 笔</string>
+    <plurals name="gallery_stack_artworks_count">
+        <item quantity="other">%d 个作品</item>
+    </plurals>
+    <plurals name="gallery_stroke_count">
+        <item quantity="other">%d 笔</item>
+    </plurals>
     <string name="gallery_action_open_stack">进画集</string>
     <string name="gallery_action_open_artwork">打开作品</string>
     <string name="gallery_action_replay">看回放</string>
@@ -151,7 +155,9 @@
     <string name="gallery_toast_cover_set">画集封面换成「%s」啦喵 (=^･ω･^=)</string>
     <string name="gallery_toast_cover_cleared">画集封面撤掉啦喵</string>
     <string name="gallery_toast_moved_to_stack">%1$d 个作品都叼进「%2$s」啦喵</string>
-    <string name="gallery_toast_batch_duplicated">%d 项作品都变出分身啦</string>
+    <plurals name="gallery_toast_batch_duplicated">
+        <item quantity="other">%d 项作品都变出分身啦</item>
+    </plurals>
     <string name="gallery_select_all">全都要</string>
     <string name="gallery_dialog_choose_cover_title">挑张画集封面</string>
     <string name="gallery_cover_badge">封面</string>
@@ -220,7 +226,9 @@
     <string name="template_batch_deselect_all">全都不要</string>
     <string name="template_batch_move_category">换个分类</string>
     <string name="template_batch_delete">批量拍飞</string>
-    <string name="template_batch_delete_confirm">真的要拍飞挑中的 %d 个模板吗 喵？拍飞就捡不回来了</string>
+    <plurals name="template_batch_delete_confirm">
+        <item quantity="other">真的要拍飞挑中的 %d 个模板吗 喵？拍飞就捡不回来了</item>
+    </plurals>
     <string name="template_batch_share">批量拿去</string>
     <string name="template_action_create">揉一张</string>
     <string name="template_action_rename">改个名</string>
@@ -228,7 +236,9 @@
     <string name="template_action_export">叼出去分享</string>
     <string name="template_action_delete">拍飞模板</string>
     <string name="template_search_hint">嗅嗅模板名…</string>
-    <string name="template_layer_count_format">%d 层</string>
+    <plurals name="template_layer_count_format">
+        <item quantity="other">%d 层</item>
+    </plurals>
     <string name="create_preset_current_screen">当前设备全屏</string>
     <string name="create_preset_current_screen_desc">完美铺满当前设备物理屏幕</string>
     <string name="create_preset_square_2k">正方形 2K</string>
@@ -293,7 +303,9 @@
     <string name="create_adjust">微调</string>
     <string name="create_static_canvas">静态</string>
     <string name="create_anim_tag">动画</string>
-    <string name="create_max_layers_desc">最多 %d 层喵</string>
+    <plurals name="create_max_layers_desc">
+        <item quantity="other">最多 %d 层喵</item>
+    </plurals>
 
     <!-- Settings -->
     <string name="settings_title">爪爪设置</string>
@@ -369,8 +381,12 @@
     <string name="settings_schedule_mode_saver_desc">限制渲染帧率（上限 50-60fps）并加大合并，显著降低持续发热与耗电喵</string>
     <string name="settings_max_undo_steps">最多倒退几爪</string>
     <string name="settings_max_undo_steps_sub">留着的历史记录上限，步数越多能倒退得越远喵</string>
-    <string name="settings_step_unit">%d步</string>
-    <string name="settings_step_recommend">%d步 (推荐)</string>
+    <plurals name="settings_step_unit">
+        <item quantity="other">%d步</item>
+    </plurals>
+    <plurals name="settings_step_recommend">
+        <item quantity="other">%d步 (推荐)</item>
+    </plurals>
     <string name="settings_minute_unit">%d分钟</string>
     <string name="settings_project_manage">项目管理</string>
     <string name="settings_prompt_save_exit">退出前提醒藏好</string>
@@ -491,7 +507,9 @@
     <string name="toast_project_gallery_create_failed">媒体库文件建不起来喵</string>
     <string name="toast_project_gallery_save_failed">存进相册翻车了喵: %s</string>
     <string name="toast_project_import_single_success">叼进来啦喵: %s</string>
-    <string name="toast_project_import_multiple_success">%d 个作品都叼进来啦</string>
+    <plurals name="toast_project_import_multiple_success">
+        <item quantity="other">%d 个作品都叼进来啦</item>
+    </plurals>
     <string name="toast_project_import_unsupported">叼不进来: 认不出这个文件格式喵</string>
     <string name="toast_project_decode_image_failed">这张图解不开喵 (｡•́︿•̀｡)</string>
     <string name="toast_project_import_image_failed">图片没叼进来: %s</string>
@@ -660,7 +678,9 @@
     <string name="anim_delete_frame">拍飞这帧</string>
     <string name="anim_multi_select">挑几帧</string>
     <string name="anim_batch_exit">收工</string>
-    <string name="anim_batch_selected_count">挑中 %d 帧</string>
+    <plurals name="anim_batch_selected_count">
+        <item quantity="other">挑中 %d 帧</item>
+    </plurals>
     <string name="anim_batch_hold_1">1拍1</string>
     <string name="anim_batch_hold_2">1拍2</string>
     <string name="anim_batch_hold_3">1拍3</string>
@@ -697,7 +717,9 @@
     <string name="home_dialog_delete_folder_confirm">真的要拍飞画集「%s」吗 喵？里面的作品也会一起被永久拍飞，捡不回来的</string>
     <string name="home_dialog_delete_project_confirm">真的要拍飞作品「%s」吗 喵？文件会被永久拍飞，捡不回来的</string>
     <string name="home_dialog_batch_delete_title">批量拍飞</string>
-    <string name="home_dialog_batch_delete_confirm">真的要拍飞挑中的 %d 项吗 喵？拍飞就捡不回来了</string>
+    <plurals name="home_dialog_batch_delete_confirm">
+        <item quantity="other">真的要拍飞挑中的 %d 项吗 喵？拍飞就捡不回来了</item>
+    </plurals>
     <string name="home_dialog_confirm_delete">确认拍飞</string>
 
     <!-- Animation Settings -->
@@ -721,7 +743,9 @@
     <string name="anim_settings_display">显示</string>
     <string name="anim_settings_thumbnails">帧缩略图</string>
     <string name="anim_settings_audio">音频</string>
-    <string name="anim_audio_with_playback">%d 条 · 随播放</string>
+    <plurals name="anim_audio_with_playback">
+        <item quantity="other">%d 条 · 随播放</item>
+    </plurals>
     <string name="anim_settings_import">叼进来</string>
     <string name="anim_export_chip">叼出去动画 (GIF / 视频 / 序列帧)</string>
     <string name="anim_import_images">图像帧</string>
@@ -923,7 +947,9 @@
     <string name="quick_brush_max_length_desc">笔刷数量超过这个上限，面板就改为滚动喵</string>
     <string name="quick_brush_add_tip">在「画笔面板」里点星标或长按画笔，就能加进常用喵</string>
     <string name="quick_brush_open_brush_panel">去画笔面板</string>
-    <string name="quick_brush_count_format">%1$d 个</string>
+    <plurals name="quick_brush_count_format">
+        <item quantity="other">%1$d 个</item>
+    </plurals>
     <string name="quick_action_window_title">快捷操作</string>
     <string name="quick_action_edit">自定义快捷操作</string>
     <string name="quick_action_edit_desc">自己排顺序、增删常用项、挑排布样式喵</string>
@@ -1271,9 +1297,15 @@
     <string name="selection_smooth">平滑</string>
     <string name="selection_props">属性</string>
     <string name="selection_collapse">收起</string>
-    <string name="selection_count_points">%d 点</string>
-    <string name="selection_count_segments">%d 段</string>
-    <string name="selection_count_vertices">%d 顶点</string>
+    <plurals name="selection_count_points">
+        <item quantity="other">%d 点</item>
+    </plurals>
+    <plurals name="selection_count_segments">
+        <item quantity="other">%d 段</item>
+    </plurals>
+    <plurals name="selection_count_vertices">
+        <item quantity="other">%d 顶点</item>
+    </plurals>
     <string name="selection_submode_freehand">自由</string>
     <string name="selection_submode_polyline">折线</string>
     <string name="selection_submode_hybrid">自由+折线</string>
@@ -1331,7 +1363,9 @@
     <string name="brush_cat_eraser">橡皮擦</string>
     <string name="brush_cat_import">叼进来</string>
     <string name="brush_library_title">笔刷库</string>
-    <string name="brush_presets_count">%d 预设</string>
+    <plurals name="brush_presets_count">
+        <item quantity="other">%d 预设</item>
+    </plurals>
     <string name="brush_presets_loading">正在叼来笔刷库…</string>
     <string name="brush_presets_reload">重新叼一遍</string>
     <string name="brush_switch_to_list">切换为列表视图</string>
@@ -1775,7 +1809,9 @@
     <string name="guide_symmetry_mode_mirrored">万花筒镜像</string>
     <string name="guide_symmetry_rays">对称轴数量</string>
     <string name="guide_symmetry_rays_rotational_format">%d 瓣旋转</string>
-    <string name="guide_symmetry_rays_mirrored_format">%1$d 轴镜像 (%2$d 瓣)</string>
+    <plurals name="guide_symmetry_rays_mirrored_format">
+        <item quantity="other">%1$d 轴镜像 (%2$d 瓣)</item>
+    </plurals>
     <string name="guide_perspective_ray_density">参考线密度</string>
     <string name="guide_perspective_mode_3d">3D 空间网格</string>
     <string name="guide_perspective_mode_vanish">传统灭点射线</string>
@@ -1812,7 +1848,9 @@
     <string name="timeline_shift_trace_next">后帧</string>
     <string name="timeline_shift_trace_align">手势: 对位</string>
     <string name="timeline_shift_trace_move_canvas">手势: 移画布</string>
-    <string name="timeline_span_tip">%1$d 帧 · 1拍%2$d</string>
+    <plurals name="timeline_span_tip">
+        <item quantity="other">%1$d 帧 · 1拍%2$d</item>
+    </plurals>
 
     <!-- Replay & Dialogs -->
     <string name="replay_title">回放</string>
@@ -1824,11 +1862,17 @@
     <string name="contributors_title">贡献者</string>
     <string name="contributors_loading">正在叼来贡献者名单…</string>
     <string name="contributors_load_failed">没加载出来喵</string>
-    <string name="contributors_total">共 %d 位贡献者</string>
-    <string name="contributors_count">%d 次贡献</string>
+    <plurals name="contributors_total">
+        <item quantity="other">共 %d 位贡献者</item>
+    </plurals>
+    <plurals name="contributors_count">
+        <item quantity="other">%d 次贡献</item>
+    </plurals>
     <string name="sponsor_title">赞助者</string>
     <string name="sponsor_loading">正在叼来爱发电的赞助数据喵… ( =ω= )</string>
-    <string name="sponsor_total">%d 位赞助者</string>
+    <plurals name="sponsor_total">
+        <item quantity="other">%d 位赞助者</item>
+    </plurals>
     <string name="sponsor_disclaimer">此处仅显示爱发电上对项目发起者个人 LanRhyme 的赞助</string>
     <string name="sponsor_empty">还没有赞助者，好心人还在路上喵 (ฅ^ω^*ฅ)</string>
     <string name="sponsor_afdian_btn">前往爱发电赞助</string>
@@ -1863,7 +1907,9 @@
     <string name="shape_keep_aspect">等比</string>
     <string name="shape_perfect_circle">正圆</string>
     <string name="shape_close">闭合</string>
-    <string name="shape_node_count">点数 %d</string>
+    <plurals name="shape_node_count">
+        <item quantity="other">点数 %d</item>
+    </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
     <string name="gradient_type_linear">线性</string>
@@ -2338,10 +2384,16 @@
     <string name="curves_delete_point">拍飞点</string>
     <string name="curves_hint">点一下加控制点，拖一拖调曲线</string>
     <string name="curves_reset_channel">重置通道</string>
-    <string name="filter_multi_layers_format">%1$s (%2$d个图层)</string>
-    <string name="filter_library_multi_layers">滤镜库 (%d个图层)</string>
+    <plurals name="filter_multi_layers_format">
+        <item quantity="other">%1$s (%2$d个图层)</item>
+    </plurals>
+    <plurals name="filter_library_multi_layers">
+        <item quantity="other">滤镜库 (%d个图层)</item>
+    </plurals>
     <string name="filter_library_title">滤镜库</string>
-    <string name="filter_count_format">%d 个滤镜</string>
+    <plurals name="filter_count_format">
+        <item quantity="other">%d 个滤镜</item>
+    </plurals>
     <string name="common_apply">应用</string>
     <string name="toast_fill_inside_canvas">得在画布里面填色喵</string>
 
@@ -2376,15 +2428,23 @@
     <string name="export_format_png_seq_name">PNG 序列帧</string>
     <string name="export_format_png_seq_desc">无损透明 PNG 序列帧归档包，适合专业后期合成</string>
     <string name="export_format_png_seq_tag">分帧无损</string>
-    <string name="export_anim_fps_frames_format">%1$d fps · 共 %2$d 帧</string>
+    <plurals name="export_anim_fps_frames_format">
+        <item quantity="other">%1$d fps · 共 %2$d 帧</item>
+    </plurals>
     <string name="export_dimensions_pixels_format">%1$d × %2$d 像素</string>
-    <string name="export_anim_all_frames_range_format">全部有效帧：第 1 ~ %1$d 帧 (共 %1$d 帧)</string>
-    <string name="export_anim_custom_frames_range_format">指定范围：第 %1$d ~ %2$d 帧 (共 %3$d 帧)</string>
+    <plurals name="export_anim_all_frames_range_format">
+        <item quantity="other">全部有效帧：第 1 ~ %1$d 帧 (共 %1$d 帧)</item>
+    </plurals>
+    <plurals name="export_anim_custom_frames_range_format">
+        <item quantity="other">指定范围：第 %1$d ~ %2$d 帧 (共 %3$d 帧)</item>
+    </plurals>
     <string name="export_anim_frames_unlimited_tip">动画想画多少帧都行，没有上限；默认叼出去所有画过的帧喵</string>
     <string name="export_mp4_no_alpha_tip">MP4 视频格式暂不支持透明背景喵</string>
     <string name="export_alpha_channel_tip">隐藏画布背景层并叼出去 Alpha 通道喵</string>
     <string name="export_anim_preparing">准备中…</string>
-    <string name="export_anim_frame_progress_format">%1$d / %2$d 帧</string>
+    <plurals name="export_anim_frame_progress_format">
+        <item quantity="other">%1$d / %2$d 帧</item>
+    </plurals>
 
     <!-- Gradient Editor -->
     <string name="gradient_preset_sunset_gold">日落暖金</string>
@@ -2591,7 +2651,9 @@
     <string name="create_custom_badge">自定义</string>
     <string name="create_no_saved_presets_title">还没有存好的预设</string>
     <string name="create_no_saved_presets_desc">在自定义尺寸里调好画幅，点保存预设，之后随时能叫出来喵 (＾• ω •＾)</string>
-    <string name="create_preset_stat_format">%1$d DPI · %2$d层</string>
+    <plurals name="create_preset_stat_format">
+        <item quantity="other">%1$d DPI · %2$d层</item>
+    </plurals>
     <string name="create_dpi_label">分辨率 (DPI)</string>
     <string name="create_unit_px">像素 (PX)</string>
     <string name="create_unit_mm">毫米 (mm)</string>
@@ -2645,7 +2707,9 @@
     <string name="selection_toast_deleted">选区已经拍飞啦喵</string>
     <string name="selection_rename_title">给选区改个名</string>
     <string name="selection_rename_hint">给选区起个名喵</string>
-    <string name="selection_count_label">%d 个选区</string>
+    <plurals name="selection_count_label">
+        <item quantity="other">%d 个选区</item>
+    </plurals>
     <string name="selection_bottom_action_save">存好选区</string>
 
     <!-- Theme Selection Mask Settings -->
@@ -2865,7 +2929,9 @@
     <string name="liquify_push_right">向右推移</string>
     <string name="liquify_hardness">硬度</string>
     <string name="project_copying_progress">正在变分身（%1$d/%2$d）</string>
-    <string name="project_copy_result">分身变好 %1$d 项，翻车 %2$d 项喵</string>
+    <plurals name="project_copy_result">
+        <item quantity="other">分身变好 %1$d 项，翻车 %2$d 项喵</item>
+    </plurals>
     <string name="quick_shape_setting">速创形状</string>
     <string name="quick_shape_setting_hint">画完停一会儿再抬笔就能调形状\n用绘图辅助或喷枪时不触发喵</string>
     <string name="quick_shape_ready">已识别形状，抬笔后调整</string>
@@ -2971,7 +3037,9 @@
 
     <!-- 自动保存与快照恢复增强 -->
     <string name="auto_save_history_stats">共 %1$d 个快照 · 占用 %2$s MB</string>
-    <string name="auto_save_history_stats_with_limit">共 %1$d / %2$d 个快照 · 占用 %3$s MB</string>
+    <plurals name="auto_save_history_stats_with_limit">
+        <item quantity="other">共 %1$d / %2$d 个快照 · 占用 %3$s MB</item>
+    </plurals>
     <string name="auto_save_capacity_pill">上限 %1$d 个</string>
     <string name="settings_auto_save_max_snapshots">快照保留数量</string>
     <string name="settings_auto_save_max_snapshots_sub">历史快照最多留几个，到上限就淘汰最旧的喵</string>
@@ -3429,7 +3497,9 @@
     <string name="shortcut_scheme_paste">从剪贴板贴贴</string>
     <string name="shortcut_scheme_pasted">剪贴板里的文本贴好啦喵</string>
     <string name="shortcut_scheme_clipboard_empty">剪贴板里空空如也，没找到文字喵</string>
-    <string name="shortcut_import_success">成功叼进来 %1$d 个按键绑定喵！ (=^▽^=)</string>
+    <plurals name="shortcut_import_success">
+        <item quantity="other">成功叼进来 %1$d 个按键绑定喵！ (=^▽^=)</item>
+    </plurals>
     <string name="shortcut_import_invalid">这串文本认不出来，可能弄坏了喵</string>
     <string name="shortcut_default_binding">默认</string>
     <string name="shortcut_custom_binding">自己改过啦</string>
@@ -3443,7 +3513,9 @@
     <string name="shortcut_conflict_message">按键 %1$s 已经被下面这些动作占着了喵</string>
     <string name="shortcut_conflict_replace">换掉它</string>
     <string name="shortcut_conflict_keep">算啦</string>
-    <string name="shortcut_conflict_count">有 %1$d 个动作的按键撞在一起啦喵</string>
+    <plurals name="shortcut_conflict_count">
+        <item quantity="other">有 %1$d 个动作的按键撞在一起啦喵</item>
+    </plurals>
     <string name="shortcut_total_count">一共有 %1$d 个可绑定的动作</string>
     <string name="shortcut_custom_count">里面有 %1$d 个是自己改过的喵</string>
     <string name="shortcut_hold_temporary">按住工具键临时用一爪</string>
@@ -3475,8 +3547,12 @@
     <string name="replay_loop">循环播放</string>
     <string name="replay_step_back">后退一帧 (按住跳到开头)</string>
     <string name="replay_step_forward">前进一帧 (按住跳到结尾)</string>
-    <string name="replay_export_frames_badge">%d 帧</string>
-    <string name="replay_export_progress_frames">%1$d / %2$d 帧</string>
+    <plurals name="replay_export_frames_badge">
+        <item quantity="other">%d 帧</item>
+    </plurals>
+    <plurals name="replay_export_progress_frames">
+        <item quantity="other">%1$d / %2$d 帧</item>
+    </plurals>
     <string name="replay_export_range_frames_origin">%1$d 帧 · %2$s</string>
     <string name="replay_export_range_frames_timelapse">%1$d 帧 (缩时至 %2$ds 喵)</string>
     <string name="stylus_action_eraser_mode">橡皮模式</string>
@@ -3540,9 +3616,15 @@
     <string name="stats_day_detail">%1$s · 画画 %2$s · 落下 %3$s 爪印</string>
     <string name="stats_hours_mins">%1$d 小时 %2$d 分</string>
     <string name="stats_mins_only">%1$d 分钟</string>
-    <string name="stats_days_unit">%1$d 天</string>
-    <string name="stats_times_unit">%1$d 次</string>
-    <string name="stats_canvases_unit">%1$d 卷</string>
+    <plurals name="stats_days_unit">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="stats_times_unit">
+        <item quantity="other">%1$d 次</item>
+    </plurals>
+    <plurals name="stats_canvases_unit">
+        <item quantity="other">%1$d 卷</item>
+    </plurals>
     <string name="stats_strokes_unit">%1$s 爪印</string>
     <string name="stats_day_mon">一</string>
     <string name="stats_day_wed">三</string>
@@ -3637,7 +3719,9 @@
     <string name="panel_crop_state_off">裁剪 · 关</string>
     <string name="panel_reset_style">恢复默认</string>
     <string name="panel_longpress_hint">爪爪长按格子能呼出菜单喵</string>
-    <string name="panel_multi_selected">已选 %1$d 格</string>
+    <plurals name="panel_multi_selected">
+        <item quantity="other">已选 %1$d 格</item>
+    </plurals>
     <string name="panel_cancel_multi">松爪取消多选</string>
     <string name="panel_menu_move_up">与上一格贴贴</string>
     <string name="panel_menu_link_prev">与上一格贴贴</string>
@@ -3662,16 +3746,24 @@
     <string name="panel_corner_radius">圆角</string>
     <string name="panel_apply_border_all">给所有格子都套上</string>
     <string name="undo_bar_bubble_current">就这儿</string>
-    <string name="undo_bar_bubble_undo">倒退 %1$d 爪</string>
-    <string name="undo_bar_bubble_redo">抓回 %1$d 爪</string>
+    <plurals name="undo_bar_bubble_undo">
+        <item quantity="other">倒退 %1$d 爪</item>
+    </plurals>
+    <plurals name="undo_bar_bubble_redo">
+        <item quantity="other">抓回 %1$d 爪</item>
+    </plurals>
     <string name="widget_dashboard_name">创作动爪看板</string>
     <string name="widget_dashboard_desc">展示爪爪连击天数、总时长与近期画画热力图喵</string>
     <string name="widget_compact_name">动爪打卡卡片</string>
     <string name="widget_compact_desc">展示爪爪连击天数与今天的画画进度喵</string>
-    <string name="widget_streak_days">%1$d天</string>
+    <plurals name="widget_streak_days">
+        <item quantity="other">%1$d天</item>
+    </plurals>
     <string name="widget_streak_title">天连续动爪</string>
     <string name="widget_streak_active">连续动爪</string>
-    <string name="widget_today_done">今天已经抓了 %1$d 笔啦</string>
+    <plurals name="widget_today_done">
+        <item quantity="other">今天已经抓了 %1$d 笔啦</item>
+    </plurals>
     <string name="widget_today_pending">今天还没动爪画画喵</string>
     <string name="widget_total_duration">时长 %1$s</string>
     <string name="widget_total_strokes">爪印 %1$s</string>
@@ -3705,7 +3797,9 @@
     <string name="widget_recent_tag">最近动爪</string>
     <string name="widget_recent_tag_autosave">恢复草稿</string>
     <string name="widget_recent_tag_animation">动画大作</string>
-    <string name="widget_recent_layers_count">%1$d层</string>
+    <plurals name="widget_recent_layers_count">
+        <item quantity="other">%1$d层</item>
+    </plurals>
     <string name="widget_time_just_now">刚刚</string>
     <string name="widget_time_minutes_ago">%1$d 分钟前</string>
     <string name="widget_time_today">今天 %1$s</string>
@@ -3725,11 +3819,15 @@
     <string name="settings_timelapse_quality_ultra">极佳</string>
     <string name="settings_timelapse_max_frames">单工程抓帧上限</string>
     <string name="settings_timelapse_max_frames_sub">达到上限后每 5 帧挑 1 帧继续记录省空间喵</string>
-    <string name="settings_timelapse_frames_unit">%d 帧</string>
+    <plurals name="settings_timelapse_frames_unit">
+        <item quantity="other">%d 帧</item>
+    </plurals>
     <string name="timelapse_export_title">延时摄影</string>
     <string name="timelapse_export_desc">导出延时摄影为 MP4 视频喵</string>
     <string name="timelapse_export_preview">延时摄影瞄一眼</string>
-    <string name="timelapse_export_frame_counter">%1$d / %2$d 帧</string>
+    <plurals name="timelapse_export_frame_counter">
+        <item quantity="other">%1$d / %2$d 帧</item>
+    </plurals>
     <string name="timelapse_export_btn">导出 MP4 视频喵</string>
     <string name="timelapse_export_to_gallery">叼进系统相册</string>
     <string name="timelapse_export_success">延时摄影已经藏进相册啦喵！</string>
@@ -3738,7 +3836,9 @@
     <string name="timelapse_exporting">正在努力拼装延时视频中喵呜… ( =ω= )</string>
     <string name="timelapse_clear_title">清理延时摄影</string>
     <string name="timelapse_clear_desc">确定要将当前工程的所有延时摄影帧一爪拍飞吗？此操作不可撤销，释放的空间无法恢复喵 (´･ω･`)</string>
-    <string name="timelapse_clear_info">%1$d 帧 · 约 %2$s</string>
+    <plurals name="timelapse_clear_info">
+        <item quantity="other">%1$d 帧 · 约 %2$s</item>
+    </plurals>
     <string name="timelapse_clear_btn">清理延时帧</string>
     <string name="timelapse_clear_confirm">确认拍飞！</string>
     <string name="timelapse_cleared_toast">延时摄影帧已经一爪扫光啦喵！ (=^▽^=)</string>
@@ -4235,7 +4335,9 @@
     <string name="collab_title">茶绘</string>
     <string name="collab_toast_autocreate_personal_layer">已为你铺好专属图层「%1$s」喵</string>
     <string name="collab_toast_autofocus_layer">已切到能下笔的图层「%1$s」喵</string>
-    <string name="collab_toast_reclaimed_layers">整理好了 %1$d 个遗留图层归属喵</string>
+    <plurals name="collab_toast_reclaimed_layers">
+        <item quantity="other">整理好了 %1$d 个遗留图层归属喵</item>
+    </plurals>
     <string name="collab_turn_pass_hint">TURN 密码 / 凭证（可选）</string>
     <string name="collab_turn_url_hint">EasyTier 中继节点（如 tcp://域名:11010，可选）</string>
     <string name="collab_turn_user_hint">TURN 用户名（可选）</string>
@@ -4289,7 +4391,9 @@
     <string name="dialog_update_install_failed">拉不起安装器：%s</string>
     <string name="project_share_chooser_single">把画作叼给朋友看：%s</string>
     <string name="project_share_failed">没叼过去失败了：%s</string>
-    <string name="project_share_chooser_batch">打包递出去（%d 幅画作）</string>
+    <plurals name="project_share_chooser_batch">
+        <item quantity="other">打包递出去（%d 幅画作）</item>
+    </plurals>
     <string name="project_share_batch_failed">打包分享失败了喵：%s</string>
     <string name="layer_default_stroke">描边图层</string>
     <string name="layer_default_stroke_indexed">描边图层 %d</string>
@@ -4658,12 +4762,16 @@
     <string name="gradient_map_swatch_export_failed">没叼出去喵</string>
     <string name="template_share_title">把模板分出去</string>
     <string name="template_share_failed">没分出去喵: %s</string>
-    <string name="template_batch_share_title">一起分出去 (%d 个模板)</string>
+    <plurals name="template_batch_share_title">
+        <item quantity="other">一起分出去 (%d 个模板)</item>
+    </plurals>
     <string name="template_batch_share_failed">一起分出去失败喵: %s</string>
     <string name="backup_detail_projects">%1$d 个画作工程</string>
     <string name="backup_detail_autosaves">%1$d 个自动保存草稿</string>
     <string name="backup_detail_brushes">%1$d 个预设, %2$d 个笔尖纹理</string>
-    <string name="backup_detail_palettes">%1$d 个色板</string>
+    <plurals name="backup_detail_palettes">
+        <item quantity="other">%1$d 个色板</item>
+    </plurals>
     <string name="backup_detail_settings">通用偏好与界面布局</string>
     <string name="backup_detail_shortcuts">%1$d 组快捷键与按键映射</string>
     <string name="backup_detail_references">参考图与用户字体</string>
@@ -4718,7 +4826,9 @@
     <string name="backup_cat_timelapse_desc">各工程录制的延时摄影帧目录（体积较大，默认不选）</string>
     <string name="backup_conflict_keep_copy_brushes">两个都留着 (叼进来的笔刷另存成副本)</string>
     <string name="backup_conflict_skip_projects">跳过本地已存在的画作</string>
-    <string name="backup_detail_autosaves_history">%1$d 份草稿, %2$d 份历史</string>
+    <plurals name="backup_detail_autosaves_history">
+        <item quantity="other">%1$d 份草稿, %2$d 份历史</item>
+    </plurals>
     <string name="backup_detail_references_detail">%1$d 参考图, %2$d 字体, %3$d 模型</string>
     <string name="backup_detail_timelapse">%1$d 帧延时摄影</string>
     <string name="backup_estimate_loading">正在统计体积喵…</string>
@@ -4726,7 +4836,9 @@
     <string name="backup_meta_size">归档原始体积：%s</string>
     <string name="backup_outcome_autosaves">自动保存：%1$d 份草稿，%2$d 份历史快照</string>
     <string name="backup_outcome_brushes">笔刷预设：恢复 %1$d，缩略图 %2$d，调参覆盖 %3$d（跳过 %4$d）</string>
-    <string name="backup_outcome_checksum_mismatch">SHA-256 校验未通过：%1$d 个文件已保护跳过</string>
+    <plurals name="backup_outcome_checksum_mismatch">
+        <item quantity="other">SHA-256 校验未通过：%1$d 个文件已保护跳过</item>
+    </plurals>
     <string name="backup_outcome_done">搞定啦</string>
     <string name="backup_outcome_errors_title">异常详情</string>
     <string name="backup_outcome_none">这次没写入任何新数据</string>
@@ -4735,7 +4847,9 @@
     <string name="backup_outcome_references">参考资料：%1$d 张参考图，%2$d 个字体，%3$d 个 3D 模型</string>
     <string name="backup_outcome_settings">偏好设置、布局与个性化资产已恢复</string>
     <string name="backup_outcome_shortcuts">快捷键与手写笔按键映射已恢复</string>
-    <string name="backup_outcome_subtitle_errors">恢复已结束，存在 %1$d 条告警或失败项</string>
+    <plurals name="backup_outcome_subtitle_errors">
+        <item quantity="other">恢复已结束，存在 %1$d 条告警或失败项</item>
+    </plurals>
     <string name="backup_outcome_subtitle_ok">所选模块已还原并热刷新生效喵</string>
     <string name="backup_outcome_timelapse">延时摄影帧已恢复：%1$d 帧</string>
     <string name="backup_outcome_title">恢复结果汇总</string>
@@ -4763,7 +4877,9 @@
     <string name="home_dialog_delete_final_title">再确认一次</string>
     <string name="home_dialog_hold_to_delete">长按拍飞</string>
     <string name="layout_category_canvas">画布显示</string>
-    <string name="quick_action_count_format">%1$d 项</string>
+    <plurals name="quick_action_count_format">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
     <string name="quick_action_enabled_count">已启用 %1$d 项快捷操作</string>
     <string name="quick_action_max_length">面板最大长度（显示数量）</string>
     <string name="quick_action_max_length_desc">快捷操作数量超过这个上限时，面板就会改成滚动浏览喵</string>
@@ -4980,13 +5096,19 @@
     <string name="plugin_install_error_title">外掛裝不進去喵</string>
     <string name="plugin_sandbox_notice">外掛待在貓窩沙盒裡，沒辦法亂碰你的檔案喵</string>
     <string name="plugin_palette_import">叼進色板喵</string>
-    <string name="plugin_palette_imported">已叼進 %1$d 組色板喵 (=^･ω･^=)</string>
+    <plurals name="plugin_palette_imported">
+        <item quantity="other">已叼進 %1$d 組色板喵 (=^･ω･^=)</item>
+    </plurals>
     <string name="plugin_palette_import_failed">色板檔案沒叼起來喵</string>
     <string name="plugin_gradient_import">叼進漸層喵</string>
-    <string name="plugin_gradient_imported">已叼進 %1$d 組漸層喵 (=^･ω･^=)</string>
+    <plurals name="plugin_gradient_imported">
+        <item quantity="other">已叼進 %1$d 組漸層喵 (=^･ω･^=)</item>
+    </plurals>
     <string name="plugin_gradient_import_failed">漸層檔案沒叼起來喵</string>
     <string name="plugin_pattern_import">叼進圖案喵</string>
-    <string name="plugin_pattern_imported">已叼進 %1$d 個圖案喵 (=^･ω･^=)</string>
+    <plurals name="plugin_pattern_imported">
+        <item quantity="other">已叼進 %1$d 個圖案喵 (=^･ω･^=)</item>
+    </plurals>
     <string name="plugin_pattern_import_failed">圖案檔案沒叼起來喵</string>
     <string name="plugin_filters_entry">外掛濾鏡喵</string>
     <string name="plugin_filters_empty">還沒啟用 Shader 濾鏡外掛喵</string>
@@ -5039,7 +5161,9 @@
     <string name="plugin_manager_group_pending">等著點頭授權</string>
     <string name="plugin_manager_group_broken">啃壞了</string>
     <string name="plugin_manager_stats">已收養 %1$d 個 · 工作中 %2$d 個</string>
-    <string name="plugin_manager_perm_count">%1$d 項權限</string>
+    <plurals name="plugin_manager_perm_count">
+        <item quantity="other">%1$d 項權限</item>
+    </plurals>
     <string name="plugin_manager_perm_highrisk">裡面 %1$d 項要小心</string>
     <string name="plugin_manager_enable_all">全部叫醒</string>
     <string name="plugin_manager_disable_all">全部哄睡</string>
@@ -5104,7 +5228,9 @@
     <string name="quick_action_alpha_locked">鎖住透明區域啦喵</string>
     <string name="export_default_category">插畫喵</string>
     <string name="export_custom_category">+ 自訂喵</string>
-    <string name="export_layer_count">%d 層喵</string>
+    <plurals name="export_layer_count">
+        <item quantity="other">%d 層喵</item>
+    </plurals>
     <string name="joint_offset_group_forelegs">前爪爪</string>
     <string name="joint_offset_group_hindlegs">後腿腿</string>
     <string name="joint_offset_group_tail">小尾巴</string>
@@ -5161,13 +5287,17 @@
     <string name="home_hero_badge_active">熱乎畫稿</string>
     <string name="home_hero_continue">繼續揮爪作畫</string>
     <string name="home_hero_recent_switcher">最近畫稿</string>
-    <string name="home_hero_layers_count">%d 層</string>
+    <plurals name="home_hero_layers_count">
+        <item quantity="other">%d 層</item>
+    </plurals>
     <string name="home_hero_empty_title">畫架鋪好軟墊啦喵</string>
     <string name="home_hero_empty_desc">點下面挑張常用尺寸馬上開工，或去範本庫找靈感喵</string>
     <string name="home_hero_empty_cta">馬上開畫</string>
     <string name="home_heatmap_title">踩奶創作節律</string>
     <string name="home_heatmap_view_all">看全部統計</string>
-    <string name="home_heatmap_recent_weeks">近 %1$d 週 · 勤奮 %2$d 天</string>
+    <plurals name="home_heatmap_recent_weeks">
+        <item quantity="other">近 %1$d 週 · 勤奮 %2$d 天</item>
+    </plurals>
     <string name="home_heatmap_total_strokes">共拍了 %s 筆</string>
     <string name="home_quick_start_title">一爪開畫</string>
     <string name="home_quick_preset_square">1:1 頭像</string>

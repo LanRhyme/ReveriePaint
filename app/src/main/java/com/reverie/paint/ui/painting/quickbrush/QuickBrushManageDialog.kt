@@ -70,6 +70,7 @@ import com.reverie.paint.ui.painting.brush.rememberPresetThumb
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * 快捷笔刷设置与排序对话框 (QuickBrushManageDialog)
@@ -413,7 +414,7 @@ private fun QuickBrushStyleSection(
                     }
 
                     Text(
-                        text = stringResource(R.string.quick_brush_count_format, vm.quickBrushMaxLength),
+                        text = pluralStringResource(R.plurals.quick_brush_count_format, vm.quickBrushMaxLength, vm.quickBrushMaxLength),
                         color = colors.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,

@@ -53,6 +53,7 @@ import com.reverie.paint.ui.theme.Theme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 internal fun LocalBackupExportDialog(
@@ -293,7 +294,7 @@ internal fun LocalBackupRestoreDialog(
                     val detail = when (cat) {
                         BackupCategory.PROJECTS -> stringResource(R.string.backup_detail_projects, m.projects.size)
                         BackupCategory.AUTOSAVE -> if (m.autosaveHistoryCount > 0) {
-                            stringResource(R.string.backup_detail_autosaves_history, m.autosaves.size, m.autosaveHistoryCount)
+                            pluralStringResource(R.plurals.backup_detail_autosaves_history, m.autosaves.size, m.autosaves.size, m.autosaveHistoryCount)
                         } else {
                             stringResource(R.string.backup_detail_autosaves, m.autosaves.size)
                         }
@@ -302,7 +303,7 @@ internal fun LocalBackupRestoreDialog(
                             m.brushPresets.size,
                             m.brushTips.size + m.brushPatterns.size,
                         )
-                        BackupCategory.PALETTES -> stringResource(R.string.backup_detail_palettes, m.palettesCount)
+                        BackupCategory.PALETTES -> pluralStringResource(R.plurals.backup_detail_palettes, m.palettesCount, m.palettesCount)
                         BackupCategory.SETTINGS_LAYOUT -> stringResource(R.string.backup_detail_settings)
                         BackupCategory.SHORTCUTS_STYLUS -> stringResource(R.string.backup_detail_shortcuts, m.shortcutsCount)
                         BackupCategory.REFERENCES_FONTS -> if (m.referencesCount + m.fontsCount + m.models3dCount > 0) {
@@ -592,7 +593,7 @@ internal fun LocalBackupOutcomeDialog(
         lines.add(stringResource(R.string.backup_outcome_timelapse, outcome.restoredTimelapseFrames))
     }
     if (outcome.checksumMismatches > 0) {
-        lines.add(stringResource(R.string.backup_outcome_checksum_mismatch, outcome.checksumMismatches))
+        lines.add(pluralStringResource(R.plurals.backup_outcome_checksum_mismatch, outcome.checksumMismatches, outcome.checksumMismatches))
     }
 
     Dialog(
@@ -621,7 +622,7 @@ internal fun LocalBackupOutcomeDialog(
                     text = if (outcome.errors.isEmpty()) {
                         stringResource(R.string.backup_outcome_subtitle_ok)
                     } else {
-                        stringResource(R.string.backup_outcome_subtitle_errors, outcome.errors.size)
+                        pluralStringResource(R.plurals.backup_outcome_subtitle_errors, outcome.errors.size, outcome.errors.size)
                     },
                     fontSize = 13.sp,
                     color = if (outcome.errors.isEmpty()) colors.subText else colors.error,

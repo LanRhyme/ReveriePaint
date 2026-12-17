@@ -116,7 +116,7 @@
     <string name="gallery_search_hint">搜尋作品...</string>
     <string name="gallery_select">選擇</string>
     <string name="gallery_new_stack">新建畫集</string>
-    <string name="gallery_new_stack_default">畫集_%d</string>
+    <string name="gallery_new_stack_default">未命名畫集</string>
     <string name="gallery_refresh">重新整理作品</string>
     <string name="gallery_empty_search_title">未找到相關作品</string>
     <string name="gallery_empty_search_desc">請嘗試使用其他關鍵詞搜尋</string>
@@ -129,8 +129,12 @@
     <string name="gallery_badge_anim">動畫</string>
     <string name="gallery_time_just_now">剛剛</string>
     <string name="gallery_status_autosave">自動儲存草稿</string>
-    <string name="gallery_stack_artworks_count">%d 個作品</string>
-    <string name="gallery_stroke_count">%d 筆</string>
+    <plurals name="gallery_stack_artworks_count">
+        <item quantity="other">%d 個作品</item>
+    </plurals>
+    <plurals name="gallery_stroke_count">
+        <item quantity="other">%d 筆</item>
+    </plurals>
     <string name="gallery_action_open_stack">開啟畫集</string>
     <string name="gallery_action_open_artwork">開啟作品</string>
     <string name="gallery_action_replay">回放</string>
@@ -145,7 +149,9 @@
     <string name="gallery_toast_stack_deleted">畫集已刪除</string>
     <string name="gallery_toast_artwork_deleted">作品已刪除</string>
     <string name="gallery_toast_batch_deleted">已刪除 %d 項內容</string>
-    <string name="gallery_toast_batch_duplicated">已複製 %d 項作品</string>
+    <plurals name="gallery_toast_batch_duplicated">
+        <item quantity="other">已複製 %d 項作品</item>
+    </plurals>
     <string name="gallery_select_all">全選</string>
     <string name="gallery_deselect_all">取消全選</string>
     <string name="gallery_processing">正在處理...</string>
@@ -209,7 +215,9 @@
     <string name="template_batch_deselect_all">取消全選</string>
     <string name="template_batch_move_category">移動分類</string>
     <string name="template_batch_delete">批次刪除</string>
-    <string name="template_batch_delete_confirm">確定要刪除選中的 %d 個模板嗎？此操作無法撤銷</string>
+    <plurals name="template_batch_delete_confirm">
+        <item quantity="other">確定要刪除選中的 %d 個模板嗎？此操作無法撤銷</item>
+    </plurals>
     <string name="template_batch_share">批次分享</string>
     <string name="template_action_create">建立畫布</string>
     <string name="template_action_rename">重新命名</string>
@@ -217,7 +225,9 @@
     <string name="template_action_export">匯出分享</string>
     <string name="template_action_delete">刪除模板</string>
     <string name="template_search_hint">搜尋模板名稱...</string>
-    <string name="template_layer_count_format">%d 圖層</string>
+    <plurals name="template_layer_count_format">
+        <item quantity="other">%d 圖層</item>
+    </plurals>
     <string name="create_preset_current_screen">當前裝置全屏</string>
     <string name="create_preset_current_screen_desc">完美鋪滿當前裝置物理螢幕</string>
     <string name="create_preset_square_2k">正方形 2K</string>
@@ -282,7 +292,9 @@
     <string name="create_adjust">微調</string>
     <string name="create_static_canvas">靜態</string>
     <string name="create_anim_tag">動畫</string>
-    <string name="create_max_layers_desc">最多 %d 層</string>
+    <plurals name="create_max_layers_desc">
+        <item quantity="other">最多 %d 層</item>
+    </plurals>
 
     <!-- Settings -->
     <string name="settings_title">設定</string>
@@ -358,8 +370,12 @@
     <string name="settings_schedule_mode_saver_desc">限制渲染幀率（上限 50-60fps）並加大合併，顯著降低持續發熱與耗電</string>
     <string name="settings_max_undo_steps">最大撤銷步數</string>
     <string name="settings_max_undo_steps_sub">保留的歷史操作記錄上限，步數越多支援更長撤銷鏈</string>
-    <string name="settings_step_unit">%d步</string>
-    <string name="settings_step_recommend">%d步 (推薦)</string>
+    <plurals name="settings_step_unit">
+        <item quantity="other">%d步</item>
+    </plurals>
+    <plurals name="settings_step_recommend">
+        <item quantity="other">%d步 (推薦)</item>
+    </plurals>
     <string name="settings_minute_unit">%d分鐘</string>
     <string name="settings_project_manage">專案管理</string>
     <string name="settings_prompt_save_exit">退出時提示儲存</string>
@@ -478,7 +494,9 @@
     <string name="toast_project_gallery_create_failed">無法建立媒體庫檔案</string>
     <string name="toast_project_gallery_save_failed">儲存至相簿失敗: %s</string>
     <string name="toast_project_import_single_success">已成功匯入: %s</string>
-    <string name="toast_project_import_multiple_success">已成功匯入 %d 個作品</string>
+    <plurals name="toast_project_import_multiple_success">
+        <item quantity="other">已成功匯入 %d 個作品</item>
+    </plurals>
     <string name="toast_project_import_unsupported">匯入失敗: 未能識別的檔案格式</string>
     <string name="toast_project_decode_image_failed">無法解碼圖片資料</string>
     <string name="toast_project_import_image_failed">匯入圖片失敗: %s</string>
@@ -621,7 +639,9 @@
     <string name="anim_delete_frame">刪幀</string>
     <string name="anim_multi_select">多選</string>
     <string name="anim_batch_exit">退出</string>
-    <string name="anim_batch_selected_count">已選 %d 幀</string>
+    <plurals name="anim_batch_selected_count">
+        <item quantity="other">已選 %d 幀</item>
+    </plurals>
     <string name="anim_batch_hold_1">1拍1</string>
     <string name="anim_batch_hold_2">1拍2</string>
     <string name="anim_batch_hold_3">1拍3</string>
@@ -658,7 +678,9 @@
     <string name="home_dialog_delete_folder_confirm">確定要刪除畫集「%s」嗎？畫集內的所有作品也將被永久刪除，此操作無法撤銷</string>
     <string name="home_dialog_delete_project_confirm">確定要刪除作品「%s」嗎？檔案將被永久刪除，此操作無法撤銷</string>
     <string name="home_dialog_batch_delete_title">批次刪除</string>
-    <string name="home_dialog_batch_delete_confirm">確定要刪除選中的 %d 項內容嗎？此操作無法撤銷</string>
+    <plurals name="home_dialog_batch_delete_confirm">
+        <item quantity="other">確定要刪除選中的 %d 項內容嗎？此操作無法撤銷</item>
+    </plurals>
     <string name="home_dialog_confirm_delete">確認刪除</string>
 
     <!-- Animation Settings -->
@@ -682,7 +704,9 @@
     <string name="anim_settings_display">顯示</string>
     <string name="anim_settings_thumbnails">幀縮圖</string>
     <string name="anim_settings_audio">音訊</string>
-    <string name="anim_audio_with_playback">%d 條 · 隨播放</string>
+    <plurals name="anim_audio_with_playback">
+        <item quantity="other">%d 條 · 隨播放</item>
+    </plurals>
     <string name="anim_settings_import">匯入</string>
     <string name="anim_export_chip">匯出動畫 (GIF / 影片 / 序列幀)</string>
     <string name="anim_import_images">影像幀</string>
@@ -884,7 +908,9 @@
     <string name="quick_brush_max_length_desc">筆刷數量超過此上限時，面板將啟用滾動瀏覽</string>
     <string name="quick_brush_add_tip">可在「畫筆面板」中點選星標或長按畫筆，將其加入常用畫筆</string>
     <string name="quick_brush_open_brush_panel">前往畫筆面板</string>
-    <string name="quick_brush_count_format">%1$d 個</string>
+    <plurals name="quick_brush_count_format">
+        <item quantity="other">%1$d 個</item>
+    </plurals>
     <string name="quick_action_window_title">快捷操作</string>
     <string name="quick_action_edit">自定義快捷操作</string>
     <string name="quick_action_edit_desc">自定義操作順序、增刪常用項及排布樣式</string>
@@ -1230,9 +1256,15 @@
     <string name="selection_smooth">平滑</string>
     <string name="selection_props">屬性</string>
     <string name="selection_collapse">收起</string>
-    <string name="selection_count_points">%d 點</string>
-    <string name="selection_count_segments">%d 段</string>
-    <string name="selection_count_vertices">%d 頂點</string>
+    <plurals name="selection_count_points">
+        <item quantity="other">%d 點</item>
+    </plurals>
+    <plurals name="selection_count_segments">
+        <item quantity="other">%d 段</item>
+    </plurals>
+    <plurals name="selection_count_vertices">
+        <item quantity="other">%d 頂點</item>
+    </plurals>
     <string name="selection_submode_freehand">自由</string>
     <string name="selection_submode_polyline">折線</string>
     <string name="selection_submode_hybrid">自由+折線</string>
@@ -1285,7 +1317,9 @@
     <string name="brush_cat_eraser">橡皮擦</string>
     <string name="brush_cat_import">匯入</string>
     <string name="brush_library_title">筆刷庫</string>
-    <string name="brush_presets_count">%d 預設</string>
+    <plurals name="brush_presets_count">
+        <item quantity="other">%d 預設</item>
+    </plurals>
     <string name="brush_presets_loading">正在載入筆刷庫...</string>
     <string name="brush_presets_reload">重新載入</string>
     <string name="brush_switch_to_list">切換為列表檢視</string>
@@ -1758,7 +1792,9 @@
     <string name="timeline_shift_trace_next">後幀</string>
     <string name="timeline_shift_trace_align">手勢: 對位</string>
     <string name="timeline_shift_trace_move_canvas">手勢: 移畫布</string>
-    <string name="timeline_span_tip">%1$d 幀 · 1拍%2$d</string>
+    <plurals name="timeline_span_tip">
+        <item quantity="other">%1$d 幀 · 1拍%2$d</item>
+    </plurals>
 
     <!-- Replay & Dialogs -->
     <string name="replay_title">回放</string>
@@ -1770,11 +1806,17 @@
     <string name="contributors_title">貢獻者</string>
     <string name="contributors_loading">正在載入貢獻者列表...</string>
     <string name="contributors_load_failed">載入失敗</string>
-    <string name="contributors_total">共 %d 位貢獻者</string>
-    <string name="contributors_count">%d 次貢獻</string>
+    <plurals name="contributors_total">
+        <item quantity="other">共 %d 位貢獻者</item>
+    </plurals>
+    <plurals name="contributors_count">
+        <item quantity="other">%d 次貢獻</item>
+    </plurals>
     <string name="sponsor_title">贊助者</string>
     <string name="sponsor_loading">正在載入愛發電贊助者資料...</string>
-    <string name="sponsor_total">%d 位贊助者</string>
+    <plurals name="sponsor_total">
+        <item quantity="other">%d 位贊助者</item>
+    </plurals>
     <string name="sponsor_disclaimer">此處僅顯示愛發電上對專案發起者個人 LanRhyme 的贊助</string>
     <string name="sponsor_empty">暫無贊助者，等待好心人出現 (｡•́︿•̀｡)</string>
     <string name="sponsor_afdian_btn">前往愛發電贊助</string>
@@ -1809,7 +1851,9 @@
     <string name="shape_keep_aspect">等比</string>
     <string name="shape_perfect_circle">正圓</string>
     <string name="shape_close">閉合</string>
-    <string name="shape_node_count">點數 %d</string>
+    <plurals name="shape_node_count">
+        <item quantity="other">點數 %d</item>
+    </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
     <string name="gradient_type_linear">線性</string>
@@ -2254,10 +2298,16 @@
     <string name="curves_delete_point">刪除點</string>
     <string name="curves_hint">點選新增控制點，拖動平滑調整</string>
     <string name="curves_reset_channel">重置通道</string>
-    <string name="filter_multi_layers_format">%1$s (%2$d個圖層)</string>
-    <string name="filter_library_multi_layers">濾鏡庫 (%d個圖層)</string>
+    <plurals name="filter_multi_layers_format">
+        <item quantity="other">%1$s (%2$d個圖層)</item>
+    </plurals>
+    <plurals name="filter_library_multi_layers">
+        <item quantity="other">濾鏡庫 (%d個圖層)</item>
+    </plurals>
     <string name="filter_library_title">濾鏡庫</string>
-    <string name="filter_count_format">%d 個濾鏡</string>
+    <plurals name="filter_count_format">
+        <item quantity="other">%d 個濾鏡</item>
+    </plurals>
     <string name="common_apply">應用</string>
     <string name="toast_fill_inside_canvas">請在畫布範圍內填色</string>
 
@@ -2292,15 +2342,23 @@
     <string name="export_format_png_seq_name">PNG 序列幀</string>
     <string name="export_format_png_seq_desc">無損透明 PNG 序列幀歸檔包，適合專業後期合成</string>
     <string name="export_format_png_seq_tag">分幀無損</string>
-    <string name="export_anim_fps_frames_format">%1$d fps · 共 %2$d 幀</string>
+    <plurals name="export_anim_fps_frames_format">
+        <item quantity="other">%1$d fps · 共 %2$d 幀</item>
+    </plurals>
     <string name="export_dimensions_pixels_format">%1$d × %2$d 畫素</string>
-    <string name="export_anim_all_frames_range_format">全部有效幀：第 1 ~ %1$d 幀 (共 %1$d 幀)</string>
-    <string name="export_anim_custom_frames_range_format">指定範圍：第 %1$d ~ %2$d 幀 (共 %3$d 幀)</string>
+    <plurals name="export_anim_all_frames_range_format">
+        <item quantity="other">全部有效幀：第 1 ~ %1$d 幀 (共 %1$d 幀)</item>
+    </plurals>
+    <plurals name="export_anim_custom_frames_range_format">
+        <item quantity="other">指定範圍：第 %1$d ~ %2$d 幀 (共 %3$d 幀)</item>
+    </plurals>
     <string name="export_anim_frames_unlimited_tip">動畫創作支援任意長幀數，無上限限制；預設匯出已繪製全部幀</string>
     <string name="export_mp4_no_alpha_tip">MP4 影片格式暫不支援透明背景</string>
     <string name="export_alpha_channel_tip">隱藏畫布背景層並匯出 Alpha 通道</string>
     <string name="export_anim_preparing">準備中…</string>
-    <string name="export_anim_frame_progress_format">%1$d / %2$d 幀</string>
+    <plurals name="export_anim_frame_progress_format">
+        <item quantity="other">%1$d / %2$d 幀</item>
+    </plurals>
 
     <!-- Gradient Editor -->
     <string name="gradient_preset_sunset_gold">日落暖金</string>
@@ -2507,7 +2565,9 @@
     <string name="create_custom_badge">自定義</string>
     <string name="create_no_saved_presets_title">暫無儲存的預設</string>
     <string name="create_no_saved_presets_desc">在自定義尺寸中配置好畫幅後，點選儲存預設即可在此隨時呼叫</string>
-    <string name="create_preset_stat_format">%1$d DPI · %2$d層</string>
+    <plurals name="create_preset_stat_format">
+        <item quantity="other">%1$d DPI · %2$d層</item>
+    </plurals>
     <string name="create_dpi_label">解析度 (DPI)</string>
     <string name="create_unit_px">畫素 (PX)</string>
     <string name="create_unit_mm">毫米 (mm)</string>
@@ -2561,7 +2621,9 @@
     <string name="selection_toast_deleted">選區已刪除</string>
     <string name="selection_rename_title">重新命名選區</string>
     <string name="selection_rename_hint">輸入選區名稱</string>
-    <string name="selection_count_label">%d 個選區</string>
+    <plurals name="selection_count_label">
+        <item quantity="other">%d 個選區</item>
+    </plurals>
     <string name="selection_bottom_action_save">儲存選區</string>
 
     <!-- Theme Selection Mask Settings -->
@@ -2781,7 +2843,9 @@
     <string name="liquify_push_right">向右推移</string>
     <string name="liquify_hardness">硬度</string>
     <string name="project_copying_progress">正在複製作品（%1$d/%2$d）</string>
-    <string name="project_copy_result">已複製 %1$d 項，失敗 %2$d 項</string>
+    <plurals name="project_copy_result">
+        <item quantity="other">已複製 %1$d 項，失敗 %2$d 項</item>
+    </plurals>
     <string name="quick_shape_setting">速創形狀</string>
     <string name="quick_shape_setting_hint">畫筆畫完停留片刻，抬筆後調整形狀\n使用繪圖輔助或噴槍時不觸發</string>
     <string name="quick_shape_ready">已識別形狀，抬筆後調整</string>
@@ -2887,7 +2951,9 @@
 
     <!-- 自动保存与快照恢复增强 -->
     <string name="auto_save_history_stats">共 %1$d 個快照 · 佔用 %2$s MB</string>
-    <string name="auto_save_history_stats_with_limit">共 %1$d / %2$d 個快照 · 佔用 %3$s MB</string>
+    <plurals name="auto_save_history_stats_with_limit">
+        <item quantity="other">共 %1$d / %2$d 個快照 · 佔用 %3$s MB</item>
+    </plurals>
     <string name="auto_save_capacity_pill">上限 %1$d 個</string>
     <string name="settings_auto_save_max_snapshots">快照保留數量</string>
     <string name="settings_auto_save_max_snapshots_sub">歷史快照的最大保留數量，達到上限時自動淘汰最舊版本</string>
@@ -3384,7 +3450,9 @@
     <string name="shortcut_scheme_paste">從剪貼簿貼上</string>
     <string name="shortcut_scheme_pasted">已貼上剪貼簿文本</string>
     <string name="shortcut_scheme_clipboard_empty">剪貼簿裡沒有可用文本</string>
-    <string name="shortcut_import_success">已匯入 %1$d 項繫結</string>
+    <plurals name="shortcut_import_success">
+        <item quantity="other">已匯入 %1$d 項繫結</item>
+    </plurals>
     <string name="shortcut_import_invalid">方案文本無法識別</string>
     <string name="shortcut_default_binding">預設</string>
     <string name="shortcut_custom_binding">已自定義</string>
@@ -3398,7 +3466,9 @@
     <string name="shortcut_conflict_message">按鍵 %1$s 已被以下動作使用</string>
     <string name="shortcut_conflict_replace">替換</string>
     <string name="shortcut_conflict_keep">取消</string>
-    <string name="shortcut_conflict_count">有 %1$d 個動作存在按鍵衝突</string>
+    <plurals name="shortcut_conflict_count">
+        <item quantity="other">有 %1$d 個動作存在按鍵衝突</item>
+    </plurals>
     <string name="shortcut_total_count">共 %1$d 個可繫結動作</string>
     <string name="shortcut_custom_count">其中 %1$d 個已自定義</string>
     <string name="shortcut_hold_temporary">長按工具鍵臨時使用</string>
@@ -3436,7 +3506,9 @@
     <string name="guide_symmetry_radial_count">放射分支數</string>
     <string name="guide_symmetry_radial_count_value">%1$d 瓣</string>
     <string name="guide_symmetry_rays_rotational_format">%d 瓣旋轉</string>
-    <string name="guide_symmetry_rays_mirrored_format">%1$d 軸映象 (%2$d 瓣)</string>
+    <plurals name="guide_symmetry_rays_mirrored_format">
+        <item quantity="other">%1$d 軸映象 (%2$d 瓣)</item>
+    </plurals>
     <string name="replay_seeking">定位中…</string>
     <string name="replay_speed_custom">自定義倍速…</string>
     <string name="replay_speed_custom_active">自定義 (%s)</string>
@@ -3444,8 +3516,12 @@
     <string name="replay_loop">迴圈播放</string>
     <string name="replay_step_back">後退一幀 (長按跳至開頭)</string>
     <string name="replay_step_forward">前進一幀 (長按跳至結尾)</string>
-    <string name="replay_export_frames_badge">%d 幀</string>
-    <string name="replay_export_progress_frames">%1$d / %2$d 幀</string>
+    <plurals name="replay_export_frames_badge">
+        <item quantity="other">%d 幀</item>
+    </plurals>
+    <plurals name="replay_export_progress_frames">
+        <item quantity="other">%1$d / %2$d 幀</item>
+    </plurals>
     <string name="replay_export_range_frames_origin">%1$d 幀 · %2$s</string>
     <string name="replay_export_range_frames_timelapse">%1$d 幀 (縮時至 %2$ds)</string>
     <string name="spen_air_title">S Pen 隔空手勢</string>
@@ -3535,9 +3611,15 @@
     <string name="stats_day_detail">%1$s · 作畫 %2$s · 落筆 %3$s 筆</string>
     <string name="stats_hours_mins">%1$d 小時 %2$d 分</string>
     <string name="stats_mins_only">%1$d 分鐘</string>
-    <string name="stats_days_unit">%1$d 天</string>
-    <string name="stats_times_unit">%1$d 次</string>
-    <string name="stats_canvases_unit">%1$d 卷</string>
+    <plurals name="stats_days_unit">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="stats_times_unit">
+        <item quantity="other">%1$d 次</item>
+    </plurals>
+    <plurals name="stats_canvases_unit">
+        <item quantity="other">%1$d 卷</item>
+    </plurals>
     <string name="stats_strokes_unit">%1$s 筆</string>
     <string name="stats_day_mon">一</string>
     <string name="stats_day_wed">三</string>
@@ -3634,7 +3716,9 @@
     <string name="panel_crop_state_off">裁剪 · 關</string>
     <string name="panel_reset_style">恢復預設</string>
     <string name="panel_longpress_hint">長按格子可彈出選單</string>
-    <string name="panel_multi_selected">已選 %1$d 格</string>
+    <plurals name="panel_multi_selected">
+        <item quantity="other">已選 %1$d 格</item>
+    </plurals>
     <string name="panel_cancel_multi">取消多選</string>
     <string name="panel_menu_move_up">與上一格關聯</string>
     <string name="panel_menu_link_prev">與上一格關聯</string>
@@ -3661,16 +3745,24 @@
     <string name="undo_bar_a11y">撤銷歷史滑桿</string>
     <string name="undo_bar_position_a11y">歷史位置 %1$d，共 %2$d 步</string>
     <string name="undo_bar_bubble_current">當前</string>
-    <string name="undo_bar_bubble_undo">-%1$d 步</string>
-    <string name="undo_bar_bubble_redo">+%1$d 步</string>
+    <plurals name="undo_bar_bubble_undo">
+        <item quantity="other">-%1$d 步</item>
+    </plurals>
+    <plurals name="undo_bar_bubble_redo">
+        <item quantity="other">+%1$d 步</item>
+    </plurals>
     <string name="widget_dashboard_name">創作資料看板</string>
     <string name="widget_dashboard_desc">展示打卡連擊天數、總時長與近期活躍熱力圖</string>
     <string name="widget_compact_name">創作打卡卡片</string>
     <string name="widget_compact_desc">展示打卡連擊天數與今日創作進度</string>
-    <string name="widget_streak_days">%1$d天</string>
+    <plurals name="widget_streak_days">
+        <item quantity="other">%1$d天</item>
+    </plurals>
     <string name="widget_streak_title">天連續打卡</string>
     <string name="widget_streak_active">連續創作</string>
-    <string name="widget_today_done">今日已完成 %1$d 筆</string>
+    <plurals name="widget_today_done">
+        <item quantity="other">今日已完成 %1$d 筆</item>
+    </plurals>
     <string name="widget_today_pending">今日待打卡創作</string>
     <string name="widget_total_duration">時長 %1$s</string>
     <string name="widget_total_strokes">筆畫 %1$s</string>
@@ -3704,7 +3796,9 @@
     <string name="widget_recent_tag">最近編輯</string>
     <string name="widget_recent_tag_autosave">恢復草稿</string>
     <string name="widget_recent_tag_animation">動畫專案</string>
-    <string name="widget_recent_layers_count">%1$d層</string>
+    <plurals name="widget_recent_layers_count">
+        <item quantity="other">%1$d層</item>
+    </plurals>
     <string name="widget_time_just_now">剛剛</string>
     <string name="widget_time_minutes_ago">%1$d分鐘前</string>
     <string name="widget_time_today">今天 %1$s</string>
@@ -3724,11 +3818,15 @@
     <string name="settings_timelapse_quality_ultra">極佳</string>
     <string name="settings_timelapse_max_frames">單工程幀數上限</string>
     <string name="settings_timelapse_max_frames_sub">達到上限後每5幀抽樣1幀繼續記錄</string>
-    <string name="settings_timelapse_frames_unit">%d 幀</string>
+    <plurals name="settings_timelapse_frames_unit">
+        <item quantity="other">%d 幀</item>
+    </plurals>
     <string name="timelapse_export_title">延時攝影</string>
     <string name="timelapse_export_desc">匯出延時攝影為 MP4 影片</string>
     <string name="timelapse_export_preview">延時攝影預覽</string>
-    <string name="timelapse_export_frame_counter">%1$d / %2$d 幀</string>
+    <plurals name="timelapse_export_frame_counter">
+        <item quantity="other">%1$d / %2$d 幀</item>
+    </plurals>
     <string name="timelapse_export_btn">匯出 MP4</string>
     <string name="timelapse_export_to_gallery">匯出到相簿</string>
     <string name="timelapse_export_success">延時攝影已儲存至相簿</string>
@@ -3737,7 +3835,9 @@
     <string name="timelapse_exporting">正在合成延時攝影影片…</string>
     <string name="timelapse_clear_title">清理延時攝影</string>
     <string name="timelapse_clear_desc">確定要刪除當前工程的所有延時攝影幀嗎？此操作不可撤銷，已釋放的磁碟空間無法恢復</string>
-    <string name="timelapse_clear_info">%1$d 幀 · 約 %2$s</string>
+    <plurals name="timelapse_clear_info">
+        <item quantity="other">%1$d 幀 · 約 %2$s</item>
+    </plurals>
     <string name="timelapse_clear_btn">清理延時攝影</string>
     <string name="timelapse_clear_confirm">確認清理</string>
     <string name="timelapse_cleared_toast">延時攝影幀已成功清理</string>
@@ -4234,7 +4334,9 @@
     <string name="collab_title">茶繪</string>
     <string name="collab_toast_autocreate_personal_layer">已為您新增專屬圖層「%1$s」</string>
     <string name="collab_toast_autofocus_layer">已切換至可繪圖層「%1$s」</string>
-    <string name="collab_toast_reclaimed_layers">已更新 %1$d 個遺留圖層歸屬</string>
+    <plurals name="collab_toast_reclaimed_layers">
+        <item quantity="other">已更新 %1$d 個遺留圖層歸屬</item>
+    </plurals>
     <string name="collab_turn_pass_hint">TURN 密碼 / 憑證（選填）</string>
     <string name="collab_turn_url_hint">TURN 位址（如 turn:網域:3478，選填）</string>
     <string name="collab_turn_user_hint">TURN 使用者名稱（選填）</string>
@@ -4288,7 +4390,9 @@
     <string name="dialog_update_install_failed">無法開啟安裝程式：%s</string>
     <string name="project_share_chooser_single">分享作品：%s</string>
     <string name="project_share_failed">分享失敗：%s</string>
-    <string name="project_share_chooser_batch">批次分享（%d 件作品）</string>
+    <plurals name="project_share_chooser_batch">
+        <item quantity="other">批次分享（%d 件作品）</item>
+    </plurals>
     <string name="project_share_batch_failed">批次分享失敗：%s</string>
     <string name="layer_default_stroke">描邊圖層</string>
     <string name="layer_default_stroke_indexed">描邊圖層 %d</string>
@@ -4658,12 +4762,16 @@
     <string name="gradient_map_swatch_export_failed">匯出失敗</string>
     <string name="template_share_title">分享模板</string>
     <string name="template_share_failed">分享失敗: %s</string>
-    <string name="template_batch_share_title">批次分享 (%d 個模板)</string>
+    <plurals name="template_batch_share_title">
+        <item quantity="other">批次分享 (%d 個模板)</item>
+    </plurals>
     <string name="template_batch_share_failed">批次分享失敗: %s</string>
     <string name="backup_detail_projects">%1$d 個畫作工程</string>
     <string name="backup_detail_autosaves">%1$d 個自動儲存草稿</string>
     <string name="backup_detail_brushes">%1$d 個預設, %2$d 個筆尖紋理</string>
-    <string name="backup_detail_palettes">%1$d 個色板</string>
+    <plurals name="backup_detail_palettes">
+        <item quantity="other">%1$d 個色板</item>
+    </plurals>
     <string name="backup_detail_settings">通用偏好與介面佈局</string>
     <string name="backup_detail_shortcuts">%1$d 組快捷鍵與按鍵映射</string>
     <string name="backup_detail_references">參考圖與使用者字型</string>
@@ -4718,7 +4826,9 @@
     <string name="backup_cat_timelapse_desc">各工程錄製的延時攝影幀目錄（體積較大，預設不選）</string>
     <string name="backup_conflict_keep_copy_brushes">保留兩者 (匯入筆刷另存為副本)</string>
     <string name="backup_conflict_skip_projects">跳過本地已存在畫作</string>
-    <string name="backup_detail_autosaves_history">%1$d 份草稿, %2$d 份歷史</string>
+    <plurals name="backup_detail_autosaves_history">
+        <item quantity="other">%1$d 份草稿, %2$d 份歷史</item>
+    </plurals>
     <string name="backup_detail_references_detail">%1$d 參考圖, %2$d 字型, %3$d 模型</string>
     <string name="backup_detail_timelapse">%1$d 幀延時攝影</string>
     <string name="backup_estimate_loading">正在統計體積…</string>
@@ -4726,7 +4836,9 @@
     <string name="backup_meta_size">歸檔原始體積：%s</string>
     <string name="backup_outcome_autosaves">自動儲存：%1$d 份草稿，%2$d 份歷史快照</string>
     <string name="backup_outcome_brushes">筆刷預設：恢復 %1$d，縮圖 %2$d，調參覆蓋 %3$d（跳過 %4$d）</string>
-    <string name="backup_outcome_checksum_mismatch">SHA-256 校驗未通過：%1$d 個檔案已保護跳過</string>
+    <plurals name="backup_outcome_checksum_mismatch">
+        <item quantity="other">SHA-256 校驗未通過：%1$d 個檔案已保護跳過</item>
+    </plurals>
     <string name="backup_outcome_done">完成</string>
     <string name="backup_outcome_errors_title">異常詳情</string>
     <string name="backup_outcome_none">本次未寫入任何新資料</string>
@@ -4735,7 +4847,9 @@
     <string name="backup_outcome_references">參考資料：%1$d 張參考圖，%2$d 個字型，%3$d 個 3D 模型</string>
     <string name="backup_outcome_settings">偏好設定、佈局與個性化資產已恢復</string>
     <string name="backup_outcome_shortcuts">快捷鍵與手寫筆按鍵對映已恢復</string>
-    <string name="backup_outcome_subtitle_errors">恢復已結束，存在 %1$d 條告警或失敗項</string>
+    <plurals name="backup_outcome_subtitle_errors">
+        <item quantity="other">恢復已結束，存在 %1$d 條告警或失敗項</item>
+    </plurals>
     <string name="backup_outcome_subtitle_ok">所選模組已還原並熱刷新生效</string>
     <string name="backup_outcome_timelapse">延時攝影幀已恢復：%1$d 幀</string>
     <string name="backup_outcome_title">恢復結果彙總</string>
@@ -4763,7 +4877,9 @@
     <string name="home_dialog_delete_final_title">再次確認</string>
     <string name="home_dialog_hold_to_delete">長按刪除</string>
     <string name="layout_category_canvas">畫布顯示</string>
-    <string name="quick_action_count_format">%1$d 項</string>
+    <plurals name="quick_action_count_format">
+        <item quantity="other">%1$d 項</item>
+    </plurals>
     <string name="quick_action_enabled_count">已啟用 %1$d 項快捷操作</string>
     <string name="quick_action_max_length">面板最大長度（顯示數量）</string>
     <string name="quick_action_max_length_desc">快捷操作數量超過此上限時，面板將啟用滾動瀏覽</string>
@@ -4980,13 +5096,19 @@
     <string name="plugin_install_error_title">無法安裝外掛</string>
     <string name="plugin_sandbox_notice">外掛在沙盒中執行，無法直接存取你的檔案</string>
     <string name="plugin_palette_import">匯入色票</string>
-    <string name="plugin_palette_imported">已匯入 %1$d 組色票</string>
+    <plurals name="plugin_palette_imported">
+        <item quantity="other">已匯入 %1$d 組色票</item>
+    </plurals>
     <string name="plugin_palette_import_failed">無法讀取色票檔案</string>
     <string name="plugin_gradient_import">匯入漸層</string>
-    <string name="plugin_gradient_imported">已匯入 %1$d 組漸層</string>
+    <plurals name="plugin_gradient_imported">
+        <item quantity="other">已匯入 %1$d 組漸層</item>
+    </plurals>
     <string name="plugin_gradient_import_failed">無法讀取漸層檔案</string>
     <string name="plugin_pattern_import">匯入圖案</string>
-    <string name="plugin_pattern_imported">已匯入 %1$d 個圖案</string>
+    <plurals name="plugin_pattern_imported">
+        <item quantity="other">已匯入 %1$d 個圖案</item>
+    </plurals>
     <string name="plugin_pattern_import_failed">無法匯入圖案檔案</string>
     <string name="plugin_filters_entry">外掛濾鏡</string>
     <string name="plugin_filters_empty">沒有已啟用的 Shader 濾鏡外掛</string>
@@ -5039,7 +5161,9 @@
     <string name="plugin_manager_group_pending">待確認權限</string>
     <string name="plugin_manager_group_broken">已損壞</string>
     <string name="plugin_manager_stats">已安裝 %1$d 個 · 已啟用 %2$d 個</string>
-    <string name="plugin_manager_perm_count">%1$d 項權限</string>
+    <plurals name="plugin_manager_perm_count">
+        <item quantity="other">%1$d 項權限</item>
+    </plurals>
     <string name="plugin_manager_perm_highrisk">其中 %1$d 項高風險</string>
     <string name="plugin_manager_enable_all">全部啟用</string>
     <string name="plugin_manager_disable_all">全部停用</string>
@@ -5104,7 +5228,9 @@
     <string name="quick_action_alpha_locked">已鎖定透明度</string>
     <string name="export_default_category">插畫</string>
     <string name="export_custom_category">+ 自訂</string>
-    <string name="export_layer_count">%d 圖層</string>
+    <plurals name="export_layer_count">
+        <item quantity="other">%d 圖層</item>
+    </plurals>
     <string name="joint_offset_group_forelegs">前肢</string>
     <string name="joint_offset_group_hindlegs">後肢</string>
     <string name="joint_offset_group_tail">尾巴</string>
@@ -5161,13 +5287,17 @@
     <string name="home_hero_badge_active">正在創作</string>
     <string name="home_hero_continue">繼續作畫</string>
     <string name="home_hero_recent_switcher">最近草稿</string>
-    <string name="home_hero_layers_count">%d 圖層</string>
+    <plurals name="home_hero_layers_count">
+        <item quantity="other">%d 圖層</item>
+    </plurals>
     <string name="home_hero_empty_title">畫桌已備好，開啟第一幅畫</string>
     <string name="home_hero_empty_desc">在下方挑選常用尺寸一鍵落筆，或進入範本庫開啟第一張畫作</string>
     <string name="home_hero_empty_cta">立即開畫</string>
     <string name="home_heatmap_title">創作節律</string>
     <string name="home_heatmap_view_all">完整統計</string>
-    <string name="home_heatmap_recent_weeks">近 %1$d 週 · 活躍 %2$d 天</string>
+    <plurals name="home_heatmap_recent_weeks">
+        <item quantity="other">近 %1$d 週 · 活躍 %2$d 天</item>
+    </plurals>
     <string name="home_heatmap_total_strokes">累計 %s 筆</string>
     <string name="home_quick_start_title">一鍵開畫</string>
     <string name="home_quick_preset_square">1:1 頭像</string>

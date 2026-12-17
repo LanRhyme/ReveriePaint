@@ -63,6 +63,7 @@ import java.util.Date
 import java.util.Locale
 import com.reverie.paint.core.hasUnsavedChanges
 import com.reverie.paint.core.updateAutoSaveMaxSnapshots
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 fun RecentAutoSavesDialog(
@@ -139,7 +140,7 @@ fun RecentAutoSavesDialog(
                                 text = if (snapshots.isEmpty()) {
                                     stringResource(R.string.settings_auto_save_history_sub)
                                 } else {
-                                    stringResource(R.string.auto_save_history_stats_with_limit, snapshots.size, vm.autoSaveMaxSnapshots, totalMbStr)
+                                    pluralStringResource(R.plurals.auto_save_history_stats_with_limit, vm.autoSaveMaxSnapshots, snapshots.size, vm.autoSaveMaxSnapshots, totalMbStr)
                                 },
                                 color = colors.subText,
                                 fontSize = 12.sp,

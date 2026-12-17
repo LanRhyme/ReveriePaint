@@ -60,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
+import androidx.compose.ui.res.pluralStringResource
 
 
 @Composable
@@ -857,7 +858,7 @@ fun CreatePage(vm: PaintViewModel) {
                             )
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = stringResource(R.string.create_max_layers_desc, maxLayers),
+                                    text = pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers),
                                     color = if (maxLayers < 10) colors.warning else colors.accent,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
@@ -1069,7 +1070,7 @@ fun CreatePage(vm: PaintViewModel) {
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
-                                        text = stringResource(R.string.create_max_layers_desc, maxLayers),
+                                        text = pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers),
                                         color = if (maxLayers < 10) colors.warning else colors.accent,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
@@ -1558,7 +1559,7 @@ private fun PortraitPresetBottomBar(
                 val orientationText = if (widthVal >= heightVal) stringResource(R.string.create_orientation_landscape) else stringResource(R.string.create_orientation_portrait)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "$orientationText · " + stringResource(R.string.create_max_layers_desc, maxLayers),
+                        text = "$orientationText · " + pluralStringResource(R.plurals.create_max_layers_desc, maxLayers, maxLayers),
                         color = colors.subText,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -1958,7 +1959,7 @@ private fun CanvasPresetCard(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = stringResource(R.string.create_preset_stat_format, item.defaultPpi, maxLayers),
+                text = pluralStringResource(R.plurals.create_preset_stat_format, maxLayers, item.defaultPpi, maxLayers),
                 color = colors.subText,
                 fontSize = 11.sp
             )

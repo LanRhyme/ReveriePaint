@@ -62,6 +62,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.random.Random
+import androidx.compose.ui.res.pluralStringResource
 
 data class GitHubContributor(
     val login: String,
@@ -309,7 +310,7 @@ fun ContributorsDialog(onDismiss: () -> Unit) {
                     )
                     if (bubbles.isNotEmpty()) {
                         Text(
-                            stringResource(R.string.contributors_total, bubbles.size),
+                            pluralStringResource(R.plurals.contributors_total, bubbles.size, bubbles.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = Morandi.subText,
                         )
@@ -479,7 +480,7 @@ private fun ContributorBubbleItem(
         )
 
         Text(
-            text = stringResource(R.string.contributors_count, bubble.contributor.contributions),
+            text = pluralStringResource(R.plurals.contributors_count, bubble.contributor.contributions, bubble.contributor.contributions),
             fontSize = 10.sp,
             color = Morandi.subText,
             maxLines = 1,

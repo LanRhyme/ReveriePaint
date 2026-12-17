@@ -206,6 +206,16 @@ def load_strings(path: Path) -> tuple[dict[str, str], list[str]]:
         if key in values:
             dupes.append(key)
         values[key] = "".join(el.itertext())
+    for el in root.findall("plurals"):
+        key = el.get("name", "")
+        if key in values:
+            dupes.append(key)
+            continue
+        items = {it.get("quantity"): "".join(it.itertext()) for it in el.findall("item")}
+        if "other" not in items:
+            dupes.append(key)
+            continue
+        values[key] = items["other"]
     return values, dupes
 
 

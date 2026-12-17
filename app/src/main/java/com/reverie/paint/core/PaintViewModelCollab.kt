@@ -2500,7 +2500,7 @@ internal fun PaintViewModel.reclaimOrphanedLayers(
         }
         refreshLayerThumbs(force = false)
         if (updatedCount > 0) {
-            showActionToast(getString(R.string.collab_toast_reclaimed_layers, updatedCount), R.drawable.ic_layers)
+            showActionToast(getQuantityString(R.plurals.collab_toast_reclaimed_layers, updatedCount, updatedCount), R.drawable.ic_layers)
         }
     }) {
         val count = ReverieCoreBridge.layerCount()

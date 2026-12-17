@@ -142,7 +142,7 @@ class CreationStatsCompactWidget : GlanceAppWidget() {
                 // Status message
                 Text(
                     text = if (isTodayDone) {
-                        context.getString(R.string.widget_today_done, todayActivity?.strokes ?: 0)
+                        context.resources.getQuantityString(R.plurals.widget_today_done, todayActivity?.strokes ?: 0, todayActivity?.strokes ?: 0)
                     } else {
                         context.getString(R.string.widget_today_pending)
                     },

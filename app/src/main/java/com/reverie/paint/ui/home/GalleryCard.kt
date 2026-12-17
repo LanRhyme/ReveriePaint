@@ -65,6 +65,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.ui.res.pluralStringResource
 
 // In-Memory LRU Cache for high-performance thumbnail rendering without disk jank
 internal object ThumbnailCache {
@@ -823,7 +824,7 @@ internal fun CardMetaSection(
 
                 if (project.isFolder) {
                     Text(
-                        text = stringResource(R.string.gallery_stack_artworks_count, project.items.size),
+                        text = pluralStringResource(R.plurals.gallery_stack_artworks_count, project.items.size, project.items.size),
                         color = colors.subText.copy(alpha = 0.82f),
                         fontSize = metaFontSize,
                         style = TextStyle(fontFeatureSettings = "tnum"),
@@ -855,7 +856,7 @@ internal fun CardMetaSection(
                     }
                 } else {
                     val secondaryMeta = when {
-                        project.strokeCount > 0 -> stringResource(R.string.gallery_stroke_count, project.strokeCount)
+                        project.strokeCount > 0 -> pluralStringResource(R.plurals.gallery_stroke_count, project.strokeCount, project.strokeCount)
                         project.lastModified > 0L -> remember(project.lastModified, justNowLabel) {
                             formatRelativeModifiedTime(
                                 timestampMs = project.lastModified,

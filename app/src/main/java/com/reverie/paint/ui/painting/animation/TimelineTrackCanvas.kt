@@ -1478,7 +1478,7 @@ internal fun TimelineTrackArea(
                         if (row >= 0) {
                             val effectiveTrimDx = if (isSnappingTrim) trimSnapDx.value else dragDx
                             val curSpan = (td.origSpan + (effectiveTrimDx / frameW).roundToInt()).coerceAtLeast(1)
-                            val tipText = context.getString(R.string.timeline_span_tip, curSpan, curSpan)
+                            val tipText = context.resources.getQuantityString(R.plurals.timeline_span_tip, curSpan, curSpan, curSpan)
                             val tipLayout = textMeasurer.measure(
                                 text = tipText,
                                 style = TextStyle(color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold),

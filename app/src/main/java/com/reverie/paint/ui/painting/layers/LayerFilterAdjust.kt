@@ -125,6 +125,7 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 internal fun FilterAdjustPage(
@@ -234,7 +235,7 @@ internal fun FilterAdjustPage(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            val displayTitle = if (indices.size > 1) stringResource(R.string.filter_multi_layers_format, filterName, indices.size) else filterName
+            val displayTitle = if (indices.size > 1) pluralStringResource(R.plurals.filter_multi_layers_format, indices.size, filterName, indices.size) else filterName
             Text(
                 text = displayTitle,
                 color = Morandi.text,

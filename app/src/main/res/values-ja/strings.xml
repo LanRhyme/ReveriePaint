@@ -116,7 +116,7 @@
     <string name="gallery_search_hint">作品を検索...</string>
     <string name="gallery_select">選択</string>
     <string name="gallery_new_stack">新規スタック</string>
-    <string name="gallery_new_stack_default">スタック_%d</string>
+    <string name="gallery_new_stack_default">無題のスタック</string>
     <string name="gallery_refresh">リフレッシュ</string>
     <string name="gallery_empty_search_title">一致する作品が見つかりません</string>
     <string name="gallery_empty_search_desc">別のキーワードで検索をお試しください</string>
@@ -129,8 +129,12 @@
     <string name="gallery_badge_anim">アニメーション</string>
     <string name="gallery_time_just_now">たった今</string>
     <string name="gallery_status_autosave">自動保存された作品</string>
-    <string name="gallery_stack_artworks_count">%d 作品</string>
-    <string name="gallery_stroke_count">%d ストローク</string>
+    <plurals name="gallery_stack_artworks_count">
+        <item quantity="other">%d 作品</item>
+    </plurals>
+    <plurals name="gallery_stroke_count">
+        <item quantity="other">%d ストローク</item>
+    </plurals>
     <string name="gallery_action_open_stack">スタックを開く</string>
     <string name="gallery_action_open_artwork">作品を開く</string>
     <string name="gallery_action_replay">タイムラプス再生</string>
@@ -145,7 +149,9 @@
     <string name="gallery_toast_stack_deleted">スタックを削除しました</string>
     <string name="gallery_toast_artwork_deleted">作品を削除しました</string>
     <string name="gallery_toast_batch_deleted">%d 件の項目を削除しました</string>
-    <string name="gallery_toast_batch_duplicated">%d 件の作品を複製しました</string>
+    <plurals name="gallery_toast_batch_duplicated">
+        <item quantity="other">%d 件の作品を複製しました</item>
+    </plurals>
     <string name="gallery_select_all">すべて選択(S)</string>
     <string name="gallery_deselect_all">選択をすべて解除</string>
     <string name="gallery_processing">処理中...</string>
@@ -209,7 +215,9 @@
     <string name="template_batch_deselect_all">選択をすべて解除</string>
     <string name="template_batch_move_category">カテゴリを変更</string>
     <string name="template_batch_delete">削除</string>
-    <string name="template_batch_delete_confirm">選択した %d 個のテンプレートを削除してもよろしいですか？この操作は取り消せません</string>
+    <plurals name="template_batch_delete_confirm">
+        <item quantity="other">選択した %d 個のテンプレートを削除してもよろしいですか？この操作は取り消せません</item>
+    </plurals>
     <string name="template_batch_share">一括共有</string>
     <string name="template_action_create">キャンバスを作成</string>
     <string name="template_action_rename">名前変更</string>
@@ -217,7 +225,9 @@
     <string name="template_action_export">書き出しと共有</string>
     <string name="template_action_delete">テンプレートを削除</string>
     <string name="template_search_hint">テンプレート名を検索...</string>
-    <string name="template_layer_count_format">%d レイヤー</string>
+    <plurals name="template_layer_count_format">
+        <item quantity="other">%d レイヤー</item>
+    </plurals>
     <string name="create_preset_current_screen">画面全体</string>
     <string name="create_preset_current_screen_desc">現在の端末画面にぴったり合わせたサイズ</string>
     <string name="create_preset_square_2k">正方形 2K</string>
@@ -282,7 +292,9 @@
     <string name="create_adjust">調整</string>
     <string name="create_static_canvas">静的</string>
     <string name="create_anim_tag">アニメーション</string>
-    <string name="create_max_layers_desc">最大 %d レイヤー</string>
+    <plurals name="create_max_layers_desc">
+        <item quantity="other">最大 %d レイヤー</item>
+    </plurals>
 
     <!-- Settings -->
     <string name="settings_title">設定(S)</string>
@@ -358,8 +370,12 @@
     <string name="settings_schedule_mode_saver_desc">描画フレームレートを制限（最大50〜60fps）しバッチ処理を強化することで、持続的な発熱とバッテリー消費を大幅に抑制します</string>
     <string name="settings_max_undo_steps">取り消しの最大回数</string>
     <string name="settings_max_undo_steps_sub">保持する操作履歴の上限。回数を多くするとより多く取り消せますが、メモリを消費します</string>
-    <string name="settings_step_unit">%d回</string>
-    <string name="settings_step_recommend">%d回 (推奨)</string>
+    <plurals name="settings_step_unit">
+        <item quantity="other">%d回</item>
+    </plurals>
+    <plurals name="settings_step_recommend">
+        <item quantity="other">%d回 (推奨)</item>
+    </plurals>
     <string name="settings_minute_unit">%d分</string>
     <string name="settings_project_manage">プロジェクト管理</string>
     <string name="settings_prompt_save_exit">終了時に保存を確認</string>
@@ -478,7 +494,9 @@
     <string name="toast_project_gallery_create_failed">メディアライブラリの作成に失敗しました</string>
     <string name="toast_project_gallery_save_failed">写真への保存に失敗しました: %s</string>
     <string name="toast_project_import_single_success">正常にインポートしました: %s</string>
-    <string name="toast_project_import_multiple_success">%d 件の作品を正常にインポートしました</string>
+    <plurals name="toast_project_import_multiple_success">
+        <item quantity="other">%d 件の作品を正常にインポートしました</item>
+    </plurals>
     <string name="toast_project_import_unsupported">インポート失敗: 未対応のファイル形式です</string>
     <string name="toast_project_decode_image_failed">画像データをデコードできませんでした</string>
     <string name="toast_project_import_image_failed">画像のインポートに失敗しました: %s</string>
@@ -621,7 +639,9 @@
     <string name="anim_delete_frame">削除</string>
     <string name="anim_multi_select">選択</string>
     <string name="anim_batch_exit">閉じる(E)</string>
-    <string name="anim_batch_selected_count">%d フレーム選択中</string>
+    <plurals name="anim_batch_selected_count">
+        <item quantity="other">%d フレーム選択中</item>
+    </plurals>
     <string name="anim_batch_hold_1">1コマ打ち</string>
     <string name="anim_batch_hold_2">2コマ打ち</string>
     <string name="anim_batch_hold_3">3コマ打ち</string>
@@ -658,7 +678,9 @@
     <string name="home_dialog_delete_folder_confirm">フォルダー「%s」を削除してもよろしいですか？フォルダー内のすべての作品も完全に削除され、この操作は取り消せません</string>
     <string name="home_dialog_delete_project_confirm">作品「%s」を削除してもよろしいですか？ファイルは完全に削除され、この操作は取り消せません</string>
     <string name="home_dialog_batch_delete_title">一括削除</string>
-    <string name="home_dialog_batch_delete_confirm">選択した %d 項目を削除してもよろしいですか？この操作は取り消せません</string>
+    <plurals name="home_dialog_batch_delete_confirm">
+        <item quantity="other">選択した %d 項目を削除してもよろしいですか？この操作は取り消せません</item>
+    </plurals>
     <string name="home_dialog_confirm_delete">削除の確認</string>
 
     <!-- Animation Settings -->
@@ -682,7 +704,9 @@
     <string name="anim_settings_display">表示</string>
     <string name="anim_settings_thumbnails">フレームサムネイル</string>
     <string name="anim_settings_audio">オーディオ</string>
-    <string name="anim_audio_with_playback">%d トラック · 再生に同期</string>
+    <plurals name="anim_audio_with_playback">
+        <item quantity="other">%d トラック · 再生に同期</item>
+    </plurals>
     <string name="anim_settings_import">インポート</string>
     <string name="anim_export_chip">アニメーション書き出し (GIF / 動画 / 連番画像)</string>
     <string name="anim_import_images">画像</string>
@@ -884,7 +908,9 @@
     <string name="quick_brush_max_length_desc">ブラシ数がこの上限を超えると、パネルがスクロール表示になります</string>
     <string name="quick_brush_add_tip">「ブラシパネル」で星アイコンをタップするかブラシを長押しすると、お気に入りに追加できます</string>
     <string name="quick_brush_open_brush_panel">ブラシパネルを開く</string>
-    <string name="quick_brush_count_format">%1$d 個</string>
+    <plurals name="quick_brush_count_format">
+        <item quantity="other">%1$d 個</item>
+    </plurals>
     <string name="quick_action_window_title">クイックアクション</string>
     <string name="quick_action_edit">クイックアクションのカスタマイズ</string>
     <string name="quick_action_edit_desc">アクションの並び替え、項目の追加・削除、レイアウトの変更を行います</string>
@@ -1230,9 +1256,15 @@
     <string name="selection_smooth">滑らかに</string>
     <string name="selection_props">Attribute</string>
     <string name="selection_collapse">折りたたむ</string>
-    <string name="selection_count_points">%d ポイント</string>
-    <string name="selection_count_segments">%d セグメント</string>
-    <string name="selection_count_vertices">%d 頂点</string>
+    <plurals name="selection_count_points">
+        <item quantity="other">%d ポイント</item>
+    </plurals>
+    <plurals name="selection_count_segments">
+        <item quantity="other">%d セグメント</item>
+    </plurals>
+    <plurals name="selection_count_vertices">
+        <item quantity="other">%d 頂点</item>
+    </plurals>
     <string name="selection_submode_freehand">フリーハンド</string>
     <string name="selection_submode_polyline">折れ線</string>
     <string name="selection_submode_hybrid">フリーハンド+折れ線</string>
@@ -1285,7 +1317,9 @@
     <string name="brush_cat_eraser">消しゴム</string>
     <string name="brush_cat_import">インポート</string>
     <string name="brush_library_title">ブラシライブラリ</string>
-    <string name="brush_presets_count">%d プリセット</string>
+    <plurals name="brush_presets_count">
+        <item quantity="other">%d プリセット</item>
+    </plurals>
     <string name="brush_presets_loading">ブラシライブラリを読み込み中...</string>
     <string name="brush_presets_reload">再読み込み</string>
     <string name="brush_switch_to_list">リスト表示に切り替え</string>
@@ -1758,7 +1792,9 @@
     <string name="timeline_shift_trace_next">次へ</string>
     <string name="timeline_shift_trace_align">ジェスチャー: 位置合わせ</string>
     <string name="timeline_shift_trace_move_canvas">ジェスチャー: キャンバス移動</string>
-    <string name="timeline_span_tip">%1$d フレーム · %2$dコマ打ち</string>
+    <plurals name="timeline_span_tip">
+        <item quantity="other">%1$d フレーム · %2$dコマ打ち</item>
+    </plurals>
 
     <!-- Replay & Dialogs -->
     <string name="replay_title">リプレイ</string>
@@ -1770,11 +1806,17 @@
     <string name="contributors_title">貢献者</string>
     <string name="contributors_loading">コントリビューターを読み込み中...</string>
     <string name="contributors_load_failed">読み込みに失敗しました</string>
-    <string name="contributors_total">合計 %d 名のコントリビューター</string>
-    <string name="contributors_count">%d 件の貢献</string>
+    <plurals name="contributors_total">
+        <item quantity="other">合計 %d 名のコントリビューター</item>
+    </plurals>
+    <plurals name="contributors_count">
+        <item quantity="other">%d 件の貢献</item>
+    </plurals>
     <string name="sponsor_title">スポンサー</string>
     <string name="sponsor_loading">Afdian スポンサーデータを読み込み中...</string>
-    <string name="sponsor_total">%d 名のスポンサー</string>
+    <plurals name="sponsor_total">
+        <item quantity="other">%d 名のスポンサー</item>
+    </plurals>
     <string name="sponsor_disclaimer">ここには、プロジェクト発起人 LanRhyme に対する Afdian でのスポンサーのみが表示されます</string>
     <string name="sponsor_empty">スポンサーはまだいません。温かいご支援をお待ちしています (｡•́︿•̀｡)</string>
     <string name="sponsor_afdian_btn">Afdian で支援する</string>
@@ -1809,7 +1851,9 @@
     <string name="shape_keep_aspect">比率固定</string>
     <string name="shape_perfect_circle">円</string>
     <string name="shape_close">閉じる(C)</string>
-    <string name="shape_node_count">ポイント数 %d</string>
+    <plurals name="shape_node_count">
+        <item quantity="other">ポイント数 %d</item>
+    </plurals>
 
     <!-- Gradient & Fill Tool Panel -->
     <string name="gradient_type_linear">線形</string>
@@ -2259,10 +2303,16 @@
     <string name="curves_delete_point">アンカーポイントを削除</string>
     <string name="curves_hint">タップしてコントロールポイントを追加し、ドラッグで調整</string>
     <string name="curves_reset_channel">チャンネルをリセット</string>
-    <string name="filter_multi_layers_format">%1$s（%2$d個のレイヤー）</string>
-    <string name="filter_library_multi_layers">フィルターライブラリ（%d個のレイヤー）</string>
+    <plurals name="filter_multi_layers_format">
+        <item quantity="other">%1$s（%2$d個のレイヤー）</item>
+    </plurals>
+    <plurals name="filter_library_multi_layers">
+        <item quantity="other">フィルターライブラリ（%d個のレイヤー）</item>
+    </plurals>
     <string name="filter_library_title">フィルターライブラリ</string>
-    <string name="filter_count_format">%d個のフィルター</string>
+    <plurals name="filter_count_format">
+        <item quantity="other">%d個のフィルター</item>
+    </plurals>
     <string name="common_apply">適用</string>
     <string name="toast_fill_inside_canvas">キャンバスの範囲内で塗りつぶしてください</string>
 
@@ -2297,15 +2347,23 @@
     <string name="export_format_png_seq_name">連番 PNG</string>
     <string name="export_format_png_seq_desc">プロの映像コンポジットに適した透明度対応の可逆連番PNGアーカイブ</string>
     <string name="export_format_png_seq_tag">可逆連番</string>
-    <string name="export_anim_fps_frames_format">%1$d fps · 全 %2$d フレーム</string>
+    <plurals name="export_anim_fps_frames_format">
+        <item quantity="other">%1$d fps · 全 %2$d フレーム</item>
+    </plurals>
     <string name="export_dimensions_pixels_format">%1$d × %2$d px</string>
-    <string name="export_anim_all_frames_range_format">全有効フレーム：1 〜 %1$d フレーム（全 %1$d フレーム）</string>
-    <string name="export_anim_custom_frames_range_format">範囲指定：%1$d 〜 %2$d フレーム（全 %3$d フレーム）</string>
+    <plurals name="export_anim_all_frames_range_format">
+        <item quantity="other">全有効フレーム：1 〜 %1$d フレーム（全 %1$d フレーム）</item>
+    </plurals>
+    <plurals name="export_anim_custom_frames_range_format">
+        <item quantity="other">範囲指定：%1$d 〜 %2$d フレーム（全 %3$d フレーム）</item>
+    </plurals>
     <string name="export_anim_frames_unlimited_tip">アニメーション制作のフレーム数に上限はありません。デフォルトでは描画済みの全フレームを出力します</string>
     <string name="export_mp4_no_alpha_tip">MP4動画形式は透明背景に対応していません</string>
     <string name="export_alpha_channel_tip">キャンバスの背景レイヤーを非表示にしてアルファチャンネルを出力</string>
     <string name="export_anim_preparing">準備中…</string>
-    <string name="export_anim_frame_progress_format">%1$d / %2$d フレーム</string>
+    <plurals name="export_anim_frame_progress_format">
+        <item quantity="other">%1$d / %2$d フレーム</item>
+    </plurals>
 
     <!-- Gradient Editor -->
     <string name="gradient_preset_sunset_gold">サンセットゴールド</string>
@@ -2512,7 +2570,9 @@
     <string name="create_custom_badge">カスタム</string>
     <string name="create_no_saved_presets_title">保存されたプリセットはありません</string>
     <string name="create_no_saved_presets_desc">カスタムサイズでキャンバスを設定した後、「プリセットを保存」をタップするといつでも呼び出せます</string>
-    <string name="create_preset_stat_format">%1$d DPI · %2$d レイヤー</string>
+    <plurals name="create_preset_stat_format">
+        <item quantity="other">%1$d DPI · %2$d レイヤー</item>
+    </plurals>
     <string name="create_dpi_label">解像度 (DPI)</string>
     <string name="create_unit_px">ピクセル (px)</string>
     <string name="create_unit_mm">ミリメートル (mm)</string>
@@ -2566,7 +2626,9 @@
     <string name="selection_toast_deleted">選択範囲を削除しました</string>
     <string name="selection_rename_title">選択範囲の名前を変更</string>
     <string name="selection_rename_hint">選択範囲の名前を入力</string>
-    <string name="selection_count_label">%d 個の選択範囲</string>
+    <plurals name="selection_count_label">
+        <item quantity="other">%d 個の選択範囲</item>
+    </plurals>
     <string name="selection_bottom_action_save">選択範囲を保存</string>
 
     <!-- Theme Selection Mask Settings -->
@@ -2786,7 +2848,9 @@
     <string name="liquify_push_right">右へシフト</string>
     <string name="liquify_hardness">硬さ</string>
     <string name="project_copying_progress">作品を複製中（%1$d/%2$d）</string>
-    <string name="project_copy_result">%1$d 件の作品を複製しました（失敗: %2$d 件）</string>
+    <plurals name="project_copy_result">
+        <item quantity="other">%1$d 件の作品を複製しました（失敗: %2$d 件）</item>
+    </plurals>
     <string name="quick_shape_setting">QuickShape</string>
     <string name="quick_shape_setting_hint">ストロークを描いた後にペンを静止させ、ペンを離すと形状を編集できます\n描画アシストやエアブラシ使用時は無効です</string>
     <string name="quick_shape_ready">形状を認識しました。ペンを離して編集してください</string>
@@ -2892,7 +2956,9 @@
 
     <!-- 自动保存与快照恢复增强 -->
     <string name="auto_save_history_stats">%1$d 個のスナップショット · %2$s MB</string>
-    <string name="auto_save_history_stats_with_limit">%1$d / %2$d 個のスナップショット · %3$s MB</string>
+    <plurals name="auto_save_history_stats_with_limit">
+        <item quantity="other">%1$d / %2$d 個のスナップショット · %3$s MB</item>
+    </plurals>
     <string name="auto_save_capacity_pill">上限 %1$d 個</string>
     <string name="settings_auto_save_max_snapshots">スナップショットの保持数</string>
     <string name="settings_auto_save_max_snapshots_sub">保持する履歴スナップショットの最大数。上限に達すると最も古いバージョンが自動的に削除されます</string>
@@ -3389,7 +3455,9 @@
     <string name="shortcut_scheme_paste">クリップボードから貼り付け</string>
     <string name="shortcut_scheme_pasted">クリップボードのテキストを貼り付けました</string>
     <string name="shortcut_scheme_clipboard_empty">クリップボードに有効なテキストがありません</string>
-    <string name="shortcut_import_success">%1$d 件のショートカットをインポートしました</string>
+    <plurals name="shortcut_import_success">
+        <item quantity="other">%1$d 件のショートカットをインポートしました</item>
+    </plurals>
     <string name="shortcut_import_invalid">ショートカット設定のテキストを認識できません</string>
     <string name="shortcut_default_binding">デフォルト</string>
     <string name="shortcut_custom_binding">カスタム設定済み</string>
@@ -3403,7 +3471,9 @@
     <string name="shortcut_conflict_message">キー %1$s はすでに以下の操作で使用されています</string>
     <string name="shortcut_conflict_replace">置き換える</string>
     <string name="shortcut_conflict_keep">キャンセル</string>
-    <string name="shortcut_conflict_count">%1$d 個の操作でキーが競合しています</string>
+    <plurals name="shortcut_conflict_count">
+        <item quantity="other">%1$d 個の操作でキーが競合しています</item>
+    </plurals>
     <string name="shortcut_total_count">割り当て可能な操作: 全 %1$d 個</string>
     <string name="shortcut_custom_count">うち %1$d 個がカスタム設定済み</string>
     <string name="shortcut_hold_temporary">ツールキー長押しで一時切り替え</string>
@@ -3441,7 +3511,9 @@
     <string name="guide_symmetry_radial_count">放射分割数</string>
     <string name="guide_symmetry_radial_count_value">%1$d 分割</string>
     <string name="guide_symmetry_rays_rotational_format">%d 回対称</string>
-    <string name="guide_symmetry_rays_mirrored_format">%1$d 軸ミラー (%2$d 分割)</string>
+    <plurals name="guide_symmetry_rays_mirrored_format">
+        <item quantity="other">%1$d 軸ミラー (%2$d 分割)</item>
+    </plurals>
     <string name="replay_seeking">シーク中…</string>
     <string name="replay_speed_custom">カスタム速度…</string>
     <string name="replay_speed_custom_active">カスタム (%s)</string>
@@ -3449,8 +3521,12 @@
     <string name="replay_loop">ループ再生</string>
     <string name="replay_step_back">1フレーム戻る (長押しで最初へ)</string>
     <string name="replay_step_forward">1フレーム進む (長押しで最後へ)</string>
-    <string name="replay_export_frames_badge">%d フレーム</string>
-    <string name="replay_export_progress_frames">%1$d / %2$d フレーム</string>
+    <plurals name="replay_export_frames_badge">
+        <item quantity="other">%d フレーム</item>
+    </plurals>
+    <plurals name="replay_export_progress_frames">
+        <item quantity="other">%1$d / %2$d フレーム</item>
+    </plurals>
     <string name="replay_export_range_frames_origin">%1$d フレーム · %2$s</string>
     <string name="replay_export_range_frames_timelapse">%1$d フレーム (%2$d秒に短縮)</string>
     <string name="spen_air_title">Sペン エアアクション</string>
@@ -3540,9 +3616,15 @@
     <string name="stats_day_detail">%1$s · 描画時間 %2$s · %3$s ストローク</string>
     <string name="stats_hours_mins">%1$d 時間 %2$d 分</string>
     <string name="stats_mins_only">%1$d 分</string>
-    <string name="stats_days_unit">%1$d 日</string>
-    <string name="stats_times_unit">%1$d 回</string>
-    <string name="stats_canvases_unit">%1$d 作品</string>
+    <plurals name="stats_days_unit">
+        <item quantity="other">%1$d 日</item>
+    </plurals>
+    <plurals name="stats_times_unit">
+        <item quantity="other">%1$d 回</item>
+    </plurals>
+    <plurals name="stats_canvases_unit">
+        <item quantity="other">%1$d 作品</item>
+    </plurals>
     <string name="stats_strokes_unit">%1$s ストローク</string>
     <string name="stats_day_mon">月</string>
     <string name="stats_day_wed">水</string>
@@ -3639,7 +3721,9 @@
     <string name="panel_crop_state_off">クリッピング · オフ</string>
     <string name="panel_reset_style">デフォルトに戻す</string>
     <string name="panel_longpress_hint">コマを長押しでメニューを表示</string>
-    <string name="panel_multi_selected">%1$d 個のコマを選択中</string>
+    <plurals name="panel_multi_selected">
+        <item quantity="other">%1$d 個のコマを選択中</item>
+    </plurals>
     <string name="panel_cancel_multi">複数選択を解除</string>
     <string name="panel_menu_move_up">前のコマとリンク</string>
     <string name="panel_menu_link_prev">前のコマとリンク</string>
@@ -3666,16 +3750,24 @@
     <string name="undo_bar_a11y">取り消し履歴スライダー</string>
     <string name="undo_bar_position_a11y">履歴位置 %1$d / 全 %2$d ステップ</string>
     <string name="undo_bar_bubble_current">現在</string>
-    <string name="undo_bar_bubble_undo">-%1$d ステップ</string>
-    <string name="undo_bar_bubble_redo">+%1$d ステップ</string>
+    <plurals name="undo_bar_bubble_undo">
+        <item quantity="other">-%1$d ステップ</item>
+    </plurals>
+    <plurals name="undo_bar_bubble_redo">
+        <item quantity="other">+%1$d ステップ</item>
+    </plurals>
     <string name="widget_dashboard_name">創作ダッシュボード</string>
     <string name="widget_dashboard_desc">連続制作日数、総制作時間、最近のアクティビティヒートマップを表示</string>
     <string name="widget_compact_name">創作ストリークカード</string>
     <string name="widget_compact_desc">連続制作日数と今日の制作進捗を表示</string>
-    <string name="widget_streak_days">%1$d日</string>
+    <plurals name="widget_streak_days">
+        <item quantity="other">%1$d日</item>
+    </plurals>
     <string name="widget_streak_title">日連続制作</string>
     <string name="widget_streak_active">連続制作</string>
-    <string name="widget_today_done">本日 %1$d ストローク完了</string>
+    <plurals name="widget_today_done">
+        <item quantity="other">本日 %1$d ストローク完了</item>
+    </plurals>
     <string name="widget_today_pending">本日未制作</string>
     <string name="widget_total_duration">制作時間 %1$s</string>
     <string name="widget_total_strokes">ストローク %1$s</string>
@@ -3709,7 +3801,9 @@
     <string name="widget_recent_tag">最近の編集</string>
     <string name="widget_recent_tag_autosave">自動保存ドラフト</string>
     <string name="widget_recent_tag_animation">アニメーション作品</string>
-    <string name="widget_recent_layers_count">%1$d レイヤー</string>
+    <plurals name="widget_recent_layers_count">
+        <item quantity="other">%1$d レイヤー</item>
+    </plurals>
     <string name="widget_time_just_now">たった今</string>
     <string name="widget_time_minutes_ago">%1$d分前</string>
     <string name="widget_time_today">今日 %1$s</string>
@@ -3729,11 +3823,15 @@
     <string name="settings_timelapse_quality_ultra">最高画質</string>
     <string name="settings_timelapse_max_frames">プロジェクトごとの最大フレーム数</string>
     <string name="settings_timelapse_max_frames_sub">上限に達した後は5フレームごとに1フレームをサンプリングして記録を継続します</string>
-    <string name="settings_timelapse_frames_unit">%d フレーム</string>
+    <plurals name="settings_timelapse_frames_unit">
+        <item quantity="other">%d フレーム</item>
+    </plurals>
     <string name="timelapse_export_title">タイムラプス</string>
     <string name="timelapse_export_desc">タイムラプスをMP4動画として書き出し</string>
     <string name="timelapse_export_preview">タイムラプスプレビュー</string>
-    <string name="timelapse_export_frame_counter">%1$d / %2$d フレーム</string>
+    <plurals name="timelapse_export_frame_counter">
+        <item quantity="other">%1$d / %2$d フレーム</item>
+    </plurals>
     <string name="timelapse_export_btn">MP4を書き出し</string>
     <string name="timelapse_export_to_gallery">アルバムに保存</string>
     <string name="timelapse_export_success">タイムラプス動画をアルバムに保存しました</string>
@@ -3742,7 +3840,9 @@
     <string name="timelapse_exporting">タイムラプス動画を作成中…</string>
     <string name="timelapse_clear_title">タイムラプスを削除</string>
     <string name="timelapse_clear_desc">このプロジェクトのすべてのタイムラプスフレームを削除してもよろしいですか？この操作は取り消せません</string>
-    <string name="timelapse_clear_info">%1$d フレーム · 約 %2$s</string>
+    <plurals name="timelapse_clear_info">
+        <item quantity="other">%1$d フレーム · 約 %2$s</item>
+    </plurals>
     <string name="timelapse_clear_btn">タイムラプスを削除</string>
     <string name="timelapse_clear_confirm">削除を確認</string>
     <string name="timelapse_cleared_toast">タイムラプスフレームを削除しました</string>
@@ -4239,7 +4339,9 @@
     <string name="collab_title">協力描画</string>
     <string name="collab_toast_autocreate_personal_layer">専属レイヤー「%1$s」を新規作成しました</string>
     <string name="collab_toast_autofocus_layer">描画可能なレイヤー「%1$s」へ切り替えました</string>
-    <string name="collab_toast_reclaimed_layers">残存レイヤー %1$d 件の所有権を更新しました</string>
+    <plurals name="collab_toast_reclaimed_layers">
+        <item quantity="other">残存レイヤー %1$d 件の所有権を更新しました</item>
+    </plurals>
     <string name="collab_turn_pass_hint">TURN パスワード / 認証情報（任意）</string>
     <string name="collab_turn_url_hint">TURN アドレス（例：turn:host:3478、任意）</string>
     <string name="collab_turn_user_hint">TURN ユーザー名（任意）</string>
@@ -4293,7 +4395,9 @@
     <string name="dialog_update_install_failed">インストーラーを開けません：%s</string>
     <string name="project_share_chooser_single">作品を共有：%s</string>
     <string name="project_share_failed">共有に失敗しました：%s</string>
-    <string name="project_share_chooser_batch">一括共有（%d 件の作品）</string>
+    <plurals name="project_share_chooser_batch">
+        <item quantity="other">一括共有（%d 件の作品）</item>
+    </plurals>
     <string name="project_share_batch_failed">一括共有に失敗しました：%s</string>
     <string name="layer_default_stroke">境界線レイヤー</string>
     <string name="layer_default_stroke_indexed">境界線レイヤー %d</string>
@@ -4663,12 +4767,16 @@
     <string name="gradient_map_swatch_export_failed">エクスポートに失敗しました</string>
     <string name="template_share_title">テンプレートを共有</string>
     <string name="template_share_failed">共有に失敗しました: %s</string>
-    <string name="template_batch_share_title">一括共有 (%d 件のテンプレート)</string>
+    <plurals name="template_batch_share_title">
+        <item quantity="other">一括共有 (%d 件のテンプレート)</item>
+    </plurals>
     <string name="template_batch_share_failed">一括共有に失敗しました: %s</string>
     <string name="backup_detail_projects">作品プロジェクト %1$d 件</string>
     <string name="backup_detail_autosaves">自動保存スナップショット %1$d 件</string>
     <string name="backup_detail_brushes">プリセット %1$d 件、ブラシ先端とテクスチャ %2$d 件</string>
-    <string name="backup_detail_palettes">パレット %1$d 件</string>
+    <plurals name="backup_detail_palettes">
+        <item quantity="other">パレット %1$d 件</item>
+    </plurals>
     <string name="backup_detail_settings">一般設定とUIレイアウト</string>
     <string name="backup_detail_shortcuts">ショートカットとキーバインド %1$d 組</string>
     <string name="backup_detail_references">参考画像とユーザーフォント</string>
@@ -4723,7 +4831,9 @@
     <string name="backup_cat_timelapse_desc">各作品で記録されたタイムラプスフレームのキャッシュ（サイズが大きいため既定では未選択）</string>
     <string name="backup_conflict_keep_copy_brushes">両方を保持 (インポートしたブラシをコピーとして保存)</string>
     <string name="backup_conflict_skip_projects">ローカルに既存の作品をスキップ</string>
-    <string name="backup_detail_autosaves_history">下書き %1$d 件、履歴 %2$d 件</string>
+    <plurals name="backup_detail_autosaves_history">
+        <item quantity="other">下書き %1$d 件、履歴 %2$d 件</item>
+    </plurals>
     <string name="backup_detail_references_detail">参考画像 %1$d 枚、フォント %2$d 個、3Dモデル %3$d 個</string>
     <string name="backup_detail_timelapse">タイムラプス %1$d フレーム</string>
     <string name="backup_estimate_loading">サイズを計算中…</string>
@@ -4731,7 +4841,9 @@
     <string name="backup_meta_size">アーカイブの元サイズ：%s</string>
     <string name="backup_outcome_autosaves">自動保存：下書き %1$d 件、履歴スナップショット %2$d 件</string>
     <string name="backup_outcome_brushes">ブラシプリセット：復元 %1$d 件、サムネイル %2$d 件、パラメータ上書き %3$d 件（スキップ %4$d 件）</string>
-    <string name="backup_outcome_checksum_mismatch">チェックサムの検証に失敗：%1$d 個のファイルを保護のためスキップしました</string>
+    <plurals name="backup_outcome_checksum_mismatch">
+        <item quantity="other">チェックサムの検証に失敗：%1$d 個のファイルを保護のためスキップしました</item>
+    </plurals>
     <string name="backup_outcome_done">完了</string>
     <string name="backup_outcome_errors_title">問題の詳細</string>
     <string name="backup_outcome_none">今回書き込まれた新規データはありません</string>
@@ -4740,7 +4852,9 @@
     <string name="backup_outcome_references">参考資料：画像 %1$d 枚、フォント %2$d 個、3Dモデル %3$d 個</string>
     <string name="backup_outcome_settings">環境設定・レイアウト・パーソナライズ設定を復元しました</string>
     <string name="backup_outcome_shortcuts">ショートカットとスタイラスのボタン割り当てを復元しました</string>
-    <string name="backup_outcome_subtitle_errors">復元が完了しました（警告またはエラー %1$d 件）</string>
+    <plurals name="backup_outcome_subtitle_errors">
+        <item quantity="other">復元が完了しました（警告またはエラー %1$d 件）</item>
+    </plurals>
     <string name="backup_outcome_subtitle_ok">選択したモジュールを復元し、即座に適用しました</string>
     <string name="backup_outcome_timelapse">タイムラプスフレームを復元しました：%1$d フレーム</string>
     <string name="backup_outcome_title">復元結果の概要</string>
@@ -4768,7 +4882,9 @@
     <string name="home_dialog_delete_final_title">最終確認</string>
     <string name="home_dialog_hold_to_delete">長押しで削除</string>
     <string name="layout_category_canvas">キャンバス表示</string>
-    <string name="quick_action_count_format">%1$d 件</string>
+    <plurals name="quick_action_count_format">
+        <item quantity="other">%1$d 件</item>
+    </plurals>
     <string name="quick_action_enabled_count">クイックアクション %1$d 件が有効</string>
     <string name="quick_action_max_length">パネルの最大長（表示件数）</string>
     <string name="quick_action_max_length_desc">アクション数がこの上限を超えると、パネルがスクロール表示になります</string>
@@ -4985,13 +5101,19 @@
     <string name="plugin_install_error_title">プラグインをインストールできません</string>
     <string name="plugin_sandbox_notice">プラグインはサンドボックス内で動作し、端末のファイルに直接アクセスできません</string>
     <string name="plugin_palette_import">パレットをインポート</string>
-    <string name="plugin_palette_imported">%1$d 件のパレットをインポートしました</string>
+    <plurals name="plugin_palette_imported">
+        <item quantity="other">%1$d 件のパレットをインポートしました</item>
+    </plurals>
     <string name="plugin_palette_import_failed">パレットファイルを読み込めません</string>
     <string name="plugin_gradient_import">グラデーションをインポート</string>
-    <string name="plugin_gradient_imported">%1$d 件のグラデーションをインポートしました</string>
+    <plurals name="plugin_gradient_imported">
+        <item quantity="other">%1$d 件のグラデーションをインポートしました</item>
+    </plurals>
     <string name="plugin_gradient_import_failed">グラデーションファイルを読み込めません</string>
     <string name="plugin_pattern_import">パターンをインポート</string>
-    <string name="plugin_pattern_imported">%1$d 件のパターンをインポートしました</string>
+    <plurals name="plugin_pattern_imported">
+        <item quantity="other">%1$d 件のパターンをインポートしました</item>
+    </plurals>
     <string name="plugin_pattern_import_failed">パターンファイルをインポートできません</string>
     <string name="plugin_filters_entry">プラグインフィルター</string>
     <string name="plugin_filters_empty">有効な Shader フィルタープラグインがありません</string>
@@ -5044,7 +5166,9 @@
     <string name="plugin_manager_group_pending">権限確認待ち</string>
     <string name="plugin_manager_group_broken">破損</string>
     <string name="plugin_manager_stats">%1$d 件インストール · %2$d 件有効</string>
-    <string name="plugin_manager_perm_count">%1$d 件の権限</string>
+    <plurals name="plugin_manager_perm_count">
+        <item quantity="other">%1$d 件の権限</item>
+    </plurals>
     <string name="plugin_manager_perm_highrisk">うち %1$d 件が高リスク</string>
     <string name="plugin_manager_enable_all">すべて有効化</string>
     <string name="plugin_manager_disable_all">すべて無効化</string>
@@ -5109,7 +5233,9 @@
     <string name="quick_action_alpha_locked">透明度をロックしました</string>
     <string name="export_default_category">イラスト</string>
     <string name="export_custom_category">+ カスタム</string>
-    <string name="export_layer_count">%d レイヤー</string>
+    <plurals name="export_layer_count">
+        <item quantity="other">%d レイヤー</item>
+    </plurals>
     <string name="joint_offset_group_forelegs">前肢</string>
     <string name="joint_offset_group_hindlegs">後肢</string>
     <string name="joint_offset_group_tail">尻尾</string>
@@ -5166,13 +5292,17 @@
     <string name="home_hero_badge_active">制作中</string>
     <string name="home_hero_continue">制作を続ける</string>
     <string name="home_hero_recent_switcher">最近の下書き</string>
-    <string name="home_hero_layers_count">%d レイヤー</string>
+    <plurals name="home_hero_layers_count">
+        <item quantity="other">%d レイヤー</item>
+    </plurals>
     <string name="home_hero_empty_title">キャンバスは準備万端です</string>
     <string name="home_hero_empty_desc">下からよく使うサイズを選ぶかテンプレートを開いて最初の作品を始めましょう</string>
     <string name="home_hero_empty_cta">新規キャンバス</string>
     <string name="home_heatmap_title">制作リズム</string>
     <string name="home_heatmap_view_all">詳細</string>
-    <string name="home_heatmap_recent_weeks">直近 %1$d 週間 · %2$d 日活動</string>
+    <plurals name="home_heatmap_recent_weeks">
+        <item quantity="other">直近 %1$d 週間 · %2$d 日活動</item>
+    </plurals>
     <string name="home_heatmap_total_strokes">合計 %s ストローク</string>
     <string name="home_quick_start_title">クイック作成</string>
     <string name="home_quick_preset_square">1:1 アイコン</string>

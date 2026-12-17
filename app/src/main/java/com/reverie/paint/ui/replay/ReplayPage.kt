@@ -137,6 +137,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
 
 /** 内存解码帧缓存，加速拖动条拖拽平滑度与回放连贯性 */
 private object ReplayBitmapCache {
@@ -555,7 +556,7 @@ fun ReplayPage(vm: PaintViewModel) {
                         if (frameFiles.isNotEmpty()) {
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = stringResource(R.string.timelapse_clear_info, frameFiles.size, formatByteSize(totalBytesSnapshot)),
+                                text = pluralStringResource(R.plurals.timelapse_clear_info, frameFiles.size, frameFiles.size, formatByteSize(totalBytesSnapshot)),
                                 color = colors.subText,
                                 fontSize = 12.sp,
                             )
@@ -986,7 +987,7 @@ fun ReplayPage(vm: PaintViewModel) {
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.timelapse_clear_info, frameFiles.size, formatByteSize(totalBytes)),
+                            text = pluralStringResource(R.plurals.timelapse_clear_info, frameFiles.size, frameFiles.size, formatByteSize(totalBytes)),
                             color = colors.accent,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -1303,7 +1304,7 @@ private fun TimelapseExportSheet(
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     ) {
                         Text(
-                            text = stringResource(R.string.replay_export_frames_badge, frameFiles.size),
+                            text = pluralStringResource(R.plurals.replay_export_frames_badge, frameFiles.size, frameFiles.size),
                             color = colors.subText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -1364,7 +1365,7 @@ private fun TimelapseExportSheet(
                         )
                         Text(
                             text = if (exportTotalFrames > 0) {
-                                stringResource(R.string.replay_export_progress_frames, exportCurrentFrame, exportTotalFrames)
+                                pluralStringResource(R.plurals.replay_export_progress_frames, exportTotalFrames, exportCurrentFrame, exportTotalFrames)
                             } else {
                                 ""
                             },

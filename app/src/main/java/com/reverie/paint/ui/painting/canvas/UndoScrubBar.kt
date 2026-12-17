@@ -55,6 +55,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
 
 /** 空闲自动隐藏时长: 这段时间内无任何撤销/重做/拖动交互则淡出 */
 private const val UNDO_BAR_IDLE_HIDE_MS = 5000L
@@ -171,8 +172,8 @@ fun UndoScrubBar(
                 val basePos = if (dragStartPos >= 0) dragStartPos else history.position
                 val delta = displayPos - basePos
                 val bubbleText = when {
-                    delta < 0 -> stringResource(R.string.undo_bar_bubble_undo, -delta)
-                    delta > 0 -> stringResource(R.string.undo_bar_bubble_redo, delta)
+                    delta < 0 -> pluralStringResource(R.plurals.undo_bar_bubble_undo, -delta, -delta)
+                    delta > 0 -> pluralStringResource(R.plurals.undo_bar_bubble_redo, delta, delta)
                     else -> stringResource(R.string.undo_bar_bubble_current)
                 }
 

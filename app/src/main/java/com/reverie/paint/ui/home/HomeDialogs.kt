@@ -61,6 +61,7 @@ import com.reverie.paint.ui.theme.optimalTextColor
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.ui.res.pluralStringResource
 
 @Composable
 internal fun NewFolderDialog(
@@ -432,7 +433,7 @@ internal fun BatchDeleteConfirmDialog(
 ) {
     ReConfirmDialog(
         title = stringResource(R.string.home_dialog_batch_delete_title),
-        message = stringResource(R.string.home_dialog_batch_delete_confirm, count),
+        message = pluralStringResource(R.plurals.home_dialog_batch_delete_confirm, count, count),
         confirmText = stringResource(R.string.home_dialog_confirm_delete),
         cancelText = stringResource(R.string.common_cancel),
         isDestructive = true,
@@ -937,7 +938,7 @@ internal fun ProjectDetailsDialog(
                     if (project.isFolder) {
                         DetailRow(
                             label = stringResource(R.string.gallery_details_stack_count),
-                            value = stringResource(R.string.gallery_stack_artworks_count, project.items.size),
+                            value = pluralStringResource(R.plurals.gallery_stack_artworks_count, project.items.size, project.items.size),
                             colors = colors,
                         )
                         DetailDivider(rowDividerColor)

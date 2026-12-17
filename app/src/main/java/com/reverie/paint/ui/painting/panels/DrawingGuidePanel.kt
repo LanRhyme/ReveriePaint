@@ -60,6 +60,7 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * 绘图辅助中心 Tab 枚举
@@ -523,7 +524,7 @@ private fun SymmetryGuideControls(vm: PaintViewModel) {
                 val raysText = if (guide.symmetryType == SymmetryType.ROTATIONAL) {
                     stringResource(R.string.guide_symmetry_rays_rotational_format, guide.symmetryRayCount)
                 } else {
-                    stringResource(R.string.guide_symmetry_rays_mirrored_format, guide.symmetryRayCount, guide.symmetryRayCount * 2)
+                    pluralStringResource(R.plurals.guide_symmetry_rays_mirrored_format, guide.symmetryRayCount, guide.symmetryRayCount, guide.symmetryRayCount * 2)
                 }
                 Text(
                     text = raysText,

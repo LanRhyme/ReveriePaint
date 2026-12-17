@@ -51,6 +51,7 @@ import com.reverie.paint.ui.painting.panels.CustomIconGlyph
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.glassBorder
+import androidx.compose.ui.res.pluralStringResource
 
 /**
  * 快捷操作自定义配置弹窗：
@@ -1062,7 +1063,7 @@ private fun QuickActionsStyleSection(
                         }
 
                         Text(
-                            text = stringResource(R.string.quick_action_count_format, maxVisibleCount),
+                            text = pluralStringResource(R.plurals.quick_action_count_format, maxVisibleCount, maxVisibleCount),
                             color = Morandi.accent,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
