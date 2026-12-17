@@ -2,7 +2,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <!-- App & Common -->
-    <string name="app_name">ReveriePaint</string>
     <string name="common_confirm">確認</string>
     <string name="common_cancel">キャンセル</string>
     <string name="common_done">完了</string>
@@ -47,7 +46,6 @@
     <string name="pause">一時停止</string>
     <string name="common_rename">名前変更</string>
     <string name="brush_preset_custom_tag">カスタム</string>
-    <string name="brush_preview_slider_value">%s</string>
     <string name="blend_normal">通常</string>
     <string name="blend_multiply">乗算</string>
     <string name="blend_screen">スクリーン</string>
@@ -636,7 +634,6 @@
     <string name="anim_batch_clear_selection">クリア</string>
     <string name="anim_fps">フレームレート</string>
     <string name="anim_status_full">%1$dfps · %2$dフレーム · %3$dフレーム目</string>
-    <string name="anim_status_compact">%1$df · %2$d/%3$d</string>
     <string name="anim_settings">アニメーション設定メニュー</string>
     <string name="anim_onion_backward">前のフレームのカラー</string>
     <string name="anim_onion_forward">後のフレームのカラー</string>
@@ -842,7 +839,6 @@
     <string name="settings_canvas_rotation">キャンバスを回転</string>
     <string name="settings_canvas_rotation_snap">回転を90度ごとにスナップ</string>
     <string name="settings_canvas_rotation_snap_off">オフ</string>
-    <string name="settings_canvas_rotation_snap_format">±%d°</string>
     <string name="settings_magnification_interpolation">ズーム時の画像補間</string>
     <string name="settings_pixel_grid">拡大時にピクセルグリッドを表示</string>
     <string name="settings_undo_toast">取り消し操作の通知</string>
@@ -949,7 +945,6 @@
 
     <!-- Quick OKLCH Strings -->
     <string name="tool_quick_oklch">OKLCHカラー</string>
-    <string name="quick_oklch_window_title">OKLCH</string>
     <string name="quick_action_toggle_quick_oklch">OKLCHカラー</string>
     <string name="oklch_view_lc">スライス</string>
     <string name="oklch_view_wheel">カラーホイール</string>
@@ -2065,7 +2060,6 @@
     <string name="stylus_vivo_auto_model">自動検出 (%s)</string>
     <string name="stylus_vivo_model_pencil2">vivo Pencil2 / iQOO Pencil (第2世代)</string>
     <string name="stylus_vivo_model_pencil2_nv">vivo Pencil2 NV (振動なしモデル)</string>
-    <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
     <string name="stylus_vivo_model_pencil3">vivo Pencil3 / iQOO Pencil3 (第3世代)</string>
     <string name="stylus_vivo_model_pencil1">vivo Pencil (第1世代)</string>
     <string name="stylus_vivo_no_vibrate_badge">筆記振動なし</string>
@@ -2801,7 +2795,6 @@
     <string name="quick_shape_edit_hint">ドラッグして形状を移動、ハンドルをドラッグしてサイズ変更や回転が可能です\n元のストロークは参照用に保持され、完了時に現在のブラシで置き換えられます</string>
     <string name="quick_shape_snap_horizontal">水平に</string>
     <string name="quick_shape_snap_vertical">垂直に</string>
-    <string name="quick_shape_snap_diagonal">45°</string>
     <string name="quick_shape_rotate_ccw">反時計回りに15°</string>
     <string name="quick_shape_rotate_cw">時計回りに15°</string>
     <string name="quick_shape_scale_down">縮める</string>
@@ -2816,7 +2809,6 @@
     <string name="quick_shape_triangle">三角</string>
     <string name="canvas_edit_previous_page">前の操作</string>
     <string name="canvas_edit_next_page">次の操作</string>
-    <string name="canvas_edit_page">%1$d / %2$d</string>
     <string name="pattern_title">パターン</string>
     <string name="pattern_hint">パターンタイリング（透明背景対応）。大きな画像は長辺2048ピクセルに縮小されます</string>
     <string name="pattern_import">パターンのインポート</string>
@@ -3236,7 +3228,6 @@
     <string name="gallery_drag_move_out">ドロップしてスタックから移動</string>
     <string name="gallery_toast_stack_merged">新規スタック「%s」に結合しました</string>
     <string name="gallery_toast_moved_out">%d 件の作品をスタックから移動しました</string>
-    <string name="gallery_dimen_px">%1$d × %2$d</string>
     <string name="gallery_action_details">詳細情報</string>
     <string name="gallery_details_title">作品の詳細</string>
     <string name="gallery_details_dimensions">寸法</string>
@@ -3377,8 +3368,6 @@
     <string name="shortcut_def_anim_onion">オニオンスキンの切り替え</string>
     <string name="shortcut_def_anim_timeline">タイムラインパネル</string>
     <string name="shortcut_preset_default">デフォルト (Krita)</string>
-    <string name="shortcut_preset_photoshop">Photoshop</string>
-    <string name="shortcut_preset_csp">Clip Studio Paint</string>
     <string name="shortcut_preset_one_hand">片手 (Ctrlなし)</string>
     <string name="shortcut_preset_applied">プリセットを適用しました: %1$s</string>
     <string name="shortcut_toast_colors_reset">描画色と背景色を初期値に戻しました</string>
@@ -3522,8 +3511,6 @@
     <string name="sponsor_prompt_action_view_list">スポンサー一覧</string>
     <string name="sponsor_prompt_next_time">また今度</string>
     <string name="sponsor_prompt_never">支援済み / 今後表示しない</string>
-    <string name="sponsor_prompt_stamp_studio">REVERIE</string>
-    <string name="sponsor_prompt_stamp_year">EST. 2026</string>
     <string name="sponsor_prompt_toast_suppressed">スポンサー案内を非表示にしました、応援ありがとう</string>
 
     <!-- Star Prompt Dialog -->
@@ -3737,10 +3724,6 @@
     <string name="settings_timelapse_resolution_sub">キャプチャするフレームの長辺ピクセルサイズ。画質とストレージ容量に影響します</string>
     <string name="settings_timelapse_quality">録画画質</string>
     <string name="settings_timelapse_quality_sub">1フレームあたりのWebP圧縮品質。品質が高いほど細部が保持されます</string>
-    <string name="settings_timelapse_res_720p">720P</string>
-    <string name="settings_timelapse_res_1080p">1080P</string>
-    <string name="settings_timelapse_res_2k">2K</string>
-    <string name="settings_timelapse_res_4k">4K</string>
     <string name="settings_timelapse_quality_standard">標準</string>
     <string name="settings_timelapse_quality_high">高画質</string>
     <string name="settings_timelapse_quality_ultra">最高画質</string>
@@ -3749,7 +3732,6 @@
     <string name="settings_timelapse_frames_unit">%d フレーム</string>
     <string name="timelapse_export_title">タイムラプス</string>
     <string name="timelapse_export_desc">タイムラプスをMP4動画として書き出し</string>
-    <string name="timelapse_export_tag">MP4</string>
     <string name="timelapse_export_preview">タイムラプスプレビュー</string>
     <string name="timelapse_export_frame_counter">%1$d / %2$d フレーム</string>
     <string name="timelapse_export_btn">MP4を書き出し</string>
@@ -3774,7 +3756,6 @@
     <string name="onboarding_prev">前へ</string>
     <string name="onboarding_next">次へ</string>
     <string name="onboarding_finish">制作を開始</string>
-    <string name="onboarding_step_format">%1$d / %2$d</string>
     <string name="onboarding_step1_title">ツールバーとブラシスタジオ</string>
     <string name="onboarding_step1_desc">描画ツールの基本エリア（ブラシ、消しゴム、指先ツール）。ヒント：選択中のブラシアイコンをもう一度タップすると、ブラシプリセットとブラシスタジオが開きます。下部の「···」をタップするとすべての拡張ツールを展開できます</string>
     <string name="onboarding_step2_title">調整スライダーとカラーパレット</string>
@@ -4143,7 +4124,6 @@
     <string name="brush_gate_direct_paint_engine">直接描画系エンジン（混色/変形/フィルター/複製）はレイヤーへ直接描画するため、ウォッシュ/ビルドアップを切り替えられません</string>
     <string name="brush_gate_image_tip_only">パラメトリックブラシ先端では非対応です（画像チップのみ有効）</string>
     <string name="collab_approve">許可</string>
-    <string name="collab_beta_badge">Beta</string>
     <string name="collab_canvas_resize_disabled">お絵描きチャット中はキャンバスサイズ変更・切り抜きできません</string>
     <string name="collab_close_room">ルームを解散</string>
     <string name="collab_code_copied">ルームコードをコピーしました：%1$s</string>
@@ -4358,7 +4338,6 @@
     <string name="collab_toggle_password_vis">パスワード表示を切替</string>
     <string name="collab_use_suggested_name">「%1$s」に変更して再参加</string>
     <string name="collab_pending_banner_title">%1$s が参加をリクエスト中</string>
-    <string name="collab_pending_banner_more">+%1$d</string>
     <string name="collab_confirm_close_room_title">ルームを解散しますか</string>
     <string name="collab_confirm_close_room_desc">解散すると全メンバーが即時に切断され、未保存の変更は自動保存されません</string>
     <string name="collab_confirm_kick_title">メンバーを退出させますか</string>
@@ -4484,7 +4463,6 @@
     <string name="stylus_generic_hw_not_connected">スタイラス入力が未検出です（ペンで画面に触れるか Bluetooth ペンを接続してください）</string>
     <string name="stylus_generic_hw_battery">ペンバッテリー残量</string>
     <string name="stylus_generic_hw_battery_charging">%d%% (充電中)</string>
-    <string name="stylus_generic_hw_battery_pct">%d%%</string>
     <string name="stylus_generic_hw_battery_unknown">システム未報告</string>
     <string name="stylus_generic_hw_axes">対応入力軸</string>
     <string name="stylus_generic_hw_axis_pressure">筆圧</string>
@@ -4597,7 +4575,6 @@
     <string name="stylus_tip_offset_readout">補正  X %1$d   Y %2$d  px</string>
     <string name="stylus_tip_offset_reset">リセット</string>
     <string name="stylus_tip_offset_step">ステップ</string>
-    <string name="stylus_tip_offset_step_unit">%1$d px</string>
     <string name="stylus_tip_offset_fine_hint">矢印ボタンで着地位置を移動します。スタイラス専用で、マウスや指には影響しません</string>
     <string name="stylus_tip_offset_up">位置を上へ移動</string>
     <string name="stylus_tip_offset_down">位置を下へ移動</string>
@@ -4611,9 +4588,7 @@
     <string name="anim_cycle_menu">サイクル…</string>
     <string name="anim_cycle_title">露出サイクル</string>
     <string name="anim_cycle_range">%1$d〜%2$d フレーム</string>
-    <string name="anim_cycle_plays">×%1$d</string>
     <string name="anim_cycle_existing">既存のサイクル</string>
-    <string name="anim_cycle_item">%1$d–%2$d ×%3$d</string>
     <string name="anim_cycle_remove">削除</string>
     <string name="anim_camera_open">カメラキー</string>
     <string name="anim_camera_title">カメラ（プレビュー＆書き出し）</string>
@@ -4638,7 +4613,6 @@
     <string name="anim_autocolor_menu">前のフレームから着色を伝播</string>
     <string name="anim_autocolor_done">着色を伝播しました</string>
     <string name="anim_autocolor_none">塗りつぶし可能な領域がありません</string>
-    <string name="export_anim_webp_name">WebP</string>
     <string name="export_anim_webp_desc">透過対応で GIF より軽量なアニメーション WebP</string>
     <string name="export_anim_webp_tag">ANIM</string>
     <string name="export_anim_webp_lossless">ロスレス（透過を保持）</string>
@@ -4703,7 +4677,6 @@
     <string name="diagnostics_expand_full">全文を表示</string>
     <string name="diagnostics_omitted_lines">... (%1$d 行を省略しました。右上隅の「全文を表示」で展開できます) ...</string>
     <string name="stats_strokes_wan">%.1f万</string>
-    <string name="stats_strokes_k">%.1fk</string>
     <string name="stats_date_pattern">yyyy年M月d日</string>
     <string name="about_disclaimer_download_body">アプリ内アップデートは GitHub のリリースページやサードパーティの CDN ミラーを案内する場合があります。これらのサイトはそれぞれ独立して運営されており、その可用性・ダウンロードされる内容・安全性は本プロジェクトの保証範囲外です。インストール前に必ずパッケージの入手元と署名を確認してください</string>
     <string name="about_disclaimer_download_title">サードパーティのダウンロード経路</string>
@@ -4771,7 +4744,6 @@
     <string name="backup_outcome_subtitle_ok">選択したモジュールを復元し、即座に適用しました</string>
     <string name="backup_outcome_timelapse">タイムラプスフレームを復元しました：%1$d フレーム</string>
     <string name="backup_outcome_title">復元結果の概要</string>
-    <string name="backup_progress_count">%1$d / %2$d (%3$d%%)</string>
     <string name="backup_progress_inspecting">バックアップファイルを解析中…</string>
     <string name="backup_restore_partial_toast">復元が完了しましたが、一部の項目がスキップまたは警告されました</string>
     <string name="book3d_arrange">ページ順を並べ替え</string>
@@ -4840,7 +4812,6 @@
     <string name="stylus_huawei_model_gen2_desc">Bluetooth ワイヤレス · 4096段階の高精度筆圧 · 360°不可視タッチダブルタップ · 磁気ワイヤレス充電</string>
     <string name="stylus_huawei_model_gen3_desc">NearLink ワイヤレス · 16384段階の超高精度筆圧 · ペン本体のダブルタップ · 超高速サンプリングとマイクロ秒単位の低遅延</string>
     <string name="stylus_huawei_model_pro_desc">NearLink ワイヤレス · 16384段階の超高精度筆圧 · ペン本体のスクイーズ (握る) ジェスチャー · 不可視タッチダブルタップ · 内蔵リニアモーター振動</string>
-    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
     <string name="stylus_oppo_brand_name">OPPO Pencil / OnePlus スタイラスペン</string>
     <string name="stylus_oppo_edition_pro">Pro 版</string>
     <string name="stylus_oppo_edition_standard">標準版</string>
@@ -4855,14 +4826,10 @@
     <string name="stylus_vivo_edition_pencil2s">2s 世代 (Air)</string>
     <string name="stylus_vivo_edition_pencil3">第3世代</string>
     <string name="stylus_vivo_model_pencil1_desc">ストローク予測 · 物理ボタンのクリック · ペン本体のダブルタップと筆記振動なし</string>
-    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
     <string name="stylus_vivo_model_pencil2_desc">ストローク予測 · ペン本体のダブルタップ · 筆記振動 (システムの筆記振動スイッチが必要) · ボタンレスの静電容量式ペン本体</string>
-    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
     <string name="stylus_vivo_model_pencil2_nv_desc">ストローク予測 · ペン本体のダブルタップ · 筆記振動なし (NV 版はモーター非搭載)</string>
-    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
     <string name="stylus_vivo_model_pencil2s_desc">ストローク予測 · ペン本体のダブルタップ · 物理ボタンのクリック · 筆記振動なし</string>
     <string name="stylus_vivo_model_pencil3_desc">ストローク予測 · ペン本体のダブルタップ · 筆記振動 (システムの筆記振動スイッチが必要)</string>
-    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
     <string name="stylus_xiaomi_edition_focus">フォーカスペン</string>
     <string name="stylus_xiaomi_edition_focus_pro">Pro 版</string>
     <string name="stylus_xiaomi_edition_smart1">第1世代</string>
@@ -5052,7 +5019,6 @@
     <string name="plugin_actions_title">アクション</string>
     <string name="plugin_console">スクリプトコンソール</string>
     <string name="plugin_console_hint">プラグインサンドボックスで JavaScript を実行します。main(params) を定義するか、末尾の式の値を出力します</string>
-    <string name="plugin_console_placeholder">1 + 1</string>
     <string name="plugin_console_run">実行</string>
     <string name="plugin_console_running">実行中…</string>
     <string name="plugin_console_clear">出力をクリア</string>
@@ -5157,7 +5123,6 @@
     <string name="plugin_market_open">プラグインマーケット</string>
     <string name="plugin_market_open_with_updates">プラグインマーケット (%1$d)</string>
     <string name="plugin_market_title">プラグインマーケット</string>
-    <string name="plugin_market_subtitle">ReverieNook / ReveriePaint-Plugins</string>
     <string name="plugin_market_contribute">投稿する</string>
     <string name="plugin_market_refresh">更新</string>
     <string name="plugin_market_search_hint">プラグイン・作者・タグを検索…</string>
@@ -5317,7 +5282,6 @@
     <string name="layout_app_ui_scale_desc">すべてのページとダイアログの UI 表示密度を一括調整します</string>
     <string name="layout_app_ui_scale_title">UI 全体スケール</string>
     <string name="layout_home_default_hidden">ホームを隠す</string>
-    <string name="layout_quick_slider_style_capy">Capy</string>
     <string name="layout_quick_slider_style_classic">クラシック</string>
     <string name="layout_quick_slider_style_desc">キャンバス横のブラシサイズ・不透明度・流量スライダーの見た目を切り替えます</string>
     <string name="layout_quick_slider_style_pill">ノブ</string>
@@ -5341,7 +5305,6 @@
     <string name="quick_shape_hint_triangle">頂点をドラッグして形を調整、それ以外の場所をドラッグして全体を移動</string>
     <string name="quick_shape_hold_delay">ホールド時間</string>
     <string name="quick_shape_hold_delay_hint">描き終えてからどれだけ静止したら成形するか。短いほど速いが誤作動しやすくなります</string>
-    <string name="quick_shape_hold_delay_ms">%d ms</string>
     <string name="quick_shape_settings_box_handles_hint">矩形・四角形・輪郭の四隅と辺の中点でサイズを変更でき、独立した回転ハンドルで回転します</string>
     <string name="quick_shape_settings_contour_hint">四角形や輪郭のハンドルを編集するときは、ボタンを押したまま別の指やペンでハンドルをドラッグします</string>
     <string name="quick_shape_settings_conversions">図形の変換</string>

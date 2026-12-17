@@ -2,7 +2,6 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <resources>
     <!-- App & Common -->
-    <string name="app_name">ReveriePaint</string>
     <string name="common_confirm">確定</string>
     <string name="common_cancel">取消</string>
     <string name="common_done">完成</string>
@@ -47,7 +46,6 @@
     <string name="pause">暫停</string>
     <string name="common_rename">重新命名</string>
     <string name="brush_preset_custom_tag">自定義</string>
-    <string name="brush_preview_slider_value">%s</string>
     <string name="blend_normal">正常</string>
     <string name="blend_multiply">正片疊底</string>
     <string name="blend_screen">濾色</string>
@@ -636,7 +634,6 @@
     <string name="anim_batch_clear_selection">清空</string>
     <string name="anim_fps">幀率</string>
     <string name="anim_status_full">%1$dfps · %2$d幀 · 第 %3$d 幀</string>
-    <string name="anim_status_compact">%1$df · %2$d/%3$d</string>
     <string name="anim_settings">動畫設定</string>
     <string name="anim_onion_backward">前幀顏色</string>
     <string name="anim_onion_forward">後幀顏色</string>
@@ -842,7 +839,6 @@
     <string name="settings_canvas_rotation">畫布可旋轉</string>
     <string name="settings_canvas_rotation_snap">旋轉吸附到正投射角</string>
     <string name="settings_canvas_rotation_snap_off">已關閉</string>
-    <string name="settings_canvas_rotation_snap_format">±%d°</string>
     <string name="settings_magnification_interpolation">放大插值</string>
     <string name="settings_pixel_grid">放大顯示網格線</string>
     <string name="settings_undo_toast">撤銷操作提醒</string>
@@ -949,7 +945,6 @@
 
     <!-- Quick OKLCH Strings -->
     <string name="tool_quick_oklch">OKLCH 調色</string>
-    <string name="quick_oklch_window_title">OKLCH</string>
     <string name="quick_action_toggle_quick_oklch">OKLCH 調色</string>
     <string name="oklch_view_lc">切片</string>
     <string name="oklch_view_wheel">色輪</string>
@@ -2060,7 +2055,6 @@
     <string name="stylus_vivo_auto_model">自動識別 (%s)</string>
     <string name="stylus_vivo_model_pencil2">vivo Pencil2 / iQOO Pencil (第二代)</string>
     <string name="stylus_vivo_model_pencil2_nv">vivo Pencil2 NV (無振動版)</string>
-    <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
     <string name="stylus_vivo_model_pencil3">vivo Pencil3 / iQOO Pencil3 (第三代)</string>
     <string name="stylus_vivo_model_pencil1">vivo Pencil (第一代)</string>
     <string name="stylus_vivo_no_vibrate_badge">無書寫振動</string>
@@ -2796,7 +2790,6 @@
     <string name="quick_shape_edit_hint">拖動畫面移動形狀，拖動控制點調整大小或旋轉\n原筆畫保留作參考，完成後用當前筆刷替換</string>
     <string name="quick_shape_snap_horizontal">水平</string>
     <string name="quick_shape_snap_vertical">垂直</string>
-    <string name="quick_shape_snap_diagonal">45°</string>
     <string name="quick_shape_rotate_ccw">逆時針 15°</string>
     <string name="quick_shape_rotate_cw">順時針 15°</string>
     <string name="quick_shape_scale_down">縮小</string>
@@ -2811,7 +2804,6 @@
     <string name="quick_shape_triangle">三角形</string>
     <string name="canvas_edit_previous_page">上一頁操作</string>
     <string name="canvas_edit_next_page">下一頁操作</string>
-    <string name="canvas_edit_page">%1$d / %2$d</string>
     <string name="pattern_title">圖案</string>
     <string name="pattern_hint">圖案平鋪，支援透明背景；大圖會縮小至最長邊 2048 畫素</string>
     <string name="pattern_import">匯入圖案</string>
@@ -3231,7 +3223,6 @@
     <string name="gallery_drag_move_out">鬆手移出畫集</string>
     <string name="gallery_toast_stack_merged">已合併為新畫集「%s」</string>
     <string name="gallery_toast_moved_out">已將 %d 項工程移出畫集</string>
-    <string name="gallery_dimen_px">%1$d × %2$d</string>
     <string name="gallery_action_details">詳情資訊</string>
     <string name="gallery_details_title">工程詳情</string>
     <string name="gallery_details_dimensions">尺寸規格</string>
@@ -3372,8 +3363,6 @@
     <string name="shortcut_def_anim_onion">洋蔥皮開關</string>
     <string name="shortcut_def_anim_timeline">時間軸面板</string>
     <string name="shortcut_preset_default">預設 (Krita)</string>
-    <string name="shortcut_preset_photoshop">Photoshop</string>
-    <string name="shortcut_preset_csp">Clip Studio Paint</string>
     <string name="shortcut_preset_one_hand">單手 (無 Ctrl)</string>
     <string name="shortcut_preset_applied">已應用方案：%1$s</string>
     <string name="shortcut_toast_colors_reset">已恢復預設前景色與背景色</string>
@@ -3517,8 +3506,6 @@
     <string name="sponsor_prompt_action_view_list">贊助名單</string>
     <string name="sponsor_prompt_next_time">下次一定</string>
     <string name="sponsor_prompt_never">已贊助 / 不再提示</string>
-    <string name="sponsor_prompt_stamp_studio">REVERIE</string>
-    <string name="sponsor_prompt_stamp_year">EST. 2026</string>
     <string name="sponsor_prompt_toast_suppressed">已關閉贊助提醒，感謝支持</string>
 
     <!-- Star Prompt Dialog -->
@@ -3732,10 +3719,6 @@
     <string name="settings_timelapse_resolution_sub">畫面長邊畫素規格，影響清晰度與儲存空間</string>
     <string name="settings_timelapse_quality">錄製壓縮畫質</string>
     <string name="settings_timelapse_quality_sub">單幀 WebP 壓縮質量，畫質越高細節保留越好</string>
-    <string name="settings_timelapse_res_720p">720P</string>
-    <string name="settings_timelapse_res_1080p">1080P</string>
-    <string name="settings_timelapse_res_2k">2K</string>
-    <string name="settings_timelapse_res_4k">4K</string>
     <string name="settings_timelapse_quality_standard">標準</string>
     <string name="settings_timelapse_quality_high">優質</string>
     <string name="settings_timelapse_quality_ultra">極佳</string>
@@ -3744,7 +3727,6 @@
     <string name="settings_timelapse_frames_unit">%d 幀</string>
     <string name="timelapse_export_title">延時攝影</string>
     <string name="timelapse_export_desc">匯出延時攝影為 MP4 影片</string>
-    <string name="timelapse_export_tag">MP4</string>
     <string name="timelapse_export_preview">延時攝影預覽</string>
     <string name="timelapse_export_frame_counter">%1$d / %2$d 幀</string>
     <string name="timelapse_export_btn">匯出 MP4</string>
@@ -3769,7 +3751,6 @@
     <string name="onboarding_prev">上一步</string>
     <string name="onboarding_next">下一步</string>
     <string name="onboarding_finish">開始創作</string>
-    <string name="onboarding_step_format">%1$d / %2$d</string>
     <string name="onboarding_step1_title">側邊工具欄與筆刷工坊</string>
     <string name="onboarding_step1_desc">繪圖工具核心控制區（筆刷、橡皮擦與塗抹）。技巧：再次輕點當前選中的筆刷圖示，可立即撥出筆刷預設庫與筆刷工坊；輕點底部「···」可展開全部擴充套件工具</string>
     <string name="onboarding_step2_title">調節滑塊與調色盤</string>
@@ -4138,7 +4119,6 @@
     <string name="brush_gate_direct_paint_engine">直繪類引擎（塗抹/形變/濾鏡/複製）固定直接繪製到圖層，不支援切換沖刷/堆積</string>
     <string name="brush_gate_image_tip_only">參數化筆尖不支援（僅作用於貼圖筆尖）</string>
     <string name="collab_approve">允許</string>
-    <string name="collab_beta_badge">Beta</string>
     <string name="collab_canvas_resize_disabled">茶繪進行中暫不支援修改畫布尺寸或裁切</string>
     <string name="collab_close_room">解散房間</string>
     <string name="collab_code_copied">房間碼已複製：%1$s</string>
@@ -4353,7 +4333,6 @@
     <string name="collab_toggle_password_vis">切換密碼顯示</string>
     <string name="collab_use_suggested_name">改用「%1$s」重試加入</string>
     <string name="collab_pending_banner_title">%1$s 申請加入茶繪</string>
-    <string name="collab_pending_banner_more">+%1$d</string>
     <string name="collab_confirm_close_room_title">確認解散茶繪房間</string>
     <string name="collab_confirm_close_room_desc">解散後所有成員將立即斷開連線，未儲存的畫布更動不會自動存檔</string>
     <string name="collab_confirm_kick_title">確認移出成員</string>
@@ -4479,7 +4458,6 @@
     <string name="stylus_generic_hw_not_connected">暫未偵測到觸控筆輸入裝置（用筆觸屏或配對藍牙觸控筆後可即時讀取）</string>
     <string name="stylus_generic_hw_battery">觸控筆電量</string>
     <string name="stylus_generic_hw_battery_charging">%d%% (充電中)</string>
-    <string name="stylus_generic_hw_battery_pct">%d%%</string>
     <string name="stylus_generic_hw_battery_unknown">系統未上報</string>
     <string name="stylus_generic_hw_axes">已宣告輸入軸</string>
     <string name="stylus_generic_hw_axis_pressure">壓感</string>
@@ -4592,7 +4570,6 @@
     <string name="stylus_tip_offset_readout">修正  X %1$d   Y %2$d  px</string>
     <string name="stylus_tip_offset_reset">重設</string>
     <string name="stylus_tip_offset_step">步進</string>
-    <string name="stylus_tip_offset_step_unit">%1$d px</string>
     <string name="stylus_tip_offset_fine_hint">方向鍵用於平移落點，只作用於手寫筆，滑鼠與手指不受影響</string>
     <string name="stylus_tip_offset_up">落點上移</string>
     <string name="stylus_tip_offset_down">落點下移</string>
@@ -4606,9 +4583,7 @@
     <string name="anim_cycle_menu">循環段…</string>
     <string name="anim_cycle_title">曝光循環段</string>
     <string name="anim_cycle_range">第 %1$d–%2$d 幀</string>
-    <string name="anim_cycle_plays">×%1$d</string>
     <string name="anim_cycle_existing">已有循環段</string>
-    <string name="anim_cycle_item">%1$d–%2$d ×%3$d</string>
     <string name="anim_cycle_remove">移除</string>
     <string name="anim_camera_open">攝影機關鍵幀</string>
     <string name="anim_camera_title">攝影機（預覽與匯出）</string>
@@ -4633,7 +4608,6 @@
     <string name="anim_autocolor_menu">傳播上一幀顏色</string>
     <string name="anim_autocolor_done">顏色已傳播</string>
     <string name="anim_autocolor_none">無可傳播區域</string>
-    <string name="export_anim_webp_name">WebP</string>
     <string name="export_anim_webp_desc">動畫 WebP，比 GIF 更小且支援透明</string>
     <string name="export_anim_webp_tag">動圖</string>
     <string name="export_anim_webp_lossless">無損（保留透明）</string>
@@ -4698,7 +4672,6 @@
     <string name="diagnostics_expand_full">展開完整</string>
     <string name="diagnostics_omitted_lines">... (中間已省略 %1$d 行，點擊右上角展開完整查看) ...</string>
     <string name="stats_strokes_wan">%.1f萬</string>
-    <string name="stats_strokes_k">%.1fk</string>
     <string name="stats_date_pattern">yyyy年MM月dd日</string>
     <string name="about_disclaimer_download_body">應用內更新可能指向 GitHub 發布頁或第三方 CDN 鏡像。這些站點由各自營運方獨立維護，其可用性、下載內容與安全性不在本專案擔保範圍內，安裝前請自行核對安裝包來源與簽名</string>
     <string name="about_disclaimer_download_title">第三方下載渠道</string>
@@ -4766,7 +4739,6 @@
     <string name="backup_outcome_subtitle_ok">所選模組已還原並熱刷新生效</string>
     <string name="backup_outcome_timelapse">延時攝影幀已恢復：%1$d 幀</string>
     <string name="backup_outcome_title">恢復結果彙總</string>
-    <string name="backup_progress_count">%1$d / %2$d (%3$d%%)</string>
     <string name="backup_progress_inspecting">正在解析備份檔案…</string>
     <string name="backup_restore_partial_toast">恢復完成，但有部分項跳過或告警</string>
     <string name="book3d_arrange">調整頁序</string>
@@ -4835,7 +4807,6 @@
     <string name="stylus_huawei_model_gen2_desc">藍牙無線通信 · 4096級高精度壓感 · 360°隱形觸控雙擊 · 磁吸無線快充</string>
     <string name="stylus_huawei_model_gen3_desc">星閃 NearLink 無線傳輸 · 16384級超萬級壓感 · 筆身雙擊手勢 · 極速取樣與微秒級時延</string>
     <string name="stylus_huawei_model_pro_desc">星閃 NearLink 傳輸 · 16384級超萬級壓感 · 筆身輕捏/擠壓手勢 · 隱形觸控雙擊 · 內建微型線性微震</string>
-    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
     <string name="stylus_oppo_brand_name">OPPO Pencil / 一加手寫筆</string>
     <string name="stylus_oppo_edition_pro">Pro 版</string>
     <string name="stylus_oppo_edition_standard">標準版</string>
@@ -4850,14 +4821,10 @@
     <string name="stylus_vivo_edition_pencil2s">2s 世代 (Air)</string>
     <string name="stylus_vivo_edition_pencil3">第三代</string>
     <string name="stylus_vivo_model_pencil1_desc">筆跡預測 · 實體按鍵單擊切換 · 無筆身雙擊與書寫振動</string>
-    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
     <string name="stylus_vivo_model_pencil2_desc">筆跡預測 · 筆身雙擊切換 · 筆身書寫振動 (需系統書寫振動開關開啟) · 電容膜筆身無實體按鍵</string>
-    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
     <string name="stylus_vivo_model_pencil2_nv_desc">筆跡預測 · 筆身雙擊切換 · 無書寫振動 (NV 版無筆身馬達)</string>
-    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
     <string name="stylus_vivo_model_pencil2s_desc">筆跡預測 · 筆身雙擊切換 · 實體按鍵單擊切換 · 無書寫振動</string>
     <string name="stylus_vivo_model_pencil3_desc">筆跡預測 · 筆身雙擊切換 · 筆身書寫振動 (需系統書寫振動開關開啟)</string>
-    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
     <string name="stylus_xiaomi_edition_focus">焦點觸控筆</string>
     <string name="stylus_xiaomi_edition_focus_pro">Pro 版</string>
     <string name="stylus_xiaomi_edition_smart1">第一代</string>
@@ -5047,7 +5014,6 @@
     <string name="plugin_actions_title">動作</string>
     <string name="plugin_console">指令碼主控台</string>
     <string name="plugin_console_hint">在外掛沙盒中執行 JavaScript，可定義 main(params)，或以運算式結尾輸出其值</string>
-    <string name="plugin_console_placeholder">1 + 1</string>
     <string name="plugin_console_run">執行</string>
     <string name="plugin_console_running">執行中…</string>
     <string name="plugin_console_clear">清除輸出</string>
@@ -5152,7 +5118,6 @@
     <string name="plugin_market_open">外掛市集</string>
     <string name="plugin_market_open_with_updates">外掛市集（%1$d）</string>
     <string name="plugin_market_title">外掛市集</string>
-    <string name="plugin_market_subtitle">ReverieNook / ReveriePaint-Plugins</string>
     <string name="plugin_market_contribute">投稿外掛</string>
     <string name="plugin_market_refresh">重新整理</string>
     <string name="plugin_market_search_hint">搜尋市集外掛、作者、標籤…</string>
@@ -5329,7 +5294,6 @@
     <string name="canvas_memory_row_pool">圖塊快取池</string>
     <string name="guide_mode_off_short">關</string>
     <string name="layout_home_default_hidden">隱藏主頁</string>
-    <string name="layout_quick_slider_style_capy">Capy</string>
     <string name="layout_quick_slider_style_classic">經典線條</string>
     <string name="layout_quick_slider_style_desc">切換畫布側邊筆刷大小、不透明度與流量滑塊的視覺樣式</string>
     <string name="layout_quick_slider_style_pill">膠囊圓鈕</string>
@@ -5353,7 +5317,6 @@
     <string name="quick_shape_hint_triangle">拖曳三個頂點調整形狀，拖曳畫面移動整體</string>
     <string name="quick_shape_hold_delay">駐筆停留時間</string>
     <string name="quick_shape_hold_delay_hint">畫完停留多久觸發成形，越短越快但越容易誤觸</string>
-    <string name="quick_shape_hold_delay_ms">%d ms</string>
     <string name="quick_shape_settings_box_handles_hint">在矩形、四邊形和輪廓的四角與邊中點調整尺寸，保留獨立旋轉點</string>
     <string name="quick_shape_settings_contour_hint">編輯四邊形或輪廓時，按住按鈕並用另一根手指或筆拖曳控制點</string>
     <string name="quick_shape_settings_conversions">形狀轉換</string>
