@@ -16,6 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8D9E8F?style=flat-square" alt="License"></a>
   <a href="https://afdian.com/a/LanRhyme"><img src="https://img.shields.io/badge/Afdian-@LanRhyme-946ce6?style=flat-square" alt="Afdian"></a>
   <a href="https://discord.gg/yUVVJSpMW"><img src="https://img.shields.io/badge/Discord-Join%20Server-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://hosted.weblate.org/projects/reveriepaint/"><img src="https://hosted.weblate.org/widget/reveriepaint/app/svg-badge.svg" alt="Translate with Weblate"></a>
   <img src="https://img.shields.io/badge/QQ%20Group-729283213-12B7F5?style=flat-square" alt="QQ Group">
 </p>
 
@@ -74,6 +75,14 @@ ReveriePaint supports `.revplugin` extension packages so users can expand filter
 - **Plugin Licensing**: Independent non-commercial plugins and pure creative asset packs (`resource_pack`) are exempt from GPLv3 copyleft under the [ReveriePaint Plugin Exception](LICENSE-PLUGIN-EXCEPTION), see [Plugin Policy](docs/plugin/PLUGIN-POLICY.md)
 
 For plugin guides and authoring specs, visit [User Guide](https://reveriepaint.lanrhyme.top/docs/) or [Plugin System Docs](docs/plugin/README.md)
+
+---
+
+## Translations
+
+ReveriePaint uses [Weblate](https://hosted.weblate.org/projects/reveriepaint/) for community translation
+
+Japanese, Traditional Chinese, Spanish, Brazilian Portuguese, Russian and other languages are maintained on Weblate — no Git knowledge needed. See [Translation Guide](docs/community/TRANSLATION.md) and the [Weblate project](https://hosted.weblate.org/projects/reveriepaint/app/) for style guidelines and how to request a new language
 
 ---
 
