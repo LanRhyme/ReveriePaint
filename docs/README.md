@@ -26,6 +26,7 @@
 - [隐私说明 (PRIVACY)](./community/PRIVACY.md)
 - [茶绘中继节点贡献指南 (中文)](./community/COLLAB-RELAY-CONTRIBUTE.md) · [English](./community/COLLAB-RELAY-CONTRIBUTE_EN.md)
 - [键盘快捷键参考](./community/SHORTCUTS.md)
+- [多语言与翻译贡献指南 (TRANSLATION)](./community/TRANSLATION.md)
 
 ### 插件开发与架构（`docs/plugin/`）
 - [插件系统总览与安全架构](./plugin/README.md)
