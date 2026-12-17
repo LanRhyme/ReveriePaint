@@ -67,6 +67,7 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.ReTextButton
+import com.reverie.paint.ui.components.verticalFeatherEdge
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
@@ -123,6 +124,8 @@ fun WorkspaceSetupDialog(
         }
     }
 
+    val scrollState = rememberScrollState()
+
     ReDialogSurface(
         onDismissRequest = {},
         dismissOnBackdropTap = false,
@@ -141,7 +144,8 @@ fun WorkspaceSetupDialog(
                 // Give the confirmation button its space before measuring the scrolling settings.
                 .weight(1f, fill = false)
                 .heightIn(max = 560.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalFeatherEdge(scrollState)
+                .verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
