@@ -16,6 +16,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8D9E8F?style=flat-square" alt="License"></a>
   <a href="https://afdian.com/a/LanRhyme"><img src="https://img.shields.io/badge/Afdian-@LanRhyme-946ce6?style=flat-square" alt="Afdian"></a>
   <a href="https://discord.gg/yUVVJSpMW"><img src="https://img.shields.io/badge/Discord-%E5%8A%A0%E5%85%A5%E7%A4%BE%E5%8C%BA-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://hosted.weblate.org/projects/reveriepaint/"><img src="https://hosted.weblate.org/widget/reveriepaint/app/svg-badge.svg" alt="使用 Weblate 翻译"></a>
   <img src="https://img.shields.io/badge/QQ%E7%BE%A4-729283213-12B7F5?style=flat-square" alt="QQ Group">
 </p>
 
@@ -74,6 +75,14 @@ ReveriePaint 支持通过 `.revplugin` 扩展包按需扩展创作能力, 面向
 - **插件许可**: 附带 [ReveriePaint Plugin Exception](LICENSE-PLUGIN-EXCEPTION)，非商业独立插件与纯创意资源包不受 GPLv3 传染限制，商业闭源代码插件需事先获得书面授权，详见 [插件许可与合规政策](docs/plugin/PLUGIN-POLICY.md)
 
 想了解更多使用说明或自行制作插件, 可参阅 [官方使用指南](https://reveriepaint.lanrhyme.top/docs/) 与 [插件系统文档](docs/plugin/README.md)
+
+---
+
+## 翻译
+
+ReveriePaint 使用 [Weblate](https://hosted.weblate.org/projects/reveriepaint/) 进行社区本地化
+
+日语、繁体中文、西班牙语、巴西葡萄牙语、俄语等语言的翻译都在 Weblate 上维护，参与翻译不需要懂 Git。翻译规范与新语言申请见 [翻译指南](docs/community/TRANSLATION.md) 和 [Weblate 项目页](https://hosted.weblate.org/projects/reveriepaint/app/)
 
 ---
 
