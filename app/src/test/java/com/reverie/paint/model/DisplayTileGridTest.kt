@@ -178,7 +178,7 @@ class DisplayTileGridTest {
         // 用户实测无法操作的那份文档: 6400x10240 = 65.5MP = 250MB, 单张瓦片仍只有 1MB。
         // 旧规则 (>100MB 整图阈值) 会把它推给"全幅位图 + 2048 分块副本"的整图路径。
         assertTrue(DisplayTileGrid.shouldUse(6400, 10240, 6400, 10240, false, false))
-        assertEquals(6400L * 10240L * 4L, DisplayTileGrid.displayBytes(6400, 10240))
+        assertEquals(6424L * 10278L * 4L, DisplayTileGrid.displayBytes(6400, 10240))
         // 6000x6000 = 137MB 也在预算内
         assertTrue(DisplayTileGrid.shouldUse(6000, 6000, 6000, 6000, false, false))
     }
@@ -186,7 +186,7 @@ class DisplayTileGridTest {
     @Test
     fun `canvas beyond the tile budget falls back to the full image path`() {
         // 10000x20000 = 764MB: 瓦片网格也要 764MB, 不能赌一把分配。
-        assertEquals(10000L * 20000L * 4L, DisplayTileGrid.displayBytes(10000, 20000))
+        assertEquals(10038L * 20078L * 4L, DisplayTileGrid.displayBytes(10000, 20000))
         assertFalse(DisplayTileGrid.shouldUse(10000, 20000, 10000, 20000, false, false))
         // 预算可以按进程参数收紧 (A/B 与低内存设备)
         assertFalse(DisplayTileGrid.shouldUse(6400, 10240, 6400, 10240, false, false, budgetBytes = 64L shl 20))
@@ -194,5 +194,46 @@ class DisplayTileGridTest {
         // 预算 0 / 负数 = 关闭
         assertFalse(DisplayTileGrid.shouldUse(3840, 2160, 3840, 2160, false, false, budgetBytes = 0L))
         assertEquals(0L, DisplayTileGrid.displayBytes(0, 2160))
+    }
+
+    @Test
+    fun `each tile can sample both sides of seams including corners and one pixel tails`() {
+        val g = DisplayTileGrid(1025, 513)
+        var pixels = 0L
+        for (ty in 0 until g.rows) {
+            for (tx in 0 until g.cols) {
+                val rect = g.tileRect(tx, ty)
+                assertEquals(maxOf(0, rect[0] - 1), g.bufferLeft(tx))
+                assertEquals(maxOf(0, rect[1] - 1), g.bufferTop(ty))
+                assertEquals(minOf(g.width, rect[2] + 1), g.bufferLeft(tx) + g.bufferWidth(tx))
+                assertEquals(minOf(g.height, rect[3] + 1), g.bufferTop(ty) + g.bufferHeight(ty))
+                pixels += g.bufferWidth(tx).toLong() * g.bufferHeight(ty)
+            }
+        }
+        assertEquals(pixels * 4, DisplayTileGrid.displayBytes(g.width, g.height))
+    }
+
+    @Test
+    fun `single pixel updates refresh exactly the buffers that sample that pixel`() {
+        val g = DisplayTileGrid(9, 7, tileSize = 4)
+        val hits = IntArray(2 * g.tileCount)
+        for (y in 0 until g.height) {
+            for (x in 0 until g.width) {
+                val n = g.buffersIntersecting(x, y, x + 1, y + 1, hits)
+                var i = 0
+                for (ty in 0 until g.rows) {
+                    for (tx in 0 until g.cols) {
+                        if (x - g.bufferLeft(tx) !in 0 until g.bufferWidth(tx)) continue
+                        if (y - g.bufferTop(ty) !in 0 until g.bufferHeight(ty)) continue
+                        assertEquals(tx, hits[2 * i])
+                        assertEquals(ty, hits[2 * i + 1])
+                        i++
+                    }
+                }
+                assertEquals(i, n)
+            }
+        }
+        assertEquals(0, g.buffersIntersecting(4, 4, 4, 5, hits))
+        assertEquals(0, g.buffersIntersecting(-1, 0, 0, 1, hits))
     }
 }

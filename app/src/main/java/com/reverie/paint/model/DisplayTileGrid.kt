@@ -7,10 +7,8 @@ package com.reverie.paint.model
 /**
  * 512 显示瓦片网格的**纯几何** (无 Android 依赖, 可 JVM 单测)。
  *
- * 整张显示位图 (w x h) 换成覆盖全文档的固定网格, 瓦片边长 [TILE]。边角瓦片按实际
- * 余数分配尺寸, 总像素严格等于 `w * h` —— 换网格不额外膨胀显存, 但每帧只有脏区命中的
- * 那几张瓦片会被 `lockPixels` 重写, 其余瓦片的 `Bitmap` 引用原封不动, HWUI 的纹理缓存
- * 直接命中。
+ * 逻辑瓦片无重叠。实际位图在内部边界多存一圈邻居像素, 供双线性过滤跨界采样。
+ * 只画逻辑区域, 避免半透明内容重复叠加。脏区也要命中持有这些像素的相邻位图。
  *
  * 坐标一律是**文档/显示位图像素** (1:1 渲染路径下两者相同)。矩形用 `[left, top, right,
  * bottom)`, right/bottom 为开区间。
@@ -42,6 +40,23 @@ class DisplayTileGrid(
 
     /** 第 [ty] 行的瓦片高: 整行 [tileSize], 末行取余数。 */
     fun tileHeight(ty: Int): Int = (height - ty * tileSize).coerceAtMost(tileSize)
+
+    fun bufferLeft(tx: Int): Int = (tileLeft(tx) - 1).coerceAtLeast(0)
+
+    fun bufferTop(ty: Int): Int = (tileTop(ty) - 1).coerceAtLeast(0)
+
+    fun bufferWidth(tx: Int): Int = (tileLeft(tx) + tileWidth(tx) + 1).coerceAtMost(width) - bufferLeft(tx)
+
+    fun bufferHeight(ty: Int): Int = (tileTop(ty) + tileHeight(ty) + 1).coerceAtMost(height) - bufferTop(ty)
+
+    fun buffersIntersecting(left: Int, top: Int, right: Int, bottom: Int, out: IntArray): Int {
+        val l = left.coerceAtLeast(0)
+        val t = top.coerceAtLeast(0)
+        val r = right.coerceAtMost(width)
+        val b = bottom.coerceAtMost(height)
+        if (r <= l || b <= t) return 0
+        return tilesIntersecting(l - 1, t - 1, r + 1, b + 1, out)
+    }
 
     fun tileIndex(tx: Int, ty: Int): Int = ty * cols + tx
 
@@ -124,17 +139,19 @@ class DisplayTileGrid(
          */
         const val DEFAULT_TILE_BUDGET_BYTES = 320L * 1024L * 1024L
 
-        /** 整张显示瓦片的字节数 (ARGB_8888)。瓦片严格铺满文档, 故等于 `w * h * 4`。 */
+        /** 整张显示瓦片的字节数 (ARGB_8888)。每条内部边界的两侧各多存一个像素。 */
         fun displayBytes(width: Int, height: Int): Long {
             if (width <= 0 || height <= 0) return 0L
-            return width.toLong() * height.toLong() * 4L
+            val paddedWidth = width + 2L * ((width - 1) / TILE)
+            val paddedHeight = height + 2L * ((height - 1) / TILE)
+            return paddedWidth * paddedHeight * 4L
         }
 
         /**
          * 这一帧是否走瓦片路径。只有文档与显示缓冲 1:1 时才走: 缩放回退路径的映射与网格
          * 不同源; 动画播放按帧缓存整图; 回放页直接画整图。
          *
-         * **大画布 (超过 HWUI 100MB 单图阈值) 同样走瓦片路径**: 单张瓦片固定 512x512 = 1MB,
+         * **大画布 (超过 HWUI 100MB 单图阈值) 同样走瓦片路径**: 单张瓦片最大 514x514 = 1MB,
          * 与 HWUI 的单图上限无关; 而整图路径在超大画布上要为 front/back 各留一份全幅位图,
          * 再叠一份 2048 分块的「整图副本」(见 `LargeBitmapTilingPolicy`), 且每帧要把脏区
          * 从全幅位图 memcpy 进 16MB 的分块 —— 用户实测 6400x10240 (256MB) 文档在整图路径下

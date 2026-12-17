@@ -84,7 +84,7 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
     for (d in 0 until dirtyCount) {
         val b = d * 4
         val n =
-            grid.tilesIntersecting(
+            grid.buffersIntersecting(
                 dirtyRects[b],
                 dirtyRects[b + 1],
                 dirtyRects[b] + dirtyRects[b + 2],
@@ -124,10 +124,10 @@ internal fun PaintViewModel.doRenderTiles(w: Int, h: Int) {
         val idx = hitList[k]
         val tx = idx % cols
         val ty = idx / cols
-        val tw = grid.tileWidth(tx)
-        val th = grid.tileHeight(ty)
-        val left = grid.tileLeft(tx)
-        val top = grid.tileTop(ty)
+        val tw = grid.bufferWidth(tx)
+        val th = grid.bufferHeight(ty)
+        val left = grid.bufferLeft(tx)
+        val top = grid.bufferTop(ty)
         val old = tiles.get(idx)
         val validOld = old != null && !old.isRecycled && old.width == tw && old.height == th
         // 位图尺寸对不上 (角落瓦片/文档尺寸变了) 只能整块写。
@@ -371,7 +371,7 @@ private fun PaintViewModel.ensureDisplayTileGrid(w: Int, h: Int): PublishedTiles
                 for (tx in 0 until grid.cols) {
                     a.set(
                         grid.tileIndex(tx, ty),
-                        Bitmap.createBitmap(grid.tileWidth(tx), grid.tileHeight(ty), Bitmap.Config.ARGB_8888),
+                        Bitmap.createBitmap(grid.bufferWidth(tx), grid.bufferHeight(ty), Bitmap.Config.ARGB_8888),
                     )
                 }
             }
@@ -529,7 +529,12 @@ private fun PaintViewModel.composeTileSnapshot(grid: DisplayTileGrid, tiles: Ato
             for (tx in 0 until grid.cols) {
                 val b = tiles.get(grid.tileIndex(tx, ty)) ?: continue
                 if (b.isRecycled) continue
-                drawBitmap(b, grid.tileLeft(tx).toFloat(), grid.tileTop(ty).toFloat(), paint)
+                val x = grid.tileLeft(tx)
+                val y = grid.tileTop(ty)
+                save()
+                clipRect(x, y, x + grid.tileWidth(tx), y + grid.tileHeight(ty))
+                drawBitmap(b, grid.bufferLeft(tx).toFloat(), grid.bufferTop(ty).toFloat(), paint)
+                restore()
             }
         }
     }

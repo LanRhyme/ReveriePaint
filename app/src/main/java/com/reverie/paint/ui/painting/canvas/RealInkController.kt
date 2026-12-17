@@ -61,7 +61,7 @@ internal class RealInkController(private val view: CanvasTouchView) : RealInkSin
     @Volatile
     var pose: CanvasPose? = null
 
-    /** 与主画布的放大插值开关同步。 */
+    /** 与主画布当前缩放比例下的采样方式同步。 */
     @Volatile
     var interpolate: Boolean = false
 
@@ -1416,7 +1416,7 @@ internal class RealInkController(private val view: CanvasTouchView) : RealInkSin
             val idx = grid.tileIndex(tx, ty)
             val bmp = tiles.tiles.get(idx) ?: continue
             if (bmp.isRecycled) continue
-            tileDrawer.draw(c, idx, grid.tileCount, bmp, grid.tileLeft(tx) - p.halfW, grid.tileTop(ty) - p.halfH,
+            tileDrawer.draw(c, grid, tx, ty, bmp, grid.tileLeft(tx) - p.halfW, grid.tileTop(ty) - p.halfH,
                 filter)
             drew = true
         }

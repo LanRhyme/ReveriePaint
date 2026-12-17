@@ -245,18 +245,18 @@ internal fun CanvasTouchView.drawDisplayTiles(canvas: Canvas, tiles: com.reverie
         if (tile.isRecycled) continue
         // 交给 HWUI 之前登记: 之后渲染线程不再就地写这张位图 (见 PublishedTiles.drawnByView)。
         tiles.markDrawn(idx)
-        // 过滤开着时不能直接 drawBitmap: 边上会采到瓦片外的透明, 棋盘格透成网格。
         clampedTiles.draw(
-            canvas,
-            idx,
-            grid.tileCount,
-            tile,
+            canvas, grid, tx, ty, tile,
             grid.tileLeft(tx) - halfW,
             grid.tileTop(ty) - halfH,
             directBitmapPaint.isFilterBitmap,
         )
     }
 }
+
+// scale 已包含适屏比例。缩小时始终过滤, 避免最近邻采样跳过细线。
+internal fun shouldFilterCanvasBitmap(scale: Float, magnificationInterpolation: Boolean): Boolean =
+    scale < 1f || magnificationInterpolation
 
 internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
     superOnDraw(canvas)
@@ -307,9 +307,10 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
         }
 
         // 绘制真实画布像素
-        directBitmapPaint.isFilterBitmap = v.magnificationInterpolation
+        val filter = shouldFilterCanvasBitmap(scale, v.magnificationInterpolation)
+        directBitmapPaint.isFilterBitmap = filter
         directBitmapPaint.isAntiAlias = v.magnificationInterpolation
-        realInk.interpolate = v.magnificationInterpolation
+        realInk.interpolate = filter
         if (tiles != null) {
             if (largeBitmapTiles != null) {
                 releaseLargeBitmapTiles()

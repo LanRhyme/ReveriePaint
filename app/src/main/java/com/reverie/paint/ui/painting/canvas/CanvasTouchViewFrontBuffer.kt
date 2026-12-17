@@ -118,8 +118,8 @@ internal fun CanvasTouchView.sampleColorAtScreenPos(screenPos: Offset) {
         val idx = tiles.grid.tileIndexAt(ix, iy)
         val tile = if (idx >= 0) tiles.tiles.get(idx) else null
         if (tile != null && !tile.isRecycled) {
-            val lx = ix - tiles.grid.tileLeft(idx % tiles.grid.cols)
-            val ly = iy - tiles.grid.tileTop(idx / tiles.grid.cols)
+            val lx = ix - tiles.grid.bufferLeft(idx % tiles.grid.cols)
+            val ly = iy - tiles.grid.bufferTop(idx / tiles.grid.cols)
             if (lx in 0 until tile.width && ly in 0 until tile.height) {
                 tile.getPixels(pixelScratch, 0, 1, lx, ly, 1, 1)
                 pickerCurrentColor?.value = Color(pixelScratch[0])
