@@ -5328,4 +5328,12 @@
     <string name="workspace_setup_shader_title">动态背景动画</string>
     <string name="workspace_setup_subtitle">开画之前，先照自己的习惯挑好起始界面和显示比例喵</string>
     <string name="workspace_setup_title">欢迎来到 ReveriePaint 喵！(ฅ^ω^*ฅ)</string>
+    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
+    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
+    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
+    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
+    <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
+    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
+    <string name="shortcut_preset_photoshop">Photoshop</string>
+    <string name="shortcut_preset_csp">Clip Studio Paint</string>
 </resources>

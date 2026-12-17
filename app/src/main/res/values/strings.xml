@@ -978,8 +978,8 @@
     <string name="shortcut_def_anim_onion">Toggle Onion Skin</string>
     <string name="shortcut_def_anim_timeline">Timeline Panel</string>
     <string name="shortcut_preset_default">Default (Krita)</string>
-    <string name="shortcut_preset_photoshop" translatable="false">Photoshop</string>
-    <string name="shortcut_preset_csp" translatable="false">Clip Studio Paint</string>
+    <string name="shortcut_preset_photoshop">Photoshop</string>
+    <string name="shortcut_preset_csp">Clip Studio Paint</string>
     <string name="shortcut_preset_one_hand">One Hand (No Ctrl)</string>
     <string name="shortcut_preset_applied">Scheme applied: %1$s</string>
     <string name="shortcut_toast_colors_reset">Default foreground and background restored</string>
@@ -2928,7 +2928,7 @@
     <string name="stylus_huawei_model">Stylus Hardware Model</string>
     <string name="stylus_huawei_auto_model">Auto Detect (%s)</string>
     <string name="stylus_huawei_model_pro">HUAWEI M-Pencil Pro (NearLink/Pinch)</string>
-    <string name="stylus_huawei_model_pro_name" translatable="false">HUAWEI M-Pencil Pro</string>
+    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
     <string name="stylus_huawei_edition_pro">Pro (NearLink / Pinch)</string>
     <string name="stylus_huawei_model_pro_desc">NearLink wireless · 16384 pressure levels · Barrel pinch/squeeze · Invisible double-tap · Built-in linear haptics</string>
     <string name="stylus_huawei_model_gen3">HUAWEI M-Pencil (3rd Gen NearLink)</string>
@@ -2989,22 +2989,22 @@
     <string name="stylus_vivo_model">Stylus Hardware Model</string>
     <string name="stylus_vivo_auto_model">Auto Detect (%s)</string>
     <string name="stylus_vivo_model_pencil2">vivo Pencil2 / iQOO Pencil (2nd Gen)</string>
-    <string name="stylus_vivo_model_pencil2_name" translatable="false">vivo Pencil2 / iQOO Pencil</string>
+    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
     <string name="stylus_vivo_edition_pencil2">2nd Gen</string>
     <string name="stylus_vivo_model_pencil2_desc">Stroke prediction · Barrel double-tap · Writing vibration (requires system toggle) · Buttonless capacitive barrel</string>
     <string name="stylus_vivo_model_pencil2_nv">vivo Pencil2 NV (No Vibration)</string>
-    <string name="stylus_vivo_model_pencil2_nv_name" translatable="false">vivo Pencil2 NV</string>
+    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
     <string name="stylus_vivo_edition_pencil2_nv">2nd Gen NV</string>
     <string name="stylus_vivo_model_pencil2_nv_desc">Stroke prediction · Barrel double-tap · No writing vibration (NV edition lacks motor)</string>
-    <string name="stylus_vivo_model_pencil2s" translatable="false">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
+    <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
     <string name="stylus_vivo_edition_pencil2s">2s Gen (Air)</string>
     <string name="stylus_vivo_model_pencil2s_desc">Stroke prediction · Barrel double-tap · Physical button click · No writing vibration</string>
     <string name="stylus_vivo_model_pencil3">vivo Pencil3 / iQOO Pencil3 (3rd Gen)</string>
-    <string name="stylus_vivo_model_pencil3_name" translatable="false">vivo Pencil3 / iQOO Pencil3</string>
+    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
     <string name="stylus_vivo_edition_pencil3">3rd Gen</string>
     <string name="stylus_vivo_model_pencil3_desc">Stroke prediction · Barrel double-tap · Writing vibration (requires system toggle)</string>
     <string name="stylus_vivo_model_pencil1">vivo Pencil (1st Gen)</string>
-    <string name="stylus_vivo_model_pencil1_name" translatable="false">vivo Pencil</string>
+    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
     <string name="stylus_vivo_edition_pencil1">1st Gen</string>
     <string name="stylus_vivo_model_pencil1_desc">Stroke prediction · Physical button click · No barrel double-tap or writing vibration</string>
     <string name="stylus_vivo_no_vibrate_badge">No Writing Vibration</string>

@@ -54,11 +54,21 @@
 - 应用名：`ReveriePaint`
 - 纯符号 / 占位符格式：`%s`、`%1$d × %2$d`、`180°`、`±%d°`、`%d%%`
 - 文件格式 / 功能缩写：`WebP`、`MP4`、`720P`、`+%1$d`
-- 品牌与设备型号：`HUAWEI M-Pencil Pro`、`vivo Pencil3 / iQOO Pencil3`、`Photoshop`、`Clip Studio Paint`
+- 符号与型号代号：品牌名与产品代号本身不翻译（`M-Pencil`、`Pencil2`、`Pro`、`NV`、`2nd Gen`）
 - 专有名词 / 标识：`Capy`、`OKLCH`、`REVERIE`、`Beta`
 - 插件市场路径：`ReverieNook / ReveriePaint-Plugins`
 
 新增这类文案时，请在 `values/strings.xml` 中加上 `translatable="false"`，然后运行 `./scripts/check_i18n.sh` 确认门禁通过
+
+### 产品名与设备型号：可翻译，但遵循官方本地化名称
+
+手写笔、数位板、桌面软件的**整条产品名**保留为可翻译条目，不标 `translatable="false"`。原因：中文与英文的官方名称可能不同，例如：
+
+- `OPPO Pencil / OnePlus Stylus` ↔ `OPPO Pencil / 一加智能手写笔`
+- `Xiaomi Focus Pen` ↔ `小米焦点触控笔`
+- `HONOR Magic-Pencil` ↔ `荣耀 Magic-Pencil`
+
+译者约定：使用厂商的官方本地化名称；品牌名和型号代号（`M-Pencil`、`Pencil2`、`Pro`、`NV`、`2nd Gen`）保持原样；没有官方译名时保留英文原文，不要音译或意译
 
 > 参与持久化或逻辑比较的值（如笔刷分组 `BrushGroupIds`）必须使用稳定的 ASCII ID，不得把可翻译的显示名当主键
 

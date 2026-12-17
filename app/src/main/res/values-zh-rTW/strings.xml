@@ -5330,4 +5330,12 @@
     <string name="theme_home_shader_follow_artwork_title">從焦點畫作擷取氛圍色</string>
     <string name="tool_guide_lines">輔助線</string>
     <string name="tool_guide_lines_desc">顯示或隱藏繪圖輔助線，不影響吸附輔助</string>
+    <string name="stylus_huawei_model_pro_name">HUAWEI M-Pencil Pro</string>
+    <string name="stylus_vivo_model_pencil1_name">vivo Pencil</string>
+    <string name="stylus_vivo_model_pencil2_name">vivo Pencil2 / iQOO Pencil</string>
+    <string name="stylus_vivo_model_pencil2_nv_name">vivo Pencil2 NV</string>
+    <string name="stylus_vivo_model_pencil2s">iQOO Pencil Air / vivo Pencil2s / iQOO Pencil2s</string>
+    <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
+    <string name="shortcut_preset_photoshop">Photoshop</string>
+    <string name="shortcut_preset_csp">Clip Studio Paint</string>
 </resources>
