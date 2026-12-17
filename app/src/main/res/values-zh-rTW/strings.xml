@@ -5303,4 +5303,25 @@
     <string name="home_news_action_check_update">檢查應用更新</string>
     <string name="home_news_prev_item">上一則資訊</string>
     <string name="home_news_next_item">下一則資訊</string>
+
+    <!-- 工作區首次設定 -->
+    <string name="layout_app_ui_scale_title">整體介面縮放</string>
+    <string name="layout_app_ui_scale_desc">調整所有頁面與對話框的介面大小</string>
+    <string name="layout_app_font_scale_title">字型大小</string>
+    <string name="layout_app_font_scale_desc">獨立調整整個應用程式的文字大小</string>
+    <string name="workspace_setup_title">歡迎使用 ReveriePaint</string>
+    <string name="workspace_setup_subtitle">依照你的使用習慣選擇起始畫面與顯示比例</string>
+    <string name="workspace_setup_home_title">畫室首頁</string>
+    <string name="workspace_setup_home_desc_on">顯示最近作品、創作節奏、畫室資訊與外掛小工具</string>
+    <string name="workspace_setup_home_desc_off">隱藏畫室首頁，啟動後直接進入畫廊，並簡化底部導覽列</string>
+    <string name="workspace_setup_home_enable">開啟首頁</string>
+    <string name="workspace_setup_home_hide">僅保留畫廊</string>
+    <string name="workspace_setup_shader_title">動態背景</string>
+    <string name="workspace_setup_shader_desc">在畫室首頁與畫廊顯示柔和的主題色流光</string>
+    <string name="workspace_setup_shader_desc_perf_off">依照裝置效能測試，建議關閉以維持流暢</string>
+    <string name="workspace_setup_preview_title">即時縮放預覽</string>
+    <string name="workspace_setup_preview_body">按鈕、面板與文字會依此比例顯示</string>
+    <string name="workspace_setup_reset_scale">重設</string>
+    <string name="workspace_setup_footer_hint">這些選項之後都可以在設定中調整</string>
+    <string name="workspace_setup_confirm">開始創作</string>
 </resources>

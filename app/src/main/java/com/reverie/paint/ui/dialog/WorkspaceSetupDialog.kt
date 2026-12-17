@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -125,6 +126,7 @@ fun WorkspaceSetupDialog(
     ReDialogSurface(
         onDismissRequest = {},
         dismissOnBackdropTap = false,
+        modifier = Modifier.safeDrawingPadding(),
         maxWidth = 460.dp,
         containerColor = colors.panel,
         properties = DialogProperties(
@@ -136,6 +138,8 @@ fun WorkspaceSetupDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // Give the confirmation button its space before measuring the scrolling settings.
+                .weight(1f, fill = false)
                 .heightIn(max = 560.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -333,16 +337,18 @@ fun WorkspaceSetupDialog(
                 fontSize = 11.sp,
                 lineHeight = 15.sp,
             )
-
-            ReTextButton(
-                text = stringResource(R.string.workspace_setup_confirm),
-                onClick = {
-                    onComplete(enableStudioHome, enableShader, draftUiScale, draftFontScale)
-                },
-                primary = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
         }
+        Spacer(Modifier.height(12.dp))
+        ReTextButton(
+            text = stringResource(R.string.workspace_setup_confirm),
+            onClick = {
+                onComplete(enableStudioHome, enableShader, draftUiScale, draftFontScale)
+            },
+            primary = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp),
+        )
     }
 }
 
