@@ -4,13 +4,9 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +21,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -33,6 +32,10 @@ import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.ShapeFillMode
 import com.reverie.paint.model.ShapeNode
 import com.reverie.paint.model.ShapeType
+import com.reverie.paint.model.ShapePivot
+import com.reverie.paint.ui.components.ReDropdownMenu
+import com.reverie.paint.ui.components.ReDropdownMenuItem
+import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -41,7 +44,7 @@ import kotlin.math.roundToInt
 private fun getShapeTypeOptions(): List<ToolDropdownItemData<ShapeType>> {
     @Composable
     fun option(type: ShapeType, iconRes: Int) =
-        ToolDropdownItemData(type, iconRes, androidx.compose.ui.res.stringResource(type.labelRes()))
+        ToolDropdownItemData(type, iconRes, stringResource(type.labelRes()))
     return listOf(
         option(ShapeType.LINE, R.drawable.ic_minus),
         option(ShapeType.RECT, R.drawable.ic_rect),
@@ -51,7 +54,7 @@ private fun getShapeTypeOptions(): List<ToolDropdownItemData<ShapeType>> {
         option(ShapeType.STAR, R.drawable.ic_star),
         option(ShapeType.POLYLINE, R.drawable.ic_line),
         option(ShapeType.POLYGON, R.drawable.ic_polyline),
-        option(ShapeType.BEZIER, R.drawable.ic_copy),
+        option(ShapeType.BEZIER, R.drawable.ic_shape_bezier),
     )
 }
 
@@ -59,7 +62,7 @@ private fun getShapeTypeOptions(): List<ToolDropdownItemData<ShapeType>> {
 private fun getShapeFillOptions(): List<ToolDropdownItemData<ShapeFillMode>> {
     @Composable
     fun option(mode: ShapeFillMode, iconRes: Int) =
-        ToolDropdownItemData(mode, iconRes, androidx.compose.ui.res.stringResource(mode.labelRes()))
+        ToolDropdownItemData(mode, iconRes, stringResource(mode.labelRes()))
     return listOf(
         option(ShapeFillMode.STROKE, R.drawable.ic_shape_stroke),
         option(ShapeFillMode.FILL, R.drawable.ic_shape_fill),
@@ -141,54 +144,65 @@ fun ShapeToolPanel(
                 }
 
                 // 3. 各形状专属开关与约束
-                when (currentType) {
-                    ShapeType.RECT, ShapeType.ROUNDED_RECT -> {
-                        ToolFloatChip(
-                            label = androidx.compose.ui.res.stringResource(R.string.shape_keep_aspect),
-                            selected = state.keepAspect,
-                            onClick = {
-                                val next = !state.keepAspect
-                                state.keepAspect = next
-                                vm.updateShapeKeepAspect(next)
-                            },
-                        )
-                    }
-                    ShapeType.ELLIPSE -> {
-                        ToolFloatChip(
-                            label = androidx.compose.ui.res.stringResource(R.string.shape_perfect_circle),
-                            selected = state.keepAspect,
-                            onClick = {
-                                val next = !state.keepAspect
-                                state.keepAspect = next
-                                vm.updateShapeKeepAspect(next)
-                            },
-                        )
-                    }
-                    ShapeType.POLYLINE, ShapeType.POLYGON, ShapeType.BEZIER -> {
-                        if (state.nodes.isNotEmpty()) {
-                            ToolFloatChip(label = androidx.compose.ui.res.stringResource(R.string.selection_undo_point), onClick = { vm.undoShapeNode() })
-                        }
-                        if (currentType != ShapeType.POLYGON) {
-                            ToolFloatChip(
-                                label = androidx.compose.ui.res.stringResource(R.string.shape_close),
-                                selected = state.closed,
-                                onClick = { state.closed = !state.closed },
-                            )
-                        }
-                        Text(
-                            androidx.compose.ui.res.pluralStringResource(R.plurals.shape_node_count, state.nodes.size, state.nodes.size),
-                            color = Morandi.subText,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    ShapeType.LINE, ShapeType.REGULAR_POLYGON, ShapeType.STAR -> Unit
+                val box = currentType == ShapeType.RECT || currentType == ShapeType.ROUNDED_RECT ||
+                    currentType == ShapeType.ELLIPSE
+                val hasNodes = currentType == ShapeType.POLYLINE || currentType == ShapeType.POLYGON ||
+                    currentType == ShapeType.BEZIER
+                if (box) {
+                    val circle = currentType == ShapeType.ELLIPSE
+                    ToolActionButton(
+                        iconRes = R.drawable.ic_link,
+                        label = stringResource(if (circle) R.string.shape_perfect_circle else R.string.shape_keep_aspect),
+                        modifier = Modifier.semantics { selected = state.keepAspect },
+                        active = state.keepAspect,
+                        onClick = {
+                            state.keepAspect = !state.keepAspect
+                            vm.updateShapeKeepAspect(state.keepAspect)
+                        },
+                    )
                 }
+                if (hasNodes) {
+                    if (state.nodes.isNotEmpty()) {
+                        ToolActionButton(
+                            iconRes = R.drawable.ic_undo,
+                            label = stringResource(R.string.selection_undo_point),
+                            onClick = { vm.undoShapeNode() },
+                        )
+                    }
+                    if (currentType != ShapeType.POLYGON) {
+                        ToolActionButton(
+                            iconRes = R.drawable.ic_select_polygon,
+                            label = stringResource(R.string.shape_close),
+                            modifier = Modifier.semantics { selected = state.closed },
+                            active = state.closed,
+                            onClick = { state.closed = !state.closed },
+                        )
+                    }
+                    Text(
+                        androidx.compose.ui.res.pluralStringResource(R.plurals.shape_node_count, state.nodes.size, state.nodes.size),
+                        color = Morandi.subText,
+                        fontSize = 12.sp,
+                    )
+                } else {
+                    ToolActionButton(
+                        iconRes = R.drawable.ic_focus_view,
+                        label = stringResource(R.string.shape_from_center_short),
+                        description = stringResource(R.string.shape_from_center),
+                        modifier = Modifier.semantics { selected = state.fromCenter },
+                        active = state.fromCenter,
+                        onClick = {
+                            state.fromCenter = !state.fromCenter
+                            vm.saveToolOptions()
+                        },
+                    )
+                }
+                if (box) ShapePivotMenu(vm)
 
                 // 4. 属性展开按钮 (仅在有可调节滑块属性时显示)
                 if (hasProps) {
                     ToolActionButton(
                         iconRes = R.drawable.ic_sliders,
-                        label = if (propsOpen) androidx.compose.ui.res.stringResource(R.string.selection_collapse) else androidx.compose.ui.res.stringResource(R.string.selection_props),
+                        label = if (propsOpen) stringResource(R.string.selection_collapse) else stringResource(R.string.selection_props),
                         active = propsOpen,
                         onClick = { propsOpen = !propsOpen },
                     )
@@ -197,14 +211,20 @@ fun ShapeToolPanel(
                 // 5. 动作操作: 确认完成 (✔) 与 取消 (✕)
                 if (state.active) {
                     ToolActionButton(
+                        iconRes = R.drawable.ic_copy,
+                        label = stringResource(R.string.shape_duplicate),
+                        enabled = if (hasNodes) state.nodes.size >= 2 else state.p1 != state.p2,
+                        onClick = { vm.commitActiveShape(duplicate = true) },
+                    )
+                    ToolActionButton(
                         iconRes = R.drawable.ic_check,
-                        label = androidx.compose.ui.res.stringResource(R.string.confirm),
+                        label = stringResource(R.string.confirm),
                         primary = true,
                         onClick = { vm.commitActiveShape() },
                     )
                     ToolActionButton(
                         iconRes = R.drawable.ic_x,
-                        label = androidx.compose.ui.res.stringResource(R.string.cancel),
+                        label = stringResource(R.string.cancel),
                         danger = true,
                         onClick = { vm.cancelActiveShape() },
                     )
@@ -223,7 +243,7 @@ fun ShapeToolPanel(
                 ) {
                     if (hasStrokeSlider) {
                         ToolFloatSlider(
-                            label = androidx.compose.ui.res.stringResource(R.string.shape_stroke_width),
+                            label = stringResource(R.string.shape_stroke_width),
                             valueText = "${strokeWidth.roundToInt()}px",
                             range = 1f..100f,
                             value = strokeWidth,
@@ -237,7 +257,7 @@ fun ShapeToolPanel(
                     when (currentType) {
                         ShapeType.ROUNDED_RECT -> {
                             ToolFloatSlider(
-                                label = androidx.compose.ui.res.stringResource(R.string.shape_corner_radius),
+                                label = stringResource(R.string.shape_corner_radius),
                                 valueText = "${state.cornerRadius.roundToInt()}px",
                                 range = 0f..120f,
                                 value = state.cornerRadius,
@@ -247,7 +267,7 @@ fun ShapeToolPanel(
                         }
                         ShapeType.REGULAR_POLYGON -> {
                             ToolFloatSlider(
-                                label = androidx.compose.ui.res.stringResource(R.string.shape_polygon_sides),
+                                label = stringResource(R.string.shape_polygon_sides),
                                 valueText = "${state.polygonSides}",
                                 range = 3f..16f,
                                 value = state.polygonSides.toFloat(),
@@ -257,7 +277,7 @@ fun ShapeToolPanel(
                         }
                         ShapeType.STAR -> {
                             ToolFloatSlider(
-                                label = androidx.compose.ui.res.stringResource(R.string.shape_star_points),
+                                label = stringResource(R.string.shape_star_points),
                                 valueText = "${state.starPoints}",
                                 range = 3f..12f,
                                 value = state.starPoints.toFloat(),
@@ -265,7 +285,7 @@ fun ShapeToolPanel(
                                 labelWidth = 56.dp,
                             )
                             ToolFloatSlider(
-                                label = androidx.compose.ui.res.stringResource(R.string.shape_star_inner_ratio),
+                                label = stringResource(R.string.shape_star_inner_ratio),
                                 valueText = "${(state.starInnerRatio * 100).roundToInt()}%",
                                 range = 0.1f..0.9f,
                                 value = state.starInnerRatio,
@@ -279,4 +299,60 @@ fun ShapeToolPanel(
             }
         }
     }
+}
+
+@Composable
+private fun ShapePivotMenu(vm: PaintViewModel) {
+    val state = vm.shapeState
+    var open by remember { mutableStateOf(false) }
+    fun select(pivot: ShapePivot) {
+        state.pivot = pivot
+        state.centeredCopy = false
+        vm.saveToolOptions()
+        open = false
+    }
+    Box {
+        ToolDropdownTriggerButton(
+            iconRes = R.drawable.ic_grid,
+            label = stringResource(R.string.shape_pivot),
+            expanded = open,
+            active = state.effectivePivot != ShapePivot.AUTO,
+            onClick = { open = !open },
+        )
+        ReDropdownMenu(expanded = open, onDismissRequest = { open = false }, minWidth = 264.dp) {
+            ReDropdownMenuItem(
+                text = stringResource(R.string.shape_pivot_auto),
+                selected = state.pivot == ShapePivot.AUTO && !state.centeredCopy,
+                onClick = { select(ShapePivot.AUTO) },
+            )
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ShapePivot.entries.drop(1).chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        for (pivot in row) {
+                            ReTextButton(
+                                text = stringResource(pivot.labelRes()),
+                                modifier = Modifier.weight(1f),
+                                primary = state.effectivePivot == pivot,
+                                fontSize = 12.sp,
+                                onClick = { select(pivot) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun ShapePivot.labelRes() = when (this) {
+    ShapePivot.AUTO -> R.string.shape_pivot_auto
+    ShapePivot.TOP_LEFT -> R.string.shape_pivot_top_left
+    ShapePivot.TOP -> R.string.shape_pivot_top
+    ShapePivot.TOP_RIGHT -> R.string.shape_pivot_top_right
+    ShapePivot.LEFT -> R.string.shape_pivot_left
+    ShapePivot.CENTER -> R.string.shape_pivot_center
+    ShapePivot.RIGHT -> R.string.shape_pivot_right
+    ShapePivot.BOTTOM_LEFT -> R.string.shape_pivot_bottom_left
+    ShapePivot.BOTTOM -> R.string.shape_pivot_bottom
+    ShapePivot.BOTTOM_RIGHT -> R.string.shape_pivot_bottom_right
 }

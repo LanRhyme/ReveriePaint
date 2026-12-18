@@ -298,6 +298,8 @@ internal fun CanvasTouchView.handleShapeDown(docPos: Offset) {
     }
 }
 
+private fun Offset.point() = Point2D(x, y)
+
 internal fun CanvasTouchView.handleShapeMove(docPos: Offset) {
     val v = vm ?: return
     val state = v.shapeState
@@ -309,35 +311,56 @@ internal fun CanvasTouchView.handleShapeMove(docPos: Offset) {
                 state.p1 = state.dragP1 + delta
                 state.p2 = state.dragP2 + delta
             }
-            handle == ShapeHandleId.LINE_P1 -> {
+            handle == ShapeHandleId.LINE_P1 || handle == ShapeHandleId.LINE_P2 -> {
                 val delta = docPos - state.dragStartDocPos
-                state.p1 = state.dragP1 + delta
-            }
-            handle == ShapeHandleId.LINE_P2 -> {
-                val delta = docPos - state.dragStartDocPos
-                state.p2 = state.dragP2 + delta
+                val centered = if (shapeCreatedOnCurrentTouch) state.fromCenter else state.fromCenter || state.centeredCopy
+                if (handle == ShapeHandleId.LINE_P1) {
+                    state.p1 = state.dragP1 + delta
+                    if (centered) state.p2 = state.dragP2 - delta
+                } else {
+                    state.p2 = state.dragP2 + delta
+                    if (centered) state.p1 = state.dragP1 - delta
+                }
             }
             handle == ShapeHandleId.ROTATE -> {
-                val p2Eff = ShapeGeometry.effectiveBoxEnd(
-                    Point2D(state.p1.x, state.p1.y),
-                    Point2D(state.p2.x, state.p2.y),
-                    state.keepAspect,
-                )
-                val centerX = (state.p1.x + p2Eff.x) / 2f
-                val centerY = (state.p1.y + p2Eff.y) / 2f
-                val angleRad = atan2(docPos.y - centerY, docPos.x - centerX)
-                state.rotationDegrees = Math.toDegrees(angleRad.toDouble()).toFloat() + 90f
+                val box = state.box(state.dragP1, state.dragP2, state.dragRotation)
+                state.setBox(box.rotate(state.effectivePivot, state.dragStartDocPos.point(), docPos.point()))
+            }
+            shapeCreatedOnCurrentTouch && state.fromCenter &&
+                (state.type == ShapeType.STAR || state.type == ShapeType.REGULAR_POLYGON) -> {
+                val delta = docPos - state.dragStartDocPos
+                state.p1 = state.dragStartDocPos - delta
+                state.p2 = docPos
+                state.rotationDegrees = Math.toDegrees(atan2(delta.y, delta.x).toDouble()).toFloat() + 90f
             }
             handle == ShapeHandleId.CORNER_BR || handle == ShapeHandleId.CORNER_TL ||
             handle == ShapeHandleId.CORNER_TR || handle == ShapeHandleId.CORNER_BL -> {
-                val (newP1, newP2) = ShapeGeometry.resizeBox(
-                    anchorDoc = Point2D(state.dragAnchorDoc.x, state.dragAnchorDoc.y),
-                    touchDoc = Point2D(docPos.x, docPos.y),
-                    rotationDeg = state.rotationDegrees,
-                    keepAspect = state.keepAspect,
-                )
-                state.p1 = Offset(newP1.x, newP1.y)
-                state.p2 = Offset(newP2.x, newP2.y)
+                val isBox = state.type == ShapeType.RECT || state.type == ShapeType.ROUNDED_RECT ||
+                    state.type == ShapeType.ELLIPSE
+                if (!shapeCreatedOnCurrentTouch && isBox && state.effectivePivot != ShapePivot.AUTO) {
+                    val box = state.box(state.dragP1, state.dragP2, state.dragRotation)
+                    state.setBox(
+                        box.resize(
+                            state.effectivePivot, handle, state.dragStartDocPos.point(), docPos.point(), state.keepAspect,
+                        ),
+                    )
+                } else {
+                    val anchor = if (shapeCreatedOnCurrentTouch && state.fromCenter) {
+                        state.dragStartDocPos * 2f - docPos
+                    } else state.dragAnchorDoc
+                    val (first, second) = ShapeGeometry.resizeBox(
+                        anchor.point(), docPos.point(), state.rotationDegrees, isBox && state.keepAspect,
+                    )
+                    if (shapeCreatedOnCurrentTouch && state.fromCenter) {
+                        val w = (second.x - first.x) / 2f
+                        val h = (second.y - first.y) / 2f
+                        state.p1 = state.dragStartDocPos - Offset(w, h)
+                        state.p2 = state.dragStartDocPos + Offset(w, h)
+                    } else {
+                        state.p1 = Offset(first.x, first.y)
+                        state.p2 = Offset(second.x, second.y)
+                    }
+                }
             }
             handle == ShapeHandleId.CORNER_RADIUS -> {
                 val p2Eff = ShapeGeometry.effectiveBoxEnd(
@@ -422,14 +445,18 @@ internal fun CanvasTouchView.handleShapeUp(docPos: Offset) {
     val v = vm ?: return
     val state = v.shapeState
     if (state.active && state.type == ShapeType.LINE) {
+        val center = (state.p1 + state.p2) / 2f
+        val centered = state.fromCenter || state.centeredCopy
         when (state.activeHandle) {
             ShapeHandleId.LINE_P1 -> {
                 val sp = snapPointToPanelBorders(Point2D(state.p1.x, state.p1.y))
                 state.p1 = Offset(sp.x, sp.y)
+                if (centered) state.p2 = center * 2f - state.p1
             }
             ShapeHandleId.LINE_P2 -> {
                 val sp = snapPointToPanelBorders(Point2D(state.p2.x, state.p2.y))
                 state.p2 = Offset(sp.x, sp.y)
+                if (centered) state.p1 = center * 2f - state.p2
             }
         }
     }

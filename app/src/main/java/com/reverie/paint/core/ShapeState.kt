@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import android.graphics.Matrix
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +45,41 @@ class ShapeState {
     /** 1:1 等比约束 (正方形 / 正圆) */
     var keepAspect by mutableStateOf(false)
 
+    var fromCenter by mutableStateOf(false)
+    var pivot by mutableStateOf(ShapePivot.AUTO)
+    internal var centeredCopy by mutableStateOf(false)
+    internal val effectivePivot: ShapePivot
+        get() = if (pivot == ShapePivot.AUTO && (centeredCopy || fromCenter)) ShapePivot.CENTER else pivot
+
+    internal fun box(a: Offset = p1, b: Offset = p2, angle: Float = rotationDegrees): ShapeBox {
+        val start = Point2D(a.x, a.y)
+        val end = ShapeGeometry.effectiveBoxEnd(start, Point2D(b.x, b.y), keepAspect)
+        return ShapeBox.fromCorners(start, end, angle)
+    }
+
+    internal fun setBox(box: ShapeBox) {
+        val first = box.first
+        val second = box.second
+        p1 = Offset(first.x, first.y)
+        p2 = Offset(second.x, second.y)
+        rotationDegrees = box.angle
+    }
+
+    private var guideCache: DrawingGuideConfig? = null
+    private var guideWidth = 0
+    private var guideHeight = 0
+    private var matrices = emptyList<Matrix>()
+
+    internal fun branchMatrices(guide: DrawingGuideConfig, width: Int, height: Int): List<Matrix> {
+        if (guideCache != guide || guideWidth != width || guideHeight != height) {
+            matrices = guide.shapeTransforms(width, height).map { values -> Matrix().apply { setValues(values) } }
+            guideCache = guide
+            guideWidth = width
+            guideHeight = height
+        }
+        return matrices
+    }
+
     /** 多段线/贝塞尔是否闭合 */
     var closed by mutableStateOf(false)
 
@@ -81,6 +117,7 @@ class ShapeState {
         newType: ShapeType = type,
         initialPos: Offset = Offset.Zero,
     ) {
+        centeredCopy = false
         active = true
         type = newType
         p1 = initialPos
@@ -117,6 +154,7 @@ class ShapeState {
      * 清除并退出编辑模式
      */
     fun clear() {
+        centeredCopy = false
         active = false
         activeHandle = ShapeHandleId.NONE
         nodes.clear()

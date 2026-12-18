@@ -7,10 +7,8 @@ package com.reverie.paint.ui.painting.canvas
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.runtime.State
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -22,6 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,7 +39,8 @@ import com.reverie.paint.model.GradientRepeat
 import com.reverie.paint.model.GradientType
 import com.reverie.paint.model.LassoSubMode
 import com.reverie.paint.model.Point2D
-import com.reverie.paint.model.ShapeFillMode
+import com.reverie.paint.core.shapeInk
+import com.reverie.paint.model.ShapePivot
 import com.reverie.paint.model.ShapeGeometry
 import com.reverie.paint.model.ShapeHandleId
 import com.reverie.paint.model.ShapeType
@@ -380,122 +380,20 @@ internal fun DrawScope.drawInteractiveShapeOverlay(
         shapeState.p2
     }
     val p2Canvas = bx(p2Raw)
-    val shapePath = Path()
-
-    when (shapeState.type) {
-        ShapeType.LINE -> {
-            shapePath.moveTo(p1Canvas.x, p1Canvas.y)
-            shapePath.lineTo(p2Canvas.x, p2Canvas.y)
-        }
-        ShapeType.RECT -> {
-            shapePath.addRect(
-                Rect(
-                    minOf(p1Canvas.x, p2Canvas.x),
-                    minOf(p1Canvas.y, p2Canvas.y),
-                    maxOf(p1Canvas.x, p2Canvas.x),
-                    maxOf(p1Canvas.y, p2Canvas.y),
-                ),
-            )
-        }
-        ShapeType.ROUNDED_RECT -> {
-            val r = Rect(
-                minOf(p1Canvas.x, p2Canvas.x),
-                minOf(p1Canvas.y, p2Canvas.y),
-                maxOf(p1Canvas.x, p2Canvas.x),
-                maxOf(p1Canvas.y, p2Canvas.y),
-            )
-            val cr = (shapeState.cornerRadius * scX).coerceIn(0f, minOf(r.width, r.height) / 2f)
-            shapePath.addRoundRect(RoundRect(rect = r, cornerRadius = CornerRadius(cr, cr)))
-        }
-        ShapeType.ELLIPSE -> {
-            shapePath.addOval(
-                Rect(
-                    minOf(p1Canvas.x, p2Canvas.x),
-                    minOf(p1Canvas.y, p2Canvas.y),
-                    maxOf(p1Canvas.x, p2Canvas.x),
-                    maxOf(p1Canvas.y, p2Canvas.y),
-                ),
-            )
-        }
-        ShapeType.REGULAR_POLYGON -> {
-            val center = (shapeState.p1 + shapeState.p2) / 2f
-            val radius = hypot(shapeState.p2.x - shapeState.p1.x, shapeState.p2.y - shapeState.p1.y) / 2f
-            if (radius > 1f) {
-                val pts = ShapeGeometry.generateRegularPolygon(
-                    Point2D(center.x, center.y),
-                    radius,
-                    shapeState.polygonSides,
-                    shapeState.rotationDegrees,
-                ).map { bx(Offset(it.x, it.y)) }
-                shapePath.moveTo(pts[0].x, pts[0].y)
-                for (i in 1 until pts.size) shapePath.lineTo(pts[i].x, pts[i].y)
-                shapePath.close()
-            }
-        }
-        ShapeType.STAR -> {
-            val center = (shapeState.p1 + shapeState.p2) / 2f
-            val outerR = hypot(shapeState.p2.x - shapeState.p1.x, shapeState.p2.y - shapeState.p1.y) / 2f
-            val innerR = outerR * shapeState.starInnerRatio
-            if (outerR > 1f) {
-                val pts = ShapeGeometry.generateStar(
-                    Point2D(center.x, center.y),
-                    outerR,
-                    innerR,
-                    shapeState.starPoints,
-                    shapeState.rotationDegrees,
-                ).map { bx(Offset(it.x, it.y)) }
-                shapePath.moveTo(pts[0].x, pts[0].y)
-                for (i in 1 until pts.size) shapePath.lineTo(pts[i].x, pts[i].y)
-                shapePath.close()
-            }
-        }
-        ShapeType.POLYLINE, ShapeType.POLYGON -> {
-            if (shapeState.nodes.isNotEmpty()) {
-                val first = bx(Offset(shapeState.nodes[0].pos.x, shapeState.nodes[0].pos.y))
-                shapePath.moveTo(first.x, first.y)
-                for (i in 1 until shapeState.nodes.size) {
-                    val pt = bx(Offset(shapeState.nodes[i].pos.x, shapeState.nodes[i].pos.y))
-                    shapePath.lineTo(pt.x, pt.y)
-                }
-                if (shapeState.type == ShapeType.POLYGON || shapeState.closed) shapePath.close()
-            }
-        }
-        ShapeType.BEZIER -> {
-            if (shapeState.nodes.isNotEmpty()) {
-                val first = bx(Offset(shapeState.nodes[0].pos.x, shapeState.nodes[0].pos.y))
-                shapePath.moveTo(first.x, first.y)
-                for (i in 1 until shapeState.nodes.size) {
-                    val prev = shapeState.nodes[i - 1]
-                    val curr = shapeState.nodes[i]
-                    val cpOut = bx(Offset(prev.cpOut.x, prev.cpOut.y))
-                    val cpIn = bx(Offset(curr.cpIn.x, curr.cpIn.y))
-                    val pos = bx(Offset(curr.pos.x, curr.pos.y))
-                    shapePath.cubicTo(cpOut.x, cpOut.y, cpIn.x, cpIn.y, pos.x, pos.y)
-                }
-                if (shapeState.closed && shapeState.nodes.size >= 3) {
-                    val last = shapeState.nodes.last()
-                    val firstNode = shapeState.nodes.first()
-                    val cpOut = bx(Offset(last.cpOut.x, last.cpOut.y))
-                    val cpIn = bx(Offset(firstNode.cpIn.x, firstNode.cpIn.y))
-                    val pos = bx(Offset(firstNode.pos.x, firstNode.pos.y))
-                    shapePath.cubicTo(cpOut.x, cpOut.y, cpIn.x, cpIn.y, pos.x, pos.y)
-                    shapePath.close()
-                }
-            }
-        }
+    val ink = vm.shapeInk()
+    val projection = android.graphics.Matrix().apply {
+        setScale(scX, scY)
+        postTranslate(-bmpW / 2f, -bmpH / 2f)
+    }
+    val outline = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    for (path in ink.paths) {
+        path.transform(projection)
+        val preview = path.asComposePath()
+        if (ink.fill) drawPath(preview, color = shapeColor, style = Fill)
+        if (ink.stroke) drawPath(preview, color = shapeColor, style = outline)
     }
 
     val drawBoxContent = {
-        if (shapeState.fillMode == ShapeFillMode.FILL || shapeState.fillMode == ShapeFillMode.STROKE_AND_FILL) {
-            drawPath(shapePath, color = shapeColor, style = Fill)
-        }
-        if (shapeState.fillMode == ShapeFillMode.STROKE || shapeState.fillMode == ShapeFillMode.STROKE_AND_FILL) {
-            drawPath(
-                shapePath,
-                color = shapeColor,
-                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-        }
         val minX = minOf(p1Canvas.x, p2Canvas.x)
         val minY = minOf(p1Canvas.y, p2Canvas.y)
         val maxX = maxOf(p1Canvas.x, p2Canvas.x)
@@ -528,6 +426,14 @@ internal fun DrawScope.drawInteractiveShapeOverlay(
         drawOverlayHandle(tr, shapeState.activeHandle == ShapeHandleId.CORNER_TR, currentScale)
         drawOverlayHandle(br, shapeState.activeHandle == ShapeHandleId.CORNER_BR, currentScale)
         drawOverlayHandle(bl, shapeState.activeHandle == ShapeHandleId.CORNER_BL, currentScale)
+        val pivot = shapeState.effectivePivot
+        if (pivot != ShapePivot.AUTO) {
+            val mark = Offset(minX + pivot.u * (maxX - minX), minY + pivot.v * (maxY - minY))
+            val radius = 5.dp.toPx() / currentScale
+            drawCircle(Color.White, radius, mark)
+            drawCircle(Morandi.accent, radius * 0.7f, mark)
+            drawCircle(Morandi.panel, radius * 0.3f, mark)
+        }
     }
 
     if (isBoxShape) {
@@ -540,18 +446,6 @@ internal fun DrawScope.drawInteractiveShapeOverlay(
             drawBoxContent()
         }
     } else {
-        if (shapeState.fillMode == ShapeFillMode.FILL || shapeState.fillMode == ShapeFillMode.STROKE_AND_FILL) {
-            drawPath(shapePath, color = shapeColor, style = Fill)
-        }
-        if (shapeState.fillMode == ShapeFillMode.STROKE || shapeState.fillMode == ShapeFillMode.STROKE_AND_FILL ||
-            shapeState.type == ShapeType.LINE || shapeState.type == ShapeType.POLYLINE
-        ) {
-            drawPath(
-                shapePath,
-                color = shapeColor,
-                style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round),
-            )
-        }
         drawNonBoxShapeHandles(shapeState, p1Canvas, p2Canvas, scX, currentScale, bx)
     }
 }

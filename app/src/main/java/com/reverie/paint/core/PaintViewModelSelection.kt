@@ -474,14 +474,11 @@ internal fun PaintViewModel.updateShapeKeepAspect(value: Boolean) {
             shapeState.type == ShapeType.ROUNDED_RECT ||
             shapeState.type == ShapeType.ELLIPSE
         if (isBoxShape) {
-            val center = (shapeState.p1 + shapeState.p2) / 2f
-            val maxDim = maxOf(
-                kotlin.math.abs(shapeState.p2.x - shapeState.p1.x),
-                kotlin.math.abs(shapeState.p2.y - shapeState.p1.y)
-            ).coerceAtLeast(2f)
-            val half = maxDim / 2f
-            shapeState.p1 = androidx.compose.ui.geometry.Offset(center.x - half, center.y - half)
-            shapeState.p2 = androidx.compose.ui.geometry.Offset(center.x + half, center.y + half)
+            val end = shapeState.p2
+            val start = shapeState.p1
+            val box = ShapeBox.fromCorners(Point2D(start.x, start.y), Point2D(end.x, end.y), shapeState.rotationDegrees)
+            val side = maxOf(box.width, box.height, 2f)
+            shapeState.setBox(box.resized(shapeState.effectivePivot, side, side))
         }
     }
     saveToolOptions()
@@ -514,6 +511,8 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("shape_w", shapeStrokeWidth)
         o.put("shape_fill", shapeFillMode)
         o.put("shape_aspect", shapeKeepAspect)
+        o.put("shape_from_center", shapeState.fromCenter)
+        o.put("shape_pivot", shapeState.pivot.name)
         o.put("sel_mode", selectionMode)
         o.put("sel_tol", selectionTolerance)
         o.put("sel_sample", selectionSampleLayers)
@@ -561,6 +560,10 @@ internal fun PaintViewModel.loadToolOptions() {
         shapeStrokeWidth = o.optDouble("shape_w", 4.0)
         shapeFillMode = o.optInt("shape_fill", 0)
         shapeKeepAspect = o.optBoolean("shape_aspect", false)
+        shapeState.keepAspect = shapeKeepAspect
+        shapeState.fromCenter = o.optBoolean("shape_from_center", false)
+        val pivot = o.optString("shape_pivot")
+        shapeState.pivot = ShapePivot.entries.firstOrNull { it.name == pivot } ?: ShapePivot.AUTO
         selectionMode = o.optInt("sel_mode", 0)
         val sm = selectionMode
         runCore(render = false) { ReverieCoreBridge.setSelectionMode(sm) }
@@ -965,13 +968,25 @@ internal fun PaintViewModel.updateDrawingGuide(config: DrawingGuideConfig) {
 }
 
 
-internal fun PaintViewModel.commitActiveShape() {
+internal fun PaintViewModel.commitActiveShape(duplicate: Boolean = false) {
     val state = shapeState
     if (!state.active) return
     if (!ensureCollabLayerEditable()) return
 
-    val type = state.type
-    val fillMode = state.fillMode
+    val layer = layers.firstOrNull { it.index == currentLayerIndex }
+    val error = when {
+        layer == null -> R.string.canvas_edit_failed
+        isLayerEffectivelyHidden(currentLayerIndex) -> R.string.canvas_toast_layer_hidden
+        layer.locked -> R.string.canvas_toast_layer_locked
+        layer.isGroup -> R.string.canvas_toast_group_not_drawable
+        layer.nodeType == 3 -> R.string.canvas_toast_filter_not_drawable
+        layer.nodeType == LayerNodeType.SELECTION_MASK -> R.string.canvas_toast_selection_mask_not_drawable
+        else -> null
+    }
+    if (error != null) {
+        showActionToast(error, R.drawable.ic_help_circle)
+        return
+    }
     val strokeW = if (state.strokeWidth > 0f) state.strokeWidth else brushSize.toFloat().coerceAtLeast(1f)
     val colStr = brushColor
     val parsedCol = try {
@@ -987,168 +1002,82 @@ internal fun PaintViewModel.commitActiveShape() {
         android.graphics.Color.blue(parsedCol),
     )
 
-    val path = android.graphics.Path()
-    when (type) {
-        ShapeType.LINE -> {
-            path.moveTo(state.p1.x, state.p1.y)
-            path.lineTo(state.p2.x, state.p2.y)
-        }
-        ShapeType.RECT -> {
-            val p2 = if (state.keepAspect) {
-                val pt = ShapeGeometry.constrainAspect(Point2D(state.p1.x, state.p1.y), Point2D(state.p2.x, state.p2.y))
-                androidx.compose.ui.geometry.Offset(pt.x, pt.y)
-            } else state.p2
-            val (tl, br) = ShapeGeometry.normalizeRect(Point2D(state.p1.x, state.p1.y), Point2D(p2.x, p2.y))
-            val rectF = android.graphics.RectF(tl.x, tl.y, br.x, br.y)
-            path.addRect(rectF, android.graphics.Path.Direction.CW)
-        }
-        ShapeType.ROUNDED_RECT -> {
-            val p2 = if (state.keepAspect) {
-                val pt = ShapeGeometry.constrainAspect(Point2D(state.p1.x, state.p1.y), Point2D(state.p2.x, state.p2.y))
-                androidx.compose.ui.geometry.Offset(pt.x, pt.y)
-            } else state.p2
-            val (tl, br) = ShapeGeometry.normalizeRect(Point2D(state.p1.x, state.p1.y), Point2D(p2.x, p2.y))
-            val rectF = android.graphics.RectF(tl.x, tl.y, br.x, br.y)
-            val maxR = minOf(rectF.width(), rectF.height()) / 2f
-            val r = state.cornerRadius.coerceIn(0f, maxR)
-            path.addRoundRect(rectF, r, r, android.graphics.Path.Direction.CW)
-        }
-        ShapeType.ELLIPSE -> {
-            val p2 = if (state.keepAspect) {
-                val pt = ShapeGeometry.constrainAspect(Point2D(state.p1.x, state.p1.y), Point2D(state.p2.x, state.p2.y))
-                androidx.compose.ui.geometry.Offset(pt.x, pt.y)
-            } else state.p2
-            val (tl, br) = ShapeGeometry.normalizeRect(Point2D(state.p1.x, state.p1.y), Point2D(p2.x, p2.y))
-            val rectF = android.graphics.RectF(tl.x, tl.y, br.x, br.y)
-            path.addOval(rectF, android.graphics.Path.Direction.CW)
-        }
-        ShapeType.REGULAR_POLYGON -> {
-            val center = Point2D((state.p1.x + state.p2.x) / 2f, (state.p1.y + state.p2.y) / 2f)
-            val radius = kotlin.math.hypot(state.p2.x - state.p1.x, state.p2.y - state.p1.y) / 2f
-            if (radius > 1f) {
-                val pts = ShapeGeometry.generateRegularPolygon(center, radius, state.polygonSides, state.rotationDegrees)
-                path.moveTo(pts[0].x, pts[0].y)
-                for (i in 1 until pts.size) {
-                    path.lineTo(pts[i].x, pts[i].y)
-                }
-                path.close()
-            }
-        }
-        ShapeType.STAR -> {
-            val center = Point2D((state.p1.x + state.p2.x) / 2f, (state.p1.y + state.p2.y) / 2f)
-            val outerR = kotlin.math.hypot(state.p2.x - state.p1.x, state.p2.y - state.p1.y) / 2f
-            val innerR = outerR * state.starInnerRatio.coerceIn(0.1f, 0.9f)
-            if (outerR > 1f) {
-                val pts = ShapeGeometry.generateStar(center, outerR, innerR, state.starPoints, state.rotationDegrees)
-                path.moveTo(pts[0].x, pts[0].y)
-                for (i in 1 until pts.size) {
-                    path.lineTo(pts[i].x, pts[i].y)
-                }
-                path.close()
-            }
-        }
-        ShapeType.POLYLINE, ShapeType.POLYGON -> {
-            if (state.nodes.size >= 2) {
-                path.moveTo(state.nodes[0].pos.x, state.nodes[0].pos.y)
-                for (i in 1 until state.nodes.size) {
-                    path.lineTo(state.nodes[i].pos.x, state.nodes[i].pos.y)
-                }
-                if (type == ShapeType.POLYGON || state.closed) {
-                    path.close()
-                }
-            }
-        }
-        ShapeType.BEZIER -> {
-            if (state.nodes.size >= 2) {
-                path.moveTo(state.nodes[0].pos.x, state.nodes[0].pos.y)
-                for (i in 1 until state.nodes.size) {
-                    val prev = state.nodes[i - 1]
-                    val curr = state.nodes[i]
-                    path.cubicTo(prev.cpOut.x, prev.cpOut.y, curr.cpIn.x, curr.cpIn.y, curr.pos.x, curr.pos.y)
-                }
-                if (state.closed) {
-                    val last = state.nodes.last()
-                    val first = state.nodes.first()
-                    path.cubicTo(last.cpOut.x, last.cpOut.y, first.cpIn.x, first.cpIn.y, first.pos.x, first.pos.y)
-                    path.close()
-                }
-            }
-        }
-    }
-
-    if (kotlin.math.abs(state.rotationDegrees) > 0.01f && (type == ShapeType.RECT || type == ShapeType.ROUNDED_RECT || type == ShapeType.ELLIPSE)) {
-        val p2Eff = ShapeGeometry.effectiveBoxEnd(
-            Point2D(state.p1.x, state.p1.y),
-            Point2D(state.p2.x, state.p2.y),
-            state.keepAspect,
-        )
-        val cx = (state.p1.x + p2Eff.x) / 2f
-        val cy = (state.p1.y + p2Eff.y) / 2f
-        val matrix = android.graphics.Matrix()
-        matrix.postRotate(state.rotationDegrees, cx, cy)
-        path.transform(matrix)
-    }
-
+    val ink = shapeInk()
     val bounds = android.graphics.RectF()
-    path.computeBounds(bounds, true)
-    if (bounds.isEmpty) {
-        state.clear()
-        return
-    }
-
+    val part = android.graphics.RectF()
     val pad = maxOf(4f, strokeW) + 4f
-    val left = (bounds.left - pad).toInt().coerceAtLeast(0)
-    val top = (bounds.top - pad).toInt().coerceAtLeast(0)
-    val right = (bounds.right + pad).toInt().coerceAtMost(docWidth)
-    val bottom = (bounds.bottom + pad).toInt().coerceAtMost(docHeight)
-    val bw = right - left
-    val bh = bottom - top
-    if (bw <= 0 || bh <= 0) {
-        state.clear()
+    for (path in ink.paths) {
+        if (path.isEmpty) continue
+        path.computeBounds(part, true)
+        // Pad before union: horizontal and vertical lines have zero-area geometric bounds.
+        part.inset(-pad, -pad)
+        if (part.intersect(0f, 0f, docWidth.toFloat(), docHeight.toFloat())) bounds.union(part)
+    }
+    if (bounds.isEmpty) {
+        if (!duplicate) state.clear() else showActionToast(R.string.canvas_edit_failed, R.drawable.ic_help_circle)
         return
     }
+    val left = bounds.left.toInt()
+    val top = bounds.top.toInt()
+    val bw = kotlin.math.ceil(bounds.right).toInt() - left
+    val bh = kotlin.math.ceil(bounds.bottom).toInt() - top
+    if (bw <= 0 || bh <= 0) return
 
-    val shapeBmp = android.graphics.Bitmap.createBitmap(bw, bh, android.graphics.Bitmap.Config.ARGB_8888)
-    val canvas = android.graphics.Canvas(shapeBmp)
-    canvas.translate(-left.toFloat(), -top.toFloat())
-
-    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        color = finalColor
-        strokeCap = android.graphics.Paint.Cap.ROUND
-        strokeJoin = android.graphics.Paint.Join.ROUND
-    }
-
-    val shouldFill = (fillMode == ShapeFillMode.FILL || fillMode == ShapeFillMode.STROKE_AND_FILL) &&
-        type != ShapeType.LINE && type != ShapeType.POLYLINE
-    val shouldStroke = fillMode == ShapeFillMode.STROKE || fillMode == ShapeFillMode.STROKE_AND_FILL ||
-        type == ShapeType.LINE || type == ShapeType.POLYLINE
-
-    if (shouldFill) {
-        paint.style = android.graphics.Paint.Style.FILL
-        canvas.drawPath(path, paint)
-    }
-    if (shouldStroke) {
-        paint.style = android.graphics.Paint.Style.STROKE
-        paint.strokeWidth = strokeW
-        canvas.drawPath(path, paint)
-    }
-
+    var stamped = false
     runCore(after = {
-        refreshLayerThumbs(force = false)
-        triggerTimelapseCapture(isChanged = true)
-        refreshUndoCounts()
+        if (stamped) {
+            isModified = true
+            refreshLayerThumbs(force = false)
+            triggerTimelapseCapture(isChanged = true)
+            refreshUndoCounts()
+            showActionToast(
+                if (duplicate) R.string.shape_duplicated else R.string.toast_shape_created,
+                if (duplicate) R.drawable.ic_copy else R.drawable.ic_check,
+            )
+        } else {
+            showActionToast(R.string.canvas_edit_failed, R.drawable.ic_help_circle)
+        }
     }) {
-        val stampBmp = ImageImportHelper.swapRedAndBlueForStamp(shapeBmp)
+        // One stamp for every guide branch, so undo always removes the complete shape.
+        val bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         try {
-            ReverieCoreBridge.stampBitmap(left, top, stampBmp)
+            val canvas = Canvas(bitmap)
+            canvas.translate(-left.toFloat(), -top.toFloat())
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = finalColor
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+                strokeWidth = strokeW
+            }
+            for (path in ink.paths) {
+                if (ink.fill) {
+                    paint.style = Paint.Style.FILL
+                    canvas.drawPath(path, paint)
+                }
+                if (ink.stroke) {
+                    paint.style = Paint.Style.STROKE
+                    canvas.drawPath(path, paint)
+                }
+            }
+            val stamp = ImageImportHelper.swapRedAndBlueForStamp(bitmap)
+            try {
+                ReverieCoreBridge.stampBitmap(left, top, stamp)
+                stamped = true
+            } finally {
+                if (stamp !== bitmap) stamp.recycle()
+            }
         } finally {
-            stampBmp.recycle()
-            shapeBmp.recycle()
+            bitmap.recycle()
         }
     }
-
-    state.clear()
-    showActionToast(R.string.toast_shape_created, R.drawable.ic_check)
+    if (duplicate) {
+        state.centeredCopy = true
+        state.activeHandle = ShapeHandleId.NONE
+        state.dragNodes = emptyList()
+        state.isCreatingNewNode = false
+    } else {
+        state.clear()
+    }
 }
 
 internal fun PaintViewModel.cancelActiveShape() {
