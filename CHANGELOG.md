@@ -2,6 +2,30 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.14.2] - 2026-12-18
+
+### Features
+- **Transform keyframes** — Animate the position, scale and rotation of layers and groups, drag the pivot and fine-tune transitions with custom Bézier curves
+- **Textured lasso fills** — Enable Texture Overlay on the Shape Fill brush to fill a shape with paper grain or a custom texture that stays aligned across strokes
+- **Stroke smoothing** — Try Dynamic Brush, Stabilizer and Pixel Perfect modes, or adjust the speed threshold for weighted smoothing
+- **Shape tools** — Snap to symmetry guides, draw from the center, duplicate shapes in place and choose from nine transform reference points
+- **Layer and selection actions** — Duplicate an entire layer group or erase the selected area in one tap
+- **Stylus and keyboard shortcuts** — Assign stylus side buttons and volume keys independently, bind more filter actions and zoom around the pen tip
+
+### Bug Fixes
+- **Canvas display** — Reduced jagged edges when zooming out and fixed visible seams when zooming in
+- **Selection smoothing** — The shortcut now uses the radius set in the panel and smooths narrow inward notches
+- **Layer operations in plugins** — Fixed inconsistent layer information and added checks to prevent batch edits from affecting the wrong layers
+- **First-launch setup** — Kept the confirmation button in view and made scrollable content easier to spot
+
+### Improvements
+- **QuickShape** — Enabled by default while preserving your existing choice, with smoother shape transitions, more responsive dragging and continued editing after lifting the pen
+- **Stylus settings** — Prioritized connected, enabled and matching devices, grouped other devices in a dropdown and simplified setup dialogs
+- **Themes and icons** — Preset and custom colors now adapt to light and dark themes using the same method as wallpaper colors, with clearer toolbar and layer icons
+- **Shading and animation** — Removed the built-in Shading Assist tool and the AI label on tweening, while keeping existing shadow layers and plugin model support
+- **Translations** — Improved plural forms and filled gaps in Japanese, Traditional Chinese and Cat language translations (by @ChinsaaWei in #331)
+- **Translation contributions** — Added a Weblate link and contribution instructions to the README (by @ChinsaaWei in #332)
+
 ## [v1.14.1] - 2026-12-16
 
 ### Features
