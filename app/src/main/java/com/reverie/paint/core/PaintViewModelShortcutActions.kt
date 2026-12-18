@@ -269,7 +269,7 @@ private fun PaintViewModel.executeSelectionShortcutAction(id: String): Boolean {
         "selection_expand" -> expandSelection(SELECTION_STEP_PX)
         "selection_contract" -> contractSelection(SELECTION_STEP_PX)
         "selection_feather" -> featherSelection(SELECTION_FEATHER_PX)
-        "selection_smooth" -> smoothSelection(SELECTION_STEP_PX)
+        "selection_smooth" -> smoothSelection(selectionSmoothRadius.takeIf { it > 0 } ?: SELECTION_STEP_PX)
         "selection_save" -> saveCurrentSelectionAction(null)
         "selection_lasso_undo" -> undoLassoPoint()
         "selection_lasso_finish" -> finishLassoMulti()

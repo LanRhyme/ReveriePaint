@@ -77,12 +77,27 @@ internal fun PaintViewModel.applySelectionModifiers(
 }
 
 internal fun PaintViewModel.smoothSelection(radius: Int) {
+    if (radius <= 0) return
     var ov: SelectionOverlay? = null
     runCore(render = false, after = {
         selectionSession.overlay = ov
+        refreshUndoCounts()
         PluginEvents.post("selection.changed")
     }) {
-        ReverieCoreBridge.smoothSelection(radius)
+        if (!ReverieCoreBridge.hasSelection()) return@runCore
+        // The standalone command also closes small notches. Keep the slider on
+        // applySelectionModifiers so every adjustment starts from the raw mask.
+        ReverieCoreBridge.beginUndoMacro(getString(R.string.shortcut_def_selection_smooth))
+        try {
+            smoothSelectionEdges(
+                radius,
+                open = ReverieCoreBridge::smoothSelection,
+                grow = ReverieCoreBridge::expandSelection,
+                shrink = ReverieCoreBridge::contractSelection,
+            )
+        } finally {
+            ReverieCoreBridge.endUndoMacro()
+        }
         ov = buildSelectionOverlayLocked()
     }
 }
@@ -386,7 +401,7 @@ internal fun PaintViewModel.updateSelectionFeather(value: Int, persist: Boolean 
 }
 
 internal fun PaintViewModel.updateSelectionSmooth(value: Int, persist: Boolean = true) {
-    selectionSmoothRadius = value.coerceIn(0, 16)
+    selectionSmoothRadius = value.coerceIn(SELECTION_SMOOTH_RANGE)
     if (persist) saveToolOptions()
 }
 
@@ -555,7 +570,7 @@ internal fun PaintViewModel.loadToolOptions() {
         selectionFeatherRadius = o.optInt("sel_feather", 0).coerceIn(0, 32)
         selectionCloseGap = o.optInt("sel_close_gap", 4).coerceIn(0, 32)
         selectionExpand = o.optInt("sel_expand", 0).coerceIn(-64, 64)
-        selectionSmoothRadius = o.optInt("sel_smooth", 0).coerceIn(0, 16)
+        selectionSmoothRadius = o.optInt("sel_smooth", 0).coerceIn(SELECTION_SMOOTH_RANGE)
         pickerSampleLayers = o.optInt("picker_sample", 1)
         pickerAfterPreference = PickerAfterAction.fromId(o.optString("picker_after_action"))
             ?: if (o.optBoolean("picker_shortcut_to_brush", false)) PickerAfterAction.BRUSH else null

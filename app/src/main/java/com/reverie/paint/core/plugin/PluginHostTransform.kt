@@ -25,6 +25,7 @@
  */
 package com.reverie.paint.core.plugin
 
+import com.reverie.paint.model.SELECTION_SMOOTH_RANGE
 import com.reverie.paint.core.ReverieCoreBridge
 import com.reverie.paint.core.SelectionOverlay
 import com.reverie.paint.core.buildSelectionOverlayLocked
@@ -66,7 +67,6 @@ private const val SELECTION_EXPAND_MIN = -64
 private const val SELECTION_EXPAND_MAX = 64
 private const val SELECTION_FEATHER_MAX = 32
 private const val SELECTION_CLOSE_GAP_MAX = 32
-private const val SELECTION_SMOOTH_MAX = 16
 
 /** 坐标允许越出画布的余量 = 该轴边长的一半, 形变结果包围盒最多膨胀到 2x2 倍文档面积 */
 private fun coordSlack(extent: Int): Double = extent.coerceAtLeast(1).toDouble() * 0.5
@@ -351,7 +351,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val expand = ctx.args.optInt("expand", 0).coerceIn(SELECTION_EXPAND_MIN, SELECTION_EXPAND_MAX)
         val feather = ctx.args.optInt("feather", 0).coerceIn(0, SELECTION_FEATHER_MAX)
         val closeGap = ctx.args.optInt("closeGap", 4).coerceIn(0, SELECTION_CLOSE_GAP_MAX)
-        val smooth = ctx.args.optInt("smooth", 0).coerceIn(0, SELECTION_SMOOTH_MAX)
+        val smooth = ctx.args.optInt("smooth", 0).coerceIn(SELECTION_SMOOTH_RANGE)
         var applied = false
         var outOfBounds = false
         var overlay: SelectionOverlay? = null
@@ -400,7 +400,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val sampleMerged = ctx.args.optBoolean("sampleMerged", true)
         val expand = ctx.args.optInt("expand", 0).coerceIn(SELECTION_EXPAND_MIN, SELECTION_EXPAND_MAX)
         val feather = ctx.args.optInt("feather", 0).coerceIn(0, SELECTION_FEATHER_MAX)
-        val smooth = ctx.args.optInt("smooth", 0).coerceIn(0, SELECTION_SMOOTH_MAX)
+        val smooth = ctx.args.optInt("smooth", 0).coerceIn(SELECTION_SMOOTH_RANGE)
         var applied = false
         var outOfBounds = false
         var overlay: SelectionOverlay? = null

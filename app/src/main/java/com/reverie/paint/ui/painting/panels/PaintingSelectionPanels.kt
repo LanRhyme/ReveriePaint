@@ -5,6 +5,7 @@
 package com.reverie.paint.ui.painting.panels
 
 import com.reverie.paint.model.LassoSubMode
+import com.reverie.paint.model.SELECTION_SMOOTH_RANGE
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -244,8 +245,8 @@ internal fun SelectionFloatPanel(
                     ToolFloatSlider(
                         label = stringResource(R.string.selection_smooth),
                         valueText = "${vm.selectionSmoothRadius}px",
-                        range = 0f..16f,
-                        value = vm.selectionSmoothRadius.toFloat().coerceIn(0f, 16f),
+                        range = 0f..SELECTION_SMOOTH_RANGE.last.toFloat(),
+                        value = vm.selectionSmoothRadius.toFloat(),
                         onValue = { vm.updateSelectionSmooth(it.roundToInt(), persist = false) },
                         onRelease = {
                             vm.saveToolOptions()

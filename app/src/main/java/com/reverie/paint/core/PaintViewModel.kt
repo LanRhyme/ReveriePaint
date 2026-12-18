@@ -1214,7 +1214,7 @@ class PaintViewModel : ViewModel() {
     var selectionFeatherRadius by mutableIntStateOf(0)
     var selectionCloseGap by mutableIntStateOf(4) // 闭合空隙 (0..16 px)
     var selectionExpand by mutableIntStateOf(0) // 拓展 (-64..64 px)
-    var selectionSmoothRadius by mutableIntStateOf(0) // 平滑 (0..16 px)
+    var selectionSmoothRadius by mutableIntStateOf(0) // 平滑半径 (px)
 
     // 存储选区 / 选区历史
     val savedSelections get() = selectionSession.saved
