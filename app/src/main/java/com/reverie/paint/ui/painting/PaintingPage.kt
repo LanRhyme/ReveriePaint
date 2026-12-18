@@ -3127,11 +3127,6 @@ fun PaintingPage(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .background(
-                                    if (homeBgBitmap != null || showShader) {
-                                        colors.panel.copy(alpha = 0.88f)
-                                    } else colors.panel,
-                                )
                                 .padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
