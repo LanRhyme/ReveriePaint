@@ -919,25 +919,25 @@ fun toolIcon(tool: Tool): Int =
         Tool.MAGICWAND -> R.drawable.ic_magicwand
         Tool.SHAPES -> R.drawable.ic_shapes
         Tool.TEXT -> R.drawable.ic_text
-        Tool.SMUDGE -> R.drawable.ic_smudge
+        Tool.SMUDGE -> R.drawable.ic_finger_smudge
         Tool.LIQUIFY -> R.drawable.ic_liquify
         Tool.GRADIENT -> R.drawable.ic_gradient
         Tool.SELECT_RECT -> R.drawable.ic_select_rect
-        Tool.SELECT_ELLIPSE -> R.drawable.ic_circle
-        Tool.SELECT_POLYGON -> R.drawable.ic_polyline
-        Tool.CROP -> R.drawable.ic_crop
-        Tool.MEASURE -> R.drawable.ic_canvas_resize
-        Tool.TRANSFORM -> R.drawable.ic_move
-        Tool.SELECT_SIMILAR -> R.drawable.ic_eye
+        Tool.SELECT_ELLIPSE -> R.drawable.ic_select_ellipse
+        Tool.SELECT_POLYGON -> R.drawable.ic_select_polygon
+        Tool.CROP -> R.drawable.ic_crop_frame
+        Tool.MEASURE -> R.drawable.ic_ruler
+        Tool.TRANSFORM -> R.drawable.ic_tf_standard
+        Tool.SELECT_SIMILAR -> R.drawable.ic_select_similar
         Tool.REFERENCE -> R.drawable.ic_reference
         Tool.SHORTCUT -> R.drawable.ic_shortcut
         Tool.QUICK_BRUSH -> R.drawable.ic_brush_quick
         Tool.QUICK_COLOR -> R.drawable.ic_palette
         Tool.QUICK_OKLCH -> R.drawable.ic_oklch
-        Tool.QUICK_LAYER -> R.drawable.ic_layers
+        Tool.QUICK_LAYER -> R.drawable.ic_quick_layer
         Tool.DRAWING_GUIDE -> R.drawable.ic_grid
-        Tool.SYMMETRY -> R.drawable.ic_flip_horizontal
-        Tool.PERSPECTIVE -> R.drawable.ic_grid
+        Tool.SYMMETRY -> R.drawable.ic_symmetry
+        Tool.PERSPECTIVE -> R.drawable.ic_perspective
         Tool.SHADING_ASSIST -> R.drawable.ic_moon
         Tool.PANEL -> R.drawable.ic_panel_frame
         Tool.PLUGIN -> R.drawable.ic_plugin
@@ -1142,7 +1142,7 @@ private fun OpacityGroup(
         ReHorizontalSlider(
             label = "O",
             title = stringResource(R.string.tool_rail_opacity),
-            iconRes = R.drawable.ic_eye,
+            iconRes = R.drawable.ic_opacity,
             fraction = opacity.toFloat(),
             onFraction = { frac -> onOpacity(frac.toDouble(), false) },
             onRelease = { frac -> onOpacity(frac.toDouble(), true) },
@@ -1172,7 +1172,7 @@ private fun OpacityGroup(
         ReVerticalSlider(
             label = "O",
             title = stringResource(R.string.tool_rail_opacity),
-            iconRes = R.drawable.ic_eye,
+            iconRes = R.drawable.ic_opacity,
             fraction = opacity.toFloat(),
             onFraction = { frac -> onOpacity(frac.toDouble(), false) },
             onRelease = { frac -> onOpacity(frac.toDouble(), true) },
@@ -1221,7 +1221,7 @@ private fun FlowGroup(
         ReHorizontalSlider(
             label = "F",
             title = stringResource(R.string.tool_rail_flow),
-            iconRes = R.drawable.ic_gradient,
+            iconRes = R.drawable.ic_flow,
             fraction = flow.toFloat(),
             onFraction = { frac -> onFlow(frac.toDouble(), false) },
             onRelease = { frac -> onFlow(frac.toDouble(), true) },
@@ -1251,7 +1251,7 @@ private fun FlowGroup(
         ReVerticalSlider(
             label = "F",
             title = stringResource(R.string.tool_rail_flow),
-            iconRes = R.drawable.ic_gradient,
+            iconRes = R.drawable.ic_flow,
             fraction = flow.toFloat(),
             onFraction = { frac -> onFlow(frac.toDouble(), false) },
             onRelease = { frac -> onFlow(frac.toDouble(), true) },

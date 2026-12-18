@@ -1074,7 +1074,7 @@ private fun ReferenceBottomBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_image_adjust),
+                    painter = painterResource(R.drawable.ic_image),
                     contentDescription = stringResource(R.string.reference_tab_image),
                     tint = if (activeTab == 0) Morandi.accent else Morandi.subText,
                     modifier = Modifier.size(15.dp)

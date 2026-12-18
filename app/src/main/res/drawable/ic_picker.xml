@@ -1,19 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <!-- Tabler Icon: color-picker -->
     <path
-        android:pathData="M11,7 L17,13"
+        android:pathData="M10 6L18 14 M12 8L16 4A3 3 0 0 1 20 8L16 12 M11 9L4 16V18L2.5 21.5L6 20H8L15 13"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2"
+        android:strokeWidth="1.7"
         android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M4,16 L15.7,4.3 A1,1 0,0 1,17.1 4.3 L19.7,6.9 A1,1 0,0 1,19.7 8.3 L8,20 H4 V16 Z"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="2"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
 </vector>

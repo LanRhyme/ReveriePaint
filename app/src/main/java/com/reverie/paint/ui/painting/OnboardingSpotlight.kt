@@ -715,11 +715,11 @@ private fun OnboardingCard(
     }
 
     val icons = when (step) {
-        0 -> listOf(R.drawable.ic_brush, R.drawable.ic_eraser, R.drawable.ic_smudge)
+        0 -> listOf(R.drawable.ic_brush, R.drawable.ic_eraser, R.drawable.ic_finger_smudge)
         1 -> listOf(R.drawable.ic_sliders, R.drawable.ic_picker, R.drawable.ic_palette)
         2 -> listOf(R.drawable.ic_focus_view, R.drawable.ic_palette, R.drawable.ic_sliders)
         3 -> listOf(R.drawable.ic_undo, R.drawable.ic_redo, R.drawable.ic_settings)
-        4 -> listOf(R.drawable.ic_layers, R.drawable.ic_clip, R.drawable.ic_grid)
+        4 -> listOf(R.drawable.ic_layers, R.drawable.ic_clip, R.drawable.ic_alpha_lock)
         5 -> listOf(R.drawable.ic_hand, R.drawable.ic_undo, R.drawable.ic_redo)
         else -> listOf(R.drawable.ic_panel_frame, R.drawable.ic_sliders, R.drawable.ic_settings)
     }

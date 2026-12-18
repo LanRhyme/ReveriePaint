@@ -632,7 +632,7 @@ internal fun LayerListView(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TopIcon(
-                    resId = R.drawable.ic_plus,
+                    resId = R.drawable.ic_square_plus,
                     desc = stringResource(R.string.layer_add_paint_layer),
                     onClick = {
                         val now = System.currentTimeMillis()
@@ -644,7 +644,7 @@ internal fun LayerListView(
                     },
                 )
                 TopIcon(
-                    resId = R.drawable.ic_folder,
+                    resId = R.drawable.ic_folder_plus,
                     desc = stringResource(R.string.layer_add_group),
                     onClick = {
                         val now = System.currentTimeMillis()
@@ -713,7 +713,7 @@ internal fun LayerListView(
                             )
                             ReDropdownMenuItem(
                                 text = stringResource(R.string.layer_new_3d_reference),
-                                icon = R.drawable.ic_eye,
+                                icon = R.drawable.ic_cube,
                                 onClick = {
                                     showNewLayerMenu = false
                                     vm.clearLayerSelection()
@@ -747,7 +747,7 @@ internal fun LayerListView(
 
                         ReDropdownMenuItem(
                             text = stringResource(R.string.layer_op_add_mask),
-                            icon = R.drawable.ic_crop,
+                            icon = R.drawable.ic_mask_add,
                             onClick = {
                                 showNewLayerMenu = false
                                 val now = System.currentTimeMillis()
@@ -802,7 +802,7 @@ internal fun LayerListView(
                         )
                         ReDropdownMenuItem(
                             text = stringResource(R.string.layer_stamp_visible),
-                            icon = R.drawable.ic_layers,
+                            icon = R.drawable.ic_stamp_visible,
                             onClick = {
                                 showNewLayerMenu = false
                                 val now = System.currentTimeMillis()
@@ -855,7 +855,7 @@ internal fun LayerListView(
                 )
                 val isTextLayer = selLayer != null && vm.activeTextLayers.containsKey(selLayer.id)
                 TopIcon(
-                    resId = R.drawable.ic_grid,
+                    resId = R.drawable.ic_alpha_lock,
                     desc = stringResource(R.string.layer_op_alpha_lock),
                     active = selLayer?.alphaLocked == true,
                     enabled = !isBg && !isFilter && !isTextLayer && canModifyProps,

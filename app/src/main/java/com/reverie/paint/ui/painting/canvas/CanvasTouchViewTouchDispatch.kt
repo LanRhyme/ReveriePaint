@@ -853,7 +853,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 } catch (_: Throwable) {}
                 val modeName = if (newMode == 0) R.string.selection_current_layer else R.string.selection_all_layers
-                val modeIcon = if (newMode == 0) R.drawable.ic_layers else R.drawable.ic_layerstack
+                val modeIcon = if (newMode == 0) R.drawable.ic_rect else R.drawable.ic_layers
                 v.showActionToast(modeName, modeIcon)
                 return true
             }

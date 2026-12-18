@@ -608,18 +608,18 @@ internal fun LayerRow(
                         vm.copyLayer(index)
                         onRevealClose()
                     }
-                    DrawerAction(Modifier.weight(1f), Morandi.accent, R.drawable.ic_eye, stringResource(R.string.layer_drawer_solo)) {
+                    DrawerAction(Modifier.weight(1f), Morandi.accent, R.drawable.ic_solo, stringResource(R.string.layer_drawer_solo)) {
                         vm.soloLayer(index)
                         onRevealClose()
                     }
                 } else {
-                    DrawerAction(Modifier.weight(1f), Morandi.panelHi, R.drawable.ic_image_adjust, stringResource(R.string.layer_op_invert_mask)) {
+                    DrawerAction(Modifier.weight(1f), Morandi.panelHi, R.drawable.ic_contrast, stringResource(R.string.layer_op_invert_mask)) {
                         if (vm.ensureCollabLayerEditable(maskOpIndex)) {
                             vm.invertMask(maskOpIndex)
                         }
                         onRevealClose()
                     }
-                    DrawerAction(Modifier.weight(1f), Morandi.accent, R.drawable.ic_fill, stringResource(R.string.layer_op_apply_mask)) {
+                    DrawerAction(Modifier.weight(1f), Morandi.accent, R.drawable.ic_mask_apply, stringResource(R.string.layer_op_apply_mask)) {
                         if (vm.ensureCollabLayerEditable(maskOpIndex)) {
                             vm.applyMask(maskOpIndex)
                         }
@@ -966,7 +966,7 @@ internal fun LayerRowContent(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            painterResource(R.drawable.ic_crop),
+                            painterResource(R.drawable.ic_mask),
                             contentDescription = stringResource(R.string.layer_op_add_mask),
                             tint = Morandi.accent,
                             modifier = Modifier.size(20.dp),
@@ -1314,7 +1314,7 @@ internal fun LayerRowContent(
         ) {
             if (vm.layerSoloed(index)) {
                 Icon(
-                    painterResource(R.drawable.ic_eye),
+                    painterResource(R.drawable.ic_solo),
                     contentDescription = stringResource(R.string.layer_solo),
                     tint = Morandi.accent,
                     modifier = Modifier.size(13.dp),
@@ -1337,7 +1337,7 @@ internal fun LayerRowContent(
             }
             if (layer.alphaLocked && !isBg) {
                 Icon(
-                    painterResource(R.drawable.ic_grid),
+                    painterResource(R.drawable.ic_alpha_lock),
                     contentDescription = stringResource(R.string.layer_alpha_lock),
                     tint = if (selected) Morandi.text.copy(alpha = 0.85f) else Morandi.subText,
                     modifier = Modifier.size(13.dp),

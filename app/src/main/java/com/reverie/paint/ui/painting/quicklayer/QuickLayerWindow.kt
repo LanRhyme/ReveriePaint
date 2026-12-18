@@ -332,7 +332,7 @@ fun QuickLayerWindow(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.ic_layers),
+                                painter = painterResource(R.drawable.ic_quick_layer),
                                 contentDescription = null,
                                 tint = collapsedColor,
                                 modifier = Modifier.size(16.dp),
@@ -427,7 +427,7 @@ fun QuickLayerWindow(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    painter = painterResource(R.drawable.ic_plus),
+                                    painter = painterResource(R.drawable.ic_square_plus),
                                     contentDescription = stringResource(R.string.quick_layer_new),
                                     tint = Morandi.icon,
                                     modifier = Modifier.size(16.dp),
@@ -1070,7 +1070,7 @@ fun QuickLayerWindow(
                                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                                 ) {
                                                     Icon(
-                                                        painter = painterResource(R.drawable.ic_crop),
+                                                        painter = painterResource(R.drawable.ic_mask),
                                                         contentDescription = stringResource(R.string.layer_tag_mask_prefix),
                                                         tint = if (layer.colorLabel > 0) labelColor else Morandi.accent,
                                                         modifier = Modifier.size(12.dp),
@@ -1104,7 +1104,7 @@ fun QuickLayerWindow(
                                                                 contentAlignment = Alignment.Center,
                                                             ) {
                                                                 Icon(
-                                                                    painterResource(R.drawable.ic_crop),
+                                                                    painterResource(R.drawable.ic_mask),
                                                                     contentDescription = null,
                                                                     tint = Morandi.accent,
                                                                     modifier = Modifier.size(16.dp),
@@ -1241,8 +1241,8 @@ fun QuickLayerWindow(
                                                             )
                                                         } else if (layer.alphaLocked) {
                                                             Icon(
-                                                                painter = painterResource(R.drawable.ic_grid),
-                                                                contentDescription = "Alpha Locked",
+                                                                painter = painterResource(R.drawable.ic_alpha_lock),
+                                                                contentDescription = stringResource(R.string.layer_alpha_lock),
                                                                 tint = if (layer.colorLabel > 0) labelColor else Morandi.accent,
                                                                 modifier = Modifier
                                                                     .size(9.dp)

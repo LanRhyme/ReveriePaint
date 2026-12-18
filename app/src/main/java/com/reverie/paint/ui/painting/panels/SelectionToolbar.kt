@@ -46,12 +46,12 @@ internal fun SelectionToolbar(vm: PaintViewModel, tool: Tool, propsOpen: Boolean
         ToolDropdownItemData(3, R.drawable.ic_sel_mode_intersect, stringResource(R.string.selection_mode_intersect)),
     )
     val clipboard = listOf(
-        ToolDropdownItemData(SelectionAction.COPY_NEW, R.drawable.ic_copy, stringResource(R.string.selection_copy_new)),
+        ToolDropdownItemData(SelectionAction.COPY_NEW, R.drawable.ic_copy_new, stringResource(R.string.selection_copy_new)),
         ToolDropdownItemData(SelectionAction.COPY_HERE, R.drawable.ic_copy, stringResource(R.string.selection_copy_cur)),
-        ToolDropdownItemData(SelectionAction.CUT_NEW, R.drawable.ic_cut, stringResource(R.string.selection_cut_new)),
+        ToolDropdownItemData(SelectionAction.CUT_NEW, R.drawable.ic_cut_new, stringResource(R.string.selection_cut_new)),
         ToolDropdownItemData(SelectionAction.CUT_HERE, R.drawable.ic_cut, stringResource(R.string.selection_cut_cur)),
     )
-    val invert = ToolDropdownItemData(SelectionAction.INVERT, R.drawable.ic_refresh, stringResource(R.string.selection_invert))
+    val invert = ToolDropdownItemData(SelectionAction.INVERT, R.drawable.ic_invert_selection, stringResource(R.string.selection_invert))
     val save = ToolDropdownItemData(
         SelectionAction.SAVE, R.drawable.ic_bookmark_plus, stringResource(R.string.selection_bottom_action_save),
     )
@@ -137,7 +137,7 @@ internal fun SelectionToolbar(vm: PaintViewModel, tool: Tool, propsOpen: Boolean
                 )
             }
             ToolActionButton(
-                R.drawable.ic_trash, erase, item, danger = true, enabled = vm.canEraseSelectedPixels(),
+                R.drawable.ic_erase, erase, item, danger = true, enabled = vm.canEraseSelectedPixels(),
                 description = stringResource(R.string.selection_erase_description),
                 compact = compact, showLabel = fits(erase), onClick = vm::eraseSelectedPixels,
             )

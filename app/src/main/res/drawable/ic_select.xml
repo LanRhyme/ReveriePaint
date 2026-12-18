@@ -5,17 +5,13 @@
     android:viewportWidth="24"
     android:viewportHeight="24">
     <path
-        android:pathData="M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14"
+        android:pathData="M3 7V3H7 M11 3H13 M17 3H21V7 M21 11V13 M3 11V13 M3 17V21H7 M11 21H13"
         android:strokeColor="#FFFFFFFF"
         android:strokeWidth="1.7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:fillColor="#00000000" />
     <path
-        android:pathData="M9 11l3 3l3 -3"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.7"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:fillColor="#00000000" />
+        android:pathData="M10 9L22 14L17 15.5L21 20L19 22L15 17L13 21Z"
+        android:fillColor="#FFFFFFFF" />
 </vector>

@@ -139,15 +139,15 @@ fun TypographyPanel(
     }
 
     val orientationOptions = listOf(
-        ToolDropdownItemData(0, R.drawable.ic_text, stringResource(R.string.typography_horizontal)),
-        ToolDropdownItemData(1, R.drawable.ic_text, stringResource(R.string.typography_vertical_rtl)),
-        ToolDropdownItemData(2, R.drawable.ic_text, stringResource(R.string.typography_vertical_ltr)),
+        ToolDropdownItemData(0, R.drawable.ic_text_horizontal, stringResource(R.string.typography_horizontal)),
+        ToolDropdownItemData(1, R.drawable.ic_text_vertical_rtl, stringResource(R.string.typography_vertical_rtl)),
+        ToolDropdownItemData(2, R.drawable.ic_text_vertical_ltr, stringResource(R.string.typography_vertical_ltr)),
     )
 
     val alignOptions = listOf(
-        ToolDropdownItemData(0, R.drawable.ic_text, stringResource(R.string.typography_align_left)),
-        ToolDropdownItemData(1, R.drawable.ic_text, stringResource(R.string.typography_align_center)),
-        ToolDropdownItemData(2, R.drawable.ic_text, stringResource(R.string.typography_align_right)),
+        ToolDropdownItemData(0, R.drawable.ic_align_left, stringResource(R.string.typography_align_left)),
+        ToolDropdownItemData(1, R.drawable.ic_align_center, stringResource(R.string.typography_align_center)),
+        ToolDropdownItemData(2, R.drawable.ic_align_right, stringResource(R.string.typography_align_right)),
     )
 
     ToolFloatPanel(modifier = modifier, vm = vm, hazeState = hazeState) {
@@ -255,7 +255,6 @@ fun TypographyPanel(
                     } else {
                         stringResource(R.string.typography_vertical)
                     },
-                    iconOverride = R.drawable.ic_text,
                     onSelect = { mode ->
                         when (mode) {
                             0 -> vm.typographyConfig = cfg.copy(isVertical = false)
@@ -274,7 +273,6 @@ fun TypographyPanel(
                         2 -> stringResource(R.string.typography_align_right)
                         else -> stringResource(R.string.typography_align_left)
                     },
-                    iconOverride = R.drawable.ic_text,
                     onSelect = { vm.typographyConfig = cfg.copy(alignment = it) },
                 )
 
