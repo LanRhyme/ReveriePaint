@@ -242,7 +242,6 @@ internal fun PaintViewModel.isQuickActionActivated(action: com.reverie.paint.mod
         com.reverie.paint.model.QuickAction.ERASER_MODE -> isEraserMode
         com.reverie.paint.model.QuickAction.ALPHA_LOCK -> isCurrentLayerAlphaLocked()
         com.reverie.paint.model.QuickAction.DISABLE_TOUCH -> isCanvasTouchDisabled
-        com.reverie.paint.model.QuickAction.SHADING_ASSIST -> shadingAssistDialogOpen
         else -> false
     }
 

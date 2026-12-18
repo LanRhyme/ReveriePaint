@@ -65,7 +65,6 @@ enum class Tool(
     DRAWING_GUIDE("drawing_guide", ToolGroup.OTHER),
     SYMMETRY("symmetry", ToolGroup.OTHER),
     PERSPECTIVE("perspective", ToolGroup.OTHER),
-    SHADING_ASSIST("shading_assist", ToolGroup.OTHER),
     PANEL("panel", ToolGroup.OTHER),
     PLUGIN("plugin", ToolGroup.OTHER),
     ;
@@ -81,8 +80,7 @@ enum class Tool(
                     tool.group != ToolGroup.VIEW &&
                     tool != DRAWING_GUIDE &&
                     tool != SYMMETRY &&
-                    tool != PERSPECTIVE &&
-                    tool != SHADING_ASSIST
+                    tool != PERSPECTIVE
             }
         }
     }

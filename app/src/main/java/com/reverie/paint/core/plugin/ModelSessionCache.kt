@@ -1,6 +1,6 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
- * ModelSessionCache.kt - ONNX 会话 LRU 缓存 (插件 model.infer 用; 智能阴影辅助走 noCache 用完即弃)
+ * ModelSessionCache.kt - ONNX 会话 LRU 缓存 (插件 model.infer 用)
  *
  * 为什么要有缓存: 旧实现每次推理都 `env.createSession(...).use { }` —— 35MB 级模型的会话创建
  * 在真机上要几百毫秒到秒级, 且 ORT 会把权重再拷一份到 native 堆, 反复创建既慢又抬高峰值。
@@ -10,7 +10,7 @@
  *   低内存设备 64MB; 系数不是 1:1 —— ORT 会把权重再拷一份进 native 堆并保留图结构与中间缓冲,
  *   实测占用为文件字节的 1~3×, 按 1:1 估会严重低估而把设备推上 OOM
  * - 引用计数: 在用的会话 (refs > 0) 绝不淘汰, 淘汰只发生在空闲条目上, 按 lastUsed LRU
- * - 单个模型本身就超预算 / 调用方声明 [acquire] 的 noCache: 不进缓存, 租约结束时直接 close
+ * - 单个模型本身就超预算: 不进缓存, 租约结束时直接 close
  *   (调用方仍能正常推理一次)
  * - **不启用 NNAPI / GPU / XNNPACK 等任何 delegate**: 移动端 delegate 在缺驱动/缺算子时
  *   会直接 abort 进程 (Kotlin 侧 try/catch 拦不住), 只用 CPU + 分级 intra-op 线程数
@@ -93,21 +93,17 @@ internal object ModelSessionCache {
     /**
      * 取一个会话租约; 同 key 复用已有会话, 否则**在锁外**创建 (并发同 key 由 per-key 占位去重)。
      *
-     * [noCache] 为 true 时不登记进缓存 (用完即弃): 智能阴影辅助用它避免常驻 native 权重
-     * 把 isMemoryTight() 顶上去、进而把插件 model.infer 永久拒掉。
-     *
      * [create] 抛异常时缓存状态保持不变 (条目只在创建成功后才登记), 并唤醒同 key 的等待方。
      */
     fun acquire(
         key: String,
         weightBytes: Long,
         lowRam: Boolean,
-        noCache: Boolean = false,
         create: () -> OrtSession,
     ): ModelSessionLease {
         val budget = budgetBytes(lowRam)
         val weight = sessionWeightBytes(weightBytes, lowRam)
-        val cacheable = !noCache && weight <= budget
+        val cacheable = weight <= budget
         while (true) {
             var waiter: PendingToken? = null
             var mine: PendingToken? = null

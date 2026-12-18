@@ -52,7 +52,7 @@ class ShortcutInteractionTest {
 
     @Test fun `all built-in filters and controls have unique bindings and safe defaults`() {
         val definitions = ALL_SHORTCUT_DEFINITIONS
-        assertEquals(52, definitions.count { it.added })
+        assertEquals(51, definitions.count { it.added })
         assertTrue(definitions.filter { it.added }.all { it.defaultKeys.isEmpty() })
         val filters = definitions.filter { it.category == ShortcutCategory.FILTERS }
         assertEquals(46, filters.size)
@@ -63,6 +63,15 @@ class ShortcutInteractionTest {
             val bindings = shortcutPresetOverrides(preset)
             DragKey.entries.forEach { assertNull(findShortcutDefinitionForKey(bindings, it.key)) }
         }
+    }
+
+    @Test fun `legacy shading entries are ignored without losing other shortcuts`() {
+        val kept = mapOf("undo" to listOf("F3"), "plugin_sc:action:org.demo.p:shade" to listOf("F4"))
+        val legacy = kept + mapOf("guide_shading" to listOf("F5"), "tool_shading_assist" to listOf("F6"))
+        assertEquals(kept, decodeShortcutBindings(encodeShortcutBindings(legacy)))
+        assertNull(Tool.fromIdOrNull("shading_assist"))
+        assertFalse(QuickActionCatalog.isPersistedActionIdAllowed("shading_assist"))
+        assertFalse(QuickActionCatalog.isPersistedActionIdAllowed("guide_shading"))
     }
 
     @Test fun `transferring one shortcut preserves the other keys and can be reversed`() {

@@ -1061,7 +1061,7 @@ fun PaintingPage(
                     modalDialogOpen = showExitSaveDialog || showDiscardConfirmDialog ||
                         vm.showLowStorageDialog || vm.showLowMemoryDialog ||
                         vm.showToolbarSqueezedDialog ||
-                        canvasEditMenuCustomizeOpen || vm.shadingAssistDialogOpen ||
+                        canvasEditMenuCustomizeOpen ||
                         vm.pluginManagerOpen || vm.pluginConsoleOpen ||
                         vm.activeLayerDrag != null,
                 ),
@@ -1201,7 +1201,6 @@ fun PaintingPage(
         // BackHandler for Android system back button/gesture: close active panels first, then request exit
         androidx.activity.compose.BackHandler {
             when {
-                vm.shadingAssistDialogOpen -> vm.closeShadingAssist()
                 vm.isQuickShapeEditing -> vm.cancelQuickShape()
                 vm.isCanvasAdjustActive -> vm.exitCanvasAdjustMode()
                 filterController != null -> filterController.cancel()
@@ -1603,10 +1602,6 @@ fun PaintingPage(
                                     drawingGuidePanelOpen = !drawingGuidePanelOpen
                                     moreToolsOpen = false
                                 }
-                                Tool.SHADING_ASSIST -> {
-                                    vm.openShadingAssist()
-                                    moreToolsOpen = false
-                                }
                                 else -> {
                                     vm.applyTool(it.id)
                                     if (it in selectionTools && vm.currentToolId == it.id) {
@@ -1814,10 +1809,6 @@ fun PaintingPage(
                                 }
                                 Tool.DRAWING_GUIDE, Tool.SYMMETRY, Tool.PERSPECTIVE -> {
                                     drawingGuidePanelOpen = !drawingGuidePanelOpen
-                                    moreToolsOpen = false
-                                }
-                                Tool.SHADING_ASSIST -> {
-                                    vm.openShadingAssist()
                                     moreToolsOpen = false
                                 }
                                 else -> {
@@ -2981,10 +2972,6 @@ fun PaintingPage(
                 },
                 onTool = {
                     when (it) {
-                        Tool.SHADING_ASSIST -> {
-                            vm.openShadingAssist()
-                            moreToolsOpen = false
-                        }
                         Tool.REFERENCE -> {
                             vm.referenceWindowOpen = !vm.referenceWindowOpen
                             vm.persistReferenceState()

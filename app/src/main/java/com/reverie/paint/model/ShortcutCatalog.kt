@@ -189,7 +189,6 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.DRAWING_GUIDE -> R.string.guide_title
     Tool.SYMMETRY -> R.string.tool_symmetry
     Tool.PERSPECTIVE -> R.string.tool_perspective
-    Tool.SHADING_ASSIST -> R.string.shading_assist_title
     Tool.PAN -> R.string.tool_pan
     Tool.PANEL -> R.string.tool_panel
     Tool.ZOOM -> R.string.tool_zoom
@@ -633,8 +632,6 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_guide_symmetry)
     extra("guide_perspective", ShortcutSection.PANEL_WINDOW,
         R.string.shortcut_def_guide_perspective)
-    extra("guide_shading", ShortcutSection.PANEL_WINDOW,
-        R.string.shortcut_def_guide_shading)
     extra("anim_first", ShortcutSection.ANIM_FRAME,
         R.string.shortcut_def_anim_first)
     extra("anim_last", ShortcutSection.ANIM_FRAME,

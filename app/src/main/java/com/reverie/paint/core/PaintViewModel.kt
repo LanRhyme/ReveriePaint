@@ -342,18 +342,6 @@ class PaintViewModel : ViewModel() {
     var targetExportAnimation by mutableStateOf(false)
     var layerRevision by mutableStateOf(0)
 
-    // 智能阴影辅助状态
-    var shadingAssistDialogOpen by mutableStateOf(false)
-    var shadingAssistConfig by mutableStateOf(com.reverie.paint.model.ShadingAssistConfig())
-    var shadingAssistPreviewBitmap by mutableStateOf<Bitmap?>(null)
-    var shadingAssistIsProcessing by mutableStateOf(false)
-    internal var shadingAssistNormalField: ShadingAssistEngine.NormalField? = null
-    internal var shadingAssistBaseBitmap: Bitmap? = null
-    internal var shadingAssistLineBitmap: Bitmap? = null
-    internal var shadingAssistRenderJob: kotlinx.coroutines.Job? = null
-    internal var shadingAssistComputeJob: kotlinx.coroutines.Job? = null
-    internal var shadingAssistRawDepth: ShadingAssistEngine.RawDepthData? = null
-
     // Stroke stabilizer working set: written every touch sample, read by no
     // composable — plain fields by design (zero allocation, zero recomposition).
     internal var smoothedStrokeX = 0f

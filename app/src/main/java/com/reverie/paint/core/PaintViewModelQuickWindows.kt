@@ -1272,9 +1272,6 @@ internal fun PaintViewModel.executeQuickAction(action: com.reverie.paint.model.Q
         com.reverie.paint.model.QuickAction.TOGGLE_QUICK_LAYER -> {
             toggleQuickLayer()
         }
-        com.reverie.paint.model.QuickAction.SHADING_ASSIST -> {
-            openShadingAssist()
-        }
         com.reverie.paint.model.QuickAction.PAN -> {
             if (currentToolId == "pan") {
                 applyTool(if (lastToolId.isNotEmpty() && lastToolId != "pan") lastToolId else "brush")

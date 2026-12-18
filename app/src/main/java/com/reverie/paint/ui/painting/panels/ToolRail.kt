@@ -938,7 +938,6 @@ fun toolIcon(tool: Tool): Int =
         Tool.DRAWING_GUIDE -> R.drawable.ic_grid
         Tool.SYMMETRY -> R.drawable.ic_symmetry
         Tool.PERSPECTIVE -> R.drawable.ic_perspective
-        Tool.SHADING_ASSIST -> R.drawable.ic_moon
         Tool.PANEL -> R.drawable.ic_panel_frame
         Tool.PLUGIN -> R.drawable.ic_plugin
         Tool.PAN -> R.drawable.ic_hand

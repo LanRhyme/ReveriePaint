@@ -88,7 +88,7 @@ private const val MODEL_MAX_ACTIVE_PER_PLUGIN = 2
 /** 引擎往返超时 (与像素 API 同一口径) */
 private const val MODEL_OP_TIMEOUT_MS = 8_000L
 
-/** alpha 口径: 预乘源合成到白底 (与智能阴影辅助的既有合成方式一致) */
+/** alpha 口径: 预乘源合成到白底 */
 private const val MODEL_ALPHA_FLATTEN_WHITE = "flatten_white"
 
 /** alpha 口径: 预乘 RGB 原样透传给模型 */

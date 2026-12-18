@@ -15,7 +15,6 @@ core/PaintViewModelLayers.kt|legacy localized layer-name matching
 core/PaintViewModelPanels.kt|comic-panel structural layer names
 core/PaintViewModelStoryboard.kt|legacy storyboard layer-name matching
 core/PaintViewModelProjects.kt|legacy crash-recovery/text layer-name matching
-core/PaintViewModelShading.kt|legacy layer-name keyword matching
 core/stylus/StylusDriver.kt|hardware model identifiers
 core/stylus/HuaweiStylusAdapter.kt|hardware model identifiers
 core/stylus/XiaomiStylusAdapter.kt|hardware model identifiers

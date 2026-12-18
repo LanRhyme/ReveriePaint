@@ -87,13 +87,6 @@ internal fun PaintingGlobalDialogs(
         BrushImportProgressDialog(progress = progress)
     }
 
-    if (vm.shadingAssistDialogOpen) {
-        com.reverie.paint.ui.painting.panels.ShadingAssistDialog(
-            vm = vm,
-            onDismiss = { vm.closeShadingAssist() }
-        )
-    }
-
     if (vm.collab.showLobbyDialog) {
         com.reverie.paint.ui.painting.collab.CollabLobbyDialog(
             vm = vm,

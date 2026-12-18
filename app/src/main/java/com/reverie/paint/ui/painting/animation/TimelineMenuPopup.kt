@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -101,13 +100,12 @@ internal class TrackMenuState(
     val anchorY: Float,
 )
 
-/** 长按上下文菜单里的单行 (支持按下动效与徽标) */
+/** 长按上下文菜单里的单行 (支持按下动效) */
 @Composable
 internal fun FrameMenuItem(
     text: String,
     textColor: Color = Morandi.text,
     isDestructive: Boolean = false,
-    badge: String? = null,
     onTap: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -139,24 +137,8 @@ internal fun FrameMenuItem(
             text = text,
             color = if (isDestructive) Morandi.error else textColor,
             fontSize = 12.5.sp,
-            fontWeight = if (isDestructive || badge != null) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (isDestructive) FontWeight.SemiBold else FontWeight.Medium,
         )
-        if (badge != null) {
-            Spacer(modifier = Modifier.weight(1f))
-            Box(
-                modifier = Modifier
-                    .clip(Theme.cornerShape(4.dp))
-                    .background(Morandi.accent.copy(alpha = 0.20f))
-                    .padding(horizontal = 5.dp, vertical = 1.5.dp),
-            ) {
-                Text(
-                    text = badge,
-                    color = Morandi.accent,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
     }
 }
 
@@ -366,11 +348,9 @@ internal fun FrameMenuPopup(
         }
         items.forEach { (label, action) ->
             val isDestructive = label == strDeleteFrame || label == strRippleDelete
-            val isAi = label == strInbetween
             FrameMenuItem(
                 text = label,
                 isDestructive = isDestructive,
-                badge = if (isAi) "AI" else null,
             ) {
                 onDismiss()
                 vm.setCurrentLayer(activeMenu.layer)
