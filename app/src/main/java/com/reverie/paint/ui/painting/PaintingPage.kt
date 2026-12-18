@@ -136,6 +136,8 @@ import com.reverie.paint.ui.theme.parseColor
 import com.reverie.paint.ui.painting.layers.LayerPanel
 import com.reverie.paint.ui.painting.layers.LayerDragOverlay
 import com.reverie.paint.ui.painting.layers.FilterSession
+import com.reverie.paint.ui.painting.layers.RecentFilter
+import com.reverie.paint.ui.painting.canvas.pickShortcutLayer
 import com.reverie.paint.ui.painting.layers.FilterSessionController
 import com.reverie.paint.ui.painting.layers.FilterTopPillHUD
 import com.reverie.paint.ui.painting.layers.filterItemNameRes
@@ -370,15 +372,27 @@ fun PaintingPage(
     }
     // 快捷键打开滤镜页时预选的滤镜分类 id (LayerPanel → FiltersPage)
     var filterCategoryHint by remember { mutableStateOf<String?>(null) }
-    var activeFilterSession by remember { mutableStateOf<FilterSession?>(null) }
+    val recentFilter = remember(vm.documentTasks) { RecentFilter() }
+    var reuseFilter by remember(vm.documentTasks) { mutableStateOf(false) }
+    var activeFilterSession by remember(vm.documentTasks) { mutableStateOf<FilterSession?>(null) }
     val filterController = remember(activeFilterSession) {
         activeFilterSession?.let { session ->
             FilterSessionController(
                 session = session,
                 vm = vm,
-                onDismiss = { activeFilterSession = null }
+                recent = recentFilter,
+                reuse = reuseFilter,
+                onDismiss = {
+                    reuseFilter = false
+                    activeFilterSession = null
+                },
             ).also { it.init() }
         }
+    }
+
+    androidx.compose.runtime.DisposableEffect(vm, filterController) {
+        vm.shortcutInput.compare = filterController?.let { it::updateHoldingCompare }
+        onDispose { vm.shortcutInput.compare = null }
     }
 
     // 视图翻转的平移补偿: 翻转以**当前视图中心**为轴 (CSP 行为), 所以翻转前后
@@ -425,14 +439,7 @@ fun PaintingPage(
             return@LaunchedEffect
         }
         when (cmd) {
-            "zoom_in" -> {
-                zoom = (zoom * 1.2f).coerceAtMost(16f)
-                flashIndicator()
-            }
-            "zoom_out" -> {
-                zoom = (zoom / 1.2f).coerceAtLeast(0.1f)
-                flashIndicator()
-            }
+            "shortcut_zoom_changed" -> flashIndicator()
             "rotate_cw" -> {
                 rotation = (rotation + 90f) % 360f
                 flashIndicator()
@@ -492,6 +499,10 @@ fun PaintingPage(
                     settingsPanelOpen = true
                 }
             }
+            "open_guide" -> drawingGuidePanelOpen = true
+            "layer_pick" -> canvasTouchView?.pickShortcutLayer()
+            "filter_reset" -> filterController?.reset()
+                ?: vm.showActionToast(R.string.shortcut_no_filter, R.drawable.ic_image_adjust)
             "toggle_drawing_guide" -> drawingGuidePanelOpen = !drawingGuidePanelOpen
             "reset_view" -> {
                 vm.activeTouchView?.animateFitCanvas() ?: run {
@@ -536,31 +547,38 @@ fun PaintingPage(
             }
             "open_color" -> colorPanelOpen = true
             else -> {
-                if (cmd.startsWith(com.reverie.paint.core.UI_CMD_FILTER_ITEM_PREFIX)) {
-                    // 快捷键直接打开某个滤镜: 跳过滤镜列表, 直接进该滤镜的调节浮窗
-                    val filterId = cmd.removePrefix(com.reverie.paint.core.UI_CMD_FILTER_ITEM_PREFIX).toIntOrNull()
-                    val nameRes = filterId?.let { filterItemNameRes(it) }
-                    val targets = vm.editTargetLayers().filter { idx ->
-                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
+                val reuse = cmd == "filter_recent_edit" || cmd == "filter_recent_apply"
+                val category = cmd.startsWith("open_filter:")
+                if (reuse || category || cmd.startsWith(UI_CMD_FILTER_ITEM_PREFIX)) {
+                    val targets = vm.editTargetLayers().distinct().filter { idx ->
+                        val layer = vm.layers.getOrNull(idx) ?: return@filter false
+                        !layer.locked && !layer.isGroup && !layer.isBackground && layer.id !in vm.activeTextLayers &&
+                            layer.id !in vm.active3DLayers && vm.canEditLayerInCollab(layer)
                     }
-                    if (filterId != null && nameRes != null && targets.isNotEmpty()) {
-                        settingsPanelOpen = false
-                        layerPanelOpen = false
-                        targetFilterLayers = null
-                        vm.isLayerPanelPinned = false
-                        vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
-                        activeFilterSession =
-                            FilterSession(targets, filterId, context.getString(nameRes))
-                    } else if (vm.isCurrentLayerText) {
-                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
-                    }
-                } else if (cmd.startsWith("open_filter:")) {
-                    val targets = vm.editTargetLayers().filter { idx ->
-                        idx >= 0 && vm.layers.getOrNull(idx)?.let { !vm.activeTextLayers.containsKey(it.id) } != false
-                    }
-                    if (targets.isEmpty() && vm.isCurrentLayerText) {
-                        vm.showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
-                    } else {
+                    val filterId = if (reuse) recentFilter.id else cmd.removePrefix(UI_CMD_FILTER_ITEM_PREFIX).toIntOrNull()
+                    val name = filterId?.let { filterItemNameRes(it) }
+                    if (filterController != null || vm.isFilterAdjustActive || vm.isHistoryBlockedByTransform ||
+                        targets.isEmpty() || vm.isBlockingLoading
+                    ) {
+                        vm.showActionToast(R.string.shortcut_unavailable, R.drawable.ic_image_adjust)
+                    } else if (reuse && filterId == null) {
+                        vm.showActionToast(R.string.shortcut_no_recent, R.drawable.ic_image_adjust)
+                    } else if (filterId != null && name != null) {
+                        val session = FilterSession(targets, filterId, context.getString(name))
+                        if (cmd == "filter_recent_apply") {
+                            val controller = FilterSessionController(session, vm, {}, recentFilter, reuse = true)
+                            controller.init()
+                            controller.commit()
+                        } else {
+                            settingsPanelOpen = false
+                            layerPanelOpen = false
+                            targetFilterLayers = null
+                            vm.isLayerPanelPinned = false
+                            vm.layerPanelOffset = androidx.compose.ui.geometry.Offset.Zero
+                            reuseFilter = reuse
+                            activeFilterSession = session
+                        }
+                    } else if (category) {
                         settingsPanelOpen = false
                         targetFilterLayers = targets
                         filterCategoryHint = cmd.removePrefix("open_filter:")

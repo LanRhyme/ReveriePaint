@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -68,19 +67,23 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.foundation.focusable
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.applyShortcutPreset
 import com.reverie.paint.core.exportShortcutScheme
 import com.reverie.paint.core.findShortcutConflictsFor
 import com.reverie.paint.core.getShortcutKeys
-import com.reverie.paint.core.importShortcutScheme
 import com.reverie.paint.core.keyEventToString
 import com.reverie.paint.core.pluginShortcutsRevision
-import com.reverie.paint.core.resetShortcutBinding
+import com.reverie.paint.core.commitBindings
+import com.reverie.paint.model.DragKey
+import com.reverie.paint.model.shortcutKeysOverlap
+import com.reverie.paint.model.applyShortcutPresetPreservingPlugins
+import com.reverie.paint.model.decodeShortcutBindings
+import com.reverie.paint.model.mergeShortcutScheme
+import com.reverie.paint.ui.components.ReChip
+import com.reverie.paint.ui.components.ReConfirmDialog
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.reverie.paint.core.resetShortcuts
 import com.reverie.paint.core.setShortcutKeys
-import com.reverie.paint.core.unbindShortcut
-import com.reverie.paint.core.updateShortcutAutoRepeat
-import com.reverie.paint.core.updateShortcutHoldTemporaryTools
 import com.reverie.paint.model.MAX_SHORTCUT_KEYS_PER_ACTION
 import com.reverie.paint.model.ShortcutCategory
 import com.reverie.paint.model.ShortcutDefinition
@@ -101,7 +104,6 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.getString
 import com.reverie.paint.core.showActionToast
-import com.reverie.paint.core.showPluralToast
 import androidx.compose.ui.res.pluralStringResource
 
 /** 待确认的冲突：动作、期望按键、被占用的其他动作。 */
@@ -117,11 +119,7 @@ private val ChipShape = Theme.cornerShape(9.dp)
 private enum class CapsuleState { BOUND, EMPTY, CONFLICT }
 
 /**
- * 快捷键设置页（对标 Krita「配置 Krita → 快捷键」）。
- *
- * 结构: 搜索 → 分类 → 方案 → 分组动作列表 → 全局选项。
- * 每个动作可挂主按键 + 备选按键；点名冲突时先弹确认再替换。
- * 视觉上全部用"色块分层"，不使用描边，保证长列表在窄面板里也不发花。
+ * Bindings and modifier gestures share the same conflict and lookup rules.
  */
 @Composable
 internal fun ShortcutSettingsPage(
@@ -129,7 +127,13 @@ internal fun ShortcutSettingsPage(
     onBack: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    var activeCategory by remember { mutableStateOf<ShortcutCategory?>(ShortcutCategory.PAINTING) }
+    var activeCategory by remember { mutableStateOf<ShortcutCategory?>(null) }
+    var modifiers by remember { mutableStateOf(false) }
+    var lookup by remember { mutableStateOf(false) }
+    var exact by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf(ShortcutStatus.ALL) }
+    var group by remember { mutableStateOf(FilterGroup.ALL) }
+    var preview by remember { mutableStateOf<Map<String, List<String>>?>(null) }
     var recordingId by remember { mutableStateOf<String?>(null) }
     var conflictRequest by remember { mutableStateOf<ShortcutConflictRequest?>(null) }
     var showPresetPicker by remember { mutableStateOf(false) }
@@ -158,132 +162,131 @@ internal fun ShortcutSettingsPage(
         ShortcutPreset.entries.firstOrNull { shortcutPresetOverrides(it) == builtInBindings }
     }
 
-    val visibleDefs = remember(query, activeCategory, bindings, allDefs, vm) {
+    val visibleDefs = remember(query, exact, activeCategory, bindings, allDefs, status, group) {
         allDefs.filter { def ->
+            val keys = resolveShortcutKeys(bindings, def)
             (activeCategory == null || def.category == activeCategory) &&
-                shortcutMatchesQuery(
-                    def,
-                    // 用 VM 的 Application context 取名，避免在组合期查 LocalContext 资源
-                    def.dynamicLabel ?: vm.getString(def.nameRes),
-                    resolveShortcutKeys(bindings, def),
-                    query,
-                )
-        }
+                (activeCategory != ShortcutCategory.FILTERS || group.accepts(def)) &&
+                status.accepts(def, keys, conflictIds, bindings) &&
+                if (exact) keys.any { shortcutKeysOverlap(query, it) }
+                else shortcutMatchesQuery(def, def.dynamicLabel ?: vm.getString(def.nameRes), keys, query) ||
+                    vm.getString(def.category.titleRes).contains(query, ignoreCase = true)
+        }.groupBy { it.section }
     }
-    // 换分类/改搜索词时回到列表顶部 (新 ScrollState 即回到 0)
-    val scrollState = remember(activeCategory, query) { ScrollState(0) }
+    fun save(def: ShortcutDefinition, keys: List<String>) {
+        val conflicts = vm.findShortcutConflictsFor(def.id, keys)
+        if (conflicts.isEmpty()) vm.setShortcutKeys(def.id, keys)
+        else conflictRequest = ShortcutConflictRequest(def.id, keys, conflicts)
+    }
+    fun search(value: String, strict: Boolean = false) {
+        query = value
+        exact = strict
+        activeCategory = null
+        status = ShortcutStatus.ALL
+        group = FilterGroup.ALL
+    }
 
-    // 顶部搜索/分类/方案固定，只让动作列表滚动：147 条的长列表翻到中段时
-    // 仍能直接换分类或搜关键词，不会先把筛选条滚丢
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ShortcutPageHeader(
-                title = stringResource(R.string.settings_shortcuts_title),
-                onBack = onBack,
-                onReset = { showResetConfirm = true },
-            )
-
-            Text(
-                text = stringResource(R.string.shortcut_total_count, allDefs.size) +
-                    " · " + stringResource(R.string.shortcut_custom_count, customizedCount) +
-                    if (conflictIds.isEmpty()) "" else " · " + pluralStringResource(R.plurals.shortcut_conflict_count, conflictIds.size, conflictIds.size),
-                color = if (conflictIds.isEmpty()) Morandi.subText else Morandi.error,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
-
-            ShortcutSearchField(
-                query = query,
-                onQueryChange = { query = it },
-                onFocusChanged = { searchFocused = it },
-            )
-
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        ShortcutPageHeader(
+            title = stringResource(R.string.settings_shortcuts_title),
+            onBack = onBack,
+            onReset = { showResetConfirm = true },
+        )
+        ShortcutTabs(modifiers) { modifiers = it }
+        if (modifiers) {
+            ShortcutModifierPage(vm)
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.weight(1f)) {
+                    ShortcutSearchField(query, { search(it) }, { searchFocused = it })
+                }
+                ReChip(stringResource(R.string.shortcut_reverse_key), { lookup = true }, selected = exact)
+            }
             ShortcutCategoryBar(
                 activeCategory = activeCategory,
                 conflictCategories = conflictCategories,
                 showPluginsCategory = hasPluginShortcuts || activeCategory == ShortcutCategory.PLUGINS,
-                onSelect = { activeCategory = it },
+                onSelect = { search(""); activeCategory = it },
             )
-
-            ShortcutSchemeRow(
-                presetLabel = activePreset?.let { stringResource(it.labelRes) }
-                    ?: stringResource(R.string.shortcut_preset_custom),
-                onOpenPresets = { showPresetPicker = true },
-                onOpenScheme = { showSchemeDialog = true },
-            )
-
-            Spacer(Modifier.height(2.dp))
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(scrollState),
-        ) {
-            if (visibleDefs.isEmpty()) {
-                Text(
-                    stringResource(R.string.shortcut_search_empty),
-                    color = Morandi.subText,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 16.dp),
-                )
-            } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(BlockShape)
-                        .background(Morandi.panelHi.copy(alpha = 0.38f))
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                ) {
-                    var lastSection: String? = null
-                    var lastCategory: ShortcutCategory? = null
-                    visibleDefs.forEach { def ->
-                        val sectionKey = def.section.id
-                        if (sectionKey != lastSection) {
-                            if (activeCategory == null && def.category != lastCategory) {
-                                Text(
-                                    stringResource(def.category.titleRes),
-                                    color = Morandi.accent,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 2.dp),
-                                )
-                            }
-                            Text(
-                                stringResource(def.section.titleRes),
-                                color = Morandi.subText.copy(alpha = 0.9f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(start = 8.dp, top = 10.dp, bottom = 2.dp),
-                            )
-                            lastSection = sectionKey
-                            lastCategory = def.category
-                        }
+            val list = rememberLazyListState()
+            LaunchedEffect(query, exact, activeCategory, status, group) { list.scrollToItem(0) }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                state = list,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                item {
+                    ShortcutSchemeRow(
+                        presetLabel = activePreset?.let { stringResource(it.labelRes) }
+                            ?: stringResource(R.string.shortcut_preset_custom),
+                        onOpenPresets = { showPresetPicker = true },
+                        onOpenScheme = { showSchemeDialog = true },
+                    )
+                    ShortcutFilters(vm, status, { status = it }, group, { group = it },
+                        activeCategory == ShortcutCategory.FILTERS)
+                    Text(
+                        stringResource(R.string.shortcut_total_count, visibleDefs.values.sumOf { it.size }) +
+                            " · " + stringResource(R.string.shortcut_custom_count, customizedCount) +
+                            if (conflictIds.isEmpty()) "" else " · " + pluralStringResource(
+                                R.plurals.shortcut_conflict_count, conflictIds.size, conflictIds.size,
+                            ),
+                        color = if (conflictIds.isEmpty()) Morandi.subText else Morandi.error,
+                        fontSize = 11.sp, modifier = Modifier.padding(6.dp),
+                    )
+                    if (exact) ShortcutSource(vm, query) { modifiers = true }
+                }
+                if (visibleDefs.isEmpty() && !(exact && DragKey.forKey(query) != null)) {
+                    item { Text(stringResource(R.string.shortcut_search_empty), color = Morandi.subText, fontSize = 12.sp) }
+                }
+                visibleDefs.forEach { (section, defs) ->
+                    item("section:" + section.id) {
+                        val prefix = if (activeCategory == null) stringResource(section.category.titleRes) + " / " else ""
+                        Text(prefix + stringResource(section.titleRes), color = Morandi.accent,
+                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(6.dp))
+                    }
+                    items(defs.size, key = { defs[it].id }) { index ->
+                        val def = defs[index]
                         ShortcutRow(
                             title = def.dynamicLabel ?: stringResource(def.nameRes),
                             keys = resolveShortcutKeys(bindings, def),
                             customized = isShortcutCustomized(bindings, def),
                             hasConflict = def.id in conflictIds,
                             onRecord = { recordingId = def.id },
-                            onReset = { vm.resetShortcutBinding(def.id) },
+                            onReset = { save(def, def.defaultKeys) },
                         )
+                        if (def.id == "zoom_in" || def.id == "zoom_out") {
+                            Text(stringResource(R.string.shortcut_zoom_hint), color = Morandi.subText,
+                                fontSize = 10.sp, modifier = Modifier.padding(start = 8.dp))
+                        }
                     }
                 }
             }
-
-            Spacer(Modifier.height(8.dp))
-            ShortcutGlobalOptions(
-                autoRepeat = vm.shortcutAutoRepeatEnabled,
-                onAutoRepeatChange = { vm.updateShortcutAutoRepeat(it) },
-                holdTemporary = vm.shortcutHoldTemporaryTools,
-                onHoldTemporaryChange = { vm.updateShortcutHoldTemporaryTools(it) },
-            )
-            Spacer(Modifier.height(4.dp))
         }
+    }
+    if (lookup) ShortcutLookup(vm, { lookup = false }) { key ->
+        lookup = false
+        search(key, true)
+    }
+    preview?.let { next ->
+        val changes = (bindings.keys + next.keys).count { bindings[it] != next[it] }
+        val conflicts = findConflictingShortcutIds(next)
+        val unknown = next.keys.count { findShortcutDefinition(it) == null }
+        val message = buildList {
+            add(stringResource(R.string.shortcut_changed_count, changes))
+            if (unknown > 0) add(stringResource(R.string.shortcut_unknown_count, unknown))
+            if (conflicts.isNotEmpty()) {
+                add(pluralStringResource(R.plurals.shortcut_conflict_count, conflicts.size, conflicts.size))
+                allDefs.filter { it.id in conflicts }.take(5).forEach {
+                    add(it.dynamicLabel ?: stringResource(it.nameRes))
+                }
+            }
+        }
+        ReConfirmDialog(
+            title = stringResource(R.string.shortcut_scheme_title),
+            message = message.joinToString("\n"),
+            onConfirm = { vm.commitBindings(next); preview = null },
+            onDismiss = { preview = null },
+        )
     }
 
     // ---- 按键录制 ----
@@ -294,14 +297,8 @@ internal fun ShortcutSettingsPage(
                 def = def,
                 onDismiss = { recordingId = null },
                 onSave = { keys ->
-                    val conflicts = vm.findShortcutConflictsFor(def.id, keys)
-                    if (conflicts.isEmpty()) {
-                        vm.setShortcutKeys(def.id, keys)
-                        recordingId = null
-                    } else {
-                        conflictRequest = ShortcutConflictRequest(def.id, keys, conflicts)
-                        recordingId = null
-                    }
+                    save(def, keys)
+                    recordingId = null
                 },
             )
         }
@@ -311,9 +308,9 @@ internal fun ShortcutSettingsPage(
     conflictRequest?.let { request ->
         ShortcutConflictDialog(
             request = request,
+            bindings = bindings,
             onCancel = { conflictRequest = null },
             onReplace = {
-                request.conflicts.forEach { vm.unbindShortcut(it.id) }
                 vm.setShortcutKeys(request.defId, request.keys)
                 conflictRequest = null
             },
@@ -326,7 +323,7 @@ internal fun ShortcutSettingsPage(
             activePreset = activePreset,
             onDismiss = { showPresetPicker = false },
             onPick = { preset ->
-                vm.applyShortcutPreset(preset)
+                preview = applyShortcutPresetPreservingPlugins(bindings, preset)
                 showPresetPicker = false
             },
         )
@@ -337,6 +334,7 @@ internal fun ShortcutSettingsPage(
         ShortcutSchemeDialog(
             vm = vm,
             exported = remember { vm.exportShortcutScheme() },
+            onImport = { preview = it },
             onDismiss = { showSchemeDialog = false },
         )
     }
@@ -719,7 +717,7 @@ private fun ShortcutKeyCapsule(
 }
 
 @Composable
-private fun ShortcutGlobalOptions(
+internal fun ShortcutGlobalOptions(
     autoRepeat: Boolean,
     onAutoRepeatChange: (Boolean) -> Unit,
     holdTemporary: Boolean,
@@ -795,6 +793,13 @@ private fun ShortcutRecordDialog(
     var activeSlot by remember { mutableIntStateOf(0) }
     val focusRequester = remember { FocusRequester() }
 
+    val reserved = listOf(primary, secondary).any { value ->
+        val key = DragKey.forKey(value)
+        key != null && existing.none { shortcutKeysOverlap(it, value) } &&
+            listOf("global", "brush", "eraser").any {
+                key.resolve(vm.shortcutInput.overrides, it) != com.reverie.paint.model.DragAction.OFF
+            }
+    }
     val infiniteTransition = rememberInfiniteTransition(label = "listening_pulse")
     val pulseAlpha by infiniteTransition.animateFloat(
         initialValue = 0.35f,
@@ -870,6 +875,8 @@ private fun ShortcutRecordDialog(
                     onClear = if (secondary.isNotBlank()) { { secondary = ""; activeSlot = 1 } } else null,
                 )
 
+                if (reserved) Text(stringResource(R.string.shortcut_modifier_reserved),
+                    color = Morandi.error, fontSize = 11.sp)
                 if (def.holdTemporary && vm.shortcutHoldTemporaryTools) {
                     Text(
                         stringResource(R.string.shortcut_hold_temporary_hint),
@@ -917,7 +924,7 @@ private fun ShortcutRecordDialog(
                             modifier = Modifier
                                 .clip(Theme.cornerShape(8.dp))
                                 .background(Morandi.accent)
-                                .clickable {
+                                .clickable(enabled = !reserved) {
                                     val keys = listOf(primary, secondary)
                                         .map { it.trim() }
                                         .filter { it.isNotEmpty() }
@@ -1010,6 +1017,7 @@ private fun ShortcutSlotField(
 @Composable
 private fun ShortcutConflictDialog(
     request: ShortcutConflictRequest,
+    bindings: Map<String, List<String>>,
     onCancel: () -> Unit,
     onReplace: () -> Unit,
 ) {
@@ -1034,6 +1042,9 @@ private fun ShortcutConflictDialog(
                     fontSize = 12.sp,
                 )
                 request.conflicts.forEach { conflicting ->
+                    val kept = resolveShortcutKeys(bindings, conflicting).filterNot { key ->
+                        request.keys.any { shortcutKeysOverlap(it, key) }
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             painter = painterResource(R.drawable.ic_alert_triangle),
@@ -1043,7 +1054,9 @@ private fun ShortcutConflictDialog(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            conflicting.dynamicLabel ?: stringResource(conflicting.nameRes),
+                            (conflicting.dynamicLabel ?: stringResource(conflicting.nameRes)) + " · " +
+                                if (kept.isEmpty()) stringResource(R.string.shortcut_none)
+                                else stringResource(R.string.shortcut_preserved, kept.joinToString()),
                             color = Morandi.text,
                             fontSize = 12.sp,
                         )
@@ -1053,7 +1066,7 @@ private fun ShortcutConflictDialog(
         },
         confirmButton = {
             DialogActionText(
-                text = stringResource(R.string.shortcut_conflict_replace),
+                text = stringResource(R.string.shortcut_transfer),
                 color = Morandi.accent,
                 bold = true,
             ) { onReplace() }
@@ -1164,6 +1177,7 @@ private fun DialogActionText(
 private fun ShortcutSchemeDialog(
     vm: PaintViewModel,
     exported: String,
+    onImport: (Map<String, List<String>>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1304,11 +1318,11 @@ private fun ShortcutSchemeDialog(
                             primary = true,
                             modifier = Modifier.weight(1f),
                         ) {
-                            val count = vm.importShortcutScheme(importText)
-                            if (count <= 0) {
+                            val imported = decodeShortcutBindings(importText)
+                            if (imported.isEmpty()) {
                                 vm.showActionToast(R.string.shortcut_import_invalid, R.drawable.ic_alert_triangle)
                             } else {
-                                vm.showPluralToast(R.plurals.shortcut_import_success, R.drawable.ic_check, count, count)
+                                onImport(mergeShortcutScheme(vm.shortcutBindings, imported))
                                 onDismiss()
                             }
                         }

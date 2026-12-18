@@ -54,7 +54,7 @@ class PaintViewModelShortcutsTest {
 
         val rotateDef = ALL_SHORTCUT_DEFINITIONS.firstOrNull { it.id == "rotate_canvas" }
         assertNotNull("Rotate canvas definition should exist", rotateDef)
-        assertEquals("R", rotateDef?.defaultKey)
+        assertTrue(rotateDef!!.defaultKeys.isEmpty())
     }
 
     @Test

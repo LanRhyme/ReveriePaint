@@ -280,7 +280,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN ||
             (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && event.actionIndex == stylusPointerIndex)
         ) {
-            heldContactTool = driver?.heldTool(event)
+            heldContactTool = driver?.heldTool(event) ?: heldContactTool
         }
         tempEraseActive = heldContactTool == Tool.ERASER
         physicalEraserActive = (event.getToolType(stylusPointerIndex) == MotionEvent.TOOL_TYPE_ERASER)

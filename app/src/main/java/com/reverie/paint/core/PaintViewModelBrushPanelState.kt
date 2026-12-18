@@ -13,6 +13,9 @@ import com.reverie.paint.core.PaintViewModel.ToolBrushState
 // 拆分自 PaintViewModel.kt: 同域实现集中于此 (AGENTS.md §6 单文件行数上限)
 
 internal fun PaintViewModel.pushTextInputActive() {
+    if (textInputCounter == 0 && (shortcutInput.key != null || holdTemporaryKey != null ||
+            shortcutInput.compareCode >= 0 || shortcutInput.pluginKeys.isNotEmpty())
+    ) clearTemporaryToolHold()
     textInputCounter++
     isTextInputActive = true
 }

@@ -35,12 +35,12 @@ internal class VolumeKeyController(private val vm: PaintViewModel) {
         private val press = VolumePress()
         private val mapping get() = vm.physicalButtons.volume(up)
 
-        private fun execute(id: String) {
+        private fun execute(id: String, repeating: Boolean = false) {
             if (!allowed || !mapping.enabled || id == "none") return
             val action = if (id == "inherit") {
                 vm.physicalButtons.shortcut(up)?.takeUnless { it.holdAction }?.id ?: return
             } else id
-            vm.executeShortcutAction(action)
+            vm.executeShortcutAction(action, repeating = repeating)
         }
 
         private val single = Runnable {
@@ -53,9 +53,10 @@ internal class VolumeKeyController(private val vm: PaintViewModel) {
                     cancel()
                     return
                 }
+                val repeating = press.holding
                 press.startHold()
                 if (mapping.hold in continuous) {
-                    execute(mapping.hold)
+                    execute(mapping.hold, repeating)
                     vm.mainHandler.postDelayed(this, 100L)
                 }
             }

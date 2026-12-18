@@ -332,10 +332,11 @@ internal fun PaintViewModel.schedulePersistToolBrushStates(delayMs: Long = 250L)
 
 /** 每次进入或离开文档都更换实例，同一路径重开也不能接收上次的回调。 */
 internal class DocumentTasks {
+    val shortcutZoom = com.reverie.paint.model.ShortcutZoom()
     val autoSave = AutoSaveSession()
     val capture = TimelapseCaptureState()
     val interactiveSlots = java.util.concurrent.ConcurrentHashMap<Long, Interactive3DSlot>()
-    val filterPreview = java.util.concurrent.atomic.AtomicReference<Runnable?>()
+    var filterPreview = java.util.concurrent.atomic.AtomicReference<Runnable?>()
 }
 
 internal fun PaintViewModel.resetDocumentTasks() {

@@ -719,16 +719,54 @@ private fun DockIconPill(
     }
 }
 
+/** Stores editor parameters only, never the original layer indices or image data. */
+internal class RecentFilter {
+    var id: Int? = null
+        private set
+    private var saved: FilterAdjustState? = null
+
+    fun save(type: Int, state: FilterAdjustState) {
+        id = type
+        saved = state
+    }
+
+    fun restore(target: FilterAdjustState) {
+        val source = saved ?: return
+        val type = id ?: return
+        when (type) {
+            13 -> source.curveChannels.forEach { (channel, points) ->
+                target.curveChannels.getValue(channel).apply {
+                    clear()
+                    addAll(points)
+                }
+            }
+            30 -> {
+                target.customGradStops.clear()
+                target.customGradStops.addAll(source.customGradStops.map { CustomGradStop(it.id, it.pos, it.color) })
+                target.reverseGradient = source.reverseGradient
+            }
+            else -> adjustParamsOf(source, type)?.let {
+                applyConfigToState(AdjustmentConfigCodec.Config(type, it.p1, it.p2, it.p3, it.p4, null), target)
+            }
+        }
+        target.adjustmentLutSnapshot = source.adjustmentLutSnapshot
+    }
+}
+
 internal class FilterSessionController(
     val session: FilterSession,
     val vm: PaintViewModel,
     val onDismiss: () -> Unit,
+    val recent: RecentFilter,
+    val reuse: Boolean = false,
 ) {
     val index = session.indices.firstOrNull() ?: vm.currentLayerIndex
     val isAdj = session.indices.size == 1 && index >= 0 && index in vm.layers.indices && vm.layers[index].nodeType == 3
     val savedJson = if (isAdj) vm.snapshotAdjustmentConfig(index) else ""
     val state = FilterAdjustState().apply {
-        if (isAdj && savedJson.isNotEmpty()) {
+        if (reuse) {
+            recent.restore(this)
+        } else if (isAdj && savedJson.isNotEmpty()) {
             AdjustmentConfigCodec.decodeJson(savedJson)?.let { cfg ->
                 applyConfigToState(cfg, this)
             }
@@ -873,6 +911,7 @@ internal class FilterSessionController(
     }
 
     fun commit() {
+        if (isHoldingCompare) updateHoldingCompare(false)
         val isAdjNow = isAdj && index >= 0 && index in vm.layers.indices && vm.layers[index].nodeType == 3
         if (isAdjNow) {
             when (session.filterId) {
@@ -892,6 +931,7 @@ internal class FilterSessionController(
         } else {
             vm.commitFilter(session.indices, session.filterName)
         }
+        recent.save(session.filterId, state)
         onDismiss()
     }
 }

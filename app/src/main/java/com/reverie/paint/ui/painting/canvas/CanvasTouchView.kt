@@ -864,6 +864,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
     /** 视图卸载 / 切后台 / 离开绘画页: 手势保持态与 VM 侧所有来源的保持位一并复位 (B2) */
     private fun resetViewHoldStates() {
+        vm?.documentTasks?.shortcutZoom?.reset()
         endGestureRotateHold()
         vm?.resetViewHolds()
     }
@@ -1373,6 +1374,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        vm?.documentTasks?.shortcutZoom?.reset()
         if (w > 0 && h > 0) {
             universalPredictor.setScreenDiagonal(kotlin.math.hypot(w.toFloat(), h.toFloat()))
         }
@@ -1869,6 +1871,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 val predPos = calculatePredictedHoverPos(hoverX, hoverY, android.os.SystemClock.uptimeMillis())
                 setLocalCursorPos(predPos.x, predPos.y)
                 v.lastPointerScreenPosition = Offset(hoverX, hoverY)
+                v.documentTasks.shortcutZoom.point(hoverX, hoverY, viewW, viewH)
                 ensureViewTransform()
                 viewTransform.screenToDoc(hoverX, hoverY, pointScratch)
                 com.reverie.paint.core.plugin.PluginPointerTracker.record(
@@ -1901,6 +1904,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 }
             }
             MotionEvent.ACTION_HOVER_EXIT -> {
+                v.documentTasks.shortcutZoom.leave()
                 removeCallbacks(stylusPostUpHoverGuardRunnable)
                 lastHoverEventTimeMs = 0L
                 localIsHovering = false
@@ -1939,6 +1943,11 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     }
 
     private fun dispatchHoverEventInner(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE ->
+                vm?.documentTasks?.shortcutZoom?.point(event.x, event.y, viewW, viewH)
+            MotionEvent.ACTION_HOVER_EXIT -> vm?.documentTasks?.shortcutZoom?.leave()
+        }
         if (isInteracting || isTransformActive) {
             if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
                 return super.dispatchHoverEvent(event)
@@ -2140,8 +2149,24 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         // 现场只有"载入工程 -> 切工具 -> 载入预设"三条面包屑, 看不出是谁抛的。
         // 兜住: 记日志 + 写一条 handled 报告给遥测, 画笔不至于把整进程带走。
         return try {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) heldContactTool = null
-            handleTouchEvent(event)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    vm?.let { owner ->
+                        val input = owner.shortcutInput
+                        input.down = true
+                        if (owner.holdTemporaryKey != null) input.usedTool = true
+                        heldContactTool = if (filterSessionActive) null else input.contactTool()
+                        owner.documentTasks.shortcutZoom.reset()
+                    }
+                }
+                MotionEvent.ACTION_UP -> if (event.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS ||
+                    event.getToolType(0) == MotionEvent.TOOL_TYPE_ERASER
+                ) {
+                    vm?.documentTasks?.shortcutZoom?.point(event.x, event.y, viewW, viewH, event.eventTime)
+                }
+                MotionEvent.ACTION_CANCEL -> vm?.documentTasks?.shortcutZoom?.reset()
+            }
+            handleShortcutTouch(event) || handleTouchEvent(event)
         } catch (t: Throwable) {
             android.util.Log.e("ReverieTouch", "onTouchEvent threw: ${t}", t)
             runCatching {
@@ -2152,7 +2177,10 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
             if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.actionMasked == MotionEvent.ACTION_UP ||
                 (event.actionMasked == MotionEvent.ACTION_POINTER_UP &&
                     event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_STYLUS)
-            ) heldContactTool = null
+            ) {
+                heldContactTool = null
+                vm?.finishShortcutContact(event.actionMasked == MotionEvent.ACTION_CANCEL)
+            }
         }
     }
 

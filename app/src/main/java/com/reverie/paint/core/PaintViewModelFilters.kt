@@ -149,8 +149,10 @@ internal fun PaintViewModel.commitFilter(
 ) {
     if (indices.isEmpty()) return
     isFilterAdjustActive = false
-    cancelPendingFilterPreview()
+    // Keep the last preview queued before commit, even when both arrive in one input frame.
+    // A new session must not cancel this session's final render.
     val session = documentTasks
+    session.filterPreview = java.util.concurrent.atomic.AtomicReference()
     runCore(after = {
         if (documentTasks !== session) return@runCore
         notifyLayerChanged()

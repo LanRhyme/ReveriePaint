@@ -3523,7 +3523,7 @@
     <string name="shortcut_hold_temporary_hint">按住这个键可以临时用一爪，松爪立刻换回来喵</string>
     <string name="shortcut_auto_repeat">长按按键连续触发</string>
     <string name="shortcut_auto_repeat_desc">关掉的话，按住不放也只挠一次喵</string>
-    <string name="shortcut_space_hint">按住空格是固定动作：临时挪一挪画布喵</string>
+    <string name="shortcut_space_hint">默认按住空格拖动就能挪动画布喵。</string>
     <string name="shortcut_reset_confirm_title">全部快捷键从头再来吗 喵？</string>
     <string name="shortcut_reset_confirm_desc">会拍飞所有自己改过的按键，变回最初出厂的样子喵</string>
     <string name="shortcut_add_alt_hint">点按按键胶囊，可以分别绑主按键和备选按键喵</string>

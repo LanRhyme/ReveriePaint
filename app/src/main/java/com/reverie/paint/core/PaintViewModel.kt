@@ -872,6 +872,7 @@ class PaintViewModel : ViewModel() {
 
     // Keyboard Shortcuts (参考图 2)
     // actionId -> 按键列表; 键不存在 = 出厂默认, 空列表 = 用户显式解绑 (见 model/ShortcutCatalog.kt)
+    internal val shortcutInput = ShortcutInput()
     var shortcutBindings by mutableStateOf<Map<String, List<String>>>(emptyMap())
     // 长按按键是否连发 (连续调节类动作; 关掉可避免按住不放连续触发)
     var shortcutAutoRepeatEnabled by mutableStateOf(true)
@@ -883,7 +884,7 @@ class PaintViewModel : ViewModel() {
     internal var holdTemporaryToolId: String? = null
     internal var holdTemporaryBaseToolId: String? = null
     internal var holdTemporaryBasePluginToolKey: String? = null
-    internal var holdTemporaryKey: String? = null
+    internal var holdTemporaryKey: Int? = null
     internal var holdTemporaryStartMs: Long = 0L
 
     // Stylus Settings (画世界 Pro & Krita style, persisted)

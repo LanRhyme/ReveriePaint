@@ -3481,7 +3481,7 @@
     <string name="shortcut_hold_temporary_hint">長押しすると一時的にこのツールを使用でき、離すと元に戻ります</string>
     <string name="shortcut_auto_repeat">キー長押しで連続実行</string>
     <string name="shortcut_auto_repeat_desc">オフにすると、キーを長押ししても1回だけ実行されます</string>
-    <string name="shortcut_space_hint">Spaceキー長押しは固定操作です: キャンバスを一時的に移動</string>
+    <string name="shortcut_space_hint">初期設定では、スペースキーを押しながらドラッグするとキャンバスが移動します。</string>
     <string name="shortcut_reset_confirm_title">すべてのショートカットをリセット</string>
     <string name="shortcut_reset_confirm_desc">すべてのカスタム設定を消去し、初期状態に戻します</string>
     <string name="shortcut_add_alt_hint">キーカプセルをタップして主キーと代替キーを個別に設定できます</string>

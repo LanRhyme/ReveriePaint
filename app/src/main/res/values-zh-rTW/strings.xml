@@ -3476,7 +3476,7 @@
     <string name="shortcut_hold_temporary_hint">按住該鍵可臨時使用此工具，鬆開自動切回</string>
     <string name="shortcut_auto_repeat">長按按鍵連續觸發</string>
     <string name="shortcut_auto_repeat_desc">關閉後按住按鍵只觸發一次</string>
-    <string name="shortcut_space_hint">空格長按是固定操作：臨時平移畫布</string>
+    <string name="shortcut_space_hint">預設按住空格並拖曳即可平移畫布。</string>
     <string name="shortcut_reset_confirm_title">重置全部快捷鍵</string>
     <string name="shortcut_reset_confirm_desc">清空所有自定義繫結並恢復出廠預設</string>
     <string name="shortcut_add_alt_hint">點按按鍵膠囊可分別設定主按鍵與備選按鍵</string>

@@ -623,7 +623,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus) currentViewModel?.volumeKeys?.reset()
+        if (!hasFocus) {
+            currentViewModel?.volumeKeys?.reset()
+            currentViewModel?.clearTemporaryToolHold()
+        }
         if (hasFocus) {
             applyHighRefreshRate(this)
             currentViewModel?.activeTouchView?.applyHighRefreshRateAndUnbuffered()
