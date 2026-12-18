@@ -456,10 +456,10 @@ Java_com_reverie_paint_core_ReverieCoreBridge_storeRevAsset(JNIEnv *env, jobject
 {
     if (!name || !data) return;
     const jsize len = env->GetArrayLength(data);
-    if (len <= 0) return;
     const std::string nameUtf8 = reverieJstringToStd(env, name);
     QByteArray buf(len, 0);
-    env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte *>(buf.data()));
+    if (len > 0) env->GetByteArrayRegion(data, 0, len, reinterpret_cast<jbyte *>(buf.data()));
+    if (env->ExceptionCheck()) return;
     core()->storeRevAsset(QString::fromUtf8(nameUtf8.data(), static_cast<int>(nameUtf8.size())), buf);
 }
 

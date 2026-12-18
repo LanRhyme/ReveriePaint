@@ -8,6 +8,7 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "LayerMotion.h"
 #include "PixelAlpha.h"
 #include "ReverieCoreLayerExtras.h"
 #include "ReverieCoreFilterKernels.h"
@@ -163,6 +164,18 @@ void ReverieCore::compositeDirtyRegions(KisPaintDeviceSP out)
         return;
     }
     const QRect docRect(0, 0, image->width(), image->height());
+    // A source dirty rectangle no longer bounds its transformed output. Expand only while
+    // a live layer actually moves, leaving ordinary documents on the sparse tile path.
+    if (!m_dirtyRect.isEmpty() && m_dirtyRect != docRect && LayerMotion::present(m_revAssets)) {
+        const int frame = animationCurrentTime();
+        for (const auto &entry : std::as_const(m_layers)) {
+            const auto it = m_revAssets.constFind(LayerMotion::prefix + entry.uuid);
+            if (it != m_revAssets.cend() && !LayerMotion::at(it.value(), frame).isIdentity()) {
+                setDirtyFullFrame();
+                break;
+            }
+        }
+    }
     const int stopIdx = strokeStaticUnderlayStop(*this);
     const int n = dirtyRegionCount(m_dirtyRects, m_dirtyRect);
     const KoColor defaultBg = image->defaultProjectionColor();
@@ -216,6 +229,7 @@ void ReverieCore::compositeDirtyRegions(KisPaintDeviceSP out)
 
 bool ReverieCore::hasSpecialCompositeLayer(int startIdx, int endIdx) const
 {
+    if (LayerMotion::present(m_revAssets)) return true;
     const int n = m_layers.size();
     const int s = qMax(0, startIdx);
     const int e = (endIdx < 0 || endIdx > n) ? n : endIdx;
@@ -2149,6 +2163,70 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
         }
     };
 
+    // Transform isolated content before applying its opacity, blend mode and clipping.
+    // Children recurse normally, so nested groups compose in local-to-parent order.
+    const bool motion = LayerMotion::present(m_revAssets);
+    const int motionTime = motion ? animationCurrentTime() : 0;
+    auto drawMotion = [&](int idx, int subtreeEnd, int mask, KisPaintDeviceSP dst,
+                          const QRect &area, bool base, bool clipped) {
+        const auto &entry = m_layers[idx];
+        if (!motion || entry.uuid.isEmpty() || area.isEmpty()) return false;
+        const auto it = m_revAssets.constFind(LayerMotion::prefix + entry.uuid);
+        if (it == m_revAssets.cend()) return false;
+        const QTransform pose = LayerMotion::at(it.value(), motionTime);
+        if (pose.isIdentity() || dst->pixelSize() != 4) return false;
+        const QRect doc(0, 0, image->width(), image->height());
+        QRect source = pose.inverted().mapRect(QRectF(area)).toAlignedRect()
+            .adjusted(-2, -2, 2, 2).intersected(doc);
+        if (!entry.isGroup && mask < 0 && !m_drawing && !m_collabActive) {
+            auto *paint = dynamic_cast<KisPaintLayer *>(entry.node);
+            const auto device = layerPaintDeviceFor(entry);
+            if (paint && !paint->onionSkinEnabled() && !paint->hasTemporaryTarget() && device &&
+                device->colorSpace()->opacityU8(device->defaultPixel().data()) == 0) {
+                source &= device->extent();
+            }
+        }
+        if (source.isEmpty()) return true;
+        ScratchDeviceGuard input(this, source);
+        auto content = input.device();
+        if (!content) return false;
+        if (entry.isGroup) {
+            compositeLayersRange(content, idx + 1, subtreeEnd, source, excludeIdx);
+            if (mask >= 0) applyGroupMask(content, mask, source);
+        } else {
+            compositePaintLayer(content, entry, idx, false, 1.0, QStringLiteral("normal"), mask, source);
+        }
+        const QRect bounds = content->extent().intersected(source);
+        if (bounds.isEmpty()) return true;
+        const QRect dest = pose.mapRect(QRectF(bounds)).toAlignedRect().adjusted(-1,-1,1,1).intersected(area);
+        if (dest.isEmpty()) return true;
+        QImage src(bounds.size(), QImage::Format_ARGB32), result(dest.size(), QImage::Format_ARGB32);
+        if (src.isNull() || result.isNull()) return false;
+        content->readBytes(src.bits(), bounds.x(), bounds.y(), bounds.width(), bounds.height());
+        result.fill(Qt::transparent);
+        {
+            QPainter p(&result);
+            p.setRenderHint(QPainter::SmoothPixmapTransform);
+            p.translate(-dest.topLeft());
+            p.setTransform(pose, true);
+            p.drawImage(bounds.topLeft(), src);
+        }
+        ScratchDeviceGuard output(this, dest);
+        auto transformed = output.device();
+        if (!transformed) return false;
+        transformed->writeBytes(result.constBits(), dest.x(), dest.y(), dest.width(), dest.height());
+        KisPainter painter(dst);
+        painter.setOpacityF(base ? 1.0 : qreal(entry.node->opacity()) / 255.0);
+        painter.setCompositeOpId(base ? QStringLiteral("normal") : entry.node->compositeOpId());
+        QBitArray flags = dst->colorSpace()->channelFlags(true, !clipped);
+        auto *layer = dynamic_cast<KisLayer *>(entry.node);
+        if (layer && !layer->channelFlags().isEmpty()) flags &= layer->channelFlags();
+        painter.setChannelFlags(flags);
+        painter.bitBlt(dest.topLeft(), transformed, dest);
+        painter.end();
+        return true;
+    };
+
     int i = startIdx;
     while (i < endIdx) {
         if (i < 0 || i >= m_layers.size()) break;
@@ -2217,6 +2295,10 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
 
         // 分支 A: 无剪切蒙版层, 走快速既有路径
         if (clipEnd == eEnd) {
+            if (motion && drawMotion(i, eEnd, maskEntryIdx, out, r, false, false)) {
+                i = eEnd;
+                continue;
+            }
             if (e.isGroup) {
                 // 穿透混合模式: 子层各自按自身混合模式直接合成到父级上下文,
                 // 组自身的混合模式/不透明度被忽略 (与 Krita 原生 merger 语义一致)。
@@ -2342,8 +2424,9 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
         // 穿透组作为剪切基底: 其子层直接合成到 clipScratch, 仍由第 3 步按组的属性合入 out,
         // 保证"被剪切的层"能正确透过基底内容显示
         int remMargin = clipAdjMargin;
-        if (e.isGroup && nodeIsPassThroughGroup(KisNodeWSP(e.node))) {
-            compositeLayersRange(clipScratch, i + 1, eEnd, panelBaseR, excludeIdx);
+        const bool movedBase = motion && drawMotion(i, eEnd, maskEntryIdx, clipScratch, chainR, true, false);
+        if (movedBase) {
+            // The group mask was sampled in source coordinates.
         } else if (e.isGroup) {
             compositeLayersRange(clipScratch, i + 1, eEnd, panelBaseR, excludeIdx);
         } else if (e.nodeType == NodeTypeAdjustment) {
@@ -2359,7 +2442,7 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
         }
         // 组作为剪切基底时同样消费组级蒙版 (分格或原生 KisMask): 先调制基底内容,
         // 之后的剪切链以 alpha 锁叠加, 使整条"基底+剪切"都被组蒙版约束
-        if (e.isGroup && maskEntryIdx >= 0 &&
+        if (!movedBase && e.isGroup && maskEntryIdx >= 0 &&
             (e.panelGroup || dynamic_cast<const KisMask *>(m_layers[maskEntryIdx].node) != nullptr)) {
             applyGroupMask(clipScratch, maskEntryIdx, panelBaseR);
         }
@@ -2376,6 +2459,17 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
                 continue;
             }
 
+            if (motion) {
+                int mask = -1;
+                for (int j = cIdx + 1; j < cEnd; ++j) {
+                    if (m_layers[j].depth == c.depth + 1 && m_layers[j].visible &&
+                        m_layers[j].nodeType == NodeTypeTransparencyMask) { mask = j; break; }
+                }
+                if (drawMotion(cIdx, cEnd, mask, clipScratch, chainR, false, true)) {
+                    cIdx = cEnd;
+                    continue;
+                }
+            }
             if (c.isGroup) {
                 // 穿透组作为被剪切层: 子层直接合成到 clipScratch, 跳过组的属性包裹,
                 // 否则组会退化成隔离组, 剪切成片丢失

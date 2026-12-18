@@ -16,6 +16,7 @@
 
 #include "ReverieCore.h"
 #include "ReverieCoreInternal.h"
+#include "LayerMotion.h"
 #include "ReverieCoreInbetween.h"
 #include "RenderLockGate.h"
 
@@ -270,6 +271,16 @@ int ReverieCore::animationLength() const
         const QSet<int> times = channel->allKeyframeTimes();
         for (int t : times) {
             if (t > last) last = t;
+        }
+    }
+    if (LayerMotion::present(m_revAssets)) {
+        for (const auto &entry : m_layers) {
+            const auto data = m_revAssets.value(LayerMotion::prefix + entry.uuid);
+            const int n = LayerMotion::count(data);
+            if (n > 0) {
+                const int end = LayerMotion::frame(data, n - 1);
+                if (end >= 0 && end <= 1000000) last = qMax(last, end);
+            }
         }
     }
     return last + 1;
@@ -605,6 +616,7 @@ bool ReverieCore::importKeyframeFromBitmap(int layerIndex, int time, int w, int 
 void ReverieCore::storeRevAsset(const QString &name, const QByteArray &data)
 {
     if (name.isEmpty()) return;
+    if (name.startsWith(LayerMotion::prefix)) setDirtyFullFrame();
     if (data.isEmpty()) {
         m_revAssets.remove(name);
         return;

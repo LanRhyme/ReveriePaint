@@ -25,7 +25,6 @@ import com.reverie.paint.model.AnimationCycle
 import com.reverie.paint.model.CameraKey
 import com.reverie.paint.model.AnimationLayerOps
 import com.reverie.paint.model.AnimationPlaybackMode
-import com.reverie.paint.model.AnimationPlaybackModel
 import com.reverie.paint.model.AudioClip
 import com.reverie.paint.model.TimelineViewMode
 
@@ -380,6 +379,9 @@ internal class AnimationState {
     /** 设置卡当前 tab: 0 播放与显示 / 1 洋葱皮与构图 / 2 图层与媒体 / 3 摄影机 */
     var settingsTab by mutableIntStateOf(0)
     internal var cameraProbeDone = false
+    var motionTracks by mutableStateOf<Map<Long, List<com.reverie.paint.model.LayerPose>>>(emptyMap())
+    var motionEditor by mutableStateOf(false)
+    @Volatile var motionState = LayerMotionState()
     /** onDraw 摄影机插值 scratch (热路径零分配) */
     val drawCameraScratch = CameraKey(0)
 
@@ -520,6 +522,9 @@ internal class AnimationState {
         cameraEnabled = false
         settingsTab = 0
         cameraProbeDone = false
+        motionTracks = emptyMap()
+        motionEditor = false
+        motionState = LayerMotionState()
         audioWaveforms = emptyMap()
         cachedAudioFiles = emptyMap()
         extractingAudioWaveforms.clear()
@@ -563,6 +568,7 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     }
 
     anim.keyframeCache = readKeyframeCache()
+    syncLayerMotion()
 
     // 读回关键帧色标与末帧持续帧数
     val tagsArr = ReverieCoreBridge.animationAllKeyframeTags()
@@ -605,11 +611,7 @@ internal fun PaintViewModel.syncAnimationFromNative() {
     anim.layerOnionModes = onionModesMap
 
     if (!anim.hasCustomPlaybackRange) {
-        val autoRange = AnimationPlaybackModel.computeAutoPlaybackRange(
-            anim.keyframeCache,
-            anim.lastFrameHold,
-            anim.length,
-        )
+        val autoRange = anim.autoRange()
         anim.playbackStart = autoRange.first
         anim.playbackEnd = autoRange.last
     }
@@ -855,11 +857,7 @@ internal fun PaintViewModel.animationSetPlaybackRange(
 /** 恢复自动播放范围 (依据各轨道关键帧及末帧保持时长自动计算)。 */
 internal fun PaintViewModel.animationResetAutoPlaybackRange() {
     anim.hasCustomPlaybackRange = false
-    val autoRange = AnimationPlaybackModel.computeAutoPlaybackRange(
-        anim.keyframeCache,
-        anim.lastFrameHold,
-        anim.length,
-    )
+    val autoRange = anim.autoRange()
     val s = autoRange.first
     val e = autoRange.last
     anim.playbackStart = s

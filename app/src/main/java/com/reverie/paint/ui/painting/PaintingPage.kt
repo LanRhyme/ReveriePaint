@@ -2595,6 +2595,13 @@ fun PaintingPage(
                 .zIndex(20f)
         }
 
+        if (vm.anim.enabled && vm.anim.panelOpen && vm.anim.motionEditor && !vm.anim.isPlaying && chromeEntered) {
+            com.reverie.paint.ui.painting.animation.LayerMotionEditor(
+                vm, zoomState, rotationState, panXState, panYState, fitScale,
+                top = (topDockPadding - 8.dp).coerceAtLeast(16.dp),
+                modifier = Modifier.fillMaxSize().zIndex(19f),
+            )
+        }
         AnimatedVisibility(
             visible = vm.anim.enabled && vm.anim.panelOpen && chromeEntered,
             enter = fadeIn(Motion.enterSpring()) + slideInVertically(Motion.enterSpring()) { it },

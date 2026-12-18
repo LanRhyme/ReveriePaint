@@ -410,11 +410,7 @@ internal fun PaintViewModel.animationStop() {
  */
 internal fun PaintViewModel.playbackStartFrame(): Int {
     if (anim.hasCustomPlaybackRange && anim.playbackEnd >= anim.playbackStart) return anim.playbackStart
-    return AnimationPlaybackModel.computeAutoPlaybackRange(
-        anim.keyframeCache,
-        anim.lastFrameHold,
-        anim.length,
-    ).first
+    return anim.autoRange().first
 }
 
 /**
@@ -423,11 +419,7 @@ internal fun PaintViewModel.playbackStartFrame(): Int {
  */
 internal fun PaintViewModel.playbackEndFrame(): Int {
     if (anim.hasCustomPlaybackRange && anim.playbackEnd >= anim.playbackStart) return anim.playbackEnd
-    return AnimationPlaybackModel.computeAutoPlaybackRange(
-        anim.keyframeCache,
-        anim.lastFrameHold,
-        anim.length,
-    ).last
+    return anim.autoRange().last
 }
 
 /** 单步播放。运行在 reverie-render 线程上 (由 animationPlay 投递)。 */

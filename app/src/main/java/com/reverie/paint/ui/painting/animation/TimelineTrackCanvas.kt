@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
@@ -447,6 +448,7 @@ internal fun TimelineTrackArea(
                                         vm.animationToggleLayerOnionMode(layer.index)
                                     }
                                     layer.isGroup -> {
+                                        vm.anim.selectedTrack = layer.index
                                         // 点击组头行: 直接切换该组展开/折叠
                                         val isCollapsed = layer.name in vm.anim.timelineCollapsedGroups
                                         vm.anim.timelineCollapsedGroups = if (isCollapsed) {
@@ -482,7 +484,7 @@ internal fun TimelineTrackArea(
                                     return
                                 }
                                 // 点击当前活动轨道末尾 "+" 快捷建帧槽
-                                if (lIdx == prevActiveTrack && !layer.isGroup && !vm.anim.isPlaying &&
+                                if (!vm.anim.motionEditor && lIdx == prevActiveTrack && !layer.isGroup && !vm.anim.isPlaying &&
                                     markerColorOf(vm, lIdx) == null
                                 ) {
                                     val times = vm.anim.keyframeCache[lIdx].orEmpty()
@@ -1332,9 +1334,20 @@ internal fun TimelineTrackArea(
                             }
                         }
 
+                        for (key in vm.anim.motionTracks[layer.id].orEmpty()) {
+                            if (key.frame !in firstFrame..lastFrame) continue
+                            val p = Offset((key.frame + 0.5f) * frameW, top + 7.dp.toPx())
+                            val side = minOf(frameW * 0.55f, 7.dp.toPx())
+                            rotate(45f, p) {
+                                drawRect(Morandi.panel, p - Offset(side / 2 + 1f, side / 2 + 1f),
+                                    Size(side + 2f, side + 2f))
+                                drawRect(if (key.frame == currentTime) Morandi.text else Morandi.accent,
+                                    p - Offset(side / 2, side / 2), Size(side, side))
+                            }
+                        }
                         // 末尾 "+" 快捷建帧槽 (仅在当前活动且非组/非常驻轨道末帧之后绘制)
                         val activeTrackForTail = if (vm.anim.selectedTrack >= 0) vm.anim.selectedTrack else vm.currentLayerIndex
-                        if (layer.index == activeTrackForTail && !layer.isGroup && markerColor == null &&
+                        if (!vm.anim.motionEditor && layer.index == activeTrackForTail && !layer.isGroup && markerColor == null &&
                             !vm.anim.isPlaying && !vm.anim.isMultiSelectMode &&
                             frameDrag == null && trimDrag == null
                         ) {

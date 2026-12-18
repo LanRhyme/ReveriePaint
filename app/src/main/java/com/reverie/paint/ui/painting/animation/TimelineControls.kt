@@ -224,6 +224,7 @@ private fun TransportGroup(vm: PaintViewModel) {
 /** 帧操作组: 新建/复制/删除/多选 (手动建帧态额外含空白帧与旧帧参考) */
 @Composable
 private fun FrameOpsGroup(vm: PaintViewModel) {
+    MotionTrackButton(vm)
     if (vm.anim.manualKeyframes) {
         GlyphTextButton(
             text = stringResource(R.string.anim_new_blank_keyframe),
