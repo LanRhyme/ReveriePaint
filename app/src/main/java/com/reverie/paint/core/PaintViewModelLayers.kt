@@ -55,7 +55,6 @@ internal fun PaintViewModel.notifyLayerChanged(
     contentChanged: Boolean = true,
 ) {
     if (contentChanged) {
-        com.reverie.paint.core.plugin.PluginEvents.post("layers.changed")
         isModified = true
         hasPendingMajorOp = true
         triggerTimelapseCapture(isChanged = true)
@@ -71,6 +70,7 @@ internal fun PaintViewModel.notifyLayerChanged(
     // floating panel's chips re-highlight immediately after a toggle
     soloRawMode = ReverieCoreBridge.layerSoloRawMode()
     layerRevision++
+    if (contentChanged) com.reverie.paint.core.plugin.PluginEvents.post("layers.changed")
     // Structural/attribute changes can shift layer indexes and invalidate
     // index-keyed thumbnails, so force a fresh render (the 400ms throttle
     // would otherwise skip it and show another layer's stale thumbnail).

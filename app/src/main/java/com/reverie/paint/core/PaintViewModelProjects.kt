@@ -880,7 +880,6 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             selectionSession.reset()
             clearLayerThumbs()
             resetPluginRuntimeState()
-            com.reverie.paint.core.plugin.PluginEvents.post("document.opened", docName)
             collapsedPanelIds = loadedCollapsedPanels
             panelDefaults = loadedPanelDefaults ?: DEFAULT_PANEL_DEFAULTS
             initialStrokeCount = p.strokeCount
@@ -973,6 +972,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             editingTextLayerId = null
             editingTextItemId = null
             toolBeforeTextLayer = null
+            com.reverie.paint.core.plugin.PluginEvents.post("document.opened", docName)
             frontBufferQuietUntilMs = FrontBufferQuiet.onDocumentLoaded(
                 android.os.SystemClock.uptimeMillis(),
                 PaintViewModel.NEW_CANVAS_FRONT_BUFFER_QUIET_MS,
@@ -2399,7 +2399,6 @@ internal fun PaintViewModel.startPainting(
             selectionSession.reset()
             clearLayerThumbs()
             resetPluginRuntimeState()
-            com.reverie.paint.core.plugin.PluginEvents.post("document.opened", docName)
             refreshLayerThumbs()
             refreshPanels()
             active3DLayers = emptyMap()
@@ -2408,6 +2407,7 @@ internal fun PaintViewModel.startPainting(
             editingTextLayerId = null
             editingTextItemId = null
             show3DPosePanel = false
+            com.reverie.paint.core.plugin.PluginEvents.post("document.opened", docName)
         },
     ) {
         try {

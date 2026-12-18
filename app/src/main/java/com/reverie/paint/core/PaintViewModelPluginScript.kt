@@ -788,27 +788,6 @@ internal fun PaintViewModel.dispatchPluginHostApi(
                     .put("hasSelection", extra.optBoolean("hasSelection"))
             )
         }
-        "layers.list" -> {
-            if (!require(PluginPermission.LAYER_READ)) return denied(PluginPermission.LAYER_READ)
-            val arr = engineSync {
-                val out = JSONArray()
-                val n = ReverieCoreBridge.layerCount()
-                val current = ReverieCoreBridge.currentLayerIndex()
-                for (i in 0 until n) {
-                    out.put(
-                        JSONObject()
-                            .put("index", i)
-                            .put("name", ReverieCoreBridge.layerName(i))
-                            .put("visible", ReverieCoreBridge.layerVisible(i))
-                            .put("locked", ReverieCoreBridge.layerLocked(i))
-                            .put("opacity", ReverieCoreBridge.layerOpacity(i))
-                            .put("current", i == current)
-                    )
-                }
-                out
-            } ?: return pluginSyncFailure("engine timeout")
-            PluginHostBridge.ok(arr)
-        }
         "selection.info" -> {
             if (!require(PluginPermission.SELECTION_READ)) return denied(PluginPermission.SELECTION_READ)
             val active = engineSync { ReverieCoreBridge.hasSelection() }

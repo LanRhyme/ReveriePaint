@@ -95,11 +95,13 @@
 
 ### 3.2 图层查询与编辑 (`layers.*`, `mask.*`, `text.*`, `asset.*`)
 
+`layers.list` 和 `layers.tree` 每次调用都从引擎独立取快照。需要层级和当前图层时，单次调用 `layers.tree` 即可。增删或重排后下标可能改变，请在同一文档内用 `uuid` 关联图层，切换文档后重新查询。独显期间，`list.visible` 表示图层自身开关，`tree` 中的 `visible` 表示独显效果。
+
 | 方法 | 权限 | 关键参数 | 返回值与语义说明 |
 |---|---|---|---|
-| `layers.list` | `layer_read` | — | 扁平图层数组快照 |
+| `layers.list` | `layer_read` | — | 扁平图层数组，含 `index/uuid/name/current/visible/locked/opacity` |
 | `layers.info` | `layer_read` | `{index}` | 单层详情: `name/visible/locked/opacity/blendMode/alphaLocked/clipped/colorLabel` |
-| `layers.tree` | `layer_read` | — | 完整图层层级树（含 `parent`/`children`/`uuid` 及全部标志） |
+| `layers.tree` | `layer_read` | — | `{layers: [...]}`，含 `index/uuid/name/current/parentIndex/childIndices` 及图层标志 |
 | `layers.thumbnail` | `layer_read` | `{index, maxEdge?}` | 单层缩略图 base64 |
 | `layers.bounds` | `layer_read` | `{index}` | 单层有效像素包围盒 `{x, y, width, height, empty}` |
 | `layers.extras.struct` | `layer_read` | `{index}` | 补充结构信息（节点类型、直通组/穿透标志、UUID 等） |

@@ -30,6 +30,7 @@ import com.reverie.paint.core.SnapshotLayer
 import com.reverie.paint.core.engineSync
 import com.reverie.paint.core.ensureCollabInsertIntoGroup
 import com.reverie.paint.core.ensureCollabLayerLockToggleAllowed
+import com.reverie.paint.core.ensureCollabLayerPropsEditable
 import com.reverie.paint.core.isHistoryBlockedByTransform
 import com.reverie.paint.core.mainRead
 import com.reverie.paint.core.notifyLayerChanged
@@ -99,6 +100,24 @@ private class LayerPropOp(
     val read: () -> Any?,
     val matches: (Any?) -> Boolean,
 )
+
+/** 在同一次引擎操作内校验下标并绑定身份。节点地址可能被复用, 写入前还要比对 UUID。 */
+internal class LayerPropsTarget(val index: Int, val id: Long, val uuid: String) {
+    fun resolve(layers: List<SnapshotLayer>, uuidAt: (Int) -> String): Int {
+        val live = resolveLiveIndex(layers, id)
+        return if (live >= 0 && uuidAt(live) == uuid) live else -1
+    }
+}
+
+internal fun capturePropsTargets(
+    indices: List<Int>,
+    count: Int,
+    idAt: (Int) -> Long,
+    uuidAt: (Int) -> String,
+): List<LayerPropsTarget> {
+    if (indices.any { it !in 0 until count }) return emptyList()
+    return indices.map { LayerPropsTarget(it, idAt(it), uuidAt(it)) }
+}
 
 /** 已重定位到引擎当前下标的一个目标图层 */
 private class LayerBatchPlan(val requestIndex: Int, val liveIndex: Int, val entry: SnapshotLayer)
@@ -455,25 +474,29 @@ internal val pluginLayerBatchMethods: Map<String, PluginHostHandler> = mapOf(
         } catch (e: LayerBatchArgException) {
             return@to PluginHostBridge.error(e.message ?: "invalid props")
         }
-        // 索引校验: 引擎桥失败与越界分开报 (桥超时不能伪装成"下标越界")
-        val count = ctx.vm.engineSync { ReverieCoreBridge.layerCount() }
-            ?: return@to ctx.vm.pluginSyncFailure("engine timeout")
-        if (targets.any { it !in 0 until count }) return@to PluginHostBridge.error("layer index out of range")
-        // 记下快照 id: 真正写入前在引擎里按 id 重定位, 下标会随协同/UI 增删漂移
-        val ids = targets.map { ctx.snap.layers.getOrNull(it)?.id ?: 0L }
-        if (ids.any { it == 0L }) return@to PluginHostBridge.error("layer mirror out of sync")
+        val bound = ctx.vm.engineSync {
+            capturePropsTargets(
+                targets, ReverieCoreBridge.layerCount(), ReverieCoreBridge::layerId, ReverieCoreBridge::layerUuid,
+            )
+        } ?: return@to ctx.vm.pluginSyncFailure("engine timeout")
+        if (bound.isEmpty()) return@to PluginHostBridge.error("layer index out of range")
+        if (bound.any { it.id == 0L }) return@to PluginHostBridge.error("layer snapshot unavailable")
 
-        // 协同门 (逐层): 不可编辑的进 rejected; 读不到主线程状态整批放弃 (此时还没写任何东西)
+        // 协同权限由主线程镜像提供, 必须在同一次读取里确认它指向刚绑定的引擎图层。
         val collabRejected = LinkedHashSet<Int>()
-        for (index in targets) {
-            var ok = ctx.propsEditable(index)
-            if (ok && patch.needsLockToggleGate && ctx.snap.collabActive) {
-                val allowed = ctx.vm.mainRead { ctx.vm.ensureCollabLayerLockToggleAllowed(index, showToast = false) }
-                if (allowed == null) return@to ctx.vm.pluginSyncFailure("main thread timeout")
-                ok = allowed
-            }
-            if (ctx.bridgeFailed) return@to ctx.vm.pluginSyncFailure("main thread timeout")
-            if (!ok) collabRejected += index
+        if (ctx.snap.collabActive) {
+            val synced = ctx.vm.mainRead {
+                for (target in bound) {
+                    val index = target.index
+                    if (ctx.vm.layers.getOrNull(index)?.id != target.id) return@mainRead false
+                    val allowed = ctx.vm.ensureCollabLayerPropsEditable(index, showToast = false) &&
+                        (!patch.needsLockToggleGate ||
+                            ctx.vm.ensureCollabLayerLockToggleAllowed(index, showToast = false))
+                    if (!allowed) collabRejected += index
+                }
+                true
+            } ?: return@to ctx.vm.pluginSyncFailure("main thread timeout")
+            if (!synced) return@to PluginHostBridge.error("layer mirror out of sync")
         }
 
         val applied = JSONArray()
@@ -500,10 +523,10 @@ internal val pluginLayerBatchMethods: Map<String, PluginHostHandler> = mapOf(
             }
             // 第一遍 (不写引擎): 按 layerId 重定位 + 预检; 硬失败只可能发生在这一遍, 所以不留半更新
             val writable = ArrayList<LayerBatchPlan>(targets.size)
-            for (k in targets.indices) {
-                val requestIndex = targets[k]
+            for (target in bound) {
+                val requestIndex = target.index
                 if (requestIndex in collabRejected) continue
-                val live = resolveLiveIndex(page.layers, ids[k])
+                val live = target.resolve(page.layers, ReverieCoreBridge::layerUuid)
                 if (live < 0) {
                     hardFailure = "layer order changed during call"
                     return@engineSync false

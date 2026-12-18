@@ -1,13 +1,13 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
- * PluginHostLayerQuery.kt - 图层只读查询 (layers.tree / layers.thumbnail / layers.bounds)
+ * PluginHostLayerQuery.kt - 图层只读查询 (layers.list / layers.tree / layers.thumbnail / layers.bounds)
  *
  * 方法表在 PluginHostMethods 里汇总; 本文件只负责自己这一域的权限门控/引擎往返/错误信封。
- * 三个方法一律只读: 不写 PluginStrokeEvents、不入撤销栈、不改任何镜像状态, 因此全部归 LAYER_READ。
+ * 所有方法一律只读: 不写 PluginStrokeEvents、不入撤销栈、不改任何镜像状态, 因此全部归 LAYER_READ。
  *
  * 线程口径:
  *  - 图层结构/身份/像素一律在引擎线程取 (engineSync + LayerSnapshotProbe + ReverieCoreBridge);
- *  - isText / is3D 来自 Compose 快照状态 (vm.activeTextLayers / vm.active3DLayers), 只能走 guardedMainRead,
+ *  - isText / is3D 来自 Compose 快照状态 (vm.activeTextLayers / vm.active3DLayers), 只能走 guardedAfterMain,
  *    绝不在 JS 工作线程直读;
  *  - 超时一律 ctx.vm.pluginSyncFailure(...), 且**超时后不得读引擎线程仍在写的位图/缓冲** (位图放弃 recycle 交 GC)。
  *
@@ -21,6 +21,7 @@ import android.util.Base64
 import com.reverie.paint.core.LayerSnapshotProbe
 import com.reverie.paint.core.ReverieCoreBridge
 import com.reverie.paint.core.SnapshotLayer
+import com.reverie.paint.core.SnapshotPage
 import com.reverie.paint.core.engineSync
 import com.reverie.paint.core.pluginGeometryBlockReason
 import com.reverie.paint.core.pluginSyncFailure
@@ -39,11 +40,68 @@ private const val THUMB_MAX_SIZE = 512
 /** bounds 歧义时按像素求包围盒: 每个目标一次整幅读取, 目标数必须有上限 */
 private const val BOUNDS_MAX_INDICES = 64
 
-// ---------------------------------------------------------------- layers.tree
+// ---------------------------------------------------------------- layers.list / layers.tree
 
-private class TreePage(val layers: List<SnapshotLayer>, val uuids: List<String>)
+/** 同一次引擎操作内补齐快照不含的 UUID 和完整名称 (原生 name 只有 63 个 UTF-8 字节)。 */
+internal class PluginLayerPage(
+    private val snapshot: SnapshotPage,
+    nameAt: (Int) -> String,
+    uuidAt: (Int) -> String,
+    visibleAt: (Int) -> Boolean,
+) {
+    val layers = snapshot.layers
+    private val names = layers.map { nameAt(it.index) }
+    private val uuids = layers.map { uuidAt(it.index) }
+    // 独显期间 list 仍返回图层自身的显隐开关, tree 保留快照里的实际显示效果。
+    private val visibility = if (snapshot.soloActive) layers.map { visibleAt(it.index) } else null
 
-private class TreeRead(val page: TreePage?, val error: String?)
+    fun row(i: Int, tree: Boolean): JSONObject {
+        val layer = layers[i]
+        return JSONObject()
+            .put("index", layer.index)
+            .put("uuid", uuids[i])
+            .put("name", names[i])
+            .put("visible", if (tree) layer.visible else visibility?.get(i) ?: layer.visible)
+            .put("locked", layer.locked)
+            .put("opacity", layer.opacity)
+            .put("current", layer.index == snapshot.currentLayer)
+    }
+
+    fun listJson(): JSONArray = JSONArray().also { out ->
+        for (i in layers.indices) out.put(row(i, tree = false))
+    }
+}
+
+private fun queryLayers(ctx: PluginHostContext, tree: Boolean): String {
+    var page: PluginLayerPage? = null
+    var textIds: Set<Long> = emptySet()
+    var threeDIds: Set<Long> = emptySet()
+    var sessionValid = false
+    val ready = ctx.vm.engineSync(
+        timeoutMs = LAYER_QUERY_OP_TIMEOUT_MS,
+        // 复用引擎回调的主线程往返。排队期间文档已切换时 engineSync 会跳过 afterMain,
+        // 此时不能把旧图层表返回给插件, 也不能用新文档的文字/3D 标记补全它。
+        afterMain = ctx.guardedAfterMain(if (tree) "layers.tree" else "layers.list") {
+            if (tree && page != null) {
+                textIds = ctx.vm.activeTextLayers.keys.toSet()
+                threeDIds = ctx.vm.active3DLayers.keys.toSet()
+            }
+            sessionValid = true
+        },
+    ) {
+        if (!tree && ReverieCoreBridge.layerCount() == 0) return@engineSync true
+        val snapshot = LayerSnapshotProbe.read() ?: return@engineSync false
+        page = PluginLayerPage(
+            snapshot, ReverieCoreBridge::layerName, ReverieCoreBridge::layerUuid, ReverieCoreBridge::layerVisible,
+        )
+        true
+    } ?: return ctx.vm.pluginSyncFailure("engine timeout")
+    if (!sessionValid) return ctx.vm.pluginSyncFailure("layer query expired")
+    if (!ready) return PluginHostBridge.error("layer snapshot unavailable")
+    val result = page ?: return PluginHostBridge.ok(JSONArray())
+    return if (tree) PluginHostBridge.ok(buildTreeJson(result, textIds, threeDIds))
+    else PluginHostBridge.ok(result.listJson())
+}
 
 /**
  * 结构父节点: 引擎按前序 DFS 展开图层树 (子节点紧跟父节点), 因此向前第一个 depth 更浅的节点必然是父节点。
@@ -69,7 +127,7 @@ private fun hasMaskNode(layers: List<SnapshotLayer>, index: Int): Boolean {
     return LayerNodeType.isMask(next.nodeType) && next.depth >= entry.depth && next.depth <= entry.depth + 1
 }
 
-private fun buildTreeJson(page: TreePage, textIds: Set<Long>, threeDIds: Set<Long>): JSONObject {
+internal fun buildTreeJson(page: PluginLayerPage, textIds: Set<Long>, threeDIds: Set<Long>): JSONObject {
     val layers = page.layers
     val parents = IntArray(layers.size) { parentIndexOf(layers, it) }
     val children = Array(layers.size) { ArrayList<Int>() }
@@ -80,21 +138,15 @@ private fun buildTreeJson(page: TreePage, textIds: Set<Long>, threeDIds: Set<Lon
     val arr = JSONArray()
     for (i in layers.indices) {
         val e = layers[i]
-        val o = JSONObject()
-            .put("index", e.index)
+        val o = page.row(i, tree = true)
             .put("id", e.id)
-            .put("uuid", page.uuids.getOrElse(i) { "" })
-            .put("name", e.name)
             .put("nodeType", e.nodeType)
             .put("depth", e.depth)
             .put("parentIndex", parents[i])
             .put("childIndices", JSONArray(children[i]))
-            .put("visible", e.visible)
-            .put("locked", e.locked)
             .put("alphaLocked", e.alphaLocked)
             .put("clipped", e.clipped)
             .put("colorLabel", e.colorLabel)
-            .put("opacity", e.opacity)
             .put("blendMode", e.blendMode)
             .put("alphaInherited", e.alphaInherited)
             .put("passThrough", e.passThrough)
@@ -248,26 +300,13 @@ private fun scanContentBounds(ctx: PluginHostContext, targets: IntArray, w: Int,
 
 internal val pluginLayerQueryMethods: Map<String, PluginHostHandler> = mapOf(
 
-    // 一次拿到整棵图层树 (含 parentIndex / childIndices, 插件不必自己反推父组)
+    "layers.list" to { ctx ->
+        if (!ctx.requirePerm(PluginPermission.LAYER_READ)) return@to ctx.denied(PluginPermission.LAYER_READ)
+        queryLayers(ctx, tree = false)
+    },
     "layers.tree" to { ctx ->
         if (!ctx.requirePerm(PluginPermission.LAYER_READ)) return@to ctx.denied(PluginPermission.LAYER_READ)
-        val read = ctx.vm.engineSync(timeoutMs = LAYER_QUERY_OP_TIMEOUT_MS) {
-            val page = LayerSnapshotProbe.read()
-                ?: return@engineSync TreeRead(null, "layer snapshot unavailable")
-            val uuids = ArrayList<String>(page.layers.size)
-            for (i in page.layers.indices) uuids.add(ReverieCoreBridge.layerUuid(i))
-            TreeRead(TreePage(page.layers, uuids), null)
-        } ?: return@to ctx.vm.pluginSyncFailure("engine timeout")
-        read.error?.let { return@to PluginHostBridge.error(it) }
-        val page = read.page ?: return@to PluginHostBridge.error("layer snapshot unavailable")
-        // 文本/3D 图层身份是主线程 Compose 状态: 一次主线程往返把 id 集合拍成不可变副本
-        var textIds: Set<Long> = emptySet()
-        var threeDIds: Set<Long> = emptySet()
-        ctx.guardedMainRead("layers.tree") {
-            textIds = ctx.vm.activeTextLayers.keys.toSet()
-            threeDIds = ctx.vm.active3DLayers.keys.toSet()
-        }?.let { return@to it }
-        PluginHostBridge.ok(buildTreeJson(page, textIds, threeDIds))
+        queryLayers(ctx, tree = true)
     },
 
     // 图层缩略图: 引擎按 maxSize×maxSize 等比缩放居中, 四周留透明边
