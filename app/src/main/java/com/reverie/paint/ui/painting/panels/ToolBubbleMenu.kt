@@ -8,6 +8,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -189,6 +196,8 @@ fun ToolDropdownTriggerButton(
     expanded: Boolean,
     modifier: Modifier = Modifier,
     active: Boolean = false,
+    compact: Boolean = false,
+    showLabel: Boolean = true,
     onClick: () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -200,25 +209,30 @@ fun ToolDropdownTriggerButton(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         modifier = modifier
             .scale(scale)
+            .then(if (compact) Modifier.heightIn(min = 48.dp) else Modifier)
             .clip(Theme.cornerShape(10.dp))
             .background(
                 if (expanded || active) Morandi.accent.copy(alpha = 0.15f)
                 else Morandi.panelHi
             )
-            .pointerInput(Unit) {
+            .semantics { onClick { onClick(); true } }
+            .pointerInput(onClick) {
                 detectTapGestures(
                     onPress = {
                         pressed = true
-                        tryAwaitRelease()
-                        pressed = false
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            pressed = false
+                        }
                     },
                     onTap = { onClick() }
                 )
             }
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = if (compact) 3.dp else 9.dp, vertical = 5.dp),
     ) {
         Box(
             modifier = Modifier.size(20.dp),
@@ -248,8 +262,9 @@ fun ToolDropdownTriggerButton(
                 )
             }
         }
-        Text(
+        if (showLabel) Text(
             text = label,
+            maxLines = if (compact) 1 else Int.MAX_VALUE,
             fontSize = 10.sp,
             fontWeight = if (expanded || active) FontWeight.Bold else FontWeight.Normal,
             color = if (expanded || active) Morandi.accent else Morandi.subText,
@@ -268,6 +283,10 @@ fun ToolActionButton(
     primary: Boolean = false,
     danger: Boolean = false,
     active: Boolean = false,
+    compact: Boolean = false,
+    showLabel: Boolean = true,
+    enabled: Boolean = true,
+    description: String = label,
     onClick: () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -279,9 +298,11 @@ fun ToolActionButton(
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         modifier = modifier
             .scale(scale)
+            .alpha(if (enabled) 1f else 0.36f)
+            .then(if (compact) Modifier.heightIn(min = 48.dp) else Modifier)
             .clip(Theme.cornerShape(10.dp))
             .background(
                 when {
@@ -291,17 +312,24 @@ fun ToolActionButton(
                     else -> Morandi.panelHi
                 }
             )
-            .pointerInput(onClick) {
+            .semantics {
+                if (enabled) onClick { onClick(); true } else disabled()
+            }
+            .pointerInput(enabled, onClick) {
+                if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
                         pressed = true
-                        tryAwaitRelease()
-                        pressed = false
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            pressed = false
+                        }
                     },
                     onTap = { onClick() }
                 )
             }
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = if (compact) 3.dp else 9.dp, vertical = 5.dp),
     ) {
         Box(
             modifier = Modifier.size(20.dp),
@@ -309,7 +337,7 @@ fun ToolActionButton(
         ) {
             Icon(
                 painter = painterResource(id = iconRes),
-                contentDescription = label,
+                contentDescription = description,
                 tint = when {
                     primary -> Morandi.onAccent
                     danger -> Morandi.error
@@ -319,8 +347,9 @@ fun ToolActionButton(
                 modifier = Modifier.size(18.dp),
             )
         }
-        Text(
+        if (showLabel) Text(
             text = label,
+            maxLines = if (compact) 1 else Int.MAX_VALUE,
             fontSize = 10.sp,
             fontWeight = if (active || primary) FontWeight.Bold else FontWeight.Normal,
             color = when {
@@ -420,7 +449,7 @@ fun <T> ToolBubbleMenu(
                 .widthIn(min = 128.dp, max = 180.dp),
         ) {
             Column(
-                modifier = Modifier.graphicsLayer {
+                modifier = Modifier.verticalScroll(rememberScrollState()).graphicsLayer {
                     alpha = popupState.contentAlpha(expanded)
                     translationY = popupState.contentSlideYPx(density)
                 },
@@ -491,6 +520,8 @@ fun <T> ToolBubbleDropdown(
     labelOverride: String? = null,
     iconOverride: Int? = null,
     showCheckmark: Boolean = (selected != null),
+    compact: Boolean = false,
+    showLabel: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val currentItem = if (selected != null) {
@@ -499,8 +530,10 @@ fun <T> ToolBubbleDropdown(
         items.firstOrNull()
     }
 
-    Box(modifier = modifier) {
+    Box(modifier = modifier, propagateMinConstraints = compact) {
         ToolDropdownTriggerButton(
+            compact = compact,
+            showLabel = showLabel,
             iconRes = iconOverride ?: currentItem?.iconRes ?: R.drawable.ic_check,
             label = labelOverride ?: currentItem?.label ?: "",
             expanded = expanded,

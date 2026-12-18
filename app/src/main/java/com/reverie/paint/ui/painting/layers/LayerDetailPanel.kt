@@ -1230,6 +1230,15 @@ internal fun LayerDetailPage(
         if (layer?.isGroup == true) {
             // Group-specific page
             Column {
+                OpItem(
+                    R.drawable.ic_copy,
+                    stringResource(R.string.layer_op_duplicate_group),
+                    enabled = !isBg && canCopyInCollab && !vm.isCopyingLayer &&
+                        index != vm.panelRootGroupIdx && index != vm.panelCrossContainerIdx,
+                ) {
+                    vm.copyLayer(index)
+                    onBack()
+                }
                 OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
                 if (!isBg) {
                     if (attachedMaskIdx == null) {

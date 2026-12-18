@@ -190,6 +190,68 @@ internal fun PaintViewModel.clearSelectionOverlayLocal() {
     selectionSession.overlay = null
 }
 
+internal fun PaintViewModel.canEraseSelectedPixels(): Boolean {
+    val layer = layers.getOrNull(currentLayerIndex) ?: return false
+    if (!hasSelection || isBlockingLoading || isHistoryBlockedByTransform ||
+        layer.nodeType != LayerNodeType.PAINT || layer.alphaLocked || layer.isStrokeLayer ||
+        layer.id in activeTextLayers || layer.id in active3DLayers || !canEditLayerInCollab(layer)
+    ) return false
+    var depth = layer.depth
+    for (i in currentLayerIndex - 1 downTo 0) {
+        if (depth == 0) break
+        val parent = layers[i]
+        if (parent.depth < depth) {
+            if (parent.locked) return false
+            depth = parent.depth
+        }
+    }
+    return true
+}
+
+internal fun PaintViewModel.eraseSelectedPixels() {
+    if (!canEraseSelectedPixels()) return
+    val session = documentTasks
+    val target = layers[currentLayerIndex].id
+    var erased = false
+    runLayerCore(render = false, after = {
+        if (session !== documentTasks) return@runLayerCore
+        if (erased) notifyLayerChanged(pixelChanged = true)
+        else showActionToast(R.string.toast_selection_empty_pixels, R.drawable.ic_erase)
+    }) {
+        val index = ReverieCoreBridge.currentLayerIndex()
+        if (session !== documentTasks || index !in 1 until ReverieCoreBridge.layerCount() ||
+            ReverieCoreBridge.layerId(index) != target
+        ) return@runLayerCore
+        erased = eraseSelectionInBounds(
+            hasSelection = ReverieCoreBridge.hasSelection(),
+            capabilities = ReverieCoreBridge::canvasClipboardCapabilities,
+            bounds = { ReverieCoreBridge.contentBoundsLayers(intArrayOf(index)) },
+            erase = ReverieCoreBridge::lassoClear,
+        )
+    }
+}
+
+/** Execute on the engine thread. An absent selection would let lassoClear erase the entire rectangle. */
+internal inline fun eraseSelectionInBounds(
+    hasSelection: Boolean,
+    capabilities: () -> Int,
+    bounds: () -> IntArray?,
+    erase: (IntArray, IntArray, Int) -> Unit,
+): Boolean {
+    // CUT checks pixel bounds, alpha lock and locked ancestors without modifying the clipboard.
+    if (!hasSelection || capabilities() and 2 == 0) return false
+    val rect = bounds() ?: return false
+    if (rect.size < 4 || rect[2] <= 0 || rect[3] <= 0) return false
+    // lassoClear applies m_selection once, including feathering. Cover the exact
+    // bounds with a one-pixel margin so polygon antialiasing cannot soften the edge.
+    val x = rect[0] - 1
+    val y = rect[1] - 1
+    val right = rect[0] + rect[2] + 1
+    val bottom = rect[1] + rect[3] + 1
+    erase(intArrayOf(x, right, right, x), intArrayOf(y, y, bottom, bottom), 4)
+    return true
+}
+
 internal fun PaintViewModel.clearSelectionAction() {
     if (transformSession.transientSelectionPending) {
         discardTransientTransformSelection()

@@ -1747,6 +1747,8 @@
     <string name="layer_move_into_group_title">Move into Group</string>
     <string name="layer_no_other_groups">No other layer groups in canvas</string>
     <string name="layer_op_rename">Rename</string>
+    <string name="layer_op_duplicate_group">Duplicate Group</string>
+    <string name="layer_group_copy_failed">Could not duplicate group</string>
     <string name="layer_op_delete_group">Delete Group</string>
     <string name="layer_op_merge_group">Merge Group</string>
     <string name="layer_op_lock_group">Lock Group</string>
@@ -1871,6 +1873,9 @@
     <string name="selection_mode_add">Add</string>
     <string name="selection_mode_sub">Subtract</string>
     <string name="selection_mode_intersect">Intersect</string>
+    <string name="selection_erase">Erase</string>
+    <string name="selection_erase_description">Erase selected pixels</string>
+    <string name="selection_deselect">Deselect</string>
     <string name="selection_invert">Invert</string>
     <string name="selection_copy_new">Copy to New Layer</string>
     <string name="selection_copy_cur">Copy to Current Layer</string>

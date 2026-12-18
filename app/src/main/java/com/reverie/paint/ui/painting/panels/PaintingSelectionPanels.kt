@@ -4,89 +4,38 @@
 
 package com.reverie.paint.ui.painting.panels
 
-import androidx.compose.foundation.Image
 import com.reverie.paint.model.LassoSubMode
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import com.reverie.paint.ui.theme.Motion
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import com.reverie.paint.ui.components.ReSlider
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import com.reverie.paint.ui.components.noRippleClickable
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.haze
-import dev.chrisbanes.haze.hazeChild
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.reverie.paint.core.*
 import com.reverie.paint.model.PickerAfterAction
 import com.reverie.paint.model.Tool
-import com.reverie.paint.model.ToolGroup
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.theme.Morandi
-import kotlin.math.min
 import androidx.compose.ui.res.pluralStringResource
 
 /**
@@ -180,12 +129,7 @@ internal fun SelectionMenuItem(
     }
 }
 
-// Floating selection panel docked at the bottom of the screen, in the style
-// of Krita's tool options docker. Each selection tool exposes its own
-// property set: the magic wand / similar-color tools get a tolerance slider
-// plus the common feather/expand/contract/smooth modifiers, while simple
-// lasso-style tools only get the common modifiers (like Krita, which has no
-// tolerance on the lasso). No close button: switching tools hides it.
+// While editing a path, keep undo, progress and completion in the same footprint.
 @Composable
 internal fun SelectionFloatPanel(
     modifier: Modifier = Modifier,
@@ -205,64 +149,27 @@ internal fun SelectionFloatPanel(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // 多次操作套索在编完成/取消栏
-            if (tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_complete_close),
-                        selected = true,
-                        onClick = { vm.finishLassoMulti() }
-                    )
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_undo_point),
-                        onClick = { vm.undoLassoPoint() }
-                    )
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_discard),
-                        danger = true,
-                        onClick = { vm.cancelLassoMulti() }
-                    )
-                    Text(
-                        if (vm.lassoSubMode == LassoSubMode.POLYLINE) {
-                            pluralStringResource(R.plurals.selection_count_points, vm.lassoMultiPoints.size, vm.lassoMultiPoints.size)
-                        } else {
-                            pluralStringResource(R.plurals.selection_count_segments, vm.lassoSegmentCounts.size, vm.lassoSegmentCounts.size)
-                        },
-                        color = Morandi.subText,
-                        fontSize = 11.sp,
-                    )
+            val lassoEditing = tool == Tool.LASSO && vm.lassoMultiPoints.isNotEmpty()
+            val polygonEditing = tool == Tool.SELECT_POLYGON && polyPoints.isNotEmpty()
+            if (lassoEditing || polygonEditing) {
+                val segments = lassoEditing && vm.lassoSubMode != LassoSubMode.POLYLINE
+                val count = when {
+                    polygonEditing -> polyPoints.size
+                    segments -> vm.lassoSegmentCounts.size
+                    else -> vm.lassoMultiPoints.size
                 }
-            }
-
-            // 多边形选择在编完成/取消栏
-            if (tool == Tool.SELECT_POLYGON && polyPoints.isNotEmpty()) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_complete_sel),
-                        selected = true,
-                        onClick = onPolyFinish
-                    )
-                    ToolFloatChip(
-                        label = stringResource(R.string.selection_undo_point),
-                        onClick = onPolyUndo
-                    )
-                    ToolFloatChip(
-                        label = stringResource(R.string.common_cancel),
-                        danger = true,
-                        onClick = onPolyCancel
-                    )
-                    Text(
-                        pluralStringResource(R.plurals.selection_count_vertices, polyPoints.size, polyPoints.size),
-                        color = Morandi.subText,
-                        fontSize = 11.sp,
-                    )
+                val unit = when {
+                    polygonEditing -> R.plurals.selection_count_vertices
+                    segments -> R.plurals.selection_count_segments
+                    else -> R.plurals.selection_count_points
                 }
+                SelectionDrawingBar(
+                    count = pluralStringResource(unit, count, count),
+                    onUndo = { if (polygonEditing) onPolyUndo() else vm.undoLassoPoint() },
+                    onCancel = { if (polygonEditing) onPolyCancel() else vm.cancelLassoMulti() },
+                    onFinish = { if (polygonEditing) onPolyFinish() else vm.finishLassoMulti() },
+                )
+                return@Column
             }
 
             // Expandable Modifiers Drawer for Magic Wand / Similar Color (容差, 空隙, 图层采样, 羽化, 扩缩, 平滑)
@@ -349,121 +256,7 @@ internal fun SelectionFloatPanel(
                 }
             }
 
-            // Main Bar: Dropdowns + Action Buttons
-            Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // 套索工具操作方法 (自由描画, 折线, 自由+折线)
-                if (tool == Tool.LASSO) {
-                    ToolBubbleDropdown(
-                        items = listOf(
-                            ToolDropdownItemData(LassoSubMode.FREEHAND, R.drawable.ic_lasso, stringResource(R.string.selection_submode_freehand)),
-                            ToolDropdownItemData(LassoSubMode.POLYLINE, R.drawable.ic_polyline, stringResource(R.string.selection_submode_polyline)),
-                            ToolDropdownItemData(LassoSubMode.HYBRID, R.drawable.ic_lasso_multi, stringResource(R.string.selection_submode_hybrid)),
-                        ),
-                        selected = vm.lassoSubMode,
-                        onSelect = { vm.updateLassoSubMode(it) },
-                        active = true,
-                    )
-                }
-
-                // 选区模式 (新建, 增加, 减去, 相交)
-                ToolBubbleDropdown(
-                    items = listOf(
-                        ToolDropdownItemData(0, R.drawable.ic_sel_mode_new, stringResource(R.string.selection_mode_new)),
-                        ToolDropdownItemData(1, R.drawable.ic_sel_mode_add, stringResource(R.string.selection_mode_add)),
-                        ToolDropdownItemData(2, R.drawable.ic_sel_mode_sub, stringResource(R.string.selection_mode_sub)),
-                        ToolDropdownItemData(3, R.drawable.ic_sel_mode_intersect, stringResource(R.string.selection_mode_intersect)),
-                    ),
-                    selected = vm.selectionMode,
-                    onSelect = { vm.updateSelectionMode(it) },
-                    active = true,
-                )
-
-                // 操作按钮组: 反选
-                SelectionActionItem(
-                    iconRes = R.drawable.ic_refresh,
-                    label = stringResource(R.string.selection_invert),
-                    onClick = { vm.invertSelectionAction() },
-                )
-
-                // 复制 / 剪切 (气泡下拉)
-                ToolBubbleDropdown(
-                    items = listOf(
-                        ToolDropdownItemData(0, R.drawable.ic_copy, stringResource(R.string.selection_copy_new)),
-                        ToolDropdownItemData(1, R.drawable.ic_copy, stringResource(R.string.selection_copy_cur)),
-                        ToolDropdownItemData(2, R.drawable.ic_cut, stringResource(R.string.selection_cut_new)),
-                        ToolDropdownItemData(3, R.drawable.ic_cut, stringResource(R.string.selection_cut_cur)),
-                    ),
-                    selected = null,
-                    labelOverride = stringResource(R.string.selection_copy_cut),
-                    iconOverride = R.drawable.ic_copy,
-                    onSelect = { option ->
-                        when (option) {
-                            0 -> vm.copyOrCutSelection(cut = false, toNewLayer = true)
-                            1 -> vm.copyOrCutSelection(cut = false, toNewLayer = false)
-                            2 -> vm.copyOrCutSelection(cut = true, toNewLayer = true)
-                            3 -> vm.copyOrCutSelection(cut = true, toNewLayer = false)
-                        }
-                    },
-                )
-
-                // 存储选区 / 选区历史
-                SelectionActionItem(
-                    iconRes = R.drawable.ic_bookmark_plus,
-                    label = stringResource(R.string.selection_bottom_action_save),
-                    active = vm.savedSelectionsPopupOpen,
-                    onClick = {
-                        vm.discardTransientTransformSelection()
-                        vm.savedSelectionsPopupOpen = !vm.savedSelectionsPopupOpen
-                    },
-                )
-
-                // 取消按钮
-                SelectionActionItem(
-                    iconRes = R.drawable.ic_trash,
-                    label = stringResource(R.string.common_cancel),
-                    danger = true,
-                    onClick = { vm.clearSelectionAction() },
-                )
-
-                // 魔棒/相似选区独占的属性展开按钮
-                if (tool == Tool.MAGICWAND || tool == Tool.SELECT_SIMILAR) {
-                    SelectionActionItem(
-                        iconRes = R.drawable.ic_sliders,
-                        label = if (propsOpen) stringResource(R.string.selection_collapse) else stringResource(R.string.selection_props),
-                        active = propsOpen,
-                        onClick = { onToggleProps() },
-                    )
-                }
-            }
+            SelectionToolbar(vm, tool, propsOpen, onToggleProps)
         }
     }
 }
-
-@Composable
-internal fun SelectionActionItem(
-    iconRes: Int,
-    label: String,
-    primary: Boolean = false,
-    danger: Boolean = false,
-    active: Boolean = false,
-    onClick: () -> Unit,
-) {
-    ToolActionButton(
-        iconRes = iconRes,
-        label = label,
-        primary = primary,
-        danger = danger,
-        active = active,
-        onClick = onClick,
-    )
-}
-
-
-
-/** Catmull-Rom spline through the anchor points - Krita's path tool draws
- * Bézier curves through the clicked anchors; this produces an equivalent
- * smooth curve used to commit a path selection */

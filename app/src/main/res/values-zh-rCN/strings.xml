@@ -1719,6 +1719,8 @@
     <string name="layer_move_into_group_title">移入图层组</string>
     <string name="layer_no_other_groups">当前画布中暂无其他图层组</string>
     <string name="layer_op_rename">重命名</string>
+    <string name="layer_op_duplicate_group">复制图层组</string>
+    <string name="layer_group_copy_failed">无法复制图层组</string>
     <string name="layer_op_delete_group">删除图层组</string>
     <string name="layer_op_merge_group">合并图层组</string>
     <string name="layer_op_lock_group">锁定图层组</string>
@@ -1843,6 +1845,9 @@
     <string name="selection_mode_add">增加</string>
     <string name="selection_mode_sub">减去</string>
     <string name="selection_mode_intersect">相交</string>
+    <string name="selection_erase">擦除</string>
+    <string name="selection_erase_description">擦除选区内的像素</string>
+    <string name="selection_deselect">取消选区</string>
     <string name="selection_invert">反选</string>
     <string name="selection_copy_new">复制到新图层</string>
     <string name="selection_copy_cur">复制到当前图层</string>

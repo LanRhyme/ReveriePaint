@@ -610,11 +610,17 @@ internal fun PaintViewModel.addGroupLayer() {
 internal fun PaintViewModel.copyLayer(i: Int) {
     if (isCopyingLayer) return
     if (!ensureCollabLayerTypeSupported(i)) return
+    val source = layers.getOrNull(i) ?: return
+    if (source.isGroup) {
+        if (i == panelRootGroupIdx || i == panelCrossContainerIdx) return
+        val panelId = panelIdForGroupRow(i)
+        if (panelId != null) duplicatePanel(panelId) else copyLayerGroup(source)
+        return
+    }
     isCopyingLayer = true
     clearLayerSelection()
-    val srcLayer = layers.getOrNull(i)
-    val src3DState = srcLayer?.let { active3DLayers[it.id] }
-    val srcTextState = srcLayer?.let { activeTextLayers[it.id] }
+    val src3DState = active3DLayers[source.id]
+    val srcTextState = activeTextLayers[source.id]
     runCore(after = {
         isCopyingLayer = false
         clearLayerSelection()
