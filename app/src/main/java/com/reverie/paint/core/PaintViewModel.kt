@@ -903,7 +903,7 @@ class PaintViewModel : ViewModel() {
     // 轮廓反映实际大小 (Krita「使用有效轮廓大小」反选): 关掉后圆环/笔刷轮廓固定按满号笔刷直径画,
     // 运笔途中不再随压感忽大忽小
     var cursorOutlineReflectsActualSize by mutableStateOf(true)
-    var quickShapeEnabled by mutableStateOf(false) // 驻停线条成形，默认关闭
+    var quickShapeEnabled by mutableStateOf(true)
     var quickShapeHoldDelayMs by mutableIntStateOf(450)
     var quickShapeQuadrilateralEnabled by mutableStateOf(false)
     var quickShapeConversionsEnabled by mutableStateOf(false)
@@ -920,14 +920,6 @@ class PaintViewModel : ViewModel() {
     var quickShapeCommitting by mutableStateOf(false)
     var activeQuickShape by mutableStateOf<QuickShapeResult?>(null)
     var isQuickShapeEditing by mutableStateOf(false)
-    internal data class QuickShapePreviewSnapshot(
-        val generation: Int,
-        val shape: com.reverie.paint.model.QuickShapeResult,
-    )
-    internal val quickShapePreviewSnapshot = java.util.concurrent.atomic.AtomicReference<QuickShapePreviewSnapshot?>()
-    internal val quickShapePreviewRequest = java.util.concurrent.atomic.AtomicReference<com.reverie.paint.model.QuickShapeResult?>()
-    internal val quickShapePreviewGeneration = java.util.concurrent.atomic.AtomicInteger(0)
-    internal val quickShapePreviewQueued = java.util.concurrent.atomic.AtomicBoolean(false)
     internal val quickShapeSession = com.reverie.paint.model.QuickShapeSession()
     internal var quickShapeReplaySeed: Int = -1
 

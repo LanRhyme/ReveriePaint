@@ -179,22 +179,9 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     internal var panelInteraction: PanelInteractionState? = null
     var docBitmap: Bitmap? = null
 
-    internal var quickShapeCandidate: QuickShapeResult? = null
-    internal val quickShapeHold = Runnable {
-        val v = vm
-        val capture = v?.quickShapeCapture
-        val holdDelayMs = v?.quickShapeHoldDelayMs?.toLong()?.coerceIn(150L, 1200L) ?: 450L
-        if (v != null && capture != null && strokeStarted && v.quickShapeEnabled &&
-            effTool() == Tool.BRUSH && capture.travelled >= 48f * density &&
-            SystemClock.uptimeMillis() - capture.lastMovementMs >= holdDelayMs) {
-            quickShapeCandidate = capture.recognize(v.quickShapeArcEnabled, v.quickShapeRelaxedEnabled,
-                v.quickShapeQuadrilateralEnabled, v.quickShapeCurveEnabled)
-            if (quickShapeCandidate != null) {
-                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
-                v.showActionToast(R.string.quick_shape_ready, R.drawable.ic_line)
-            }
-        }
-    }
+    internal val quickShapePath = QuickShapePath()
+    internal val shapeHoldInput = QuickShapeInput()
+    internal val quickShapeHold = Runnable { recognizeHeldShape() }
 
     internal var cachedDriver: com.reverie.paint.core.stylus.StylusDriver? = null
 
@@ -1452,6 +1439,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         removeCallbacks(clearEvasionAfterUpRunnable)
         snapshotRebuildPending = false
         removeCallbacks(quickShapeHold)
+        shapeHoldInput.reset()
         removeCallbacks(liquifyHoldRunnable)
         removeCallbacks(continuousUndoRunnable)
         removeCallbacks(continuousRedoRunnable)
@@ -2166,7 +2154,11 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 }
                 MotionEvent.ACTION_CANCEL -> vm?.documentTasks?.shortcutZoom?.reset()
             }
-            handleShortcutTouch(event) || handleTouchEvent(event)
+            if (vm?.isQuickShapeEditing == true || shapeHoldInput.waiting) {
+                shapeHoldInput.dispatch(this, event)
+            } else {
+                handleShortcutTouch(event) || handleTouchEvent(event)
+            }
         } catch (t: Throwable) {
             android.util.Log.e("ReverieTouch", "onTouchEvent threw: ${t}", t)
             runCatching {
@@ -2212,7 +2204,6 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
         cachedDriver?.feedbackManager?.stopStrokeSound()
         v.quickShapeCapture = null
-        quickShapeCandidate = null
         // 插件落笔工具: 回调会话侧补一个空轨迹 END + 还原笔刷参数快照 (与画笔同口径回滚引擎笔画)
         if (strokeTool == Tool.PLUGIN) pluginStrokeAbort(v)
         v.touchCancel()
@@ -2238,7 +2229,6 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
                 cachedDriver?.feedbackManager?.stopStrokeSound()
                 v.quickShapeCapture = null
-                quickShapeCandidate = null
                 abortAndClearRealInk()
                 v.touchCancel()
                 resetMirrorBranches()

@@ -988,6 +988,9 @@ fun PaintingPage(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    // Keep the canvas touch target above tool/layer controls while the brush
+                    // transaction is open. The edit bar remains above it at zIndex 2000.
+                    .zIndex(if (vm.isQuickShapeEditing) 1900f else 0f)
                     .background(Color.Transparent)
                     .then(
                         if (vm.blurBackground) Modifier.haze(hazeState) else Modifier,

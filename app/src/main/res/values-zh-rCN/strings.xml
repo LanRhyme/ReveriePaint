@@ -4102,8 +4102,11 @@
         <item quantity="other">已复制 %1$d 项，失败 %2$d 项</item>
     </plurals>
     <string name="quick_shape_setting">驻笔成形</string>
-    <string name="quick_shape_setting_hint">画笔画完停留片刻，抬笔后调整形状\n使用绘图辅助或喷枪时不触发</string>
+    <string name="quick_shape_setting_hint">驻笔成形后拖动调整，抬笔后可编辑或接着画</string>
+    <string name="quick_shape_equilateral">等边三角形</string>
+    <string name="quick_shape_edit_action">编辑%1$s</string>
     <string name="quick_shape_ready">已识别形状，抬笔后调整</string>
+    <string name="quick_shape_drag_hint">%1$s · 拖动调整</string>
     <string name="quick_shape_context_changed">画布已变化，形状编辑已结束</string>
     <string name="quick_shape_failed">形状未能写入，请重试或保留原笔画</string>
     <string name="quick_shape_edit_hint">拖动画面移动形状，拖动控制点调整大小或旋转\n原笔画保留作参考，完成后用当前笔刷替换</string>
@@ -5532,7 +5535,7 @@
     <string name="quick_shape_hint_generic">拖动控制点调整形状，拖动画面移动整体</string>
     <string name="quick_shape_contour_straight">直线</string>
     <string name="quick_shape_contour_curved">曲线</string>
-    <string name="quick_shape_settings_master_hint">用画笔画完并停留片刻，抬笔后调整形状；喷枪、绘图辅助或非画笔工具不触发</string>
+    <string name="quick_shape_settings_master_hint">画完停笔片刻即可成形，继续拖动缩放或旋转。另一指按住可规整形状并按 15° 旋转，抬笔后可编辑或接着画</string>
     <string name="quick_shape_hold_delay">驻笔停留时间</string>
     <string name="quick_shape_hold_delay_hint">画完停留多久触发成形，越短越快但越容易误触</string>
     <string name="quick_shape_settings_conversions">形状转换</string>

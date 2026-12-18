@@ -1,33 +1,52 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 package com.reverie.paint.ui.painting.canvas
 
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.QuickShapeStage
+import com.reverie.paint.core.cancelQuickShape
+import com.reverie.paint.core.commitQuickShape
+import com.reverie.paint.core.finishQuickShapeDrag
 import com.reverie.paint.core.requestQuickShapePreview
+import com.reverie.paint.core.previewQuickShapeFrame
+import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.model.CanvasViewTransform
 import com.reverie.paint.model.Point2D
 import com.reverie.paint.model.QuickShapeGeometry
 import com.reverie.paint.model.QuickShapeViewportGesture
+import com.reverie.paint.ui.components.ReIconButton
+import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.panels.QuickShapeTopBar
+import com.reverie.paint.ui.painting.panels.labelRes
 import com.reverie.paint.ui.theme.Morandi
+import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.theme.glassBorder
 
 /** Modal editor prevents document/tool changes under an unfinished brush stroke. */
 @Composable
@@ -39,16 +58,56 @@ internal fun QuickShapeEditor(
     topPadding: androidx.compose.ui.unit.Dp = 48.dp,
     modifier: Modifier = Modifier,
 ) {
-    val shape = vm.activeQuickShape ?: return
+    val type = remember(vm) { derivedStateOf { vm.activeQuickShape?.type } }.value ?: return
+    val draft = vm.quickShapeDraft ?: return
+    val motion = draft.motion
+    LaunchedEffect(draft, motion) {
+        if (motion == null) return@LaunchedEffect
+        animate(0f, 1f, animationSpec = Motion.exitTween(180)) { progress, _ ->
+            if (progress > 0f) vm.previewQuickShapeFrame(draft, motion, progress)
+        }
+    }
+    if (draft.stage != QuickShapeStage.EDITING) {
+        val corners = RoundedCornerShape(Theme.corners.panel)
+        Box(modifier) {
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = topPadding)
+                    .background(Morandi.panel, corners).glassBorder(corners).padding(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (draft.stage == QuickShapeStage.HOLDING) {
+                    Text(
+                        stringResource(R.string.quick_shape_drag_hint, stringResource(type.labelRes())),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        color = Morandi.text, fontSize = 12.sp,
+                    )
+                } else {
+                    val enabled = !vm.quickShapeCommitting
+                    ReIconButton(
+                        icon = R.drawable.ic_undo, desc = stringResource(R.string.quick_shape_keep_freehand),
+                        onTap = { vm.cancelQuickShape() }, enabled = enabled,
+                    )
+                    ReTextButton(
+                        text = stringResource(R.string.quick_shape_edit_action, stringResource(type.labelRes())),
+                        icon = R.drawable.ic_pencil, enabled = enabled, fontSize = 13.sp,
+                        onClick = { draft.stage = QuickShapeStage.EDITING },
+                    )
+                    ReIconButton(
+                        icon = R.drawable.ic_check, desc = stringResource(R.string.confirm),
+                        onTap = { vm.commitQuickShape() }, enabled = enabled, tint = Morandi.accent,
+                    )
+                }
+            }
+        }
+        return
+    }
     var reshapePointer by remember { mutableStateOf<PointerId?>(null) }
     val transform = remember { CanvasViewTransform() }
     val viewportGesture = remember { QuickShapeViewportGesture() }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val scale by rememberUpdatedState(fitScale)
     val density = LocalDensity.current.density
-    val handles = remember(shape, vm.quickShapeBoxHandlesEnabled) {
-        QuickShapeGeometry.handles(shape, vm.quickShapeBoxHandlesEnabled)
-    }
     val point = remember { FloatArray(2) }
     fun updateTransform() = transform.update(size.width, size.height, panX.value, panY.value,
         zoom.value, scale, rotation.value, vm.renderW, vm.renderH, vm.docWidth, vm.docHeight,
@@ -74,6 +133,7 @@ internal fun QuickShapeEditor(
                 // 编辑器是 zIndex 最高的全屏 overlay, 双指事件到不了 CanvasTouchView。
                 // 单指仍然抓手柄/拖形状; 双指改为驱动画布平移/缩放, 避免控制点被
                 // 顶部胶囊盖住时连画布都无法移动 (编辑期间画布不再被锁死)。
+                var dragged = false
                 var twoFinger = false
                 viewportGesture.reset()
                 do {
@@ -87,6 +147,7 @@ internal fun QuickShapeEditor(
                         if (first == null) first = pointer else { second = pointer; break }
                     }
                     if (first != null && second != null) {
+                        if (!twoFinger) vm.finishQuickShapeDrag()
                         twoFinger = true
                         cancelled = true
                         if (viewportGesture.update(
@@ -109,20 +170,31 @@ internal fun QuickShapeEditor(
                         val change = event.changes.firstOrNull { it.id == down.id }
                         if (!cancelled && !vm.quickShapeCommitting && change != null &&
                             (change.pressed || change.previousPressed)) {
+                            if ((change.position - down.position).getDistance() > 2f * density) dragged = true
+                            if (!dragged) {
+                                if (!change.pressed && handle < 0 && !reshape) vm.commitQuickShape()
+                                event.changes.forEach { it.consume() }
+                                continue
+                            }
                             transform.screenToDoc(change.position.x, change.position.y, point)
                             val updated = QuickShapeGeometry.drag(original, handle, from, Point2D(point[0], point[1]),
                                 vm.quickShapeAngleSnapEnabled, reshape, vm.quickShapeBoxHandlesEnabled,
                                 vm.quickShapeCurvedContourEnabled)
                             vm.activeQuickShape = updated
-                            vm.requestQuickShapePreview(updated)
+                            vm.requestQuickShapePreview(
+                                updated, dragging = change.pressed,
+                                translationBase = if (handle < 0 && change.pressed) original else null,
+                            )
                         }
                     }
                     event.changes.forEach { it.consume() }
                 } while (event.changes.any { it.pressed })
-
+                vm.finishQuickShapeDrag()
             }
         }) {
             updateTransform()
+            val shape = vm.activeQuickShape ?: return@Canvas
+            val handles = QuickShapeGeometry.handles(shape, vm.quickShapeBoxHandlesEnabled)
             handles.forEachIndexed { i, p ->
                 transform.docToScreen(p.x, p.y, point)
                 val pos = Offset(point[0], point[1])

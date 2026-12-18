@@ -454,7 +454,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         eraserCursorMode = prefs.getInt("eraserCursorMode", 3)
         cursorStyleMode = prefs.getInt("cursorStyleMode", 5)
         cursorOutlineReflectsActualSize = prefs.getBoolean("cursorOutlineReflectsActualSize", true)
-        quickShapeEnabled = prefs.getBoolean("quickShapeEnabledV2", false)
+        quickShapeEnabled = prefs.getBoolean("quickShapeEnabledV2", true)
         quickShapeHoldDelayMs = prefs.getInt("quickShapeHoldDelayMs", 450).coerceIn(150, 1200)
         quickShapeQuadrilateralEnabled = prefs.getBoolean("quickShapeQuadrilateralEnabled", false)
         quickShapeConversionsEnabled = prefs.getBoolean("quickShapeConversionsEnabled", false)

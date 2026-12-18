@@ -6,6 +6,21 @@ import org.junit.Test
 
 class QuickShapeSessionTest {
     @Test
+    fun `path drag can restore the original or replay once without stashing twice`() {
+        val session = QuickShapeSession()
+        session.begin()
+        assertEquals(QuickShapeAction.StashCancelOriginalReplay, session.preview(1))
+        session.replayFinished(true, 1)
+        assertEquals(QuickShapeAction.CancelPreviewReplay, session.preview(-2))
+        session.previewCleared()
+        assertEquals(QuickShapeAction.RestoreAndCommitStash, session.cancel())
+        assertEquals(QuickShapeAction.ReplayThenEnd, session.commit(2))
+        assertEquals(QuickShapeAction.ReplayOnly, session.preview(3))
+        session.replayFinished(true, 3)
+        assertEquals(QuickShapeAction.EndPreview, session.commit(3))
+    }
+
+    @Test
     fun `initial state is OriginalOpen and commit replays before ending`() {
         val session = QuickShapeSession()
         session.begin()

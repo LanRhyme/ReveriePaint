@@ -353,6 +353,16 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             }
             v.onLiquifyBitmapDrawn(bmp)
         }
+        val draft = v.quickShapeDraft
+        val preview = draft?.pathPreview
+        if (draft != null && preview != null && preview.visibleAt(v.tileRevision)) {
+            val shape = v.activeQuickShape
+            val opacity = v.layers.getOrNull(draft.layer)?.opacity?.toFloat() ?: 1f
+            if (shape != null) quickShapePath.draw(
+                canvas, draft, shape, preview.width, resolveBrushColorCached(v.brushColor),
+                opacity * v.brushOpacity.toFloat(), imgW, imgH,
+            )
+        }
         val cur3DLayer = v.layers.getOrNull(v.currentLayerIndex)
         if (v.active3DLayers.isNotEmpty()) {
             for (layer in v.layers) {

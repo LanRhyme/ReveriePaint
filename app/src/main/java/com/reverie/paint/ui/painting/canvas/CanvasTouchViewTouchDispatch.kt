@@ -50,7 +50,6 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     }
     if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN || isPointerCanceledEvent(event)) {
         removeCallbacks(quickShapeHold)
-        quickShapeCandidate = null
         v.quickShapeCapture = null
     }
     if (event.actionMasked == MotionEvent.ACTION_DOWN && editMenuGestureActive) {

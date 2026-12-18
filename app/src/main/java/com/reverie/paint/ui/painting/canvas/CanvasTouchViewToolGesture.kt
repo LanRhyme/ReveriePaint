@@ -399,7 +399,6 @@ internal fun CanvasTouchView.handleToolDown(
         rebuildUiExclusionSnapshot()
     }
     removeCallbacks(quickShapeHold)
-    quickShapeCandidate = null
     v.quickShapeCapture = null
     // 新一次落笔: 作废上一笔插件落笔回调可能残留的会话状态 (上一笔若走了没补 END 的早退路径,
     // 绝不能把它的上下文带进这一笔)
@@ -525,7 +524,7 @@ internal fun CanvasTouchView.handleToolDown(
             if (isStylus) {
                 getOrCreateStylusDriver()?.feedbackManager?.setWritingHapticsEnabled(true, isEraser = (effTool() == Tool.ERASER))
             }
-            // Native stroke stays untouched until a deliberate hold followed by pen-up.
+            // The native stroke remains freehand until a deliberate hold succeeds.
             if (v.quickShapeEnabled && effTool() == Tool.BRUSH && !v.brushAirbrush &&
                 com.reverie.paint.model.QuickShapeAssistPolicy.isQuickShapeAllowed(v.drawingGuide) && !v.anim.isPlaying) {
                 v.quickShapeCapture = QuickShapeStrokeCapture().also {
@@ -1242,11 +1241,10 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
             }
 
             v.quickShapeCapture?.let { capture ->
-                // 已经按住认出之后，抬笔的几 dp 抖动不能清掉结果。继续画过 24dp 才重新计时。
-                val slop = if (quickShapeCandidate != null) 24f * density else 5f * density
+                shapeHoldInput.pointerId = event.getPointerId(pointerIndex)
+                shapeHoldInput.position = docPos
                 if (capture.moved(event.getX(pointerIndex), event.getY(pointerIndex),
-                        SystemClock.uptimeMillis(), slop)) {
-                    quickShapeCandidate = null
+                        SystemClock.uptimeMillis(), 5f * density)) {
                     removeCallbacks(quickShapeHold)
                     postDelayed(quickShapeHold, v.quickShapeHoldDelayMs.toLong().coerceIn(150L, 1200L))
                 }
@@ -2095,31 +2093,8 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
             if (strokeStarted) {
                 cachedDriver?.feedbackManager?.setWritingHapticsEnabled(false)
                 cachedDriver?.feedbackManager?.stopStrokeSound()
-                val capture = v.quickShapeCapture
                 v.quickShapeCapture = null
-                // 只有按住满 650ms 并且当时认出图形，抬笔才进入编辑。没按住的笔迹保持手绘。
-                val recognized = quickShapeCandidate
-                quickShapeCandidate = null
-                if (!isCancel && v.quickShapeEnabled && effTool() == Tool.BRUSH &&
-                    recognized != null && capture != null && !capture.overflowed) {
-                    realInk.releaseAndCatchUp()
-                    // 12 条强制复位路径之一：停顿进入 QuickShapeEditor。
-                    clearAllEvasionState(v)
-                    val snapRecognized = if (recognized.type == QuickShapeType.LINE && recognized.points.size == 2) {
-                        val p0 = snapPointToPanelBorders(recognized.points[0])
-                        val p1 = snapPointToPanelBorders(recognized.points[1])
-                        recognized.copy(points = listOf(p0, p1), center = Point2D((p0.x + p1.x) / 2f, (p0.y + p1.y) / 2f))
-                    } else {
-                        recognized
-                    }
-                    val symmetryGuide = if (hasSymmetry) v.drawingGuide else null
-                    val started = v.beginQuickShape(snapRecognized, capture.snapshot(), symmetryGuide = symmetryGuide)
-                    resetMirrorBranches()
-                    safeEndSymmetryUndoMacro()
-                    if (!started) {
-                        v.touchEnd(strokeSeq = realInk.currentStrokeSeq)
-                    }
-                } else if (isCancel) {
+                if (isCancel) {
                     abortAndClearRealInk()
                     v.touchCancel()
                     resetMirrorBranches()

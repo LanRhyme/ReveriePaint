@@ -49,7 +49,7 @@ object QuickShapeGeometry {
     fun rotationHandle(shape: QuickShapeResult, boxHandles: Boolean = false): Int = when (shape.type) {
         QuickShapeType.RECTANGLE -> if (boxHandles) 8 else 1
         QuickShapeType.CONTOUR, QuickShapeType.QUADRILATERAL -> if (boxHandles) 8 else -1
-        QuickShapeType.CIRCLE, QuickShapeType.ELLIPSE -> 1
+        QuickShapeType.ELLIPSE -> 1
         else -> -1
     }
 
@@ -60,6 +60,18 @@ object QuickShapeGeometry {
             localToDoc(shape, Point2D(shape.radiusX, shape.radiusY)),
             localToDoc(shape, Point2D(0f, -shape.radiusY * 1.4f)),
         )
+        QuickShapeType.CIRCLE, QuickShapeType.ELLIPSE -> {
+            // Preserve the ellipse rotation handle at index 1. Circles only need the four axes.
+            val rx = shape.radiusX
+            val ry = shape.radiusY
+            buildList {
+                add(localToDoc(shape, Point2D(rx, 0f)))
+                if (shape.type == QuickShapeType.ELLIPSE) add(localToDoc(shape, Point2D(0f, -ry * 1.4f)))
+                add(localToDoc(shape, Point2D(0f, ry)))
+                add(localToDoc(shape, Point2D(-rx, 0f)))
+                add(localToDoc(shape, Point2D(0f, -ry)))
+            }
+        }
         QuickShapeType.LINE, QuickShapeType.TRIANGLE, QuickShapeType.ARC, QuickShapeType.CURVE -> shape.points
         else -> listOf(
             localToDoc(shape, Point2D(shape.radiusX, shape.radiusY)),
@@ -121,6 +133,23 @@ object QuickShapeGeometry {
             val edited = shape.copy(points = points, center = points.reduce { a, b -> a + b } / points.size.toFloat())
             return snapLine(edited, snapLineAngles, 1 - handle)
         }
+        val circle = shape.type == QuickShapeType.CIRCLE
+        if (circle || (shape.type == QuickShapeType.ELLIPSE && handle != 1)) {
+            val axis = if (circle || handle == 0) handle else handle - 1
+            val movement = docToLocal(shape, to) - docToLocal(shape, from)
+            val radius = when (axis) {
+                0 -> shape.radiusX + movement.x
+                1 -> shape.radiusY + movement.y
+                2 -> shape.radiusX - movement.x
+                3 -> shape.radiusY - movement.y
+                else -> return shape
+            }.coerceIn(1f, 100000f)
+            return when {
+                circle -> shape.copy(radiusX = radius, radiusY = radius)
+                axis % 2 == 0 -> shape.copy(radiusX = radius)
+                else -> shape.copy(radiusY = radius)
+            }
+        }
         if (handle == 1) {
             val start = from - shape.center
             val end = to - shape.center
@@ -133,10 +162,7 @@ object QuickShapeGeometry {
         val local = Point2D(shape.radiusX, shape.radiusY) + docToLocal(shape, to) - docToLocal(shape, from)
         val rx = abs(local.x).coerceIn(1f, 100000f)
         val ry = abs(local.y).coerceIn(1f, 100000f)
-        return if (shape.type == QuickShapeType.CIRCLE) {
-            val radius = hypot(local.x, local.y).div(sqrt(2f)).coerceIn(1f, 100000f)
-            shape.copy(radiusX = radius, radiusY = radius)
-        } else shape.copy(radiusX = rx, radiusY = ry)
+        return shape.copy(radiusX = rx, radiusY = ry)
     }
 
     /**

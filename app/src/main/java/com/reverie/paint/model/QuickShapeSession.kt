@@ -55,6 +55,12 @@ internal class QuickShapeSession {
         return action
     }
 
+    /** The original is stashed, but the moving path is drawn by the view, outside the document. */
+    fun previewCleared() {
+        phase = QuickShapePhase.StashOnly
+        appliedGeneration = 0
+    }
+
     fun commit(latestGeneration: Int): QuickShapeAction {
         if (isStashBlocked) return QuickShapeAction.EndOriginal
         return when (phase) {

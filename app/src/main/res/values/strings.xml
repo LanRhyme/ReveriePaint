@@ -4169,8 +4169,11 @@
         <item quantity="other">Copied %1$d artworks, %2$d failed</item>
     </plurals>
     <string name="quick_shape_setting">QuickShape</string>
-    <string name="quick_shape_setting_hint">Draw with the brush, hold still, then lift to edit\nInactive with drawing assistance or airbrush</string>
+    <string name="quick_shape_setting_hint">Hold to snap, then drag to adjust or lift to edit</string>
+    <string name="quick_shape_equilateral">Equilateral</string>
+    <string name="quick_shape_edit_action">Edit %1$s</string>
     <string name="quick_shape_ready">Shape recognized — lift to edit</string>
+    <string name="quick_shape_drag_hint">%1$s · Drag to adjust</string>
     <string name="quick_shape_context_changed">Canvas changed; shape editing ended</string>
     <string name="quick_shape_failed">Could not draw the shape. Retry or keep the freehand stroke</string>
     <string name="quick_shape_edit_hint">Drag to move; drag handles to resize or rotate\nOriginal stroke stays as reference; Done replaces it with your current brush</string>
@@ -5634,7 +5637,7 @@
     <string name="quick_shape_hint_generic">Drag control points to reshape; drag elsewhere to move</string>
     <string name="quick_shape_contour_straight">Straight</string>
     <string name="quick_shape_contour_curved">Curved</string>
-    <string name="quick_shape_settings_master_hint">Draw with the brush, hold still, then lift to edit; inactive with the airbrush, drawing assistance or non-brush tools</string>
+    <string name="quick_shape_settings_master_hint">Hold to snap, then drag to scale and rotate. Touch with another finger for perfect shapes and 15° steps. Lift to edit or keep drawing.</string>
     <string name="quick_shape_hold_delay">Hold delay</string>
     <string name="quick_shape_hold_delay_hint">How long to hold still after drawing before snapping; shorter is faster but easier to trigger by accident</string>
     <string name="quick_shape_hold_delay_ms" translatable="false">%d ms</string>
