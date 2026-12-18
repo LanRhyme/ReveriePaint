@@ -382,7 +382,11 @@ class HonorStylusAdapter : StylusBrandAdapter {
             val interval = now - lastKeyReleaseTime
             lastKeyReleaseTime = now
 
-            if (interval < DOUBLE_CLICK_TIMEOUT_MS) {
+            if (vm.honorDoubleTapAction == "none") {
+                handleSingleClick(vm, feedbackManager)
+                return true
+            }
+            if (interval < DOUBLE_CLICK_TIMEOUT_MS && keyClickCount > 0) {
                 keyClickCount++
                 if (keyClickCount >= 2) {
                     pendingKeySingleClickRunnable?.let { handler.removeCallbacks(it) }
@@ -418,20 +422,26 @@ class HonorStylusAdapter : StylusBrandAdapter {
                 (buttonState and MotionEvent.BUTTON_SECONDARY) != 0
         val now = SystemClock.uptimeMillis()
 
-        if (event.actionMasked == MotionEvent.ACTION_MOVE && isSideButtonPressed) {
+        if (isSideButtonPressed &&
+            (event.actionMasked == MotionEvent.ACTION_MOVE || event.actionMasked == MotionEvent.ACTION_DOWN)
+        ) {
             strokeHappenedSincePress = true
         }
 
         if (isSideButtonPressed && !isButtonCurrentlyDown) {
             isButtonCurrentlyDown = true
             lastButtonDownTime = now
-            strokeHappenedSincePress = false
+            strokeHappenedSincePress = event.actionMasked == MotionEvent.ACTION_DOWN
         } else if (!isSideButtonPressed && isButtonCurrentlyDown) {
             isButtonCurrentlyDown = false
             lastButtonReleaseTime = now
             val pressDuration = lastButtonReleaseTime - lastButtonDownTime
 
             if (!strokeHappenedSincePress && pressDuration < 400L) {
+                if (vm.honorDoubleTapAction == "none") {
+                    handleSingleClick(vm, feedbackManager)
+                    return true
+                }
                 buttonClickCount++
                 if (buttonClickCount == 1) {
                     val task = Runnable {

@@ -171,7 +171,7 @@ internal fun GraphicsTabletConfigDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 StylusDialogHeader(
-                    badgeText = "Tablet",
+                    iconRes = R.drawable.ic_pen_tablet,
                     title = stringResource(R.string.tablet_dialog_title),
                     onClose = onDismiss,
                 )

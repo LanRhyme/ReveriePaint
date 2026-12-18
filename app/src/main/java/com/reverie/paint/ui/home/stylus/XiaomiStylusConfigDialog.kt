@@ -42,7 +42,7 @@ import com.reverie.paint.core.updateXiaomiFocusButtonAction
 import com.reverie.paint.core.updateXiaomiPencilModelMode
 import com.reverie.paint.core.updateXiaomiPrimaryButtonAction
 import com.reverie.paint.core.updateXiaomiSecondaryButtonAction
-import com.reverie.paint.core.updateXiaomiSideButtonErase
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateXiaomiSlideAction
 import com.reverie.paint.core.updateXiaomiSlideSensitivity
 import com.reverie.paint.core.updateXiaomiSqueezeAction
@@ -55,18 +55,6 @@ internal fun XiaomiStylusConfigDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val builtInActionOptions = listOf(
-        stringResource(R.string.stylus_action_switch_brush_eraser) to "toggle_eraser",
-        stringResource(R.string.stylus_action_eraser_mode) to "eraser_mode",
-        stringResource(R.string.stylus_action_undo) to "undo",
-        stringResource(R.string.stylus_action_redo) to "redo",
-        stringResource(R.string.stylus_action_quick_menu) to "toggle_quick_menu",
-        stringResource(R.string.stylus_action_eyedropper) to "tool_picker",
-        stringResource(R.string.stylus_action_prev_tool) to "toggle_last_tool",
-        stringResource(R.string.stylus_action_quick_palette) to "tool_color",
-        stringResource(R.string.stylus_action_none) to "none",
-    )
-    val actionOptions = rememberStylusActionOptions(vm, builtInActionOptions)
 
     val detectedEditionName = stringResource(vm.detectedXiaomiPencilModel.editionNameRes)
     val modelOptions = listOf(
@@ -99,7 +87,7 @@ internal fun XiaomiStylusConfigDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 StylusDialogHeader(
-                    badgeText = "Xiaomi",
+                    iconRes = R.drawable.ic_pen_xiaomi,
                     title = stringResource(R.string.stylus_xiaomi_title),
                     onClose = onDismiss,
                 )
@@ -109,21 +97,9 @@ internal fun XiaomiStylusConfigDialog(
                 // 硬件型号
                 StylusDialogSectionTitle(stringResource(R.string.stylus_xiaomi_model))
                 StylusDialogCard {
-                    val currentModelTitle = when (vm.xiaomiPencilModelMode) {
-                        "FOCUS_PEN_PRO" -> stringResource(R.string.stylus_xiaomi_focus_pro_model)
-                        "FOCUS_PEN" -> stringResource(R.string.stylus_xiaomi_focus_model)
-                        "SMART_PEN_2" -> stringResource(R.string.stylus_xiaomi_smart2_model)
-                        "SMART_PEN_1" -> stringResource(R.string.stylus_xiaomi_smart1_model)
-                        else -> stringResource(R.string.stylus_xiaomi_auto_model, detectedEditionName)
+                    StylusModelPicker(vm.xiaomiPencilModelMode, modelOptions) {
+                        vm.updateXiaomiPencilModelMode(it)
                     }
-                    StylusDialogDropdownItem(
-                        title = stringResource(R.string.stylus_xiaomi_model),
-                        currentText = currentModelTitle,
-                        options = modelOptions.map { it.second },
-                        onSelect = { idx ->
-                            vm.updateXiaomiPencilModelMode(modelOptions[idx].first)
-                        },
-                    )
                     StylusDialogDivider()
                     Column(
                         modifier = Modifier
@@ -132,14 +108,13 @@ internal fun XiaomiStylusConfigDialog(
                     ) {
                         val isPro = vm.xiaomiPencilModel == XiaomiPencilModel.FOCUS_PEN_PRO
                         val isFocus = vm.xiaomiPencilModel == XiaomiPencilModel.FOCUS_PEN
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        StylusModelDetails {
                             Text(
                                 text = stringResource(vm.xiaomiPencilModel.displayNameRes),
                                 color = colors.text,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
                                     .clip(Theme.cornerShape(6.dp))
@@ -173,27 +148,15 @@ internal fun XiaomiStylusConfigDialog(
                     StylusDialogSectionTitle(stringResource(R.string.stylus_xiaomi_gestures))
                     StylusDialogCard {
                         // 轻捏动作
-                        val squeezeTitle = actionOptions.find { it.second == vm.xiaomiSqueezeAction }?.first ?: actionOptions[5].first
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_xiaomi_squeeze_action),
-                            currentText = squeezeTitle,
-                            options = actionOptions.map { it.first },
-                            onSelect = { idx ->
-                                vm.updateXiaomiSqueezeAction(actionOptions[idx].second)
-                            },
-                        )
+                        StylusActionRow(
+                            vm, R.string.stylus_xiaomi_squeeze_action, vm.xiaomiSqueezeAction,
+                        ) { vm.updateXiaomiSqueezeAction(it) }
 
                         // 触控双击动作
                         StylusDialogDivider()
-                        val doubleClickTitle = actionOptions.find { it.second == vm.xiaomiDoubleTapAction }?.first ?: actionOptions[0].first
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_oppo_double_tap),
-                            currentText = doubleClickTitle,
-                            options = actionOptions.map { it.first },
-                            onSelect = { idx ->
-                                vm.updateXiaomiDoubleTapAction(actionOptions[idx].second)
-                            },
-                        )
+                        StylusActionRow(
+                            vm, R.string.stylus_oppo_double_tap, vm.xiaomiDoubleTapAction,
+                        ) { vm.updateXiaomiDoubleTapAction(it) }
 
                         // 笔身触控滑动动作
                         StylusDialogDivider()
@@ -239,66 +202,43 @@ internal fun XiaomiStylusConfigDialog(
                     // 侧键行为
                     StylusDialogSectionTitle(stringResource(R.string.stylus_xiaomi_side_key))
                     StylusDialogCard {
-                        StylusDialogSwitchItem(
-                            title = stringResource(R.string.stylus_xiaomi_hold_eraser),
-                            summary = stringResource(R.string.stylus_xiaomi_hold_eraser_desc),
-                            checked = vm.xiaomiSideButtonErase,
-                            onCheckedChange = { vm.updateXiaomiSideButtonErase(it) },
-                        )
+                        BrandHoldRow(vm, StylusBrand.XIAOMI_STYLUS, R.string.button_first_contact)
+                        StylusDialogDivider()
+                        BrandHoldRow(vm, StylusBrand.XIAOMI_STYLUS, R.string.button_second_contact, secondary = true)
                     }
 
                     // 按键动作映射
                     StylusDialogSectionTitle(stringResource(R.string.stylus_xiaomi_key_mapping))
                     StylusDialogCard {
                         // 主键单击
-                        val primaryClickTitle = actionOptions.find { it.second == vm.xiaomiPrimaryButtonAction }?.first ?: actionOptions[0].first
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_xiaomi_primary_action),
-                            currentText = primaryClickTitle,
-                            options = actionOptions.map { it.first },
-                            onSelect = { idx ->
-                                vm.updateXiaomiPrimaryButtonAction(actionOptions[idx].second)
-                            },
-                        )
+                        StylusActionRow(
+                            vm, R.string.stylus_xiaomi_primary_action, vm.xiaomiPrimaryButtonAction,
+                            allowHold = true,
+                        ) { vm.updateXiaomiPrimaryButtonAction(it) }
 
                         // 主键双击 (仅支持双击的型号展示)
                         if (vm.xiaomiPencilModel.hasDoubleTap) {
                             StylusDialogDivider()
-                            val doubleClickTitle = actionOptions.find { it.second == vm.xiaomiDoubleTapAction }?.first ?: actionOptions[0].first
-                            StylusDialogDropdownItem(
-                                title = stringResource(R.string.stylus_xiaomi_double_tap_action),
-                                currentText = doubleClickTitle,
-                                options = actionOptions.map { it.first },
-                                onSelect = { idx ->
-                                    vm.updateXiaomiDoubleTapAction(actionOptions[idx].second)
-                                },
-                            )
+                            StylusActionRow(
+                                vm, R.string.stylus_xiaomi_double_tap_action, vm.xiaomiDoubleTapAction,
+                                delayMs = 320L,
+                            ) { vm.updateXiaomiDoubleTapAction(it) }
                         }
 
                         // 副键单击
                         StylusDialogDivider()
-                        val secondaryClickTitle = actionOptions.find { it.second == vm.xiaomiSecondaryButtonAction }?.first ?: actionOptions[0].first
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_xiaomi_secondary_action),
-                            currentText = secondaryClickTitle,
-                            options = actionOptions.map { it.first },
-                            onSelect = { idx ->
-                                vm.updateXiaomiSecondaryButtonAction(actionOptions[idx].second)
-                            },
-                        )
+                        StylusActionRow(
+                            vm, R.string.stylus_xiaomi_secondary_action, vm.xiaomiSecondaryButtonAction,
+                            allowHold = true,
+                        ) { vm.updateXiaomiSecondaryButtonAction(it) }
 
                         // 焦点键单击 (焦点笔专属)
                         if (vm.xiaomiPencilModel.hasFocusKey) {
                             StylusDialogDivider()
-                            val focusClickTitle = actionOptions.find { it.second == vm.xiaomiFocusButtonAction }?.first ?: actionOptions[0].first
-                            StylusDialogDropdownItem(
-                                title = stringResource(R.string.stylus_xiaomi_focus_action),
-                                currentText = focusClickTitle,
-                                options = actionOptions.map { it.first },
-                                onSelect = { idx ->
-                                    vm.updateXiaomiFocusButtonAction(actionOptions[idx].second)
-                                },
-                            )
+                            StylusActionRow(
+                                vm, R.string.stylus_xiaomi_focus_action, vm.xiaomiFocusButtonAction,
+                                allowHold = true,
+                            ) { vm.updateXiaomiFocusButtonAction(it) }
                         }
                     }
                 }

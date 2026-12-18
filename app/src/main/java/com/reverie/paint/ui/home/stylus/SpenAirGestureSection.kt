@@ -36,30 +36,6 @@ import com.reverie.paint.core.updateSpenAirBinding
 import com.reverie.paint.model.SpenAirGesture
 import com.reverie.paint.ui.theme.Theme
 
-/** 全量动作选项 (18 项): actionId -> 文案资源, 供笔键动作与隔空挥动手势下拉共用 */
-internal fun stylusActionOptions(): List<Pair<String, Int>> = listOf(
-    "toggle_eraser" to R.string.stylus_action_switch_brush_eraser,
-    "eraser_mode" to R.string.stylus_action_eraser_mode,
-    "undo" to R.string.stylus_action_undo,
-    "redo" to R.string.stylus_action_redo,
-    "tool_picker" to R.string.stylus_action_eyedropper,
-    "toggle_last_tool" to R.string.stylus_action_prev_tool,
-    "tool_color" to R.string.stylus_action_quick_palette,
-    "brush_size_inc" to R.string.stylus_action_brush_size_inc,
-    "brush_size_dec" to R.string.stylus_action_brush_size_dec,
-    "brush_opacity_inc" to R.string.stylus_action_brush_opacity_inc,
-    "brush_opacity_dec" to R.string.stylus_action_brush_opacity_dec,
-    "zoom_in" to R.string.stylus_action_zoom_in,
-    "zoom_out" to R.string.stylus_action_zoom_out,
-    "flip_canvas" to R.string.stylus_action_flip,
-    "layer_prev" to R.string.stylus_action_layer_prev,
-    "layer_next" to R.string.stylus_action_layer_next,
-    "toggle_quick_menu" to R.string.stylus_action_quick_menu,
-    "toggle_ref_window" to R.string.stylus_action_ref_window,
-    "pan_canvas" to R.string.stylus_action_pan,
-    "none" to R.string.stylus_action_none,
-)
-
 /** 隔空挥动手势标签 (仅 6 个 motion 手势, 笔键类 CLICK/DOUBLE_CLICK 不在此区展示) */
 private fun gestureLabelRes(gesture: SpenAirGesture): Int = when (gesture) {
     SpenAirGesture.SWIPE_LEFT -> R.string.spen_gesture_swipe_left
@@ -76,8 +52,6 @@ private fun gestureLabelRes(gesture: SpenAirGesture): Int = when (gesture) {
 internal fun SpenAirGestureSection(vm: PaintViewModel) {
     val colors = Theme.current
     val context = LocalContext.current
-    val options = rememberStylusIdLabelOptions(vm, stylusActionOptions())
-    val optionLabels = options.map { it.second }
     val gestures = listOf(
         SpenAirGesture.SWIPE_LEFT,
         SpenAirGesture.SWIPE_RIGHT,
@@ -134,17 +108,9 @@ internal fun SpenAirGestureSection(vm: PaintViewModel) {
             if (index > 0) {
                 StylusDialogDivider()
             }
-            val currentActionId = vm.spenAirBindingFor(gesture)
-            val currentTitle = options.firstOrNull { it.first == currentActionId }?.second
-                ?: stringResource(R.string.stylus_action_none)
-            StylusDialogDropdownItem(
-                title = stringResource(gestureLabelRes(gesture)),
-                currentText = currentTitle,
-                options = optionLabels,
-                onSelect = { idx ->
-                    vm.updateSpenAirBinding(gesture, options[idx].first)
-                },
-            )
+            StylusActionRow(vm, gestureLabelRes(gesture), vm.spenAirBindingFor(gesture)) {
+                vm.updateSpenAirBinding(gesture, it)
+            }
         }
     }
 

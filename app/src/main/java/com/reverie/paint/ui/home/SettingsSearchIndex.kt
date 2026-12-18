@@ -74,6 +74,8 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.theme_selection_mask_opacity_title, R.string.theme_selection_mask_opacity_desc, R.string.theme_category_workspace_layout, SettingsSubPage.LAYOUT),
 
     // 手写笔
+    e(R.string.stylus_generic_title, R.string.stylus_generic_features, R.string.physical_keys, SettingsSubPage.STYLUS),
+    e(R.string.volume_keys, R.string.volume_keys_desc, R.string.physical_keys, SettingsSubPage.STYLUS),
     e(R.string.settings_pen_mode, R.string.stylus_pen_mode_desc, R.string.stylus_category_touch_prediction, SettingsSubPage.STYLUS),
     e(R.string.settings_pen_mode_single_finger_pan_title, R.string.settings_pen_mode_single_finger_pan_desc, R.string.stylus_category_touch_prediction, SettingsSubPage.STYLUS),
     e(R.string.stylus_prediction_title, R.string.stylus_prediction_desc, R.string.stylus_category_touch_prediction, SettingsSubPage.STYLUS),

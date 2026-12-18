@@ -23,7 +23,10 @@ import com.reverie.paint.model.GenericButtonReleaseOutcome
 import com.reverie.paint.model.GenericSideButtonTracker
 import com.reverie.paint.model.GenericStylusProtocol
 import com.reverie.paint.model.GenericStylusSlot
+import com.reverie.paint.model.BUTTON_DOUBLE_MS
+import com.reverie.paint.model.Tool
 import java.util.EnumMap
+import java.util.EnumSet
 
 /**
  * 通用触控手写笔协议适配器:
@@ -42,13 +45,14 @@ class GenericStylusAdapter : StylusBrandAdapter {
     private val trackers = EnumMap<GenericButtonKind, GenericSideButtonTracker>(GenericButtonKind::class.java).apply {
         GenericButtonKind.entries.forEach { put(it, GenericSideButtonTracker()) }
     }
-    private var pendingPrimarySingleClickRunnable: Runnable? = null
+    private val pending = EnumMap<GenericButtonKind, Runnable>(GenericButtonKind::class.java)
+    private val keyDown = EnumSet.noneOf(GenericButtonKind::class.java)
+    private var hoverExit: Runnable? = null
     private var lastStylusChannelDeviceId: Int = Int.MIN_VALUE
     private var rememberedStylusChannel: Boolean = false
     private var lastDoubleTapKeyTime: Long = 0L
 
     companion object {
-        private const val DOUBLE_CLICK_TIMEOUT_MS = 280L
         private const val DOUBLE_TAP_KEY_DEDUP_MS = 180L
     }
 
@@ -119,6 +123,7 @@ class GenericStylusAdapter : StylusBrandAdapter {
 
         return when (event.action) {
             KeyEvent.ACTION_DOWN -> {
+                keyDown.add(kind)
                 if (event.repeatCount == 0 && tracker.onPressed(now)) {
                     val actionId = actionIdForKind(kind, vm)
                     if (vm.isStylusHoldActionId(actionId)) {
@@ -127,7 +132,17 @@ class GenericStylusAdapter : StylusBrandAdapter {
                 }
                 true
             }
-            KeyEvent.ACTION_UP -> handleButtonReleased(kind, tracker, now, vm, feedbackManager)
+            KeyEvent.ACTION_UP -> {
+                keyDown.remove(kind)
+                if (event.isCanceled) {
+                    vm.endStylusHoldActionId("stylus:generic_${kind.name}")
+                    cancelPending(kind)
+                    tracker.resetAll()
+                    true
+                } else {
+                    handleButtonReleased(kind, tracker, now, vm, feedbackManager)
+                }
+            }
             else -> false
         }
     }
@@ -139,6 +154,8 @@ class GenericStylusAdapter : StylusBrandAdapter {
     ): Boolean {
         if (!vm.genericStylusEnabled) return false
 
+        hoverExit?.let { handler.removeCallbacks(it) }
+        hoverExit = null
         val buttonState = event.buttonState
         val action = event.actionMasked
         val actionBtn = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) event.actionButton else 0
@@ -166,7 +183,7 @@ class GenericStylusAdapter : StylusBrandAdapter {
 
         for (kind in GenericButtonKind.entries) {
             val tracker = trackerFor(kind)
-            val isBtnDown = GenericStylusProtocol.isMotionButtonDown(
+            val isBtnDown = kind in keyDown || GenericStylusProtocol.isMotionButtonDown(
                 kind = kind,
                 buttonState = buttonState,
                 actionMasked = action,
@@ -189,12 +206,11 @@ class GenericStylusAdapter : StylusBrandAdapter {
                 if (handleButtonReleased(kind, tracker, now, vm, feedbackManager)) {
                     handled = true
                 }
-            } else if (GenericStylusProtocol.isMotionButtonRelease(kind, action, actionBtn, useStylusChannel)) {
-                if (shouldIntercept(kind, tracker, vm) &&
-                    handleButtonReleased(kind, tracker, now, vm, feedbackManager)
-                ) {
-                    handled = true
-                }
+            }
+            if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) &&
+                event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_STYLUS
+            ) {
+                tracker.markToolContact()
             }
         }
 
@@ -208,43 +224,39 @@ class GenericStylusAdapter : StylusBrandAdapter {
         vm: PaintViewModel,
         feedbackManager: StylusFeedbackManager,
     ): Boolean {
+        if (!tracker.isDown) return true
         val holdSource = "stylus:generic_${kind.name}"
         if (vm.endStylusHoldActionId(holdSource)) {
             tracker.onReleased(now, holdToEraseEnabled = false, supportsDoubleClick = false, supportsLongPress = false)
-            if (kind == GenericButtonKind.PRIMARY) cancelPendingSingleClick()
+            cancelPending(kind)
             return true
         }
-        val supportsDoubleClick = kind == GenericButtonKind.PRIMARY && !isNoneAction(vm.genericDoubleTapAction)
-        val supportsLongPress = kind == GenericButtonKind.PRIMARY && !isNoneAction(vm.genericLongPressAction)
+        val binding = vm.physicalButtons.pen(kind)
         val outcome = tracker.onReleased(
             now = now,
-            holdToEraseEnabled = vm.genericSideButtonErase,
-            supportsDoubleClick = supportsDoubleClick,
-            supportsLongPress = supportsLongPress,
+            holdToEraseEnabled = binding.temporaryTool != null,
+            supportsDoubleClick = !isNoneAction(binding.doubleClick),
+            supportsLongPress = !isNoneAction(binding.hover) && !tracker.strokeHappened,
         )
-
-        return when (outcome) {
-            GenericButtonReleaseOutcome.IGNORED_DEBOUNCE -> true
-            GenericButtonReleaseOutcome.SUPPRESSED_BY_ERASE_STROKE -> {
-                if (kind == GenericButtonKind.PRIMARY) cancelPendingSingleClick()
-                true
-            }
-            GenericButtonReleaseOutcome.LONG_PRESS -> {
-                cancelPendingSingleClick()
-                dispatchAction(vm.genericLongPressAction, vm, feedbackManager)
-            }
-            GenericButtonReleaseOutcome.DOUBLE_CLICK -> {
-                cancelPendingSingleClick()
-                dispatchAction(vm.genericDoubleTapAction, vm, feedbackManager)
-            }
+        if (outcome == GenericButtonReleaseOutcome.IGNORED_DEBOUNCE) return true
+        cancelPending(kind)
+        when (outcome) {
+            GenericButtonReleaseOutcome.LONG_PRESS -> dispatchAction(binding.hover, vm, feedbackManager)
+            GenericButtonReleaseOutcome.DOUBLE_CLICK -> dispatchAction(binding.doubleClick, vm, feedbackManager)
+            GenericButtonReleaseOutcome.SINGLE_CLICK -> dispatchAction(binding.click, vm, feedbackManager)
             GenericButtonReleaseOutcome.PENDING_SINGLE_CLICK -> {
-                schedulePendingPrimarySingleClick(tracker, vm, feedbackManager)
-                true
+                val task = Runnable {
+                    pending.remove(kind)
+                    if (tracker.consumePendingSingleClick() && vm.genericStylusEnabled) {
+                        dispatchAction(binding.click, vm, feedbackManager)
+                    }
+                }
+                pending[kind] = task
+                handler.postDelayed(task, BUTTON_DOUBLE_MS)
             }
-            GenericButtonReleaseOutcome.SINGLE_CLICK -> {
-                dispatchAction(actionIdForKind(kind, vm), vm, feedbackManager)
-            }
+            else -> Unit
         }
+        return true
     }
 
     private fun actionIdForKind(kind: GenericButtonKind, vm: PaintViewModel): String = when (kind) {
@@ -253,38 +265,35 @@ class GenericStylusAdapter : StylusBrandAdapter {
         GenericButtonKind.TERTIARY -> vm.genericTertiaryButtonAction
     }
 
-    private fun schedulePendingPrimarySingleClick(
-        tracker: GenericSideButtonTracker,
-        vm: PaintViewModel,
-        feedbackManager: StylusFeedbackManager,
-    ) {
-        cancelPendingSingleClick()
-        val runnable = Runnable {
-            pendingPrimarySingleClickRunnable = null
-            if (tracker.consumePendingSingleClick()) {
-                dispatchAction(vm.genericPrimaryButtonAction, vm, feedbackManager)
-            }
-        }
-        pendingPrimarySingleClickRunnable = runnable
-        handler.postDelayed(runnable, DOUBLE_CLICK_TIMEOUT_MS)
-    }
-
-    private fun cancelPendingSingleClick() {
-        pendingPrimarySingleClickRunnable?.let { handler.removeCallbacks(it) }
-        pendingPrimarySingleClickRunnable = null
+    private fun cancelPending(kind: GenericButtonKind) {
+        pending.remove(kind)?.let { handler.removeCallbacks(it) }
     }
 
     override fun flushPendingSingleClickOnTouchDown(
         vm: PaintViewModel,
         feedbackManager: StylusFeedbackManager,
     ): Boolean {
-        val tracker = trackerFor(GenericButtonKind.PRIMARY)
-        if (tracker.isDown) return false
-        val runnable = pendingPrimarySingleClickRunnable ?: return false
-        handler.removeCallbacks(runnable)
-        pendingPrimarySingleClickRunnable = null
-        if (!tracker.consumePendingSingleClick()) return false
-        return dispatchAction(vm.genericPrimaryButtonAction, vm, feedbackManager)
+        var handled = false
+        for (kind in GenericButtonKind.entries) {
+            val tracker = trackerFor(kind)
+            if (tracker.isDown || !tracker.consumePendingSingleClick()) continue
+            cancelPending(kind)
+            if (dispatchAction(actionIdForKind(kind, vm), vm, feedbackManager)) handled = true
+        }
+        return handled
+    }
+
+    internal fun heldTool(event: MotionEvent, vm: PaintViewModel): Tool? {
+        val stylus = GenericStylusProtocol.isStylusSpecificChannel(
+            event.buttonState, 0, rememberedStylusChannel && event.deviceId == lastStylusChannelDeviceId,
+        )
+        for (kind in GenericButtonKind.entries) {
+            val tool = vm.physicalButtons.hold(kind) ?: continue
+            if (kind in keyDown ||
+                GenericStylusProtocol.isMotionButtonDown(kind, event.buttonState, event.actionMasked, 0, stylus)
+            ) return tool
+        }
+        return null
     }
 
     private fun shouldIntercept(
@@ -292,14 +301,9 @@ class GenericStylusAdapter : StylusBrandAdapter {
         tracker: GenericSideButtonTracker,
         vm: PaintViewModel,
     ): Boolean {
-        if (tracker.isDown || vm.genericSideButtonErase) return true
-        return when (kind) {
-            GenericButtonKind.PRIMARY -> !isNoneAction(vm.genericPrimaryButtonAction) ||
-                !isNoneAction(vm.genericDoubleTapAction) ||
-                !isNoneAction(vm.genericLongPressAction)
-            GenericButtonKind.SECONDARY -> !isNoneAction(vm.genericSecondaryButtonAction)
-            GenericButtonKind.TERTIARY -> !isNoneAction(vm.genericTertiaryButtonAction)
-        }
+        if (tracker.isDown || vm.physicalButtons.hold(kind) != null) return true
+        val binding = vm.physicalButtons.pen(kind)
+        return !isNoneAction(binding.click) || !isNoneAction(binding.doubleClick) || !isNoneAction(binding.hover)
     }
 
     private fun dispatchAction(
@@ -346,18 +350,32 @@ class GenericStylusAdapter : StylusBrandAdapter {
         actionId.trim().isEmpty() || actionId.trim().equals("none", ignoreCase = true)
 
     override fun onStylusHoverExited(vm: PaintViewModel, feedbackManager: StylusFeedbackManager) {
-        val now = SystemClock.uptimeMillis()
-        for (kind in GenericButtonKind.entries) {
-            val tracker = trackerFor(kind)
-            if (tracker.isDown) {
-                handleButtonReleased(kind, tracker, now, vm, feedbackManager)
+        // Android also sends HOVER_EXIT immediately before tip-down.
+        hoverExit?.let { handler.removeCallbacks(it) }
+        if (!isSideButtonPressed) return
+        val task = Runnable {
+            hoverExit = null
+            for (kind in GenericButtonKind.entries) {
+                if (kind !in keyDown) {
+                    handleButtonReleased(kind, trackerFor(kind), SystemClock.uptimeMillis(), vm, feedbackManager)
+                }
             }
-            tracker.clearStrokeFlag()
         }
+        hoverExit = task
+        handler.postDelayed(task, 80L)
+    }
+
+    override fun onActivityPause(activity: android.app.Activity) = resetState()
+
+    override fun onWindowFocusChanged(activity: android.app.Activity, hasFocus: Boolean) {
+        if (!hasFocus) resetState()
     }
 
     private fun resetState() {
-        cancelPendingSingleClick()
+        hoverExit?.let { handler.removeCallbacks(it) }
+        hoverExit = null
+        keyDown.clear()
+        GenericButtonKind.entries.forEach(::cancelPending)
         trackers.values.forEach { it.resetAll() }
         lastStylusChannelDeviceId = Int.MIN_VALUE
         rememberedStylusChannel = false

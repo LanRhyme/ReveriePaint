@@ -332,7 +332,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         penOnlyMode = prefs.getBoolean("penOnlyMode", false)
         penModeSingleFingerPanEnabled = prefs.getBoolean("penModeSingleFingerPanEnabled", true)
         oppoPencilModelMode = prefs.getString("oppoPencilModelMode", "AUTO") ?: "AUTO"
-        oppoDoubleTapAction = prefs.getString("oppoDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        oppoDoubleTapAction = prefs.getString("oppoDoubleTapAction", "none") ?: "none"
         oppoSlideAction = prefs.getString("oppoSlideAction", "adjust_brush_size") ?: "adjust_brush_size"
         oppoSlideSensitivity = prefs.getString("oppoSlideSensitivity", "normal") ?: "normal"
         oppoInPenHapticsEnabled = prefs.getBoolean("oppoInPenHapticsEnabled", true)
@@ -361,7 +361,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             prefs.getBoolean("stylusFrontBufferPreviewEnabled", false),
         )
         samsungSingleClickAction = prefs.getString("samsungSingleClickAction", "toggle_eraser") ?: "toggle_eraser"
-        samsungDoubleClickAction = prefs.getString("samsungDoubleClickAction", "undo") ?: "undo"
+        samsungDoubleClickAction = prefs.getString("samsungDoubleClickAction", "none") ?: "none"
         samsungLongPressAction = prefs.getString("samsungLongPressAction", "tool_picker") ?: "tool_picker"
         prefs.getString("spenAirSwipeLeftAction", null)?.let { spenAirSwipeLeftAction = SpenAirActions.sanitize(it, SpenAirGesture.SWIPE_LEFT) }
         prefs.getString("spenAirSwipeRightAction", null)?.let { spenAirSwipeRightAction = SpenAirActions.sanitize(it, SpenAirGesture.SWIPE_RIGHT) }
@@ -370,14 +370,14 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         prefs.getString("spenAirCircleCwAction", null)?.let { spenAirCircleCwAction = SpenAirActions.sanitize(it, SpenAirGesture.CIRCLE_CW) }
         prefs.getString("spenAirCircleCcwAction", null)?.let { spenAirCircleCcwAction = SpenAirActions.sanitize(it, SpenAirGesture.CIRCLE_CCW) }
         huaweiPencilModelMode = prefs.getString("huaweiPencilModelMode", "AUTO") ?: "AUTO"
-        huaweiDoubleTapAction = prefs.getString("huaweiDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        huaweiDoubleTapAction = prefs.getString("huaweiDoubleTapAction", "none") ?: "none"
         huaweiSqueezeAction = prefs.getString("huaweiSqueezeAction", "tool_color") ?: "tool_color"
         huaweiSingleClickAction = prefs.getString("huaweiSingleClickAction", "none") ?: "none"
         huaweiLongPressAction = prefs.getString("huaweiLongPressAction", "tool_color") ?: "tool_color"
         huaweiSideButtonErase = prefs.getBoolean("huaweiSideButtonErase", true)
         huaweiHapticsEnabled = prefs.getBoolean("huaweiHapticsEnabled", true)
         honorPencilModelMode = prefs.getString("honorPencilModelMode", "AUTO") ?: "AUTO"
-        honorDoubleTapAction = prefs.getString("honorDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        honorDoubleTapAction = prefs.getString("honorDoubleTapAction", "none") ?: "none"
         honorSingleClickAction = prefs.getString("honorSingleClickAction", "none") ?: "none"
         honorSideButtonErase = prefs.getBoolean("honorSideButtonErase", true)
         honorHapticsEnabled = prefs.getBoolean("honorHapticsEnabled", true)
@@ -385,13 +385,13 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         xiaomiPrimaryButtonAction = prefs.getString("xiaomiPrimaryButtonAction", "toggle_eraser") ?: "toggle_eraser"
         xiaomiSecondaryButtonAction = prefs.getString("xiaomiSecondaryButtonAction", "tool_picker") ?: "tool_picker"
         xiaomiFocusButtonAction = prefs.getString("xiaomiFocusButtonAction", "toggle_last_tool") ?: "toggle_last_tool"
-        xiaomiDoubleTapAction = prefs.getString("xiaomiDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        xiaomiDoubleTapAction = prefs.getString("xiaomiDoubleTapAction", "none") ?: "none"
         xiaomiSideButtonErase = prefs.getBoolean("xiaomiSideButtonErase", true)
         xiaomiSqueezeAction = prefs.getString("xiaomiSqueezeAction", "tool_color") ?: "tool_color"
         xiaomiSlideAction = prefs.getString("xiaomiSlideAction", "adjust_brush_size") ?: "adjust_brush_size"
         xiaomiSlideSensitivity = prefs.getString("xiaomiSlideSensitivity", "normal") ?: "normal"
         vivoPencilModelMode = prefs.getString("vivoPencilModelMode", "AUTO") ?: "AUTO"
-        vivoDoubleTapAction = prefs.getString("vivoDoubleTapAction", "toggle_eraser") ?: "toggle_eraser"
+        vivoDoubleTapAction = prefs.getString("vivoDoubleTapAction", "none") ?: "none"
         vivoPrimaryClickAction = prefs.getString("vivoPrimaryClickAction", "toggle_eraser") ?: "toggle_eraser"
         vivoSecondaryClickAction = prefs.getString("vivoSecondaryClickAction", "tool_picker") ?: "tool_picker"
         vivoSideButtonErase = prefs.getBoolean("vivoSideButtonErase", true)
@@ -403,6 +403,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         genericDoubleTapAction = prefs.getString("genericDoubleTapAction", "none") ?: "none"
         genericLongPressAction = prefs.getString("genericLongPressAction", "none") ?: "none"
         genericSideButtonErase = prefs.getBoolean("genericSideButtonErase", true)
+        physicalButtons.load()
         genericHapticsEnabled = prefs.getBoolean("genericHapticsEnabled", true)
         tabletAdapterEnabled = prefs.getBoolean("tabletAdapterEnabled", false)
         tabletDriverMode = prefs.getString("tabletDriverMode", "SYSTEM_MOTION") ?: "SYSTEM_MOTION"

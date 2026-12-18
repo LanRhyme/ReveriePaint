@@ -522,8 +522,8 @@
     <string name="settings_general_sub">Auto-save strategy, undo history limit, and exit preferences</string>
     <string name="settings_category_basic">Preferences</string>
     <string name="settings_category_storage_perf">Storage &amp; Performance</string>
-    <string name="settings_stylus">Stylus Settings</string>
-    <string name="settings_nav_stylus_sub">Stylus adaptation, haptic feedback, and global pressure curves</string>
+    <string name="settings_stylus">Stylus and buttons</string>
+    <string name="settings_nav_stylus_sub">Pen gestures, volume keys, pressure and feedback</string>
     <string name="settings_author_profile">Creator Profile</string>
     <string name="crash_share_log_title">Share Crash Diagnostics Log</string>
     <string name="crash_share_log_subject">ReveriePaint Crash Diagnostic Report</string>
@@ -2722,7 +2722,7 @@
     <string name="enclose_fill_use_current_color">Use Current Brush Color</string>
 
     <!-- Stylus Settings & Hardware -->
-    <string name="stylus_settings_desc">Hardware adaptation, haptic audio and precision pressure mapping</string>
+    <string name="stylus_settings_desc">Choose what each button does and adjust how your pen draws.</string>
     <string name="stylus_touch_and_cursor">Touch &amp; Cursor</string>
     <string name="stylus_category_touch_prediction">Touch &amp; Prediction</string>
     <string name="stylus_category_cursor">Cursor &amp; Crosshair</string>
@@ -2784,14 +2784,14 @@
     <string name="stylus_curve_mapping_desc">Choose soft presets or adjust curve control points for personalized tactile response</string>
     <string name="stylus_pressure_smoothing_title">Pressure Smoothing</string>
     <string name="stylus_pressure_smoothing_desc">Smooth rapid pressure spikes in time to reduce sudden brush size jumps, independent of stroke stabilization</string>
-    <string name="stylus_brand_devices">Adapted Stylus Hardware</string>
-    <string name="stylus_oppo_features">Body gestures, touch slide &amp; realistic haptic vibration config</string>
-    <string name="stylus_huawei_features">Body double-tap, side button mappings &amp; NearLink/Bluetooth pressure</string>
-    <string name="stylus_honor_features">Double-tap gestures, foldable pen side key, and haptic vibration feedback</string>
-    <string name="stylus_samsung_features">Side button mappings &amp; haptic feedback config</string>
-    <string name="stylus_xiaomi_features">Writing, screenshot and focus button mapping, hold-to-erase and tactile feedback</string>
-    <string name="stylus_vivo_features">Body double-tap, writing vibration and ultra-low-latency stroke prediction</string>
-    <string name="stylus_generic_features">Standard Android pressure, tilt, 3 side/tail buttons &amp; double-tap protocol</string>
+    <string name="stylus_brand_devices">Pens and drawing tablets</string>
+    <string name="stylus_oppo_features">Barrel taps, swipes and haptics</string>
+    <string name="stylus_huawei_features">Double-tap, squeeze or side button by model</string>
+    <string name="stylus_honor_features">Barrel taps or a physical side button</string>
+    <string name="stylus_samsung_features">Side button and Air actions</string>
+    <string name="stylus_xiaomi_features">Writing, screenshot and focus buttons or barrel gestures</string>
+    <string name="stylus_vivo_features">Barrel taps, side buttons and feedback</string>
+    <string name="stylus_generic_features">Side and tail buttons on standard Android pens</string>
     <string name="stylus_cursor_mode_none">Hidden</string>
     <string name="stylus_cursor_mode_drawing">While Painting</string>
     <string name="stylus_cursor_mode_hover">While Hovering</string>
@@ -2929,13 +2929,13 @@
     <string name="stylus_xiaomi_hint">Tip: Long-pressing Focus key activates HyperOS system laser pointer; set to None to forward key events to app keyboard shortcuts</string>
 
     <!-- Generic Stylus -->
-    <string name="stylus_generic_title">Generic Stylus Settings</string>
+    <string name="stylus_generic_title">Generic stylus</string>
     <string name="stylus_generic_device_enabled_named">Generic Stylus (%s · Mapping Enabled)</string>
     <string name="stylus_generic_device_enabled">Generic Stylus (3-Button / Double-Tap Mapping Enabled)</string>
     <string name="stylus_generic_device_disabled_named">Generic Stylus (%s · Buttons Disabled)</string>
     <string name="stylus_generic_device_disabled">Generic Stylus (Standard Protocol · Buttons Disabled)</string>
-    <string name="stylus_generic_enable_protocol">Enable Generic Button Mapping</string>
-    <string name="stylus_generic_enable_protocol_desc">Enable 3-button, tail key, double-tap, and hold-to-erase mapping for third-party Android / EMR / HID styluses; takes over button dispatch when enabled</string>
+    <string name="stylus_generic_enable_protocol">Use generic pen controls</string>
+    <string name="stylus_generic_enable_protocol_desc">Overrides brand controls for Android, EMR and Bluetooth pens.</string>
     <string name="stylus_generic_side_key">Side Button Behavior</string>
     <string name="stylus_generic_key_mapping">Buttons &amp; Double-Tap Mappings</string>
     <string name="stylus_generic_primary_action">Button 1 Single-Click (Barrel 1)</string>
@@ -2962,7 +2962,7 @@
     <string name="stylus_generic_hw_axis_orientation">Orientation</string>
     <string name="stylus_generic_hw_axis_rotation">Barrel Rotation (RZ)</string>
     <string name="stylus_generic_hw_axis_distance">Hover Distance</string>
-    <string name="stylus_generic_hint">Tip: Double-tap supports both hardware barrel double-tap keys and fast double-clicks on Button 1 (set to None for zero-delay Button 1 single clicks; unmapped keys pass through to app shortcuts)</string>
+    <string name="stylus_generic_hint">Hardware barrel double-taps use the first button’s double-click action. Unassigned buttons pass through to shortcuts.</string>
 
     <!-- Universal Graphics Tablet (USB / PenTablet) -->
     <string name="tablet_row_title">Graphics Tablet (USB / PenTablet)</string>
@@ -5617,4 +5617,29 @@
     <string name="tool_guide_lines">Guide Lines</string>
     <string name="tool_guide_lines_desc">Show or hide drawing guide lines without affecting assisted snapping</string>
     <string name="quick_shape_stroke_too_large">Stroke is too large for QuickShape live editing</string>
+    <string name="physical_keys">Button controls</string>
+    <string name="volume_keys">Volume keys</string>
+    <string name="volume_keys_desc">Click, double-click or hold while painting</string>
+    <string name="button_common">Common</string>
+    <string name="button_first">Side 1</string>
+    <string name="button_second">Side 2</string>
+    <string name="button_tail">3 / Tail</string>
+    <string name="button_up">Volume +</string>
+    <string name="button_down">Volume −</string>
+    <string name="button_click">Click</string>
+    <string name="button_double">Double-click</string>
+    <string name="button_delay">Single clicks wait about %1$d ms for a second click.</string>
+    <string name="button_contact">Hold and draw</string>
+    <string name="button_contact_desc">Restores on lift</string>
+    <string name="button_hover">Hold in air</string>
+    <string name="button_hover_desc">Release to run</string>
+    <string name="button_repeat">Hold</string>
+    <string name="button_repeat_desc">Repeats until release</string>
+    <string name="button_customize">Customize this key</string>
+    <string name="button_customize_desc">When off, the usual shortcut or system volume applies.</string>
+    <string name="button_shortcut">Shortcut · %1$s</string>
+    <string name="button_override">Turn off customization to restore the shortcut “%1$s”.</string>
+    <string name="button_unavailable">Unavailable</string>
+    <string name="button_first_contact">Hold primary</string>
+    <string name="button_second_contact">Hold secondary</string>
 </resources>

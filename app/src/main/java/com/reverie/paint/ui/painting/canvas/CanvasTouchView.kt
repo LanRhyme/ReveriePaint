@@ -207,14 +207,22 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     internal var lastSoundTimeMs = 0L
 
     // 侧键按住=临时橡皮 (Samsung Notes 语义): 仅在笔接触的事件流中更新, 抬笔后由下一次落笔重判
+    internal var heldContactTool: Tool? = null
     internal var tempEraseActive = false
 
     // 物理橡皮擦末端 (TOOL_TYPE_ERASER, 施德楼/Surface/Wacom EMR 笔尾): 倒转笔身时直接生效为橡皮
     internal var physicalEraserActive = false
 
     /** 绘画路径的生效工具: 侧键按住或物理橡皮擦末端时强制橡皮, 文本图层锁定期间保持 TEXT, 其余时刻跟随 UI 工具。 */
-    internal fun effTool(): Tool =
-        if ((tempEraseActive || physicalEraserActive) && vm?.isCurrentLayerText != true) Tool.ERASER else tool
+    internal fun effTool(): Tool {
+        val override = when {
+            physicalEraserActive -> Tool.ERASER
+            heldContactTool != null -> heldContactTool
+            tempEraseActive -> Tool.ERASER
+            else -> null
+        }
+        return if (override == null || (override == Tool.ERASER && vm?.isCurrentLayerText == true)) tool else override
+    }
 
     var viewW: Int = 1
     var viewH: Int = 1
@@ -2132,6 +2140,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         // 现场只有"载入工程 -> 切工具 -> 载入预设"三条面包屑, 看不出是谁抛的。
         // 兜住: 记日志 + 写一条 handled 报告给遥测, 画笔不至于把整进程带走。
         return try {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) heldContactTool = null
             handleTouchEvent(event)
         } catch (t: Throwable) {
             android.util.Log.e("ReverieTouch", "onTouchEvent threw: ${t}", t)
@@ -2139,6 +2148,11 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 com.reverie.paint.core.CrashHandler.recordHandledException(context, t, "CanvasTouchView.onTouchEvent")
             }
             true
+        } finally {
+            if (event.actionMasked == MotionEvent.ACTION_CANCEL || event.actionMasked == MotionEvent.ACTION_UP ||
+                (event.actionMasked == MotionEvent.ACTION_POINTER_UP &&
+                    event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_STYLUS)
+            ) heldContactTool = null
         }
     }
 

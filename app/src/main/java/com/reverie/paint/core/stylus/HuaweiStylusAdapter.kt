@@ -433,7 +433,7 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
         if (isPrimaryBtnDown && !isButtonCurrentlyDown) {
             isButtonCurrentlyDown = true
             lastButtonDownTime = now
-            strokeHappenedSincePress = false
+            strokeHappenedSincePress = event.actionMasked == MotionEvent.ACTION_DOWN
             return false
         } else if (isPrimaryBtnDown && isButtonCurrentlyDown) {
             val action = event.actionMasked
@@ -471,6 +471,9 @@ class HuaweiStylusAdapter : StylusBrandAdapter {
         val timeSinceLastRelease = now - lastButtonReleaseTime
         lastButtonReleaseTime = now
 
+        if (!vm.huaweiPencilModel.hasDoubleTap || vm.huaweiDoubleTapAction == "none") {
+            return handleSingleClick(vm, feedbackManager)
+        }
         if (timeSinceLastRelease < DOUBLE_CLICK_TIMEOUT_MS && buttonClickCount >= 1) {
             buttonClickCount = 0
             pendingSingleClickRunnable?.let { handler.removeCallbacks(it) }

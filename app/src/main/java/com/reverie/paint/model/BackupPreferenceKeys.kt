@@ -32,7 +32,7 @@ object BackupPreferenceKeys {
         "vivoSideButtonErase", "vivoWritingVibrateEnabled",
         "genericStylusEnabled", "genericPrimaryButtonAction", "genericSecondaryButtonAction",
         "genericTertiaryButtonAction", "genericDoubleTapAction", "genericLongPressAction",
-        "genericSideButtonErase", "genericHapticsEnabled",
+        "genericSideButtonErase", "genericHapticsEnabled", "physical_button_mappings",
         "tabletAdapterEnabled", "tabletDriverMode", "tabletRotationMode",
         "tabletMappingScope", "tabletAspectMode", "tabletAntiTouchBypassEnabled",
     )

@@ -2533,7 +2533,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
                 v.updateBrushColor(hex)
                 v.showActionToast(context.getString(R.string.canvas_toast_color_picked), R.drawable.ic_picker)
             }
-            v.finishPicker(sampled)
+            if (heldContactTool != Tool.PICKER) v.finishPicker(sampled)
         }
         Tool.FILL -> {
             if (liveToleranceAdjusting) {

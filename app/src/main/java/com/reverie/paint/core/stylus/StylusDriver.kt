@@ -7,6 +7,7 @@ package com.reverie.paint.core.stylus
 import android.content.Context
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.reverie.paint.model.Tool
 import com.reverie.paint.core.Page
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.executeStylusActionId
@@ -195,40 +196,26 @@ class StylusDriver(
         return getActiveAdapter()?.flushPendingSingleClickOnTouchDown(vm, feedbackManager) ?: false
     }
 
-    /**
-     * Samsung Notes standard semantics: holding the side button while the pen
-     * touches down turns that stroke into a temporary eraser stroke.
-     * Hot-path safe: two bitmask reads, no allocation.
-     */
-    fun isSideButtonEraseActive(event: MotionEvent): Boolean {
-        val brand = cachedPrimaryBrand ?: run {
-            val d = detectDevices().firstOrNull()
-            cachedPrimaryBrand = d?.brand
-            d?.brand
+    /** Resolve the temporary tool at contact start without switching the selected tool. */
+    internal fun heldTool(event: MotionEvent): Tool? {
+        val adapter = getActiveAdapter()
+        if (adapter is GenericStylusAdapter) return adapter.heldTool(event, vm)
+        val buttons = event.buttonState
+        val pressed = buttons and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY or
+            MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY) != 0
+        if (!pressed && adapter?.isSideButtonPressed != true) return null
+        val brand = adapter?.brand ?: cachedPrimaryBrand ?: return null
+        val secondary = when (brand) {
+            StylusBrand.XIAOMI_STYLUS -> (adapter as? XiaomiStylusAdapter)?.secondaryHeld == true ||
+                buttons and (MotionEvent.BUTTON_STYLUS_SECONDARY or MotionEvent.BUTTON_SECONDARY) != 0
+            StylusBrand.VIVO_PENCIL ->
+                buttons and (MotionEvent.BUTTON_STYLUS_SECONDARY or MotionEvent.BUTTON_TERTIARY) != 0
+            else -> false
         }
-        val eraseAllowed = when (brand) {
-            StylusBrand.HUAWEI_MPENCIL -> vm.huaweiSideButtonErase
-            StylusBrand.HONOR_MAGIC_PENCIL -> vm.honorSideButtonErase
-            StylusBrand.SAMSUNG_SPEN -> vm.samsungSideButtonErase
-            StylusBrand.XIAOMI_STYLUS -> vm.xiaomiSideButtonErase
-            StylusBrand.VIVO_PENCIL -> vm.vivoSideButtonErase
-            StylusBrand.GENERIC -> vm.genericStylusEnabled && vm.genericSideButtonErase
-            else -> vm.huaweiSideButtonErase || vm.honorSideButtonErase || vm.samsungSideButtonErase || vm.xiaomiSideButtonErase || vm.vivoSideButtonErase || (vm.genericStylusEnabled && vm.genericSideButtonErase)
-        }
-        if (!eraseAllowed) return false
-        val activeAdapter = getActiveAdapter()
-        if (activeAdapter != null && activeAdapter.isSideButtonPressed) {
-            return true
-        }
-        val btn = event.buttonState
-        if (vm.genericStylusEnabled || brand == StylusBrand.GENERIC) {
-            return com.reverie.paint.model.GenericStylusProtocol.hasAnySideButtonBit(btn)
-        }
-        return (btn and (MotionEvent.BUTTON_STYLUS_PRIMARY or
-                MotionEvent.BUTTON_STYLUS_SECONDARY or
-                MotionEvent.BUTTON_SECONDARY or
-                MotionEvent.BUTTON_TERTIARY)) != 0
+        return vm.physicalButtons.brandMapping(brand, secondary).temporaryTool
     }
+
+    fun isSideButtonEraseActive(event: MotionEvent): Boolean = heldTool(event) == Tool.ERASER
 
     /**
      * Handle physical/bluetooth stylus key events.

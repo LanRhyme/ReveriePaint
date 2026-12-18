@@ -5,6 +5,7 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.R
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.StylusAudioType
 import com.reverie.paint.model.*
 import org.json.JSONArray
@@ -416,7 +417,8 @@ internal fun PaintViewModel.updateStylusPredictionMaster(enabled: Boolean) {
     }
 }
 
-internal fun PaintViewModel.updateSamsungSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateSamsungSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.SAMSUNG_SPEN)
     samsungSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -488,7 +490,8 @@ internal fun PaintViewModel.updateHuaweiLongPressAction(actionId: String) {
     }
 }
 
-internal fun PaintViewModel.updateHuaweiSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateHuaweiSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.HUAWEI_MPENCIL)
     huaweiSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -528,7 +531,8 @@ internal fun PaintViewModel.updateHonorSingleClickAction(actionId: String) {
     }
 }
 
-internal fun PaintViewModel.updateHonorSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateHonorSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.HONOR_MAGIC_PENCIL)
     honorSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -589,7 +593,8 @@ internal fun PaintViewModel.updateXiaomiDoubleTapAction(actionId: String) {
     }
 }
 
-internal fun PaintViewModel.updateXiaomiSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateXiaomiSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.XIAOMI_STYLUS)
     xiaomiSideButtonErase = enabled
     stylusDriver?.syncSettings()
     if (isAppContextReady()) {
@@ -658,7 +663,8 @@ internal fun PaintViewModel.updateVivoSecondaryClickAction(actionId: String) {
     }
 }
 
-internal fun PaintViewModel.updateVivoSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateVivoSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.clearBrandHold(StylusBrand.VIVO_PENCIL)
     vivoSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -725,7 +731,8 @@ internal fun PaintViewModel.updateGenericStylusEnabled(enabled: Boolean) {
     stylusDriver?.syncSettings()
 }
 
-internal fun PaintViewModel.updateGenericSideButtonErase(enabled: Boolean) {
+internal fun PaintViewModel.updateGenericSideButtonErase(enabled: Boolean, applyToAll: Boolean = true) {
+    if (applyToAll) physicalButtons.setLegacyErase(enabled)
     genericSideButtonErase = enabled
     if (isAppContextReady()) {
         prefs
@@ -841,11 +848,7 @@ internal fun PaintViewModel.cleanupStylusPluginBindings(pluginId: String) {
     if (belongs(samsungSingleClickAction)) updateSamsungSingleClickAction("none")
     if (belongs(samsungDoubleClickAction)) updateSamsungDoubleClickAction("none")
     if (belongs(samsungLongPressAction)) updateSamsungLongPressAction("none")
-    if (belongs(genericPrimaryButtonAction)) updateGenericPrimaryButtonAction("none")
-    if (belongs(genericSecondaryButtonAction)) updateGenericSecondaryButtonAction("none")
-    if (belongs(genericTertiaryButtonAction)) updateGenericTertiaryButtonAction("none")
-    if (belongs(genericDoubleTapAction)) updateGenericDoubleTapAction("none")
-    if (belongs(genericLongPressAction)) updateGenericLongPressAction("none")
+    physicalButtons.removePlugin(::belongs)
     val airGestures = listOf(
         SpenAirGesture.SWIPE_LEFT,
         SpenAirGesture.SWIPE_RIGHT,

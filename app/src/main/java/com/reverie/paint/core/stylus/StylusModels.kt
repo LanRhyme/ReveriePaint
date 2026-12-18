@@ -32,6 +32,8 @@ enum class StylusAction(val actionId: String) {
     ZOOM_IN("zoom_in"),
     ZOOM_OUT("zoom_out"),
     FLIP_CANVAS("flip_canvas"),
+    ROTATE_CW("rotate_fine_cw"),
+    ROTATE_CCW("rotate_fine_ccw"),
     LAYER_PREV("layer_prev"),
     LAYER_NEXT("layer_next"),
     TOGGLE_QUICK_MENU("toggle_quick_menu"),

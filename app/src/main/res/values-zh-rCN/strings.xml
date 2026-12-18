@@ -513,8 +513,8 @@
     <string name="settings_general_sub">自动保存策略、撤销历史步数与退出偏好</string>
     <string name="settings_category_basic">基础偏好</string>
     <string name="settings_category_storage_perf">存储与性能</string>
-    <string name="settings_stylus">手写笔设置</string>
-    <string name="settings_nav_stylus_sub">专属手写笔适配、书写震动发声与全局压力曲线</string>
+    <string name="settings_stylus">手写笔与按键</string>
+    <string name="settings_nav_stylus_sub">手写笔手势、音量键、压感与反馈</string>
     <string name="settings_author_profile">作者档案</string>
     <string name="crash_share_log_title">分享崩溃诊断日志</string>
     <string name="crash_share_log_subject">ReveriePaint 崩溃诊断报告</string>
@@ -2682,7 +2682,7 @@
     <string name="enclose_fill_use_current_color">使用当前画笔色</string>
 
     <!-- Stylus Settings & Hardware -->
-    <string name="stylus_settings_desc">手写笔硬件级适配、触感音效与高精度压感映射</string>
+    <string name="stylus_settings_desc">自定义按键和笔身手势，调整压感与书写反馈</string>
     <string name="stylus_touch_and_cursor">触控与光标</string>
     <string name="stylus_category_touch_prediction">触控与笔画预测</string>
     <string name="stylus_category_cursor">光标与准星指示</string>
@@ -2743,14 +2743,14 @@
     <string name="stylus_curve_mapping_desc">手感偏硬时可选用「轻压灵敏」预设或微调控制点</string>
     <string name="stylus_pressure_smoothing_title">压感平滑</string>
     <string name="stylus_pressure_smoothing_desc">对曲线映射后的压感作时域平滑，抑制快速压感变化引起的笔刷粗细突变（独立于笔画防抖生效）</string>
-    <string name="stylus_brand_devices">已适配的手写笔品牌与设备</string>
-    <string name="stylus_oppo_features">笔身手势、触控滑动与原笔迹微震专属配置</string>
-    <string name="stylus_huawei_features">笔身双击、侧键动作映射与星闪/蓝牙压感适配</string>
-    <string name="stylus_honor_features">笔身双击、折叠屏侧键与触感微震专属配置</string>
-    <string name="stylus_samsung_features">侧键动作映射与触觉微震专属配置</string>
-    <string name="stylus_xiaomi_features">书写键、截图键与焦点键自定义，按住切换橡皮与手感优化</string>
-    <string name="stylus_vivo_features">笔身双击、书写振动与超低延迟笔迹预测专属配置</string>
-    <string name="stylus_generic_features">标准 Android 压感、倾角、三侧键/尾键与笔身双击协议</string>
+    <string name="stylus_brand_devices">品牌手写笔与数位板</string>
+    <string name="stylus_oppo_features">笔身双击、滑动与振动反馈</string>
+    <string name="stylus_huawei_features">笔身双击、轻捏或侧键，依型号而定</string>
+    <string name="stylus_honor_features">笔身双击或实体侧键</string>
+    <string name="stylus_samsung_features">侧键、隔空挥动与画圈</string>
+    <string name="stylus_xiaomi_features">书写键、截图键、焦点键或笔身手势</string>
+    <string name="stylus_vivo_features">笔身双击、侧键与书写反馈</string>
+    <string name="stylus_generic_features">标准 Android 手写笔的侧键与尾键</string>
     <string name="stylus_cursor_mode_none">不显示</string>
     <string name="stylus_cursor_mode_drawing">绘画时显示</string>
     <string name="stylus_cursor_mode_hover">悬空显示</string>
@@ -2888,13 +2888,13 @@
     <string name="stylus_xiaomi_hint">提示：长按焦点键为 HyperOS 系统级隔空激光笔；若按键未响应，请检查系统设置 -> 外接设备/手写笔快捷功能，设为“无操作”时可透传至应用快捷键</string>
 
     <!-- 通用触控手写笔 -->
-    <string name="stylus_generic_title">通用触控手写笔设置</string>
+    <string name="stylus_generic_title">通用手写笔</string>
     <string name="stylus_generic_device_enabled_named">通用触控手写笔 (%s · 已启用映射)</string>
     <string name="stylus_generic_device_enabled">通用触控手写笔 (已启用三键/双击映射)</string>
     <string name="stylus_generic_device_disabled_named">通用触控手写笔 (%s · 未启用按键)</string>
     <string name="stylus_generic_device_disabled">通用触控手写笔 (标准触控协议 · 未启用按键)</string>
-    <string name="stylus_generic_enable_protocol">启用通用协议按键映射</string>
-    <string name="stylus_generic_enable_protocol_desc">为第三方标准 Android / EMR / 蓝牙手写笔启用三侧键、尾键、笔身双击与按住擦除映射，开启后优先接管侧键分发</string>
+    <string name="stylus_generic_enable_protocol">启用通用手写笔</string>
+    <string name="stylus_generic_enable_protocol_desc">优先使用通用映射，覆盖品牌专属按键设置</string>
     <string name="stylus_generic_side_key">侧键行为与反馈</string>
     <string name="stylus_generic_key_mapping">按键与双击映射</string>
     <string name="stylus_generic_primary_action">第一侧键单击 (Barrel 1)</string>
@@ -2920,7 +2920,7 @@
     <string name="stylus_generic_hw_axis_orientation">方位</string>
     <string name="stylus_generic_hw_axis_rotation">笔身侧旋 (RZ)</string>
     <string name="stylus_generic_hw_axis_distance">悬停高度</string>
-    <string name="stylus_generic_hint">提示：双击同时支持硬件笔身双击键与快速双击第一侧键；若保持“无操作”，第一侧键单击将零延迟即时触发，未配置的按键仍可透传到应用快捷键</string>
+    <string name="stylus_generic_hint">笔身双击沿用第一侧键的双击操作。没有绑定任何操作的按键仍可触发原快捷键。</string>
 
     <!-- 通用数位板 (USB / 外接绘图板) -->
     <string name="tablet_row_title">通用数位板适配 (USB / 绘图板)</string>
@@ -5522,4 +5522,29 @@
     <string name="stylus_vivo_model_pencil3_name">vivo Pencil3 / iQOO Pencil3</string>
     <string name="shortcut_preset_photoshop">Photoshop</string>
     <string name="shortcut_preset_csp">Clip Studio Paint</string>
+    <string name="physical_keys">实体按键</string>
+    <string name="volume_keys">音量键</string>
+    <string name="volume_keys_desc">在画布中单击、双击或按住连续调节</string>
+    <string name="button_common">常用</string>
+    <string name="button_first">第一侧键</string>
+    <string name="button_second">第二侧键</string>
+    <string name="button_tail">第三键/尾⁠键</string>
+    <string name="button_up">音量 ＋</string>
+    <string name="button_down">音量 −</string>
+    <string name="button_click">单击</string>
+    <string name="button_double">双击</string>
+    <string name="button_delay">启用双击后，单击会等待约 %1$d 毫秒。</string>
+    <string name="button_contact">按住落笔</string>
+    <string name="button_contact_desc">抬笔即恢复</string>
+    <string name="button_hover">悬空长按</string>
+    <string name="button_hover_desc">松开时执行</string>
+    <string name="button_repeat">持续按住</string>
+    <string name="button_repeat_desc">松开停止连调</string>
+    <string name="button_customize">自定义这个按键</string>
+    <string name="button_customize_desc">关闭时沿用原快捷键或系统音量</string>
+    <string name="button_shortcut">原快捷键 · %1$s</string>
+    <string name="button_override">关闭自定义后恢复原快捷键「%1$s」。</string>
+    <string name="button_unavailable">操作不可用</string>
+    <string name="button_first_contact">主键按住落笔</string>
+    <string name="button_second_contact">副键按住落笔</string>
 </resources>

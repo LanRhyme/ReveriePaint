@@ -38,6 +38,7 @@ class LocalBackupStylusTest {
                 "genericLongPressAction" to "tool_color",
                 "genericStylusEnabled" to true,
                 "genericSideButtonErase" to false,
+                "physical_button_mappings" to "{\"SECONDARY\":{\"hold\":\"pan\"}}",
                 "genericHapticsEnabled" to false,
                 "stylusHapticsIntensity" to 0.25f,
                 "stylusTipOffsetX" to 12,

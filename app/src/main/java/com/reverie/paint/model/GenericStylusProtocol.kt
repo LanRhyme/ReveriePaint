@@ -244,8 +244,8 @@ enum class GenericButtonReleaseOutcome {
  */
 class GenericSideButtonTracker(
     private val minClickIntervalMs: Long = 80L,
-    private val doubleClickTimeoutMs: Long = 280L,
-    private val longPressTimeoutMs: Long = 450L,
+    private val doubleClickTimeoutMs: Long = BUTTON_DOUBLE_MS,
+    private val longPressTimeoutMs: Long = BUTTON_HOLD_MS,
     private val strokeDragThresholdPx: Float = 24f,
 ) {
     var isDown: Boolean = false
@@ -339,6 +339,11 @@ class GenericSideButtonTracker(
         if (clickCount != 1) return false
         resetClickSequence()
         return true
+    }
+
+    /** A deliberate tip-down with a temporary tool counts even for a single dot. */
+    fun markToolContact() {
+        if (isDown) strokeHappened = true
     }
 
     fun clearStrokeFlag() {

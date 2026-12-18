@@ -40,7 +40,7 @@ import com.reverie.paint.core.updateHuaweiDoubleTapAction
 import com.reverie.paint.core.updateHuaweiHapticsEnabled
 import com.reverie.paint.core.updateHuaweiLongPressAction
 import com.reverie.paint.core.updateHuaweiPencilModelMode
-import com.reverie.paint.core.updateHuaweiSideButtonErase
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateHuaweiSingleClickAction
 import com.reverie.paint.core.updateHuaweiSqueezeAction
 import com.reverie.paint.core.detectedHuaweiPencilModel
@@ -52,19 +52,6 @@ internal fun HuaweiStylusConfigDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val builtInActionOptions = listOf(
-        stringResource(R.string.stylus_action_switch_brush_eraser) to "toggle_eraser",
-        stringResource(R.string.stylus_action_eraser_mode) to "eraser_mode",
-        stringResource(R.string.stylus_action_follow_system) to "system",
-        stringResource(R.string.stylus_action_undo) to "undo",
-        stringResource(R.string.stylus_action_redo) to "redo",
-        stringResource(R.string.stylus_action_quick_menu) to "toggle_quick_menu",
-        stringResource(R.string.stylus_action_eyedropper) to "tool_picker",
-        stringResource(R.string.stylus_action_prev_tool) to "toggle_last_tool",
-        stringResource(R.string.stylus_action_quick_palette) to "tool_color",
-        stringResource(R.string.stylus_action_none) to "none",
-    )
-    val actionOptions = rememberStylusActionOptions(vm, builtInActionOptions)
 
     val detectedEditionName = stringResource(vm.detectedHuaweiPencilModel.editionNameRes)
     val modelOptions = listOf(
@@ -93,7 +80,7 @@ internal fun HuaweiStylusConfigDialog(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 StylusDialogHeader(
-                    badgeText = "HUAWEI",
+                    iconRes = R.drawable.ic_pen_huawei,
                     title = stringResource(R.string.stylus_huawei_title),
                     onClose = onDismiss,
                 )
@@ -109,35 +96,22 @@ internal fun HuaweiStylusConfigDialog(
                     // 1. 设备硬件规格与型号选择
                     StylusDialogSectionTitle(stringResource(R.string.stylus_huawei_model))
                     StylusDialogCard {
-                        val currentModelText = when (vm.huaweiPencilModelMode) {
-                            "PRO" -> stringResource(R.string.stylus_huawei_model_pro)
-                            "GEN3_NEARLINK" -> stringResource(R.string.stylus_huawei_model_gen3)
-                            "GEN2" -> stringResource(R.string.stylus_huawei_model_gen2)
-                            "GEN1" -> stringResource(R.string.stylus_huawei_model_gen1)
-                            else -> stringResource(R.string.stylus_huawei_auto_model, detectedEditionName)
+                        StylusModelPicker(vm.huaweiPencilModelMode, modelOptions) {
+                            vm.updateHuaweiPencilModelMode(it)
                         }
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_huawei_model),
-                            currentText = currentModelText,
-                            options = modelOptions.map { it.second },
-                            onSelect = { idx ->
-                                vm.updateHuaweiPencilModelMode(modelOptions[idx].first)
-                            },
-                        )
                         StylusDialogDivider()
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            StylusModelDetails {
                                 Text(
                                     text = stringResource(vm.huaweiPencilModel.displayNameRes),
                                     color = colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                Spacer(Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
                                         .clip(Theme.cornerShape(6.dp))
@@ -170,15 +144,9 @@ internal fun HuaweiStylusConfigDialog(
                     if (vm.huaweiPencilModel.hasSqueeze) {
                         StylusDialogSectionTitle(stringResource(R.string.stylus_huawei_squeeze))
                         StylusDialogCard {
-                            val squeezeTitle = actionOptions.find { it.second == vm.huaweiSqueezeAction }?.first ?: actionOptions.find { it.second == "tool_color" }?.first ?: actionOptions[0].first
-                            StylusDialogDropdownItem(
-                                title = stringResource(R.string.stylus_huawei_squeeze_action),
-                                currentText = squeezeTitle,
-                                options = actionOptions.map { it.first },
-                                onSelect = { idx ->
-                                    vm.updateHuaweiSqueezeAction(actionOptions[idx].second)
-                                },
-                            )
+                            StylusActionRow(
+                                vm, R.string.stylus_huawei_squeeze_action, vm.huaweiSqueezeAction,
+                            ) { vm.updateHuaweiSqueezeAction(it) }
                         }
                     }
 
@@ -186,15 +154,10 @@ internal fun HuaweiStylusConfigDialog(
                     if (vm.huaweiPencilModel.hasDoubleTap) {
                         StylusDialogSectionTitle(stringResource(R.string.stylus_huawei_double_tap))
                         StylusDialogCard {
-                            val doubleClickTitle = actionOptions.find { it.second == vm.huaweiDoubleTapAction }?.first ?: actionOptions[0].first
-                            StylusDialogDropdownItem(
-                                title = stringResource(R.string.stylus_huawei_double_tap_action),
-                                currentText = doubleClickTitle,
-                                options = actionOptions.map { it.first },
-                                onSelect = { idx ->
-                                    vm.updateHuaweiDoubleTapAction(actionOptions[idx].second)
-                                },
-                            )
+                            StylusActionRow(
+                                vm, R.string.stylus_huawei_double_tap_action, vm.huaweiDoubleTapAction,
+                                system = true,
+                            ) { vm.updateHuaweiDoubleTapAction(it) }
                         }
                     }
 
@@ -202,32 +165,15 @@ internal fun HuaweiStylusConfigDialog(
                     if (!vm.huaweiPencilModel.hasDoubleTap) {
                         StylusDialogSectionTitle(stringResource(R.string.stylus_huawei_side_key))
                         StylusDialogCard {
-                            StylusDialogSwitchItem(
-                                title = stringResource(R.string.stylus_huawei_hold_eraser),
-                                summary = stringResource(R.string.stylus_huawei_hold_eraser_desc),
-                                checked = vm.huaweiSideButtonErase,
-                                onCheckedChange = { vm.updateHuaweiSideButtonErase(it) },
-                            )
+                            BrandHoldRow(vm, StylusBrand.HUAWEI_MPENCIL)
                             StylusDialogDivider()
-                            val singleClickTitle = actionOptions.find { it.second == vm.huaweiSingleClickAction }?.first ?: actionOptions.last().first
-                            StylusDialogDropdownItem(
-                                title = stringResource(R.string.stylus_huawei_click_action),
-                                currentText = singleClickTitle,
-                                options = actionOptions.map { it.first },
-                                onSelect = { idx ->
-                                    vm.updateHuaweiSingleClickAction(actionOptions[idx].second)
-                                },
-                            )
+                            StylusActionRow(
+                                vm, R.string.stylus_huawei_click_action, vm.huaweiSingleClickAction,
+                            ) { vm.updateHuaweiSingleClickAction(it) }
                             StylusDialogDivider()
-                            val longPressTitle = actionOptions.find { it.second == vm.huaweiLongPressAction }?.first ?: actionOptions[5].first
-                            StylusDialogDropdownItem(
-                                title = stringResource(R.string.stylus_huawei_long_press_action),
-                                currentText = longPressTitle,
-                                options = actionOptions.map { it.first },
-                                onSelect = { idx ->
-                                    vm.updateHuaweiLongPressAction(actionOptions[idx].second)
-                                },
-                            )
+                            StylusActionRow(
+                                vm, R.string.stylus_huawei_long_press_action, vm.huaweiLongPressAction,
+                            ) { vm.updateHuaweiLongPressAction(it) }
                         }
                     }
 

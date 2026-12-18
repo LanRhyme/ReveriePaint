@@ -880,6 +880,7 @@ internal fun SettingSubPageHeader(
 @Composable
 internal fun SettingStylusDeviceRow(
     title: String,
+    iconRes: Int,
     summary: String,
     isCurrentDevice: Boolean,
     isConnected: Boolean = false,
@@ -910,10 +911,10 @@ internal fun SettingStylusDeviceRow(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_pencil),
+                        painter = painterResource(iconRes),
                         contentDescription = null,
                         tint = if (isConnected) colors.accent else colors.subText,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(25.dp),
                     )
                 }
                 Spacer(Modifier.width(14.dp))
@@ -921,6 +922,7 @@ internal fun SettingStylusDeviceRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = title,
+                            modifier = Modifier.weight(1f, fill = false),
                             color = colors.text,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,

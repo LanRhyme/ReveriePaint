@@ -41,7 +41,7 @@ import com.reverie.paint.core.updateVivoDoubleTapAction
 import com.reverie.paint.core.updateVivoPencilModelMode
 import com.reverie.paint.core.updateVivoPrimaryClickAction
 import com.reverie.paint.core.updateVivoSecondaryClickAction
-import com.reverie.paint.core.updateVivoSideButtonErase
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateVivoWritingVibrateEnabled
 import com.reverie.paint.core.detectedVivoPencilModel
 import com.reverie.paint.core.vivoPencilModel
@@ -52,18 +52,6 @@ internal fun VivoStylusConfigDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val builtInActionOptions = listOf(
-        stringResource(R.string.stylus_action_switch_brush_eraser) to "toggle_eraser",
-        stringResource(R.string.stylus_action_eraser_mode) to "eraser_mode",
-        stringResource(R.string.stylus_action_undo) to "undo",
-        stringResource(R.string.stylus_action_redo) to "redo",
-        stringResource(R.string.stylus_action_quick_menu) to "toggle_quick_menu",
-        stringResource(R.string.stylus_action_eyedropper) to "tool_picker",
-        stringResource(R.string.stylus_action_prev_tool) to "toggle_last_tool",
-        stringResource(R.string.stylus_action_quick_palette) to "tool_color",
-        stringResource(R.string.stylus_action_none) to "none",
-    )
-    val actionOptions = rememberStylusActionOptions(vm, builtInActionOptions)
 
     val detectedEditionName = stringResource(vm.detectedVivoPencilModel.editionNameRes)
     val modelOptions = listOf(
@@ -97,7 +85,7 @@ internal fun VivoStylusConfigDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 StylusDialogHeader(
-                    badgeText = "vivo",
+                    iconRes = R.drawable.ic_pen_vivo,
                     title = stringResource(R.string.stylus_vivo_title),
                     onClose = onDismiss,
                 )
@@ -107,29 +95,16 @@ internal fun VivoStylusConfigDialog(
                 // 硬件型号
                 StylusDialogSectionTitle(stringResource(R.string.stylus_vivo_model))
                 StylusDialogCard {
-                    val currentModelTitle = when (vm.vivoPencilModelMode) {
-                        "VIVO_PENCIL2" -> stringResource(R.string.stylus_vivo_model_pencil2)
-                        "VIVO_PENCIL2_NV" -> stringResource(R.string.stylus_vivo_model_pencil2_nv)
-                        "VIVO_PENCIL2S" -> stringResource(R.string.stylus_vivo_model_pencil2s)
-                        "VIVO_PENCIL3" -> stringResource(R.string.stylus_vivo_model_pencil3)
-                        "VIVO_PENCIL1" -> stringResource(R.string.stylus_vivo_model_pencil1)
-                        else -> stringResource(R.string.stylus_vivo_auto_model, detectedEditionName)
+                    StylusModelPicker(vm.vivoPencilModelMode, modelOptions) {
+                        vm.updateVivoPencilModelMode(it)
                     }
-                    StylusDialogDropdownItem(
-                        title = stringResource(R.string.stylus_vivo_model),
-                        currentText = currentModelTitle,
-                        options = modelOptions.map { it.second },
-                        onSelect = { idx ->
-                            vm.updateVivoPencilModelMode(modelOptions[idx].first)
-                        },
-                    )
                     StylusDialogDivider()
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        StylusModelDetails {
                             Text(
                                 text = stringResource(vm.vivoPencilModel.displayNameRes),
                                 color = colors.text,
@@ -137,7 +112,6 @@ internal fun VivoStylusConfigDialog(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             if (!vm.vivoPencilModel.hasWritingVibrate) {
-                                Spacer(Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
                                         .clip(Theme.cornerShape(6.dp))
@@ -167,16 +141,9 @@ internal fun VivoStylusConfigDialog(
                 if (vm.vivoPencilModel.hasDoubleTap) {
                     StylusDialogSectionTitle(stringResource(R.string.stylus_gesture_and_keys))
                     StylusDialogCard {
-                        val doubleTapTitle = actionOptions.find { it.second == vm.vivoDoubleTapAction }?.first
-                            ?: actionOptions[0].first
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_vivo_double_tap_action),
-                            currentText = doubleTapTitle,
-                            options = actionOptions.map { it.first },
-                            onSelect = { idx ->
-                                vm.updateVivoDoubleTapAction(actionOptions[idx].second)
-                            },
-                        )
+                        StylusActionRow(
+                            vm, R.string.stylus_vivo_double_tap_action, vm.vivoDoubleTapAction,
+                        ) { vm.updateVivoDoubleTapAction(it) }
                     }
                 }
 
@@ -184,37 +151,20 @@ internal fun VivoStylusConfigDialog(
                 if (vm.vivoPencilModel.hasPhysicalButtons) {
                     StylusDialogSectionTitle(stringResource(R.string.stylus_vivo_key_mapping))
                     StylusDialogCard {
-                        val primaryTitle = actionOptions.find { it.second == vm.vivoPrimaryClickAction }?.first
-                            ?: actionOptions[0].first
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_vivo_primary_action),
-                            currentText = primaryTitle,
-                            options = actionOptions.map { it.first },
-                            onSelect = { idx ->
-                                vm.updateVivoPrimaryClickAction(actionOptions[idx].second)
-                            },
-                        )
+                        StylusActionRow(
+                            vm, R.string.stylus_vivo_primary_action, vm.vivoPrimaryClickAction,
+                        ) { vm.updateVivoPrimaryClickAction(it) }
                         StylusDialogDivider()
-                        val secondaryTitle = actionOptions.find { it.second == vm.vivoSecondaryClickAction }?.first
-                            ?: actionOptions[0].first
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_vivo_secondary_action),
-                            currentText = secondaryTitle,
-                            options = actionOptions.map { it.first },
-                            onSelect = { idx ->
-                                vm.updateVivoSecondaryClickAction(actionOptions[idx].second)
-                            },
-                        )
+                        StylusActionRow(
+                            vm, R.string.stylus_vivo_secondary_action, vm.vivoSecondaryClickAction,
+                        ) { vm.updateVivoSecondaryClickAction(it) }
                     }
 
                     StylusDialogSectionTitle(stringResource(R.string.stylus_vivo_side_key))
                     StylusDialogCard {
-                        StylusDialogSwitchItem(
-                            title = stringResource(R.string.stylus_vivo_hold_eraser),
-                            summary = stringResource(R.string.stylus_vivo_hold_eraser_desc),
-                            checked = vm.vivoSideButtonErase,
-                            onCheckedChange = { vm.updateVivoSideButtonErase(it) },
-                        )
+                        BrandHoldRow(vm, StylusBrand.VIVO_PENCIL, R.string.button_first_contact)
+                        StylusDialogDivider()
+                        BrandHoldRow(vm, StylusBrand.VIVO_PENCIL, R.string.button_second_contact, secondary = true)
                     }
                 }
 

@@ -598,6 +598,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        currentViewModel?.volumeKeys?.reset()
         clearPenPostureHandler()
         super.onPause()
         val vm = currentViewModel
@@ -622,6 +623,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) currentViewModel?.volumeKeys?.reset()
         if (hasFocus) {
             applyHighRefreshRate(this)
             currentViewModel?.activeTouchView?.applyHighRefreshRateAndUnbuffered()
@@ -785,6 +787,7 @@ class MainActivity : ComponentActivity() {
             if (!vm.isShortcutRecordingActive && driver.onStylusKeyEvent(event)) {
                 return true
             }
+            if (vm.volumeKeys.handle(event)) return true
             // 三星 S Pen 隔空手势: 系统注入的单键 (AT/POUND/F7..F12) KeyEvent
             if (vm.currentPage == com.reverie.paint.core.Page.PAINTING &&
                 !vm.isTextInputActive && !vm.isShortcutRecordingActive

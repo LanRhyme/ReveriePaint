@@ -275,7 +275,14 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
 
     // 侧键按住=临时橡皮 (Samsung Notes 语义) 或 物理橡皮尾接触: 每个笔接触事件重判, 纯手指路径清残留
     if (isStylusTouch) {
-        tempEraseActive = getOrCreateStylusDriver()?.isSideButtonEraseActive(event) == true
+        val driver = getOrCreateStylusDriver()
+        // Keep the tool stable throughout this contact even when the button is released mid-stroke.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN ||
+            (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && event.actionIndex == stylusPointerIndex)
+        ) {
+            heldContactTool = driver?.heldTool(event)
+        }
+        tempEraseActive = heldContactTool == Tool.ERASER
         physicalEraserActive = (event.getToolType(stylusPointerIndex) == MotionEvent.TOOL_TYPE_ERASER)
         lastSingleFingerTapTimeMs = 0L
         lastSingleFingerTapDrewStroke = false
@@ -517,7 +524,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         driver?.onStylusMotionEvent(event)
         val isStylusPress = event.actionMasked == MotionEvent.ACTION_DOWN ||
             (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && event.actionIndex == stylusPointerIndex)
-        if (isStylusPress && !tempEraseActive && !physicalEraserActive) {
+        if (isStylusPress && heldContactTool == null && !tempEraseActive && !physicalEraserActive) {
             if (driver?.flushPendingSingleClickOnTouchDown() == true) {
                 tool = Tool.fromId(v.currentToolId)
                 invalidate()

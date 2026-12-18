@@ -926,7 +926,7 @@ class PaintViewModel : ViewModel() {
     // Vendor Stylus Adaptations (OPPO Pencil / OnePlus Stylo & Samsung S Pen)
     var oppoPencilModelMode by mutableStateOf("AUTO") // "AUTO", "STANDARD", "PRO"
     var detectedOppoPencilModel by mutableStateOf(com.reverie.paint.core.stylus.OppoPencilModel.PRO)
-    var oppoDoubleTapAction by mutableStateOf("toggle_eraser")
+    var oppoDoubleTapAction by mutableStateOf("none")
     var oppoSlideAction by mutableStateOf("adjust_brush_size")
     var oppoSlideSensitivity by mutableStateOf("normal") // "low", "normal", "high"
     var oppoInPenHapticsEnabled by mutableStateOf(true)
@@ -968,7 +968,7 @@ class PaintViewModel : ViewModel() {
     // Samsung Notes 标准语义: 按住侧键落笔 = 临时橡皮 (默认开, 可在三星 S Pen 专属设置中关闭)
     var samsungSideButtonErase by mutableStateOf(true)
     var samsungSingleClickAction by mutableStateOf("toggle_eraser")
-    var samsungDoubleClickAction by mutableStateOf("undo")
+    var samsungDoubleClickAction by mutableStateOf("none")
     var samsungLongPressAction by mutableStateOf("tool_picker")
 
     // 三星 S Pen 隔空手势动作映射 (6 个挥动/画圈手势; 笔键单击/双击与侧键通道共用 samsung*ClickAction)
@@ -981,7 +981,7 @@ class PaintViewModel : ViewModel() {
 
     // HUAWEI M-Pencil 适配参数
     var huaweiPencilModelMode by mutableStateOf("AUTO") // "AUTO", "PRO", "GEN3_NEARLINK", "GEN2", "GEN1"
-    var huaweiDoubleTapAction by mutableStateOf("toggle_eraser")
+    var huaweiDoubleTapAction by mutableStateOf("none")
     var huaweiSqueezeAction by mutableStateOf("tool_color")
     var huaweiSingleClickAction by mutableStateOf("none")
     var huaweiLongPressAction by mutableStateOf("tool_color")
@@ -990,7 +990,7 @@ class PaintViewModel : ViewModel() {
 
     // HONOR Magic-Pencil 适配参数
     var honorPencilModelMode by mutableStateOf("AUTO") // "AUTO", "MAGIC_PENCIL_3", "MAGIC_PENCIL_2", "MAGIC_PEN"
-    var honorDoubleTapAction by mutableStateOf("toggle_eraser")
+    var honorDoubleTapAction by mutableStateOf("none")
     var honorSingleClickAction by mutableStateOf("none")
     var honorSideButtonErase by mutableStateOf(true)
     var honorHapticsEnabled by mutableStateOf(true)
@@ -1008,7 +1008,7 @@ class PaintViewModel : ViewModel() {
     var xiaomiPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var xiaomiSecondaryButtonAction by mutableStateOf("tool_picker")
     var xiaomiFocusButtonAction by mutableStateOf("toggle_last_tool")
-    var xiaomiDoubleTapAction by mutableStateOf("toggle_eraser")
+    var xiaomiDoubleTapAction by mutableStateOf("none")
     var xiaomiSideButtonErase by mutableStateOf(true)
     var xiaomiSqueezeAction by mutableStateOf("tool_color")
     var xiaomiSlideAction by mutableStateOf("adjust_brush_size")
@@ -1016,13 +1016,15 @@ class PaintViewModel : ViewModel() {
 
     // vivo / iQOO 手写笔适配参数 (笔迹预测开关复用全局 stylusStrokePredictionEnabled)
     var vivoPencilModelMode by mutableStateOf("AUTO") // "AUTO", "VIVO_PENCIL2", "VIVO_PENCIL2_NV", "VIVO_PENCIL2S", "VIVO_PENCIL3", "VIVO_PENCIL1"
-    var vivoDoubleTapAction by mutableStateOf("toggle_eraser")
+    var vivoDoubleTapAction by mutableStateOf("none")
     var vivoPrimaryClickAction by mutableStateOf("toggle_eraser")
     var vivoSecondaryClickAction by mutableStateOf("tool_picker")
     var vivoSideButtonErase by mutableStateOf(true)
     var vivoWritingVibrateEnabled by mutableStateOf(true)
 
     // 通用 (Generic) 手写笔适配参数
+    internal val physicalButtons = PhysicalButtonSettings(this)
+    internal val volumeKeys = VolumeKeyController(this)
     var genericStylusEnabled by mutableStateOf(false)
     var genericPrimaryButtonAction by mutableStateOf("toggle_eraser")
     var genericSecondaryButtonAction by mutableStateOf("undo")
@@ -1657,6 +1659,7 @@ class PaintViewModel : ViewModel() {
     internal var isAppForeground = true
 
     override fun onCleared() {
+        volumeKeys.reset()
         resetDocumentTasks()
         windowActivity?.let { detachWindow(it) }
         canvasHost?.let { detachCanvasHost(it) }

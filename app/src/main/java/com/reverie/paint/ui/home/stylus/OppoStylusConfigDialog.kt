@@ -53,18 +53,6 @@ internal fun OppoStylusConfigDialog(
 ) {
     val colors = Theme.current
     val context = LocalContext.current
-    val builtInActionOptions = listOf(
-        stringResource(R.string.stylus_action_switch_brush_eraser) to "toggle_eraser",
-        stringResource(R.string.stylus_action_eraser_mode) to "eraser_mode",
-        stringResource(R.string.stylus_action_undo) to "undo",
-        stringResource(R.string.stylus_action_redo) to "redo",
-        stringResource(R.string.stylus_action_quick_menu) to "toggle_quick_menu",
-        stringResource(R.string.stylus_action_eyedropper) to "tool_picker",
-        stringResource(R.string.stylus_action_prev_tool) to "toggle_last_tool",
-        stringResource(R.string.stylus_action_quick_palette) to "tool_color",
-        stringResource(R.string.stylus_action_none) to "none",
-    )
-    val actionOptions = rememberStylusActionOptions(vm, builtInActionOptions)
 
     val detectedEditionName = stringResource(vm.detectedOppoPencilModel.editionNameRes)
     val modelOptions = listOf(
@@ -91,7 +79,7 @@ internal fun OppoStylusConfigDialog(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 StylusDialogHeader(
-                    badgeText = "OPPO / OnePlus",
+                    iconRes = R.drawable.ic_pen_oppo,
                     title = stringResource(R.string.stylus_oppo_title),
                     onClose = onDismiss,
                 )
@@ -107,33 +95,22 @@ internal fun OppoStylusConfigDialog(
                     // 设备硬件规格与型号选择
                     StylusDialogSectionTitle(stringResource(R.string.stylus_oppo_model))
                     StylusDialogCard {
-                        val currentModelText = when (vm.oppoPencilModelMode) {
-                            "PRO" -> stringResource(R.string.stylus_oppo_pro_model)
-                            "STANDARD" -> stringResource(R.string.stylus_oppo_standard_model)
-                            else -> stringResource(R.string.stylus_oppo_auto_model, detectedEditionName)
+                        StylusModelPicker(vm.oppoPencilModelMode, modelOptions) {
+                            vm.updateOppoPencilModelMode(it)
                         }
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_oppo_model),
-                            currentText = currentModelText,
-                            options = modelOptions.map { it.second },
-                            onSelect = { idx ->
-                                vm.updateOppoPencilModelMode(modelOptions[idx].first)
-                            },
-                        )
                         StylusDialogDivider()
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            StylusModelDetails {
                                 Text(
                                     text = stringResource(vm.oppoPencilModel.displayNameRes),
                                     color = colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                Spacer(Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
                                         .clip(Theme.cornerShape(6.dp))
@@ -165,15 +142,9 @@ internal fun OppoStylusConfigDialog(
                     // 手势与按键
                     StylusDialogSectionTitle(stringResource(R.string.stylus_gesture_and_keys))
                     StylusDialogCard {
-                        val currentTitle = actionOptions.find { it.second == vm.oppoDoubleTapAction }?.first ?: actionOptions[0].first
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_oppo_double_tap),
-                            currentText = currentTitle,
-                            options = actionOptions.map { it.first },
-                            onSelect = { idx ->
-                                vm.updateOppoDoubleTapAction(actionOptions[idx].second)
-                            },
-                        )
+                        StylusActionRow(
+                            vm, R.string.stylus_oppo_double_tap, vm.oppoDoubleTapAction,
+                        ) { vm.updateOppoDoubleTapAction(it) }
                         if (vm.oppoPencilModel.hasSlideGesture) {
                             StylusDialogDivider()
                             val slideActionOptions = listOf(

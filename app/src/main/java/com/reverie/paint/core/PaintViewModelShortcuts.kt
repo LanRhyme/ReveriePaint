@@ -670,6 +670,7 @@ internal fun panHoldSources(): Int = ViewHoldBits.pan
 
 /** 视图卸载 / 切后台 / 离开绘画页: 所有来源的保持态一并复位 (B2) */
 internal fun PaintViewModel.resetViewHolds() {
+    volumeKeys.reset()
     ViewHoldBits.clearAll()
     if (isRotateHolding) isRotateHolding = false
     if (isSpacePanning) isSpacePanning = false

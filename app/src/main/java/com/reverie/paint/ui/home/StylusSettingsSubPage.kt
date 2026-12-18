@@ -47,6 +47,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.getOrCreateTabletManager
 import com.reverie.paint.core.stylus.StylusBrand
+import com.reverie.paint.core.stylus.StylusDeviceDetected
+import com.reverie.paint.ui.home.stylus.VolumeKeysDialog
 import com.reverie.paint.ui.home.stylus.CompactPressureCurveCard
 import com.reverie.paint.ui.home.stylus.GraphicsTabletConfigDialog
 import com.reverie.paint.ui.home.stylus.HonorStylusConfigDialog
@@ -96,6 +98,7 @@ internal fun StylusSettingsSubPage(
     var showPressureCurveDialog by remember { mutableStateOf(false) }
     var showTipCalibrationDialog by remember { mutableStateOf(false) }
     var activeConfigBrand by remember { mutableStateOf<StylusBrand?>(null) }
+    var showVolumeKeys by remember { mutableStateOf(false) }
     var showTabletConfigDialog by remember { mutableStateOf(false) }
 
     // 笔尖落点校准的读数与微调都按当前屏幕朝向展示 (存储仍是设备自然方向, 见 model/StylusTipOffset.kt)
@@ -159,6 +162,23 @@ internal fun StylusSettingsSubPage(
                 showBackButton = showBackButton,
                 compact = compact,
                 onBack = onBack,
+            )
+
+            StylusDeviceList(
+                devices = detectedDevices,
+                volumeEnabled = vm.physicalButtons.volume(true).enabled || vm.physicalButtons.volume(false).enabled,
+                tabletConnected = tabletSnapshot.connected,
+                tabletSummary = if (tabletSnapshot.connected) {
+                    stringResource(
+                        R.string.tablet_row_connected,
+                        tabletSnapshot.displayName ?: tabletSnapshot.vendorFamily.displayName,
+                    )
+                } else {
+                    stringResource(R.string.tablet_row_summary)
+                },
+                onDevice = { activeConfigBrand = it },
+                onTablet = { showTabletConfigDialog = true },
+                onVolume = { showVolumeKeys = true },
             )
 
             // 1. 触控与笔画预测
@@ -375,120 +395,11 @@ internal fun StylusSettingsSubPage(
                 )
             }
 
-            // 4. 已适配的手写笔品牌与设备
-            SettingCategoryTitle(stringResource(R.string.stylus_brand_devices))
-            SettingGroup {
-                val totalDeviceRows = detectedDevices.size + 1
-                val pinTabletTop = tabletSnapshot.connected
-                val tabletSummary = if (tabletSnapshot.connected) {
-                    stringResource(
-                        R.string.tablet_row_connected,
-                        tabletSnapshot.displayName ?: tabletSnapshot.vendorFamily.displayName,
-                    )
-                } else {
-                    stringResource(R.string.tablet_row_summary)
-                }
-                if (pinTabletTop) {
-                    SettingStylusDeviceRow(
-                        title = stringResource(R.string.tablet_row_title),
-                        summary = tabletSummary,
-                        isCurrentDevice = true,
-                        isConnected = true,
-                        shape = settingGroupShape(0, totalDeviceRows),
-                        onClick = { showTabletConfigDialog = true },
-                    )
-                }
-                detectedDevices.forEachIndexed { index, device ->
-                    val rowIndex = if (pinTabletTop) index + 1 else index
-                    val shape = settingGroupShape(rowIndex, totalDeviceRows)
-                    when (device.brand) {
-                        StylusBrand.OPPO_ONEPLUS -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_oppo_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.OPPO_ONEPLUS },
-                            )
-                        }
-                        StylusBrand.HUAWEI_MPENCIL -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_huawei_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.HUAWEI_MPENCIL },
-                            )
-                        }
-                        StylusBrand.HONOR_MAGIC_PENCIL -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_honor_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.HONOR_MAGIC_PENCIL },
-                            )
-                        }
-                        StylusBrand.SAMSUNG_SPEN -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_samsung_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.SAMSUNG_SPEN },
-                            )
-                        }
-                        StylusBrand.XIAOMI_STYLUS -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_xiaomi_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.XIAOMI_STYLUS },
-                            )
-                        }
-                        StylusBrand.VIVO_PENCIL -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_vivo_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.VIVO_PENCIL },
-                            )
-                        }
-                        StylusBrand.GENERIC -> {
-                            SettingStylusDeviceRow(
-                                title = device.deviceName,
-                                summary = stringResource(R.string.stylus_generic_features),
-                                isCurrentDevice = device.isCurrentDeviceSupported,
-                                isConnected = device.isConnected,
-                                shape = shape,
-                                onClick = { activeConfigBrand = StylusBrand.GENERIC },
-                            )
-                        }
-                    }
-                }
-                if (!pinTabletTop) {
-                    SettingStylusDeviceRow(
-                        title = stringResource(R.string.tablet_row_title),
-                        summary = tabletSummary,
-                        isCurrentDevice = false,
-                        isConnected = false,
-                        shape = settingGroupShape(detectedDevices.size, totalDeviceRows),
-                        onClick = { showTabletConfigDialog = true },
-                    )
-                }
-            }
-
             Spacer(Modifier.height(80.dp))
         }
     }
+
+    if (showVolumeKeys) VolumeKeysDialog(vm) { showVolumeKeys = false }
 
     if (showHelpDialog) {
         PressureCurveHelpDialog(onDismiss = { showHelpDialog = false })
@@ -543,5 +454,75 @@ internal fun StylusSettingsSubPage(
             vm = vm,
             onDismiss = { showTabletConfigDialog = false },
         )
+    }
+}
+
+@Composable
+internal fun StylusDeviceList(
+    devices: List<StylusDeviceDetected>,
+    volumeEnabled: Boolean,
+    tabletConnected: Boolean,
+    tabletSummary: String,
+    onDevice: (StylusBrand) -> Unit,
+    onTablet: () -> Unit,
+    onVolume: () -> Unit,
+) {
+    SettingCategoryTitle(stringResource(R.string.physical_keys))
+    SettingGroup {
+        SettingNavGroupItem(
+            icon = R.drawable.ic_pen_generic,
+            selected = devices.any { it.brand == StylusBrand.GENERIC && it.isConnected },
+            title = stringResource(R.string.stylus_generic_title),
+            summary = stringResource(R.string.stylus_generic_features),
+            shape = settingGroupShape(0, 2),
+            onClick = { onDevice(StylusBrand.GENERIC) },
+        )
+        SettingNavGroupItem(
+            icon = R.drawable.ic_pen_volume,
+            selected = volumeEnabled,
+            title = stringResource(R.string.volume_keys),
+            summary = stringResource(R.string.volume_keys_desc),
+            shape = settingGroupShape(1, 2),
+            onClick = onVolume,
+        )
+    }
+    SettingCategoryTitle(stringResource(R.string.stylus_brand_devices))
+    val pens = devices.filter { it.brand != StylusBrand.GENERIC }
+    SettingGroup {
+        val total = pens.size + 1
+        for (index in 0 until total) {
+            val shape = settingGroupShape(index, total)
+            if (index == (if (tabletConnected) 0 else pens.size)) {
+                SettingStylusDeviceRow(
+                    title = stringResource(R.string.tablet_row_title),
+                    iconRes = R.drawable.ic_pen_tablet,
+                    summary = tabletSummary,
+                    isCurrentDevice = tabletConnected,
+                    isConnected = tabletConnected,
+                    shape = shape,
+                    onClick = onTablet,
+                )
+                continue
+            }
+            val device = pens[if (tabletConnected) index - 1 else index]
+            val (icon, features) = when (device.brand) {
+                StylusBrand.OPPO_ONEPLUS -> R.drawable.ic_pen_oppo to R.string.stylus_oppo_features
+                StylusBrand.HUAWEI_MPENCIL -> R.drawable.ic_pen_huawei to R.string.stylus_huawei_features
+                StylusBrand.HONOR_MAGIC_PENCIL -> R.drawable.ic_pen_honor to R.string.stylus_honor_features
+                StylusBrand.SAMSUNG_SPEN -> R.drawable.ic_pen_samsung to R.string.stylus_samsung_features
+                StylusBrand.XIAOMI_STYLUS -> R.drawable.ic_pen_xiaomi to R.string.stylus_xiaomi_features
+                StylusBrand.VIVO_PENCIL -> R.drawable.ic_pen_vivo to R.string.stylus_vivo_features
+                StylusBrand.GENERIC -> continue
+            }
+            SettingStylusDeviceRow(
+                title = device.deviceName,
+                iconRes = icon,
+                summary = stringResource(features),
+                isCurrentDevice = device.isCurrentDeviceSupported,
+                isConnected = device.isConnected,
+                shape = shape,
+                onClick = { onDevice(device.brand) },
+            )
+        }
     }
 }

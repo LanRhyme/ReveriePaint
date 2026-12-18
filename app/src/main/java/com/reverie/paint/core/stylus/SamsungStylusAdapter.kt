@@ -36,6 +36,7 @@ class SamsungStylusAdapter : StylusBrandAdapter {
 
     private var lastButtonDownTime: Long = 0L
     private var lastButtonReleaseTime: Long = 0L
+    private var keyDown = false
     private var isButtonCurrentlyDown: Boolean = false
     private var buttonClickCount: Int = 0
     // Samsung Notes 语义: 侧键按住期间发生过落笔(临时橡皮笔画), 松键时不触发单击/长按动作
@@ -101,7 +102,7 @@ class SamsungStylusAdapter : StylusBrandAdapter {
         if (!isSupportedDevice) return false
 
         val buttonState = event.buttonState
-        val isPrimaryBtnDown = (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 ||
+        val isPrimaryBtnDown = keyDown || (buttonState and MotionEvent.BUTTON_PRIMARY) != 0 ||
                 (buttonState and MotionEvent.BUTTON_STYLUS_PRIMARY) != 0 ||
                 (buttonState and MotionEvent.BUTTON_SECONDARY) != 0
 
@@ -114,7 +115,7 @@ class SamsungStylusAdapter : StylusBrandAdapter {
             }
             isButtonCurrentlyDown = true
             lastButtonDownTime = now
-            strokeHappenedSincePress = false
+            strokeHappenedSincePress = event.actionMasked == MotionEvent.ACTION_DOWN
             downX = event.x
             downY = event.y
             if (vm.isStylusHoldActionId(vm.samsungSingleClickAction)) {
@@ -124,6 +125,7 @@ class SamsungStylusAdapter : StylusBrandAdapter {
         } else if (isPrimaryBtnDown && isButtonCurrentlyDown) {
             // 侧键按住期间笔尖接触屏幕并有实质性位移(临时橡皮笔画), 松键时不触发单击/长按动作
             val action = event.actionMasked
+            if (action == MotionEvent.ACTION_DOWN) strokeHappenedSincePress = true
             if (action == MotionEvent.ACTION_MOVE && event.getPressure(0) > 0.01f) {
                 val dx = event.x - downX
                 val dy = event.y - downY
@@ -165,7 +167,7 @@ class SamsungStylusAdapter : StylusBrandAdapter {
         lastButtonReleaseTime = now
 
         // 按住侧键真正画过临时橡皮笔画: 抑制动作 (Samsung Notes 标准行为)
-        if (strokeHappenedSincePress && vm.samsungSideButtonErase) {
+        if (strokeHappenedSincePress && vm.physicalButtons.brandMapping(brand).temporaryTool != null) {
             strokeHappenedSincePress = false
             pendingSingleClickRunnable?.let { handler.removeCallbacks(it) }
             pendingSingleClickRunnable = null
@@ -225,7 +227,7 @@ class SamsungStylusAdapter : StylusBrandAdapter {
      * Flush the pending press so the state machine does not stay latched.
      */
     override fun onStylusHoverExited(vm: PaintViewModel, feedbackManager: StylusFeedbackManager) {
-        if (isButtonCurrentlyDown) {
+        if (isButtonCurrentlyDown && !keyDown) {
             onSideButtonReleased(SystemClock.uptimeMillis(), vm, feedbackManager)
         }
     }
@@ -267,6 +269,7 @@ class SamsungStylusAdapter : StylusBrandAdapter {
                 if (now - lastButtonReleaseTime < MIN_CLICK_INTERVAL_MS) {
                     return true
                 }
+                keyDown = true
                 if (!isButtonCurrentlyDown) {
                     isButtonCurrentlyDown = true
                     lastButtonDownTime = now
@@ -278,6 +281,7 @@ class SamsungStylusAdapter : StylusBrandAdapter {
                 return true
             }
             KeyEvent.ACTION_UP -> {
+                keyDown = false
                 if (isButtonCurrentlyDown) {
                     return onSideButtonReleased(now, vm, feedbackManager)
                 } else {
@@ -315,7 +319,12 @@ class SamsungStylusAdapter : StylusBrandAdapter {
         return false
     }
 
+    override fun onWindowFocusChanged(activity: android.app.Activity, hasFocus: Boolean) {
+        if (!hasFocus) release()
+    }
+
     override fun release() {
+        keyDown = false
         pendingSingleClickRunnable?.let { handler.removeCallbacks(it) }
         pendingSingleClickRunnable = null
         buttonClickCount = 0

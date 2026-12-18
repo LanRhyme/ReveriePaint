@@ -39,7 +39,7 @@ import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.updateHonorDoubleTapAction
 import com.reverie.paint.core.updateHonorHapticsEnabled
 import com.reverie.paint.core.updateHonorPencilModelMode
-import com.reverie.paint.core.updateHonorSideButtonErase
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateHonorSingleClickAction
 import com.reverie.paint.core.detectedHonorPencilModel
 import com.reverie.paint.core.honorPencilModel
@@ -50,19 +50,6 @@ internal fun HonorStylusConfigDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val builtInActionOptions = listOf(
-        stringResource(R.string.stylus_action_switch_brush_eraser) to "toggle_eraser",
-        stringResource(R.string.stylus_action_eraser_mode) to "eraser_mode",
-        stringResource(R.string.stylus_action_follow_system) to "system",
-        stringResource(R.string.stylus_action_undo) to "undo",
-        stringResource(R.string.stylus_action_redo) to "redo",
-        stringResource(R.string.stylus_action_quick_menu) to "toggle_quick_menu",
-        stringResource(R.string.stylus_action_eyedropper) to "tool_picker",
-        stringResource(R.string.stylus_action_prev_tool) to "toggle_last_tool",
-        stringResource(R.string.stylus_action_quick_palette) to "tool_color",
-        stringResource(R.string.stylus_action_none) to "none",
-    )
-    val actionOptions = rememberStylusActionOptions(vm, builtInActionOptions)
 
     val detectedEditionName = stringResource(vm.detectedHonorPencilModel.editionNameRes)
     val modelOptions = listOf(
@@ -90,7 +77,7 @@ internal fun HonorStylusConfigDialog(
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 StylusDialogHeader(
-                    badgeText = "HONOR",
+                    iconRes = R.drawable.ic_pen_honor,
                     title = stringResource(R.string.stylus_honor_title),
                     onClose = onDismiss,
                 )
@@ -106,34 +93,22 @@ internal fun HonorStylusConfigDialog(
                     // 1. 设备硬件规格与型号选择
                     StylusDialogSectionTitle(stringResource(R.string.stylus_honor_model))
                     StylusDialogCard {
-                        val currentModelText = when (vm.honorPencilModelMode) {
-                            "MAGIC_PENCIL_3" -> stringResource(R.string.stylus_honor_model_gen3)
-                            "MAGIC_PENCIL_2" -> stringResource(R.string.stylus_honor_model_gen2)
-                            "MAGIC_PEN" -> stringResource(R.string.stylus_honor_model_pen)
-                            else -> stringResource(R.string.stylus_honor_auto_model, detectedEditionName)
+                        StylusModelPicker(vm.honorPencilModelMode, modelOptions) {
+                            vm.updateHonorPencilModelMode(it)
                         }
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_honor_model),
-                            currentText = currentModelText,
-                            options = modelOptions.map { it.second },
-                            onSelect = { idx ->
-                                vm.updateHonorPencilModelMode(modelOptions[idx].first)
-                            },
-                        )
                         StylusDialogDivider()
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            StylusModelDetails {
                                 Text(
                                     text = stringResource(vm.honorPencilModel.displayNameRes),
                                     color = colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                Spacer(Modifier.width(8.dp))
                                 Box(
                                     modifier = Modifier
                                         .clip(Theme.cornerShape(6.dp))
@@ -162,16 +137,10 @@ internal fun HonorStylusConfigDialog(
                     if (!vm.honorPencilModel.hasPhysicalButton) {
                         StylusDialogSectionTitle(stringResource(R.string.stylus_honor_double_tap))
                         StylusDialogCard {
-                            val doubleClickTitle = actionOptions.find { it.second == vm.honorDoubleTapAction }?.first
-                                ?: actionOptions[0].first
-                            StylusDialogDropdownItem(
-                                title = stringResource(R.string.stylus_honor_double_tap_action),
-                                currentText = doubleClickTitle,
-                                options = actionOptions.map { it.first },
-                                onSelect = { idx ->
-                                    vm.updateHonorDoubleTapAction(actionOptions[idx].second)
-                                },
-                            )
+                            StylusActionRow(
+                                vm, R.string.stylus_honor_double_tap_action, vm.honorDoubleTapAction,
+                                system = true,
+                            ) { vm.updateHonorDoubleTapAction(it) }
                         }
                     }
 
@@ -179,23 +148,15 @@ internal fun HonorStylusConfigDialog(
                     if (vm.honorPencilModel.hasPhysicalButton) {
                         StylusDialogSectionTitle(stringResource(R.string.stylus_honor_side_key))
                         StylusDialogCard {
-                            StylusDialogSwitchItem(
-                                title = stringResource(R.string.stylus_honor_hold_eraser),
-                                summary = stringResource(R.string.stylus_honor_hold_eraser_desc),
-                                checked = vm.honorSideButtonErase,
-                                onCheckedChange = { vm.updateHonorSideButtonErase(it) },
-                            )
+                            BrandHoldRow(vm, StylusBrand.HONOR_MAGIC_PENCIL)
                             StylusDialogDivider()
-                            val singleClickTitle = actionOptions.find { it.second == vm.honorSingleClickAction }?.first
-                                ?: actionOptions.last().first
-                            StylusDialogDropdownItem(
-                                title = stringResource(R.string.stylus_honor_click_action),
-                                currentText = singleClickTitle,
-                                options = actionOptions.map { it.first },
-                                onSelect = { idx ->
-                                    vm.updateHonorSingleClickAction(actionOptions[idx].second)
-                                },
-                            )
+                            StylusActionRow(
+                                vm, R.string.stylus_honor_click_action, vm.honorSingleClickAction,
+                            ) { vm.updateHonorSingleClickAction(it) }
+                            StylusDialogDivider()
+                            StylusActionRow(
+                                vm, R.string.button_double, vm.honorDoubleTapAction, delayMs = 360L,
+                            ) { vm.updateHonorDoubleTapAction(it) }
                         }
                     }
 

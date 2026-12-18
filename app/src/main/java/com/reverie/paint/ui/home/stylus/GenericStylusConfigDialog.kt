@@ -39,23 +39,10 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.stylus.StylusHardwareInspector
 import com.reverie.paint.core.stylus.StylusHardwareSnapshot
-import com.reverie.paint.core.updateGenericDoubleTapAction
 import com.reverie.paint.core.updateGenericHapticsEnabled
-import com.reverie.paint.core.updateGenericLongPressAction
-import com.reverie.paint.core.updateGenericPrimaryButtonAction
-import com.reverie.paint.core.updateGenericSecondaryButtonAction
-import com.reverie.paint.core.updateGenericSideButtonErase
 import com.reverie.paint.core.updateGenericStylusEnabled
-import com.reverie.paint.core.updateGenericTertiaryButtonAction
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
-
-private fun genericActionLabel(
-    options: List<Pair<String, String>>,
-    actionId: String,
-    fallbackIdx: Int,
-): String = options.firstOrNull { it.first == actionId }?.second
-    ?: options[fallbackIdx].second
 
 @Composable
 private fun GenericTelemetryRow(
@@ -109,10 +96,6 @@ internal fun GenericStylusConfigDialog(
     val colors = Theme.current
     val context = LocalContext.current
     val hw = remember(vm.genericStylusEnabled) { StylusHardwareInspector.inspect(context) }
-    val options = rememberStylusIdLabelOptions(vm, stylusActionOptions())
-    val optionLabels = options.map { it.second }
-    val noneIdx = options.lastIndex
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -134,7 +117,7 @@ internal fun GenericStylusConfigDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 StylusDialogHeader(
-                    badgeText = "Android",
+                    iconRes = R.drawable.ic_pen_generic,
                     title = stringResource(R.string.stylus_generic_title),
                     onClose = onDismiss,
                 )
@@ -149,6 +132,20 @@ internal fun GenericStylusConfigDialog(
                         checked = vm.genericStylusEnabled,
                         onCheckedChange = { vm.updateGenericStylusEnabled(it) },
                     )
+                }
+
+                if (vm.genericStylusEnabled) {
+                    Spacer(Modifier.height(14.dp))
+                    PenButtonPanel(vm)
+                    Spacer(Modifier.height(14.dp))
+                    StylusDialogCard {
+                        StylusDialogSwitchItem(
+                            title = stringResource(R.string.stylus_generic_haptics),
+                            summary = stringResource(R.string.stylus_generic_haptics_desc),
+                            checked = vm.genericHapticsEnabled,
+                            onCheckedChange = { vm.updateGenericHapticsEnabled(it) },
+                        )
+                    }
                 }
 
                 // 官方标准硬件能力与电池遥测 (Android 12/14+ InputDevice)
@@ -186,65 +183,6 @@ internal fun GenericStylusConfigDialog(
                         GenericTelemetryRow(
                             label = stringResource(R.string.stylus_generic_hw_axes),
                             value = formatDeclaredAxes(hw),
-                        )
-                    }
-                }
-
-                if (vm.genericStylusEnabled) {
-                    // 侧键行为与反馈
-                    StylusDialogSectionTitle(stringResource(R.string.stylus_generic_side_key))
-                    StylusDialogCard {
-                        StylusDialogSwitchItem(
-                            title = stringResource(R.string.stylus_generic_hold_eraser),
-                            summary = stringResource(R.string.stylus_generic_hold_eraser_desc),
-                            checked = vm.genericSideButtonErase,
-                            onCheckedChange = { vm.updateGenericSideButtonErase(it) },
-                        )
-                        StylusDialogDivider()
-                        StylusDialogSwitchItem(
-                            title = stringResource(R.string.stylus_generic_haptics),
-                            summary = stringResource(R.string.stylus_generic_haptics_desc),
-                            checked = vm.genericHapticsEnabled,
-                            onCheckedChange = { vm.updateGenericHapticsEnabled(it) },
-                        )
-                    }
-
-                    // 三侧键、尾键、双击与长按映射
-                    StylusDialogSectionTitle(stringResource(R.string.stylus_generic_key_mapping))
-                    StylusDialogCard {
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_generic_primary_action),
-                            currentText = genericActionLabel(options, vm.genericPrimaryButtonAction, 0),
-                            options = optionLabels,
-                            onSelect = { idx -> vm.updateGenericPrimaryButtonAction(options[idx].first) },
-                        )
-                        StylusDialogDivider()
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_generic_secondary_action),
-                            currentText = genericActionLabel(options, vm.genericSecondaryButtonAction, 2),
-                            options = optionLabels,
-                            onSelect = { idx -> vm.updateGenericSecondaryButtonAction(options[idx].first) },
-                        )
-                        StylusDialogDivider()
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_generic_tertiary_action),
-                            currentText = genericActionLabel(options, vm.genericTertiaryButtonAction, 4),
-                            options = optionLabels,
-                            onSelect = { idx -> vm.updateGenericTertiaryButtonAction(options[idx].first) },
-                        )
-                        StylusDialogDivider()
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_generic_double_tap_action),
-                            currentText = genericActionLabel(options, vm.genericDoubleTapAction, noneIdx),
-                            options = optionLabels,
-                            onSelect = { idx -> vm.updateGenericDoubleTapAction(options[idx].first) },
-                        )
-                        StylusDialogDivider()
-                        StylusDialogDropdownItem(
-                            title = stringResource(R.string.stylus_generic_long_press_action),
-                            currentText = genericActionLabel(options, vm.genericLongPressAction, noneIdx),
-                            options = optionLabels,
-                            onSelect = { idx -> vm.updateGenericLongPressAction(options[idx].first) },
                         )
                     }
                 }

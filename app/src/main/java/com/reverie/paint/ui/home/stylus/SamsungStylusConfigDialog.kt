@@ -30,23 +30,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.reverie.paint.model.BUTTON_DOUBLE_MS
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.updateSamsungDoubleClickAction
 import com.reverie.paint.core.updateSamsungLongPressAction
-import com.reverie.paint.core.updateSamsungSideButtonErase
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateSamsungSingleClickAction
-
-/** 按 actionId 查选项文案, 未命中时回退到 fallbackIdx 对应文案 */
-@Composable
-private fun actionTitle(
-    options: List<Pair<String, String>>,
-    actionId: String,
-    fallbackIdx: Int,
-): String = options.firstOrNull { it.first == actionId }?.second
-    ?: options[fallbackIdx].second
 
 @Composable
 internal fun SamsungStylusConfigDialog(
@@ -54,9 +46,6 @@ internal fun SamsungStylusConfigDialog(
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
-    val options = rememberStylusIdLabelOptions(vm, stylusActionOptions())
-    val optionLabels = options.map { it.second }
-
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -78,7 +67,7 @@ internal fun SamsungStylusConfigDialog(
                     .verticalScroll(rememberScrollState()),
             ) {
                 StylusDialogHeader(
-                    badgeText = "S Pen",
+                    iconRes = R.drawable.ic_pen_samsung,
                     title = stringResource(R.string.stylus_samsung_title),
                     onClose = onDismiss,
                 )
@@ -88,12 +77,7 @@ internal fun SamsungStylusConfigDialog(
                 // 侧键行为
                 StylusDialogSectionTitle(stringResource(R.string.stylus_samsung_side_key))
                 StylusDialogCard {
-                    StylusDialogSwitchItem(
-                        title = stringResource(R.string.stylus_samsung_hold_eraser),
-                        summary = stringResource(R.string.stylus_samsung_hold_eraser_desc),
-                        checked = vm.samsungSideButtonErase,
-                        onCheckedChange = { vm.updateSamsungSideButtonErase(it) },
-                    )
+                    BrandHoldRow(vm, StylusBrand.SAMSUNG_SPEN)
                 }
 
                 // 侧键动作映射
@@ -106,35 +90,19 @@ internal fun SamsungStylusConfigDialog(
                     modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
                 )
                 StylusDialogCard {
-                    val singleClickTitle = actionTitle(options, vm.samsungSingleClickAction, 0)
-                    StylusDialogDropdownItem(
-                        title = stringResource(R.string.stylus_samsung_click_action),
-                        currentText = singleClickTitle,
-                        options = optionLabels,
-                        onSelect = { idx ->
-                            vm.updateSamsungSingleClickAction(options[idx].first)
-                        },
-                    )
+                    StylusActionRow(
+                        vm, R.string.stylus_samsung_click_action, vm.samsungSingleClickAction,
+                        allowHold = true,
+                    ) { vm.updateSamsungSingleClickAction(it) }
                     StylusDialogDivider()
-                    val doubleClickTitle = actionTitle(options, vm.samsungDoubleClickAction, 1)
-                    StylusDialogDropdownItem(
-                        title = stringResource(R.string.stylus_samsung_double_click_action),
-                        currentText = doubleClickTitle,
-                        options = optionLabels,
-                        onSelect = { idx ->
-                            vm.updateSamsungDoubleClickAction(options[idx].first)
-                        },
-                    )
+                    StylusActionRow(
+                        vm, R.string.stylus_samsung_double_click_action, vm.samsungDoubleClickAction,
+                        delayMs = BUTTON_DOUBLE_MS,
+                    ) { vm.updateSamsungDoubleClickAction(it) }
                     StylusDialogDivider()
-                    val longPressTitle = actionTitle(options, vm.samsungLongPressAction, 3)
-                    StylusDialogDropdownItem(
-                        title = stringResource(R.string.stylus_samsung_long_press_action),
-                        currentText = longPressTitle,
-                        options = optionLabels,
-                        onSelect = { idx ->
-                            vm.updateSamsungLongPressAction(options[idx].first)
-                        },
-                    )
+                    StylusActionRow(
+                        vm, R.string.stylus_samsung_long_press_action, vm.samsungLongPressAction,
+                    ) { vm.updateSamsungLongPressAction(it) }
                 }
 
                 // 隔空挥动手势映射区

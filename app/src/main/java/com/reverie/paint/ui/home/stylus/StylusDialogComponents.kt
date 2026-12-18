@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,59 +42,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
-import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.pluginShortcutsRevision
-import com.reverie.paint.model.dynamicShortcutDefinitions
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
-
-/** 将已启用插件声明的快捷键动作追加到笔身按键「名称 -> actionId」列表末尾 */
-@Composable
-internal fun rememberStylusActionOptions(
-    vm: PaintViewModel,
-    builtIn: List<Pair<String, String>>,
-): List<Pair<String, String>> {
-    val rev = vm.pluginShortcutsRevision
-    val pluginDefs = remember(rev) { dynamicShortcutDefinitions().filter { it.stylusBindable } }
-    val pluginItems = pluginDefs.map { def ->
-        val rawLabel = def.dynamicLabel ?: stringResource(def.nameRes)
-        stringResource(R.string.stylus_action_plugin_prefix, rawLabel) to def.id
-    }
-    return remember(builtIn, pluginItems) {
-        val noneIdx = builtIn.indexOfFirst { it.second == "none" }
-        if (noneIdx >= 0) {
-            builtIn.subList(0, noneIdx) + pluginItems + builtIn.subList(noneIdx, builtIn.size)
-        } else {
-            builtIn + pluginItems
-        }
-    }
-}
-
-/** 将已启用插件声明的快捷键动作追加到「actionId -> 显示文案」列表（保持原内置顺序与 none 末尾） */
-@Composable
-internal fun rememberStylusIdLabelOptions(
-    vm: PaintViewModel,
-    builtIn: List<Pair<String, Int>>,
-): List<Pair<String, String>> {
-    val rev = vm.pluginShortcutsRevision
-    val resolvedBuiltIn = builtIn.map { it.first to stringResource(it.second) }
-    val pluginDefs = remember(rev) { dynamicShortcutDefinitions().filter { it.stylusBindable } }
-    val pluginItems = pluginDefs.map { def ->
-        val rawLabel = def.dynamicLabel ?: stringResource(def.nameRes)
-        def.id to stringResource(R.string.stylus_action_plugin_prefix, rawLabel)
-    }
-    return remember(resolvedBuiltIn, pluginItems) {
-        val noneIdx = resolvedBuiltIn.indexOfFirst { it.first == "none" }
-        if (noneIdx >= 0) {
-            resolvedBuiltIn.subList(0, noneIdx) + pluginItems + resolvedBuiltIn.subList(noneIdx, resolvedBuiltIn.size)
-        } else {
-            resolvedBuiltIn + pluginItems
-        }
-    }
-}
 
 /** 手写笔配置弹窗分组卡片容器 (底色为 panelHi，彻底杜绝内部多层嵌套圆角) */
 @Composable
@@ -129,7 +82,8 @@ internal fun StylusDialogSectionTitle(title: String) {
 /** 弹窗头部 (品牌徽标 + 标题 + 圆形关闭按钮) */
 @Composable
 internal fun StylusDialogHeader(
-    badgeText: String,
+    badgeText: String = "",
+    iconRes: Int? = null,
     title: String,
     onClose: () -> Unit,
 ) {
@@ -150,7 +104,9 @@ internal fun StylusDialogHeader(
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
+                if (iconRes != null) {
+                    Icon(painterResource(iconRes), null, Modifier.size(26.dp), tint = colors.accent)
+                } else Text(
                     text = badgeText,
                     color = colors.accent,
                     fontSize = 11.sp,
@@ -230,10 +186,33 @@ internal fun StylusDialogSwitchItem(
     }
 }
 
+@Composable
+internal fun StylusModelPicker(
+    mode: String,
+    models: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
+) {
+    val current = models.firstOrNull { it.first == mode } ?: models.first()
+    StylusDialogDropdownItem(
+        currentText = current.second,
+        options = models.map { it.second },
+        onSelect = { onSelect(models[it].first) },
+    )
+}
+
+@Composable
+internal fun StylusModelDetails(content: @Composable () -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) { content() }
+}
+
 /** 平整下拉选择条目 */
 @Composable
 internal fun StylusDialogDropdownItem(
-    title: String,
+    title: String? = null,
     currentText: String,
     options: List<String>,
     onSelect: (Int) -> Unit,
@@ -249,15 +228,17 @@ internal fun StylusDialogDropdownItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = title,
-            color = colors.text,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(10.dp))
-        Box {
+        if (title != null) {
+            Text(
+                text = title,
+                color = colors.text,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(10.dp))
+        }
+        Box(if (title == null) Modifier.fillMaxWidth() else Modifier.weight(1.5f, fill = false)) {
             val triggerInteraction = remember { MutableInteractionSource() }
             val triggerShape = RoundedCornerShape(Theme.corners.sm)
             val triggerBg by animateColorAsState(
@@ -282,6 +263,7 @@ internal fun StylusDialogDropdownItem(
             ) {
                 Text(
                     text = currentText,
+                    modifier = Modifier.weight(1f, fill = title == null),
                     color = colors.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
