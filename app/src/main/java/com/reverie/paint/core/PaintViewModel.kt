@@ -374,6 +374,12 @@ class PaintViewModel : ViewModel() {
     internal val smoothingHistP = DoubleArray(SMOOTHING_HISTORY_CAPACITY)
     internal val smoothingHistDist = DoubleArray(SMOOTHING_HISTORY_CAPACITY)
     internal var smoothingHistCount = 0
+    internal val strokeFilters = StrokeFilters()
+    internal var activeSmoothingType = SMOOTHING_BASIC
+    internal var emittedStrokeSample = false
+    internal var emittedTiltX = 0.0
+    internal var emittedTiltY = 0.0
+    internal var emittedRotation = 0.0
 
     data class ToolBrushState(
         val presetIndex: Int = -1,
@@ -862,7 +868,8 @@ class PaintViewModel : ViewModel() {
 
     // Stroke Stabilizer & Smoothing (抖动修正与平滑算法)
     var strokeStabilizer by mutableFloatStateOf(0.0f) // 基础平滑比例: 0.0 ~ 1.0
-    var strokeSmoothingType by mutableIntStateOf(SMOOTHING_BASIC) // 0: 关闭, 1: 基础平滑, 2: 加权平滑 (Krita)
+    var strokeSmoothingType by mutableIntStateOf(SMOOTHING_BASIC)
+    internal var filterOptions by mutableStateOf(StrokeFilterOptions())
     var strokeSmoothnessDistanceMin by mutableDoubleStateOf(30.0)
     var strokeSmoothnessDistanceMax by mutableDoubleStateOf(30.0)
     var strokeSmoothDistanceLocked by mutableStateOf(true)
@@ -1771,6 +1778,9 @@ class PaintViewModel : ViewModel() {
         const val SMOOTHING_OFF = 0
         const val SMOOTHING_BASIC = 1
         const val SMOOTHING_WEIGHTED = 2
+        const val SMOOTHING_DYNAMIC = 3
+        const val SMOOTHING_STABILIZER = 4
+        const val SMOOTHING_PIXEL = 5
         const val SMOOTHING_DISTANCE_MIN = 1.0
         const val SMOOTHING_DISTANCE_MAX = 300.0
         internal const val SMOOTHING_HISTORY_CAPACITY = 128

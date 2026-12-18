@@ -52,6 +52,7 @@ import com.reverie.paint.core.updateStrokeSmoothingType
 import com.reverie.paint.core.updateStrokeSmoothnessDistanceMax
 import com.reverie.paint.core.updateStrokeSmoothnessDistanceMin
 import com.reverie.paint.core.updateStrokeStabilizer
+import com.reverie.paint.core.updateFilterOptions
 import com.reverie.paint.core.updateStrokeTailAggressiveness
 import com.reverie.paint.model.EncloseFillRegionMode
 import com.reverie.paint.model.GuideMode
@@ -374,6 +375,24 @@ private fun applySectionOptions(vm: PaintViewModel, section: String, obj: JSONOb
                 vm.updateStrokeTailAggressiveness(strictDouble(obj, "tailAggressiveness"))
                 updatedAny = true
             }
+            val current = vm.filterOptions
+            val next = current.copy(
+                mass = if (has("mass")) strictDouble(obj, "mass") else current.mass,
+                drag = if (has("drag")) strictDouble(obj, "drag") else current.drag,
+                samples = if (has("samples")) strictInt(obj, "samples") else current.samples,
+                delay = if (has("delay")) strictDouble(obj, "delay") else current.delay,
+                finishCurve = if (has("finishCurve")) strictBoolean(obj, "finishCurve") else current.finishCurve,
+                stabilizeSensors = if (has("stabilizeSensors")) {
+                    strictBoolean(obj, "stabilizeSensors")
+                } else current.stabilizeSensors,
+                weightedSpeed = if (has("weightedSpeed")) {
+                    strictDouble(obj, "weightedSpeed")
+                } else current.weightedSpeed,
+            )
+            if (next != current) vm.updateFilterOptions(next)
+            if (has("mass") || has("drag") || has("samples") || has("delay") ||
+                has("finishCurve") || has("stabilizeSensors") || has("weightedSpeed")
+            ) updatedAny = true
         }
         "fill" -> {
             if (has("tolerance")) {
@@ -592,6 +611,13 @@ private fun buildToolOptionsSectionSnapshot(vm: PaintViewModel, section: String)
         .put("smoothPressure", vm.strokeSmoothPressure)
         .put("scalableDistance", vm.strokeScalableDistance)
         .put("tailAggressiveness", vm.strokeTailAggressiveness)
+        .put("mass", vm.filterOptions.mass)
+        .put("drag", vm.filterOptions.drag)
+        .put("samples", vm.filterOptions.samples)
+        .put("delay", vm.filterOptions.delay)
+        .put("finishCurve", vm.filterOptions.finishCurve)
+        .put("stabilizeSensors", vm.filterOptions.stabilizeSensors)
+        .put("weightedSpeed", vm.filterOptions.weightedSpeed)
     "fill" -> JSONObject()
         .put("tolerance", vm.fillTolerance)
         .put("sampleLayers", vm.fillSampleLayers)

@@ -318,16 +318,28 @@ internal val PaintViewModel.currentBrushPredictionTier: PredictionFidelityTier
         return tier
     }
 
-/**
- * 加权平滑 / 拉绳防抖是否生效。读内存字段, 无 IO, 热路径可直接读。
- * (与 PaintViewModelTools.touchEnd 的 needCatchUp 判定同源)
- */
+private fun PaintViewModel.smoothingActive(mode: Int): Boolean = when (mode) {
+    PaintViewModel.SMOOTHING_OFF -> false
+    PaintViewModel.SMOOTHING_BASIC -> maxOf(strokeStabilizer.toDouble(), brushStreamline) > 0.0
+    PaintViewModel.SMOOTHING_WEIGHTED -> strokeSmoothnessDistanceMin > 0.0 || strokeSmoothnessDistanceMax > 0.0
+    else -> true
+}
+
 internal val PaintViewModel.isStrokeSmoothingActive: Boolean
-    get() = when (strokeSmoothingType) {
-        PaintViewModel.SMOOTHING_OFF -> false
-        PaintViewModel.SMOOTHING_WEIGHTED -> (strokeSmoothnessDistanceMin > 0.0 || strokeSmoothnessDistanceMax > 0.0)
-        else -> maxOf(strokeStabilizer.toDouble(), brushStreamline) > 0.0
-    }
+    get() = smoothingActive(strokeSmoothingType)
+
+internal val PaintViewModel.shouldFinishStroke: Boolean
+    get() = smoothingActive(activeSmoothingType) &&
+        (activeSmoothingType != PaintViewModel.SMOOTHING_STABILIZER || filterOptions.finishCurve)
+
+internal val PaintViewModel.shouldTaperStroke: Boolean
+    get() = activeSmoothingType != PaintViewModel.SMOOTHING_PIXEL &&
+        StrokeTailMath.taperWillRun(brushTaper, lastStrokeDeltaX, lastStrokeDeltaY)
+
+internal fun PaintViewModel.strokeTailPlan(distance: Double) =
+    StrokeTailMath.tailStepPlan(
+        shouldFinishStroke, distance, shouldTaperStroke, pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL,
+    )
 
 /**
  * 前缓冲预览有效分级 (PR #82 review 问题 4)。

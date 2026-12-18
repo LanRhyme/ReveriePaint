@@ -1287,10 +1287,10 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 } else {
                     resolveStrokeTilt(touchTiltX, touchTiltY, hDoc.x, hDoc.y)
                     v.touchMove(hDoc.x, hDoc.y, hP.toDouble(), hTime, strokeTiltX, strokeTiltY, touchRotation, isStylus = isStylus, docToDpScale = docToDpScale)
-                    if (hasSymmetry) {
+                    if (hasSymmetry && v.emittedStrokeSample) {
                         appendSymmetricSamplePair(
                             v.smoothedStrokeX, v.smoothedStrokeY, v.smoothedStrokePressure,
-                            strokeTiltX.toFloat(), strokeTiltY.toFloat(), touchRotation.toFloat(),
+                            v.emittedTiltX.toFloat(), v.emittedTiltY.toFloat(), v.emittedRotation.toFloat(),
                             eventTimeMs = hTime
                         )
                     }
@@ -1544,10 +1544,10 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
                 lastSoundTimeMs = event.eventTime
             }
 
-            if (hasSymmetry) {
+            if (hasSymmetry && v.emittedStrokeSample) {
                 appendSymmetricSamplePair(
                     v.smoothedStrokeX, v.smoothedStrokeY, v.smoothedStrokePressure,
-                    strokeTiltX.toFloat(), strokeTiltY.toFloat(), touchRotation.toFloat(),
+                    v.emittedTiltX.toFloat(), v.emittedTiltY.toFloat(), v.emittedRotation.toFloat(),
                     eventTimeMs = event.eventTime
                 )
                 if (!v.symmetryMirrorLive && !realInk.held) {

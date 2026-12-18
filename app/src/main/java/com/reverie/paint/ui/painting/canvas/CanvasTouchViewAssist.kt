@@ -193,19 +193,14 @@ internal fun CanvasTouchView.appendMirrorCatchUpAndTaper(v: PaintViewModel, even
     val tiltX = strokeTiltX.toFloat()
     val tiltY = strokeTiltY.toFloat()
     val rotation = touchRotation.toFloat()
-    val needCatchUp = when (v.strokeSmoothingType) {
-        PaintViewModel.SMOOTHING_OFF -> false
-        PaintViewModel.SMOOTHING_WEIGHTED ->
-            (v.strokeSmoothnessDistanceMin > 0.0 || v.strokeSmoothnessDistanceMax > 0.0)
-        else -> maxOf(v.strokeStabilizer.toDouble(), v.brushStreamline) > 0.0
-    }
+    val needCatchUp = v.shouldFinishStroke
     // 与 touchEnd 共用同一套步数计划 (tailStepPlan 单一来源); 剩余 ≤0.5px 追赶 0 步,
     // 同样不发零时差重复样本, 保证主/镜像收笔补点总数与位置逐字一致
-    val taperRuns = StrokeTailMath.taperWillRun(v.brushTaper, v.lastStrokeDeltaX, v.lastStrokeDeltaY)
+    val taperRuns = v.shouldTaperStroke
     val tailDx = v.lastStrokeX - v.smoothedStrokeX
     val tailDy = v.lastStrokeY - v.smoothedStrokeY
     val tailRemainingDist = hypot(tailDx.toDouble(), tailDy.toDouble())
-    val tailPlan = StrokeTailMath.tailStepPlan(needCatchUp, tailRemainingDist, taperRuns)
+    val tailPlan = v.strokeTailPlan(tailRemainingDist)
     // 尾锋起点跟着 touchEnd 的推进走: 追赶跑完时 smoothed 已被拉到 lastStroke
     val startP = v.smoothedStrokePressure
     var tailX = v.smoothedStrokeX

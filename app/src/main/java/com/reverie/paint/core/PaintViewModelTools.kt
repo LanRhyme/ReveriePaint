@@ -66,7 +66,11 @@ internal fun PaintViewModel.touchStart(
     inputEventTimeMs: Long = 0L,
     isStylus: Boolean = true,
 ): Boolean {
-    if (x.isNaN() || y.isNaN()) return false
+    if (!x.isFinite() || !y.isFinite()) return false
+    activeSmoothingType = strokeSmoothingType
+    val pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL
+    val startX = if (pixel) StrokeFilters.center(x) else x
+    val startY = if (pixel) StrokeFilters.center(y) else y
     val safePressure = if (pressure.isNaN() || pressure < 0.0) 1.0 else pressure.coerceIn(0.0, 1.0)
     val safeTiltX = if (tiltX.isNaN()) 0.0 else tiltX.coerceIn(-60.0, 60.0)
     val safeTiltY = if (tiltY.isNaN()) 0.0 else tiltY.coerceIn(-60.0, 60.0)
@@ -83,10 +87,10 @@ internal fun PaintViewModel.touchStart(
     onPaintingActivity()
     onStylusStrokeStarted()
     strokeStartInputTimeMs = if (inputEventTimeMs > 0L) inputEventTimeMs else android.os.SystemClock.uptimeMillis()
-    smoothedStrokeX = x
-    smoothedStrokeY = y
-    lastStrokeX = x
-    lastStrokeY = y
+    smoothedStrokeX = startX
+    smoothedStrokeY = startY
+    lastStrokeX = startX
+    lastStrokeY = startY
     lastStrokeDeltaX = 0f
     lastStrokeDeltaY = 0f
     lastStrokeTimeMs = android.os.SystemClock.uptimeMillis()
@@ -226,15 +230,19 @@ internal fun PaintViewModel.touchStart(
         "smudge" -> 3
         else -> 0
     }
-    smoothedStrokeX = x
-    smoothedStrokeY = y
+    smoothedStrokeX = startX
+    smoothedStrokeY = startY
     smoothedStrokePressure = effPressure
-    smoothingHistX[0] = x
-    smoothingHistY[0] = y
+    smoothingHistX[0] = startX
+    smoothingHistY[0] = startY
     smoothingHistP[0] = effPressure
     smoothingHistDist[0] = 0.0
     smoothingHistCount = 1
-    lastInputEventTimeMs = 0L
+    if (activeSmoothingType >= PaintViewModel.SMOOTHING_DYNAMIC) {
+        val samples = if (activeSmoothingType == PaintViewModel.SMOOTHING_STABILIZER) filterOptions.samples else 1
+        strokeFilters.begin(startX, startY, effPressure, safeTiltX, safeTiltY, safeRotation, samples)
+    }
+    lastInputEventTimeMs = if (activeSmoothingType == PaintViewModel.SMOOTHING_DYNAMIC) inputEventTimeMs else 0L
     // A committed stroke discards the engine redo branch. Drop its sidecar entries only
     // after every guard above has passed, so a rejected stroke cannot corrupt redo state.
     anim.storyboard.pendingCueHistory =
@@ -259,23 +267,23 @@ internal fun PaintViewModel.touchStart(
         }
         try {
             ReverieCoreBridge.touchStrokeStartWithSensors(
-                x.toDouble(),
-                y.toDouble(),
+                startX.toDouble(),
+                startY.toDouble(),
                 effPressure,
                 safeTiltX,
                 safeTiltY,
                 safeRotation,
             )
         } catch (_: UnsatisfiedLinkError) {
-            ReverieCoreBridge.touchStrokeStart(x.toDouble(), y.toDouble(), effPressure)
+            ReverieCoreBridge.touchStrokeStart(startX.toDouble(), startY.toDouble(), effPressure)
         }
-        com.reverie.paint.core.plugin.PluginStrokeEvents.postStart(x, y, effPressure.toFloat())
+        com.reverie.paint.core.plugin.PluginStrokeEvents.postStart(startX, startY, effPressure.toFloat())
         // s12-F1: 引擎现在打开的就是这一笔; 镜像批带笔画号, 引擎拒绝不属于本笔的点
         ReverieCoreBridge.setMirrorStrokeSeq(mirrorSeq)
         engineMirrorSeq = mirrorSeq
     }
-    quickShapeCapture?.append(x, y, effPressure.toFloat(), safeTiltX.toFloat(), safeTiltY.toFloat())
-    updateRenderedFrontier(x, y, lastStrokeTimeMs)
+    quickShapeCapture?.append(startX, startY, effPressure.toFloat(), safeTiltX.toFloat(), safeTiltY.toFloat())
+    updateRenderedFrontier(startX, startY, lastStrokeTimeMs)
     // Pen-down instant ink: if the stylus stays still (or moves slower than
     // the sample-spacing gate), paint the start dot after ~1 frame instead
     // of showing nothing until pen-up.
@@ -283,14 +291,14 @@ internal fun PaintViewModel.touchStart(
     // Airbrush: start the hold-still ink timer after the stroke-start op is
     // queued (FIFO keeps the first tick behind touchStrokeStart). Hold-still
     // ticks ARE recorded as same-point STROKE_MOVE samples for replay.
-    startAirbrushIfNeeded(x, y, effPressure)
+    startAirbrushIfNeeded(startX, startY, effPressure)
     // s12: 对称辅助开启时镜像点从落笔起就入队 (PENDING), 渲染线程送进引擎; 引擎为每个镜像
     // 分支建独立 paintop 并接受后转 LIVE (矢量预览关闭, 抬笔不重放)。被拒 (快速路径 / 双笔刷
     // 蒙版 / 引擎绕过选区) 或抬笔时还没确认才走旧的预览 + 抬笔重放。
     // 必须在 CanvasTouchView 追加第一个镜像点之前调用 (touchStart 先于 appendSymmetricSamplePair)。
     mirrorGate.begin(mirrorSeq, drawingGuide.mode == GuideMode.SYMMETRY && drawingGuide.assistedDrawing)
     if (collab.isActive) {
-        reportCollabCursor(x, y, isDrawing = true, force = true)
+        reportCollabCursor(startX, startY, isDrawing = true, force = true)
     }
     return true
 }
@@ -309,7 +317,8 @@ internal fun PaintViewModel.touchMove(
     isStylus: Boolean = true,
     docToDpScale: Float = 1.0f,
 ) {
-    if (x.isNaN() || y.isNaN()) return
+    emittedStrokeSample = false
+    if (!x.isFinite() || !y.isFinite()) return
     val safePressure = if (pressure.isNaN() || pressure < 0.0) 1.0 else pressure.coerceIn(0.0, 1.0)
     val safeTiltX = if (tiltX.isNaN()) 0.0 else tiltX.coerceIn(-60.0, 60.0)
     val safeTiltY = if (tiltY.isNaN()) 0.0 else tiltY.coerceIn(-60.0, 60.0)
@@ -325,8 +334,11 @@ internal fun PaintViewModel.touchMove(
     } else {
         4L
     }
-    val dx = x - lastStrokeX
-    val dy = y - lastStrokeY
+    val pixel = activeSmoothingType == PaintViewModel.SMOOTHING_PIXEL
+    val targetX = if (pixel) StrokeFilters.center(x) else x
+    val targetY = if (pixel) StrokeFilters.center(y) else y
+    val dx = targetX - lastStrokeX
+    val dy = targetY - lastStrokeY
     lastStrokeDeltaX = dx
     lastStrokeDeltaY = dy
     val dist = Math.hypot(dx.toDouble(), dy.toDouble())
@@ -361,12 +373,10 @@ internal fun PaintViewModel.touchMove(
 
     lastStrokeTimeMs = now
     // lastStrokeX/Y 严格保存真实物理落点: 抬笔 touchEnd 收尾补点以它为终点, 绝不过冲
-    lastStrokeX = x
-    lastStrokeY = y
+    lastStrokeX = targetX
+    lastStrokeY = targetY
 
     // 真实笔触与录制严格走真实物理采样点 (对齐 CSP/Procreate 标准, 预测只上前缓冲显示, 绝不进文档与录制)
-    val targetX = x
-    val targetY = y
     if (collab.isActive) {
         reportCollabCursor(targetX, targetY, isDrawing = true)
     }
@@ -375,7 +385,38 @@ internal fun PaintViewModel.touchMove(
     var effY = targetY
     var effP = effPressure
 
-    when (strokeSmoothingType) {
+    emittedTiltX = safeTiltX
+    emittedTiltY = safeTiltY
+    emittedRotation = safeRotation
+    when (activeSmoothingType) {
+        PaintViewModel.SMOOTHING_DYNAMIC -> {
+            val options = filterOptions
+            strokeFilters.dynamic(targetX, targetY, dt, options.mass, options.drag)
+            effX = strokeFilters.x
+            effY = strokeFilters.y
+            lastInputEventTimeMs = inputEventTimeMs
+        }
+        PaintViewModel.SMOOTHING_PIXEL, PaintViewModel.SMOOTHING_STABILIZER -> {
+            lastInputEventTimeMs = inputEventTimeMs
+            val emit = if (pixel) {
+                strokeFilters.pixel(targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation)
+            } else {
+                val options = filterOptions
+                val host = canvasHost
+                val zoom = ((host?.canvasZoom ?: 1f) * (host?.canvasFitScale ?: 1f)).coerceAtLeast(0.001f)
+                strokeFilters.stabilize(
+                    targetX, targetY, effPressure, safeTiltX, safeTiltY, safeRotation,
+                    options.delay / zoom, options.stabilizeSensors,
+                )
+            }
+            if (!emit) return
+            effX = strokeFilters.x
+            effY = strokeFilters.y
+            effP = strokeFilters.pressure
+            emittedTiltX = strokeFilters.tiltX
+            emittedTiltY = strokeFilters.tiltY
+            emittedRotation = strokeFilters.rotation
+        }
         PaintViewModel.SMOOTHING_OFF -> {
             smoothedStrokeX = targetX
             smoothedStrokeY = targetY
@@ -418,7 +459,8 @@ internal fun PaintViewModel.touchMove(
                 val zoomCoeff = if (strokeScalableDistance && effectiveZoom > 0.001) 1.0 / effectiveZoom else 1.0
 
                 // Normalized speed in range [0.0, 1.0] (0 = slow/fine lines, 1 = rapid sweep)
-                val speed = ((dist * (if (strokeScalableDistance) effectiveZoom else 1.0)) / eventDt.toDouble() / 2.5).coerceIn(0.0, 1.0)
+                val travel = dist * (if (strokeScalableDistance) effectiveZoom else 1.0)
+                val speed = (travel / eventDt / filterOptions.weightedSpeed).coerceIn(0.0, 1.0)
                 val effDist = zoomCoeff * ((1.0 - speed) * strokeSmoothnessDistanceMax + speed * strokeSmoothnessDistanceMin)
                 val baseSigma = effDist / 3.0
                 // Adaptive sigma floor ensures multi-point smoothing even when stylus moves fast or on high-DPI screens
@@ -507,8 +549,12 @@ internal fun PaintViewModel.touchMove(
             }
         }
     }
-    quickShapeCapture?.append(effX, effY, effP.toFloat(), safeTiltX.toFloat(), safeTiltY.toFloat())
-    queueStrokeMove(effX, effY, effP, inputEventTimeMs, safeTiltX, safeTiltY, safeRotation)
+    smoothedStrokeX = effX
+    smoothedStrokeY = effY
+    smoothedStrokePressure = effP
+    emittedStrokeSample = true
+    quickShapeCapture?.append(effX, effY, effP.toFloat(), emittedTiltX.toFloat(), emittedTiltY.toFloat())
+    queueStrokeMove(effX, effY, effP, inputEventTimeMs, emittedTiltX, emittedTiltY, emittedRotation)
 }
 
 internal fun PaintViewModel.touchEnd(
@@ -531,19 +577,15 @@ internal fun PaintViewModel.touchEnd(
     strokesSinceLastAutoSave++
     onPaintingActivity()
 
-    val needCatchUp = when (strokeSmoothingType) {
-        PaintViewModel.SMOOTHING_OFF -> false
-        PaintViewModel.SMOOTHING_WEIGHTED -> (strokeSmoothnessDistanceMin > 0.0 || strokeSmoothnessDistanceMax > 0.0)
-        else -> maxOf(strokeStabilizer.toDouble(), brushStreamline) > 0.0
-    }
+    val needCatchUp = shouldFinishStroke
     // R4-B: 追赶点(含尾锋点)总数 ≤ 3 步, 每步时间戳 +4ms, 压感从平滑值线性过渡到末端压感。
     // 步数计划由 StrokeTailMath.tailStepPlan 单一来源分配 (与镜像收笔逐字对齐);
     // 剩余距离 ≤ 0.5px 时追赶 0 步 —— 不再发零时差重复样本 (原 else 补点已删)。
-    val taperRuns = StrokeTailMath.taperWillRun(brushTaper, lastStrokeDeltaX, lastStrokeDeltaY)
+    val taperRuns = shouldTaperStroke
     val tailDx = lastStrokeX - smoothedStrokeX
     val tailDy = lastStrokeY - smoothedStrokeY
     val tailRemainingDist = Math.hypot(tailDx.toDouble(), tailDy.toDouble())
-    val tailPlan = StrokeTailMath.tailStepPlan(needCatchUp, tailRemainingDist, taperRuns)
+    val tailPlan = strokeTailPlan(tailRemainingDist)
     // 尾锋起点跟着追赶终点走: 追赶跑完时 smoothed 已被拉到 lastStroke
     val tailStartP = smoothedStrokePressure
     var tailLastX = smoothedStrokeX

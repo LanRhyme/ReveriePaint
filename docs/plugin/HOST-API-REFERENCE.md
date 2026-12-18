@@ -256,7 +256,7 @@
 
 | 分段 (`section`) | 可读写键及说明 |
 |---|---|
-| `stabilizer` | `type` (`0` 关闭 / `1` 基础 / `2` 加权)、`amount` (`0..1`)、`distanceMin` (`1..300`)、`distanceMax` (`1..300`)、`distanceLocked` (`bool`)、`smoothPressure` (`bool`)、`scalableDistance` (`bool`)、`tailAggressiveness` (`0..1`) |
+| `stabilizer` | `type` (`0` 关闭 / `1` 基础 / `2` 加权 / `3` 动态笔刷 / `4` 稳定器 / `5` 像素完美)、`amount` (`0..1`)、`distanceMin` (`1..300`)、`distanceMax` (`1..300`)、`distanceLocked` (`bool`)、`smoothPressure` (`bool`)、`scalableDistance` (`bool`)、`tailAggressiveness` (`0..1`)、`weightedSpeed` (加权模式达到最小距离的速度，`0.1..10` px/ms)、`mass` 和 `drag` (动态笔刷，`0..1`)、`samples` (稳定器，`1..300` 整数)、`delay` (延迟半径，`0..100` 屏幕像素)、`finishCurve` 和 `stabilizeSensors` (`bool`) |
 | `fill` | `tolerance` (`1..100`)、`sampleLayers` (`0` 当前层 / `1` 全部图层)、`expand` (`-32..64`)、`feather` (`0..32`)、`closeGap` (`0..32`)、`opacity` (`0..1`)、`compositeOp` (`"normal"` / `"multiply"` / `"screen"` / `"overlay"` / `"darken"` / `"lighten"` / `"difference"`) |
 | `encloseFill` | `tolerance` (`1..100`)、`sampleLayers` (`0..1`)、`expand` (`-16..32`)、`feather` (`0..32`)、`closeGap` (`0..32`)、`regionMode` (`"all"` / `"transparent"` / `"specific_color"` / `"except_specific_color"` 或 `0..3`)、`includeContour` (`bool`)、`erase` (`bool`)、`specificColor` (`#RRGGBB` / `#AARRGGBB`) |
 | `selection` | `mode` (`0` 替换 / `1` 相加 / `2` 相减 / `3` 相交)、`lassoSubMode` (`0` 自由 / `1` 折线 / `2` 混合)、`tolerance` (`1..100`)、`sampleLayers` (`0..1`)、`feather` (`0..32`)、`closeGap` (`0..32`)、`expand` (`-64..64`)、`smooth` (`0..32`) |

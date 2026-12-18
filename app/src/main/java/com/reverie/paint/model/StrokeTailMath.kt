@@ -98,7 +98,14 @@ object StrokeTailMath {
      * 单一来源防两侧不齐)。不变式: 追赶 + 尾锋总数 ≤ [TAIL_STEP_BUDGET];
      * 剩余距离 ≤ 0.5px 时追赶 0 步 (不再发零时差重复样本), 尾锋独占预算。
      */
-    fun tailStepPlan(needCatchUp: Boolean, remainingDist: Double, taperRuns: Boolean): TailStepPlan {
+    fun tailStepPlan(
+        needCatchUp: Boolean,
+        remainingDist: Double,
+        taperRuns: Boolean,
+        pixel: Boolean = false,
+    ): TailStepPlan {
+        // Only flush the final pixel center, never interpolate fractional cells.
+        if (pixel) return TailStepPlan(if (needCatchUp && remainingDist > 0.5) 1 else 0, 0)
         var budget = TAIL_STEP_BUDGET
         if (taperRuns && budget > 1) budget -= 1 // 尾锋至少留 1 步
         val catchUp = if (needCatchUp) catchUpStepCount(remainingDist, budget) else 0
