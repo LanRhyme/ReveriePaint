@@ -267,6 +267,9 @@ internal fun PaintViewModel.updateCanvasGridSizeDp(sizeDp: Int) {
     }
 }
 
+// 保留旧版键名，确保主题切换与启动恢复使用相同的偏好设置。
+internal const val PREF_MONET_ENABLED = "monetEnabled"
+
 internal fun PaintViewModel.updateAccentColor(hex: String) {
     accentColorHex = hex
     monetEnabled = false
@@ -274,7 +277,7 @@ internal fun PaintViewModel.updateAccentColor(hex: String) {
         prefs
             .edit()
             .putString("accentColor", hex)
-            .putBoolean("monetEnabled", false)
+            .putBoolean(PREF_MONET_ENABLED, false)
             .apply()
     }
     applyCurrentTheme()
@@ -285,7 +288,7 @@ internal fun PaintViewModel.updateMonetEnabled(enable: Boolean) {
     if (isAppContextReady()) {
         prefs
             .edit()
-            .putBoolean("monetEnabled", enable)
+            .putBoolean(PREF_MONET_ENABLED, enable)
             .apply()
     }
     applyCurrentTheme()

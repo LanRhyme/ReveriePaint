@@ -312,7 +312,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         if (!prefs.getBoolean("workspace_setup_completed_v1", false)) {
             showWorkspaceSetupDialog = true
         }
-        monetEnabled = prefs.getBoolean("monetEnabled", true) &&
+        monetEnabled = prefs.getBoolean(PREF_MONET_ENABLED, true) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         themeMode = prefs.getString("themeMode", "DARK") ?: "DARK"
         themeContrast = prefs.getString("themeContrast", "STANDARD") ?: "STANDARD"
