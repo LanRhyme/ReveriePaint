@@ -2785,6 +2785,9 @@
     <string name="stylus_pressure_smoothing_title">Pressure Smoothing</string>
     <string name="stylus_pressure_smoothing_desc">Smooth rapid pressure spikes in time to reduce sudden brush size jumps, independent of stroke stabilization</string>
     <string name="stylus_brand_devices">Pens and drawing tablets</string>
+    <string name="stylus_other_devices">Other devices</string>
+    <string name="stylus_all_devices">All devices</string>
+    <string name="stylus_device_enabled">Enabled</string>
     <string name="stylus_oppo_features">Barrel taps, swipes and haptics</string>
     <string name="stylus_huawei_features">Double-tap, squeeze or side button by model</string>
     <string name="stylus_honor_features">Barrel taps or a physical side button</string>

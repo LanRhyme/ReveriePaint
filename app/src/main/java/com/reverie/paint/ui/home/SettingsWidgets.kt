@@ -883,6 +883,7 @@ internal fun SettingStylusDeviceRow(
     summary: String,
     isCurrentDevice: Boolean,
     isConnected: Boolean = false,
+    isEnabled: Boolean = false,
     modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(Theme.corners.card),
     onClick: (() -> Unit)? = null,
@@ -942,7 +943,7 @@ internal fun SettingStylusDeviceRow(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                             }
-                        } else if (isCurrentDevice) {
+                        } else if (isCurrentDevice || isEnabled) {
                             Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
@@ -951,7 +952,10 @@ internal fun SettingStylusDeviceRow(
                                     .padding(horizontal = 7.dp, vertical = 1.5.dp),
                             ) {
                                 Text(
-                                    text = stringResource(R.string.stylus_model_supported),
+                                    text = stringResource(
+                                        if (isEnabled) R.string.stylus_device_enabled
+                                        else R.string.stylus_model_supported,
+                                    ),
                                     color = colors.subText,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,

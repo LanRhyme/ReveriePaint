@@ -4,12 +4,11 @@
 
 package com.reverie.paint.ui.home
 
+import android.hardware.input.InputManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -31,6 +29,8 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +49,9 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.getOrCreateTabletManager
 import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.StylusDeviceDetected
+import com.reverie.paint.ui.components.ReDropdownMenu
+import com.reverie.paint.ui.components.ReDropdownMenuItem
+import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.home.stylus.VolumeKeysDialog
 import com.reverie.paint.ui.home.stylus.CompactPressureCurveCard
 import com.reverie.paint.ui.home.stylus.GraphicsTabletConfigDialog
@@ -112,7 +115,9 @@ internal fun StylusSettingsSubPage(
 
     val stylusDriver = remember { vm.getOrCreateStylusDriver(context) }
     val tabletManager = remember { vm.getOrCreateTabletManager(context) }
+    val inputRevision = rememberInputDeviceRevision()
     val detectedDevices = remember(
+        inputRevision,
         vm.genericStylusEnabled,
         vm.oppoPencilModelMode,
         vm.huaweiPencilModelMode,
@@ -124,6 +129,7 @@ internal fun StylusSettingsSubPage(
         stylusDriver.detectDevices(context)
     }
     val tabletSnapshot = remember(
+        inputRevision,
         vm.tabletStatusRevision,
         vm.tabletUsbStreaming,
         vm.tabletAdapterEnabled,
@@ -169,6 +175,7 @@ internal fun StylusSettingsSubPage(
                 devices = detectedDevices,
                 volumeEnabled = vm.physicalButtons.volume(true).enabled || vm.physicalButtons.volume(false).enabled,
                 tabletConnected = tabletSnapshot.connected,
+                tabletEnabled = vm.tabletAdapterEnabled,
                 tabletSummary = if (tabletSnapshot.connected) {
                     stringResource(
                         R.string.tablet_row_connected,
@@ -469,6 +476,7 @@ internal fun StylusDeviceList(
     devices: List<StylusDeviceDetected>,
     volumeEnabled: Boolean,
     tabletConnected: Boolean,
+    tabletEnabled: Boolean,
     tabletSummary: String,
     onDevice: (StylusBrand) -> Unit,
     onTablet: () -> Unit,
@@ -493,57 +501,58 @@ internal fun StylusDeviceList(
             onClick = onVolume,
         )
     }
-    SettingCategoryTitle(stringResource(R.string.stylus_brand_devices))
-    val pens = devices.filter { it.brand != StylusBrand.GENERIC }
-    val total = pens.size + 1
-    val tabletIndex = if (tabletConnected) 0 else pens.size
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wide = maxWidth >= 680.dp && LocalConfiguration.current.fontScale <= 1.3f
-        val promoteFirst = wide && total % 2 == 1 &&
-            (tabletConnected || pens.firstOrNull()?.isConnected == true)
-        val rows = when {
-            promoteFirst -> listOf(listOf(0)) + (1 until total).chunked(2)
-            wide -> (0 until total).chunked(2)
-            else -> (0 until total).chunked(1)
+    val tablet = DeviceEntry(
+        title = stringResource(R.string.tablet_row_title),
+        icon = R.drawable.ic_pen_tablet,
+        summary = tabletSummary,
+        connected = tabletConnected,
+        enabled = tabletEnabled,
+        onClick = onTablet,
+    )
+    val entries = buildList {
+        if (tabletConnected) add(tablet)
+        for (device in devices) {
+            if (device.brand != StylusBrand.GENERIC) add(penEntry(device, onDevice))
         }
-        Column(verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 3.dp)) {
-            for (indices in rows) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    for (index in indices) {
-                        val shape = if (wide) settingGroupShape(0, 1) else settingGroupShape(index, total)
-                        val modifier = Modifier.weight(1f).fillMaxHeight()
-                        if (index == tabletIndex) {
-                            SettingStylusDeviceRow(
-                                title = stringResource(R.string.tablet_row_title),
-                                iconRes = R.drawable.ic_pen_tablet,
-                                summary = tabletSummary,
-                                isCurrentDevice = tabletConnected,
-                                isConnected = tabletConnected,
-                                shape = shape,
-                                modifier = modifier,
-                                onClick = onTablet,
-                            )
-                        } else {
-                            val device = pens[if (index > tabletIndex) index - 1 else index]
-                            StylusPenRow(device, modifier, shape, onDevice)
-                        }
-                    }
-                }
-            }
+        if (!tabletConnected) add(tablet)
+    }
+    val (visible, others) = entries.partition { it.connected || it.supported || it.enabled }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            SettingCategoryTitle(stringResource(R.string.stylus_brand_devices))
+        }
+        if (others.isNotEmpty()) {
+            OtherDevicesMenu(others, hasVisibleDevices = visible.isNotEmpty())
+        }
+    }
+    SettingGroup {
+        visible.forEachIndexed { index, item ->
+            SettingStylusDeviceRow(
+                title = item.title,
+                iconRes = item.icon,
+                summary = item.summary,
+                isCurrentDevice = item.supported,
+                isConnected = item.connected,
+                isEnabled = item.enabled,
+                shape = settingGroupShape(index, visible.size),
+                onClick = item.onClick,
+            )
         }
     }
 }
 
+private data class DeviceEntry(
+    val title: String,
+    val icon: Int,
+    val summary: String,
+    val connected: Boolean,
+    val supported: Boolean = false,
+    val enabled: Boolean = false,
+    val onClick: () -> Unit,
+)
+
 @Composable
-private fun StylusPenRow(
-    device: StylusDeviceDetected,
-    modifier: Modifier,
-    shape: RoundedCornerShape,
-    onDevice: (StylusBrand) -> Unit,
-) {
+private fun penEntry(device: StylusDeviceDetected, onDevice: (StylusBrand) -> Unit): DeviceEntry {
     val (icon, features) = when (device.brand) {
         StylusBrand.OPPO_ONEPLUS -> R.drawable.ic_pen_oppo to R.string.stylus_oppo_features
         StylusBrand.HUAWEI_MPENCIL -> R.drawable.ic_pen_huawei to R.string.stylus_huawei_features
@@ -551,16 +560,60 @@ private fun StylusPenRow(
         StylusBrand.SAMSUNG_SPEN -> R.drawable.ic_pen_samsung to R.string.stylus_samsung_features
         StylusBrand.XIAOMI_STYLUS -> R.drawable.ic_pen_xiaomi to R.string.stylus_xiaomi_features
         StylusBrand.VIVO_PENCIL -> R.drawable.ic_pen_vivo to R.string.stylus_vivo_features
-        StylusBrand.GENERIC -> return
+        StylusBrand.GENERIC -> R.drawable.ic_pen_generic to R.string.stylus_generic_features
     }
-    SettingStylusDeviceRow(
+    return DeviceEntry(
         title = device.deviceName,
-        iconRes = icon,
+        icon = icon,
         summary = stringResource(features),
-        isCurrentDevice = device.isCurrentDeviceSupported,
-        isConnected = device.isConnected,
-        shape = shape,
-        modifier = modifier,
+        connected = device.isConnected,
+        supported = device.isCurrentDeviceSupported,
         onClick = { onDevice(device.brand) },
     )
+}
+
+@Composable
+private fun OtherDevicesMenu(devices: List<DeviceEntry>, hasVisibleDevices: Boolean) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(Modifier.padding(top = 10.dp, bottom = 4.dp)) {
+        ReTextButton(
+            text = stringResource(if (hasVisibleDevices) R.string.stylus_other_devices else R.string.stylus_all_devices),
+            icon = R.drawable.ic_chevron_down,
+            onClick = { expanded = true },
+            fontSize = 12.sp,
+        )
+        ReDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            maxWidth = 340.dp,
+        ) {
+            for (device in devices) {
+                ReDropdownMenuItem(
+                    text = device.title,
+                    icon = device.icon,
+                    onClick = {
+                        expanded = false
+                        device.onClick()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberInputDeviceRevision(): Int {
+    val context = LocalContext.current
+    var revision by remember { mutableIntStateOf(0) }
+    DisposableEffect(context) {
+        val manager = context.getSystemService(InputManager::class.java)
+        val listener = object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) { revision++ }
+            override fun onInputDeviceRemoved(deviceId: Int) { revision++ }
+            override fun onInputDeviceChanged(deviceId: Int) { revision++ }
+        }
+        manager?.registerInputDeviceListener(listener, null)
+        onDispose { manager?.unregisterInputDeviceListener(listener) }
+    }
+    return revision
 }

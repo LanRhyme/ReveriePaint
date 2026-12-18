@@ -2744,6 +2744,9 @@
     <string name="stylus_pressure_smoothing_title">压感平滑</string>
     <string name="stylus_pressure_smoothing_desc">对曲线映射后的压感作时域平滑，抑制快速压感变化引起的笔刷粗细突变（独立于笔画防抖生效）</string>
     <string name="stylus_brand_devices">品牌手写笔与数位板</string>
+    <string name="stylus_other_devices">其他设备</string>
+    <string name="stylus_all_devices">全部设备</string>
+    <string name="stylus_device_enabled">已启用</string>
     <string name="stylus_oppo_features">笔身双击、滑动与振动反馈</string>
     <string name="stylus_huawei_features">笔身双击、轻捏或侧键，依型号而定</string>
     <string name="stylus_honor_features">笔身双击或实体侧键</string>
