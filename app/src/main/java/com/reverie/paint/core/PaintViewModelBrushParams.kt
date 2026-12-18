@@ -16,6 +16,7 @@ import com.reverie.paint.core.brushstore.BrushThumbStore
 import com.reverie.paint.core.brushstore.ControlId
 import com.reverie.paint.core.brushstore.EffectivePresetBuilder
 import com.reverie.paint.core.brushstore.KppSensors
+import com.reverie.paint.core.brushstore.PaintOpIds
 import java.io.File
 import kotlinx.coroutines.Job
 
@@ -116,6 +117,10 @@ import kotlinx.coroutines.Job
     }
 
     internal fun PaintViewModel.updateBrushTextureEnabled(v: Boolean) {
+        // Shape_fill has no pattern in its KPP. Bind the paper shown by the studio on first use.
+        if (v && brushTexturePattern.isBlank() && PaintOpIds.canonical(brushPaintOpId) == PaintOpIds.EXPERIMENT) {
+            updateBrushTexturePattern("03_default-paper.png")
+        }
         brushParams = brushParams.copy(textureEnabled = v)
         BrushStoreVm.stage(this, ControlId.TEXTURE_ENABLED, v)
     }

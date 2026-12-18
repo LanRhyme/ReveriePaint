@@ -63,6 +63,7 @@
 
 | 文件 | 改了什么 | 冲突策略 |
 |---|---|---|
+`plugins/paintops/experiment/kis_experiment_paintop.{cpp,h}` | 套索前景色填充支持纹理叠加 | 保留画布坐标采样、先纹理后裁剪和变化区域分块刷新 |
 `libs/image/kis_marker_painter.cpp` | ① 标准覆盖混合 ② 边缘像素 `COMPOSITE_OVER` 替代裸 memcpy | 保留本地（上游若重写 marker painter，要把两处语义搬进去） |
 `libs/image/kis_image_config.cpp` | 抬高 Swap 软限制阈值 | 合并取较大值 |
 `libs/image/tiles3/swap/kis_chunk_allocator.{cpp,h}`、`kis_swapped_data_store.cpp` | 槽位耗尽不再 qFatal | 保留本地 |

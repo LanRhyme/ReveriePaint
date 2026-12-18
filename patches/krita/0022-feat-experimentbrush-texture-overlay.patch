@@ -1,0 +1,167 @@
+From 80580199aafa929b913c0dc78aad76a0d8961632 Mon Sep 17 00:00:00 2001
+From: LanRhyme <113491998+LanRhyme@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 18:19:58 +0800
+Subject: [PATCH] =?UTF-8?q?feat(experimentbrush):=20=E6=94=AF=E6=8C=81?=
+ =?UTF-8?q?=E6=8C=89=E7=94=BB=E5=B8=83=E5=9D=90=E6=A0=87=E4=B8=BA=E5=A5=97?=
+ =?UTF-8?q?=E7=B4=A2=E5=A1=AB=E5=85=85=E5=8F=A0=E5=8A=A0=E7=BA=B9=E7=90=86?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+复用 KisTextureOption，仅重绘变化区域，分块复用笔印与路径遮罩。纹理处理后再应用路径覆盖率，保留无纹理和图案填充原有路径。
+
+Android 双 ABI 编译通过，模拟器实测 Shape_fill 纯色、纹理对齐、缩放、强度、撤销和重做。
+---
+ .../experiment/kis_experiment_paintop.cpp     | 79 ++++++++++++++++++-
+ .../experiment/kis_experiment_paintop.h       | 11 ++-
+ 2 files changed, 86 insertions(+), 4 deletions(-)
+
+diff --git a/plugins/paintops/experiment/kis_experiment_paintop.cpp b/plugins/paintops/experiment/kis_experiment_paintop.cpp
+index 52ecbe71..3e36471b 100644
+--- a/plugins/paintops/experiment/kis_experiment_paintop.cpp
++++ b/plugins/paintops/experiment/kis_experiment_paintop.cpp
+@@ -11,5 +11,10 @@
+ #include <cmath>
+
++#include <QPainter>
+ #include <QPainterPath>
++#include <kis_fixed_paint_device.h>
++#include <kis_texture_option.h>
++#include <KoCanvasResourcesInterface.h>
++#include <KoCanvasResourcesIds.h>
+
+ #include <KoCompositeOpRegistry.h>
+@@ -54,4 +59,23 @@ KisExperimentPaintOp::KisExperimentPaintOp(const KisPaintOpSettingsSP settings,
+     }
+
++    if (m_fillStyle == KisPainter::FillStyleForegroundColor &&
++        settings->getBool("Texture/Pattern/Enabled", false)) {
++        const auto canvas = settings->canvasResourcesInterface();
++        KisBrushTextureFlags flags = SupportsLightnessMode;
++        if (canvas && canvas->resource(KoCanvasResource::CurrentGradient).value<KoAbstractGradientSP>()) {
++            flags |= SupportsGradientMode;
++        }
++        auto texture = std::make_unique<KisTextureOption>(
++            settings.data(), settings->resourcesInterface(), canvas,
++            painter->device()->defaultBounds()->currentLevelOfDetail(), flags);
++        if (texture->m_enabled) {
++            m_coverage = QImage(256, 256, QImage::Format_Alpha8);
++            if (!m_coverage.isNull()) {
++                m_textureDab = painter->device()->createCompositionSourceDeviceFixed();
++                m_texture = std::move(texture);
++            }
++        }
++    }
++
+     // Mirror options set with appropriate color, pattern, and fillStyle
+     if (m_useMirroring) {
+@@ -74,5 +98,5 @@ KisExperimentPaintOp::~KisExperimentPaintOp()
+ }
+
+-void KisExperimentPaintOp::paintRegion(const KisRegion &changedRegion)
++void KisExperimentPaintOp::paintRegion(const KisRegion &changedRegion, const KisPaintInformation &info)
+ {
+     if (m_windingFill) {
+@@ -80,4 +104,9 @@ void KisExperimentPaintOp::paintRegion(const KisRegion &changedRegion)
+     }
+
++    if (m_texture) {
++        paintTexturedRegion(changedRegion, info);
++        return;
++    }
++
+     if (m_useMirroring) {
+         m_originalPainter->setAntiAliasPolygonFill(!m_hardEdge);
+@@ -100,4 +129,48 @@ void KisExperimentPaintOp::paintRegion(const KisRegion &changedRegion)
+ }
+
++void KisExperimentPaintOp::paintTexturedRegion(const KisRegion &changedRegion, const KisPaintInformation &info)
++{
++    // Rebuild each changed tile from the foreground, never from an already textured preview.
++    // Apply path coverage last: even additive texture modes must not paint outside the lasso.
++    const QRegion dirty = changedRegion.toQRegion();
++    const KoColorSpace *cs = m_textureDab->colorSpace();
++    KoColor color = painter()->paintColor();
++    color.convertTo(cs);
++    if (!m_useMirroring) painter()->setCompositeOpId(COMPOSITE_COPY);
++
++    QPainter mask(&m_coverage);
++    mask.setRenderHint(QPainter::Antialiasing, !m_hardEdge);
++    mask.setCompositionMode(QPainter::CompositionMode_Source);
++    for (const QRect &rect : dirty) {
++        for (int y = rect.y(); y <= rect.bottom(); y += m_coverage.height()) {
++            for (int x = rect.x(); x <= rect.right(); x += m_coverage.width()) {
++                const QRect tile = QRect(QPoint(x, y), m_coverage.size()) & rect;
++                const QRect local(QPoint(), tile.size());
++                mask.resetTransform();
++                mask.setClipRect(local);
++                mask.fillRect(local, Qt::transparent);
++                mask.translate(-x, -y);
++                mask.fillPath(m_path, Qt::white);
++
++                m_textureDab->setRect(local);
++                m_textureDab->lazyGrowBufferWithoutInitialization();
++                m_textureDab->fill(local, color);
++                m_texture->apply(m_textureDab, tile.topLeft(), info);
++                quint8 *row = m_textureDab->data();
++                for (int i = 0; i < tile.height(); ++i) {
++                    cs->applyAlphaU8Mask(row, m_coverage.constScanLine(i), tile.width());
++                    row += tile.width() * cs->pixelSize();
++                }
++                if (m_useMirroring) {
++                    m_originalDevice->writeBytes(m_textureDab->data(), tile);
++                    painter()->renderDabWithMirroringNonIncremental(tile, m_originalDevice);
++                } else {
++                    painter()->bltFixed(tile.topLeft(), m_textureDab, local);
++                }
++            }
++        }
++    }
++}
++
+ QPointF KisExperimentPaintOp::speedCorrectedPosition(const KisPaintInformation& pi1,
+         const KisPaintInformation& pi2)
+@@ -229,10 +302,10 @@ void KisExperimentPaintOp::paintLine(const KisPaintInformation &pi1, const KisPa
+                 }
+
+-                paintRegion(changedRegion);
++                paintRegion(changedRegion, pi2);
+                 m_lastPaintedPath = m_path;
+             }
+             else if (!m_savedPoints.isEmpty()) {
+                 KisRegion changedRegion = KritaUtils::splitTriangles(m_center, m_savedPoints);
+-                paintRegion(changedRegion);
++                paintRegion(changedRegion, pi2);
+             }
+
+diff --git a/plugins/paintops/experiment/kis_experiment_paintop.h b/plugins/paintops/experiment/kis_experiment_paintop.h
+index f32887f5..468f2680 100644
+--- a/plugins/paintops/experiment/kis_experiment_paintop.h
++++ b/plugins/paintops/experiment/kis_experiment_paintop.h
+@@ -8,5 +8,7 @@
+ #define KIS_EXPERIMENT_PAINTOP_H_
+
++#include <QImage>
+ #include <QPainterPath>
++#include <memory>
+
+ #include <klocalizedstring.h>
+@@ -22,4 +24,5 @@ class QPointF;
+ class KisPainter;
+ class KisRegion;
++class KisTextureOption;
+
+ class KisExperimentPaintOp : public KisPaintOp
+@@ -39,5 +42,11 @@ protected:
+
+ private:
+-    void paintRegion(const KisRegion &changedRegion);
++    void paintRegion(const KisRegion &changedRegion, const KisPaintInformation &info);
++    void paintTexturedRegion(const KisRegion &changedRegion, const KisPaintInformation &info);
++
++    std::unique_ptr<KisTextureOption> m_texture;
++    KisFixedPaintDeviceSP m_textureDab;
++    QImage m_coverage;
++
+     QPointF speedCorrectedPosition(const KisPaintInformation& pi1,
+                                    const KisPaintInformation& pi2);

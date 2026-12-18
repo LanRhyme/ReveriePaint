@@ -58,6 +58,8 @@ plugins/paintops/defaultpaintops/register_static.cpp
 plugins/paintops/deform/CMakeLists.txt
 plugins/paintops/deform/register_static.cpp
 plugins/paintops/experiment/CMakeLists.txt
+plugins/paintops/experiment/kis_experiment_paintop.cpp
+plugins/paintops/experiment/kis_experiment_paintop.h
 plugins/paintops/experiment/register_static.cpp
 plugins/paintops/filterop/CMakeLists.txt
 plugins/paintops/filterop/register_static.cpp
