@@ -84,8 +84,8 @@ import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.PresetAccentSwatches
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.model.ThemeStyle
-import com.reverie.paint.ui.theme.colorToHsl
-import com.reverie.paint.ui.theme.hslToColor
+import com.reverie.paint.ui.theme.monetPrimary
+import com.reverie.paint.core.isCurrentlyDark
 import com.reverie.paint.ui.theme.optimalTextColor
 import com.reverie.paint.ui.theme.parseColor
 import com.reverie.paint.core.updateUiAnimationSpeed
@@ -137,6 +137,7 @@ internal fun ThemeSettingsSubPage(
     var showCustomCanvasBgDialog by remember { mutableStateOf(false) }
     var customCanvasBgAnchorBounds by remember { mutableStateOf<Rect?>(null) }
     val presetSwatches = PresetAccentSwatches
+    val isDark = vm.isCurrentlyDark()
 
     val canvasPresetSwatches = listOf(
         "DEFAULT",
@@ -276,7 +277,9 @@ internal fun ThemeSettingsSubPage(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             items(presetSwatches) { hex ->
-                                val swatchColor = parseColor(hex)
+                                val swatchColor = remember(hex, isDark) {
+                                    monetPrimary(parseColor(hex), isDark)
+                                }
                                 val isSelected = !vm.monetEnabled && vm.accentColorHex.equals(hex, ignoreCase = true)
                                 Box(
                                     modifier = Modifier
@@ -287,9 +290,6 @@ internal fun ThemeSettingsSubPage(
                                             if (isSelected) Modifier.border(2.5.dp, colors.accent, CircleShape) else Modifier
                                         )
                                         .clickable {
-                                            if (vm.monetEnabled) {
-                                                vm.updateMonetEnabled(false)
-                                            }
                                             vm.updateAccentColor(hex)
                                         },
                                     contentAlignment = Alignment.Center,
@@ -308,7 +308,7 @@ internal fun ThemeSettingsSubPage(
                             // Custom color button
                             item {
                                 val isCustomSelected = !vm.monetEnabled && presetSwatches.none { it.equals(vm.accentColorHex, ignoreCase = true) }
-                                val currentCustomColor = if (isCustomSelected) parseColor(vm.accentColorHex) else colors.panelHi
+                                val currentCustomColor = if (isCustomSelected) colors.accent else colors.panelHi
                                 Box(
                                     modifier = Modifier
                                         .size(38.dp)
@@ -321,9 +321,6 @@ internal fun ThemeSettingsSubPage(
                                             if (isCustomSelected) Modifier.border(2.5.dp, colors.accent, CircleShape) else Modifier
                                         )
                                         .clickable {
-                                            if (vm.monetEnabled) {
-                                                vm.updateMonetEnabled(false)
-                                            }
                                             showCustomColorDialog = true
                                         },
                                     contentAlignment = Alignment.Center,

@@ -3266,14 +3266,14 @@
     <string name="theme_style_warm_earthy_desc">温润纸本灰调，沉稳护眼的古雅微温氛围</string>
     <string name="theme_style_vibrant_glow">明澈通透</string>
     <string name="theme_style_vibrant_glow_desc">深邃底色搭配更高对比度的通透玻璃层级</string>
-    <string name="theme_monet_title">莫奈取色 (Monet 动态色彩)</string>
+    <string name="theme_monet_title">莫奈取色（跟随壁纸）</string>
     <string name="theme_monet_summary">跟随系统壁纸与 Material You 动态提取界面主题色</string>
     <string name="theme_monet_unsupported">需要 Android 12 及以上系统支持</string>
     <string name="theme_category_accent">主色调</string>
     <string name="theme_accent_palette_monet">预设色调 (莫奈接管中)</string>
     <string name="theme_accent_palette">强调色色板</string>
-    <string name="theme_monet_override_hint">点击下方色块可关闭莫奈取色并应用指定莫兰迪色</string>
-    <string name="theme_accent_desc">应用于按钮、滑块及高亮强调色，默认采用低饱和莫兰迪色</string>
+    <string name="theme_monet_override_hint">选择下方颜色后，莫奈会用它生成配色，不再跟随壁纸</string>
+    <string name="theme_accent_desc">莫奈会根据所选颜色和深浅模式，为按钮、滑块和高亮区域生成配色</string>
     <string name="theme_category_canvas_bg">画布工作区背景</string>
     <string name="theme_canvas_bg_title">工作区底色</string>
     <string name="theme_canvas_bg_desc">自定义绘画与回放界面中画布周围工作区的底色</string>

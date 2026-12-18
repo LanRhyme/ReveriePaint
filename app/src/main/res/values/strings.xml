@@ -3319,14 +3319,14 @@
     <string name="theme_style_warm_earthy_desc">Warm muted earthen and organic paper tone</string>
     <string name="theme_style_vibrant_glow">Vibrant</string>
     <string name="theme_style_vibrant_glow_desc">Deep rich contrast with luminous glass accents</string>
-    <string name="theme_monet_title">Monet Dynamic Color</string>
+    <string name="theme_monet_title">Monet wallpaper colors</string>
     <string name="theme_monet_summary">Extract theme colors dynamically from system wallpaper and Material You</string>
     <string name="theme_monet_unsupported">Requires Android 12 or above</string>
     <string name="theme_category_accent">Primary Color</string>
     <string name="theme_accent_palette_monet">Preset Tones (Managed by Monet)</string>
     <string name="theme_accent_palette">Accent Palette</string>
-    <string name="theme_monet_override_hint">Tap a color below to disable Monet and apply the specified Morandi color</string>
-    <string name="theme_accent_desc">Applied to buttons, sliders, and highlight colors, low-saturation Morandi colors by default</string>
+    <string name="theme_monet_override_hint">Choose a color below to use it instead of your wallpaper for the theme</string>
+    <string name="theme_accent_desc">Monet adapts your chosen color to light and dark modes for buttons, sliders and highlights</string>
     <string name="theme_category_canvas_bg">Canvas Workspace Background</string>
     <string name="theme_canvas_bg_title">Workspace Background</string>
     <string name="theme_canvas_bg_desc">Customize the workspace color surrounding the canvas in painting and replay</string>

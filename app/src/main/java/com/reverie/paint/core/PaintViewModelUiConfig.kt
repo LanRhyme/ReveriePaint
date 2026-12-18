@@ -269,10 +269,12 @@ internal fun PaintViewModel.updateCanvasGridSizeDp(sizeDp: Int) {
 
 internal fun PaintViewModel.updateAccentColor(hex: String) {
     accentColorHex = hex
+    monetEnabled = false
     if (isAppContextReady()) {
         prefs
             .edit()
             .putString("accentColor", hex)
+            .putBoolean("monetEnabled", false)
             .apply()
     }
     applyCurrentTheme()
