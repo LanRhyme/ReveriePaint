@@ -5,23 +5,24 @@
 package com.reverie.paint.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Adjust
 import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.ControlCamera
 import androidx.compose.material.icons.rounded.Edit
@@ -224,27 +225,33 @@ internal fun StylusSettingsSubPage(
                     shape = settingGroupShape(0, speedPressureTotal),
                     onCheckedChange = { vm.updateSpeedSimulatedPressureEnabled(it) },
                 )
-                if (vm.speedSimulatedPressureEnabled) {
-                    SettingSliderGroupItem(
-                        icon = Icons.Rounded.Speed,
-                        title = stringResource(R.string.setting_speed_pressure_influence_title),
-                        summary = stringResource(R.string.setting_speed_pressure_influence_desc),
-                        valueText = "${(vm.speedPressureInfluence * 100).toInt()}%",
-                        sliderFraction = (vm.speedPressureInfluence - 0.05f) / (1.0f - 0.05f),
-                        shape = settingGroupShape(1, speedPressureTotal),
-                        onValueChange = { fraction ->
-                            val value = 0.05f + fraction * (1.0f - 0.05f)
-                            vm.updateSpeedPressureInfluence(value)
-                        },
-                    )
-                    SettingSwitchGroupItem(
-                        icon = R.drawable.ic_hand,
-                        title = stringResource(R.string.setting_speed_pressure_finger_only_title),
-                        summary = stringResource(R.string.setting_speed_pressure_finger_only_desc),
-                        checked = vm.speedPressureFingerOnly,
-                        shape = settingGroupShape(2, speedPressureTotal),
-                        onCheckedChange = { vm.updateSpeedPressureFingerOnly(it) },
-                    )
+                AnimatedVisibility(
+                    visible = vm.speedSimulatedPressureEnabled,
+                    enter = Motion.expandEnter(),
+                    exit = Motion.collapseExit(),
+                ) {
+                    SettingGroup {
+                        SettingSliderGroupItem(
+                            icon = Icons.Rounded.Speed,
+                            title = stringResource(R.string.setting_speed_pressure_influence_title),
+                            summary = stringResource(R.string.setting_speed_pressure_influence_desc),
+                            valueText = "${(vm.speedPressureInfluence * 100).toInt()}%",
+                            sliderFraction = (vm.speedPressureInfluence - 0.05f) / (1.0f - 0.05f),
+                            shape = settingGroupShape(1, 3),
+                            onValueChange = { fraction ->
+                                val value = 0.05f + fraction * (1.0f - 0.05f)
+                                vm.updateSpeedPressureInfluence(value)
+                            },
+                        )
+                        SettingSwitchGroupItem(
+                            icon = R.drawable.ic_hand,
+                            title = stringResource(R.string.setting_speed_pressure_finger_only_title),
+                            summary = stringResource(R.string.setting_speed_pressure_finger_only_desc),
+                            checked = vm.speedPressureFingerOnly,
+                            shape = settingGroupShape(2, 3),
+                            onCheckedChange = { vm.updateSpeedPressureFingerOnly(it) },
+                        )
+                    }
                 }
             }
 
@@ -328,7 +335,7 @@ internal fun StylusSettingsSubPage(
                             summary = stringResource(R.string.stylus_sound_type_desc),
                             currentText = audioTypeOptions.getOrElse(vm.stylusAudioType.ordinal) { audioTypeOptions[0] },
                             options = audioTypeOptions,
-                            shape = settingGroupShape(1, audioTotal),
+                            shape = settingGroupShape(1, 3),
                             onSelect = { vm.updateStylusAudioType(com.reverie.paint.core.stylus.StylusAudioType.fromOrdinal(it)) },
                         )
                         SettingSliderGroupItem(
@@ -337,7 +344,7 @@ internal fun StylusSettingsSubPage(
                             summary = stringResource(R.string.stylus_sound_volume_desc),
                             valueText = "${(vm.stylusAudioVolume * 100).toInt()}%",
                             sliderFraction = vm.stylusAudioVolume,
-                            shape = settingGroupShape(2, audioTotal),
+                            shape = settingGroupShape(2, 3),
                             onValueChange = { vm.updateStylusAudioVolume(it) },
                         )
                     }
@@ -488,41 +495,72 @@ internal fun StylusDeviceList(
     }
     SettingCategoryTitle(stringResource(R.string.stylus_brand_devices))
     val pens = devices.filter { it.brand != StylusBrand.GENERIC }
-    SettingGroup {
-        val total = pens.size + 1
-        for (index in 0 until total) {
-            val shape = settingGroupShape(index, total)
-            if (index == (if (tabletConnected) 0 else pens.size)) {
-                SettingStylusDeviceRow(
-                    title = stringResource(R.string.tablet_row_title),
-                    iconRes = R.drawable.ic_pen_tablet,
-                    summary = tabletSummary,
-                    isCurrentDevice = tabletConnected,
-                    isConnected = tabletConnected,
-                    shape = shape,
-                    onClick = onTablet,
-                )
-                continue
+    val total = pens.size + 1
+    val tabletIndex = if (tabletConnected) 0 else pens.size
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 680.dp && LocalConfiguration.current.fontScale <= 1.3f
+        val promoteFirst = wide && total % 2 == 1 &&
+            (tabletConnected || pens.firstOrNull()?.isConnected == true)
+        val rows = when {
+            promoteFirst -> listOf(listOf(0)) + (1 until total).chunked(2)
+            wide -> (0 until total).chunked(2)
+            else -> (0 until total).chunked(1)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 3.dp)) {
+            for (indices in rows) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (index in indices) {
+                        val shape = if (wide) settingGroupShape(0, 1) else settingGroupShape(index, total)
+                        val modifier = Modifier.weight(1f).fillMaxHeight()
+                        if (index == tabletIndex) {
+                            SettingStylusDeviceRow(
+                                title = stringResource(R.string.tablet_row_title),
+                                iconRes = R.drawable.ic_pen_tablet,
+                                summary = tabletSummary,
+                                isCurrentDevice = tabletConnected,
+                                isConnected = tabletConnected,
+                                shape = shape,
+                                modifier = modifier,
+                                onClick = onTablet,
+                            )
+                        } else {
+                            val device = pens[if (index > tabletIndex) index - 1 else index]
+                            StylusPenRow(device, modifier, shape, onDevice)
+                        }
+                    }
+                }
             }
-            val device = pens[if (tabletConnected) index - 1 else index]
-            val (icon, features) = when (device.brand) {
-                StylusBrand.OPPO_ONEPLUS -> R.drawable.ic_pen_oppo to R.string.stylus_oppo_features
-                StylusBrand.HUAWEI_MPENCIL -> R.drawable.ic_pen_huawei to R.string.stylus_huawei_features
-                StylusBrand.HONOR_MAGIC_PENCIL -> R.drawable.ic_pen_honor to R.string.stylus_honor_features
-                StylusBrand.SAMSUNG_SPEN -> R.drawable.ic_pen_samsung to R.string.stylus_samsung_features
-                StylusBrand.XIAOMI_STYLUS -> R.drawable.ic_pen_xiaomi to R.string.stylus_xiaomi_features
-                StylusBrand.VIVO_PENCIL -> R.drawable.ic_pen_vivo to R.string.stylus_vivo_features
-                StylusBrand.GENERIC -> continue
-            }
-            SettingStylusDeviceRow(
-                title = device.deviceName,
-                iconRes = icon,
-                summary = stringResource(features),
-                isCurrentDevice = device.isCurrentDeviceSupported,
-                isConnected = device.isConnected,
-                shape = shape,
-                onClick = { onDevice(device.brand) },
-            )
         }
     }
+}
+
+@Composable
+private fun StylusPenRow(
+    device: StylusDeviceDetected,
+    modifier: Modifier,
+    shape: RoundedCornerShape,
+    onDevice: (StylusBrand) -> Unit,
+) {
+    val (icon, features) = when (device.brand) {
+        StylusBrand.OPPO_ONEPLUS -> R.drawable.ic_pen_oppo to R.string.stylus_oppo_features
+        StylusBrand.HUAWEI_MPENCIL -> R.drawable.ic_pen_huawei to R.string.stylus_huawei_features
+        StylusBrand.HONOR_MAGIC_PENCIL -> R.drawable.ic_pen_honor to R.string.stylus_honor_features
+        StylusBrand.SAMSUNG_SPEN -> R.drawable.ic_pen_samsung to R.string.stylus_samsung_features
+        StylusBrand.XIAOMI_STYLUS -> R.drawable.ic_pen_xiaomi to R.string.stylus_xiaomi_features
+        StylusBrand.VIVO_PENCIL -> R.drawable.ic_pen_vivo to R.string.stylus_vivo_features
+        StylusBrand.GENERIC -> return
+    }
+    SettingStylusDeviceRow(
+        title = device.deviceName,
+        iconRes = icon,
+        summary = stringResource(features),
+        isCurrentDevice = device.isCurrentDeviceSupported,
+        isConnected = device.isConnected,
+        shape = shape,
+        modifier = modifier,
+        onClick = { onDevice(device.brand) },
+    )
 }

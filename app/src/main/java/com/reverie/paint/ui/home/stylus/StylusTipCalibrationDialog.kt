@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -235,18 +236,19 @@ internal fun StylusTipCalibrationDialog(
                     StylusDialogDivider()
 
                     // 方向键 + 步进
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         TipArrowPad(
                             onNudge = { dx, dy -> vm.nudgeStylusTipOffset(dx, dy, rotation) },
                             step = step,
                         )
-                        Spacer(Modifier.width(18.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.widthIn(min = 210.dp, max = 340.dp)) {
                             Text(
                                 text = stringResource(R.string.stylus_tip_offset_step),
                                 color = colors.text,
@@ -254,28 +256,13 @@ internal fun StylusTipCalibrationDialog(
                                 fontWeight = FontWeight.Medium,
                             )
                             Spacer(Modifier.height(8.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(1, 5, 10).forEach { candidate ->
-                                    val selected = candidate == step
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(Theme.corners.sm))
-                                            .background(if (selected) colors.accent else colors.panel)
-                                            .clickable { step = candidate }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                                    ) {
-                                        Text(
-                                            text = stringResource(
-                                                R.string.stylus_tip_offset_step_unit,
-                                                candidate,
-                                            ),
-                                            color = if (selected) colors.onAccent else colors.subText,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                    }
-                                }
-                            }
+                            val steps = listOf(1, 5, 10)
+                            StylusTabs(
+                                labels = steps.map { stringResource(R.string.stylus_tip_offset_step_unit, it) },
+                                index = steps.indexOf(step),
+                                trackColor = colors.panel,
+                                onSelect = { step = steps[it] },
+                            )
                             Spacer(Modifier.height(10.dp))
                             Text(
                                 text = stringResource(R.string.stylus_tip_offset_fine_hint),

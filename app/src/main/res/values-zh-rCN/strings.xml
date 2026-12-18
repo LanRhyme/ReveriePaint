@@ -2906,9 +2906,9 @@
     <string name="stylus_generic_hold_eraser_desc">按住任意侧键接触屏幕时临时作为橡皮擦擦除，抬起后恢复原画笔</string>
     <string name="stylus_generic_haptics">按键触发微震反馈</string>
     <string name="stylus_generic_haptics_desc">侧键或双击动作触发时提供瞬态触觉确认反馈</string>
-    <string name="stylus_generic_physical_eraser">物理橡皮末端 (TOOL_TYPE_ERASER)</string>
-    <string name="stylus_generic_physical_eraser_desc">支持带有物理橡皮擦末端的手写笔（如施德楼 Noris Digital、Surface Pen、Wacom EMR 笔尾）倒转直接擦除</string>
-    <string name="stylus_generic_hw_status">硬件能力与遥测</string>
+    <string name="stylus_generic_physical_eraser">笔尾橡皮</string>
+    <string name="stylus_generic_physical_eraser_desc">如果手写笔带有实体橡皮，倒转笔身即可用笔尾擦除</string>
+    <string name="stylus_generic_hw_status">设备状态与能力</string>
     <string name="stylus_generic_hw_device">已识别手写笔</string>
     <string name="stylus_generic_hw_not_connected">暂未检测到手写笔输入设备（用笔触屏或配对蓝牙手写笔后可实时读取）</string>
     <string name="stylus_generic_hw_battery">手写笔电量</string>

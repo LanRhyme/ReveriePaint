@@ -4,7 +4,6 @@ package com.reverie.paint.ui.home.stylus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,11 +12,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -29,7 +26,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -39,14 +35,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.pluginShortcutsRevision
 import com.reverie.paint.core.stylus.StylusAction
 import com.reverie.paint.model.dynamicShortcutDefinitions
-import com.reverie.paint.ui.components.reDialogSurface
+import com.reverie.paint.ui.components.LiquidSegmentedBar
+import com.reverie.paint.ui.components.ReDialogSurface
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import com.reverie.paint.ui.theme.Theme
 
 internal data class ActionOption(val id: String, val label: String, val group: Int = R.string.button_common)
@@ -156,20 +154,21 @@ internal fun ButtonActionRow(
         Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(15.dp), tint = colors.subText)
     }
     if (open) {
-        Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Column(
-                Modifier.padding(16.dp).widthIn(max = 420.dp).fillMaxWidth()
-                    .reDialogSurface(RoundedCornerShape(Theme.corners.dialog), containerColor = colors.panel)
-                    .padding(16.dp),
-            ) {
-                StylusDialogHeader(iconRes = R.drawable.ic_pen_generic, title = stringResource(title), onClose = {
-                    open = false
-                })
-                Spacer(Modifier.height(12.dp))
-                ButtonActionPicker(options, value) {
-                    open = false
-                    onSelect(it)
-                }
+        ReDialogSurface(
+            onDismissRequest = { open = false },
+            modifier = Modifier.padding(vertical = 24.dp).heightIn(max = 620.dp),
+            maxWidth = 460.dp,
+            containerColor = colors.panel,
+        ) {
+            StylusDialogHeader(
+                iconRes = R.drawable.ic_pen_generic,
+                title = stringResource(title),
+                onClose = { open = false },
+            )
+            Spacer(Modifier.height(12.dp))
+            ButtonActionPicker(options, value) {
+                open = false
+                onSelect(it)
             }
         }
     }
@@ -177,34 +176,47 @@ internal fun ButtonActionRow(
 
 @Composable
 internal fun ButtonTabs(labels: List<Int>, index: Int, onSelect: (Int) -> Unit) {
+    StylusTabs(labels.map { stringResource(it) }, index, onSelect = onSelect)
+}
+
+@Composable
+internal fun StylusTabs(
+    labels: List<String>,
+    index: Int,
+    trackColor: Color = Theme.current.panelHi,
+    onSelect: (Int) -> Unit,
+) {
     val colors = Theme.current
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(Theme.corners.md))
-            .background(colors.panelHi).padding(3.dp).selectableGroup(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        labels.forEachIndexed { i, label ->
-            val active = i == index
-            Box(
-                Modifier.weight(1f).heightIn(min = 42.dp).clip(RoundedCornerShape(Theme.corners.sm))
-                    .background(if (active) colors.accent.copy(alpha = .2f) else Color.Transparent)
-                    .selectable(active, role = Role.Tab) { onSelect(i) }.padding(2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    stringResource(label), textAlign = TextAlign.Center,
-                    color = if (active) colors.text else colors.subText,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                    fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+    LiquidSegmentedBar(
+        count = labels.size,
+        selectedIndex = index,
+        onSelect = onSelect,
+        modifier = Modifier.fillMaxWidth().height(48.dp).selectableGroup(),
+        trackColor = trackColor,
+    ) { i, active ->
+        Text(
+            text = labels[i],
+            modifier = if (active) Modifier.clearAndSetSemantics {} else Modifier.semantics {
+                onClick {
+                    onSelect(i)
+                    true
+                }
+            },
+            textAlign = TextAlign.Center,
+            color = if (active) colors.onAccent else colors.subText,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
 internal fun ButtonActionPicker(options: List<ActionOption>, value: String, onSelect: (String) -> Unit) {
     val colors = Theme.current
+    if (options.isEmpty()) return
     val groups = options.map { it.group }.distinct()
     var index by remember(value, groups) {
         mutableIntStateOf(groups.indexOf(options.firstOrNull { it.id == value }?.group).coerceAtLeast(0))
@@ -214,7 +226,8 @@ internal fun ButtonActionPicker(options: List<ActionOption>, value: String, onSe
         Spacer(Modifier.height(12.dp))
     }
     androidx.compose.runtime.key(index) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        val height = if (groups.size > 1) Modifier.height(350.dp) else Modifier
+        Column(height.verticalScroll(rememberScrollState())) {
             StylusDialogCard {
                 options.filter { it.group == groups[index] }.forEachIndexed { i, item ->
                     val selected = item.id == value

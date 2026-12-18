@@ -2947,9 +2947,9 @@
     <string name="stylus_generic_hold_eraser_desc">Hold any barrel button while contacting screen to temporarily switch to eraser</string>
     <string name="stylus_generic_haptics">Haptic Feedback on Trigger</string>
     <string name="stylus_generic_haptics_desc">Provide transient tactile feedback when a side button or double-tap action fires</string>
-    <string name="stylus_generic_physical_eraser">Physical Eraser Tip (TOOL_TYPE_ERASER)</string>
-    <string name="stylus_generic_physical_eraser_desc">Supports styluses with physical eraser tail (e.g. Staedtler Noris Digital, Surface Pen, Wacom EMR) flip-to-erase</string>
-    <string name="stylus_generic_hw_status">Detected Stylus Telemetry</string>
+    <string name="stylus_generic_physical_eraser">Eraser end</string>
+    <string name="stylus_generic_physical_eraser_desc">Turn the pen over to erase if it has a physical eraser on the end.</string>
+    <string name="stylus_generic_hw_status">Pen status and capabilities</string>
     <string name="stylus_generic_hw_device">Stylus Device</string>
     <string name="stylus_generic_hw_not_connected">No active stylus detected (touch screen with pen or pair Bluetooth stylus to inspect)</string>
     <string name="stylus_generic_hw_battery">Battery Level</string>

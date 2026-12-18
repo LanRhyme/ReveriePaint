@@ -2,14 +2,10 @@
 package com.reverie.paint.ui.home.stylus
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,8 +21,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.stylus.StylusBrand
@@ -34,7 +28,6 @@ import com.reverie.paint.core.VolumeKeyController
 import com.reverie.paint.model.BUTTON_DOUBLE_MS
 import com.reverie.paint.model.ButtonMapping
 import com.reverie.paint.model.GenericButtonKind
-import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 
 @Composable
@@ -187,21 +180,11 @@ internal fun VolumeButtonPanel(vm: PaintViewModel) {
 
 @Composable
 internal fun VolumeKeysDialog(vm: PaintViewModel, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            Modifier.padding(horizontal = 20.dp).widthIn(max = 440.dp).fillMaxWidth()
-                .reDialogSurface(containerColor = Theme.current.panel)
-                .verticalScroll(rememberScrollState()).padding(20.dp),
-        ) {
-            StylusDialogHeader(
-                iconRes = R.drawable.ic_pen_volume,
-                title = stringResource(R.string.volume_keys),
-                onClose = onDismiss,
-            )
-            Spacer(Modifier.height(14.dp))
-            VolumeButtonPanel(vm)
-            Spacer(Modifier.height(18.dp))
-            StylusDialogDoneButton(onDismiss)
-        }
+    StylusConfigDialog(
+        iconRes = R.drawable.ic_pen_volume,
+        title = stringResource(R.string.volume_keys),
+        onDismiss = onDismiss,
+    ) {
+        VolumeButtonPanel(vm)
     }
 }

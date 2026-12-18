@@ -38,7 +38,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -884,13 +883,14 @@ internal fun SettingStylusDeviceRow(
     summary: String,
     isCurrentDevice: Boolean,
     isConnected: Boolean = false,
+    modifier: Modifier = Modifier,
     shape: RoundedCornerShape = RoundedCornerShape(Theme.corners.card),
     onClick: (() -> Unit)? = null,
 ) {
     val colors = Theme.current
     SettingCardBox(
         shape = shape,
-        modifier = Modifier.settingsAnchor(title),
+        modifier = modifier.settingsAnchor(title),
         highlight = SettingsFocus.highlightTitle == title,
         onClick = onClick,
     ) {
@@ -906,7 +906,7 @@ internal fun SettingStylusDeviceRow(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(Theme.cornerShape(10.dp))
+                        .clip(RoundedCornerShape(Theme.corners.md))
                         .background(if (isConnected) colors.accent.copy(alpha = 0.12f) else colors.panelHi),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -931,7 +931,7 @@ internal fun SettingStylusDeviceRow(
                             Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
                                     .background(colors.accent.copy(alpha = 0.12f))
                                     .padding(horizontal = 7.dp, vertical = 1.5.dp),
                             ) {
@@ -946,7 +946,7 @@ internal fun SettingStylusDeviceRow(
                             Spacer(Modifier.width(8.dp))
                             Box(
                                 modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
+                                    .clip(RoundedCornerShape(Theme.corners.sm))
                                     .background(colors.panelHi)
                                     .padding(horizontal = 7.dp, vertical = 1.5.dp),
                             ) {
