@@ -35,7 +35,7 @@ internal class MixingPaletteState(private val vm: PaintViewModel) {
     var tool by mutableIntStateOf(PAINT)
     var radius by mutableFloatStateOf(vm.prefs.getFloat("mixing_palette_radius", 24f).coerceIn(3f, 56f))
     var widthDp by mutableFloatStateOf(vm.prefs.getFloat("mixing_palette_width", 308f).coerceIn(260f, 560f))
-    var collapsed by mutableStateOf(false)
+    var collapsed by mutableStateOf(vm.prefs.getBoolean("mixing_palette_collapsed", false))
     var xFraction by mutableFloatStateOf(vm.prefs.getFloat("mixing_palette_x", .76f).coerceIn(0f, 1f))
     var yFraction by mutableFloatStateOf(vm.prefs.getFloat("mixing_palette_y", .4f).coerceIn(0f, 1f))
     var flags by mutableIntStateOf(0)
@@ -50,6 +50,7 @@ internal class MixingPaletteState(private val vm: PaintViewModel) {
 
     fun saveLayout() {
         vm.prefs.edit {
+            putBoolean("mixing_palette_collapsed", collapsed)
             putFloat("mixing_palette_x", xFraction)
             putFloat("mixing_palette_y", yFraction)
             putFloat("mixing_palette_width", widthDp)
