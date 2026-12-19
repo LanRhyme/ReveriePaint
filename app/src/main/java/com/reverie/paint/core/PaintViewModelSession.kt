@@ -342,6 +342,7 @@ internal class DocumentTasks {
 internal fun PaintViewModel.resetDocumentTasks() {
     val previous = documentTasks
     documentTasks = DocumentTasks()
+    pigmentMixing = false
     previous.capture.pendingIdleCaptureRunnable?.let { mainHandler.removeCallbacks(it) }
     previous.capture.buffer.retire()
     previous.filterPreview.getAndSet(null)?.let { renderHandler?.removeCallbacks(it) }

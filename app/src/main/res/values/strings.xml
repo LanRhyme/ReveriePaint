@@ -495,6 +495,8 @@
     <string name="settings_privacy_advanced">Privacy &amp; Advanced</string>
     <string name="settings_privacy_advanced_sub">Crash telemetry, reference cache and developer options</string>
     <string name="settings_group_touch_stylus">Touch &amp; Stylus</string>
+    <string name="pigment_mixing">Pigment mixing</string>
+    <string name="pigment_mixing_hint">Simulate paint mixing when layering colors, painting with watercolors or smudging on the same layer. Takes effect with the next stroke and saves with this project.</string>
     <string name="settings_group_canvas_display">Display &amp; Color</string>
     <string name="settings_group_efficiency">Efficiency &amp; Aids</string>
     <string name="settings_group_advanced">Advanced Settings</string>
@@ -674,6 +676,10 @@
     <string name="tool_measure">Measure</string>
     <string name="measure_clear">Clear</string>
     <string name="measure_stroke_width">Width</string>
+    <string name="tool_mixing_palette">Mixing Palette</string>
+    <string name="mixing_palette_normal">Normal</string>
+    <string name="mixing_palette_area">Paint, blend or pick a color</string>
+    <string name="floating_panel_resize">Drag to resize the panel</string>
     <string name="tool_reference">Reference</string>
     <string name="tool_symmetry">Symmetry</string>
     <string name="tool_perspective">Perspective</string>
@@ -3808,6 +3814,7 @@
     <string name="create_expected_max_layers">Estimated Max Layers</string>
     <string name="create_preset_default_title_format">Preset %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">Custom Preset · %s</string>
+    <string name="create_pigment_mixing_hint">Mix paint when layering or smudging</string>
     <string name="create_anim_canvas_title">Animation Canvas</string>
     <string name="create_anim_timeline_active">Timeline</string>
     <string name="create_anim_single_frame">Static Frame</string>

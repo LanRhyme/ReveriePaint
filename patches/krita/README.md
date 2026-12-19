@@ -33,6 +33,9 @@
 | 0020 | `feat-colorspaceextensions-Android-hsv_adjustment` | `krita_colorspaces_extensions` 拆分出静态库并新增 `krita_register_colorspaces_extensions()` 静态注册入口，使 Android 端可直接注册 `hsv_adjustment` 等色彩空间变换工厂 |
 | 0021 | `fix-pigment-image-Android-GrayA-RGBA8-ALPHA-RGBA8` | Android 无 GrayA/lcms2 时 `KisPixelSelection::compositionSourceColorSpace()` 回落到内置 `RGBA8`, 在 `KoColorConversionAlphaTransformation` 与 `KoAlphaColorSpace` 注册 `ALPHA <-> RGBA8` 直连转换 (灰度×不透明度), 并在 `KoSimpleColorSpace::convertPixelsTo` 将 `RGBA8 -> ALPHA` 委托回 `KoColorConversionSystem` 避免 `fromQColor` 丢弃 RGB 亮度 |
 | 0022 | `feat-experimentbrush-texture-overlay` | Experiment 前景色套索填充复用像素笔刷纹理选项，按画布坐标采样，在变化区域内分块应用路径遮罩 |
+| 0023 | `feat-mypaint-pigment-mixer` | MyPaint 画笔在 Android 上通过宿主注册的混色函数处理真实混色，保留原有透明度、取样和擦除行为 |
+| 0024 | `feat-colorsmudge-pigment` | Color Smudge 在真实混色模式下为取样、拖色、色率与掩码写回选择宿主提供的颜料算法 |
+| 0025 | `feat-mypaint-wet-pigment` | MyPaint 湿笔在精细画布上取样，按实际携色与笔压恢复混合权重，保留独立的色相动态 |
 
 ## 应用与重建
 

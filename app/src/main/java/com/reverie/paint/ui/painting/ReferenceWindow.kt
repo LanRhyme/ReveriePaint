@@ -8,16 +8,10 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -80,7 +74,6 @@ import com.reverie.paint.core.updateBrushColor
 import com.reverie.paint.model.DragGripSpec
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.FloatingCollapseAnchorMode
-import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.computeEyedropperOffsetXDp
@@ -170,14 +163,9 @@ fun ReferenceWindow(
         onDispose { vm.referenceGrip.clear() }
     }
 
-    LaunchedEffect(isCollapsed, windowSize) {
-        if (collapseTransition != null && windowSize != IntSize.Zero) {
-            if (Motion.currentSpeed != UiAnimationSpeed.OFF) {
-                kotlinx.coroutines.delay(220)
-            }
-            collapseTransition = null
-            vm.persistReferenceState(updateAnchor = true)
-        }
+    OnFloatingPanelSettled(collapseTransition, windowSize) {
+        collapseTransition = null
+        vm.persistReferenceState(updateAnchor = true)
     }
 
     fun toggleCollapsed(nextCollapsed: Boolean) {
@@ -333,25 +321,7 @@ fun ReferenceWindow(
         ) {
             AnimatedContent(
                 targetState = isCollapsed,
-                transitionSpec = {
-                    if (Motion.currentSpeed == UiAnimationSpeed.OFF) {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    } else {
-                        (fadeIn(Motion.enterSpring()) + scaleIn(
-                            Motion.enterSpring(),
-                            initialScale = 0.86f,
-                            transformOrigin = TransformOrigin(0.5f, 0f),
-                        ))
-                            .togetherWith(
-                                fadeOut(Motion.exitTween(120)) + scaleOut(
-                                    Motion.exitTween(120),
-                                    targetScale = 0.86f,
-                                    transformOrigin = TransformOrigin(0.5f, 0f),
-                                ),
-                            )
-                            .using(SizeTransform(clip = false))
-                    }
-                },
+                transitionSpec = { floatingPanelTransition() },
                 label = "referencePanelCollapse",
             ) { collapsedState ->
                 if (collapsedState) {
@@ -832,42 +802,14 @@ fun ReferenceWindow(
 
         // 5. Persistent Bottom-Right Resize Handle when bars are collapsed
         if (vm.referenceBarsCollapsed) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .size(28.dp)
-                    .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragEnd = { vm.persistReferenceState(updateAnchor = true) },
-                            onDragCancel = { vm.persistReferenceState(updateAnchor = true) },
-                        ) { change, dragAmount ->
-                            change.consume()
-                            val newW = (vm.referenceWindowWidth + dragAmount.x / density.density).coerceIn(160f, 600f)
-                            val newH = (vm.referenceWindowHeight + dragAmount.y / density.density).coerceIn(160f, 700f)
-                            vm.referenceWindowWidth = newW
-                            vm.referenceWindowHeight = newH
-                        }
-                    }
-                    .padding(bottom = 3.dp, end = 3.dp),
-                contentAlignment = Alignment.BottomEnd
-            ) {
-                Canvas(modifier = Modifier.size(12.dp)) {
-                    val strokeW = 1.6.dp.toPx()
-                    val color = Morandi.subText.copy(alpha = 0.6f)
-                    drawLine(
-                        color = color,
-                        start = Offset(size.width, size.height * 0.35f),
-                        end = Offset(size.width * 0.35f, size.height),
-                        strokeWidth = strokeW
-                    )
-                    drawLine(
-                        color = color,
-                        start = Offset(size.width, size.height * 0.72f),
-                        end = Offset(size.width * 0.72f, size.height),
-                        strokeWidth = strokeW
-                    )
-                }
-            }
+            FloatingResizeHandle(
+                modifier = Modifier.align(Alignment.BottomEnd).size(28.dp),
+                onResizeDrag = { dx, dy ->
+                    vm.referenceWindowWidth = (vm.referenceWindowWidth + dx / density.density).coerceIn(160f, 600f)
+                    vm.referenceWindowHeight = (vm.referenceWindowHeight + dy / density.density).coerceIn(160f, 700f)
+                },
+                onResizeEnd = { vm.persistReferenceState(updateAnchor = true) },
+            )
         }
 
         // 6. Settings Popup Dropdown (matching Image 2)
@@ -1111,39 +1053,7 @@ private fun ReferenceBottomBar(
             }
         }
 
-        // Bottom-Right Corner Resize Handle
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragEnd = onResizeEnd,
-                        onDragCancel = onResizeEnd,
-                    ) { change, dragAmount ->
-                        change.consume()
-                        onResizeDrag(dragAmount.x, dragAmount.y)
-                    }
-                }
-                .padding(bottom = 3.dp, end = 3.dp),
-            contentAlignment = Alignment.BottomEnd
-        ) {
-            Canvas(modifier = Modifier.size(12.dp)) {
-                val strokeW = 1.6.dp.toPx()
-                val color = Morandi.subText.copy(alpha = 0.6f)
-                drawLine(
-                    color = color,
-                    start = Offset(size.width, size.height * 0.35f),
-                    end = Offset(size.width * 0.35f, size.height),
-                    strokeWidth = strokeW
-                )
-                drawLine(
-                    color = color,
-                    start = Offset(size.width, size.height * 0.72f),
-                    end = Offset(size.width * 0.72f, size.height),
-                    strokeWidth = strokeW
-                )
-            }
-        }
+        FloatingResizeHandle(onResizeDrag, onResizeEnd, Modifier.size(26.dp))
     }
 }
 

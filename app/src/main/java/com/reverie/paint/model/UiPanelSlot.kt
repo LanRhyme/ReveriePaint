@@ -5,9 +5,9 @@
 package com.reverie.paint.model
 
 /**
- * 前缓冲裁剪与 50% 运笔避让所用的 UI 槽位表（共 30 个槽位）。
+ * 前缓冲裁剪与 50% 运笔避让所用的 UI 槽位表。
  *
- * - [evadable]：是否参与运笔靠近 50% 半透明避让（共 16 个）。
+ * - [evadable]：是否参与运笔靠近 50% 半透明避让。
  * - [shadowPadHDp] / [shadowPadTopDp] / [shadowPadBottomDp]：面板外部软阴影
  *   超出 boundsInRoot() 的外扩 dp，用于生成前缓冲孔径裁剪区。
  *
@@ -62,6 +62,7 @@ enum class UiPanelSlot(
     // 插件声明式悬浮面板: 同时最多打开两个, 各占一个槽位 (孔径保护 + 50% 避让)
     PLUGIN_PANEL_A(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
     PLUGIN_PANEL_B(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 22f),
+    MIXING_PALETTE(evadable = true, shadowPadHDp = 16f, shadowPadTopDp = 10f, shadowPadBottomDp = 24f),
     ;
 
     val bit: Int get() = 1 shl ordinal

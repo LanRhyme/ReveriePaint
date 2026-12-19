@@ -1991,6 +1991,9 @@ bool ReverieCore::scratchpadStrokeStart(qreal x, qreal y, qreal pressure, qreal 
             effectiveOp = QStringLiteral("normal");
         }
     }
+    if (m_pigmentMixing && m_document && (isSmudgeOp || !readsLayerPixels)) {
+        applyPigmentComposite(effectiveOp, m_scratchpadDev);
+    }
     // 同主画布: 间接 dab 用 indirectPaintingCompositeOp, 直绘用 effectiveOp;
     // eraser 的 erase 落在合并阶段 (间接) 或直绘 compOp (直接)。
     const QString painterCompOp = indirect

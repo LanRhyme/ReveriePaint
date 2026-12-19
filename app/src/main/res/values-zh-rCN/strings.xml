@@ -486,6 +486,8 @@
     <string name="settings_privacy_advanced">隐私与高级</string>
     <string name="settings_privacy_advanced_sub">崩溃遥测、参考图缓存与开发者选项</string>
     <string name="settings_group_touch_stylus">触控与手写笔</string>
+    <string name="pigment_mixing">真实混色</string>
+    <string name="pigment_mixing_hint">在同一图层叠色、画水彩或涂抹时模拟颜料混合，从下一笔生效，随工程保存</string>
     <string name="settings_group_canvas_display">显示与色彩</string>
     <string name="settings_group_efficiency">效率与辅助</string>
     <string name="settings_group_advanced">高级设置</string>
@@ -663,6 +665,10 @@
     <string name="tool_measure">测量</string>
     <string name="measure_clear">清除</string>
     <string name="measure_stroke_width">粗细</string>
+    <string name="tool_mixing_palette">调色板</string>
+    <string name="mixing_palette_normal">普通混色</string>
+    <string name="mixing_palette_area">上色、混合或拾取颜色</string>
+    <string name="floating_panel_resize">拖动调整面板大小</string>
     <string name="tool_reference">参考</string>
     <string name="tool_symmetry">对称</string>
     <string name="tool_perspective">透视</string>
@@ -3747,6 +3753,7 @@
     <string name="create_expected_max_layers">预计最大图层</string>
     <string name="create_preset_default_title_format">预设 %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">自定义预设 · %s</string>
+    <string name="create_pigment_mixing_hint">叠色和涂抹时模拟颜料混合</string>
     <string name="create_anim_canvas_title">动画画布</string>
     <string name="create_anim_timeline_active">含时间轴</string>
     <string name="create_anim_single_frame">静态单帧</string>

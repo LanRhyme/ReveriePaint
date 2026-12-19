@@ -7,6 +7,8 @@ package com.reverie.paint.ui.painting
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
@@ -29,7 +31,7 @@ import dev.chrisbanes.haze.HazeState
 
 /**
  * Overlay layer hosting persistent floating tool windows:
- * Reference Window, Quick Action Window, Quick Brush Window,
+ * Mixing Palette, Reference Window, Quick Action Window, Quick Brush Window,
  * Quick Color Window, Quick Layer Window, and Countdown Timer.
  */
 @Composable
@@ -185,11 +187,22 @@ internal fun BoxScope.PaintingQuickWindows(
         vm.quickLayerWindowWasOpen = vm.quickLayerWindowOpen
     }
 
+    val panelEnter = fadeIn(Motion.enterSpring()) + scaleIn(Motion.enterSpring(), initialScale = 0.92f)
+    val panelExit = fadeOut(Motion.exitTween(150)) + scaleOut(Motion.exitTween(150), targetScale = 0.92f)
+    AnimatedVisibility(
+        visible = vm.mixingPaletteOpen && quickWindowsRevealed,
+        enter = panelEnter,
+        exit = panelExit,
+        modifier = Modifier.zIndex(73f),
+    ) {
+        MixingPaletteWindow(vm, hazeState)
+    }
+
     // ---- Persistent Floating Reference Window (常态固定显示参考窗口) ----
     AnimatedVisibility(
         visible = vm.referenceWindowOpen && quickWindowsRevealed,
-        enter = fadeIn(Motion.enterSpring()) + androidx.compose.animation.scaleIn(Motion.enterSpring(), initialScale = 0.92f),
-        exit = fadeOut(Motion.exitTween(150)) + androidx.compose.animation.scaleOut(Motion.exitTween(150), targetScale = 0.92f),
+        enter = panelEnter,
+        exit = panelExit,
         modifier = Modifier.zIndex(70f),
     ) {
         ReferenceWindow(

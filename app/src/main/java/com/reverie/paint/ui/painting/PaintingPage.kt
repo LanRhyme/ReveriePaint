@@ -1568,6 +1568,10 @@ fun PaintingPage(
                         tool = tool,
                         onTool = {
                             when (it) {
+                                Tool.MIXING_PALETTE -> {
+                                    vm.mixingPaletteOpen = !vm.mixingPaletteOpen
+                                    moreToolsOpen = false
+                                }
                                 Tool.REFERENCE -> {
                                     vm.referenceWindowOpen = !vm.referenceWindowOpen
                                     vm.persistReferenceState()
@@ -1777,6 +1781,10 @@ fun PaintingPage(
                         tool = tool,
                         onTool = {
                             when (it) {
+                                Tool.MIXING_PALETTE -> {
+                                    vm.mixingPaletteOpen = !vm.mixingPaletteOpen
+                                    moreToolsOpen = false
+                                }
                                 Tool.REFERENCE -> {
                                     vm.referenceWindowOpen = !vm.referenceWindowOpen
                                     vm.persistReferenceState()
@@ -2972,6 +2980,10 @@ fun PaintingPage(
                 },
                 onTool = {
                     when (it) {
+                        Tool.MIXING_PALETTE -> {
+                            vm.mixingPaletteOpen = !vm.mixingPaletteOpen
+                            moreToolsOpen = false
+                        }
                         Tool.REFERENCE -> {
                             vm.referenceWindowOpen = !vm.referenceWindowOpen
                             vm.persistReferenceState()

@@ -83,6 +83,8 @@ class PaintViewModel : ViewModel() {
 
     var docWidth by mutableIntStateOf(1080)
     var docHeight by mutableIntStateOf(1920)
+    var pigmentMixing by mutableStateOf(false)
+        internal set
     var docDpi by mutableIntStateOf(300)
     var docName by mutableStateOf("Untitled")
     var totalStrokes by mutableIntStateOf(0)
@@ -451,6 +453,9 @@ class PaintViewModel : ViewModel() {
     /** 是否正在执行图层复制, 防抖防止连续狂点触发多线程竞态崩溃 */
     var isCopyingLayer by mutableStateOf(false)
         internal set
+
+    var mixingPaletteOpen by mutableStateOf(false)
+    internal val mixingPalette by lazy { MixingPaletteState(this) }
 
     // Reference Tool Window State (常态固定显示参考窗口)
     var referenceWindowOpen by mutableStateOf(false)

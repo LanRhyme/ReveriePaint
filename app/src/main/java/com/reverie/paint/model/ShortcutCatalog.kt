@@ -181,6 +181,7 @@ fun toolShortcutNameRes(tool: Tool): Int = when (tool) {
     Tool.LIQUIFY -> R.string.tool_liquify
     Tool.MEASURE -> R.string.tool_measure
     Tool.REFERENCE -> R.string.tool_reference
+    Tool.MIXING_PALETTE -> R.string.tool_mixing_palette
     Tool.SHORTCUT -> R.string.tool_quick_action
     Tool.QUICK_BRUSH -> R.string.tool_quick_brush
     Tool.QUICK_COLOR -> R.string.tool_quick_color
@@ -528,6 +529,8 @@ val ALL_SHORTCUT_DEFINITIONS: List<ShortcutDefinition> = buildList {
         R.string.shortcut_def_panel_quick_oklch))
     add(def("toggle_quick_layer", ShortcutCategory.PANELS, ShortcutSection.PANEL_WINDOW,
         R.string.shortcut_def_panel_quick_layer))
+    add(def("toggle_mixing_palette", ShortcutCategory.PANELS, ShortcutSection.PANEL_WINDOW,
+        R.string.tool_mixing_palette))
     add(def("toggle_ref_window", ShortcutCategory.PANELS, ShortcutSection.PANEL_WINDOW,
         R.string.shortcut_def_panel_reference))
 

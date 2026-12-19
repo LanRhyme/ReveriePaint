@@ -51,6 +51,7 @@ fun Tool.labelRes(): Int = when (this) {
     Tool.LIQUIFY -> R.string.tool_liquify
     Tool.MEASURE -> R.string.tool_measure
     Tool.REFERENCE -> R.string.tool_reference
+    Tool.MIXING_PALETTE -> R.string.tool_mixing_palette
     Tool.SHORTCUT -> R.string.tool_quick_action
     Tool.QUICK_BRUSH -> R.string.tool_quick_brush
     Tool.QUICK_COLOR -> R.string.tool_quick_color
@@ -103,9 +104,9 @@ fun Tool.annotatedName(vm: com.reverie.paint.core.PaintViewModel): String {
 }
 
 internal val Tool.isWindowOrGuideToggle: Boolean
-    get() = this == Tool.REFERENCE || this == Tool.SHORTCUT || this == Tool.QUICK_BRUSH ||
-        this == Tool.QUICK_COLOR || this == Tool.QUICK_OKLCH || this == Tool.QUICK_LAYER ||
-        this == Tool.DRAWING_GUIDE || this == Tool.SYMMETRY ||
+    get() = this == Tool.REFERENCE || this == Tool.MIXING_PALETTE || this == Tool.SHORTCUT ||
+        this == Tool.QUICK_BRUSH || this == Tool.QUICK_COLOR || this == Tool.QUICK_OKLCH ||
+        this == Tool.QUICK_LAYER || this == Tool.DRAWING_GUIDE || this == Tool.SYMMETRY ||
         this == Tool.PERSPECTIVE
 
 /**

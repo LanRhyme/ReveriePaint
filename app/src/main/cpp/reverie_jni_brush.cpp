@@ -21,6 +21,18 @@
 
 extern "C" {
 
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setPigmentMixing(JNIEnv *, jobject, jboolean enabled)
+{
+    return core()->setPigmentMixing(enabled == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_pigmentMixing(JNIEnv *, jobject)
+{
+    return core()->pigmentMixing() ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_setBrushSecondaryColor(JNIEnv *env, jobject, jstring color)
 {

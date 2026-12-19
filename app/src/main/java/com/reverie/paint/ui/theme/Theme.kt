@@ -694,6 +694,9 @@ data class AppCorners(
 object Theme {
     var current by mutableStateOf(MorandiColors)
 
+    // Keep the reference white of the mixing surface constant across light and dark themes.
+    val mixingPaper: Color = Color.White
+
     private var _cornerScale by mutableFloatStateOf(1.0f)
     private var _corners by mutableStateOf(AppCorners(1.0f))
 

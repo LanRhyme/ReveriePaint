@@ -1268,6 +1268,23 @@ internal fun SettingsTabPage(
 
                     // 2. 显示与色彩
                     SettingsGroupCard(title = stringResource(R.string.settings_group_canvas_display)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(stringResource(R.string.pigment_mixing), color = Morandi.text, fontSize = 13.sp)
+                                Text(
+                                    stringResource(R.string.pigment_mixing_hint),
+                                    color = Morandi.subText,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                )
+                            }
+                            ReSwitch(checked = vm.pigmentMixing, onChecked = vm::updatePigmentMixing)
+                        }
+                        SettingsInnerDivider()
+
                         SettingNavRow(
                             title = stringResource(R.string.settings_view_display),
                             icon = R.drawable.ic_canvas_tab,

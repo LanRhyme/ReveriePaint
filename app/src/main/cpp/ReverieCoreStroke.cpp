@@ -232,6 +232,7 @@ void ReverieCore::touchStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX
     m_lastRotation = rotation;
     m_strokeColor = m_brushColor;
     m_strokeOpacity = m_brushOpacity;
+    m_strokePigmentMixing = m_pigmentMixing;
     m_idleKickPainted = false;
     m_lastFlushHadInk = false;
     m_strokeTimer.restart();
@@ -1096,6 +1097,10 @@ bool ReverieCore::flushStrokeBatch()
     KisIndirectPaintingSupport *pl = strokeIndirectSupport(curNode);
     KisPaintDeviceSP plDev = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
         ? layerPaintDeviceFor(m_layers[m_currentLayer]) : KisPaintDeviceSP();
+
+    if (m_strokePigmentMixing && (isSmudgeOp || !readsLayerPixels)) {
+        applyPigmentComposite(effectiveOp, plDev);
+    }
 
     const QString painterCompOp = needsIndirect
         ? (m_brushPreset && m_brushPreset->settings() ? m_brushPreset->settings()->indirectPaintingCompositeOp() : QStringLiteral("alphadarken"))
@@ -2793,6 +2798,11 @@ int ReverieCore::pluginStrokeEnsureSession()
         }
     }
     m_brushPreset->settings()->setEraserMode(erasing);
+
+    if (m_pigmentMixing && paintOpId != QLatin1String("deformbrush") &&
+        paintOpId != QLatin1String("duplicate") && paintOpId != QLatin1String("filter")) {
+        applyPigmentComposite(effectiveOp, target);
+    }
 
     // 撤销事务: 一笔 = 一个 KisTransaction。先建事务再动设备 (湿笔的 interstroke data
     // 命令也要落在事务窗口里, 与主笔 flushStrokeBatch 的顺序一致)。

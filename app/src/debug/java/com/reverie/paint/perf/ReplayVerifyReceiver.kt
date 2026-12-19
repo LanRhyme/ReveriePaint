@@ -158,6 +158,10 @@ class ReplayVerifyReceiver : BroadcastReceiver() {
                 fail(outDir, result, "load_timeout")
                 return@onDone
             }
+            if (useNewCanvas && intent.getStringExtra("pigmentverify") != null) {
+                PigmentVerify.run(vm, outDir, intent.getStringExtra("pigmentverify"))
+                return@onDone
+            }
             if (intent.getStringExtra("celverify") != null && useNewCanvas) {
                 AnimationCelVerify.run(vm, outDir)
                 return@onDone

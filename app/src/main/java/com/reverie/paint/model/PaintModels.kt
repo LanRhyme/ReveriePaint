@@ -57,6 +57,7 @@ enum class Tool(
     PAN("pan", ToolGroup.VIEW),
     ZOOM("zoom", ToolGroup.VIEW),
     REFERENCE("reference", ToolGroup.VIEW),
+    MIXING_PALETTE("mixing_palette", ToolGroup.VIEW),
     SHORTCUT("shortcut", ToolGroup.VIEW),
     QUICK_BRUSH("quick_brush", ToolGroup.VIEW),
     QUICK_COLOR("quick_color", ToolGroup.VIEW),

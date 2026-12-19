@@ -344,6 +344,7 @@ fun ToolButtonsContent(
                                 }
                             },
                             selected = when (t) {
+                                Tool.MIXING_PALETTE -> vm.mixingPaletteOpen
                                 Tool.REFERENCE -> vm.referenceWindowOpen
                                 Tool.SHORTCUT -> vm.quickActionWindowOpen
                                 Tool.QUICK_BRUSH -> vm.quickBrushWindowOpen
@@ -443,6 +444,7 @@ fun ToolButtonsContent(
                                 }
                             },
                             selected = when (t) {
+                                Tool.MIXING_PALETTE -> vm.mixingPaletteOpen
                                 Tool.REFERENCE -> vm.referenceWindowOpen
                                 Tool.SHORTCUT -> vm.quickActionWindowOpen
                                 Tool.QUICK_BRUSH -> vm.quickBrushWindowOpen
@@ -930,6 +932,7 @@ fun toolIcon(tool: Tool): Int =
         Tool.TRANSFORM -> R.drawable.ic_tf_standard
         Tool.SELECT_SIMILAR -> R.drawable.ic_select_similar
         Tool.REFERENCE -> R.drawable.ic_reference
+        Tool.MIXING_PALETTE -> R.drawable.ic_droplet
         Tool.SHORTCUT -> R.drawable.ic_shortcut
         Tool.QUICK_BRUSH -> R.drawable.ic_brush_quick
         Tool.QUICK_COLOR -> R.drawable.ic_palette

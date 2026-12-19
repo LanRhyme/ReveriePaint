@@ -427,6 +427,7 @@ private fun AllToolCell(
         is AllToolItem.Regular -> {
             val t = item.tool
             val isSelected = when (t) {
+                Tool.MIXING_PALETTE -> vm.mixingPaletteOpen
                 Tool.REFERENCE -> vm.referenceWindowOpen
                 Tool.SHORTCUT -> vm.quickActionWindowOpen
                 Tool.QUICK_BRUSH -> vm.quickBrushWindowOpen

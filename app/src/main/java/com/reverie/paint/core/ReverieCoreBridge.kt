@@ -663,6 +663,13 @@ object ReverieCoreBridge {
 
     external fun setBrushRotation(v: Double)
 
+    external fun setPigmentMixing(enabled: Boolean): Boolean
+
+    external fun pigmentMixing(): Boolean
+
+    /** Commands and display buffer belong to the scratch palette, independent of the open project. */
+    external fun processMixingPalette(buffer: FloatArray, count: Int, bitmap: Bitmap): Long
+
     external fun setBrushCompositeOp(op: String)
 
     @Deprecated("Retired in Krita physics parity")
