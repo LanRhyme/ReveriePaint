@@ -676,6 +676,10 @@
     <string name="tool_measure">Measure</string>
     <string name="measure_clear">Clear</string>
     <string name="measure_stroke_width">Width</string>
+    <string name="tool_mixing_palette">Mixing Palette</string>
+    <string name="mixing_palette_normal">Normal</string>
+    <string name="mixing_palette_area">Paint, blend or pick a color</string>
+    <string name="floating_panel_resize">Drag to resize the panel</string>
     <string name="tool_reference">Reference</string>
     <string name="tool_symmetry">Symmetry</string>
     <string name="tool_perspective">Perspective</string>

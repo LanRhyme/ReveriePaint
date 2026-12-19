@@ -149,7 +149,7 @@ private fun PaintViewModel.executeToolShortcutAction(id: String): Boolean {
             isTemporaryPicker = true
         }
         // 视图类工具不进目录（走 PANELS），其余一律走统一的工具切换入口
-        Tool.REFERENCE, Tool.SHORTCUT, Tool.QUICK_BRUSH, Tool.QUICK_COLOR,
+        Tool.REFERENCE, Tool.MIXING_PALETTE, Tool.SHORTCUT, Tool.QUICK_BRUSH, Tool.QUICK_COLOR,
         Tool.QUICK_OKLCH, Tool.QUICK_LAYER, Tool.DRAWING_GUIDE,
         Tool.SYMMETRY, Tool.PERSPECTIVE,
         -> return false
@@ -401,6 +401,7 @@ private fun PaintViewModel.executePanelShortcutAction(id: String, ephemeral: Boo
         "toggle_quick_color" -> toggleQuickColor(atPointer = true, ephemeral = ephemeral)
         "toggle_quick_oklch" -> toggleQuickOklch(atPointer = true)
         "toggle_quick_layer" -> toggleQuickLayer()
+        "toggle_mixing_palette" -> mixingPaletteOpen = !mixingPaletteOpen
         "toggle_ref_window" -> {
             referenceWindowOpen = !referenceWindowOpen
             persistReferenceState()

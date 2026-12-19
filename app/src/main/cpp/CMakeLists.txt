@@ -315,6 +315,7 @@ add_library(reverie_core SHARED
     ReverieBrushResourcePool.cpp
     ReverieCoreStroke.cpp
     ReverieCorePigment.cpp
+    ReverieCoreMixingPalette.cpp
     ReverieCoreUndoStore.cpp
     ReverieCoreRender.cpp
     ReverieCoreTransform.cpp
@@ -351,6 +352,7 @@ add_library(reverie_jni SHARED
     reverie_jni_filters.cpp
     reverie_jni_selection.cpp
     reverie_jni_brush.cpp
+    reverie_jni_mixing_palette.cpp
     reverie_jni_tools.cpp
     reverie_jni_io.cpp
     reverie_jni_panel.cpp

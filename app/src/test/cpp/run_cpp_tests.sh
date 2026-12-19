@@ -7,6 +7,10 @@ CXX="${CXX:-clang++}"
 mkdir -p build/cpptest
 for t in "$@"; do
   echo "== $t =="
-  $CXX -std=c++17 -O1 -Iapp/src/main/cpp -Iapp/src/test/cpp "app/src/test/cpp/$t.cpp" -o "build/cpptest/$t"
+  sources=("app/src/test/cpp/$t.cpp")
+  if [[ "$t" == mixing_palette_test ]]; then
+    sources+=(app/src/main/cpp/ReverieCoreMixingPalette.cpp)
+  fi
+  $CXX -std=c++17 -O1 -Iapp/src/main/cpp -Iapp/src/test/cpp "${sources[@]}" -o "build/cpptest/$t"
   "build/cpptest/$t"
 done

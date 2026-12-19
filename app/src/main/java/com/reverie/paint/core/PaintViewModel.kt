@@ -454,6 +454,9 @@ class PaintViewModel : ViewModel() {
     var isCopyingLayer by mutableStateOf(false)
         internal set
 
+    var mixingPaletteOpen by mutableStateOf(false)
+    internal val mixingPalette by lazy { MixingPaletteState(this) }
+
     // Reference Tool Window State (常态固定显示参考窗口)
     var referenceWindowOpen by mutableStateOf(false)
     // 置中只发生在 referenceWindowOpen 的 false->true 边沿: 面板保持打开时

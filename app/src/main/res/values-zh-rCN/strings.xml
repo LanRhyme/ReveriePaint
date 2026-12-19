@@ -665,6 +665,10 @@
     <string name="tool_measure">测量</string>
     <string name="measure_clear">清除</string>
     <string name="measure_stroke_width">粗细</string>
+    <string name="tool_mixing_palette">调色板</string>
+    <string name="mixing_palette_normal">普通混色</string>
+    <string name="mixing_palette_area">上色、混合或拾取颜色</string>
+    <string name="floating_panel_resize">拖动调整面板大小</string>
     <string name="tool_reference">参考</string>
     <string name="tool_symmetry">对称</string>
     <string name="tool_perspective">透视</string>
