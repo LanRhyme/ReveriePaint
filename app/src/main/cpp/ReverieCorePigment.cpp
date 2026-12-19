@@ -1,12 +1,43 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ReverieCoreInternal.h"
 #include "PigmentMix.h"
+#include "PigmentSmudge.h"
 #include <cstring>
 #include <KoBgrColorSpaceTraits.h>
 #include <compositeops/KoCompositeOpAlphaBase.h>
 
+extern "C" void krita_mypaint_set_pigment_sampler(
+    void (*)(const quint8 *, int, int, float, float, float, float *, float *, float *, float *));
+
 namespace {
 using namespace reverie::pigment;
+
+// Bound pickup cost on large wet tips. A constant grid in brush coordinates
+// keeps repeated dabs deterministic and excludes points outside the circle.
+void sampleMyPaint(const quint8 *data, int w, int h, float x, float y, float radius,
+                   float *red, float *green, float *blue, float *alpha)
+{
+    if (!data || w <= 0 || h <= 0 || radius < 1.f) return;
+    DullingMixer sampler;
+    const int step = (std::max(w, h) + 31) / 32;
+    const float factor = 255.f / (radius * radius);
+    for (int row = step / 2; row < h; row += step) {
+        const float dy = row + .5f - y;
+        for (int col = step / 2; col < w; col += step) {
+            const float dx = col + .5f - x;
+            const float weight = 255.f - (dx * dx + dy * dy) * factor;
+            if (weight < .5f) continue;
+            const qint16 a = qint16(weight + .5f);
+            sampler.accumulate(data + 8 * (row * w + col), &a, a, 1);
+        }
+    }
+    quint16 pixel[4];
+    sampler.computeMixedColor(reinterpret_cast<quint8 *>(pixel));
+    *red = pixel[2] * u16Scale;
+    *green = pixel[1] * u16Scale;
+    *blue = pixel[0] * u16Scale;
+    *alpha = pixel[3] * u16Scale;
+}
 
 // Keep the precise MyPaint surface in float, including low-flow edges.
 void mixMyPaint(float r, float g, float b, float t, float *dr, float *dg, float *db)
@@ -115,6 +146,14 @@ void registerPigmentMixing()
     if (cs && !cs->hasCompositeOp(QStringLiteral("reverie_pigment"))) {
         cs->addCompositeOp(new PigmentOver(cs));
         krita_mypaint_set_pigment_mixer(mixMyPaint);
+        auto *precise = const_cast<KoColorSpace *>(KoColorSpaceRegistry::instance()->colorSpace(
+            RGBAColorModelID.id(), Integer16BitsColorDepthID.id(), cs->profile()));
+        if (precise && precise->pixelSize() == 8) {
+            precise->addCompositeOp(new SmudgeComposite<false>(precise));
+            precise->addCompositeOp(new SmudgeComposite<true>(precise));
+            krita_mypaint_set_pigment_sampler(sampleMyPaint);
+            krita_colorsmudge_set_pigment_sampler([]() -> KoMixColorsOp::Mixer * { return new DullingMixer; });
+        }
     }
 }
 

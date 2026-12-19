@@ -11,7 +11,8 @@
 
 ## 运行时模型 v1
 
-[颜色运算](../../app/src/main/cpp/PigmentMix.h)使用自定的八色近似，模拟颜料叠色，不计算湿度、携色或颜料消耗。
+[颜色运算](../../app/src/main/cpp/PigmentMix.h)使用自定的八色近似，模拟颜料混合。湿笔沿用各自引擎的取样、携色与笔压，
+没有额外的纸面湿度、颜料消耗或干燥模拟。
 下文的四颜料光谱模型仅用于离线研究。它的反解长尾、离散边界跳变和查表耗时都不适合当前移动端预算。
 运行时代码不读取 MyPaint 光谱数据、论文图片、厂商系数或 LUT。
 
@@ -39,7 +40,48 @@ RGBA8 普通无掩码路径在单次合成调用内复用上一个完全相同�
 带选区、通道锁、常量源的情况交由 Krita 的 AlphaBase 计算权重，不分配逐像素对象。
 Krita 补丁 0023 给 MyPaint 自行合成的高精度像素提供同一函数，使用注册回调避免底层反向链接。
 
-## 平板回归
+## 水彩、湿画笔与涂抹
+
+![平板逐笔对照，左侧关闭，右侧开启](watercolor-comparison.png)
+
+按 `inferBrushGroup` 筛选当前内置预设，水彩组共 37 支。17 支普通画笔使用上面的叠色路径，
+18 支 Color Smudge 和 2 支 MyPaint 湿笔还要处理笔刷内部的混色。开关不主动修改预设中的混色率、
+采样半径和涂抹长度。纯涂抹笔没有前景色，需要在同一层画两块相邻的颜色再拖过交界。
+
+- [Color Smudge](../../app/src/main/cpp/PigmentSmudge.h) 在 BGRA16 精细画布中处理笔色与拖色。
+  补丁 0024 分别接入了 Smearing、Dulling、前景色注入、最终带掩码的写回。
+  保留 COPY 与 OVER 各自的透明度语义。全量 COPY 直接搬移像素。旧版和新版 Dulling 均复用 Krita
+  的取样点与覆盖率，按覆盖率乘 alpha 累积八色权重和二次残差，避免先把黄蓝平均成灰色。
+  多点聚合只使用二次项，后续两色混合保留方向修正。
+- MyPaint 的 Wet Knife Plus 和 Wet Paint Plus 已在落笔前把携带色混入笔色。
+  [libmypaint 1.6.1](https://github.com/mypaint/libmypaint/blob/v1.6.1/mypaint-brush.c#L1026)
+  的旧接口固定关闭 paint mode。直接改用 Surface2 的实验使 Wet Knife Plus 轻压时明显变暗，
+  同一像素由普通模式的 `#aeae51` 变成 `#13445b`。最后保留原笔刷接口，在补丁 0025 中，
+  用携色槽的预乘 RGB 和 alpha 还原携带色 S。将原始落笔色 C 投影到笔色 P 至 S 的线段，
+  用 `dot(C-P,S-P) / dot(S-P,S-P)` 恢复实际带色比例。空槽、同色和超出线段的独立色相动态跳过。
+  取色在精细画布上按圆形衰减，采样网格每轴最多 32 个点，避免分配与笔尖面积成正比的权重数组。
+  细碎图案可能受采样密度影响。
+
+上图来自 OPD2413 的测试图层，分别从 (200,220) 与 (200,660) 向右画至 x=1000，左半纯黄、右半纯蓝。
+笔色为蓝，尺寸 140 px，每批 4 个采样点，间距 10 px。两支 MyPaint 笔的基础不透明度为 1，
+其余为 0.72。Wet Knife Plus 使用 0.46 压力，其余为 0.75。该组结果中，Wet Knife Plus 在 x=400
+由 `#aeae51` 变为 `#5ca83e`，Wet Paint Plus 从 `#5050af` 变为 `#377c8b`。
+所有 37 支水彩预设、Basic_mix 与两支 Blender 均完成开关对照。部分低流量或空心纹理笔只在边缘有轻微变化。
+
+| 140 px 笔刷 | 关闭批次 P50 / P95，毫秒 | 开启批次 P50 / P95，毫秒 |
+|---|---:|---:|
+| Wet Knife Plus | 7.65 / 13.51 | 6.82 / 9.64 |
+| Wet Paint Plus | 1.72 / 2.26 | 2.75 / 3.60 |
+| Wet Circle | 0.95 / 1.28 | 1.63 / 2.08 |
+| Basic_wet | 0.65 / 0.67 | 0.93 / 1.48 |
+| Wet Smear | 0.94 / 0.97 | 5.53 / 6.35 |
+| Blender Basic | 0.37 / 0.48 | 0.80 / 0.93 |
+
+表中每格是同一次对照的 20 个移动批次，含笔刷本身的开销，样本量小。高密度拖色笔刷开销增加明显，
+不同设备和笔迹需要单独测量。复测时将下方命令的 `--es pigmentverify 1` 换成 `--es pigmentverify watercolor`，
+等待 `watercolor done`。测试包缓存目录 `cache/mixprobe` 中包含图层 PNG 和 `watercolor.txt`。
+
+## 普通画笔平板回归
 
 OPD2413，arm64-v8a，1.14.2-test。使用带调试入口的 Beta 和与 Release 包相同的三份原生库。
 Basic-1、Basic-2 Opacity、Basic-5 Size Opacity 在纯黄底上用半透明纯蓝点按，
@@ -174,8 +216,8 @@ i5-12450H，51 轮，每轮 400×400 个全有效像素，固定源、底不透�
    非增量画笔保留临时设备内部 alphadarken，只在临时层对底图预览与合并时应用同一算法一次。
    注意预览、抬笔和撤销重做一致，不能全局替换 normal 或让图层投影也参与。
 2. Krita plugins/paintops/mypaint/MyPaintSurface.cpp 的 drawDabImpl 手算 RGB，
-   单改合成操作会漏掉它。颜色涂抹的取样和携色、擦除、特殊混合模式不纳入本轮。
-   逐个验证绕过合成器的笔刷。避免基础库反向依赖应用符号，见
+   单改合成操作会漏掉它。颜色涂抹和 MyPaint 取样使用独立回调，擦除和特殊混合模式维持原状。
+   避免基础库反向依赖应用符号，见
    [1.6.2 事故](../incidents/INCIDENT-1.6.2-CRASHES.md)。
 3. 通过 ReverieCoreIO.cpp 的 meta.json 扩展保存 pigment_mixing 和 pigment_version，
    旧项目、新建默认关闭，切换文档清空前一份状态。开关变更需标记工程已修改并覆盖自动保存、另存和恢复。

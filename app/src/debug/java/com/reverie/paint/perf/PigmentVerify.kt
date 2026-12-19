@@ -11,12 +11,17 @@ import java.io.File
 internal object PigmentVerify {
     private const val TAG = "RP-Pigment"
 
-    fun run(vm: PaintViewModel, out: File) {
+    fun run(vm: PaintViewModel, out: File, watercolor: Boolean) {
         vm.runCore {
             runCatching {
                 check(Core.docWidth() == 1200 && Core.docHeight() == 900 && !Core.pigmentMixing())
                 Log.i(TAG, "count=" + Core.brushPresetCount())
                 val presets = (0 until Core.brushPresetCount()).associateBy { Core.brushPresetName(it) }
+                if (watercolor) {
+                    PigmentWatercolorVerify.run(presets, out)
+                    Log.i(TAG, "watercolor done")
+                    return@runCatching
+                }
                 val names = listOf("Basic-1", "Basic-5_Size_Opacity", "Marker_Plain", "Basic-2_Opacity")
                 for (name in names) {
                     val index = presets.entries.first { name in it.key }.value

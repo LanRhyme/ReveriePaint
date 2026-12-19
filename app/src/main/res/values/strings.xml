@@ -496,7 +496,7 @@
     <string name="settings_privacy_advanced_sub">Crash telemetry, reference cache and developer options</string>
     <string name="settings_group_touch_stylus">Touch &amp; Stylus</string>
     <string name="pigment_mixing">Pigment mixing</string>
-    <string name="pigment_mixing_hint">Mix overlapping brush colors on the same layer. Takes effect with the next stroke and saves with this project.</string>
+    <string name="pigment_mixing_hint">Simulate paint mixing when layering colors, painting with watercolors or smudging on the same layer. Takes effect with the next stroke and saves with this project.</string>
     <string name="settings_group_canvas_display">Display &amp; Color</string>
     <string name="settings_group_efficiency">Efficiency &amp; Aids</string>
     <string name="settings_group_advanced">Advanced Settings</string>

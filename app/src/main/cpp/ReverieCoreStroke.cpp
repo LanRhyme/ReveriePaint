@@ -1098,7 +1098,7 @@ bool ReverieCore::flushStrokeBatch()
     KisPaintDeviceSP plDev = (m_currentLayer >= 0 && m_currentLayer < m_layers.size())
         ? layerPaintDeviceFor(m_layers[m_currentLayer]) : KisPaintDeviceSP();
 
-    if (m_strokePigmentMixing && !readsLayerPixels) {
+    if (m_strokePigmentMixing && (isSmudgeOp || !readsLayerPixels)) {
         applyPigmentComposite(effectiveOp, plDev);
     }
 
@@ -2799,7 +2799,7 @@ int ReverieCore::pluginStrokeEnsureSession()
     }
     m_brushPreset->settings()->setEraserMode(erasing);
 
-    if (m_pigmentMixing && !isSmudgeOp && paintOpId != QLatin1String("deformbrush") &&
+    if (m_pigmentMixing && paintOpId != QLatin1String("deformbrush") &&
         paintOpId != QLatin1String("duplicate") && paintOpId != QLatin1String("filter")) {
         applyPigmentComposite(effectiveOp, target);
     }

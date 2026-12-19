@@ -1,0 +1,137 @@
+From a3aea7eb8b2da894560b19306e1add782506c01e Mon Sep 17 00:00:00 2001
+From: LanRhyme <113491998+LanRhyme@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 15:27:45 +0800
+Subject: [PATCH] =?UTF-8?q?feat(mypaint):=20=E6=B9=BF=E7=AC=94=E6=8C=89?=
+ =?UTF-8?q?=E5=AE=9E=E9=99=85=E5=B8=A6=E8=89=B2=E6=AF=94=E4=BE=8B=E6=B7=B7?=
+ =?UTF-8?q?=E5=90=88=E5=89=8D=E6=99=AF=E5=92=8C=E5=8F=96=E6=A0=B7=E8=89=B2?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+保留原版笔压、笔距与携色槽，按预乘槽颜色恢复笔色混合权重。使用宿主的圆形取样与颜料曲线，独立色彩动态越出线段时保留原值。双 ABI 已重编，OPD2413 上 Wet Knife Plus 黄蓝交界取样从 #AEAE51 变为 #5CA83E，Wet Paint Plus 从 #5050AF 变为 #377C8B。
+---
+ plugins/paintops/mypaint/MyPaintPaintOp.cpp |  7 +++
+ plugins/paintops/mypaint/MyPaintSurface.cpp | 48 ++++++++++++++++++++-
+ plugins/paintops/mypaint/MyPaintSurface.h   | 11 +++++
+ 3 files changed, 65 insertions(+), 1 deletion(-)
+
+diff --git a/plugins/paintops/mypaint/MyPaintPaintOp.cpp b/plugins/paintops/mypaint/MyPaintPaintOp.cpp
+index 3f3e7ffc..4d1d57a9 100644
+--- a/plugins/paintops/mypaint/MyPaintPaintOp.cpp
++++ b/plugins/paintops/mypaint/MyPaintPaintOp.cpp
+@@ -39,6 +39,13 @@ KisMyPaintPaintOp::KisMyPaintPaintOp(const KisPaintOpSettingsSP settings, KisPai
+     }
+
+     m_brush->setColor(this->painter()->paintColor(), painter->device()->colorSpace());
++#ifdef Q_OS_ANDROID
++    if (painter->compositeOpId() == QLatin1String("reverie_pigment") &&
++        (mypaint_brush_get_base_value(m_brush->brush(), MYPAINT_BRUSH_SETTING_SMUDGE) > 0.f ||
++         !mypaint_brush_is_constant(m_brush->brush(), MYPAINT_BRUSH_SETTING_SMUDGE))) {
++        m_surface->setWetBrush(m_brush->brush(), painter->paintColor().toQColor());
++    }
++#endif
+
+
+     m_settings = settings;
+diff --git a/plugins/paintops/mypaint/MyPaintSurface.cpp b/plugins/paintops/mypaint/MyPaintSurface.cpp
+index 249d92c8..e3f04d03 100644
+--- a/plugins/paintops/mypaint/MyPaintSurface.cpp
++++ b/plugins/paintops/mypaint/MyPaintSurface.cpp
+@@ -24,14 +24,46 @@ using namespace std;
+
+ #ifdef Q_OS_ANDROID
+ // Registered once before creating any paintops. The host owns the colour
+-// model. Keep MyPaint's precise device, mask, alpha and sampling unchanged.
++// model. Keep MyPaint's precise device, mask and alpha.
+ using PigmentMixer = void (*)(float, float, float, float, float *, float *, float *);
+ static PigmentMixer pigmentMixer = nullptr;
++using PigmentSampler = void (*)(const quint8 *, int, int, float, float, float, float *, float *, float *, float *);
++static PigmentSampler pigmentSampler = nullptr;
++
++extern "C" __attribute__((visibility("default"))) void krita_mypaint_set_pigment_sampler(PigmentSampler sampler)
++{
++    pigmentSampler = sampler;
++}
+
+ extern "C" __attribute__((visibility("default"))) void krita_mypaint_set_pigment_mixer(PigmentMixer mixer)
+ {
+     pigmentMixer = mixer;
+ }
++
++// The 1.6.1 legacy API emits a straight RGB interpolation of the pen
++// and its premultiplied smudge reservoir. Recover the actual contribution
++// after pressure, tracking and pickup instead of guessing it from the preset.
++void KisMyPaintSurface::mixWetDab(float &r, float &g, float &b) const
++{
++    const float a = mypaint_brush_get_state(m_wetBrush, MYPAINT_BRUSH_STATE_SMUDGE_A);
++    if (!(a > 1.e-5f)) return;
++    const float sr = mypaint_brush_get_state(m_wetBrush, MYPAINT_BRUSH_STATE_SMUDGE_RA) / a;
++    const float sg = mypaint_brush_get_state(m_wetBrush, MYPAINT_BRUSH_STATE_SMUDGE_GA) / a;
++    const float sb = mypaint_brush_get_state(m_wetBrush, MYPAINT_BRUSH_STATE_SMUDGE_BA) / a;
++    float pr = m_pen.redF(), pg = m_pen.greenF(), pb = m_pen.blueF();
++    const float u = sr - pr, v = sg - pg, w = sb - pb;
++    const float norm = u * u + v * v + w * w;
++    if (!(norm > 1.e-6f)) return;
++    const float t = ((r - pr) * u + (g - pg) * v + (b - pb) * w) / norm;
++    // Leave independent HSV/HSL dynamics alone when they moved the output
++    // away from the line between these two colours.
++    if (!(t > 0.f && t < 1.f) || std::abs(r - pr - u * t) > .001f ||
++        std::abs(g - pg - v * t) > .001f || std::abs(b - pb - w * t) > .001f) return;
++    pigmentMixer(sr, sg, sb, t, &pr, &pg, &pb);
++    r = pr;
++    g = pg;
++    b = pb;
++}
+ #endif
+
+ void destroy_internal_surface_callback(MyPaintSurface *surface)
+@@ -174,6 +206,7 @@ int KisMyPaintSurface::drawDabImpl(MyPaintSurface *self, float x, float y, float
+     bool eraser = painter()->compositeOpId() == COMPOSITE_ERASE;
+ #ifdef Q_OS_ANDROID
+     const auto mix = painter()->compositeOpId() == QLatin1String("reverie_pigment") ? pigmentMixer : nullptr;
++    if (mix && m_wetBrush && color_a > 0.f) mixWetDab(color_r, color_g, color_b);
+ #endif
+
+
+@@ -322,6 +355,19 @@ void KisMyPaintSurface::getColorImpl(MyPaintSurface *self, float x, float y, flo
+
+     m_precisePainterWrapper.readRect(dabRectAligned);
+     KisPaintDeviceSP activeDev = m_precisePainterWrapper.overlay();
++#ifdef Q_OS_ANDROID
++    if (m_image && pigmentSampler && activeDev->colorSpace()->hasCompositeOp(QStringLiteral("reverie_pigment_copy")) &&
++        painter()->compositeOpId() == QLatin1String("reverie_pigment")) {
++        // Sample the same precise overlay directly, without copying it into
++        // a second temporary image or allocating a per-pixel weight array.
++        m_blendDevice->setRect(dabRectAligned);
++        m_blendDevice->lazyGrowBufferWithoutInitialization();
++        activeDev->readBytes(m_blendDevice->data(), dabRectAligned);
++        pigmentSampler(m_blendDevice->data(), sz.width(), sz.height(), x - pt.x(), y - pt.y(), radius,
++                       color_r, color_g, color_b, color_a);
++        return;
++    }
++#endif
+     if(m_image) {
+         //m_image->blockUpdates();
+         m_backgroundPainter->device()->clear();
+diff --git a/plugins/paintops/mypaint/MyPaintSurface.h b/plugins/paintops/mypaint/MyPaintSurface.h
+index 5a3f810b..577e82e6 100644
+--- a/plugins/paintops/mypaint/MyPaintSurface.h
++++ b/plugins/paintops/mypaint/MyPaintSurface.h
+@@ -75,6 +75,17 @@ public:
+                                             float xp, float yp, float aspect_ratio, float radius);
+
+     MyPaintSurface* surface();
++#ifdef Q_OS_ANDROID
++    void setWetBrush(MyPaintBrush *brush, const QColor &pen)
++    {
++        m_wetBrush = brush;
++        m_pen = pen;
++    }
++private:
++    MyPaintBrush *m_wetBrush {nullptr}; // owned by the paintop, outlives this surface
++    QColor m_pen;
++    void mixWetDab(float &r, float &g, float &b) const;
++#endif
+
+ private:
+     KisPainter *m_painter;

@@ -50,6 +50,12 @@ plugins/impex/libkra/kis_kra_savexml_visitor.cpp
 plugins/impex/libkra/kis_kra_tags.h
 plugins/impex/psd/psd_loader.cpp
 plugins/paintops/colorsmudge/CMakeLists.txt
+plugins/paintops/colorsmudge/KisColorSmudgeSampleUtils.h
+plugins/paintops/colorsmudge/KisColorSmudgeStrategyBase.cpp
+plugins/paintops/colorsmudge/KisColorSmudgeStrategyBase.h
+plugins/paintops/colorsmudge/KisColorSmudgeStrategyLightness.cpp
+plugins/paintops/colorsmudge/KisColorSmudgeStrategyMaskLegacy.cpp
+plugins/paintops/colorsmudge/KisColorSmudgeStrategyWithOverlay.cpp
 plugins/paintops/colorsmudge/register_static.cpp
 plugins/paintops/curvebrush/CMakeLists.txt
 plugins/paintops/curvebrush/register_static.cpp
@@ -70,9 +76,11 @@ plugins/paintops/hairy/register_static.cpp
 plugins/paintops/hatching/CMakeLists.txt
 plugins/paintops/hatching/register_static.cpp
 plugins/paintops/mypaint/CMakeLists.txt
+plugins/paintops/mypaint/MyPaintPaintOp.cpp
 plugins/paintops/mypaint/MyPaintSensorPack.cpp
 plugins/paintops/mypaint/MyPaintSensorPack.h
 plugins/paintops/mypaint/MyPaintSurface.cpp
+plugins/paintops/mypaint/MyPaintSurface.h
 plugins/paintops/mypaint/register_static.cpp
 plugins/paintops/particle/CMakeLists.txt
 plugins/paintops/particle/register_static.cpp

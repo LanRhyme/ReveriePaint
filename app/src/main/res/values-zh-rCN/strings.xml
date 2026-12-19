@@ -487,7 +487,7 @@
     <string name="settings_privacy_advanced_sub">崩溃遥测、参考图缓存与开发者选项</string>
     <string name="settings_group_touch_stylus">触控与手写笔</string>
     <string name="pigment_mixing">真实混色</string>
-    <string name="pigment_mixing_hint">在同一图层上叠色时模拟颜料混合，从下一笔生效，随工程保存</string>
+    <string name="pigment_mixing_hint">在同一图层叠色、画水彩或涂抹时模拟颜料混合，从下一笔生效，随工程保存</string>
     <string name="settings_group_canvas_display">显示与色彩</string>
     <string name="settings_group_efficiency">效率与辅助</string>
     <string name="settings_group_advanced">高级设置</string>
