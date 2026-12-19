@@ -1,0 +1,69 @@
+From 0108a22f678a09fe14859acc4ddf8db20368012f Mon Sep 17 00:00:00 2001
+From: LanRhyme <113491998+LanRhyme@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 14:59:46 +0800
+Subject: [PATCH] =?UTF-8?q?feat(mypaint):=20Android=20=E6=99=AE=E9=80=9A?=
+ =?UTF-8?q?=E5=8F=A0=E8=89=B2=E6=94=AF=E6=8C=81=E5=AE=BF=E4=B8=BB=E6=8F=90?=
+ =?UTF-8?q?=E4=BE=9B=E7=9A=84=E9=A2=9C=E6=96=99=E6=B7=B7=E8=89=B2=E5=87=BD?=
+ =?UTF-8?q?=E6=95=B0?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+仅响应独立画笔合成模式，保留精细画布、取样、擦除和透明度计算，插件无需反向链接宿主。双 ABI ninja 重编及闭包检查通过。OPD2413 真机使用 Marker Plain 在黄底绘制蓝色，已验证开关差异和撤销重做。
+---
+ plugins/paintops/mypaint/MyPaintSurface.cpp | 28 ++++++++++++++++++---
+ 1 file changed, 25 insertions(+), 3 deletions(-)
+
+diff --git a/plugins/paintops/mypaint/MyPaintSurface.cpp b/plugins/paintops/mypaint/MyPaintSurface.cpp
+index a9e0ae00..249d92c8 100644
+--- a/plugins/paintops/mypaint/MyPaintSurface.cpp
++++ b/plugins/paintops/mypaint/MyPaintSurface.cpp
+@@ -22,6 +22,18 @@
+
+ using namespace std;
+
++#ifdef Q_OS_ANDROID
++// Registered once before creating any paintops. The host owns the colour
++// model. Keep MyPaint's precise device, mask, alpha and sampling unchanged.
++using PigmentMixer = void (*)(float, float, float, float, float *, float *, float *);
++static PigmentMixer pigmentMixer = nullptr;
++
++extern "C" __attribute__((visibility("default"))) void krita_mypaint_set_pigment_mixer(PigmentMixer mixer)
++{
++    pigmentMixer = mixer;
++}
++#endif
++
+ void destroy_internal_surface_callback(MyPaintSurface *surface)
+ {
+     KisMyPaintSurface::MyPaintSurfaceInternal *ptr = static_cast<KisMyPaintSurface::MyPaintSurfaceInternal*>(surface);
+@@ -160,6 +172,9 @@ int KisMyPaintSurface::drawDabImpl(MyPaintSurface *self, float x, float y, float
+     float unitValue = KoColorSpaceMathsTraits<channelType>::unitValue;
+     float minValue = KoColorSpaceMathsTraits<channelType>::min;
+     bool eraser = painter()->compositeOpId() == COMPOSITE_ERASE;
++#ifdef Q_OS_ANDROID
++    const auto mix = painter()->compositeOpId() == QLatin1String("reverie_pigment") ? pigmentMixer : nullptr;
++#endif
+
+
+     m_maskDevice->setRect(dabRectAligned);
+@@ -222,9 +237,16 @@ int KisMyPaintSurface::drawDabImpl(MyPaintSurface *self, float x, float y, float
+             if (a > 0.0f) {
+                 float src_term = (alpha * color_a) / a;
+                 float dst_term = 1.0f - src_term;
+-                r = color_r * src_term + r * dst_term;
+-                g = color_g * src_term + g * dst_term;
+-                b = color_b * src_term + b * dst_term;
++#ifdef Q_OS_ANDROID
++                if (mix && src_term > 0.f && src_term < 1.f && dst_alpha > 0.f) {
++                    mix(color_r, color_g, color_b, src_term, &r, &g, &b);
++                } else
++#endif
++                {
++                    r = color_r * src_term + r * dst_term;
++                    g = color_g * src_term + g * dst_term;
++                    b = color_b * src_term + b * dst_term;
++                }
+             }
+
+             if (colorize > 0.0f && base_alpha > 0.0f) {

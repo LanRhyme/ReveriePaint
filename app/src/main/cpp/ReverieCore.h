@@ -1138,6 +1138,8 @@ public:
     void setBrushRatio(qreal v);
     void setBrushSharpness(qreal v);
     void setBrushRotation(qreal v);
+    bool setPigmentMixing(bool enabled);
+    bool pigmentMixing() const { return m_pigmentMixing; }
     void setBrushCompositeOp(const QString &op);
     void setBrushMirror(bool flipX, bool flipY);
     // 大笔刷最小 dab 步长保护 (性能优先, 代价是笔触密度略低)。默认开, 用户可在设置里关闭。
@@ -1811,6 +1813,8 @@ private:
     QHash<KisNode *, StrokeParamsSnapshot> m_strokeParamsDragStarts;
 
     QColor m_strokeColor;
+    bool m_pigmentMixing = false;
+    bool m_strokePigmentMixing = false;
     qreal m_strokeOpacity = 1.0;
     // 间接绘制 (Wash 模式) 时挂到图层上的临时合成算子。KisPaintLayer::temporaryCompositeOp()
     // 是 protected 取不到, 而 compositeLayersRange 的直通快路径要知道它是不是 normal, 所以在

@@ -54,10 +54,12 @@ QThreadPool *reverieBackgroundPool()
 ReverieCore::ReverieCore()
 {
     ensureRgbU8DifferenceHook();
+    registerPigmentMixing();
 }
 
 void ReverieCore::setupDocumentConnections(KisImageSP image)
 {
+    m_pigmentMixing = false;
     if (m_sigImageUpdatedConn) {
         QObject::disconnect(m_sigImageUpdatedConn);
     }

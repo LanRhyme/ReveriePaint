@@ -1608,11 +1608,14 @@ void krita_register_tangentnormal_paintop();
 void krita_register_hairy_paintop();
 void krita_register_hatching_paintop();
 void krita_register_mypaint_paintop();
+void krita_mypaint_set_pigment_mixer(void (*)(float, float, float, float, float *, float *, float *));
 void krita_register_colorspaces_extensions();
 class KisPaintOpPreset;
 KisPaintOpPreset* krita_create_mypaint_preset(const QString &fileName);
 }
 
+void registerPigmentMixing();
+void applyPigmentComposite(QString &op, const KisPaintDeviceSP &device);
 void registerCoreFilters();
 void registerReverieRegistryFilters();
 void registerReverieGenerators();

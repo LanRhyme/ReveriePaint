@@ -663,6 +663,10 @@ object ReverieCoreBridge {
 
     external fun setBrushRotation(v: Double)
 
+    external fun setPigmentMixing(enabled: Boolean): Boolean
+
+    external fun pigmentMixing(): Boolean
+
     external fun setBrushCompositeOp(op: String)
 
     @Deprecated("Retired in Krita physics parity")

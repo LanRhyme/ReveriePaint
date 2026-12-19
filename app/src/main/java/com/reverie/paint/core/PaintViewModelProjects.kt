@@ -838,6 +838,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
     var loaded3DStates: List<com.reverie.paint.model.Model3DState> = emptyList()
     var loadedTextStates: List<Triple<Long, String, List<com.reverie.paint.model.TypographyConfig>>> = emptyList()
     var loadedPanelDefaults: com.reverie.paint.model.PanelDefaults? = null
+    var loadedPigmentMixing = false
     var loadedCreatedTime = 0L
     var documentLoaded = false
     var isHealed = false
@@ -881,6 +882,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             clearLayerThumbs()
             resetPluginRuntimeState()
             collapsedPanelIds = loadedCollapsedPanels
+            pigmentMixing = loadedPigmentMixing
             panelDefaults = loadedPanelDefaults ?: DEFAULT_PANEL_DEFAULTS
             initialStrokeCount = p.strokeCount
             totalStrokes = p.strokeCount
@@ -1059,6 +1061,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                     ReverieCoreBridge.loadPng(file.absolutePath)
                 }
             if (ok) {
+                loadedPigmentMixing = ReverieCoreBridge.pigmentMixing()
                 documentLoaded = true
                 // 非 .revp 加载不会重建资源表; 清掉上一个工程的 SRT/音频, 避免串进新文档。
                 // .revp 由 loadRevp 自己覆盖, 不能清, 否则会把刚载入的字幕抹掉。
@@ -2487,4 +2490,19 @@ internal fun PaintViewModel.openProject(p: com.reverie.paint.model.Project) {
 
 internal fun PaintViewModel.refreshDisplay() {
     scheduleRender(immediate = true)
+}
+
+/** A document option. The engine snapshots it at pen-down, so no repaint is needed. */
+internal fun PaintViewModel.updatePigmentMixing(enabled: Boolean) {
+    if (isBlockingLoading || enabled == pigmentMixing) return
+    val session = documentTasks
+    var applied = false
+    runCore(render = false, after = {
+        if (session === documentTasks && applied) {
+            pigmentMixing = enabled
+            markMajorOp()
+        }
+    }) {
+        if (session === documentTasks) applied = ReverieCoreBridge.setPigmentMixing(enabled)
+    }
 }

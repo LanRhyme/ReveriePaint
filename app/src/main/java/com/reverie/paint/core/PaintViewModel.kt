@@ -83,6 +83,8 @@ class PaintViewModel : ViewModel() {
 
     var docWidth by mutableIntStateOf(1080)
     var docHeight by mutableIntStateOf(1920)
+    var pigmentMixing by mutableStateOf(false)
+        internal set
     var docDpi by mutableIntStateOf(300)
     var docName by mutableStateOf("Untitled")
     var totalStrokes by mutableIntStateOf(0)

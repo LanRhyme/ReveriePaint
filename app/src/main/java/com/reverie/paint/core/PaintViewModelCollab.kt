@@ -1885,8 +1885,10 @@ private fun PaintViewModel.handleCollabPolledData(
                             renderW = w
                             renderH = h
                         }
+                        var snapshotMixing = false
                         runCore(render = true, after = {
                             if (collab.sessionGeneration == gen) {
+                                pigmentMixing = snapshotMixing
                                 syncLayersFromNative()
                                 layerRevision++
                                 isBlockingLoading = false
@@ -1900,6 +1902,7 @@ private fun PaintViewModel.handleCollabPolledData(
                                 }
                             }
                         }) {
+                            snapshotMixing = ReverieCoreBridge.pigmentMixing()
                             displayBufferInvalid = true
                         }
                     }

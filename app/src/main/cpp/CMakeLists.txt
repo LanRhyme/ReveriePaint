@@ -314,6 +314,7 @@ add_library(reverie_core SHARED
     ReverieCoreBrush.cpp
     ReverieBrushResourcePool.cpp
     ReverieCoreStroke.cpp
+    ReverieCorePigment.cpp
     ReverieCoreUndoStore.cpp
     ReverieCoreRender.cpp
     ReverieCoreTransform.cpp

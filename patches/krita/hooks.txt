@@ -72,6 +72,7 @@ plugins/paintops/hatching/register_static.cpp
 plugins/paintops/mypaint/CMakeLists.txt
 plugins/paintops/mypaint/MyPaintSensorPack.cpp
 plugins/paintops/mypaint/MyPaintSensorPack.h
+plugins/paintops/mypaint/MyPaintSurface.cpp
 plugins/paintops/mypaint/register_static.cpp
 plugins/paintops/particle/CMakeLists.txt
 plugins/paintops/particle/register_static.cpp
