@@ -159,7 +159,7 @@ class ReplayVerifyReceiver : BroadcastReceiver() {
                 return@onDone
             }
             if (useNewCanvas && intent.getStringExtra("pigmentverify") != null) {
-                PigmentVerify.run(vm, outDir, intent.getStringExtra("pigmentverify") == "watercolor")
+                PigmentVerify.run(vm, outDir, intent.getStringExtra("pigmentverify"))
                 return@onDone
             }
             if (intent.getStringExtra("celverify") != null && useNewCanvas) {

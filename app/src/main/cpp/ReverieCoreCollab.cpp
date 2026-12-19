@@ -6,6 +6,7 @@
 
 #include "ReverieCoreInternal.h"
 #include "ReverieCoreCollab.h"
+#include "CollabUndoWatermarks.h"
 #include "ReverieCoreLayerExtras.h"
 #include "StrokePaintInfo.h"
 #include "PaintOpTraits.h"
@@ -513,7 +514,9 @@ bool isHighPriorityWireMsg(const QByteArray &bytes)
 {
     if (bytes.isEmpty()) return true;
     const quint8 t = quint8(bytes.at(0));
-    return t != MsgSnapshotBegin && t != MsgSnapshotChunk && t != MsgLargeChunk && t != MsgTilePatch;
+    // Tiles, including initial layer pixels, must stay in the same FIFO as edits
+    // and undo requests. Priority is assigned before splitting a large packet.
+    return t != MsgSnapshotBegin && t != MsgSnapshotChunk && t != MsgLargeChunk;
 }
 
 /** 计算两个同格式绘图层之间真实发生变化的最小包围盒 (64 行带宽 memcmp 快速跳过未变行) */
@@ -708,6 +711,7 @@ public:
         m_pendingLocalStrokeOp = CollabHistoryOp{};
         m_localStrokeLiveMuted = false;
         m_localStrokeUsePatch = false;
+        m_optimisticUndoWatermarks.clear();
         {
             std::lock_guard<std::mutex> slock(m_netStatusMutex);
             m_cachedNetStatusJson = QStringLiteral("{\"ready\":false,\"easytierRunning\":false}");
@@ -971,12 +975,6 @@ public:
         m_localStrokeActive = true;
         m_localStrokeLayerUuid = layerUuid;
         m_localSentSampleCount = 0;
-        m_localStrokeLiveMuted = m_core->hasSelection();
-        m_localStrokeUsePatch = m_localStrokeLiveMuted;
-
-        QString presetMd5;
-        QByteArray kppBytes;
-        serializeCurrentPreset(presetMd5, kppBytes);
 
         // 根据引擎与预设实时判定是否擦除 (与 ReverieCoreStroke::flushStrokeBatch 一致)
         bool isEraserPreset = false;
@@ -990,6 +988,16 @@ public:
         const bool localErasing = (m_core->m_toolMode == ReverieCore::ToolEraser) ||
                                   ((m_core->m_toolMode != ReverieCore::ToolSmudge) && isEraserPreset);
         const int effectiveToolMode = localErasing ? int(ReverieCore::ToolEraser) : int(m_core->m_toolMode);
+
+        // Pigment mixing is locked at pen-down and isn't part of the serialized preset.
+        // Send the actual pixels so older peers and selective redo see the same colours.
+        m_localStrokeUsePatch = m_core->m_strokePigmentMixing && !localErasing;
+        m_localStrokeLiveMuted = m_core->hasSelection() || m_localStrokeUsePatch;
+        if (m_localStrokeUsePatch) return;
+
+        QString presetMd5;
+        QByteArray kppBytes;
+        serializeCurrentPreset(presetMd5, kppBytes);
 
         const QPointF startPos = m_core->m_strokeSamples.isEmpty()
             ? m_core->m_strokeStartImg
@@ -1075,9 +1083,27 @@ public:
         onLocalStrokeFlushed();
 
         const bool hadSymmetry = m_core->m_mirrorLiveStarted;
-        const bool usePatchOnly = m_localStrokeLiveMuted || hadSymmetry || m_localStrokeUsePatch;
+        const bool usePatchOnly = m_localStrokeLiveMuted || hadSymmetry;
         const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
         const int idx = m_core->layerIndexByUuid(m_localBeforeLayerUuid);
+        if (m_localStrokeUsePatch) {
+            // Bound each diff even for long diagonal strokes (>64 MiB bounding box).
+            // The batch drops unchanged tiles and shares one undo ID across all patches.
+            const QRect area = (hadSymmetry || dirtyRect.isEmpty()) ? docRect : dirtyRect.intersected(docRect);
+            constexpr int tile = 512;
+            QVector<QPair<int, KisPaintDeviceSP>> before;
+            QVector<QRect> hints;
+            for (int y = area.top(); y <= area.bottom(); y += tile) {
+                for (int x = area.left(); x <= area.right(); x += tile) {
+                    before.append(qMakePair(idx, m_localBeforeDev));
+                    hints.append(QRect(x, y, tile, tile).intersected(area));
+                }
+            }
+            recordLocalToolBatch(before, hints, /*isEraserLike=*/false, m_localStrokeSeq);
+            m_core->m_collabPendingSamples.clear();
+            onLocalStrokeCancel(); // Muted stroke: release local state without sending a cancel.
+            return;
+        }
         QRect exactRect;
         CollabHistoryOp op = m_pendingLocalStrokeOp;
         QVector<CollabSample> strokeSamples;
@@ -1206,13 +1232,14 @@ public:
 
     void recordLocalToolBatch(const QVector<QPair<int, KisPaintDeviceSP>> &beforeList,
                               const QVector<QRect> &hintRects,
-                              bool isEraserLike)
+                              bool isEraserLike,
+                              quint32 clientOpId = 0)
     {
         if (!m_active || !m_core->m_document || beforeList.isEmpty()) return;
         const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
         if (docRect.isEmpty()) return;
 
-        const quint32 clientOpId = ++m_nextLocalOpId;
+        if (!clientOpId) clientOpId = ++m_nextLocalOpId;
         QVector<CollabLocalSubOp> localSubs;
         QVector<CollabHistoryOp> historyOps;
 
@@ -1422,7 +1449,7 @@ public:
             }
         }
         if (hasOpenHostCtrl()) {
-            m_optimisticUndoWatermarks.insert(step.clientOpId, m_nextLocalOpId);
+            m_optimisticUndoWatermarks.record(step.clientOpId, false, m_nextLocalOpId, step.ops.size());
             emitUndoReq(step.clientOpId, /*isRedo=*/false);
             return true;
         }
@@ -1458,7 +1485,7 @@ public:
             }
         }
         if (hasOpenHostCtrl()) {
-            m_optimisticUndoWatermarks.insert(step.clientOpId, m_nextLocalOpId);
+            m_optimisticUndoWatermarks.record(step.clientOpId, true, m_nextLocalOpId, step.ops.size());
             emitUndoReq(step.clientOpId, /*isRedo=*/true);
             return true;
         }
@@ -2938,7 +2965,7 @@ private:
     quint64 m_nextHistorySeq = 0;
     qint64 m_historyBytes = 0;
     QVector<PendingUndoReq> m_pendingUndoReqs;
-    QHash<quint32, quint32> m_optimisticUndoWatermarks;
+    CollabUndoWatermarks m_optimisticUndoWatermarks;
 
     void pushUiEvent(const QJsonObject &obj)
     {
@@ -3536,11 +3563,19 @@ private:
 
             const QRect patchRect(x, y, w, h);
             bool skipOverwrite = false;
-            if (targetAuthor == m_selfPeerId && m_optimisticUndoWatermarks.contains(targetClientOpId)) {
-                const quint32 wm = m_optimisticUndoWatermarks.take(targetClientOpId);
+            const auto watermark = targetAuthor == m_selfPeerId
+                ? m_optimisticUndoWatermarks.consume(targetClientOpId, isRedo != 0) : std::nullopt;
+            if (watermark) {
+                // A wet brush can already have written pixels before pen-up adds
+                // its history entry. Keep the locally applied undo under that stroke.
+                if (m_localStrokeActive && m_localStrokeSeq > *watermark && m_localStrokeLayerUuid == layerUuid) {
+                    const int margin = qMax(int(m_core->m_brushSize * 2.0), 32) + 16;
+                    skipOverwrite = m_core->m_mirrorLiveStarted || m_core->m_accumulatedStrokeBounds
+                        .toAlignedRect().adjusted(-margin, -margin, margin, margin).intersects(patchRect);
+                }
                 for (const CollabHistoryOp &op : m_historyOps) {
                     if (!op.undone && op.authorPeerId == m_selfPeerId &&
-                        op.clientOpId > wm && op.layerUuid == layerUuid &&
+                        op.clientOpId > *watermark && op.layerUuid == layerUuid &&
                         op.rect.intersects(patchRect)) {
                         skipOverwrite = true;
                         break;

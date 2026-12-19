@@ -11,13 +11,18 @@ import java.io.File
 internal object PigmentVerify {
     private const val TAG = "RP-Pigment"
 
-    fun run(vm: PaintViewModel, out: File, watercolor: Boolean) {
+    fun run(vm: PaintViewModel, out: File, mode: String?) {
         vm.runCore {
             runCatching {
                 check(Core.docWidth() == 1200 && Core.docHeight() == 900 && !Core.pigmentMixing())
                 Log.i(TAG, "count=" + Core.brushPresetCount())
                 val presets = (0 until Core.brushPresetCount()).associateBy { Core.brushPresetName(it) }
-                if (watercolor) {
+                if (mode == "collab") {
+                    check(Core.loadBrushPreset(presets.entries.first { "Basic-2_Opacity" in it.key }.value))
+                    checkCollab(out)
+                    return@runCatching
+                }
+                if (mode == "watercolor") {
                     PigmentWatercolorVerify.run(presets, out)
                     Log.i(TAG, "watercolor done")
                     return@runCatching
@@ -74,6 +79,42 @@ internal object PigmentVerify {
                 }
                 Log.i(TAG, "done")
             }.onFailure { Log.e(TAG, "failed", it) }
+        }
+    }
+
+    /** Local host only. The long stroke crosses three patch columns. */
+    private fun checkCollab(out: File) {
+        Core.setToolMode(0)
+        Core.setPresetIsEraser(false)
+        Core.setBrushCompositeOp("normal")
+        Core.setBrushSize(64.0)
+        Core.setBrushOpacity(1.0)
+        Core.setBrushColor("#ffff00")
+        Core.fillLayer(Core.currentLayerIndex())
+        Core.setBrushOpacity(0.5)
+        Core.setBrushColor("#0000ff")
+        val config = """{"meshPort":39761,"stunServers":["127.0.0.1"],"stunServersV6":["::1"]}"""
+        check(!Core.collabIsActive())
+        check(Core.collabStartSession("mix-check", "host", "host", "host", config, out.absolutePath))
+        try {
+            check(Core.collabCanEditCurrentLayer())
+            check(Core.setPigmentMixing(true))
+            Core.touchStrokeStart(40.0, 300.0, 1.0)
+            for (x in 50..1160 step 10) Core.touchStrokeMove(x.toDouble(), 300.0, 1.0)
+            Core.touchStrokeEnd()
+            fun samples() = listOf(120, 700, 1100).map { Core.pickColorAt(it, 300, true) }
+            val expected = samples()
+            check(expected.all { it != null && it != "#ffff00" && it != "#808080" })
+            check(Core.undoCount() == 1)
+            check(Core.setPigmentMixing(false))
+            Core.undo()
+            check(samples().all { it == "#ffff00" } && Core.redoCount() == 1)
+            Core.redo()
+            check(samples() == expected)
+            Log.i(TAG, "collab multi-tile undo/redo pass: $expected")
+        } finally {
+            Core.collabStopSession()
+            Core.setProjectCollabMeta(false, "")
         }
     }
 
