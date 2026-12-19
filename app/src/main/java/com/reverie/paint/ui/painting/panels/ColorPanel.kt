@@ -51,7 +51,6 @@ import com.reverie.paint.ui.painting.FloatingEdgeAnchorRebaseEffect
 import com.reverie.paint.ui.painting.clampFloatingDragOffset
 import com.reverie.paint.ui.painting.computeFloatingRestOrigin
 import com.reverie.paint.ui.painting.topCenteredPillGrip
-import com.reverie.paint.ui.components.ReSwitch
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
@@ -238,8 +237,6 @@ fun ColorPanel(
                 // 1. Header: Title + Color Preview Swatches
                 ColorPanelHeader(
                     activeTab = vm.colorPanelTab,
-                    pigmentMixing = vm.pigmentMixing,
-                    onMixingChange = vm::updatePigmentMixing,
                     brushColor = vm.brushColor,
                     secondaryColor = vm.brushSecondaryColor,
                     onSwapColors = {
@@ -452,8 +449,6 @@ fun ColorPanel(
 @Composable
 private fun ColorPanelHeader(
     activeTab: Int,
-    pigmentMixing: Boolean,
-    onMixingChange: (Boolean) -> Unit,
     brushColor: String,
     secondaryColor: String,
     onSwapColors: () -> Unit,
@@ -479,22 +474,6 @@ private fun ColorPanelHeader(
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold
         )
-
-        Row(
-            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = stringResource(R.string.pigment_mixing),
-                color = Morandi.text,
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
-                modifier = Modifier.weight(1f, fill = false).padding(end = 6.dp)
-                    .noRippleClickable { onMixingChange(!pigmentMixing) },
-            )
-            ReSwitch(checked = pigmentMixing, onChecked = onMixingChange)
-        }
 
         // Right controls: Foreground / Background Colors Swap Box
         Box(

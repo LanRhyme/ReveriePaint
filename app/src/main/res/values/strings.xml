@@ -3810,6 +3810,7 @@
     <string name="create_expected_max_layers">Estimated Max Layers</string>
     <string name="create_preset_default_title_format">Preset %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">Custom Preset · %s</string>
+    <string name="create_pigment_mixing_hint">Mix paint when layering or smudging</string>
     <string name="create_anim_canvas_title">Animation Canvas</string>
     <string name="create_anim_timeline_active">Timeline</string>
     <string name="create_anim_single_frame">Static Frame</string>

@@ -2307,6 +2307,7 @@ internal fun PaintViewModel.startPainting(
     initialSnapshotFile: java.io.File? = null,
     animation: Boolean = false,
     animationFps: Int = DEFAULT_ANIMATION_FPS,
+    initialPigmentMixing: Boolean = false,
 ) {
     resetDocumentTasks()
     if (quickShapeDraft?.nativeOriginalActive == true) {
@@ -2350,8 +2351,10 @@ internal fun PaintViewModel.startPainting(
     currentPage = Page.PAINTING
     isBlockingLoading = true
     blockingLoadingMessage = getString(R.string.project_creating_canvas)
+    var appliedPigmentMixing = false
     runCore(
         after = {
+            pigmentMixing = appliedPigmentMixing
             // 镜像只能在主线程写: 引擎线程读快照会与主线程争用 LayerSnapshotProbe 的共享缓冲
             syncLayersFromNative()
             initialStrokeCount = 0
@@ -2415,6 +2418,8 @@ internal fun PaintViewModel.startPainting(
     ) {
         try {
             if (ReverieCoreBridge.newDocument(w, h)) {
+                // newDocument resets mixing. Apply the requested mode before the first frame or stroke.
+                appliedPigmentMixing = initialPigmentMixing && ReverieCoreBridge.setPigmentMixing(true)
                 coreW = w
                 coreH = h
                 renderW = w

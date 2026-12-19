@@ -3749,6 +3749,7 @@
     <string name="create_expected_max_layers">预计最大图层</string>
     <string name="create_preset_default_title_format">预设 %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">自定义预设 · %s</string>
+    <string name="create_pigment_mixing_hint">叠色和涂抹时模拟颜料混合</string>
     <string name="create_anim_canvas_title">动画画布</string>
     <string name="create_anim_timeline_active">含时间轴</string>
     <string name="create_anim_single_frame">静态单帧</string>

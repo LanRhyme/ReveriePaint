@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +82,7 @@ fun CreatePage(vm: PaintViewModel) {
     val importScope = rememberCoroutineScope()
     // 解码期间忽略新的选择, 避免慢速 provider 上连点导入两次
     var importingImage by remember { mutableStateOf(false) }
+    var pigmentMixing by rememberSaveable { mutableStateOf(false) }
     val imagePickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.GetContent(),
     ) { uri: android.net.Uri? ->
@@ -103,6 +105,7 @@ fun CreatePage(vm: PaintViewModel) {
                         h = imported.first.height,
                         name = imported.second,
                         initialBitmap = imported.first,
+                        initialPigmentMixing = pigmentMixing,
                     )
                     if (vm.collab.pendingCreateMode) {
                         vm.hostRoomOnCreatedCanvas(imported.first.width, imported.first.height)
@@ -339,6 +342,7 @@ fun CreatePage(vm: PaintViewModel) {
                 dpi = ppiVal,
                 animation = animationCanvas,
                 animationFps = DEFAULT_ANIMATION_FPS,
+                initialPigmentMixing = pigmentMixing,
             )
             if (vm.collab.pendingCreateMode) {
                 vm.hostRoomOnCreatedCanvas(finalW, finalH)
@@ -892,6 +896,8 @@ fun CreatePage(vm: PaintViewModel) {
 
                     Spacer(Modifier.height(12.dp))
 
+                    CreatePigmentMixingOption(pigmentMixing) { pigmentMixing = it }
+                    Spacer(Modifier.height(10.dp))
                     CreateCanvasActions(
                         onSavePreset = {
                             newPresetName = context.getString(R.string.create_preset_default_title_format, widthVal, heightVal)
@@ -1005,6 +1011,7 @@ fun CreatePage(vm: PaintViewModel) {
                             }
                         }
 
+                        CreatePigmentMixingOption(pigmentMixing) { pigmentMixing = it }
                         // Bottom Floating Quick Creation Dock in Portrait Presets Mode (Borderless)
                         PortraitPresetBottomBar(
                             widthVal = widthVal,
@@ -1102,6 +1109,7 @@ fun CreatePage(vm: PaintViewModel) {
                         ReTopRightScrollIndicator(scrollState = portraitInspectorScroll)
                         }
 
+                        CreatePigmentMixingOption(pigmentMixing) { pigmentMixing = it }
                         CreateCanvasActions(
                             onSavePreset = {
                                 newPresetName = context.getString(R.string.create_preset_default_title_format, widthVal, heightVal)
