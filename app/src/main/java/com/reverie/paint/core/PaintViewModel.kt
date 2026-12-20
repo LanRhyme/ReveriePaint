@@ -1678,7 +1678,6 @@ class PaintViewModel : ViewModel() {
         pendingToolIdAfterStroke = null
         cachedToolPresetSizes.clear()
         com.reverie.paint.core.brushstore.AtomicFiles.flushPending()
-        closePerformanceHintSession()
         if (collab.isActive) {
             leaveCollabRoom(synchronousNativeStop = true)
         }
@@ -1688,6 +1687,8 @@ class PaintViewModel : ViewModel() {
         cancelMarketDownload()
         flushAllPluginParamPersist()
         resetPluginRuntimeState()
+        // Drain already queued reports before closing the session on its owning thread.
+        renderHandler?.post { renderHints.close() }
         renderThread?.quitSafely()
         unregisterMemoryPressureCallbacks()
         renderThread = null
@@ -1696,9 +1697,9 @@ class PaintViewModel : ViewModel() {
         super.onCleared()
     }
 
-    internal var performanceHintSession: Any? = null
-    internal var renderThreadTid: Int = -1
-    internal var adpfDisabled: Boolean = false
+    internal val renderHints = RenderPerformanceHints { error ->
+        android.util.Log.w("PaintViewModel", "ADPF session disabled for this render thread", error)
+    }
 
     // Same debounced-write pattern for per-tool brush states: slider ticks
     // update the in-memory map every event, disk writes coalesce 250ms after
@@ -1998,7 +1999,7 @@ class PaintViewModel : ViewModel() {
                 updateRenderedFrontier(pendingFrontierDocX, pendingFrontierDocY, pendingFrontierSampleTime)
                 hasPendingFrontier = false
             }
-            reportRenderWorkDuration(dtNs)
+            renderHints.report(dtNs)
         }
     }
 
@@ -2199,7 +2200,7 @@ class PaintViewModel : ViewModel() {
         }
         lastStrokeBatchWorkNs = dtKritaNs + dtRenderNs
         if (n > 0) {
-            reportRenderWorkDuration(dtKritaNs + dtRenderNs)
+            renderHints.report(dtKritaNs + dtRenderNs)
         }
         if (hasMore && !strokeBatchQueued) {
             strokeBatchQueued = true
