@@ -10,16 +10,22 @@ internal class RenderPerformanceHints(private val onFailure: (Throwable) -> Unit
         fun reportActualWorkDuration(durationNanos: Long)
     }
 
-    private var attempted = false
+    enum class Status { NOT_STARTED, STARTING, ACTIVE, UNAVAILABLE, INIT_FAILED, REPORT_FAILED, CLOSED }
+
+    @Volatile
+    var status = Status.NOT_STARTED
+        private set
     private var session: Session? = null
 
     fun start(create: () -> Session?) {
-        if (attempted) return
+        if (status != Status.NOT_STARTED) return
         // Android 12 sends a fresh Binder token on each attempt, even when creation fails.
-        attempted = true
+        status = Status.STARTING
         try {
             session = create()
+            status = if (session == null) Status.UNAVAILABLE else Status.ACTIVE
         } catch (t: Throwable) {
+            status = Status.INIT_FAILED
             onFailure(t)
         }
     }
@@ -30,13 +36,18 @@ internal class RenderPerformanceHints(private val onFailure: (Throwable) -> Unit
         try {
             active.reportActualWorkDuration(durationNanos)
         } catch (t: Throwable) {
-            close()
+            status = Status.REPORT_FAILED
+            releaseSession()
             onFailure(t)
         }
     }
 
     override fun close() {
-        attempted = true
+        status = Status.CLOSED
+        releaseSession()
+    }
+
+    private fun releaseSession() {
         val active = session ?: return
         session = null
         try {

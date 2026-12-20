@@ -513,7 +513,7 @@
     <string name="dialog_storage_insufficient_title">儲存空間不足</string>
     <string name="dialog_storage_insufficient_desc">裝置剩餘儲存空間過低，為防止工程損壞已阻止寫盤，請清理裝置空間後重試</string>
     <string name="diagnostics_dialog_title">系統執行診斷與日誌</string>
-    <string name="diagnostics_dialog_desc">包含裝置軟硬體資訊、記憶體狀態、操作軌跡以及當前程序 Logcat，已自動對密碼與 Token 脫敏</string>
+    <string name="diagnostics_dialog_desc">包含裝置與記憶體資訊、系統可提供的近期結束記錄、操作軌跡與 Logcat，密碼與權杖已遮蔽</string>
     <string name="diagnostics_dialog_generating">正在抓取並生成系統診斷日誌...</string>
     <string name="diagnostics_copy_btn">複製日誌</string>
     <string name="diagnostics_save_downloads_btn">儲存到下載</string>

@@ -1,6 +1,7 @@
 package com.reverie.paint.core.brushstore
 
 import java.io.File
+import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -96,15 +97,31 @@ object BrushDiagnostics {
     /** 报告用：取 brush.log（不足时连带 brush.log.1）末尾 [maxBytes] 字节，经调用方脱敏后附进诊断报告 */
     fun tail(maxBytes: Int = 64 * 1024): String {
         val dir = logDir ?: return ""
+        if (maxBytes <= 0) return ""
         synchronized(lock) {
-            val cur = File(dir, LOG_NAME).takeIf { it.exists() }?.readText().orEmpty()
-            val prev = File(dir, "$LOG_NAME.1").takeIf { it.exists() }?.readText().orEmpty()
-            val all = prev + cur
-            if (all.length <= maxBytes) return all
-            val cut = all.substring(all.length - maxBytes)
-            // 从下一行开头截，避免半行
-            val nl = cut.indexOf('\n')
-            return if (nl >= 0 && nl + 1 < cut.length) cut.substring(nl + 1) else cut
+            val files = listOf(File(dir, LOG_NAME), File(dir, "$LOG_NAME.1"))
+            // Read one extra byte to tell an exact line boundary from a split UTF-8 character.
+            val size = minOf(files.sumOf { it.length() }, maxBytes.toLong() + 1).toInt()
+            if (size == 0) return ""
+            val bytes = ByteArray(size)
+            var offset = size
+            for (file in files) {
+                if (offset == 0) break
+                if (!file.isFile) continue
+                RandomAccessFile(file, "r").use { input ->
+                    val length = input.length()
+                    val count = minOf(offset.toLong(), length).toInt()
+                    offset -= count
+                    input.seek(length - count)
+                    input.readFully(bytes, offset, count)
+                }
+            }
+            if (size - offset > maxBytes) {
+                val newline = bytes.indexOf('\n'.code.toByte())
+                if (newline < 0) return ""
+                offset = newline + 1
+            }
+            return String(bytes, offset, size - offset, Charsets.UTF_8)
         }
     }
 

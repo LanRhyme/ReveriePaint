@@ -39,6 +39,7 @@ class RenderPerformanceHintsTest {
             repeat(10_000) { hints.report(8_333_333L) }
         }
         assertEquals(1, attempts)
+        assertEquals(RenderPerformanceHints.Status.UNAVAILABLE, hints.status)
         assertEquals(0, failures.size)
     }
 
@@ -47,6 +48,7 @@ class RenderPerformanceHintsTest {
         val session = FakeSession()
         hints.report(1)
         hints.start { session }
+        assertEquals(RenderPerformanceHints.Status.ACTIVE, hints.status)
         hints.report(0)
         hints.report(-1)
         hints.report(42)
@@ -55,6 +57,7 @@ class RenderPerformanceHintsTest {
         hints.close()
         hints.close()
         hints.report(101)
+        assertEquals(RenderPerformanceHints.Status.CLOSED, hints.status)
         assertEquals(listOf(42L, 93L), session.durations)
         assertEquals(1, session.closes)
         assertEquals(0, failures.size)
@@ -64,6 +67,7 @@ class RenderPerformanceHintsTest {
     fun `creation failure does not restart the session`() {
         val failure = IllegalStateException()
         hints.start { throw failure }
+        assertEquals(RenderPerformanceHints.Status.INIT_FAILED, hints.status)
         hints.report(42)
         hints.start { error("Unexpected retry") }
         hints.close()
@@ -80,6 +84,7 @@ class RenderPerformanceHintsTest {
         hints.start { session }
         hints.report(42)
         hints.report(93)
+        assertEquals(RenderPerformanceHints.Status.REPORT_FAILED, hints.status)
         hints.start { error("Unexpected retry") }
         hints.close()
         assertEquals(listOf(42L), session.durations)

@@ -526,7 +526,7 @@
     <string name="dialog_storage_insufficient_title">存储空间不够啦</string>
     <string name="dialog_storage_insufficient_desc">设备剩下的空间太少了，为了不把工程写坏，就先停爪了；清一点空间再来喵 (´･ω･`)</string>
     <string name="diagnostics_dialog_title">系统体检与日志</string>
-    <string name="diagnostics_dialog_desc">包含设备软硬件信息、内存状态、操作轨迹和 Logcat，密码与 Token 已经自动遮住了喵~ (´･ω･`)</string>
+    <string name="diagnostics_dialog_desc">包含设备和内存信息、系统留着的最近退出记录、操作轨迹和 Logcat，密码和令牌都遮好啦喵</string>
     <string name="diagnostics_dialog_generating">正在抓取系统诊断日志喵…</string>
     <string name="diagnostics_copy_btn">变个分身日志</string>
     <string name="diagnostics_save_downloads_btn">藏到下载目录</string>

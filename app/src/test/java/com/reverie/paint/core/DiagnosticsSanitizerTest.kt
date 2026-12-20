@@ -43,4 +43,15 @@ class DiagnosticsSanitizerTest {
         val sanitized = DiagnosticsManager.sanitize(normal)
         assertEquals(normal, sanitized)
     }
+
+    @Test
+    fun `quoted credentials can include spaces escaped quotes and delimiters`() {
+        val text = """{"password":"do not \"print\" this", "token":"x"}""" + "\nsecret='a;b c'&user=artist"
+        val clean = DiagnosticsManager.sanitize(text)
+        assertEquals(
+            """{"password":"[REDACTED]", "token":"[REDACTED]"}""" + "\nsecret='[REDACTED]'&user=artist",
+            clean,
+        )
+        assertEquals(clean, DiagnosticsManager.sanitize(clean))
+    }
 }

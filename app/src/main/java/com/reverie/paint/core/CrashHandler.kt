@@ -331,7 +331,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
                 sb.append("(No process logcat entries captured)\n")
             } else {
                 logs.forEach { line ->
-                    sb.append(DiagnosticsManager.sanitize(line)).append("\n")
+                    sb.appendLine(line)
                 }
             }
         } catch (_: Throwable) {
@@ -339,7 +339,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         }
 
         sb.append("\n===================================================\n")
-        return sb.toString()
+        return DiagnosticsManager.sanitize(sb.toString())
     }
 
     private fun detectHarmonyOsVersion(): String {

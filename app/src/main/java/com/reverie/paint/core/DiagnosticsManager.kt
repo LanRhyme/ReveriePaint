@@ -21,11 +21,8 @@ import androidx.core.content.FileProvider
 import com.reverie.paint.BuildConfig
 import com.reverie.paint.R
 import com.reverie.paint.core.stylus.FrontBufferProbe
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
 import java.text.SimpleDateFormat
-import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
 
@@ -74,85 +71,55 @@ object DiagnosticsManager {
         }
     }
 
-    /**
-     * 对文本中的密码、Token 和私密凭据进行正则脱敏
-     */
+    // These are also used by the crash reporter and telemetry scrubber.
+    private val urlPassword = Regex("""(?i)(https?://[^:/@\s]+:)([^@/\s]+)@""")
+    private val authorization = Regex("""(?i)(Authorization\s*[:=]\s*(?:Bearer|Basic)\s+)([^\s"';,]+)""")
+    private val credential = Regex("""(?i)\b(Bearer|Basic)\s+([A-Za-z0-9+/=._-]{8,})""")
+    private val secretField = Regex(
+        """(?i)(["']?(?:password|passwd|pwd|token|access_token|secret|api_key|app_secret)["']?[ \t]*[:=][ \t]*)""" +
+            """("(?:[^"\\\r\n]++|\\.)*+"|'(?:[^'\\\r\n]++|\\.)*+'|[^\s,;&"'}]+)""",
+    )
+
     fun sanitize(raw: String): String {
-        var result = raw
-        // 1. URL 嵌入认证密码: http://user:password@host
-        result = Regex("""(?i)(https?://[^:/@\s]+:)([^@/\s]+)(@)""").replace(result) {
-            "${it.groupValues[1]}[REDACTED]@"
+        var result = urlPassword.replace(raw) { "${it.groupValues[1]}[REDACTED]@" }
+        result = authorization.replace(result) { "${it.groupValues[1]}[REDACTED]" }
+        result = credential.replace(result) { "${it.groupValues[1]} [REDACTED]" }
+        return secretField.replace(result) {
+            val value = it.groupValues[2]
+            val quote = if (value.startsWith('"') || value.startsWith('\'')) value.take(1) else ""
+            "${it.groupValues[1]}$quote[REDACTED]$quote"
         }
-        // 2. Authorization 标头: Authorization: Bearer xxx / Basic xxx
-        result = Regex("""(?i)(Authorization\s*[:=]\s*(?:Bearer|Basic)\s+)([^\s"';,]+)""").replace(result) {
-            "${it.groupValues[1]}[REDACTED]"
-        }
-        // 3. 独立 Bearer / Basic 凭据
-        result = Regex("""(?i)\b(Bearer|Basic)\s+([A-Za-z0-9+/=._-]{8,})""").replace(result) {
-            "${it.groupValues[1]} [REDACTED]"
-        }
-        // 4. key=value 或 key: "value" 键值对中的敏感数据
-        result = Regex("""(?i)("?(?:password|passwd|pwd|token|access_token|secret|api_key|app_secret)"?\s*[:=]\s*["']?)([^"'\s,;]{3,})(["']?)""").replace(result) {
-            "${it.groupValues[1]}[REDACTED]${it.groupValues[3]}"
-        }
-        return result
     }
 
-    private fun isHighFrequencyNoise(line: String): Boolean {
-        // 笔刷存储已有独立 tail 专区，过滤 logcat 里的 materialize 刷屏以保护关键事件窗口
-        return line.contains("ReverieBrush") && line.contains("materialize")
-    }
-
-    /**
-     * 动态抓取当前进程最近的 Logcat 输出
-     */
     fun captureProcessLogcat(maxLines: Int = DEFAULT_LOGCAT_LINES): List<String> {
+        if (maxLines <= 0) return emptyList()
         val pid = Process.myPid()
-        val deque = ArrayDeque<String>(maxLines)
-        var process: java.lang.Process? = null
-        try {
-            // Android 4.1+ 支持 --pid 参数限定抓取本进程日志
-            val cmd = arrayOf("logcat", "-d", "-v", "time", "--pid", pid.toString())
-            process = Runtime.getRuntime().exec(cmd)
-            BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use { reader ->
-                var line = reader.readLine()
-                while (line != null) {
-                    if (!isHighFrequencyNoise(line)) {
-                        if (deque.size >= maxLines) {
-                            deque.pollFirst()
-                        }
-                        deque.addLast(line)
-                    }
-                    line = reader.readLine()
-                }
-            }
-        } catch (t: Throwable) {
-            Log.w(TAG, "Failed to capture logcat with --pid, falling back", t)
+        return try {
+            readLogcat(pid, maxLines, usePidFlag = true)
+        } catch (_: Exception) {
             try {
-                // 兼容兜底: 无 --pid 时读取全部并按当前 pid 过滤
-                val fallbackCmd = arrayOf("logcat", "-d", "-v", "time")
-                process = Runtime.getRuntime().exec(fallbackCmd)
-                val pidStr = pid.toString()
-                BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8)).use { reader ->
-                    var line = reader.readLine()
-                    while (line != null) {
-                        if (line.contains(pidStr) && !isHighFrequencyNoise(line)) {
-                            if (deque.size >= maxLines) {
-                                deque.pollFirst()
-                            }
-                            deque.addLast(line)
-                        }
-                        line = reader.readLine()
-                    }
-                }
-            } catch (fallbackEx: Throwable) {
-                Log.e(TAG, "Logcat capture failed completely", fallbackEx)
-                deque.addLast("Logcat capture failed: ${fallbackEx.message}")
+                readLogcat(pid, maxLines, usePidFlag = false)
+            } catch (e: Exception) {
+                Log.w(TAG, "Logcat capture failed", e)
+                listOf("Logcat capture failed: ${e.javaClass.simpleName}")
             }
-        } finally {
-            process?.destroy()
         }
-        return deque.toList()
+    }
+
+    private fun readLogcat(pid: Int, maxLines: Int, usePidFlag: Boolean): List<String> {
+        val command = mutableListOf("logcat", "-d", "-v", "time")
+        if (usePidFlag) command.addAll(listOf("--pid", pid.toString()))
+        val process = ProcessBuilder(command).redirectErrorStream(true).start()
+        try {
+            val lines = process.inputStream.bufferedReader().use {
+                LogcatTail.collect(it.lineSequence(), maxLines, if (usePidFlag) null else pid)
+            }
+            // Unsupported flags can fail with a nonzero exit code instead of throwing.
+            check(process.waitFor() == 0)
+            return lines
+        } finally {
+            process.destroy()
+        }
     }
 
     /**
@@ -178,6 +145,11 @@ object DiagnosticsManager {
         sb.append("Device: ${Build.DEVICE}\n")
         sb.append("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})\n")
         sb.append("Fingerprint: ${Build.FINGERPRINT}\n")
+
+        sb.append(
+            runCatching { ProcessExitDiagnostics.report(context) }
+                .getOrDefault("\n--- [Process Exit History] ---\nSystem exit history unavailable\n")
+        )
 
         // 2. 内存状态
         sb.append("\n--- [Memory State] ---\n")
@@ -326,7 +298,7 @@ object DiagnosticsManager {
             sb.append("(No process logcat entries captured)\n")
         } else {
             logs.forEach { rawLine ->
-                sb.append(sanitize(rawLine)).append("\n")
+                sb.appendLine(rawLine)
             }
         }
 
@@ -334,7 +306,7 @@ object DiagnosticsManager {
         val latestCrash = CrashHandler.getLatestCrashLog(context)
         if (!latestCrash.isNullOrBlank()) {
             sb.append("\n--- [Recent Crash Record (Sanitized)] ---\n")
-            sb.append(sanitize(latestCrash)).append("\n")
+            sb.appendLine(latestCrash)
         }
 
         // 6.5 最近保存失败记录 (如有，重启不丢失)
@@ -359,14 +331,15 @@ object DiagnosticsManager {
         sb.append(com.reverie.paint.core.tablet.TabletDeviceDetector.collectDiagnosticsSummary(context))
 
         // 7. 笔刷存储日志尾部 (brush_diag/brush.log)
-        val brushLog = com.reverie.paint.core.brushstore.BrushDiagnostics.tail()
+        val brushLog = runCatching { com.reverie.paint.core.brushstore.BrushDiagnostics.tail() }.getOrDefault("")
         if (brushLog.isNotBlank()) {
             sb.append("\n--- [Brush Store Log Tail (Sanitized)] ---\n")
-            sb.append(sanitize(brushLog)).append("\n")
+            sb.appendLine(brushLog)
         }
 
         sb.append("\n===================================================\n")
-        return sb.toString()
+        // Apply the same credential rules to breadcrumbs, save errors and all other sections.
+        return sanitize(sb.toString())
     }
 
     /**

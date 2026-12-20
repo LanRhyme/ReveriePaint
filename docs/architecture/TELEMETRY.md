@@ -80,6 +80,18 @@ addr2line -f -C -e /tmp/ch/crashhost 0x<帧偏移>
 - 1.5 秒限流 + 内容不变不重复写;刷新统一切到主线程做(避免跨线程读 Compose 状态)
 - `MainActivity` 在 ViewModel 创建后补一次刷新,覆盖"冷启动几秒内就崩"的情况
 
+### 2.2 手动导出的进程退出记录
+
+Android 11 及以上通过 [setProcessStateSummary](https://developer.android.com/reference/android/app/ActivityManager#setProcessStateSummary(byte%5B%5D))
+给当前进程附上最多 128 字节的状态摘要。系统在进程退出时将其关联到对应的
+[ApplicationExitInfo](https://developer.android.com/reference/android/app/ApplicationExitInfo#getProcessStateSummary())。
+重启后手动导出日志时，`ProcessExitDiagnostics` 读取最近 10 条记录。这部分不进入下文的遥测上报流程。
+
+- 页面可见时在主线程读取状态，系统调用和内存统计在 IO 线程执行。页面切换至少间隔 5 秒写一次，绘画页每 15 秒检查一次，状态相同则跳过。系统拒绝写入后，本进程停止尝试
+- `ExitSnapshot` 用 `RPE1` 标识格式，只写数值和内置枚举标识。更改二进制布局时需更新格式标识。摘要缺失、损坏或版本不识别时，仍显示系统退出原因及说明
+- `sampleMs` 是采样时间，`ageMs` 是采样距退出经过的毫秒数。数据可能早于退出时刻。应用侧的 `localBinders` 和 `proxyBinders` 不能替代系统服务按 UID 统计的 Binder 代理数
+- 排查系统强杀时优先查看 `reason` 和 `description`，单独的 `OTHER(13)` 不能定位原因。排查无响应时还可查看同一时段主线程看门狗记录的卡点
+
 ## 3. 数据流
 
 ```

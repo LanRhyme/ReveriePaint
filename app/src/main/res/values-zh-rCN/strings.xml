@@ -737,7 +737,7 @@
     <string name="dialog_low_memory_desc">当前设备可用运行内存较低，继续长时间绘制可能导致保存异常或系统回收进程，建议立即释放缓存并保存作品，或清理后台应用后重启</string>
     <string name="dialog_low_memory_save_action">释放缓存并保存</string>
     <string name="diagnostics_dialog_title">系统运行诊断与日志</string>
-    <string name="diagnostics_dialog_desc">包含设备软硬件信息、内存状态、操作轨迹以及当前进程 Logcat，已自动对密码与 Token 脱敏</string>
+    <string name="diagnostics_dialog_desc">包含设备和内存信息、系统可提供的近期退出记录、操作轨迹与 Logcat，密码和令牌已脱敏</string>
     <string name="diagnostics_dialog_generating">正在抓取并生成系统诊断日志...</string>
     <string name="diagnostics_copy_btn">复制日志</string>
     <string name="diagnostics_save_downloads_btn">保存到下载</string>

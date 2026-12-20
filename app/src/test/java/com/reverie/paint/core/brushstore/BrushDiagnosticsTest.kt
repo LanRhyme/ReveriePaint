@@ -61,6 +61,19 @@ class BrushDiagnosticsTest {
     }
 
     @Test
+    fun `tail only returns complete UTF-8 lines across rotated files`() {
+        val previous = File(dir, "brush_diag/brush.log.1")
+        val current = File(dir, "brush_diag/brush.log")
+        previous.writeText("old\n笔刷\n")
+        current.writeText("last\n")
+        assertEquals("笔刷\nlast\n", BrushDiagnostics.tail(12))
+        assertEquals("last\n", BrushDiagnostics.tail(11))
+        assertEquals("last\n", BrushDiagnostics.tail(5))
+        assertEquals("", BrushDiagnostics.tail(4))
+        assertEquals("", BrushDiagnostics.tail(0))
+    }
+
+    @Test
     fun `报告追加前经过现有脱敏`() {
         BrushDiagnostics.log("import", "src" to "https://user:hunter2@example.com/a.kpp", "token" to "abcdef123")
         val sanitized = DiagnosticsManager.sanitize(BrushDiagnostics.tail())

@@ -513,7 +513,7 @@
     <string name="dialog_storage_insufficient_title">空き容量不足</string>
     <string name="dialog_storage_insufficient_desc">デバイスの空き容量が不足しています。プロジェクトの破損を防ぐため書き込みを停止しました。ストレージの空き容量を増やしてから再試行してください</string>
     <string name="diagnostics_dialog_title">システム診断とログ</string>
-    <string name="diagnostics_dialog_desc">デバイス情報、メモリ状態、操作履歴、および機密情報をマスクしたLogcatが含まれます</string>
+    <string name="diagnostics_dialog_desc">端末とメモリの情報、取得できた最近のアプリ終了履歴、操作履歴、Logcat を含みます。パスワードとトークンはマスクされます</string>
     <string name="diagnostics_dialog_generating">システム診断ログを収集・生成中...</string>
     <string name="diagnostics_copy_btn">ログをコピー</string>
     <string name="diagnostics_save_downloads_btn">ダウンロードに保存</string>

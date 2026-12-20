@@ -750,7 +750,7 @@
     <string name="dialog_low_memory_desc">Available device memory is running low. Continuing a long session may cause save failures or process termination. Release caches and save your artwork now, or close background apps</string>
     <string name="dialog_low_memory_save_action">Free Cache &amp; Save</string>
     <string name="diagnostics_dialog_title">System Diagnostics &amp; Logs</string>
-    <string name="diagnostics_dialog_desc">Includes device info, memory state, action breadcrumbs, and sanitized process logcat</string>
+    <string name="diagnostics_dialog_desc">Includes device and memory info, recent app exits when available, actions and Logcat. Passwords and tokens are masked.</string>
     <string name="diagnostics_dialog_generating">Capturing and generating diagnostics log...</string>
     <string name="diagnostics_copy_btn">Copy Log</string>
     <string name="diagnostics_save_downloads_btn">Save to Downloads</string>

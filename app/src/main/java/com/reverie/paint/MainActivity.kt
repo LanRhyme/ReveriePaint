@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -250,6 +253,12 @@ class MainActivity : ComponentActivity() {
                 handleIncomingIntent(intent)
             }
             val appPage = vm.currentPage
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            LaunchedEffect(lifecycle, appPage) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                    ProcessExitDiagnostics.recordWhileVisible(vm)
+                }
+            }
             val shouldImmerse = (appPage == Page.PAINTING)
             androidx.compose.runtime.LaunchedEffect(shouldImmerse, vm.extendToCutout) {
                 applyImmersive(shouldImmerse, vm.extendToCutout)
