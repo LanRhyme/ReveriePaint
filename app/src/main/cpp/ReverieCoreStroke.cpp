@@ -11,6 +11,7 @@
 #include "RenderLockGate.h"
 #include "ReverieCoreUndoStore.h"
 #include "PaintOpTraits.h"
+#include "StrokePresentFastPath.h"
 #include "StrokeTailFlush.h"
 #include "StrokeTimeContract.h"
 #include "StrokePaintInfo.h"
@@ -707,6 +708,19 @@ void ReverieCore::touchStrokeEnd()
         m_strokeBatchOpen = false;
     }
 
+    // 抬笔仍需重绘最终笔迹。若同一文档、同一目标层的底图范围 [0, b)
+    // 没变，当前层 k >= b 不在底图内，无需让下一笔重算相交的 512px 瓦片。
+    const auto markCommittedStrokeDirty = [this](const QRect &rect) {
+        markStrokeDirty(rect);
+        if (m_staticUnderlayTop <= 0) return;
+        if (m_staticUnderlayDoc != m_document.data() || m_staticUnderlayLayer != m_currentLayer ||
+            m_currentLayer < m_staticUnderlayTop) {
+            invalidateStaticUnderlay();
+        } else if (m_collabActive || strokeStaticUnderlayStop(*this) != m_staticUnderlayTop) {
+            invalidateStaticUnderlayRect(rect);
+        }
+    };
+
     // Finalize Indirect Painting (for Wash mode / Shape_fill / experimentbrush):
     // Blend the completed temporary scratch target onto the actual layer device
     // inside a single undo transaction.
@@ -752,12 +766,7 @@ void ReverieCore::touchStrokeEnd()
             const int strokeMargin = strokeLayerMargin();
             const QRect dirtyR = ext.adjusted(-strokeMargin, -strokeMargin, strokeMargin, strokeMargin);
             collabCommittedDirty = dirtyR.intersected(QRect(0, 0, m_docWidth, m_docHeight));
-            markStrokeDirty(dirtyR);
-            if (m_staticUnderlayTop > 0 && m_currentLayer < m_staticUnderlayTop) {
-                invalidateStaticUnderlay();
-            } else {
-                invalidateStaticUnderlayRect(dirtyR);
-            }
+            markCommittedStrokeDirty(dirtyR);
             committedTempTarget = true;
             bumpLayerThumbGen(curNode);
         }
@@ -792,12 +801,7 @@ void ReverieCore::touchStrokeEnd()
     // are diffed and the undo command is pushed to the store. In replay
     // mode the transaction is finalized cleanly without growing undo history.
     if (m_strokeTxnActive && m_document) {
-        if (m_undoCaptureEnabled) {
-            m_strokeTxn->commit(m_document->undoAdapter());
-        } else {
-            KUndo2Command *cmd = m_strokeTxn->endAndTake();
-            delete cmd;
-        }
+        finishPixelTransactionPtr(m_strokeTxn);
         m_strokeTxn = nullptr;
         m_strokeTxnActive = false;
         m_redoCount = 0;
@@ -815,12 +819,7 @@ void ReverieCore::touchStrokeEnd()
             QRect(0, 0, m_document->width(), m_document->height()));
         if (!totalDirty.isEmpty()) {
             collabCommittedDirty = totalDirty;
-            markStrokeDirty(totalDirty);
-            if (m_staticUnderlayTop > 0 && m_currentLayer < m_staticUnderlayTop) {
-                invalidateStaticUnderlay();
-            } else {
-                invalidateStaticUnderlayRect(totalDirty);
-            }
+            markCommittedStrokeDirty(totalDirty);
         }
     }
 

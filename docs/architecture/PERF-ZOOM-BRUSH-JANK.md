@@ -46,3 +46,39 @@ python3 scripts/perf-draw.py --serial <serial> --zooms 0,8,11 --brush 400
 
 复测（main，白天温度，400px 笔刷）：zoom 1x `frame p95 16.8ms`、4.3x `8.7ms`，
 期间没有任何 `inkSkip` 日志 —— 即"高倍率并不必然更慢"，之前的 275ms 是特定构建/热状态下的读数。
+
+## 多图层连续起笔（2026-12-20）
+
+在 OPPO OPD2413 上固定画布为 1200×900，用 24 px 的 Basic-2_Opacity 在同一块
+512×512 区域连续画短线。先在同一层追加 300 笔，再分两次增加不透明度为 42% 的铺色层，
+每次都在最上方绘制。每组先预热 5 笔。两轮测试调换新旧版本的运行顺序，
+两个 Debug 包除签名外只有 `libreverie_core.so` 的内容不同，基线为 `43f5b4a1`。
+
+下表为每笔首次调用 `beginRenderTiles` 的中位耗时（毫秒），只包含引擎投影准备，
+不含笔刷计算、纹理上传和上屏时间。
+
+| 场景 | 每轮采样 | 第一轮修前 | 第一轮修后 | 第二轮修前 | 第二轮修后 |
+|---|---:|---:|---:|---:|---:|
+| 新画布 | 40 | 0.485 | 0.020 | 0.491 | 0.032 |
+| 追加 300 笔 | 40 | 0.489 | 0.024 | 0.485 | 0.035 |
+| 下方 8 个铺色层 | 32 | 2.085 | 0.017 | 4.696 | 0.034 |
+| 下方 24 个铺色层 | 32 | 9.257 | 0.042 | 7.223 | 0.054 |
+
+单纯增加笔数未见这个阶段持续变慢。原来每次抬笔都会清掉笔迹相交区域的底图缓存，
+导致下一笔重复合成所有下层。现在同一目标层连续绘制时，若下层范围不变且不在协同模式，
+抬笔只标记笔迹需要重绘。首次进入新区域、切层或修改底图后仍需重新合成。
+
+复测时先启动独立的 Debug 测试包并停在主页。下列命令按默认包名编写，若构建时
+设置了应用 ID 后缀，需将后缀加到 `pkg`。接收器会新建测试画布，完成后报告末尾应有
+`pixels pass` 和 `done`。像素检查覆盖连续运笔、切层、撤销重做、显隐和剪贴蒙版，
+将增量结果与强制整幅重绘逐像素比较。
+
+```bash
+pkg=com.reverie.paint
+out=/data/user/0/$pkg/files/verify/strokes-$(date +%s)
+adb shell am broadcast -n "$pkg/com.reverie.paint.perf.ReplayVerifyReceiver" \
+    -a com.reverie.paint.DEBUG_REPLAY_VERIFY --receiver-include-background \
+    --es path x --es out "$out" --es newcanvas 1 --es strokeperf 1
+# 广播返回后测试仍在后台执行，稍后读取报告
+adb shell run-as "$pkg" cat "$out/strokes.txt"
+```

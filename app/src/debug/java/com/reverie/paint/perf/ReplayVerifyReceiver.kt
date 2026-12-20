@@ -159,6 +159,10 @@ class ReplayVerifyReceiver : BroadcastReceiver() {
                 fail(outDir, result, "load_timeout")
                 return@onDone
             }
+            if (useNewCanvas && intent.hasExtra("strokeperf")) {
+                StrokeStackVerify.run(vm, outDir)
+                return@onDone
+            }
             if (verifyClear) {
                 ClearLayerVerify.run(vm, outDir)
                 return@onDone
