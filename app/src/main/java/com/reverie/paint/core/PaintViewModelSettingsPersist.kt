@@ -231,12 +231,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         val sliderRailAlignName = prefs.getString("floatingUi_sliderRailAlign", "END") ?: "END"
         val marginDp = prefs.getInt("floatingUi_marginDp", 12).coerceIn(8, 48)
         val floatingScale = prefs.getFloat("floatingUi_scale", 1.0f).coerceIn(0.70f, 1.40f)
-        val topBarActionsStr = prefs.getString("floatingUi_topBarActions", null)
-        val topBarActions = if (!topBarActionsStr.isNullOrEmpty()) {
-            topBarActionsStr.split(",").mapNotNull { com.reverie.paint.model.QuickAction.fromId(it) }
-        } else {
-            emptyList()
-        }
+        val topBarActionIds = TopBarActions.restore(prefs.getString("floatingUi_topBarActions", null))
         val panelOrderStr = prefs.getString("floatingUi_panelOrder", null)
         val panelOrder = if (!panelOrderStr.isNullOrEmpty()) {
             val list = panelOrderStr.split(",").filter { it.isNotBlank() }
@@ -260,7 +255,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             ),
             marginDp = marginDp,
             scale = floatingScale,
-            topBarActions = topBarActions,
+            topBarActionIds = topBarActionIds,
             panelOrder = panelOrder,
         )
         selectionMaskColorHex = prefs.getString("selection_mask_color", "#141416") ?: "#141416"

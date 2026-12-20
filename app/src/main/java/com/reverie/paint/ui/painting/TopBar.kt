@@ -5,32 +5,27 @@
 package com.reverie.paint.ui.painting
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
-
-import com.reverie.paint.core.isHistoryBlockedByTransform
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.model.QuickAction
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.reportUiSlot
@@ -118,16 +113,14 @@ fun TopBar(
                 R.drawable.ic_redo, stringResource(R.string.common_redo), onRedo,
                 modifier = Modifier.size(32.dp), enabled = !vm.isHistoryBlockedByTransform,
             )
-            if (isFloating) {
-                vm.floatingUiConfig.topBarActions.forEach { action ->
-                    val isActivated = vm.isQuickActionActivated(action)
-                    ReIconButton(
-                        action.iconRes,
-                        stringResource(action.titleRes),
-                        onTap = { vm.executeQuickAction(action) },
-                        selected = isActivated,
-                        modifier = Modifier.size(32.dp),
-                    )
+            if (isFloating && vm.floatingUiConfig.topBarActionIds.isNotEmpty()) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(vm.floatingUiConfig.topBarActionIds, key = { it }) { id ->
+                        TopBarActionButton(vm, id)
+                    }
                 }
             }
             if (vm.anim.enabled) {
@@ -162,16 +155,14 @@ fun TopBar(
                 R.drawable.ic_redo, stringResource(R.string.common_redo), onRedo,
                 modifier = Modifier.size(32.dp), enabled = !vm.isHistoryBlockedByTransform,
             )
-            if (isFloating) {
-                vm.floatingUiConfig.topBarActions.forEach { action ->
-                    val isActivated = vm.isQuickActionActivated(action)
-                    ReIconButton(
-                        action.iconRes,
-                        stringResource(action.titleRes),
-                        onTap = { vm.executeQuickAction(action) },
-                        selected = isActivated,
-                        modifier = Modifier.size(32.dp),
-                    )
+            if (isFloating && vm.floatingUiConfig.topBarActionIds.isNotEmpty()) {
+                LazyRow(
+                    modifier = Modifier.weight(1f, fill = false),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(vm.floatingUiConfig.topBarActionIds, key = { it }) { id ->
+                        TopBarActionButton(vm, id)
+                    }
                 }
             }
             if (vm.anim.enabled) {
@@ -190,5 +181,20 @@ fun TopBar(
             ReIconButton(R.drawable.ic_settings, stringResource(R.string.common_settings), onSettings, modifier = Modifier.size(32.dp))
             ReIconButton(R.drawable.ic_x, stringResource(R.string.common_close), onBack, modifier = Modifier.size(32.dp))
         }
+    }
+}
+
+@Composable
+private fun TopBarActionButton(vm: PaintViewModel, id: String) {
+    val title = topBarActionTitle(vm, id)
+    val action = QuickAction.fromId(id)
+    ReIconButton(
+        desc = title ?: id,
+        onTap = { vm.executeQuickActionById(id) },
+        enabled = title != null,
+        selected = action != null && vm.isQuickActionActivated(action),
+        modifier = Modifier.size(32.dp),
+    ) { tint, size ->
+        TopBarActionGlyph(vm, id, title ?: id, tint, size)
     }
 }

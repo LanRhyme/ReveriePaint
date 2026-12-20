@@ -207,9 +207,13 @@ object QuickActionCatalog {
     fun isClearLayer(actionId: String): Boolean = actionId == QuickAction.CLEAR_LAYER.id || actionId == "layer_clear"
 
     @DrawableRes
-    fun resolveDefaultIconRes(actionId: String): Int? =
-        if (isClearLayer(actionId)) QuickAction.CLEAR_LAYER.iconRes
-        else QuickAction.fromId(actionId)?.iconRes ?: dynamicActions[actionId]?.iconRes
+    fun resolveDefaultIconRes(actionId: String): Int? = when {
+        isClearLayer(actionId) -> QuickAction.CLEAR_LAYER.iconRes
+        actionId == "cut" -> R.drawable.ic_cut
+        actionId == "copy" -> R.drawable.ic_copy
+        actionId == "paste" -> R.drawable.ic_paste
+        else -> QuickAction.fromId(actionId)?.iconRes ?: dynamicActions[actionId]?.iconRes
+    }
 
     fun resolveShortcut(actionId: String): ShortcutDefinition? =
         shortcutMap[actionId] ?: findShortcutDefinition(actionId)
@@ -219,4 +223,17 @@ object QuickActionCatalog {
 
     fun advancedActionsFor(category: ShortcutCategory? = null): List<ShortcutDefinition> =
         if (category == null) ALL_SHORTCUT_DEFINITIONS else ALL_SHORTCUT_DEFINITIONS.filter { it.category == category }
+
+    /** Extra entries lead the All tab. A category shows only shortcuts in that category. */
+    fun availableActionIds(
+        category: ShortcutCategory?,
+        currentActionIds: List<String>,
+        additionalActionIds: List<String> = emptyList(),
+    ): List<String> {
+        val ids = linkedSetOf<String>()
+        if (category == null) ids.addAll(additionalActionIds)
+        advancedActionsFor(category).mapTo(ids) { it.id }
+        ids.removeAll(currentActionIds.toSet())
+        return ids.toList()
+    }
 }

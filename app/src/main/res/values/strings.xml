@@ -3483,6 +3483,7 @@
     <string name="floating_topbar_shortcuts_desc">Add quick action buttons to the floating top bar capsule</string>
     <string name="floating_topbar_shortcuts_btn">Configure Shortcuts</string>
     <string name="floating_topbar_shortcuts_count">%1$d shortcut actions added</string>
+    <string name="floating_topbar_browse_actions">Browse all actions</string>
     <string name="floating_topbar_shortcuts_empty">No shortcuts added yet. Tap to configure</string>
     <string name="floating_topbar_shortcuts_add_title">Available Shortcuts</string>
     <string name="floating_topbar_shortcuts_added_title">Added Shortcuts (Order)</string>

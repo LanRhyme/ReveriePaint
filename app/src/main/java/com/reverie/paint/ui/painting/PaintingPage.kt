@@ -54,12 +54,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.unit.max
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -108,6 +110,7 @@ import kotlinx.coroutines.isActive
 import com.reverie.paint.model.CanvasOrientation
 import com.reverie.paint.model.Tool
 import com.reverie.paint.model.ToolGroup
+import com.reverie.paint.model.TopBarActions
 import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReIconButton
@@ -1420,9 +1423,30 @@ fun PaintingPage(
                         androidx.compose.ui.platform.LocalDensity provides floatingDensity
                     ) {
                         androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                            // 1. Floating TopBar
+                        // The other rails size independently of the custom actions. Measure their capsules
+                        // inside the docking padding so a long shortcut list cannot cover a neighboring rail.
+                        var toolLength by remember { mutableIntStateOf(0) }
+                        var sliderLength by remember { mutableIntStateOf(0) }
+                        val verticalBar = topPos.edge.isVertical
+                        val barLimit = if (config.topBarActionIds.isEmpty()) {
+                            Modifier
+                        } else {
+                            val limit = TopBarActions.maxLengthDp(
+                                config,
+                                if (verticalBar) maxHeight.value else maxWidth.value,
+                                with(floatingDensity) { toolLength.toDp().value },
+                                with(floatingDensity) { sliderLength.toDp().value },
+                            ).dp
+                            // Keep the five fixed controls and at least one custom button on crowded layouts.
+                            val cells = 6 + (if (vm.anim.enabled) 1 else 0) + (if (vm.collab.isActive) 1 else 0)
+                            val length = maxOf(limit, (cells * 34 + 6).dp)
+                            if (verticalBar) Modifier.heightIn(max = length) else Modifier.widthIn(max = length)
+                        }
+
+                        // 1. Floating TopBar
                         TopBar(
                             modifier = resolveFloatingModifier("TOPBAR", topPos)
+                                .then(barLimit)
                                 .zIndex(50f)
                                 .paintingChromeEntrance(topBarEntrance, topPos.edge),
                         vm = vm,
@@ -1559,6 +1583,7 @@ fun PaintingPage(
                     // 2. Floating ToolRail
                     FloatingToolRailCapsule(
                         modifier = resolveFloatingModifier("TOOLRAIL", toolPos)
+                            .onSizeChanged { toolLength = if (verticalBar) it.height else it.width }
                             .zIndex(50f)
                             .paintingChromeEntrance(toolRailEntrance, toolPos.edge),
                         vm = vm,
@@ -1648,6 +1673,7 @@ fun PaintingPage(
                     // 3. Floating SliderRail
                     FloatingSliderRailCapsule(
                         modifier = resolveFloatingModifier("SLIDERRAIL", sliderPos)
+                            .onSizeChanged { sliderLength = if (verticalBar) it.height else it.width }
                             .zIndex(50f)
                             .paintingChromeEntrance(sliderRailEntrance, sliderPos.edge),
                         vm = vm,

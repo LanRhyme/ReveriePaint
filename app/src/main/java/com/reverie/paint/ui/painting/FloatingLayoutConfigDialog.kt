@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -44,6 +42,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,7 +56,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,7 +67,6 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.model.PanelAlignment
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
-import com.reverie.paint.model.QuickAction
 import com.reverie.paint.ui.components.ReButton
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReSlider
@@ -91,7 +88,6 @@ private enum class DragTargetPanel {
 /**
  * 悬浮模式可视化排布与尺寸调整对话框 (平板专业分栏设计，莫兰迪沉浸美学)
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FloatingLayoutConfigDialog(
     vm: PaintViewModel,
@@ -103,7 +99,7 @@ fun FloatingLayoutConfigDialog(
     var sliderPos by remember { mutableStateOf(vm.floatingUiConfig.sliderRailPosition) }
     var marginDp by remember { mutableFloatStateOf(vm.floatingUiConfig.marginDp.toFloat()) }
     var floatingScale by remember { mutableFloatStateOf(vm.floatingUiConfig.scale) }
-    var currentTopBarActions by remember { mutableStateOf(vm.floatingUiConfig.topBarActions) }
+    val currentTopBarActions = remember { vm.floatingUiConfig.topBarActionIds.toMutableStateList() }
     var currentPanelOrder by remember { mutableStateOf(vm.floatingUiConfig.panelOrder) }
 
     // 0 = 布局与尺寸, 1 = 顶部快捷栏
@@ -198,7 +194,7 @@ fun FloatingLayoutConfigDialog(
                                 sliderPos = PanelPosition(PanelEdge.LEFT, PanelAlignment.END)
                                 marginDp = 12f
                                 floatingScale = 1.0f
-                                currentTopBarActions = emptyList()
+                                currentTopBarActions.clear()
                                 currentPanelOrder = com.reverie.paint.model.FloatingUiConfig.DEFAULT_PANEL_ORDER
                                 selectedPanel = DragTargetPanel.TOPBAR
                             },
@@ -725,252 +721,11 @@ fun FloatingLayoutConfigDialog(
                                 }
                             }
                         } else {
-                            // Tab 1: Embedded Top Bar Shortcuts Manager
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f)
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                // Subtitle & Clear All Row
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.floating_topbar_shortcuts_desc),
-                                        color = colors.subText,
-                                        fontSize = 11.sp,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    if (currentTopBarActions.isNotEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.floating_topbar_shortcuts_clear_all),
-                                            color = colors.subText,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            modifier = Modifier
-                                                .clip(Theme.cornerShape(6.dp))
-                                                .clickable { currentTopBarActions = emptyList() }
-                                                .padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
-
-                                // Added Shortcuts Section
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(Theme.cornerShape(14.dp))
-                                        .background(colors.panelHi.copy(alpha = 0.38f))
-                                        .glassBorder(Theme.cornerShape(14.dp))
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.floating_topbar_shortcuts_added_title),
-                                            color = colors.text,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        if (currentTopBarActions.isNotEmpty()) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .clip(Theme.cornerShape(6.dp))
-                                                    .background(colors.accent.copy(alpha = 0.15f))
-                                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                                            ) {
-                                                Text(
-                                                    text = "${currentTopBarActions.size}",
-                                                    color = colors.accent,
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    if (currentTopBarActions.isEmpty()) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(64.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.floating_topbar_shortcuts_empty),
-                                                color = colors.subText.copy(alpha = 0.6f),
-                                                fontSize = 11.5.sp,
-                                            )
-                                        }
-                                    } else {
-                                        currentTopBarActions.forEachIndexed { index, action ->
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clip(Theme.cornerShape(10.dp))
-                                                    .background(colors.panel.copy(alpha = 0.9f))
-                                                    .glassBorder(Theme.cornerShape(10.dp))
-                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.weight(1f),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(action.iconRes),
-                                                        contentDescription = null,
-                                                        tint = colors.accent,
-                                                        modifier = Modifier.size(15.dp),
-                                                    )
-                                                    Text(
-                                                        text = stringResource(action.titleRes),
-                                                        color = colors.text,
-                                                        fontSize = 12.sp,
-                                                        fontWeight = FontWeight.Medium,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-
-                                                Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    ReIconButton(
-                                                        icon = R.drawable.ic_arrow_up,
-                                                        desc = "Move Up",
-                                                        onTap = {
-                                                            if (index > 0) {
-                                                                val list = currentTopBarActions.toMutableList()
-                                                                val temp = list[index]
-                                                                list[index] = list[index - 1]
-                                                                list[index - 1] = temp
-                                                                currentTopBarActions = list
-                                                            }
-                                                        },
-                                                        size = 26.dp,
-                                                        iconSize = 13.dp,
-                                                        tint = if (index > 0) colors.icon else colors.subText.copy(alpha = 0.3f),
-                                                    )
-                                                    ReIconButton(
-                                                        icon = R.drawable.ic_arrow_down,
-                                                        desc = "Move Down",
-                                                        onTap = {
-                                                            if (index < currentTopBarActions.size - 1) {
-                                                                val list = currentTopBarActions.toMutableList()
-                                                                val temp = list[index]
-                                                                list[index] = list[index + 1]
-                                                                list[index + 1] = temp
-                                                                currentTopBarActions = list
-                                                            }
-                                                        },
-                                                        size = 26.dp,
-                                                        iconSize = 13.dp,
-                                                        tint = if (index < currentTopBarActions.size - 1) colors.icon else colors.subText.copy(alpha = 0.3f),
-                                                    )
-                                                    ReIconButton(
-                                                        icon = R.drawable.ic_trash,
-                                                        desc = "Remove",
-                                                        onTap = {
-                                                            currentTopBarActions = currentTopBarActions.filterIndexed { i, _ -> i != index }
-                                                        },
-                                                        size = 26.dp,
-                                                        iconSize = 13.dp,
-                                                        tint = colors.subText,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                // Available Shortcuts Section
-                                val candidateActions = remember {
-                                    QuickAction.entries.filter {
-                                        it != QuickAction.UNDO &&
-                                        it != QuickAction.REDO &&
-                                        it != QuickAction.TOGGLE_QUICK_LAYER
-                                    }
-                                }
-                                val availableActions = candidateActions.filter { it !in currentTopBarActions }
-
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(Theme.cornerShape(14.dp))
-                                        .background(colors.panelHi.copy(alpha = 0.38f))
-                                        .glassBorder(Theme.cornerShape(14.dp))
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.floating_topbar_shortcuts_add_title),
-                                        color = colors.text,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-
-                                    if (availableActions.isEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.floating_topbar_shortcuts_all_added),
-                                            color = colors.subText.copy(alpha = 0.6f),
-                                            fontSize = 11.sp,
-                                            modifier = Modifier.padding(vertical = 6.dp),
-                                        )
-                                    } else {
-                                        FlowRow(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        ) {
-                                            availableActions.forEach { candidate ->
-                                                Row(
-                                                    modifier = Modifier
-                                                        .clip(Theme.cornerShape(8.dp))
-                                                        .background(colors.panel.copy(alpha = 0.88f))
-                                                        .glassBorder(Theme.cornerShape(8.dp))
-                                                        .clickable {
-                                                            currentTopBarActions = currentTopBarActions + candidate
-                                                        }
-                                                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(candidate.iconRes),
-                                                        contentDescription = null,
-                                                        tint = colors.text,
-                                                        modifier = Modifier.size(13.dp),
-                                                    )
-                                                    Text(
-                                                        text = stringResource(candidate.titleRes),
-                                                        color = colors.text,
-                                                        fontSize = 11.5.sp,
-                                                        fontWeight = FontWeight.Medium,
-                                                    )
-                                                    Icon(
-                                                        painter = painterResource(R.drawable.ic_plus),
-                                                        contentDescription = null,
-                                                        tint = colors.accent,
-                                                        modifier = Modifier.size(11.dp),
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            TopBarActionEditor(
+                                vm = vm,
+                                draft = currentTopBarActions,
+                                modifier = Modifier.weight(1f),
+                            )
                         }
                     }
                 }
@@ -1001,7 +756,7 @@ fun FloatingLayoutConfigDialog(
                             )
                             vm.updateFloatingUiMargin(marginDp.roundToInt())
                             vm.updateFloatingUiScale(floatingScale)
-                            vm.updateFloatingUiTopBarActions(currentTopBarActions)
+                            vm.updateFloatingUiTopBarActions(currentTopBarActions.toList())
                             onDismiss()
                         },
                     )

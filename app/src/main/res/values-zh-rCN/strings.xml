@@ -3429,6 +3429,7 @@
     <string name="floating_topbar_shortcuts_desc">在悬浮顶部栏胶囊中添加常用快捷动作按钮</string>
     <string name="floating_topbar_shortcuts_btn">配置快捷功能</string>
     <string name="floating_topbar_shortcuts_count">已添加 %1$d 项快捷动作</string>
+    <string name="floating_topbar_browse_actions">浏览全部操作</string>
     <string name="floating_topbar_shortcuts_empty">暂未添加快捷动作，点击配置添加</string>
     <string name="floating_topbar_shortcuts_add_title">可添加的快捷动作</string>
     <string name="floating_topbar_shortcuts_added_title">已添加的快捷动作（上下调整顺序）</string>

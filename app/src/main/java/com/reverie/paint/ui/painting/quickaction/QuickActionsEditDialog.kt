@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -640,14 +641,14 @@ internal fun QuickActionsEditDialog(
 }
 
 @Composable
-private fun AdvancedActionsBrowser(
+internal fun AdvancedActionsBrowser(
     currentActionIds: List<String>,
     onAddActionId: (String) -> Unit,
     modifier: Modifier = Modifier,
+    additionalActionIds: List<String> = emptyList(),
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<ShortcutCategory?>(null) }
-    val allDefs = remember(selectedCategory) { QuickActionCatalog.advancedActionsFor(selectedCategory) }
     val query = searchQuery.trim().lowercase()
 
     Column(
@@ -721,31 +722,39 @@ private fun AdvancedActionsBrowser(
             }
         }
 
-        val resolvedList = allDefs.map { def -> def to stringResource(def.nameRes) }
-        val filtered = if (query.isEmpty()) {
-            resolvedList
-        } else {
-            resolvedList.filter { (def, title) ->
-                title.lowercase().contains(query) || def.id.lowercase().contains(query)
-            }
+        val ids = remember(selectedCategory, additionalActionIds, currentActionIds) {
+            QuickActionCatalog.availableActionIds(selectedCategory, currentActionIds, additionalActionIds)
         }
-        val available = filtered.filter { (def, _) -> def.id !in currentActionIds }
+        val available = ids.mapNotNull { id ->
+            val titleRes = QuickActionCatalog.resolveShortcut(id)?.nameRes ?: QuickActionCatalog.resolveTitleRes(id)
+            val title = titleRes?.let { stringResource(it) } ?: QuickActionCatalog.dynamicAction(id)?.title ?: id
+            if (query.isEmpty() || title.contains(query, true) || id.contains(query, true)) id to title else null
+        }
 
+        val resultsState = rememberLazyListState()
+        LaunchedEffect(query, selectedCategory) { resultsState.scrollToItem(0) }
         LazyColumn(
+            state = resultsState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(available.size, key = { idx -> available[idx].first.id }) { idx ->
-                val (def, title) = available[idx]
+            if (available.isEmpty()) {
+                item {
+                    Text(stringResource(R.string.shortcut_search_empty), color = Morandi.subText, fontSize = 12.sp)
+                }
+            }
+            items(available.size, key = { idx -> available[idx].first }) { idx ->
+                val (id, title) = available[idx]
+                val def = QuickActionCatalog.resolveShortcut(id)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(Theme.cornerShape(10.dp))
                         .background(Morandi.panelHi)
                         .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
-                        .clickable { onAddActionId(def.id) }
+                        .clickable { onAddActionId(id) }
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -758,14 +767,20 @@ private fun AdvancedActionsBrowser(
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = "${stringResource(def.category.titleRes)} · ${stringResource(def.section.titleRes)}",
+                            text = when {
+                                def != null -> "${stringResource(def.category.titleRes)} · " +
+                                    stringResource(def.section.titleRes)
+                                QuickActionCatalog.dynamicAction(id) != null ->
+                                    stringResource(R.string.shortcut_cat_plugins)
+                                else -> stringResource(R.string.quick_action_available_list)
+                            },
                             color = Morandi.subText,
                             fontSize = 10.5.sp,
                         )
                     }
                     Icon(
                         painter = painterResource(R.drawable.ic_plus),
-                        contentDescription = "Add",
+                        contentDescription = null,
                         tint = Morandi.accent,
                         modifier = Modifier.size(16.dp),
                     )
@@ -1342,7 +1357,7 @@ private fun ActiveActionRow(
 }
 
 @Composable
-private fun AvailableActionChip(
+internal fun AvailableActionChip(
     actionId: String,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,

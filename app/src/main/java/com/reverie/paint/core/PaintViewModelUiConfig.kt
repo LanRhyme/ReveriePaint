@@ -152,8 +152,8 @@ internal fun PaintViewModel.updateFloatingUiScale(scale: Float) {
     persistFloatingUiConfig()
 }
 
-internal fun PaintViewModel.updateFloatingUiTopBarActions(actions: List<com.reverie.paint.model.QuickAction>) {
-    floatingUiConfig = floatingUiConfig.copy(topBarActions = actions)
+internal fun PaintViewModel.updateFloatingUiTopBarActions(actionIds: List<String>) {
+    floatingUiConfig = floatingUiConfig.copy(topBarActionIds = TopBarActions.normalize(actionIds))
     persistFloatingUiConfig()
 }
 
@@ -169,7 +169,7 @@ internal fun PaintViewModel.resetFloatingUiEdges() {
         sliderRailPosition = com.reverie.paint.model.PanelPosition(com.reverie.paint.model.PanelEdge.LEFT, com.reverie.paint.model.PanelAlignment.END),
         marginDp = 12,
         scale = 1.0f,
-        topBarActions = emptyList(),
+        topBarActionIds = emptyList(),
         panelOrder = com.reverie.paint.model.FloatingUiConfig.DEFAULT_PANEL_ORDER,
     )
     persistFloatingUiConfig()
@@ -188,7 +188,7 @@ internal fun PaintViewModel.persistFloatingUiConfig() {
             .putString("floatingUi_sliderRailAlign", floatingUiConfig.sliderRailPosition.alignment.name)
             .putInt("floatingUi_marginDp", floatingUiConfig.marginDp)
             .putFloat("floatingUi_scale", floatingUiConfig.scale)
-            .putString("floatingUi_topBarActions", floatingUiConfig.topBarActions.joinToString(",") { it.id })
+            .putString("floatingUi_topBarActions", floatingUiConfig.topBarActionIds.joinToString(","))
             .putString("floatingUi_panelOrder", floatingUiConfig.panelOrder.joinToString(","))
             .apply()
     }
