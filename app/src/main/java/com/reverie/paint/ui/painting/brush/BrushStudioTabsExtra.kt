@@ -908,6 +908,7 @@ internal fun PresetTabContent(
     textSub: Color,
     onDuplicate: () -> Unit,
     onRename: () -> Unit,
+    onReset: () -> Unit,
     onDelete: () -> Unit,
     onImportThumbnail: () -> Unit = {},
 ) {
@@ -1101,7 +1102,7 @@ internal fun PresetTabContent(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ReTextButton(
                 stringResource(R.string.brush_studio_prop_reset),
-                { vm.resetBrushParams() },
+                onReset,
                 modifier = Modifier.weight(1f),
                 textColor = textMain,
                 fontSize = 12.sp,

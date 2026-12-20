@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.brush
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -186,6 +187,45 @@ internal fun RenameBrushGroupDialog(
             )
         }
     }
+}
+
+internal sealed class BrushPresetAction(val preset: BrushPresetInfo) {
+    class Reset(preset: BrushPresetInfo) : BrushPresetAction(preset)
+    class Delete(preset: BrushPresetInfo) : BrushPresetAction(preset)
+}
+
+@Composable
+internal fun BrushPresetActionDialog(vm: PaintViewModel, action: BrushPresetAction, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val deleting = action is BrushPresetAction.Delete
+    val name = action.preset.name
+    val success = if (deleting) {
+        stringResource(R.string.brush_studio_toast_deleted)
+    } else {
+        stringResource(R.string.brush_reset_toast, name)
+    }
+    val failure = stringResource(if (deleting) R.string.brush_delete_failed else R.string.brush_reset_failed, name)
+
+    ReConfirmDialog(
+        title = stringResource(if (deleting) R.string.brush_studio_delete_dialog_title else R.string.brush_reset_action),
+        message = stringResource(
+            if (deleting) R.string.brush_studio_delete_dialog_msg else R.string.brush_reset_dialog_msg,
+            name,
+        ),
+        confirmText = stringResource(if (deleting) R.string.common_delete else R.string.common_reset),
+        isDestructive = true,
+        onDismiss = onDismiss,
+        onConfirm = {
+            onDismiss()
+            // 导入或重载可能改变原生索引，只操作打开确认框时的那支笔刷。
+            val target = vm.brushPresets.firstOrNull { it.id == action.preset.id }
+            val accepted = target != null && when (action) {
+                is BrushPresetAction.Delete -> vm.deleteBrushPreset(target.index)
+                is BrushPresetAction.Reset -> vm.resetBrushPresetToDefault(target.id)
+            }
+            Toast.makeText(context, if (accepted) success else failure, Toast.LENGTH_SHORT).show()
+        },
+    )
 }
 
 /** Long-press menu: move up/down, duplicate, rename, delete or move to a group. */

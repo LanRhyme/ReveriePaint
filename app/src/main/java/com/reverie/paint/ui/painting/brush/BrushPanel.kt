@@ -190,9 +190,9 @@ fun BrushPanel(
     var categoryMenuTarget by remember { mutableStateOf<String?>(null) }
     var showCategoryOverflowMenu by remember { mutableStateOf(false) }
     var renameCategoryTarget by remember { mutableStateOf<String?>(null) }
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<BrushPresetAction?>(null) }
     var movePresetName by remember { mutableStateOf<String?>(null) }
-    var reorderPresetName by remember { mutableStateOf<String?>(null) }
+    var reorderPresetId by remember { mutableStateOf<String?>(null) }
     var isSearchActive by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     val searchFocusRequester = remember { FocusRequester() }
@@ -1348,7 +1348,7 @@ fun BrushPanel(
                                                                         dragPreviewGridList = null
                                                                         draggingPresetGridName = null
                                                                         presetGridAutoScrollSpeed = 0f
-                                                                        reorderPresetName = preset.name
+                                                                        reorderPresetId = preset.id
                                                                     },
                                                                     onDragStart = { offset ->
                                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1432,7 +1432,7 @@ fun BrushPanel(
                                                                     },
                                                                     onLongClick = {
                                                                         if (!isBatchMode) {
-                                                                            reorderPresetName = preset.name
+                                                                            reorderPresetId = preset.id
                                                                         }
                                                                     },
                                                                     itemGestureModifier = itemGesture,
@@ -1467,7 +1467,7 @@ fun BrushPanel(
                                                                     },
                                                                     onLongClick = {
                                                                         if (!isBatchMode) {
-                                                                            reorderPresetName = preset.name
+                                                                            reorderPresetId = preset.id
                                                                         }
                                                                     },
                                                                     itemGestureModifier = itemGesture,
@@ -1556,7 +1556,7 @@ fun BrushPanel(
                                                                         dragPreviewList = null
                                                                         draggingPresetName = null
                                                                         presetListAutoScrollSpeed = 0f
-                                                                        reorderPresetName = preset.name
+                                                                        reorderPresetId = preset.id
                                                                     },
                                                                     onDragStart = { offset ->
                                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1630,7 +1630,7 @@ fun BrushPanel(
                                                                 },
                                                                 onLongClick = {
                                                                     if (!isBatchMode) {
-                                                                        reorderPresetName = preset.name
+                                                                        reorderPresetId = preset.id
                                                                     }
                                                                 },
                                                                 onToggleFav = {
@@ -1824,6 +1824,7 @@ fun BrushPanel(
                             vm = vm,
                             presetIndex = v.index,
                             onBack = { view = BrushView.List },
+                            onReset = { pendingAction = BrushPresetAction.Reset(it) },
                             onOpenStudio = {
                                 if (vm.brushPresetIndex != v.index) {
                                     vm.selectBrushPreset(v.index)
@@ -1997,40 +1998,33 @@ fun BrushPanel(
             },
         )
     }
-    if (reorderPresetName != null) {
-        val rp = reorderPresetName!!
-        val preset = vm.brushPresets.firstOrNull { it.name == rp }
-        val pIdx = preset?.index ?: -1
-        val isBuiltIn = preset?.isBuiltIn == true
-        val isFav = preset?.let { vm.isFavoriteBrush(it.id) } ?: false
-        val isModified = preset?.let { vm.isBrushModified(it.id) } ?: false
-        val context = LocalContext.current
+    reorderPresetId?.let { id -> vm.brushPresets.firstOrNull { it.id == id } }?.let { preset ->
+        val rp = preset.name
         ReorderBrushMenu(
             presetName = rp,
-            isBuiltIn = isBuiltIn,
-            isFavorite = isFav,
-            isModified = isModified,
+            isBuiltIn = preset.isBuiltIn,
+            isFavorite = vm.isFavoriteBrush(preset.id),
+            isModified = vm.isBrushModified(preset.id),
             onDismiss = {
-                reorderPresetName = null
+                reorderPresetId = null
                 dragPreviewList = null
                 dragPreviewGridList = null
                 draggingPresetName = null
                 draggingPresetGridName = null
             },
-            onToggleFavorite = { preset?.let { vm.toggleFavoriteBrush(it.id) } },
-            onShare = { preset?.let { vm.shareBrushPreset(context, it.id) } },
-            onReset = { preset?.let { vm.resetBrushPresetToDefault(it.id) } },
+            onToggleFavorite = { vm.toggleFavoriteBrush(preset.id) },
+            onShare = { vm.shareBrushPreset(context, preset.id) },
+            onReset = { pendingAction = BrushPresetAction.Reset(preset) },
             onUp = { vm.moveBrushUp(rp) },
             onDown = { vm.moveBrushDown(rp) },
             onMoveGroup = { movePresetName = rp },
-            onDuplicate = {
-                if (pIdx >= 0) vm.duplicateBrushPreset(pIdx)
-            },
+            onDuplicate = { vm.duplicateBrushPreset(preset.index) },
             onRename = { renamePresetName = rp },
-            onDelete = {
-                if (pIdx >= 0) vm.deleteBrushPreset(pIdx)
-            },
+            onDelete = { pendingAction = BrushPresetAction.Delete(preset) },
         )
+    }
+    pendingAction?.let { action ->
+        BrushPresetActionDialog(vm, action, onDismiss = { pendingAction = null })
     }
     if (groupPendingDelete != null) {
         val grp = groupPendingDelete!!

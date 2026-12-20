@@ -492,18 +492,6 @@ import kotlinx.coroutines.withContext
         }
     }
 
-    internal fun PaintViewModel.resetBrushParams() {
-        val index = brushPresetIndex
-        // 没有选中预设时什么也没重置，不弹「已重置」（否则是假反馈）
-        val preset = brushPresets.firstOrNull { it.index == index } ?: return
-        BrushStoreVm.reset(this, preset.id)
-        android.widget.Toast.makeText(
-            appContext,
-            appContext.getString(R.string.brush_reset_toast),
-            android.widget.Toast.LENGTH_SHORT
-        ).show()
-    }
-
     /** Check if a brush preset has modified parameters */
     internal fun PaintViewModel.isBrushModified(id: String): Boolean {
         @Suppress("UNUSED_VARIABLE")
@@ -559,14 +547,8 @@ import kotlinx.coroutines.withContext
     }
 
     /** Reset a brush preset back to factory default parameters */
-    internal fun PaintViewModel.resetBrushPresetToDefault(presetId: String) {
+    internal fun PaintViewModel.resetBrushPresetToDefault(presetId: String): Boolean =
         BrushStoreVm.reset(this, presetId)
-        android.widget.Toast.makeText(
-            appContext,
-            appContext.getString(R.string.brush_reset_toast),
-            android.widget.Toast.LENGTH_SHORT
-        ).show()
-    }
 
     /** Share a brush preset (.kpp or .bundle if it has custom tip) via system share sheet */
     internal fun PaintViewModel.fetchBrushOutlinePolygons(

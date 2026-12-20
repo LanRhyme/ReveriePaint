@@ -2217,6 +2217,9 @@
     <string name="brush_group_empty_export">No brushes found in the current group to export</string>
     <string name="brush_export_group_failed">Failed to export brush group</string>
     <string name="brush_reset_action">Reset to Defaults</string>
+    <string name="brush_reset_dialog_msg">Reset \"%s\" to its defaults? This will clear your custom settings for this brush.</string>
+    <string name="brush_reset_failed">Could not reset \"%s\"</string>
+    <string name="brush_delete_failed">Could not delete \"%s\"</string>
     <string name="brush_reset_toast">Restored \"%s\" to factory defaults</string>
     <string name="brush_share_failed">Failed to export brush: %s</string>
     <string name="brush_studio_scratchpad_clear">Clear</string>

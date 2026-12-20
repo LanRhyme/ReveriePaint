@@ -2185,6 +2185,9 @@
     <string name="brush_group_empty_export">当前笔刷组内没有可导出的笔刷</string>
     <string name="brush_export_group_failed">笔刷组导出失败</string>
     <string name="brush_reset_action">恢复默认参数</string>
+    <string name="brush_reset_dialog_msg">确定将笔刷「%s」恢复为默认参数吗？这会清除这支笔刷的自定义参数</string>
+    <string name="brush_reset_failed">无法重置笔刷「%s」</string>
+    <string name="brush_delete_failed">无法删除笔刷「%s」</string>
     <string name="brush_reset_toast">已恢复「%s」的出厂默认参数</string>
     <string name="brush_share_failed">笔刷导出失败：%s</string>
     <string name="brush_studio_scratchpad_clear">清空</string>

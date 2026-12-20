@@ -88,14 +88,15 @@ fun BrushStudioPage(
     val tipImportedToast = stringResource(R.string.brush_studio_toast_tip_imported)
     val tipImportFailedToast = stringResource(R.string.brush_studio_toast_tip_import_failed)
     val brushCreatedToast = stringResource(R.string.brush_studio_toast_created)
-    val brushDeletedToast = stringResource(R.string.brush_studio_toast_deleted)
     val revertToast = stringResource(R.string.brush_studio_revert_toast)
     val preset = vm.brushPresets.firstOrNull { it.index == presetIndex }
     var selectedTab by remember { mutableStateOf(StudioTab.GENERAL) }
     var showMenu by remember { mutableStateOf(false) }
     var showNewBrushDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
-    var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var pendingAction by remember(preset?.id) { mutableStateOf<BrushPresetAction?>(null) }
+    val requestReset: () -> Unit = { preset?.let { pendingAction = BrushPresetAction.Reset(it) } }
+    val requestDelete: () -> Unit = { preset?.let { pendingAction = BrushPresetAction.Delete(it) } }
     var showRevertConfirmDialog by remember { mutableStateOf(false) }
     var showTipPickerModal by remember { mutableStateOf(false) }
     var showMaskingTipPickerModal by remember { mutableStateOf(false) }
@@ -322,17 +323,17 @@ fun BrushStudioPage(
                             icon = R.drawable.ic_refresh,
                             onClick = {
                                 showMenu = false
-                                vm.resetBrushParams()
+                                requestReset()
                             },
                         )
-                        if (preset?.isBuiltIn != true) {
+                        if (preset?.isBuiltIn == false) {
                             ReDropdownMenuItem(
                                 text = stringResource(R.string.brush_studio_delete_brush),
                                 icon = R.drawable.ic_trash,
                                 isDestructive = true,
                                 onClick = {
                                     showMenu = false
-                                    showDeleteConfirmDialog = true
+                                    requestDelete()
                                 },
                             )
                         }
@@ -447,7 +448,8 @@ fun BrushStudioPage(
                                         }
                                     },
                                     onRename = { showRenameDialog = true },
-                                    onDelete = { showDeleteConfirmDialog = true },
+                                    onReset = requestReset,
+                                    onDelete = requestDelete,
                                     onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
                                 )
                             }
@@ -739,19 +741,8 @@ fun BrushStudioPage(
             )
         }
 
-        if (showDeleteConfirmDialog && preset != null) {
-            ReConfirmDialog(
-                title = stringResource(R.string.brush_studio_delete_dialog_title),
-                message = stringResource(R.string.brush_studio_delete_dialog_msg, preset.name),
-                confirmText = stringResource(R.string.common_delete),
-                isDestructive = true,
-                onConfirm = {
-                    vm.deleteBrushPreset(presetIndex)
-                    showDeleteConfirmDialog = false
-                    Toast.makeText(context, brushDeletedToast, Toast.LENGTH_SHORT).show()
-                },
-                onDismiss = { showDeleteConfirmDialog = false },
-            )
+        pendingAction?.let { action ->
+            BrushPresetActionDialog(vm, action, onDismiss = { pendingAction = null })
         }
     }
 }

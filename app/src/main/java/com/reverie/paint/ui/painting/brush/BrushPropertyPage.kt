@@ -37,6 +37,7 @@ fun BrushPropertyPage(
     vm: PaintViewModel,
     presetIndex: Int,
     onBack: () -> Unit,
+    onReset: (BrushPresetInfo) -> Unit,
     onOpenStudio: () -> Unit = {},
 ) {
     val preset = vm.brushPresets.firstOrNull { it.index == presetIndex }
@@ -104,10 +105,7 @@ fun BrushPropertyPage(
                     .size(32.dp)
                     .clip(Theme.cornerShape(8.dp))
                     .background(Morandi.panelHi)
-                    .noRippleClickable {
-                        if (preset != null) vm.resetBrushPresetToDefault(preset.id)
-                        else vm.resetBrushParams()
-                    },
+                    .noRippleClickable { preset?.let(onReset) },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
