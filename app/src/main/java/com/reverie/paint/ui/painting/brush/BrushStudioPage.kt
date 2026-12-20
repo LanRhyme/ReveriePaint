@@ -98,7 +98,9 @@ fun BrushStudioPage(
     val requestReset: () -> Unit = { preset?.let { pendingAction = BrushPresetAction.Reset(it) } }
     val requestDelete: () -> Unit = { preset?.let { pendingAction = BrushPresetAction.Delete(it) } }
     var exportSelection by remember { mutableStateOf<BrushExportSelection?>(null) }
-    var showRevertConfirmDialog by remember { mutableStateOf(false) }
+    var showRevertConfirmDialog by remember(preset?.id) { mutableStateOf(false) }
+    var reverting by remember(preset?.id) { mutableStateOf(false) }
+    val revertFailed = stringResource(R.string.brush_studio_revert_failed)
     var showTipPickerModal by remember { mutableStateOf(false) }
     var showMaskingTipPickerModal by remember { mutableStateOf(false) }
     var showPatternPickerModal by remember { mutableStateOf(false) }
@@ -108,7 +110,7 @@ fun BrushStudioPage(
     val ioScope = rememberCoroutineScope()
 
     // 进入工作台时捕获初始参数快照
-    LaunchedEffect(presetIndex) {
+    LaunchedEffect(preset?.id) {
         vm.captureBrushStudioSnapshot()
     }
 
@@ -737,11 +739,15 @@ fun BrushStudioPage(
                 message = stringResource(R.string.brush_studio_revert_confirm),
                 confirmText = stringResource(R.string.common_confirm),
                 onConfirm = {
-                    vm.revertBrushStudioSnapshot()
-                    showRevertConfirmDialog = false
-                    Toast.makeText(context, revertToast, Toast.LENGTH_SHORT).show()
+                    if (reverting) return@ReConfirmDialog
+                    reverting = true
+                    vm.revertBrushStudioSnapshot { ok ->
+                        reverting = false
+                        showRevertConfirmDialog = false
+                        Toast.makeText(context, if (ok) revertToast else revertFailed, Toast.LENGTH_SHORT).show()
+                    }
                 },
-                onDismiss = { showRevertConfirmDialog = false },
+                onDismiss = { if (!reverting) showRevertConfirmDialog = false },
             )
         }
 

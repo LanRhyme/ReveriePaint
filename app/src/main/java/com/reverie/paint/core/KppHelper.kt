@@ -135,6 +135,10 @@ object KppHelper {
      */
     fun extractTipAssetFilename(kppBytes: ByteArray): String? {
         val xml = readPresetXml(kppBytes) ?: return null
+        return mainTipFilename(xml)
+    }
+
+    internal fun mainTipFilename(xml: String): String? {
         val regex = Regex("""filename="([^"]+)"""")
         val scope = KppXml.mainBrushDef(xml) ?: xml
         return regex.find(scope)?.groupValues?.getOrNull(1)

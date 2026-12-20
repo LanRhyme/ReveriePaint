@@ -2046,6 +2046,7 @@ fun BrushPanel(
     }
     if (groupPendingDelete != null) {
         val grp = groupPendingDelete!!
+        val failure = stringResource(R.string.brush_group_delete_failed)
         val presetsInGrp = remember(grp, vm.brushPresets) { vm.brushPresets.filter { it.group == grp } }
         val customCount = presetsInGrp.count { !it.isBuiltIn }
         val builtInCount = presetsInGrp.count { it.isBuiltIn }
@@ -2113,8 +2114,12 @@ fun BrushPanel(
                 ReTextButton(
                     stringResource(R.string.common_delete),
                     onClick = {
-                        vm.deleteBrushGroup(grp, deletePresets = (customCount > 0 && deleteGroupWithPresets))
-                        if (selectedCategory == grp) selectedCategory = BrushGroupIds.ALL
+                        vm.deleteBrushGroup(grp, deletePresets = customCount > 0 && deleteGroupWithPresets) { ok ->
+                            if (ok && selectedCategory == grp) selectedCategory = BrushGroupIds.ALL
+                            if (!ok) {
+                                Toast.makeText(context, failure, Toast.LENGTH_SHORT).show()
+                            }
+                        }
                         groupPendingDelete = null
                     },
                     containerColor = Morandi.error,
@@ -2128,7 +2133,7 @@ fun BrushPanel(
         BrushBundleExportDialog(vm, selection, onDismiss = { exportSelection = null })
     }
     if (showBatchDeleteConfirm) {
-        val targets = remember(selectedPresets, vm.brushPresets) {
+        val targets = remember(selectedPresets) {
             vm.brushPresets.filter { it.name in selectedPresets }
         }
         val customCount = targets.count { !it.isBuiltIn }
@@ -2146,12 +2151,13 @@ fun BrushPanel(
             confirmText = stringResource(R.string.common_delete),
             isDestructive = true,
             onConfirm = {
-                val deleted = vm.deleteBrushPresetsBatch(selectedPresets.toList())
-                android.widget.Toast.makeText(
-                    context,
-                    context.getString(R.string.brush_batch_delete_success, deleted),
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
+                val ids = targets.filterNot { it.isBuiltIn }.map { it.id }.toSet()
+                val app = context.applicationContext
+                vm.deleteBrushPresetsBatch(ids) { deleted ->
+                    val text = if (deleted == ids.size) app.getString(R.string.brush_batch_delete_success, deleted)
+                        else app.getString(R.string.brush_batch_delete_partial, deleted, ids.size - deleted)
+                    Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
+                }
                 showBatchDeleteConfirm = false
                 isBatchMode = false
                 selectedPresets = emptySet()

@@ -535,6 +535,8 @@ object BrushImportPipeline {
         var orderDir = ""
         var orderDepth = Int.MAX_VALUE
         val entriesByPath = HashMap<String, ZipEntry>()
+        val entries = ArrayList<BrushIdentity.Entry>()
+        val changes = LinkedHashMap<String, BrushOverrideStore.Overrides>()
 
         try {
             java.util.zip.ZipFile(archiveFile).use { zip ->
@@ -664,7 +666,7 @@ object BrushImportPipeline {
                             val cleanBytes = if (ext == "kpp") KppHelper.stripKpp(rawBytes) else rawBytes
                             val pathTag = pathGroup?.takeIf { it.isNotEmpty() }
                             val tag = if (isMyb) {
-                                myPaintGroupForPath(path, orderDir, orderConf) ?: pathTag
+                                myPaintGroupForPath(path, orderDir, orderConf) ?: tags[wantedName] ?: pathTag
                             } else {
                                 tags[wantedName] ?: pathTag
                             }
@@ -684,18 +686,31 @@ object BrushImportPipeline {
                                 JSONObject().put("provenance", PROVENANCE_IMPORT).put("pack", fileName)
                                     .put("file", "$wantedName.$ext").put("md5", BrushDiagnostics.md5(cleanBytes)),
                             )
-                            BrushIdentity.register(BrushIdentity.Entry(id, name, ext, BrushIdentity.Kind.IMPORTED, fileName))
-                            val controls = metadata[path]?.controls().orEmpty()
-                            if (raw.isNotEmpty() || controls.isNotEmpty()) {
-                                val overrides = BrushOverrideStore.Overrides(controls = controls, rawKeys = raw)
-                                BrushOverrideStore.replace(id, overrides)
+                            val entry = BrushIdentity.Entry(id, name, ext, BrushIdentity.Kind.IMPORTED, fileName)
+                            val overrides = BrushOverrideStore.Overrides(
+                                controls = metadata[path]?.controls().orEmpty(),
+                                rawKeys = raw,
+                            )
+                            val result = try {
+                                EffectivePresetBuilder.materializeEntry(
+                                    entry, presetDir, overrides, store, isBatchBootstrap = true,
+                                )
+                            } catch (e: java.io.IOException) {
+                                BrushDiagnostics.log("import_write_failed", "name" to name, "err" to e.toString())
+                                null
                             }
-                            val materialized = EffectivePresetBuilder.materialize(id, presetDir, store)
+                            if (result == null) {
+                                PresetSnapshotStore.removeImported(id)
+                                skipped += path
+                                continue
+                            }
+                            entries += entry
+                            if (!overrides.isEmpty()) changes[id] = overrides
                             if (isMyb) {
                                 val sidecar = File(presetDir, "${name}_prev.png")
                                 sidecar.delete()
                                 val iconEntry = myPaintIconEntry(entriesByPath, path)
-                                val iconBytes = if (materialized != null && iconEntry != null) {
+                                val iconBytes = if (iconEntry != null) {
                                     readZipEntryAtMost(zip, iconEntry, MYPAINT_ICON_MAX_BYTES)
                                 } else {
                                     null
@@ -723,6 +738,10 @@ object BrushImportPipeline {
                 }
             }
         } finally {
+            // Keep successfully written presets consistent even if a later ZIP entry fails.
+            BrushOverrideStore.replaceAll(changes)
+            BrushIdentity.registerAll(entries)
+            EffectivePresetBuilder.finishBatch()
             for ((_, f) in nestedFiles) {
                 f.delete()
             }
@@ -925,13 +944,24 @@ object BrushImportPipeline {
      * 删除一个导入/复制的预设：磁盘上的有效文件（kpp 或 myb）与 `_prev.png` 旧缩略图、identity、快照、覆盖、缩略图一起删。
      * 返回被删预设的 id；没有 identity 的 id、内置预设都返回 null 且什么也不删（启动 reconcile 保证磁盘上的预设都有 identity）。
      */
-    fun delete(id: String, presetDir: File): String? {
-        val e = BrushIdentity.entry(id) ?: return null
-        if (e.kind == BrushIdentity.Kind.BUILTIN) return null
-        PRESET_EXTS.forEach { File(presetDir, "${e.name}.$it").delete() }
-        File(presetDir, "${e.name}_prev.png").delete()
-        forget(id)
-        return id
+    fun delete(id: String, presetDir: File): String? = BrushEditSession.locked {
+        if (BrushStoreBootstrap.readOnly) return@locked null
+        val e = BrushIdentity.entry(id) ?: return@locked null
+        if (e.kind == BrushIdentity.Kind.BUILTIN) return@locked null
+        val preset = EffectivePresetBuilder.targetFile(presetDir, e)
+        val preview = File(presetDir, "${e.name}_prev.png")
+        try {
+            // Keep the identity, snapshot and overrides if the active file cannot be removed.
+            if (!preset.isFile || !preset.delete()) return@locked null
+            if (preview.isFile && !preview.delete()) {
+                BrushDiagnostics.log("delete_preview_failed", "id" to id)
+            }
+            forget(id)
+            id
+        } catch (e: Exception) {
+            BrushDiagnostics.log("delete_failed", "id" to id, "error" to e.toString())
+            null
+        }
     }
 
     /**

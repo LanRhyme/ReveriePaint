@@ -122,7 +122,8 @@ object PresetReadback {
         baselineCache[id]?.takeIf { it.key == key }?.let { return it }
         if (f == null) BrushDiagnostics.log("baseline_snapshot_missing", "id" to id)
         // ABR 导入自带 appBaseline（空 {} 也算带）；kpp/bundle 导入和老快照没有 → 读时按笔刷自己的压感推导（不落盘、无需补写）
-        val j = PresetSnapshotStore.source(id)?.optJSONObject("appBaseline")
+        val source = PresetSnapshotStore.source(id)
+        val j = source?.optJSONObject("appBaseline")
         val derived = f?.takeIf { BrushIdentity.isImported(id) }?.let { deriveBaselineJson(it.readBytes()) }
         val baseJ = if (j != null && j.has("pressureEnabled")) {
             if (!j.optBoolean("pressureEnabled", false) && derived?.optBoolean("pressureEnabled", false) == true) {
@@ -133,7 +134,9 @@ object PresetReadback {
         } else {
             j ?: derived
         }
-        val c = Cached(key, baselineFromJson(baseJ), f)
+        val baseline = baselineFromJson(baseJ)
+        val metadata = BrushMetadata.sourceDefaults(source)
+        val c = Cached(key, if (metadata != null) withAppControls(baseline, metadata.controls()) else baseline, f)
         baselineCache[id] = c
         return c
     }

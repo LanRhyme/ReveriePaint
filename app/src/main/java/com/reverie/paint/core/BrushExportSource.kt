@@ -7,6 +7,7 @@ package com.reverie.paint.core
 import com.reverie.paint.core.brushstore.BrushDiagnostics
 import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.EffectivePresetBuilder
+import com.reverie.paint.core.brushstore.KppXml
 import java.io.File
 
 /**
@@ -23,6 +24,15 @@ internal object BrushExportSource {
     class Exported(val ext: String, val bytes: ByteArray) {
         /** 笔尖文件名以有效字节的 brush_definition 为准；.myb 没有 XML 笔尖 */
         val tipName: String? get() = if (ext == "kpp") KppHelper.extractTipAssetFilename(bytes) else null
+
+        /** Both main and masking tips can be external files, including a mask on an auto brush. */
+        val tipNames: List<String> get() {
+            if (ext != "kpp") return emptyList()
+            val xml = KppHelper.readPresetXml(bytes, stripEmbeddedResources = true) ?: return emptyList()
+            val main = KppHelper.mainTipFilename(xml)
+            val mask = KppXml.get(xml, KppXml.MASK_BRUSH_DEF)?.let { KppXml.tagAttr(it, "Brush", "filename") }
+            return listOfNotNull(main, mask).filter { it.isNotBlank() }.distinct()
+        }
 
         /** 预设引用的纹理图案文件名（只认文件名）；.myb 没有 */
         val patternNames: List<String> get() = if (ext == "kpp") com.reverie.paint.core.brushstore.PlaybackPresetCache.referencedPatternNames(bytes) else emptyList()

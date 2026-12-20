@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core.brushstore
 
+import com.reverie.paint.core.AbrPresetConverter
 import com.reverie.paint.core.BrushParams
 import com.reverie.paint.core.BrushPresetInfo
 import org.json.JSONObject
@@ -29,9 +30,19 @@ data class BrushMetadata(
         internal const val PATH = "META-INF/reverie-brushes.json"
         internal const val MAX_BYTES = 4 * 1024 * 1024
 
+        /** Existing ABR snapshots include provenance even though appBaseline excludes all metadata. */
+        internal fun sourceDefaults(source: JSONObject?): BrushMetadata? {
+            if (source?.optString("provenance") != BrushImportPipeline.PROVENANCE_ABR) return null
+            val pack = source.optString("pack").substringBeforeLast(".").trim().ifBlank { "ABR" }
+            return AbrPresetConverter.metadata(pack)
+        }
+
         internal fun forPreset(preset: BrushPresetInfo): BrushMetadata {
             val controls = BrushOverrideStore.get(preset.id).controls.filterKeys { it in PresetReadback.METADATA_KEYS }
-            val params = PresetReadback.withAppControls(BrushParams(), controls)
+            val defaults = if (!preset.isBuiltIn && !controls.keys.containsAll(PresetReadback.METADATA_KEYS)) {
+                sourceDefaults(PresetSnapshotStore.source(preset.id))?.controls().orEmpty()
+            } else emptyMap()
+            val params = PresetReadback.withAppControls(BrushParams(), defaults + controls)
             return BrushMetadata(
                 if (preset.isBuiltIn) "Krita" else params.author,
                 params.version,

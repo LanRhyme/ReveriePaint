@@ -2228,6 +2228,10 @@
     <string name="brush_export_group_failed">Failed to export brush group</string>
     <string name="brush_reset_action">Reset to Defaults</string>
     <string name="brush_reset_dialog_msg">Reset \"%s\" to its defaults? This will clear your custom settings for this brush.</string>
+    <string name="brush_import_multiple_groups">Imported %1$d brushes into %2$d groups</string>
+    <string name="brush_studio_revert_failed">Could not restore the original brush settings</string>
+    <string name="brush_batch_delete_partial">Deleted %1$d brushes. Could not delete %2$d</string>
+    <string name="brush_group_delete_failed">Could not delete the brush group</string>
     <string name="brush_reset_failed">Could not reset \"%s\"</string>
     <string name="brush_delete_failed">Could not delete \"%s\"</string>
     <string name="brush_reset_toast">Restored \"%s\" to factory defaults</string>

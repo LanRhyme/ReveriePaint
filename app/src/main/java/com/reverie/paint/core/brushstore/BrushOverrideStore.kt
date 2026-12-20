@@ -61,9 +61,23 @@ object BrushOverrideStore {
     /** 整体替换某预设的覆盖；空覆盖等同于 [clear] */
     fun replace(id: String, o: Overrides) {
         synchronized(lock) {
-            if (o.isEmpty() && o.dirty.isEmpty()) map.remove(id) else map[id] = o.copy(controls = o.controls.mapValues { normalize(it.value) })
+            putLocked(id, o)
             persistLocked()
         }
+    }
+
+    /** A bundle can contain hundreds of presets. Serialize the table only once for the whole batch. */
+    internal fun replaceAll(changes: Map<String, Overrides>) {
+        if (changes.isEmpty()) return
+        synchronized(lock) {
+            for ((id, value) in changes) putLocked(id, value)
+            persistLocked()
+        }
+    }
+
+    private fun putLocked(id: String, value: Overrides) {
+        if (value.isEmpty() && value.dirty.isEmpty()) map.remove(id)
+        else map[id] = value.copy(controls = value.controls.mapValues { normalize(it.value) })
     }
 
     fun clear(id: String) {

@@ -22,16 +22,28 @@ object BrushEditSession {
         if (BrushStoreBootstrap.readOnly) return null
         // rawKeys 是导入时生成的外部引用（W-08），METADATA_KEYS 是预设元数据（保存时填写的作者信息）
         val cur = BrushOverrideStore.get(id)
-        val raw = cur.rawKeys
         val meta = cur.controls.filterKeys { it in PresetReadback.METADATA_KEYS }
-        if (raw.isEmpty() && meta.isEmpty()) {
-            BrushOverrideStore.clear(id)
-        } else {
-            BrushOverrideStore.replace(id, BrushOverrideStore.Overrides(controls = meta, rawKeys = raw))
-        }
-        val r = EffectivePresetBuilder.materialize(id, presetDir)
-        BrushDiagnostics.log("reset", "id" to id, "md5" to r?.md5)
-        r
+        val next = BrushOverrideStore.Overrides(controls = meta, rawKeys = cur.rawKeys)
+        restore(id, presetDir, next)
+    }
+
+    /** Keep the current overrides if the snapshot cannot be read or the new preset cannot be written. */
+    internal fun restore(
+        id: String,
+        presetDir: File,
+        next: BrushOverrideStore.Overrides,
+    ): EffectivePresetBuilder.Result? = synchronized(lock) {
+        if (BrushStoreBootstrap.readOnly) return null
+        val entry = BrushStoreBootstrap.managedEntry(id) ?: return null
+        val result = try {
+            EffectivePresetBuilder.materializeEntry(entry, presetDir, next)
+        } catch (e: Exception) {
+            BrushDiagnostics.log("restore_failed", "id" to id, "err" to e.toString())
+            null
+        } ?: return null
+        BrushOverrideStore.replace(id, next)
+        BrushDiagnostics.log("restore", "id" to id, "md5" to result.md5)
+        result
     }
 
     /** 仅供单测重置测试状态使用 */

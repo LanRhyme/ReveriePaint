@@ -6,6 +6,7 @@ package com.reverie.paint.core
 
 import com.reverie.paint.core.brushstore.AbrSnapshotBuilder
 import com.reverie.paint.core.brushstore.BrushDiagnostics
+import com.reverie.paint.core.brushstore.BrushMetadata
 import com.reverie.paint.core.brushstore.CurveValue
 import com.reverie.paint.core.brushstore.KppSensors
 import com.reverie.paint.core.brushstore.KppXml
@@ -29,6 +30,13 @@ internal object AbrPresetConverter {
     const val CONVERTER_VERSION = 14
     internal const val SAMPLED_MIN_SAFE_SPACING = 0.04
     internal const val DUAL_MIN_SAFE_SPACING = 0.05
+
+    internal fun metadata(packBaseName: String) = BrushMetadata(
+        author = "外部创作者 (ABR)",
+        version = "1.0",
+        description = "导入自 Photoshop ABR 笔刷包: $packBaseName",
+        isAuthorLocked = true,
+    )
 
     data class Converted(val bp: BrushParams, val kppBytes: ByteArray, val tipScale: Double?)
 
@@ -280,6 +288,7 @@ internal object AbrPresetConverter {
             else -> dual.spacing
         }
 
+        val credits = metadata(packBaseName)
         val bp = BrushParams(
             size = preset.diameter,
             opacity = preset.toolOpacity,
@@ -358,9 +367,9 @@ internal object AbrPresetConverter {
             colorRate = colorRate,
             smudgeMode = smudgeMode,
             compositeOp = preset.compositeOp,
-            author = "外部创作者 (ABR)",
-            isAuthorLocked = true,
-            description = "导入自 Photoshop ABR 笔刷包: $packBaseName",
+            author = credits.author,
+            isAuthorLocked = credits.isAuthorLocked,
+            description = credits.description,
             isCustomized = true,
             dynamicsCustomized = hasDynamics || isSmudgeFamily,
             smudgeCustomized = isSmudgeFamily,

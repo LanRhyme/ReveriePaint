@@ -128,14 +128,21 @@ internal fun packBrushes(
     val staging = File(outputDir, "staging")
     val tips = linkedMapOf<String, File>()
     val patterns = linkedMapOf<String, File>()
+    val previews = linkedMapOf<String, File>()
+    val presetDir = ResourceDirs.presets(filesDir)
     val metadata = linkedMapOf<String, BrushMetadata>()
     try {
         val files = presets.map { preset ->
             val name = preset.name
             require(name.isNotBlank() && '/' !in name && '\\' !in name)
-            val exp = checkNotNull(BrushExportSource.effective(preset.id, ResourceDirs.presets(filesDir), assets))
+            val exp = checkNotNull(BrushExportSource.effective(preset.id, presetDir, assets))
             metadata[name] = BrushMetadata.forPreset(preset)
-            exp.tipName?.takeIf { it.isNotBlank() && it !in tips }?.let { tip ->
+            if (exp.ext == "myb") {
+                val preview = File(presetDir, "${name}_prev.png")
+                if (preview.isFile) previews[name] = preview
+            }
+            for (tip in exp.tipNames) {
+                if (tip in tips) continue
                 BrushExportSource.tipFile(tip, staging, ResourceDirs.tips(filesDir), assets)?.let { tips[tip] = it }
             }
             BrushExportSource.patternFiles(exp, staging, ResourceDirs.patterns(filesDir), assets).forEach {
@@ -146,8 +153,9 @@ internal fun packBrushes(
         // Raw KPP/MYB has no place for the app's per-preset fields.
         val single = presets.singleOrNull()?.takeIf { options.singleFile }
         val hasCredits = single != null && !single.isBuiltIn &&
-            BrushOverrideStore.get(single.id).controls.keys.any { it in PresetReadback.METADATA_KEYS }
-        if (single != null && !hasCredits && tips.isEmpty() && patterns.isEmpty()) {
+            (metadata.getValue(single.name).isAuthorLocked ||
+                BrushOverrideStore.get(single.id).controls.keys.any { it in PresetReadback.METADATA_KEYS })
+        if (single != null && !hasCredits && tips.isEmpty() && patterns.isEmpty() && previews.isEmpty()) {
             val file = files.single().second
             return file.copyTo(File(outputDir, file.name))
         }
@@ -157,6 +165,7 @@ internal fun packBrushes(
             presets = files,
             tipAssets = tips.values.toList(),
             patternAssets = patterns.values.toList(),
+            myPaintPreviews = previews,
             customOutDir = outputDir,
             author = options.author,
             description = options.description.ifBlank {

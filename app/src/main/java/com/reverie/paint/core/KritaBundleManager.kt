@@ -39,6 +39,7 @@ object KritaBundleManager {
         description: String = "",
         presetMetadata: Map<String, BrushMetadata> = emptyMap(),
         presetGroups: Map<String, String> = emptyMap(),
+        myPaintPreviews: Map<String, File> = emptyMap(),
     ): File {
         val outDir = (customOutDir ?: File(context?.cacheDir ?: File(System.getProperty("java.io.tmpdir") ?: "/tmp"), "export_bundles")).apply {
             if (!exists()) mkdirs()
@@ -96,6 +97,13 @@ object KritaBundleManager {
                 zos.putNextEntry(entry)
                 pFile.inputStream().use { it.copyTo(zos) }
                 zos.closeEntry()
+                if (pFile.extension.equals("myb", true)) {
+                    myPaintPreviews[pName]?.let { preview ->
+                        zos.putNextEntry(ZipEntry("paintoppresets/${pFile.nameWithoutExtension}_prev.png"))
+                        preview.inputStream().use { it.copyTo(zos) }
+                        zos.closeEntry()
+                    }
+                }
             }
 
             // 3. Tip asset image files in brushes/

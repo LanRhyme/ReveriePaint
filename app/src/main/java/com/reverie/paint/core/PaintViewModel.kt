@@ -297,7 +297,7 @@ class PaintViewModel : ViewModel() {
     internal var brushStudioInitialKppBytes: ByteArray? = null
 
     /** v2：进入工作台时的覆盖（null = 该预设不归 v2 管，走 [brushStudioInitialKppBytes]） */
-    internal var brushStudioInitial: BrushStoreVm.StudioSnapshot? = null
+    internal var brushStudioInitial by mutableStateOf<BrushStoreVm.StudioSnapshot?>(null)
 
     // Masking Brush (双重画笔/蒙版画笔)
 

@@ -195,6 +195,7 @@ internal sealed class BrushPresetAction(val preset: BrushPresetInfo) {
 @Composable
 internal fun BrushPresetActionDialog(vm: PaintViewModel, action: BrushPresetAction, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    var running by remember(action) { mutableStateOf(false) }
     val deleting = action is BrushPresetAction.Delete
     val name = action.preset.name
     val success = if (deleting) {
@@ -212,16 +213,20 @@ internal fun BrushPresetActionDialog(vm: PaintViewModel, action: BrushPresetActi
         ),
         confirmText = stringResource(if (deleting) R.string.common_delete else R.string.common_reset),
         isDestructive = true,
-        onDismiss = onDismiss,
+        onDismiss = { if (!running) onDismiss() },
         onConfirm = {
-            onDismiss()
-            // 导入或重载可能改变原生索引，只操作打开确认框时的那支笔刷。
-            val target = vm.brushPresets.firstOrNull { it.id == action.preset.id }
-            val accepted = target != null && when (action) {
-                is BrushPresetAction.Delete -> vm.deleteBrushPreset(target.index)
-                is BrushPresetAction.Reset -> vm.resetBrushPresetToDefault(target.id)
+            if (running) return@ReConfirmDialog
+            running = true
+            val complete: (Boolean) -> Unit = { ok ->
+                onDismiss()
+                Toast.makeText(context, if (ok) success else failure, Toast.LENGTH_SHORT).show()
             }
-            Toast.makeText(context, if (accepted) success else failure, Toast.LENGTH_SHORT).show()
+            val target = vm.brushPresets.firstOrNull { it.id == action.preset.id }
+            when {
+                target == null -> complete(false)
+                deleting -> if (!vm.deleteBrushPreset(target.index, complete)) complete(false)
+                else -> vm.resetBrushPresetToDefault(target.id, complete)
+            }
         },
     )
 }

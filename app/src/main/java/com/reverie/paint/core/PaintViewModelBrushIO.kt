@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.core.brushstore.BrushImportPipeline
 import com.reverie.paint.core.brushstore.ResourceDirs
 import android.graphics.Bitmap
 import androidx.lifecycle.viewModelScope
@@ -12,22 +13,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-    /**
-     * Picks the brush size to show when a preset is selected.
-     *
-     * The engine can report a literal `1.0` that does **not** mean "1 pixel". Two paths produce
-     * it: `KisBrushBasedPaintOpSettings::paintOpSize()` returns
-     * `KIS_SAFE_ASSERT_RECOVER_RETURN_VALUE(this->brush(), 1.0)` when the brush failed to parse,
-     * and the `auto_brush` that `KisBrush::fromXML` falls back to has no `<MaskGenerator>`, whose
-     * diameter default happens to be `1.0` as well (`KisAutoBrushFactory` reads
-     * `attr("diameter", "1.0")`). Either way "the brush did not resolve" is reported as 1px, and
-     * because 1.0 satisfies the generic `size > 0` guard the UI happily parks at the minimum —
-     * which is exactly why every imported brush had to be re-adjusted by hand.
-     *
-     * Only when the engine value is <= 1.0 **and** we actually remember a size > 1.0 for this
-     * preset do we substitute the remembered one. A user who deliberately set 1px is not
-     * overridden, and built-in presets (no remembered entry) behave exactly as before.
-     */
+/** Keep the same order as the imported presets, including the first one selected after reload. */
+internal fun importedBrushGroups(
+    brushes: List<BrushImportPipeline.Imported>,
+    target: String?,
+    fallback: String,
+): List<String> {
+    val chosen = target?.trim()?.takeIf { it.isNotBlank() }?.let(::canonicalBrushGroupId)
+        ?.takeUnless { it in BrushGroupIds.PINNED }
+    val default = canonicalBrushGroupId(fallback.trim())
+        .takeUnless { it.isEmpty() || it in BrushGroupIds.PINNED } ?: BrushGroupIds.IMPORTED
+    return brushes.map { brush ->
+        chosen ?: brush.tag?.trim()?.takeUnless(::isGenericBrushGroupName)?.let(::canonicalBrushGroupId) ?: default
+    }
+}
 
     internal fun PaintViewModel.importBrushFromUri(
         uri: android.net.Uri,
@@ -47,7 +46,9 @@ import kotlinx.coroutines.withContext
                     onComplete(result.success)
                 } else {
                     val toastMsg = if (result.success) {
-                        if (result.count > 1 && result.groupName != null) {
+                        if (result.groupCount > 1) {
+                            appContext.getString(R.string.brush_import_multiple_groups, result.count, result.groupCount)
+                        } else if (result.count > 1 && result.groupName != null) {
                             appContext.getString(R.string.brush_import_abr_success, result.count, result.groupName)
                         } else {
                             appContext.getString(R.string.brush_studio_toast_imported)
