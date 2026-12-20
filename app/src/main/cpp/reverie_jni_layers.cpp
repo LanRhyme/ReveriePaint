@@ -62,6 +62,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setLayerBlendMode(JNIEnv *env, job
 JNIEXPORT jstring JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_layerBlendMode(JNIEnv *env, jobject, jint index)
 {
+    std::lock_guard<std::mutex> lock(core()->layerMirrorMutex());
     return reverieQStringToJstring(env, core()->layerBlendMode(index));
 }
 
@@ -71,9 +72,33 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setLayerVisible(JNIEnv *, jobject,
     core()->setLayerVisible(index, visible == JNI_TRUE);
 }
 
+JNIEXPORT jint JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_applyLayerComp(JNIEnv *env, jobject, jstring states, jstring label)
+{
+    std::string json, text;
+    if (!reverieJstringToStdChecked(env, states, json) || !reverieJstringToStdChecked(env, label, text)) return -1;
+    return core()->applyLayerComp(QString::fromStdString(json), QString::fromStdString(text));
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_renderLayerCompPng(
+    JNIEnv *env, jobject, jstring states, jstring path, jint maxEdge)
+{
+    std::string json, file;
+    if (!reverieJstringToStdChecked(env, states, json) || !reverieJstringToStdChecked(env, path, file)) return JNI_FALSE;
+    try {
+        return core()->renderLayerCompPng(QString::fromStdString(json), QString::fromStdString(file), maxEdge)
+            ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        __android_log_print(ANDROID_LOG_ERROR, "ReverieCore", "Failed to render layer comp");
+        return JNI_FALSE;
+    }
+}
+
 JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_layerVisible(JNIEnv *, jobject, jint index)
 {
+    std::lock_guard<std::mutex> lock(core()->layerMirrorMutex());
     return core()->layerVisible(index) ? JNI_TRUE : JNI_FALSE;
 }
 
@@ -137,6 +162,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setLayerOpacityDirect(JNIEnv *, jo
 extern "C" JNIEXPORT jdouble JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_layerOpacity(JNIEnv *, jobject, jint index)
 {
+    std::lock_guard<std::mutex> lock(core()->layerMirrorMutex());
     return core()->layerOpacity(index);
 }
 

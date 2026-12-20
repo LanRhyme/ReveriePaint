@@ -228,6 +228,7 @@ object TemplateManager {
             put("dpi", vm.docDpi)
             put("name", name)
             put("isTemplate", true)
+            put("layer_comps", vm.layerComps.toJson())
             put("description", description)
         }.toString()
 

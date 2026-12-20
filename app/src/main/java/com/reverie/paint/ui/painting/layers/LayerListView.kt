@@ -142,6 +142,7 @@ internal fun LayerListView(
     vm: PaintViewModel,
     onOpenDetail: (Int) -> Unit,
     onOpenFilters: (Int) -> Unit,
+    onOpenComps: () -> Unit,
     onOpenCreateFilter: () -> Unit = {},
     onRenameLayer: ((Int, String) -> Unit)? = null,
     /** 行内混合模式标签直达混合模式选择页; null = 不挂入口 */
@@ -666,6 +667,16 @@ internal fun LayerListView(
                         onDismissRequest = { showNewLayerMenu = false },
                         modifier = Modifier.width(190.dp),
                     ) {
+                        if (!vm.collab.isActive) {
+                            ReDropdownMenuItem(
+                                text = stringResource(R.string.layer_comps),
+                                icon = R.drawable.ic_layerstack,
+                                onClick = {
+                                    showNewLayerMenu = false
+                                    onOpenComps()
+                                },
+                            )
+                        }
                         // --- 1. 特殊图层类型板块 ---
                         Text(
                             text = stringResource(R.string.layer_menu_section_layers),

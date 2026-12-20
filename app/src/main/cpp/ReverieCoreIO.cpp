@@ -73,7 +73,11 @@ QImage ReverieCore::renderMergedQImage()
 
 bool ReverieCore::savePng(const QString &path)
 {
-    QImage img = renderMergedQImage();
+    return writePng(renderMergedQImage(), path);
+}
+
+bool ReverieCore::writePng(QImage img, const QString &path) const
+{
     if (img.isNull()) {
         return false;
     }

@@ -146,6 +146,12 @@ object ReverieCoreBridge {
 
     external fun layerVisible(index: Int): Boolean
 
+    /** -1 failed, 0 unchanged, 1 applied as a single undo step. */
+    external fun applyLayerComp(states: String, label: String): Int
+
+    /** maxEdge = 0 for full resolution, positive for a preview. Preserves undo and redo. */
+    external fun renderLayerCompPng(states: String, path: String, maxEdge: Int): Boolean
+
     external fun currentLayerIndex(): Int
 
     external fun layerId(index: Int): Long

@@ -130,6 +130,9 @@ public:
     void setLayerName(int index, const QString &name);
     bool layerVisible(int index) const;
     void setLayerVisible(int index, bool visible);
+    // -1: invalid/unavailable, 0: already matches, 1: applied as one undo step.
+    int applyLayerComp(const QString &states, const QString &label);
+    bool renderLayerCompPng(const QString &states, const QString &path, int maxEdge);
     bool layerLocked(int index) const;
     void setLayerLocked(int index, bool locked);
     bool layerAlphaLocked(int index) const;
@@ -1432,6 +1435,9 @@ private:
     QVector<KisNodeSP> m_layerMirrorRefs;
     // 保护 m_layers / m_layerMirrorRefs 的重建与快照读取 (快照在主线程, 重建在核心线程)
     mutable std::mutex m_layerMirrorMutex;
+    // During an offscreen comp render, snapshots keep reading the original properties.
+    QVector<SoloBackup> m_layerCompMirror;
+    bool writePng(QImage img, const QString &path) const;
     // Layer thumbnail cache: keyed by node (survives index shifts from
     // add/remove/move). gen is bumped by markDirty (doc-wide ops) or
     // bumpLayerThumbGen (strokes); renderLayerThumb re-blits the cached

@@ -21,6 +21,7 @@ import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.model.AutoSaveSnapshot
 import com.reverie.paint.model.FrontBufferQuiet
+import com.reverie.paint.model.LayerComps
 import com.reverie.paint.model.ProjectRenameError
 import com.reverie.paint.model.ProjectRenameResult
 import com.reverie.paint.model.checkProjectRenameError
@@ -185,7 +186,8 @@ internal fun PaintViewModel.saveProject(
     }
 
     val referenceProfile = referenceProfileId
-    val session = documentTasks.autoSave
+    val doc = documentTasks
+    val session = doc.autoSave
     val previousReferencePath = currentProjectFile
     if (isMemoryTight()) {
         releaseReclaimableCaches(aggressive = true)
@@ -312,6 +314,7 @@ internal fun PaintViewModel.saveProject(
                 "colorMode": "$colorMode",
                 "layerCount": ${layers.size},
                 "dpi": $docDpi,
+                "layer_comps": ${doc.layerComps.value.toJson()},
                 "panelDefaults": ${panelDefaultsJson()},
                 "selectedLayerIndex": $currentLayerIndex,
                 "activeLayerIndex": $currentLayerIndex,
@@ -366,7 +369,8 @@ internal fun PaintViewModel.saveProject(
 internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
     if (isCollabFullSaveRestricted()) return
     if (isAutoSaving || isBlockingLoading || isFilterAdjustActive || pluginFilterSession != null) return
-    val session = documentTasks.autoSave
+    val doc = documentTasks
+    val session = doc.autoSave
     val touchView = canvasHost
     if (touchView?.isInteracting == true || touchView?.isTransformActive == true) return
 
@@ -490,6 +494,7 @@ internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
                 "masterFilePath": "$currentMasterPath",
                 "docName": "$name",
                 "dpi": $docDpi,
+                "layer_comps": ${doc.layerComps.value.toJson()},
                 "panelDefaults": ${panelDefaultsJson()},
                 "selectedLayerIndex": $currentLayerIndex,
                 "activeLayerIndex": $currentLayerIndex,
@@ -626,6 +631,7 @@ internal fun PaintViewModel.emergencySaveOnCrash() {
                 "masterFilePath": "$masterPath",
                 "docName": "$name",
                 "dpi": $docDpi,
+                "layer_comps": ${layerComps.toJson()},
                 "panelDefaults": ${panelDefaultsJson()},
                 "selectedLayerIndex": $currentLayerIndex,
                 "activeLayerIndex": $currentLayerIndex,
@@ -837,6 +843,8 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
     var loadedCanvasOrientation: com.reverie.paint.model.CanvasOrientation? = null
     var loaded3DStates: List<com.reverie.paint.model.Model3DState> = emptyList()
     var loadedTextStates: List<Triple<Long, String, List<com.reverie.paint.model.TypographyConfig>>> = emptyList()
+    val compSession = documentTasks
+    var loadedComps = LayerComps()
     var loadedPanelDefaults: com.reverie.paint.model.PanelDefaults? = null
     var loadedPigmentMixing = false
     var loadedCreatedTime = 0L
@@ -914,6 +922,10 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
             }
             colorMode = p.colorMode
             syncLayersFromNative()
+            if (documentTasks === compSession) {
+                compSession.layerComps.value = loadedComps
+                rememberCompLayerIds()
+            }
             // 折叠状态按"名字/名字@序号"还原成层 id 键 —— 必须晚于 syncLayersFromNative,
             // 否则 layers 还是旧文档/空表, 一个都对不上
             applyCollapsedGroupsFromFile(loadedCollapsedGroups)
@@ -1128,6 +1140,7 @@ internal fun PaintViewModel.loadProject(p: com.reverie.paint.model.Project) {
                                     }
                                     loadedTextStates = parsedText
                                 }
+                                loadedComps = LayerComps.fromJson(json.optJSONObject("layer_comps"))
                                 // 分格默认样式 (无则恢复为出厂默认)
                                 json.optJSONObject("panelDefaults")?.let { pdObj ->
                                     loadedPanelDefaults = com.reverie.paint.model.PanelDefaults(
@@ -1962,6 +1975,7 @@ internal fun PaintViewModel.exportDocument(
         return
     }
     val fmt = format.lowercase()
+    val doc = documentTasks
     if (isTypographyEditing) {
         commitTypographyToCanvas()
     }
@@ -2050,6 +2064,7 @@ internal fun PaintViewModel.exportDocument(
                             "createdTime": $canvasCreatedTime,
                             "colorMode": "$colorMode",
                             "layerCount": ${layers.size},
+                            "layer_comps": ${doc.layerComps.value.toJson()},
                             "panelDefaults": ${panelDefaultsJson()},
                             "selectedLayerIndex": $currentLayerIndex,
                             "activeLayerIndex": $currentLayerIndex

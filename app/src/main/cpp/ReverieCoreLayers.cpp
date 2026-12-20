@@ -1020,6 +1020,7 @@ bool ReverieCore::layerVisible(int index) const
     if (index < 0 || index >= m_layers.size()) {
         return true;
     }
+    if (index < m_layerCompMirror.size()) return m_layerCompMirror.at(index).visible;
     return m_layers[index].visible;
 }
 
@@ -1099,6 +1100,7 @@ qreal ReverieCore::layerOpacity(int index) const
     if (index < 0 || index >= m_layers.size() || !m_layers[index].node) {
         return 1.0;
     }
+    if (index < m_layerCompMirror.size()) return m_layerCompMirror.at(index).opacity / 255.0;
     return qreal(m_layers[index].node->opacity()) / 255.0;
 }
 
@@ -1181,6 +1183,7 @@ QString ReverieCore::layerBlendMode(int index) const
     if (index < 0 || index >= m_layers.size() || !m_layers[index].node) {
         return QStringLiteral("normal");
     }
+    if (index < m_layerCompMirror.size()) return m_layerCompMirror.at(index).blendMode;
     return m_layers[index].node->compositeOpId();
 }
 

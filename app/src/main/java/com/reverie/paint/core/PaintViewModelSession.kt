@@ -332,6 +332,8 @@ internal fun PaintViewModel.schedulePersistToolBrushStates(delayMs: Long = 250L)
 
 /** 每次进入或离开文档都更换实例，同一路径重开也不能接收上次的回调。 */
 internal class DocumentTasks {
+    val layerComps = androidx.compose.runtime.mutableStateOf(LayerComps())
+    var compLayerIds: Set<Long> = emptySet()
     val shortcutZoom = com.reverie.paint.model.ShortcutZoom()
     val autoSave = AutoSaveSession()
     val capture = TimelapseCaptureState()

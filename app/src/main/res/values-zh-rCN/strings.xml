@@ -1776,7 +1776,7 @@
     <string name="layer_add_group">添加图层组</string>
     <string name="layer_batch_delete">批量删除选中图层</string>
     <string name="layer_batch_delete_undo">批量删除图层</string>
-    <string name="layer_more_types">更多图层类型</string>
+    <string name="layer_more_types">更多图层</string>
     <string name="layer_menu_section_masks">蒙版</string>
     <string name="layer_menu_section_layers">图层类型</string>
     <string name="layer_menu_section_actions">快捷生成</string>
@@ -5617,4 +5617,23 @@
     <string name="shortcut_key_conflicts">有冲突</string>
     <string name="shortcut_unknown_count">保留 %1$d 项未识别的操作</string>
     <string name="shortcut_key_source">实体按键设置优先</string>
+    <string name="layer_comps">图层复合</string>
+    <string name="comp_new">新建复合</string>
+    <string name="comp_default_name">复合 %1$d</string>
+    <string name="comp_name">复合名称</string>
+    <string name="comp_replace">替换复合</string>
+    <string name="comp_replace_hint">用当前图层状态替换「%1$s」</string>
+    <string name="comp_delete">删除「%1$s」？画布中的图层会保留</string>
+    <string name="comp_record_style">同时记录不透明度和混合模式</string>
+    <string name="comp_auto_add">新建图层默认加入所有复合</string>
+    <string name="comp_auto_add_hint">关闭后，之后新建的图层在已有复合中隐藏</string>
+    <string name="comp_hint">随工程保存图层显隐，点击复合即可切换</string>
+    <string name="comp_visibility">仅显隐</string>
+    <string name="comp_style">显隐、不透明度、混合模式</string>
+    <string name="comp_png">导出复合为 PNG</string>
+    <string name="comp_export_all">全部导出 (ZIP)</string>
+    <string name="comp_rendering">正在渲染 %1$d / %2$d…</string>
+    <string name="comp_unavailable">请先结束编辑或播放，并退出独显和协同模式</string>
+    <string name="comp_error">无法处理该图层复合</string>
+    <string name="comp_model_warning">预览或导出复合前，请先栅格化 3D 参考图层</string>
 </resources>

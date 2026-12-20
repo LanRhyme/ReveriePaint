@@ -243,6 +243,7 @@ fun LayerPanel(
             }
         )
     }
+    var showComps by remember(vm.documentTasks) { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<LayerRenameTarget?>(null) }
     var openedDirectlyToDetail by remember { mutableStateOf(false) }
 
@@ -427,6 +428,7 @@ fun LayerPanel(
                             onOpenDetail = { view = LayerView.Detail(it) },
                             onOpenFilters = { view = LayerView.Filters(it) },
                             onOpenCreateFilter = { view = LayerView.FiltersCreate },
+                            onOpenComps = { showComps = true },
                             onRenameLayer = { idx, name -> renameTarget = LayerRenameTarget(idx, name) },
                             onOpenBlendModes = { view = LayerView.BlendModes(it, fromList = true) },
                             listState = listState,
@@ -650,6 +652,17 @@ fun LayerPanel(
                     else if (isFilterAdjust) Modifier.reportUiSlot(vm, UiPanelSlot.LAYER_FILTER_ADJUST_CARD)
                     else Modifier
                 )
+        )
+    }
+
+    if (showComps) {
+        LayerCompsDialog(
+            vm = vm,
+            onDismiss = { showComps = false },
+            onApplied = {
+                showComps = false
+                if (!isPinned) onClose()
+            },
         )
     }
 
