@@ -128,4 +128,15 @@ class FrontBufferProbeTest {
         assertFalse(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 34, brand = "samsung", mfg = "samsung", device = "gta4xlwifi", model = "SM-P610"))
         assertFalse(FrontBufferProbe.isKnownDefectiveVendorRom(sdk = 33, brand = "google", mfg = "Google"))
     }
+
+    @Test
+    fun `libgui fallback is limited to the affected tablet and OS pairs`() {
+        fun guarded(sdk: Int, model: String) = FrontBufferProbe.isKnownDefectiveVendorRom(sdk, "", "", "", model)
+        assertTrue(guarded(31, "Lenovo TB-J607F"))
+        assertTrue(guarded(33, "SQ-SMARTH-Y3"))
+        assertFalse(guarded(33, "Lenovo TB-J607F"))
+        assertFalse(guarded(31, "Lenovo TB-J606F"))
+        assertFalse(guarded(34, "SQ-SMARTH-Y3"))
+        assertFalse(guarded(33, "SQ-SMARTH-Y3 Pro"))
+    }
 }

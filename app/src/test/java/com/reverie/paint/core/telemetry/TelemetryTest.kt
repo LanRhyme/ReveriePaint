@@ -373,6 +373,65 @@ class TelemetryPayloadTest {
     }
 
     @Test
+    fun `native UTC filenames are independent of the device zone and invalid dates use mtime`() {
+        val previous = java.util.TimeZone.getDefault()
+        try {
+            for (zone in listOf("Asia/Shanghai", "America/Los_Angeles", "UTC")) {
+                java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone))
+                val report = TelemetryPayload.fromReport("crash_native_20261030_142031.log", nativeReport, 99L, ctx)!!
+                assertEquals(zone, 1_793_370_031L, report.atSec)
+                val bad = TelemetryPayload.fromReport("crash_native_20260230_142031.log", nativeReport, 7_000L, ctx)!!
+                assertEquals(7L, bad.atSec)
+            }
+        } finally {
+            java.util.TimeZone.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun `ANR uses main thread even beyond the upload limit and ignores worker frames`() {
+        fun report(worker: String, main: String, line: Int): TelemetryPayload.TelemetryEnvelope {
+            val trace = "\"worker\" prio=4\n  at com.reverie.paint.$worker(Foo.kt:99)\n" +
+                "\"main\" prio=5\n" + "  | native trace\n".repeat(1200) +
+                "  at com.reverie.paint.$main(Bar.kt:$line)\n" +
+                "\"bg\" prio=4\n  at com.reverie.paint.$worker(Baz.kt:12)"
+            return TelemetryPayload.fromAnr(42L, trace, ctx)
+        }
+        val one = report("Other.first", "Canvas.move", 10)
+        assertTrue(one.stack.length <= TelemetryPayload.MAX_STACK_CHARS)
+        assertEquals(one.sig, report("Other.second", "Canvas.move", 99).sig)
+        assertFalse(one.sig == report("Other.first", "Canvas.start", 10).sig)
+    }
+
+    @Test
+    fun `missing main app frames use stable watchdog labels instead of PID or stall duration`() {
+        val timeout = "libdebuggerd_client: failed to read status response from tombstoned: timeout reached?"
+        fun sig(frame: String, ms: Int) = TelemetryPayload.fromAnr(
+            42L, timeout, ctx, listOf("[12:00:00.000] [MainThread] stall ${ms}ms $frame"),
+        ).sig
+        val brush = sig("core.ReverieCoreBridge.setBrushSize", 3000)
+        assertEquals(brush, sig("core.ReverieCoreBridge.setBrushSize", 4800))
+        assertFalse(brush == sig("java.lang.StringBuilder.append", 9733))
+        val failed = TelemetryPayload.fromAnr(42L, timeout, ctx)
+        assertFalse(brush == failed.sig)
+        assertEquals(failed.sig, TelemetryPayload.fromAnr(42L, "$timeout\npid 722", ctx).sig)
+        assertFalse(failed.sig == TelemetryPayload.fromAnr(42L, "", ctx).sig)
+    }
+
+    @Test
+    fun `native ANR anchors retain method names without addresses and separate system waits`() {
+        fun native(fn: String, offset: Int) = TelemetryPayload.fromAnr(
+            42L, "\"main\" tid=1\n native: #02 pc 0124 /lib/arm64/libkritalibbrush.so ($fn+$offset)", ctx,
+        ).sig
+        val png = native("KisPngBrush::loadFromDevice", 2467)
+        assertEquals(png, native("KisPngBrush::loadFromDevice", 421))
+        assertFalse(png == native("KisBrush::outline", 2467))
+        val system = TelemetryPayload.fromAnr(42L, "\"main\"\n at android.os.MessageQueue.next(F.kt:1)", ctx)
+        assertFalse(png == system.sig)
+        assertFalse(system.sig == TelemetryPayload.fromAnr(42L, "Application does not have a focused window", ctx).sig)
+    }
+
+    @Test
     fun `anr envelope keeps trace and derives signature`() {
         val trace = "----- pid 1234 at 2026-10-30 -----\n\"main\" prio=5\n" +
             "  at com.reverie.paint.core.PaintViewModel.onTouch(PaintViewModel.kt:99)\n" +

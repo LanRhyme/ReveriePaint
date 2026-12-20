@@ -26,6 +26,7 @@
 #include <QMutex>
 #include <QSet>
 #include <QElapsedTimer>
+#include <memory>
 #include <mutex>
 
 #include <kis_types.h>
@@ -528,7 +529,7 @@ public:
 
     /** Selection mask downsampled to the viewport (ARGB 0xFFFFFFFF / 0
      *  per pixel), built on the render thread for the overlay. */
-    QVector<quint32> selectionOverlayScaled(int vw, int vh) const;
+    std::unique_ptr<quint32[]> trySelectionOverlayScaled(int vw, int vh) const;
 
     /** Vector outline polygons of the current selection for marching ants rendering. */
     QVector<qint32> selectionOutline() const;

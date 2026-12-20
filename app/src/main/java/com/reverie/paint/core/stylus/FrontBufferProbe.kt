@@ -68,6 +68,9 @@ object FrontBufferProbe {
         val m = mfg.lowercase()
         val d = device.lowercase()
         val mod = model.lowercase()
+        // Repeated libgui crashes on these specific system/model pairs. Keep other devices eligible.
+        if (sdk == 31 && mod == "lenovo tb-j607f") return true
+        if (sdk == 33 && mod == "sq-smarth-y3") return true
         if (sdk == 33) {
             if (b.contains("xiaomi") || b.contains("redmi") || m.contains("xiaomi") ||
                 b.contains("vivo") || b.contains("iqoo") || m.contains("vivo") ||

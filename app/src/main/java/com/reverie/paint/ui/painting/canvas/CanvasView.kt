@@ -141,7 +141,7 @@ fun CanvasView(
 
     // Clear the preview once the committed overlay is ready (no blink), and
     // whenever the active tool is no longer a selection tool
-    LaunchedEffect(tool, vm.selectionOverlayBitmap) {
+    LaunchedEffect(tool, vm.hasSelection, vm.selectionOverlayBitmap) {
         val selTools =
             setOf(
                 Tool.SELECT_RECT,
@@ -152,7 +152,7 @@ fun CanvasView(
                 Tool.SELECT_SIMILAR,
                 Tool.ENCLOSE_FILL,
             )
-        if (tool !in selTools || vm.selectionOverlayBitmap != null) {
+        if (tool !in selTools || vm.hasSelection) {
             liveSelectionPath.value = null
         }
     }

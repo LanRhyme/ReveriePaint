@@ -556,12 +556,13 @@ import kotlinx.coroutines.withContext
         viewModelScope.launch { onComplete(BrushStoreVm.reset(this@resetBrushPresetToDefault, presetId)) }
     }
 
-    /** Share a brush preset (.kpp or .bundle if it has custom tip) via system share sheet */
+    /** Only the outline cursor and explicit plugin queries need a polygonized tip. */
     internal fun PaintViewModel.fetchBrushOutlinePolygons(
         deliver: ((List<FloatArray>?) -> Unit)? = null,
     ) {
         // 原生 currentBrushOutline 与 loadBrushPreset 没有共用的锁，预设在渲染线程上整体换掉：
         // 轮廓查询也只能在渲染线程（同一个单线程队列，和加载天然串行）。结果再回主线程。
+        if (!BrushOutlineFetch.requested(cursorStyleMode, deliver != null)) return
         val render = renderHandler
         val postRender: ((() -> Unit) -> Unit)? = render?.let { h -> { op -> h.post { op() } } }
         BrushOutlineFetch.fetch(
@@ -570,7 +571,7 @@ import kotlinx.coroutines.withContext
             postMain = { op -> mainHandler.post { op() } },
             query = { ReverieCoreBridge.getCurrentBrushOutline() },
             apply = { polys ->
-                brushOutlinePolygons = polys
+                if (cursorStyleMode == 6) brushOutlinePolygons = polys
                 deliver?.invoke(polys)
             },
         )
@@ -735,6 +736,7 @@ import kotlinx.coroutines.withContext
     }
 
     internal fun PaintViewModel.updateBrushSize(v: Double, commit: Boolean = true) {
+        if (!v.isFinite()) return
         val minL = brushMinSizeLimit.coerceAtLeast(0.5)
         val maxL = effectiveBrushMaxSize.coerceAtLeast(minL)
         val clamped = v.coerceIn(minL, maxL)
@@ -742,7 +744,7 @@ import kotlinx.coroutines.withContext
         if (commit) {
             rememberToolParamSnapshot()
         }
-        com.reverie.paint.core.brushstore.BrushApply.applyLive(com.reverie.paint.core.brushstore.ControlId.SIZE, clamped)
+        enqueueLiveBrushUpdate(com.reverie.paint.core.brushstore.ControlId.SIZE, clamped)
         com.reverie.paint.core.plugin.PluginEvents.postThrottled(
             "brush.sizeChanged",
             String.format(java.util.Locale.US, "%.2f", clamped),
@@ -824,11 +826,12 @@ import kotlinx.coroutines.withContext
 
 
     internal fun PaintViewModel.updateBrushOpacity(v: Double, commit: Boolean = true) {
+        if (!v.isFinite()) return
         brushParams = brushParams.copy(opacity = v)
         if (commit) {
             rememberToolParamSnapshot()
         }
-        com.reverie.paint.core.brushstore.BrushApply.applyLive(com.reverie.paint.core.brushstore.ControlId.OPACITY, v)
+        enqueueLiveBrushUpdate(com.reverie.paint.core.brushstore.ControlId.OPACITY, v)
         com.reverie.paint.core.plugin.PluginEvents.postThrottled(
             "brush.opacityChanged",
             String.format(java.util.Locale.US, "%.3f", v),

@@ -127,6 +127,16 @@ object BrushApply {
         override fun setBrushFade(v: Double) = ReverieCoreBridge.setBrushFade(v)
     }
 
+    // The UI may have queued edits behind a slow preset load before its callback reaches main.
+    internal fun mergeLiveBrushEdits(before: BrushParams, current: BrushParams, resolved: BrushParams): BrushParams {
+        if (current === before) return resolved
+        return resolved.copy(
+            size = if (current.size != before.size) current.size else resolved.size,
+            opacity = if (current.opacity != before.opacity) current.opacity else resolved.opacity,
+            flow = if (current.flow != before.flow) current.flow else resolved.flow,
+        )
+    }
+
     private data class NativePresetMeta(
         val compositeOp: String?,
         val paintOpId: String?,
@@ -438,15 +448,15 @@ object BrushApply {
         vm.brushParams = optimisticParams
         // 曲线 UI 只从有效 kpp 回读值灌入: 不清掉就会沿用上一支笔的曲线
         vm.applySensorXmlToDynamicOptions(eff.dynamicOptions)
-        vm.checkBrushSizeLimit()
 
         var resolvedParamsOnEngine: BrushParams? = null
         var resolvedDynamicOptionsOnEngine: Map<String, String>? = null
         try {
             vm.runCore(after = {
                 try {
-                    val refined = resolvedParamsOnEngine
-                    if (refined != null && vm.brushPresetIndex == index) {
+                    val resolved = resolvedParamsOnEngine
+                    if (resolved != null && vm.brushPresetIndex == index) {
+                        val refined = mergeLiveBrushEdits(optimisticParams, vm.brushParams, resolved)
                         if (refined != vm.brushParams) {
                             vm.brushParams = refined
                             vm.checkBrushSizeLimit()
@@ -526,6 +536,8 @@ object BrushApply {
                 )
                 applyAfterLoad(engine, nonPreset)
             }
+            // Queue any UI size clamp after the preset load, so the new preset receives it.
+            vm.checkBrushSizeLimit()
         } catch (t: Throwable) {
             onComplete?.invoke()
             throw t

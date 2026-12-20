@@ -203,16 +203,13 @@ Java_com_reverie_paint_core_ReverieCoreBridge_previewLassoOverlay(JNIEnv *env, j
 JNIEXPORT jintArray JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_selectionOverlayScaled(JNIEnv *env, jobject, jint vw, jint vh)
 {
-    const QVector<quint32> px = core()->selectionOverlayScaled(vw, vh);
-    if (px.isEmpty()) {
-        return nullptr;
-    }
-    jintArray arr = env->NewIntArray(px.size());
-    if (!arr) {
-        return nullptr;
-    }
-    env->SetIntArrayRegion(arr, 0, px.size(), reinterpret_cast<const jint *>(px.constData()));
-    return arr;
+    const auto px = core()->trySelectionOverlayScaled(vw, vh);
+    if (!px) return nullptr;
+    const jsize count = vw * vh; // Already bounded by the core overlay budget.
+    jintArray arr = env->NewIntArray(count);
+    if (!arr) return nullptr;
+    env->SetIntArrayRegion(arr, 0, count, reinterpret_cast<const jint *>(px.get()));
+    return env->ExceptionCheck() ? nullptr : arr;
 }
 
 JNIEXPORT jintArray JNICALL

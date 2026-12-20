@@ -164,6 +164,9 @@ enum class QuickSliderStyle(val id: String) {
     ;
 
     companion object {
+        // Spring overshoot must not reach either layout or the rounded outline.
+        fun safeThumbDimension(dp: Float): Float = if (dp.isFinite() && dp > 0f) dp else 0f
+
         fun fromId(raw: String?): QuickSliderStyle =
             entries.firstOrNull { it.id == raw } ?: CLASSIC
     }

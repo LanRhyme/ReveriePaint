@@ -394,7 +394,9 @@ internal fun PaintViewModel.updateEraserCursorMode(mode: Int) {
 }
 
 internal fun PaintViewModel.updateCursorStyleMode(mode: Int) {
+    if (cursorStyleMode == mode) return
     cursorStyleMode = mode
+    if (mode == 6) fetchBrushOutlinePolygons() else brushOutlinePolygons = null
     if (isAppContextReady()) {
         prefs
             .edit()

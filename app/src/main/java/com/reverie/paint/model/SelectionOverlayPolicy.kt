@@ -29,7 +29,7 @@ object SelectionOverlayPolicy {
     const val MAX_OVERLAY_PX = 2_100_000L
 
     /**
-     * 计算叠加层尺寸 (与文档同比例, 总像素 ≤ [maxPx], 不放大, 每边 ≥ 2)。
+     * 计算叠加层尺寸 (与文档同比例, 总像素 ≤ [maxPx], 不放大, 极窄画布保留至少 1 像素)。
      *
      * @return `width to height`;文档尺寸非法时返回 `1 to 1`。
      */
@@ -39,8 +39,10 @@ object SelectionOverlayPolicy {
         val px = docW.toLong() * docH.toLong()
         if (px <= budget) return docW to docH
         val scale = kotlin.math.sqrt(budget.toDouble() / px.toDouble())
-        val w = (docW * scale).toInt().coerceIn(2, docW)
-        val h = (docH * scale).toInt().coerceIn(2, docH)
-        return w to h
+        val w = (docW * scale).toInt().coerceIn(1, docW)
+        val h = (docH * scale).toInt().coerceIn(1, docH)
+        // A single pixel on the short axis can put the long axis over budget.
+        return if (w >= h) minOf(w.toLong(), budget / h).toInt() to h
+        else w to minOf(h.toLong(), budget / w).toInt()
     }
 }

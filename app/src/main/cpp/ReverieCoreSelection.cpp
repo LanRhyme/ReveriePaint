@@ -8,6 +8,8 @@
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
 #include "ReverieCoreInternal.h"
+#include "PreviewBudget.h"
+#include <new>
 #include <QUuid>
 
 bool ReverieCore::selectionFromLayer(int index, int mode)
@@ -291,7 +293,7 @@ QByteArray ReverieCore::selectionMask() const
     return mask;
 }
 
-QVector<quint32> ReverieCore::selectionOverlayScaled(int vw, int vh) const
+std::unique_ptr<quint32[]> ReverieCore::trySelectionOverlayScaled(int vw, int vh) const
 {
     KisImageSP image = m_document;
     if (!image || !m_selection) {
@@ -303,19 +305,21 @@ QVector<quint32> ReverieCore::selectionOverlayScaled(int vw, int vh) const
     }
     const int iw = image->width();
     const int ih = image->height();
-    vw = qMax(1, vw);
-    vh = qMax(1, vh);
+    if (iw <= 0 || ih <= 0 || !reverie::preview::fitsOverlay(vw, vh)) {
+        return {};
+    }
     // Sample the selection mask at the viewport stride: reading only the
     // needed rows/columns avoids the full-document mask readBytes that made
     // the overlay refresh slow (Krita renders the selection outline on the
     // canvas device at the current zoom; this is the equivalent here)
-    QVector<quint32> out(size_t(vw) * vh, 0);
-    // Read the selection mask in 256-row chunks (Krita's tile size) and
-    // sample rows out of the cached chunk: the old per-row readBytes made
-    // one call per sampled row (~960 on 1080x1920 at viewport height)
-    QVector<quint8> chunk;
+    // Qt's fill constructor can assert on allocation failure in a fragmented 32-bit address space.
+    // Keep scratch storage under 1 MiB for ordinary images; a missing overlay leaves the selection intact.
+    std::unique_ptr<quint32[]> out(new (std::nothrow) quint32[size_t(vw) * vh]());
+    if (!out) return {};
+    const int chunkH = qMin(ih, qBound(1, (1024 * 1024) / iw, 256));
+    std::unique_ptr<quint8[]> chunk(new (std::nothrow) quint8[size_t(iw) * chunkH]);
+    if (!chunk) return {};
     int chunkBase = -1;
-    const int chunkH = 256;
     const double stepY = double(ih) / vh;
     const double stepX = double(iw) / vw;
     bool any = false;
@@ -324,10 +328,9 @@ QVector<quint32> ReverieCore::selectionOverlayScaled(int vw, int vh) const
         const int b = srcY / chunkH;
         if (b != chunkBase) {
             chunkBase = b;
-            chunk.resize(size_t(iw) * chunkH);
             const int ty = b * chunkH;
             const int h = qMin(chunkH, ih - ty);
-            ps->readBytes(chunk.data(), 0, ty, iw, h);
+            ps->readBytes(chunk.get(), 0, ty, iw, h);
         }
         const int rowOff = (srcY - chunkBase * chunkH) * iw;
         const size_t dstOff = size_t(y) * vw;

@@ -36,6 +36,7 @@
 #include <kis_paintop_utils.h>
 #include "BrushDefinitionGuard.h"
 #include "BrushTipHealth.h"
+#include "PreviewBudget.h"
 #include "MemoryBrushKind.h"
 
 // 把请求的间距 requested 写进笔刷型预设, 并按实际像素步长加一道下限 (大直径湿笔与其余
@@ -2365,26 +2366,22 @@ QVector<float> ReverieCore::currentBrushOutline()
         return {};
     }
     KisBrushSP brush = bs->brush();
-    if (!brush || !brush->valid() || brush->width() <= 0 || brush->height() <= 0) {
-        return {};
+    if (!brush || !brush->valid()) return {};
+    // Krita uses the first frame for pipe outlines. Check it before polygonization.
+    if (auto *pipe = dynamic_cast<KisImagePipeBrush *>(brush.data())) {
+        const auto frames = pipe->brushes();
+        if (frames.isEmpty()) return {};
+        brush = frames.first();
+        if (!brush || !brush->valid()) return {};
     }
-    if (KisImagePipeBrush *pipeBrush = dynamic_cast<KisImagePipeBrush *>(brush.data())) {
-        if (pipeBrush->brushes().isEmpty()) {
-            return {};
-        }
-        KisGbrBrushSP first = pipeBrush->brushes().first();
-        if (!first || !first->valid()) {
-            return {};
-        }
-    }
+    if (!reverie::preview::fitsTip(brush->width(), brush->height())) return {};
 
+    // KisBrush caches the outline and invalidates it when the tip changes.
     KisOptimizedBrushOutline outline = brush->outline();
-    if (outline.isEmpty()) {
-        return {};
-    }
+    if (outline.isEmpty()) return {};
 
     const QRectF bounds = outline.boundingRect();
-    if (bounds.width() <= 0.0 || bounds.height() <= 0.0) {
+    if (!bounds.isValid() || !std::isfinite(bounds.width()) || !std::isfinite(bounds.height())) {
         return {};
     }
 
@@ -2397,20 +2394,15 @@ QVector<float> ReverieCore::currentBrushOutline()
     }
 
     QVector<QPolygonF> polys;
+    int totalPts = 0;
     for (auto it = outline.begin(); it != outline.end(); ++it) {
         const QPolygonF p = *it;
-        if (p.size() >= 3) {
-            polys.append(p);
-        }
+        if (p.size() < 3) continue;
+        if (!reverie::preview::fitsContour(polys.size(), totalPts, p.size())) return {};
+        totalPts += int(p.size());
+        polys.append(p);
     }
-    if (polys.isEmpty()) {
-        return {};
-    }
-
-    int totalPts = 0;
-    for (const QPolygonF &p : polys) {
-        totalPts += p.size();
-    }
+    if (polys.isEmpty()) return {};
 
     QVector<float> out;
     out.reserve(1 + polys.size() + totalPts * 2);

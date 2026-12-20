@@ -122,9 +122,12 @@ internal fun PaintViewModel.buildSelectionOverlayLocked(
     // returns the ARGB overlay pixels directly - one JNI round trip
     // instead of a full-document mask readBytes plus a 2M-pixel scan here
     val (vw, vh) = selectionOverlaySize()
-    val px = ReverieCoreBridge.selectionOverlayScaled(vw, vh) ?: return null
-    val bmp = android.graphics.Bitmap.createBitmap(vw, vh, android.graphics.Bitmap.Config.ARGB_8888)
-    bmp.setPixels(px, 0, vw, 0, 0, vw, vh)
+    val bmp = selectionPreviewBitmap(vw, vh) ?: run {
+        if (!ReverieCoreBridge.hasSelection()) return null
+        // Preserve the selection controls even if a smaller preview also fails.
+        selectionPreviewBitmap(maxOf(1, vw / 2), maxOf(1, vh / 2))
+            ?: return SelectionOverlay(null, fallbackPath)
+    }
 
     val outlineData = try {
         ReverieCoreBridge.selectionOutline()
@@ -188,6 +191,17 @@ internal fun PaintViewModel.buildSelectionOverlayLocked(
     }
 
     return SelectionOverlay(bmp, outline)
+}
+
+private fun selectionPreviewBitmap(width: Int, height: Int): android.graphics.Bitmap? {
+    return try {
+        val pixels = ReverieCoreBridge.selectionOverlayScaled(width, height) ?: return null
+        android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888).apply {
+            setPixels(pixels, 0, width, 0, 0, width, height)
+        }
+    } catch (_: OutOfMemoryError) {
+        null
+    }
 }
 
 internal fun PaintViewModel.refreshSelection() {

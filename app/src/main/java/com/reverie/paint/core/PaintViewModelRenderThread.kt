@@ -11,6 +11,7 @@ import android.os.HandlerThread
 import android.os.PerformanceHintManager
 import androidx.annotation.RequiresApi
 import com.reverie.paint.model.*
+import com.reverie.paint.core.brushstore.ControlId
 import kotlinx.coroutines.delay
 import com.reverie.paint.core.PaintViewModel.RenderedFrontier
 
@@ -73,6 +74,17 @@ internal fun PaintViewModel.runCore(
     after: (() -> Unit)? = null,
     op: () -> Unit,
 ) {
+    liveBrushUpdates.seal()
+    enqueueCore(render, after, op)
+}
+
+internal fun PaintViewModel.enqueueLiveBrushUpdate(id: ControlId, value: Double) {
+    if (renderHandler == null) return
+    val task = liveBrushUpdates.offer(id, value) ?: return
+    enqueueCore(false, null, task)
+}
+
+private fun PaintViewModel.enqueueCore(render: Boolean, after: (() -> Unit)?, op: () -> Unit) {
     val h = renderHandler ?: run {
         if (after != null) mainHandler.post { after() }
         return
@@ -102,6 +114,7 @@ internal fun PaintViewModel.runLayerCore(
         if (after != null) mainHandler.post { after() }
         return
     }
+    liveBrushUpdates.seal()
     pendingLayerStructureOps.incrementAndGet()
     pendingCoreOps.incrementAndGet()
     h.post {
@@ -194,6 +207,7 @@ internal fun PaintViewModel.queueStrokeMove(
         }
     }
     if (!strokeBatchQueued) {
+        liveBrushUpdates.seal()
         strokeBatchQueued = true
         pendingCoreOps.incrementAndGet()
         h.post(strokeBatchRunnable) // 预建 Runnable 直接投递, 每样本零分配

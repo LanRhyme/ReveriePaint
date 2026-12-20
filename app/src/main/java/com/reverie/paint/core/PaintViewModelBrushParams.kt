@@ -8,7 +8,6 @@ import com.reverie.paint.core.brushstore.ResourceDirs
 import com.reverie.paint.core.brushstore.toCurveXml
 import android.graphics.Bitmap
 import com.reverie.paint.R
-import com.reverie.paint.core.brushstore.BrushApply
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.BrushThumbStore
@@ -19,11 +18,12 @@ import com.reverie.paint.core.brushstore.PaintOpIds
 import kotlinx.coroutines.Job
 
     internal fun PaintViewModel.updateBrushFlow(v: Double, commit: Boolean = true) {
+        if (!v.isFinite()) return
         brushParams = brushParams.copy(flow = v)
         if (commit) {
             rememberToolParamSnapshot()
         }
-        BrushApply.applyLive(ControlId.FLOW, v)
+        enqueueLiveBrushUpdate(ControlId.FLOW, v)
         com.reverie.paint.core.plugin.PluginEvents.postThrottled(
             "brush.flowChanged",
             String.format(java.util.Locale.US, "%.3f", v),

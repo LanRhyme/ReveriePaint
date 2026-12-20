@@ -39,4 +39,13 @@ class SelectionSessionStateTest {
         assertTrue(state.points.isEmpty())
         assertFalse(state.undoSegment())
     }
+
+    @Test fun `missing bitmap preserves an active selection until explicitly cleared`() {
+        val state = SelectionSessionState()
+        state.overlay = SelectionOverlay(null, null)
+        assertTrue(state.overlay != null)
+        assertTrue(state.overlay?.bitmap == null)
+        state.reset()
+        assertTrue(state.overlay == null)
+    }
 }

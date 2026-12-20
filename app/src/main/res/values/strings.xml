@@ -1755,6 +1755,7 @@
     <string name="color_pal_rename_title">Rename Palette</string>
     <string name="color_pal_from_image">Extract from Image</string>
     <string name="color_pal_from_camera">Extract from Camera</string>
+    <string name="color_pal_camera_unavailable">Camera unavailable. Try extracting colors from an image.</string>
     <string name="color_pal_empty_hint">No palettes yet, tap + above to create</string>
     <string name="color_pal_image_default_name">Image Palette</string>
     <string name="color_pal_camera_default_name">Camera Palette</string>

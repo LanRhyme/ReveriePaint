@@ -51,4 +51,13 @@ class SelectionOverlayPolicyTest {
         assertEquals(1 to 1, SelectionOverlayPolicy.overlaySize(0, 100))
         assertEquals(1 to 1, SelectionOverlayPolicy.overlaySize(100, -5))
     }
+
+    @Test
+    fun `one pixel strips stay inside the allocation budget even with extreme sizes`() {
+        assertEquals(1 to 100, SelectionOverlayPolicy.overlaySize(1, Int.MAX_VALUE, 100))
+        assertEquals(100 to 1, SelectionOverlayPolicy.overlaySize(Int.MAX_VALUE, 1, 100))
+        assertEquals(1 to 1, SelectionOverlayPolicy.overlaySize(999, 999, 1))
+        val (w, h) = SelectionOverlayPolicy.overlaySize(Int.MAX_VALUE, Int.MAX_VALUE)
+        assertTrue(w > 0 && h > 0 && w.toLong() * h <= SelectionOverlayPolicy.MAX_OVERLAY_PX)
+    }
 }

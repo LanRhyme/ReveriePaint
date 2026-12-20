@@ -1518,6 +1518,9 @@ class PaintViewModel : ViewModel() {
 
     internal var renderThread: HandlerThread? = null
     internal var renderHandler: Handler? = null
+    internal val liveBrushUpdates = LiveBrushUpdates { id, value ->
+        com.reverie.paint.core.brushstore.BrushApply.applyLive(id, value)
+    }
     internal val mainHandler = Handler(Looper.getMainLooper())
 
     // Front/back bitmap rotation: native renders into a buffer that is NOT

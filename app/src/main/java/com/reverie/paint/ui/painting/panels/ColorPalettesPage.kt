@@ -4,6 +4,7 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import android.content.ActivityNotFoundException
 import android.graphics.Bitmap
 import android.net.Uri
 import android.widget.Toast
@@ -55,6 +56,15 @@ import com.reverie.paint.core.removeColorFromPalette
 import com.reverie.paint.core.renamePalette
 import com.reverie.paint.core.allPalettes
 
+internal inline fun launchPaletteSource(launch: () -> Unit): Boolean = try {
+    launch()
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
 /**
  * Tab 2: Palettes Page with:
  * - Full palette management (create, duplicate, rename, delete)
@@ -71,6 +81,8 @@ fun PalettesPage(
     val context = LocalContext.current
     val scrollState = rememberScrollState()
     val importScope = rememberCoroutineScope()
+    val cameraUnavailable = stringResource(R.string.color_pal_camera_unavailable)
+    val importFailed = stringResource(R.string.color_pal_extract_failed)
 
     var showCreatePaletteDialog by remember { mutableStateOf(false) }
     var newPaletteName by remember { mutableStateOf("") }
@@ -189,7 +201,9 @@ fun PalettesPage(
                         icon = R.drawable.ic_bookmark_plus,
                         onClick = {
                             showTopPlusMenu = false
-                            importPaletteImageLauncher.launch("image/*")
+                            if (!launchPaletteSource { importPaletteImageLauncher.launch("image/*") }) {
+                                Toast.makeText(context, importFailed, Toast.LENGTH_SHORT).show()
+                            }
                         },
                     )
                     ReDropdownMenuItem(
@@ -197,7 +211,9 @@ fun PalettesPage(
                         icon = R.drawable.ic_camera,
                         onClick = {
                             showTopPlusMenu = false
-                            takeCameraPreviewLauncher.launch(null)
+                            if (!launchPaletteSource { takeCameraPreviewLauncher.launch(null) }) {
+                                Toast.makeText(context, cameraUnavailable, Toast.LENGTH_SHORT).show()
+                            }
                         },
                     )
                 }

@@ -994,7 +994,7 @@ fun ReVerticalSlider(
                 )
 
                 val knobRestDp = quickSliderKnobRestDp(trackWidth)
-                val indicatorHeight by animateDpAsState(
+                val animatedHeight by animateDpAsState(
                     targetValue = when (sliderStyle) {
                         QuickSliderStyle.PILL_KNOB -> if (isDragging) (knobRestDp + 1.5f + dynamicStretch * 0.55f).dp else knobRestDp.dp
                         QuickSliderStyle.CAPY -> if (isDragging) (8.0f + dynamicStretch * 0.45f).dp else QUICK_SLIDER_CAPY_THUMB_AXIS_DP.dp
@@ -1004,7 +1004,7 @@ fun ReVerticalSlider(
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_h"
                 )
-                val indicatorWidth by animateDpAsState(
+                val animatedWidth by animateDpAsState(
                     targetValue = when (sliderStyle) {
                         QuickSliderStyle.PILL_KNOB -> if (isDragging) {
                             (knobRestDp + 1.5f - dynamicStretch * 0.14f).coerceAtLeast(12f).dp
@@ -1021,6 +1021,8 @@ fun ReVerticalSlider(
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_w"
                 )
+                val indicatorWidth = QuickSliderStyle.safeThumbDimension(animatedWidth.value).dp
+                val indicatorHeight = QuickSliderStyle.safeThumbDimension(animatedHeight.value).dp
                 val indicatorAlpha by animateFloatAsState(
                     targetValue = when {
                         sliderStyle == QuickSliderStyle.CAPY && isDragging -> 0.98f
@@ -1430,7 +1432,7 @@ fun ReHorizontalSlider(
                 )
 
                 val knobRestDp = quickSliderKnobRestDp(trackHeight)
-                val indicatorWidth by animateDpAsState(
+                val animatedWidth by animateDpAsState(
                     targetValue = when (sliderStyle) {
                         QuickSliderStyle.PILL_KNOB -> if (isDragging) (knobRestDp + 1.5f + dynamicStretch * 0.55f).dp else knobRestDp.dp
                         QuickSliderStyle.CAPY -> if (isDragging) (8.0f + dynamicStretch * 0.45f).dp else QUICK_SLIDER_CAPY_THUMB_AXIS_DP.dp
@@ -1440,7 +1442,7 @@ fun ReHorizontalSlider(
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_w_h"
                 )
-                val indicatorHeight by animateDpAsState(
+                val animatedHeight by animateDpAsState(
                     targetValue = when (sliderStyle) {
                         QuickSliderStyle.PILL_KNOB -> if (isDragging) {
                             (knobRestDp + 1.5f - dynamicStretch * 0.14f).coerceAtLeast(12f).dp
@@ -1457,6 +1459,8 @@ fun ReHorizontalSlider(
                     animationSpec = Motion.springSpec(dampingRatio = 0.68f, stiffness = 480f),
                     label = "ind_h_h"
                 )
+                val indicatorWidth = QuickSliderStyle.safeThumbDimension(animatedWidth.value).dp
+                val indicatorHeight = QuickSliderStyle.safeThumbDimension(animatedHeight.value).dp
                 val indicatorAlpha by animateFloatAsState(
                     targetValue = when {
                         sliderStyle == QuickSliderStyle.CAPY && isDragging -> 0.98f

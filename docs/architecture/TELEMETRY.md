@@ -196,12 +196,11 @@ ANR 走另一条支路:启动时读 `ActivityManager.getHistoricalProcessExitRea
 
 > 这张表是**白名单**:新增 `Breadcrumbs.record` 若没在表里登记,上报侧只会得到 `other`,不会静默带出用户数据。
 
-**ANR 的面包屑来自下一次启动 —— 主线程卡点由看门狗补齐**
+**ANR 主线程卡点**
 
-ANR 是系统 kill 整个进程,命中后本进程的面包屑随进程一起消失;`TelemetryReporter.uploadAnrs()`
-能读到的 `Breadcrumbs.dump()` 全都是**重启之后**新会话的记录,对定位没有价值。
+重启后上报 ANR 时，只附带与退出时间匹配的看门狗记录，避免把本次启动的操作归到上一次退出。
 
-为此加了 `core/telemetry/MainThreadWatchdog.kt`:主线程每 500ms 打卡,后台线程发现打卡停了
+`core/telemetry/MainThreadWatchdog.kt` 让主线程每 500ms 打卡,后台线程发现打卡停了
 ≥2.5s,就把主线程栈里**第一条应用代码帧**记成一条面包屑,并**同时落盘**(`revp_anr_diag` prefs):
 
 ```
@@ -213,6 +212,8 @@ tombstone 转储失败(线上常见 `failed to read status response from tombsto
 能看出主线程最后卡在哪个函数。帧串只含应用自己的类名/方法名,不含文件路径、行号与任何用户内容。
 
 ### 5.5 `native` 字段
+
+原生报告文件名由 `gmtime_r` 按 UTC 写入，客户端也按 UTC 解析。文件名缺失或日期无效时使用文件修改时间。Java 报告仍按本地时间解析。
 
 ```jsonc
 { "signal": "SIGSEGV", "code": 1, "fault": "0x0",
@@ -230,6 +231,7 @@ sig = sha256(kind + "|" + app.code + "|" + 异常类名 + "|" + 前 3 个帧的 
 
 - Java: 异常类名 + 首个 app 帧(`com.reverie.*`)
 - Native: signal + 前 3 个非系统库帧
+- ANR 在截断上传正文前，从主线程提取最多 3 个应用栈帧。没有应用帧时，依次使用看门狗记录的方法、原生库与方法、系统转储失败或无焦点窗口标记、系统栈帧。缺少线索时标记为 `unknown`。不把其他线程、进程号、等待时长或代码行号计入签名
 - 不含时间、不含地址、不含设备 → 同一处代码同一个错,签名稳定
 
 服务端按 `sig` 聚合:"这一类崩了多少次 / 多少人 / 首末见到版本",这就是修复优先级的唯一依据。

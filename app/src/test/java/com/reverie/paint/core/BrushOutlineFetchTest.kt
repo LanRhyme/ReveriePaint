@@ -115,4 +115,25 @@ class BrushOutlineFetchTest {
         assertEquals(2, p?.size)
         assertEquals(4, p?.get(0)?.size)
     }
+
+    @Test
+    fun `only real outlines and explicit plugin requests trigger native work`() {
+        for (style in 0..6) {
+            assertEquals(style == 6, BrushOutlineFetch.requested(style, explicit = false))
+            assertTrue(BrushOutlineFetch.requested(style, explicit = true))
+        }
+    }
+
+    @Test
+    fun `corrupt outlines fall back without publishing partial polygons`() {
+        assertNull(BrushOutlineFetch.parse(floatArrayOf(Float.MAX_VALUE)))
+        assertNull(BrushOutlineFetch.parse(floatArrayOf(1f, Float.MAX_VALUE)))
+        assertNull(BrushOutlineFetch.parse(floatArrayOf(2f, 1f, 1f, 1f, 3f)))
+        assertNull(BrushOutlineFetch.parse(floatArrayOf(1f, 1f, 1f, Float.NaN)))
+        assertNull(BrushOutlineFetch.parse(floatArrayOf(1f, 1.5f, 1f, 1f)))
+        assertNull(BrushOutlineFetch.parse(floatArrayOf(1f, 1f, 1f, 1f, 0f)))
+        val max = FloatArray(2 + 16_384 * 2).apply { this[0] = 1f; this[1] = 16_384f }
+        assertNotNull(BrushOutlineFetch.parse(max))
+        assertNull(BrushOutlineFetch.parse(max.copyOf(max.size + 2).apply { this[1]++ }))
+    }
 }

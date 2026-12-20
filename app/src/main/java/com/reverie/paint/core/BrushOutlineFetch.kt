@@ -9,24 +9,28 @@ package com.reverie.paint.core
  * 现在轮廓的原生查询一律排到渲染线程——和 `loadBrushPreset` 同一个单线程队列，天然串行，不新增锁。
  */
 internal object BrushOutlineFetch {
-    /** 原生约定: [polyCount, (ptCount, x0, y0, ...)*]。无轮廓返回 null。 */
+    fun requested(cursorStyle: Int, explicit: Boolean) = cursorStyle == 6 || explicit
+
+    /** Same bounds as PreviewBudget.h. Reject the entire packet before publishing a partial outline. */
     fun parse(raw: FloatArray?): List<FloatArray>? {
         if (raw == null || raw.isEmpty()) return null
         val numPolys = raw[0].toInt()
-        if (numPolys <= 0) return null
+        if (numPolys !in 1..512 || raw[0] != numPolys.toFloat()) return null
         val list = ArrayList<FloatArray>(numPolys)
         var idx = 1
-        for (p in 0 until numPolys) {
-            if (idx >= raw.size) break
+        var remaining = 16_384
+        repeat(numPolys) {
+            if (idx >= raw.size) return null
             val count = raw[idx++].toInt()
-            if (count > 0 && idx + count * 2 <= raw.size) {
-                val pts = FloatArray(count * 2)
-                System.arraycopy(raw, idx, pts, 0, count * 2)
-                list.add(pts)
-                idx += count * 2
-            }
+            if (count !in 1..remaining || raw[idx - 1] != count.toFloat()) return null
+            val end = idx + count * 2
+            if (end > raw.size) return null
+            for (i in idx until end) if (!raw[i].isFinite()) return null
+            list.add(raw.copyOfRange(idx, end))
+            idx = end
+            remaining -= count
         }
-        return if (list.isNotEmpty()) list else null
+        return list.takeIf { idx == raw.size }
     }
 
     /**

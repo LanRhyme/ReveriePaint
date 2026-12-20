@@ -11,7 +11,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Path
 
 /** 一次引擎操作的显示结果。位图和轮廓必须在同一次渲染线程调用中生成。 */
-internal class SelectionOverlay(val bitmap: Bitmap, val outline: Path?)
+// Under memory pressure the engine can still have a selection without a raster preview.
+internal class SelectionOverlay(val bitmap: Bitmap?, val outline: Path?)
 
 /** 文档级选区镜像。工具偏好不随文档切换清空。 */
 internal class SelectionSessionState {

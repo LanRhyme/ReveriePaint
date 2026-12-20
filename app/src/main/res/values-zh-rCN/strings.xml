@@ -1727,6 +1727,7 @@
     <string name="color_pal_rename_title">重命名色卡</string>
     <string name="color_pal_from_image">从图片提取色卡</string>
     <string name="color_pal_from_camera">从相机拍摄色卡</string>
+    <string name="color_pal_camera_unavailable">相机不可用，可以从图片提取色卡</string>
     <string name="color_pal_empty_hint">暂无色卡，点击右上角 + 创建</string>
     <string name="color_pal_image_default_name">图片色卡</string>
     <string name="color_pal_camera_default_name">拍摄色卡</string>

@@ -1826,7 +1826,7 @@ private fun PaintViewModel.buildProjectList(
         val files: Array<File> =
             dir
                 .listFiles { f: File -> f.isFile && f.extension.lowercase() in listOf("revp", "kra", "psd", "png") }
-                ?.sortedByDescending { it.lastModified() }
+                ?.newestProjectsFirst()
                 ?.toTypedArray() ?: emptyArray()
 
         val coverFile = File(dir, ".cover")
@@ -1875,7 +1875,7 @@ private fun PaintViewModel.buildProjectList(
     val allEntries: Array<File> =
         rootDir
             .listFiles()
-            ?.sortedByDescending { it.lastModified() }
+            ?.newestProjectsFirst()
             ?.toTypedArray() ?: emptyArray()
 
     for (entry in allEntries) {
@@ -1884,7 +1884,7 @@ private fun PaintViewModel.buildProjectList(
             val subFiles: Array<File> =
                 entry
                     .listFiles { f: File -> f.isFile && f.extension.lowercase() in listOf("revp", "kra", "psd", "png") }
-                    ?.sortedByDescending { it.lastModified() }
+                    ?.newestProjectsFirst()
                     ?.toTypedArray() ?: emptyArray()
 
             val coverFile = File(entry, ".cover")

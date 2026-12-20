@@ -839,6 +839,7 @@ internal fun PaintViewModel.replaySymmetricBranches(
         else -> 0
     }
 
+    liveBrushUpdates.seal()
     pendingCoreOps.incrementAndGet()
     h.post {
         pendingCoreOps.decrementPositive()
