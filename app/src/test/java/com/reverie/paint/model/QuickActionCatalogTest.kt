@@ -14,6 +14,15 @@ import org.junit.Test
 class QuickActionCatalogTest {
 
     @Test
+    fun `both clear layer actions use the same icon distinct from the eraser`() {
+        val clear = QuickActionCatalog.resolveDefaultIconRes("clear_layer")
+        assertNotNull(clear)
+        assertEquals(clear, QuickActionCatalog.resolveDefaultIconRes("layer_clear"))
+        assertFalse(clear == QuickActionCatalog.resolveDefaultIconRes("toggle_eraser"))
+        assertFalse(QuickActionCatalog.isClearLayer("toggle_eraser"))
+    }
+
+    @Test
     fun `QuickActionCatalog 同时支持内置 QuickAction 与 ShortcutCatalog 高级动作`() {
         assertTrue(QuickActionCatalog.isSupportedActionId("undo"))
         assertTrue(QuickActionCatalog.isSupportedActionId("filter_hsv"))

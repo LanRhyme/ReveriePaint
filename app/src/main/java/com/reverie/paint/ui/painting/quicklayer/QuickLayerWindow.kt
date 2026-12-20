@@ -1301,7 +1301,11 @@ fun QuickLayerWindow(
                                                 DrawerAction(
                                                     modifier = Modifier.fillMaxSize(),
                                                     color = Color(0xFFB05552),
-                                                    resId = if (isClearAction) R.drawable.ic_erase else R.drawable.ic_trash,
+                                                    resId = if (isClearAction) {
+                                                        R.drawable.ic_clear_layer
+                                                    } else {
+                                                        R.drawable.ic_trash
+                                                    },
                                                     desc = stringResource(
                                                         if (isClearAction) R.string.layer_drawer_clear else R.string.common_delete,
                                                     ),

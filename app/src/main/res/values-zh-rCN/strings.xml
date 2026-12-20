@@ -1075,6 +1075,8 @@
     <string name="layer_lock">锁定图层</string>
     <string name="layer_clear">清空图层内容</string>
     <string name="layer_toast_cleared">已清空图层内容</string>
+    <string name="layer_toast_finish_edit_before_clear">请先结束当前编辑，再清空图层</string>
+    <string name="layer_toast_clear_3d_unsupported">请先将 3D 图层栅格化，再清空图层</string>
 
     <!-- Animation -->
     <string name="anim_timeline">时间轴</string>

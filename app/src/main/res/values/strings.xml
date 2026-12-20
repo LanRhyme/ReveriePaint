@@ -1092,6 +1092,8 @@
     <string name="layer_lock">Lock Layer</string>
     <string name="layer_clear">Clear Contents</string>
     <string name="layer_toast_cleared">Layer content cleared</string>
+    <string name="layer_toast_finish_edit_before_clear">Finish the current edit before clearing the layer</string>
+    <string name="layer_toast_clear_3d_unsupported">Rasterize the 3D layer before clearing it</string>
 
     <!-- Animation -->
     <string name="anim_timeline">Timeline</string>

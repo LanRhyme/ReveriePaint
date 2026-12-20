@@ -1304,7 +1304,7 @@ internal fun LayerDetailPage(
                         onBack()
                     }
                 }
-                OpItem(R.drawable.ic_erase, stringResource(R.string.layer_op_clear_mask), enabled = canEditMask) {
+                OpItem(R.drawable.ic_clear_layer, stringResource(R.string.layer_op_clear_mask), enabled = canEditMask) {
                     vm.clearLayer(index)
                 }
                 val isSelectionMask = layer?.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK
@@ -1349,7 +1349,7 @@ internal fun LayerDetailPage(
                 }
                 if (!isTextLayer) {
                     OpItem(
-                        R.drawable.ic_erase,
+                        R.drawable.ic_clear_layer,
                         stringResource(R.string.layer_clear),
                         enabled = !isBg && layer?.locked != true && !isFilterLayer && layer?.isGroup != true && canModifyProps,
                     ) {

@@ -37,7 +37,7 @@ enum class QuickAction(
     NEW_LAYER("new_layer", R.string.quick_action_new_layer, R.drawable.ic_square_plus),
     DUPLICATE_LAYER("duplicate_layer", R.string.quick_action_duplicate_layer, R.drawable.ic_copy),
     MERGE_DOWN("merge_down", R.string.quick_action_merge_down, R.drawable.ic_merge_down),
-    CLEAR_LAYER("clear_layer", R.string.quick_action_clear_layer, R.drawable.ic_erase),
+    CLEAR_LAYER("clear_layer", R.string.quick_action_clear_layer, R.drawable.ic_clear_layer),
     DISABLE_TOUCH("disable_touch", R.string.quick_action_disable_touch, R.drawable.ic_touch_off),
     TOGGLE_QUICK_COLOR("toggle_quick_color", R.string.quick_action_toggle_quick_color, R.drawable.ic_palette),
     TOGGLE_QUICK_OKLCH("toggle_quick_oklch", R.string.quick_action_toggle_quick_oklch, R.drawable.ic_oklch),
@@ -203,9 +203,13 @@ object QuickActionCatalog {
     fun resolveTitleRes(actionId: String): Int? =
         QuickAction.fromId(actionId)?.titleRes ?: shortcutMap[actionId]?.nameRes
 
+    /** 内置动作与快捷键目录的高级动作共用同一清空入口。 */
+    fun isClearLayer(actionId: String): Boolean = actionId == QuickAction.CLEAR_LAYER.id || actionId == "layer_clear"
+
     @DrawableRes
     fun resolveDefaultIconRes(actionId: String): Int? =
-        QuickAction.fromId(actionId)?.iconRes ?: dynamicActions[actionId]?.iconRes
+        if (isClearLayer(actionId)) QuickAction.CLEAR_LAYER.iconRes
+        else QuickAction.fromId(actionId)?.iconRes ?: dynamicActions[actionId]?.iconRes
 
     fun resolveShortcut(actionId: String): ShortcutDefinition? =
         shortcutMap[actionId] ?: findShortcutDefinition(actionId)

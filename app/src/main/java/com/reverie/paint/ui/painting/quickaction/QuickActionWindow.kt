@@ -121,6 +121,12 @@ fun QuickActionWindow(
     }
 
     fun onTriggerAction(actionId: String) {
+        // 清空由图层操作按实际执行结果提示，避免预览期间被拦截仍提示清空。
+        if (QuickActionCatalog.isClearLayer(actionId)) {
+            actionToastText = null
+            vm.executeQuickActionById(actionId)
+            return
+        }
         val builtIn = QuickAction.fromId(actionId)
         if (builtIn != null) {
             val (toastText, toastIcon) = getActionToastInfo(builtIn, vm, context)
@@ -788,9 +794,8 @@ private fun getActionToastInfo(
             QuickAction.PICK_COLOR,
             QuickAction.PAN,
             -> return context.getString(R.string.canvas_toast_text_tool_locked) to R.drawable.ic_text
-            QuickAction.ALPHA_LOCK,
-            QuickAction.CLEAR_LAYER,
-            -> return context.getString(R.string.toast_text_layer_unsupported_op) to R.drawable.ic_text
+            QuickAction.ALPHA_LOCK ->
+                return context.getString(R.string.toast_text_layer_unsupported_op) to R.drawable.ic_text
             else -> Unit
         }
     }

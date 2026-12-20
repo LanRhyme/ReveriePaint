@@ -439,7 +439,7 @@ fun GestureAction.iconRes(): Int = when (this) {
     GestureAction.FULLSCREEN -> com.reverie.paint.R.drawable.ic_focus_view
     GestureAction.EYEDROPPER -> com.reverie.paint.R.drawable.ic_picker
     GestureAction.FIT_CANVAS -> com.reverie.paint.R.drawable.ic_refresh
-    GestureAction.CLEAR_LAYER -> com.reverie.paint.R.drawable.ic_trash
+    GestureAction.CLEAR_LAYER -> com.reverie.paint.R.drawable.ic_clear_layer
     GestureAction.SELECT_LAYER_AT_POINT -> com.reverie.paint.R.drawable.ic_layers
     GestureAction.FLIP_CANVAS_H -> com.reverie.paint.R.drawable.ic_flip_horizontal
     GestureAction.FLIP_CANVAS_V -> com.reverie.paint.R.drawable.ic_flip_vertical

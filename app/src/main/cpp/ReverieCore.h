@@ -109,7 +109,7 @@ public:
     void removeLayer(int index);
     int copyLayer(int index);                            // returns new index
     int stampVisibleLayers();                            // returns new layer index
-    void clearLayer(int index);
+    bool clearLayer(int index);
     // 透明蒙版专用真清空 (透明=遮挡语义, 释放全部瓦片): 与 clearLayer 的语义差异见实现
     void clearLayerToTransparent(int index);
     void setCurrentLayer(int index);

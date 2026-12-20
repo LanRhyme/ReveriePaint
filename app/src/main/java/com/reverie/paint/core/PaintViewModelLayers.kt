@@ -656,6 +656,12 @@ internal fun PaintViewModel.copyLayer(i: Int) {
 
 internal fun PaintViewModel.clearLayer(i: Int) {
     val layer = layers.getOrNull(i) ?: return
+    if (isHistoryBlockedByTransform || isQuickShapeEditing || isStrokeSessionActive ||
+        isFilterAdjustActive || historySession.busy || isBlockingLoading
+    ) {
+        showActionToast(R.string.layer_toast_finish_edit_before_clear, R.drawable.ic_clear_layer)
+        return
+    }
     if (layer.locked) {
         showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
         return
@@ -667,21 +673,31 @@ internal fun PaintViewModel.clearLayer(i: Int) {
         return
     }
     if (active3DLayers.containsKey(layer.id)) {
-        active3DLayers = active3DLayers - layer.id
+        // 像素撤销无法恢复 3D 模型和姿势，不能在清空时丢弃模型。
+        showActionToast(R.string.layer_toast_clear_3d_unsupported, R.drawable.ic_clear_layer)
+        return
     }
     if (activeTextLayers.containsKey(layer.id)) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
     }
     val isMask = LayerNodeType.isMask(layer.nodeType)
-    runLayerCore(after = {
+    val session = documentTasks
+    var cleared = false
+    runLayerCore(render = false, after = {
+        if (session !== documentTasks || !cleared) return@runLayerCore
         notifyLayerChanged(pixelChanged = true)
         showActionToast(
             if (isMask) R.string.layer_mask_toast_cleared else R.string.layer_toast_cleared,
-            R.drawable.ic_erase,
+            R.drawable.ic_clear_layer,
         )
     }) {
-        ReverieCoreBridge.clearLayer(i)
+        // 等待引擎队列时，文档或图层顺序可能已经改变。
+        if (session === documentTasks && i in 0 until ReverieCoreBridge.layerCount() &&
+            ReverieCoreBridge.layerId(i) == layer.id
+        ) {
+            cleared = ReverieCoreBridge.clearLayer(i)
+        }
     }
 }
 

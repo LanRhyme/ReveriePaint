@@ -10,6 +10,7 @@
 #include "ReverieCoreInternal.h"
 #include "ReverieCoreLayerExtras.h"
 #include "RenderLockGate.h"
+#include <kis_datamanager.h>
 #include <functional>
 #include <QSet>
 
@@ -816,26 +817,39 @@ void ReverieCore::removeLayer(int index)
     }
 }
 
-void ReverieCore::clearLayer(int index)
+bool ReverieCore::clearLayer(int index)
 {
-    if (!isLayerEditable(index) || !collabCanEditLayerIndex(index)) {
-        return;
+    if (!m_document || !isLayerEditable(index) || !collabCanEditLayerIndex(index)) {
+        return false;
     }
     KisPaintDeviceSP dev = layerPaintDeviceFor(m_layers[index]);
-    if (!dev) {
-        return;
+    if (!dev || (index == m_currentLayer && (m_strokeBatchOpen || m_pluginStrokeOpen))) {
+        return false;
+    }
+    // 同一设备不能嵌套 KisTransaction。变换预览已暂时移走原图，另开事务会
+    // 提交预览的临时清空，导致取消预览和撤销清空都无法恢复原图。
+    const auto data = dev->dataManager();
+    if (!data || data->hasCurrentMemento()) {
+        return false;
+    }
+    const bool transparencyMask = m_layers[index].nodeType == NodeTypeTransparencyMask;
+    // 开事务前排除空操作，避免多压一步 Clear 或丢失重做分支。
+    // 蒙版即使没有瓦片，仍可能需要改变默认遮罩值。
+    if (data->extent().isEmpty() &&
+        ((!transparencyMask && dev->pixelSize() == 4) ||
+         (transparencyMask && dev->pixelSize() == 1 && *dev->defaultPixel().data() == 255))) {
+        return false;
     }
     KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(index);
     // Krita-native undo: wrap the pixel clear in a transaction
     KisTransaction txn(kundo2_i18n("Clear"), dev);
-    if (m_layers[index].nodeType == NodeTypeTransparencyMask) {
+    if (transparencyMask) {
         if (dev->pixelSize() == 1) {
-            // 原生 alpha8 蒙版: 把 defaultPixel 复位为 255 (白=全透光) 并清空瓦片,
-            // 使反转成全黑的蒙版清空后也回到全透光无遮罩
+            // KisPixelSelection::clear() 会把默认值置零，清完瓦片再恢复全透光。
+            dev->clear();
             KoColor white(dev->colorSpace());
             *white.data() = 255;
             dev->setDefaultPixel(white);
-            dev->clear();
         } else {
             // 旧式 RGBA 蒙版: 重置为全白 (Alpha 255, White)
             dev->fill(QRect(0, 0, m_document->width(), m_document->height()), KoColor(Qt::white, dev->colorSpace()));
@@ -852,7 +866,8 @@ void ReverieCore::clearLayer(int index)
     // Force a full subtree walk + merge so the projection matches.
     recompositeProjection();
     markDirty();
-    collabRecordLayerPixelEdit(index, collabBefore, QRect(), m_layers[index].nodeType != NodeTypeTransparencyMask);
+    collabRecordLayerPixelEdit(index, collabBefore, QRect(), !transparencyMask);
+    return true;
 }
 
 // 与 clearLayer 的语义差异: clearLayer 对透明度蒙版做 "清空=重置为无遮罩" 特判

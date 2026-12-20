@@ -1281,8 +1281,8 @@ object ReverieCoreBridge {
     external fun copyCanvasToClipboard(cut: Boolean): Boolean
     external fun pasteCanvasClipboard(): Int
 
-    /** 清空图层像素; 对透明蒙版特判为重置全画布白 (清空=无遮罩=全部显示) */
-    external fun clearLayer(index: Int)
+    /** 清空图层或将透明蒙版重置为全透光。无改动或设备有未完成的事务时返回 false。 */
+    external fun clearLayer(index: Int): Boolean
 
     /** 透明蒙版专用真清空 (透明=遮挡语义, 释放全部瓦片), 分格稀疏蒙版兜底重画用;
      *  与 [clearLayer] 的语义差异: clearLayer 对透明蒙版会铺全画布白底 (等于关掉
