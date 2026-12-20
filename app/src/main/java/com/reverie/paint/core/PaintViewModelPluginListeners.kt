@@ -24,16 +24,20 @@ internal data class RegisteredPluginListener(
 internal fun PaintViewModel.syncPluginEventListeners() {
     val byEvent = HashMap<String, MutableList<RegisteredPluginListener>>()
     val activePlugins = HashSet<String>()
+    var canReadAxes = false
     for (p in installedPlugins) {
         if (p.isBroken || !p.enabled || p.needsPermissionConfirm) continue
         val m = p.manifest ?: continue
-        if (m.type != PluginType.SCRIPT_JS || m.listeners.isEmpty()) continue
+        if (m.type != PluginType.SCRIPT_JS) continue
         if (PluginPermission.DOCUMENT_META !in p.granted) continue
+        canReadAxes = true
+        if (m.listeners.isEmpty()) continue
         activePlugins.add(p.id)
         for (l in m.listeners) {
             byEvent.getOrPut(l.event) { ArrayList() }.add(RegisteredPluginListener(p.id, l))
         }
     }
+    pluginInput.setEnabled(canReadAxes)
     pluginListenersState.registeredPluginListeners.clear()
     pluginListenersState.registeredPluginListeners.putAll(byEvent)
     pluginListenersState.listenerLastDispatchedMs.keys.removeAll { key ->

@@ -9,8 +9,8 @@
 |---|---|
 | [README.md](./README.md) | 总体架构、安全红线、线程与撤销模型、UI 入口概览（本篇） |
 | [MANIFEST-AND-PACKAGING.md](./MANIFEST-AND-PACKAGING.md) | `.revplugin` 包规范、`manifest.json`、`params.json`、`models.json`、`i18n` 与压缩炸弹预算 |
-| [HOST-API-REFERENCE.md](./HOST-API-REFERENCE.md) | 17 项权限枚举与全量 216 个 `host.invoke` 方法签名、参数、返回与协同门控 |
-| [SCRIPT-AND-UI-GUIDE.md](./SCRIPT-AND-UI-GUIDE.md) | QuickJS 脚本开发、21 种控件树 DSL、沙盒 WebView HTML 桥、工具落笔回调、总线与异步任务 |
+| [HOST-API-REFERENCE.md](./HOST-API-REFERENCE.md) | 权限枚举与 `host.invoke` 方法表，包括手柄轴、内置快捷键、动作权限与协同限制 |
+| [SCRIPT-AND-UI-GUIDE.md](./SCRIPT-AND-UI-GUIDE.md) | QuickJS 脚本开发、21 种控件树 DSL、沙盒 WebView HTML 桥、工具落笔回调、总线与异步任务、手柄映射示例 |
 | [SHADER-WASM-AND-ASSETS.md](./SHADER-WASM-AND-ASSETS.md) | `filter_shader` GLES 着色器、`pixel_wasm` wasm3 协议、`resource_pack` 资源包与调试验证 |
 | [PLUGIN-MARKET.md](./PLUGIN-MARKET.md) | 官方插件市场 `ReverieNook/ReveriePaint-Plugins` 索引架构、两段式安全安装与投稿流程 |
 | [PLUGIN-POLICY.md](./PLUGIN-POLICY.md) | 插件许可例外、商业/资源包边界、安全合规规范与官方分发准入要求 |

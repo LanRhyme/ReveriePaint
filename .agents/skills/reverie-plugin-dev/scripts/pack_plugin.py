@@ -75,6 +75,7 @@ SUPPORTED_LISTENER_EVENTS = {
     "tool.changed",
     "tool.options.changed",
     "guide.changed",
+    "gamepad.axes.changed",
     "viewport.changed",
     "history.changed",
     "filter.committed",

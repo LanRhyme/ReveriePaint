@@ -1191,6 +1191,7 @@ class PaintViewModel : ViewModel() {
     internal val pluginManagerState = PluginManagerState()
     internal val pluginFilterState = PluginFilterState()
     internal val pluginHomeWidgetsState = PluginHomeWidgetsState()
+    internal val pluginInput = PluginInputState(this)
     internal val pluginListenersState = PluginListenersState()
     internal val pluginMarketState = PluginMarketState()
     internal val pluginPanelsState = PluginPanelsState()

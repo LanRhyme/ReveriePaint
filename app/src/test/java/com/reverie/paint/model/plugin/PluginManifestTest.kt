@@ -1048,11 +1048,15 @@ class PluginManifestTest {
                   ,
                   "listeners": [
                     {"event":"tool.options.changed","entry":"onOptsChanged"},
-                    {"event":"guide.changed","entry":"onGuideChanged"}
+                    {"event":"guide.changed","entry":"onGuideChanged"},
+                    {"event":"gamepad.axes.changed","entry":"onAxes","throttleMs":50}
                   ]
                 """
             ).replace("\"permissions\": [\"layer_read\", \"layer_write\"]", "\"permissions\": [\"document_meta\", \"layer_read\", \"layer_write\"]")
         )
-        assertEquals(listOf("tool.options.changed", "guide.changed"), extraListeners.listeners.map { it.event })
+        assertEquals(
+            listOf("tool.options.changed", "guide.changed", "gamepad.axes.changed"),
+            extraListeners.listeners.map { it.event },
+        )
     }
 }

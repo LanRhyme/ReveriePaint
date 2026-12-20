@@ -1,6 +1,6 @@
 # Host API 全量方法与权限手册
 
-> 权威数据源: [PluginPermission.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginPermission.kt)、[PluginMethodPermissions.kt](../../app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt)、`PaintViewModelPluginScript.kt` 及 `core/plugin/PluginHost*.kt`
+> 权威数据源: [PluginPermission.kt](../../app/src/main/java/com/reverie/paint/model/plugin/PluginPermission.kt)、[PluginMethodPermissions.kt](../../app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt)、[PluginShortcutPolicy.kt](../../app/src/main/java/com/reverie/paint/model/PluginShortcutPolicy.kt)、`PaintViewModelPluginScript.kt` 及 `core/plugin/PluginHost*.kt`
 
 ---
 
@@ -10,7 +10,7 @@
 
 | 权限值 (`wireName`) | 风险 | 覆盖能力与安全口径 |
 |---|---|---|
-| `document_meta` | `LOW` | 读取文档/工程列表只读元信息、视图态控制 (`zoom`/`rotation`/`mirror`/`pan`)、事件订阅、内置滤镜/笔刷列表查询、定体重入脚本、按需调用包内 WASM 算子 (`wasm.run`) |
+| `document_meta` | `LOW` | 读取文档/工程列表只读元信息、视图态控制 (`zoom`/`rotation`/`mirror`/`pan`)、事件订阅、内置滤镜/笔刷列表查询、读取手柄轴、列举和分发内置动作（按动作追加权限）、定时重入脚本、按需调用包内 WASM 算子 (`wasm.run`) |
 | `layer_read` | `LOW` | 读取图层树/详情/缩略图/包围盒、读取蒙版/文本/动画只读状态、读取图层像素 (`pixels.read`)、轮询笔迹、渲染画布叠加层 |
 | `selection_read` | `LOW` | 读取选区状态与引擎命名选区列表 |
 | `palette_read` | `LOW` | 读取色板列表与当前前景色 |
@@ -69,6 +69,10 @@
 | `export.encode` | `export` | `{format}` | 同上语义并额外校验拒绝未支持的 `quality/loop/frameRange` 等动画参数，返回 `{format, mime, pending}` |
 | `events.poll` | `document_meta` | `{since?, max?}` | 拉取 `seq > since`（默认 `0`、上限 `64`）事件列表，基线不低于本运行 `eventFloor`，`document.*` 不暴露文件名 |
 | `events.latest` | `document_meta` | — | `{seq}`，便于脚本记录基线 |
+| `gamepad.axes.get` | `document_meta` | — | 读取最近活动手柄的轴快照，回中后为零 |
+| `gamepad.axes.poll` | `document_meta` | `{since?, max?}` | 分页读取增量，返回 `{events, seq, current, dropped}` |
+| `shortcut.list` | `document_meta` | — | 按内置快捷键设置顺序返回 `{items, count}`，不包含用户的按键绑定 |
+| `shortcut.run` | `document_meta` 加动作权限 | `{id, repeating?}` | 主线程分发一次内置动作，返回 `{id, dispatched:true}` |
 | `pointer.current` | `document_meta` | — | 零分配快照返回当前笔尖/指针坐标与悬停/压感态 `{active, phase, hovering, canvasX, canvasY, screenX, screenY, viewportX, viewportY, pressure, tilt, orientation, toolType, primaryButton, secondaryButton, seq}` |
 | `pointer.poll` | `document_meta` | `{since?, max?}` | 拉取环形追踪队列中增量指针样本（`32ms` 节流，支持 `up`/`down`/`exit` 边沿直通） |
 | `canvas.resize` | `canvas_write` | `{width, height}` | `1..16384` px；协同下拒绝 |
@@ -89,7 +93,34 @@
 | `guide.get` | `document_meta` | — | 读取绘图参考线与对称/透视/辅助绘制完整配置（`visible`, `mode`, `assistedDrawing`, `symmetry*`, `grid*`, `perspective*`, `fisheye*`） |
 | `guide.set` | `layer_write` | `{visible?, mode?, assistedDrawing?, ...}` | 更新参考线显示、对称轴数/旋转/模式、网格尺寸与透视参数，并触发 `guide.changed` |
 
-已接入的 `events.poll` / `listeners` 事件类型（均需声明 `document_meta` 权限）: `document.opened`、`document.saved`、`document.closed`、`layers.changed`、`layer.activeChanged`、`filter.committed`、`selection.changed`、`brush.changed`、`brush.sizeChanged`、`brush.opacityChanged`、`brush.flowChanged`、`color.changed`、`tool.changed`、`tool.options.changed`、`guide.changed`、`viewport.changed`、`history.changed`、`stylus.changed`、`stylus.button`、`animation.frameChanged`、`canvas.resized`、`panel.opened`、`panel.closed`、`panel.collapsed`、`panel.boundsChanged`、`shortcut.down`、`shortcut.up`
+已接入的 `events.poll` / `listeners` 事件类型（均需声明 `document_meta` 权限）: `document.opened`、`document.saved`、`document.closed`、`layers.changed`、`layer.activeChanged`、`filter.committed`、`selection.changed`、`brush.changed`、`brush.sizeChanged`、`brush.opacityChanged`、`brush.flowChanged`、`color.changed`、`tool.changed`、`tool.options.changed`、`guide.changed`、`gamepad.axes.changed`、`viewport.changed`、`history.changed`、`stylus.changed`、`stylus.button`、`animation.frameChanged`、`canvas.resized`、`panel.opened`、`panel.closed`、`panel.collapsed`、`panel.boundsChanged`、`shortcut.down`、`shortcut.up`
+
+---
+
+#### 手柄轴与通知
+
+仅绘画页前台窗口采样。只有启用了 `gamepad.axes.changed` 监听的插件会接管模拟摇杆移动。单独轮询轴值时，系统仍可能把未消费的摇杆移动转换成方向键。
+快照包含 `seq`、`timeMs`（设备启动后的事件毫秒数）、`deviceId`（临时编号）、`neutral`、
+`leftX`、`leftY`、`rightX`、`rightY`（左右摇杆，范围 `-1..1`，向上和向左为负）、
+`leftTrigger` 和 `rightTrigger`（扳机，范围 `0..1`）。未上报的轴为零。未采样、失焦或断开时
+`deviceId` 为 `-1`。多设备共用同一事件流，`current` 是最近活动设备的快照。
+`neutral` 只表示所有轴恰好为零，请插件自行设置死区和回中阈值。
+
+- `since` 默认 0，传入上一页的 `seq`，只取该序号之后的数据。`max` 默认 64，限制为 1 到 128。每次变化记一个样本，保留最近 128 个。
+- `current` 始终反映最新状态，可能比本页最后一条事件更新。若 `dropped` 为真，游标已过期或缓冲发生覆盖，应取消连发并从 `current.seq` 重新同步。切换工程后清空缓冲并从 0 开始。
+- `gamepad.axes.changed` 每 50 毫秒最多提示一次。事件总线序号和轴样本序号各自独立。沙盒忙时可能跳过通知，连发期间每次都要重读快照，读取失败立即停止。详见[脚本示例](./SCRIPT-AND-UI-GUIDE.md#6-手柄与内置快捷键)。
+
+#### 内置动作与授权
+
+`shortcut.list` 的每一项包含稳定的 `id`、本地化的 `name`、分类 ID `category` 和本地化的 `categoryName`，
+以及 `repeat`（`none`、`fast`、`slow`）、`intervalMs`（0、50、200）、完整的 `permissions` 和当前插件是否已获得这些权限的 `granted`。
+请保存 ID，显示时重新读取目录。动作数量随版本变化。授权状态不代表当前画布一定支持该动作。
+
+- `shortcut.run` 仅接受目录中的内置 ID，拒绝动态 `plugin_sc:*`、按键字符串及任意 UI 命令。它不会模拟按键、改写绑定或调用其他插件入口。
+- 基础权限是 `document_meta`。例如 `zoom_100` 只需此权限，`brush_size_inc` 和 `layer_delete` 还需 `layer_write`，`select_all` 需 `selection_write`，`cut` 同时需要两项写权限，`canvas_resize` 需 `canvas_write`，`save_document` 需 `export`。切换选区组合或采样模式会写入工具选项，需同时具备 `selection_write` 与 `layer_write`。其他动作按目录逐项授权。
+- 首次触发省略 `repeating`。按住连发时传 `true`，遵守用户的自动重复开关与目录间隔。禁止连发时返回 `repeat disabled`，过快时返回 `repeat throttled`。宿主不会自动排队或启动循环。
+- `dispatched:true` 表示动作已交给原生处理流程。保存、滤镜和界面动作可能异步完成或因当前图层状态不可用而提示。工具按单次切换处理。`filter_compare` 仅在滤镜对比可用时触发，500 毫秒后自动松开。
+- 落笔、变换、文本输入、快捷键录制、画布调整、失焦或协同受限时可能拒绝执行。错误走标准 `{ok:false,error}` 信封。遇到拒绝请停止，避免延迟重放删除等写操作。
 
 ---
 

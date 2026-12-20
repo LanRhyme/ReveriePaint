@@ -365,6 +365,7 @@ data class PluginManifest(
             "tool.changed",
             "tool.options.changed",
             "guide.changed",
+            "gamepad.axes.changed",
             "viewport.changed",
             "history.changed",
             "filter.committed",

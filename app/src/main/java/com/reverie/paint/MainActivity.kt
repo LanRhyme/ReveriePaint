@@ -567,6 +567,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        getSystemService(android.hardware.input.InputManager::class.java)?.let { manager ->
+            currentViewModel?.pluginInput?.resume(manager, hasWindowFocus())
+        }
         applyHighRefreshRate(this)
         currentViewModel?.activeTouchView?.applyHighRefreshRateAndUnbuffered()
         val vm = currentViewModel
@@ -598,6 +601,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        currentViewModel?.pluginInput?.pause()
         currentViewModel?.volumeKeys?.reset()
         clearPenPostureHandler()
         super.onPause()
@@ -623,6 +627,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        currentViewModel?.pluginInput?.focus(hasFocus)
         if (!hasFocus) {
             currentViewModel?.volumeKeys?.reset()
             currentViewModel?.clearTemporaryToolHold()
@@ -711,6 +716,7 @@ class MainActivity : ComponentActivity() {
         if (!isSynthetic && penPostureHandler?.invoke(ev) == true) {
             return true
         }
+        if (!isSynthetic && vm?.pluginInput?.motion(ev) == true) return true
         val remapped = if (tabletMgr != null && decorView != null && !isSynthetic) {
             tabletMgr.remapSystemMotionEventIfNeeded(ev, decorView)
         } else {

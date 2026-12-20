@@ -1,6 +1,6 @@
 # QuickJS 脚本与交互 UI 开发指南
 
-> 覆盖范围: QuickJS 沙盒、声明式参数、21 种控件树 DSL (`PluginWidgetTree`)、沙盒 WebView HTML 宿主 (`PluginWebViewHost`)、工具落笔回调 (`PluginStrokeSession`)、跨插件总线与定时任务
+> 覆盖范围: QuickJS 沙盒、声明式参数、21 种控件树 DSL (`PluginWidgetTree`)、沙盒 WebView HTML 宿主 (`PluginWebViewHost`)、工具落笔回调 (`PluginStrokeSession`)、跨插件总线、定时任务、手柄与内置快捷键
 
 ---
 
@@ -236,3 +236,97 @@ function homePalette(ctx) {
   - `jobs.after({ delayMs, method, args })` 与 `jobs.afterScript({ delayMs, entry, args })` 支持最大 `10` 分钟延时，每插件最多同时存在 `8` 个挂起任务
   - 插件停用、覆盖升级、卸载或切换文档时自动按 `pluginId` 取消全部在途定时器与网络任务
   - 定时触发时仍重新校验 `authEpoch`、`docGen`、权限集与当前是否忙碌，不构成越权绕过路径
+
+## 6. 手柄与内置快捷键
+
+数字按键继续使用 `actions[].shortcut`。模拟摇杆由 `gamepad.axes.*` 读取，插件可以把任意一侧的摇杆映射到已授权的内置动作。
+`shortcut.list` 返回本地化目录。展示 `name` 和 `categoryName`，存储 `id`，用 `granted` 和 `permissions` 提示缺少的权限。
+接口字段及错误见[Host API 手册](./HOST-API-REFERENCE.md#内置动作与授权)。
+
+### 6.1 无常驻面板的 QuickJS 插件
+
+下面的例子每次向上拨左摇杆把视图缩放至 100%。合并以下字段到 `script_js` 插件的 manifest 中。
+
+```json
+{
+  "permissions": ["document_meta"],
+  "listeners": [
+    {"event": "gamepad.axes.changed", "entry": "onAxes", "throttleMs": 50}
+  ]
+}
+```
+
+每次回调使用独立沙盒。用插件私有 KV 记住游标与方向，利用两个阈值防止摇杆在死区边缘反复触发。
+
+```js
+function onAxes() {
+  const read = (method, args) => JSON.parse(host.invoke(method, args))
+  const saved = read("store.get", {key: "stick"})
+  if (!saved.ok) return {}
+  const state = saved.value.value ? JSON.parse(saved.value.value) : {seq: 0, held: false}
+  const batch = read("gamepad.axes.poll", {since: state.seq, max: 128})
+  if (!batch.ok) return {}
+  const {events, current, dropped} = batch.value
+  let fire = false
+  if (dropped) {
+    state.held = current.leftY < -0.35
+  } else {
+    for (const sample of events) {
+      if (sample.leftY >= -0.35) state.held = false
+      if (!state.held && sample.leftY < -0.65) {
+        state.held = true
+        fire = true
+      }
+    }
+  }
+  state.seq = current.seq
+  const written = read("store.set", {key: "stick", value: JSON.stringify(state)})
+  if (written.ok && fire) read("shortcut.run", {id: "zoom_100"})
+  return {}
+}
+```
+
+通知只是读取提示。短拨和回中可能落在同一批样本中，不能只读取最后一个值判断是否曾拨动。
+如需区分多个手柄，请按 `deviceId` 分别保存方向状态。切换文档时重置保存在插件存储中的游标和按住状态。
+
+### 6.2 WebView 面板中按住连发
+
+下面的示例需要 `document_meta` 和 `layer_write`。面板打开期间，左摇杆上下调笔刷大小，偏移越大间隔越短。
+只在处理完一次请求后再安排下一次，避免异步请求堆积。面板销毁时随 WebView 停止。
+若插件还声明了轴监听，请避免在两处执行相同动作。
+
+```js
+let direction = 0
+let waitForCenter = false
+async function step() {
+  let delay = 80
+  try {
+    const res = await window.reverie.invokeAsync("gamepad.axes.get", {})
+    if (!res.ok || document.hidden) {
+      waitForCenter = true
+      return
+    }
+    const y = res.value.leftY
+    const next = Math.abs(y) < 0.4 ? 0 : Math.sign(y)
+    if (next === 0) waitForCenter = false
+    if (waitForCenter) return
+    if (next !== 0) {
+      const repeating = direction === next
+      const id = next < 0 ? "brush_size_inc" : "brush_size_dec"
+      const result = await window.reverie.invokeAsync("shortcut.run", {id, repeating})
+      if (!result.ok && result.error !== "repeat throttled") {
+        // 遇到禁止连发、权限不足或画布忙时，等摇杆回中后再开始
+        waitForCenter = true
+        return
+      }
+      delay = repeating ? Math.round(50 + 160 * (1 - Math.abs(y))) : 300
+    }
+    direction = next
+  } catch {
+    waitForCenter = true
+  } finally {
+    setTimeout(step, delay)
+  }
+}
+step()
+```

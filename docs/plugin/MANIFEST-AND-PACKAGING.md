@@ -153,8 +153,12 @@
 
 `script_js` 插件可在 `manifest.json` 顶层声明 `"listeners": [ ... ]`（需具备 `document_meta` 权限，最多 `16` 条）:
 
+手柄插件可声明 `{"event":"gamepad.axes.changed","entry":"onAxes","throttleMs":50}`。
+启用此监听后，绘画窗口会接管摇杆移动以避免同时触发系统合成的方向键。实体按键仍使用原有快捷键。
+通知是读取提示，轴值从 `gamepad.axes.get` 或 `gamepad.axes.poll` 获取。按住时可能没有新通知，连发前请重新读取当前状态。
+
 - 每条对象仅允许 `{ "event", "entry", "throttleMs"? }`:
-  - `event`: 须属于宿主事件白名单（`document.*`、`layers.changed`、`layer.activeChanged`、`selection.changed`、`brush.changed`、`brush.sizeChanged`、`brush.opacityChanged`、`brush.flowChanged`、`color.changed`、`tool.changed`、`tool.options.changed`、`guide.changed`、`viewport.changed`、`history.changed`、`filter.committed`、`stylus.changed`、`stylus.button`、`animation.frameChanged`、`canvas.resized`、`panel.opened`、`panel.closed`、`panel.collapsed`、`panel.boundsChanged`、`shortcut.down`、`shortcut.up`）
+  - `event`: 须属于宿主事件白名单（`document.*`、`layers.changed`、`layer.activeChanged`、`selection.changed`、`brush.changed`、`brush.sizeChanged`、`brush.opacityChanged`、`brush.flowChanged`、`color.changed`、`tool.changed`、`tool.options.changed`、`guide.changed`、`gamepad.axes.changed`、`viewport.changed`、`history.changed`、`filter.committed`、`stylus.changed`、`stylus.button`、`animation.frameChanged`、`canvas.resized`、`panel.opened`、`panel.closed`、`panel.collapsed`、`panel.boundsChanged`、`shortcut.down`、`shortcut.up`）
   - `entry`: ASCII 标识符，宿主在空闲时异步调用并传入 `{ event, detail, seq, pointer }`
   - `throttleMs`: 可选整数，范围 `50..5000 ms`（缺省 `120 ms`），沙盒忙碌时静默跳过，绝不阻塞触摸与绘制热路径
 

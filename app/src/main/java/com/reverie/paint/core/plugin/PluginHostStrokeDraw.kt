@@ -193,6 +193,8 @@ private class StrokeDrawSession(
     var engineSelfRolledBack = false
 }
 
+internal fun pluginStrokeDrawActive(): Boolean = StrokeDrawHost.starting.get() || StrokeDrawHost.session != null
+
 private object StrokeDrawHost {
 
     val lock = ReentrantLock()
@@ -200,6 +202,7 @@ private object StrokeDrawHost {
     /** 环非空 / 会话状态变化时唤醒泵线程 */
     val wake = lock.newCondition()
 
+    @Volatile
     var session: StrokeDrawSession? = null
 
     /**

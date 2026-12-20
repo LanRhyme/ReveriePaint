@@ -327,9 +327,6 @@ internal fun PaintViewModel.loadShortcuts() {
     }
 }
 
-private const val REPEAT_INTERVAL_FAST_MS = 50L
-private const val REPEAT_INTERVAL_SLOW_MS = 200L
-
 /**
  * Convert a Compose KeyEvent to a canonical key combination string like "LeftCtrl + S",
  * "F1", "Button 1", "ZoomIn" for keyboards and external graphics tablets (数位板).
@@ -728,12 +725,12 @@ internal fun PaintViewModel.handleKeyEvent(event: KeyEvent): Boolean {
                 return true
 
             ShortcutRepeat.FAST -> {
-                if (now - lastRepeatActionTime < REPEAT_INTERVAL_FAST_MS) return true
+                if (now - lastRepeatActionTime < ShortcutRepeat.FAST.intervalMs) return true
                 lastRepeatActionTime = now
             }
 
             ShortcutRepeat.SLOW -> {
-                if (now - lastRepeatActionTime < REPEAT_INTERVAL_SLOW_MS) return true
+                if (now - lastRepeatActionTime < ShortcutRepeat.SLOW.intervalMs) return true
                 lastRepeatActionTime = now
             }
         }

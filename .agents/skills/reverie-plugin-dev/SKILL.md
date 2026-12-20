@@ -79,7 +79,9 @@ fi
 git -C vendor/reverie-paint sparse-checkout set --no-cone \
   .agents/skills docs/plugin plugin-samples \
   app/src/main/java/com/reverie/paint/model/plugin \
-  app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt
+  app/src/main/java/com/reverie/paint/model/PluginMethodPermissions.kt \
+  app/src/main/java/com/reverie/paint/model/PluginShortcutPolicy.kt \
+  app/src/main/java/com/reverie/paint/model/ShortcutCatalog.kt
 
 # 3. 使用 Skill 脚本初始化统一项目布局（plugin/ + pack.sh + .gitignore + README.md）
 python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plugin.py \
@@ -151,6 +153,15 @@ python3 vendor/reverie-paint/.agents/skills/reverie-plugin-dev/scripts/pack_plug
     - 主页没有打开的文档，小组件入口应只使用 `store.*` / `settings.*` / `palette.*` / `net.*` 等应用级接口并检查 `ok`；可见时才驻留沙盒，隐藏/离开主页立即回收
 
 ---
+
+### 4.1 手柄和快捷键插件
+
+- 先查[内置动作授权表与手柄轴字段](../../../docs/plugin/HOST-API-REFERENCE.md#内置动作与授权)和[QuickJS 与 WebView 示例](../../../docs/plugin/SCRIPT-AND-UI-GUIDE.md#6-手柄与内置快捷键)
+- 区分输入和输出。用 `actions[].shortcut` 接收数字按键，用 `gamepad.axes.get` 读最近快照、`gamepad.axes.poll({since,max})` 读变化。上述轴接口、`shortcut.list` 和 `shortcut.run` 均需 `document_meta`
+- 无常驻面板时，可在 `listeners[]` 声明 `{"event":"gamepad.axes.changed","entry":"onAxes","throttleMs":50}`。这会接管绘画窗口的模拟摇杆输入。通知可能被跳过，勿用事件总线序号作为轴游标。逐页使用返回的 `seq`，若 `dropped` 为真，从 `current.seq` 重新同步
+- 死区、方向切换和重复节奏由插件决定。短拨要处理同一批中的拨出和回中。每次连发前重读最新轴值，失焦、断开、回中或调用失败立即停止，切换文档后忘记旧游标。不要在落笔回调里调用 Host API
+- 输出选择器由 `shortcut.list` 动态填充。持久化 `id`，显示本地化 `categoryName` 和 `name`，禁用 `granted:false` 的选项。按 `permissions` 最小化声明权限，例子中 `zoom_100` 只需 `document_meta`，`brush_size_inc` 还需要 `layer_write`。不要硬编码数量、改绑键盘或使用 `plugin_sc:*` 作为输出
+- QuickJS 调用写成 `JSON.parse(host.invoke("shortcut.run", {id: "zoom_100"}))`。首次触发省略 `repeating`，后续按 `intervalMs` 传 `repeating:true`，`repeat:"none"` 只执行一次。检查 `ok`，`dispatched:true` 仅表示已分发。旧宿主返回 `unknown method` 时禁用相应选项，不要在未知结果时重试写操作
 
 ## 5. 宿主与真机验证清单
 

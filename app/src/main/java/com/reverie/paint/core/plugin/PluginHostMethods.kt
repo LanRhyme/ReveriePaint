@@ -100,6 +100,8 @@ internal object PluginHostMethods {
             putAll(pluginSettingsMethods)
             putAll(pluginPanelUiMethods)
             putAll(pluginPointerMethods)
+            putAll(pluginGamepadMethods)
+            putAll(pluginShortcutMethods)
             putAll(pluginToolOptionsMethods)
             putAll(pluginExtrasMethods)
         }

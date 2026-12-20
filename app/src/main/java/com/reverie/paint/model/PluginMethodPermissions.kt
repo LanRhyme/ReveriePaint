@@ -135,6 +135,11 @@ internal val PLUGIN_METHOD_PERMISSION_ENTRIES: List<Pair<String, PluginPermissio
     // ---------------------------------------------------------------- provider: 笔尖指针与追踪 (PluginHostPointer.kt) ----
     "pointer.current" to PluginPermission.DOCUMENT_META,
     "pointer.poll" to PluginPermission.DOCUMENT_META,
+    "gamepad.axes.get" to PluginPermission.DOCUMENT_META,
+    "gamepad.axes.poll" to PluginPermission.DOCUMENT_META,
+    "shortcut.list" to PluginPermission.DOCUMENT_META,
+    // Action-specific permissions are checked again in PluginShortcutPolicy.
+    "shortcut.run" to PluginPermission.DOCUMENT_META,
 
     // ---------------------------------------------------------------- provider: 调整层与内置滤镜 (PluginHostAdjustment.kt)
     "filters.list" to PluginPermission.DOCUMENT_META,

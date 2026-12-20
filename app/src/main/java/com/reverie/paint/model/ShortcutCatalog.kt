@@ -104,7 +104,7 @@ enum class ShortcutSection(
  * - [FAST] 50ms 节流连发（大小/不透明度/缩放等连续调节）
  * - [SLOW] 200ms 节流连发（撤销/重做/图层切换等重操作）
  */
-enum class ShortcutRepeat { NONE, FAST, SLOW }
+enum class ShortcutRepeat(val intervalMs: Long) { NONE(0L), FAST(50L), SLOW(200L) }
 
 /**
  * 一条可绑定动作。
