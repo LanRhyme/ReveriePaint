@@ -2,6 +2,22 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.15.1] - 2026-12-20
+
+**v1.15.1 Hotfix** — This update addresses unexpected exits during long drawing sessions and freezes while adjusting brushes
+
+### Bug Fixes
+- **Drawing stability** — Fixed a crash that could occur after many strokes on some Android devices
+- **Brush controls** — Reduced freezes when resizing brushes and fixed a crash that could occur when a brush slider bounced back
+- **Complex brush tips** — A circular cursor replaces overly complex tip outlines to prevent crashes when switching brushes, without changing the stroke
+- **Selections** — Reduced memory use on large canvases and kept selection controls available if the preview cannot be drawn
+- **Gallery and palettes** — Fixed crashes when refreshing the gallery during a save or opening the camera when no camera app is available
+- **Tablet compatibility** — Switched to a safer stroke preview on the Lenovo TB-J607F running Android 12 and the SQ-SMARTH-Y3 running Android 13
+
+### Improvements
+- **Diagnostics** — On Android 11 and later, exported logs can show recent exit reasons and the last sampled drawing state when available
+- **Error reports** — Corrected crash times across time zones and improved how freezes with different causes are grouped
+
 ## [v1.15.0] - 2026-12-20
 
 ### Features

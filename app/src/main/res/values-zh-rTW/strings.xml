@@ -1116,6 +1116,7 @@
     <string name="color_pal_rename_title">重新命名色卡</string>
     <string name="color_pal_from_image">從圖片提取色卡</string>
     <string name="color_pal_from_camera">從相機拍攝色卡</string>
+    <string name="color_pal_camera_unavailable">相機無法使用，可以從圖片提取色卡</string>
     <string name="color_pal_empty_hint">暫無色卡，點選右上角 + 建立</string>
     <string name="color_pal_image_default_name">圖片色卡</string>
     <string name="color_pal_camera_default_name">拍攝色卡</string>

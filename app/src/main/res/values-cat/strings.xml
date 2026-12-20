@@ -1157,6 +1157,7 @@
     <string name="color_pal_rename_title">给色卡改个名</string>
     <string name="color_pal_from_image">从图片提取色卡</string>
     <string name="color_pal_from_camera">从相机拍摄色卡</string>
+    <string name="color_pal_camera_unavailable">相机用不了喵，可以从图片提取色卡</string>
     <string name="color_pal_empty_hint">还没有色卡，点右上角 + 揉一个喵 (ฅ^ω^*ฅ)</string>
     <string name="color_pal_image_default_name">图片色卡</string>
     <string name="color_pal_camera_default_name">拍摄色卡</string>

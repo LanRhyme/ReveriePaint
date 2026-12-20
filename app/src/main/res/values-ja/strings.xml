@@ -1116,6 +1116,7 @@
     <string name="color_pal_rename_title">パレット名を変更</string>
     <string name="color_pal_from_image">画像からパレットを抽出</string>
     <string name="color_pal_from_camera">カメラからパレットを抽出</string>
+    <string name="color_pal_camera_unavailable">カメラを使用できません。画像からパレットを抽出できます</string>
     <string name="color_pal_empty_hint">パレットがありません。右上の「+」をタップして作成してください</string>
     <string name="color_pal_image_default_name">画像パレット</string>
     <string name="color_pal_camera_default_name">撮影パレット</string>
