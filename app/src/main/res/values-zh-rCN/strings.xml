@@ -1429,6 +1429,8 @@
     <string name="settings_layer_header_inherit_alpha_desc">开启后图层面板顶部快捷按钮切换为继承透明度，关闭则为剪切蒙版</string>
     <string name="settings_brush_size_scales_with_canvas_title">笔刷上限跟随画布</string>
     <string name="settings_brush_size_scales_with_canvas_desc">笔刷最大尺寸自动设定为画布长边的 1/2</string>
+    <string name="settings_fit_canvas_to_edges">适应画布时贴边显示</string>
+    <string name="settings_fit_canvas_to_edges_desc">等比显示完整画布，去掉额外留白，悬浮工具栏仍覆盖在画布上</string>
     <string name="settings_canvas_rotation">画布可旋转</string>
     <string name="settings_canvas_rotation_snap">旋转吸附到正投射角</string>
     <string name="settings_canvas_rotation_snap_off">已关闭</string>

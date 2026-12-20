@@ -43,6 +43,12 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.theme_monet_title, null, R.string.theme_category_color_appearance, SettingsSubPage.THEME),
     e(R.string.theme_canvas_bg_title, R.string.theme_canvas_bg_desc, R.string.theme_category_color_appearance, SettingsSubPage.THEME),
     e(R.string.theme_accent_palette, R.string.theme_accent_desc, R.string.theme_category_color_appearance, SettingsSubPage.THEME),
+    e(
+        R.string.settings_fit_canvas_to_edges,
+        R.string.settings_fit_canvas_to_edges_desc,
+        R.string.layout_category_canvas,
+        SettingsSubPage.LAYOUT,
+    ),
     e(R.string.theme_canvas_grid_title, R.string.theme_canvas_grid_desc, R.string.layout_category_canvas, SettingsSubPage.LAYOUT),
     e(R.string.theme_canvas_grid_opacity, R.string.theme_canvas_grid_opacity_desc, R.string.layout_category_canvas, SettingsSubPage.LAYOUT),
     e(R.string.theme_canvas_grid_size, R.string.theme_canvas_grid_size_desc, R.string.layout_category_canvas, SettingsSubPage.LAYOUT),

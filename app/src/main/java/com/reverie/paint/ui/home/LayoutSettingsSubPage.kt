@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.FitScreen
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.Height
@@ -40,6 +41,7 @@ import com.reverie.paint.core.updateAppUiScale
 import com.reverie.paint.core.updateCanvasGridEnabled
 import com.reverie.paint.core.updateCanvasGridOpacity
 import com.reverie.paint.core.updateCanvasGridSizeDp
+import com.reverie.paint.core.updateFitCanvasToEdges
 import com.reverie.paint.core.updateFloatingUiEnabled
 import com.reverie.paint.core.updateFloatingUiScale
 import com.reverie.paint.core.updateLayerRowHeight
@@ -88,17 +90,25 @@ internal fun LayoutSettingsSubPage(
                 onBack = onBack,
             )
 
-            // Section 1: 画布网格
+            // Section 1: 画布显示
             SettingCategoryTitle(stringResource(R.string.layout_category_canvas))
             SettingGroup {
-                val gridItems = if (vm.canvasGridEnabled) 3 else 1
+                val canvasItems = if (vm.canvasGridEnabled) 4 else 2
+                SettingSwitchGroupItem(
+                    icon = Icons.Rounded.FitScreen,
+                    title = stringResource(R.string.settings_fit_canvas_to_edges),
+                    summary = stringResource(R.string.settings_fit_canvas_to_edges_desc),
+                    checked = vm.fitCanvasToEdges,
+                    onCheckedChange = { vm.updateFitCanvasToEdges(it) },
+                    shape = settingGroupShape(0, canvasItems),
+                )
                 SettingSwitchGroupItem(
                     icon = Icons.Rounded.GridOn,
                     title = stringResource(R.string.theme_canvas_grid_title),
                     summary = stringResource(R.string.theme_canvas_grid_desc),
                     checked = vm.canvasGridEnabled,
                     onCheckedChange = { vm.updateCanvasGridEnabled(it) },
-                    shape = settingGroupShape(0, gridItems),
+                    shape = settingGroupShape(1, canvasItems),
                 )
 
                 AnimatedVisibility(
@@ -113,7 +123,7 @@ internal fun LayoutSettingsSubPage(
                             summary = stringResource(R.string.theme_canvas_grid_opacity_desc),
                             valueText = "${(vm.canvasGridOpacity * 100).roundToInt()}%",
                             sliderFraction = (vm.canvasGridOpacity - 0.05f) / 0.55f,
-                            shape = settingGroupShape(1, gridItems),
+                            shape = settingGroupShape(2, canvasItems),
                             onValueChange = { fraction ->
                                 vm.updateCanvasGridOpacity(0.05f + fraction * 0.55f)
                             },
@@ -125,7 +135,7 @@ internal fun LayoutSettingsSubPage(
                             summary = stringResource(R.string.theme_canvas_grid_size_desc),
                             valueText = "${vm.canvasGridSizeDp} dp",
                             sliderFraction = (vm.canvasGridSizeDp - 12f) / (48f - 12f),
-                            shape = settingGroupShape(2, gridItems),
+                            shape = settingGroupShape(3, canvasItems),
                             onValueChange = { fraction ->
                                 vm.updateCanvasGridSizeDp((12f + fraction * 36f).roundToInt())
                             },

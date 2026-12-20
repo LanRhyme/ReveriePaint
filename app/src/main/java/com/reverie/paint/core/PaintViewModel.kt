@@ -1304,6 +1304,9 @@ class PaintViewModel : ViewModel() {
 
     var canvasBgColorHex by mutableStateOf("DEFAULT")
 
+    var fitCanvasToEdges by mutableStateOf(false)
+        internal set
+
     var canvasGridEnabled by mutableStateOf(true)
     var canvasGridOpacity by mutableFloatStateOf(0.08f)
     var canvasGridSizeDp by mutableIntStateOf(16)

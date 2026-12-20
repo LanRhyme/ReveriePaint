@@ -235,6 +235,13 @@ internal fun PaintViewModel.updateCanvasBgColor(hex: String) {
     applyCurrentTheme()
 }
 
+internal fun PaintViewModel.updateFitCanvasToEdges(enabled: Boolean) {
+    fitCanvasToEdges = enabled
+    if (isAppContextReady()) {
+        prefs.edit().putBoolean("fit_canvas_to_edges", enabled).apply()
+    }
+}
+
 internal fun PaintViewModel.updateCanvasGridEnabled(enabled: Boolean) {
     canvasGridEnabled = enabled
     if (isAppContextReady()) {

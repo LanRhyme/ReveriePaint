@@ -273,6 +273,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             ?.takeIf { it.length == 7 && it.startsWith('#') && it.drop(1).all { c -> c.digitToIntOrNull(16) != null } }
             ?: "#879ED1"
         canvasBgColorHex = prefs.getString("canvasBgColor", "DEFAULT") ?: "DEFAULT"
+        fitCanvasToEdges = prefs.getBoolean("fit_canvas_to_edges", false)
         canvasGridEnabled = prefs.getBoolean("canvas_grid_enabled", true)
         canvasGridOpacity = prefs.getFloat("canvas_grid_opacity", 0.08f).coerceIn(0.05f, 0.60f)
         canvasGridSizeDp = prefs.getInt("canvas_grid_size_dp", 16).coerceIn(12, 48)

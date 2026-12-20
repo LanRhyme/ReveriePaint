@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import com.reverie.paint.core.*
 import com.reverie.paint.core.stylus.FrontBufferProbe
+import com.reverie.paint.model.CanvasFit
 import com.reverie.paint.model.Tool
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
@@ -52,7 +53,6 @@ import com.reverie.paint.ui.theme.systemDefaultPointerIcon
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
-import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -157,12 +157,13 @@ fun CanvasView(
         }
     }
 
-    LaunchedEffect(vm.docWidth, vm.docHeight, viewW, viewH) {
-        val dw = vm.docWidth
-        val dh = vm.docHeight
-        if (dw > 0 && dh > 0 && viewW > 0 && viewH > 0) {
-            onFitScale(min(viewW.toFloat() / dw, viewH.toFloat() / dh) * 0.88f)
-        }
+    val fitToEdges = vm.fitCanvasToEdges
+    fun reportFitScale(width: Int, height: Int) {
+        CanvasFit.scale(width, height, vm.docWidth, vm.docHeight, fitToEdges)?.let(onFitScale)
+    }
+
+    LaunchedEffect(vm.docWidth, vm.docHeight, viewW, viewH, fitToEdges) {
+        reportFitScale(viewW, viewH)
     }
 
     // Document size changes (crop / preset switch) must recompute the
@@ -274,11 +275,7 @@ fun CanvasView(
                     viewH = it.height
                     // 首次布局时 fitScale 还是初值, 真正的值要等上面的 LaunchedEffect 下一帧才算出来:
                     // 中间这一帧 canvasPose 用错的缩放, 瓦片/前缓冲和主画布对不上。先按新视口算好。
-                    val dw = vm.docWidth
-                    val dh = vm.docHeight
-                    if (dw > 0 && dh > 0 && it.width > 0 && it.height > 0) {
-                        onFitScale(min(it.width.toFloat() / dw, it.height.toFloat() / dh) * 0.88f)
-                    }
+                    reportFitScale(it.width, it.height)
                     vm.setRenderViewport(it.width, it.height)
                 }
                 .drawBehind {
