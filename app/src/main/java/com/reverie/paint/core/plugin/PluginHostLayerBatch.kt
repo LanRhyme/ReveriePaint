@@ -128,9 +128,8 @@ private class LayerBatchPlan(val requestIndex: Int, val liveIndex: Int, val entr
  */
 private class BatchUndoMacro(private val title: String) {
 
-    private var opened = false
-
-    val touched: Boolean get() = opened
+    var opened = false
+        private set
 
     fun ensureOpen() {
         if (opened) return
@@ -552,9 +551,9 @@ internal val pluginLayerBatchMethods: Map<String, PluginHostHandler> = mapOf(
                     }
                 }
             } finally {
+                // close 会清除 opened。先记录是否有写入，异常退出时也要同步面板和画布。
+                changed = macro.opened
                 macro.close()
-                // 在 finally 里落定: op 抛异常时 afterMain 仍要刷新镜像
-                changed = macro.touched
             }
             true
         } ?: return@to ctx.vm.pluginSyncFailure("engine timeout")

@@ -415,23 +415,18 @@ internal fun PaintViewModel.selectLayerById(layerId: Long) {
 }
 
 internal fun PaintViewModel.setCurrentLayer(i: Int) {
+    val newLayer = layers.getOrNull(i) ?: return
+    val targetLayerId = newLayer.id
+    val session = documentTasks
     Breadcrumbs.record("Layer", "Set current layer: $i")
-    val prevIdx = currentLayerIndex
-    val changed = prevIdx != i
+    val changed = currentLayerIndex != i
 
     currentLayerIndex = i
     if (changed) {
         discardTransientTransformSelection()
-    }
-    // 选中索引会写进工程 (selectedLayerIndex), 所以记一笔"只差它没落盘": 不触发自动保存,
-    // 但软件切后台时的静默保存会顺带存上。同一个图层重复点击不算变化。
-    if (changed) {
+        // 选中索引随切后台时的静默保存落盘，不单独触发自动保存。
         selectionDirty = true
-        com.reverie.paint.core.plugin.PluginEvents.post("layer.activeChanged", i.toString())
     }
-
-    val newLayer = layers.getOrNull(i)
-    val targetLayerId = newLayer?.id
 
     if (com.reverie.paint.model.TextLayerHitPolicy.shouldCommitOrCancelOnLayerSwitch(
             isTypographyEditing = isTypographyEditing,
@@ -449,19 +444,32 @@ internal fun PaintViewModel.setCurrentLayer(i: Int) {
 
     // 切层闪现提示: 短暂闪现新层内容, 帮用户确认当前画在哪一层
     // ("隐藏-查看-恢复"确认动作的自动化), 重复点当前层或隐藏层不触发
-    if (changed && layerFlashEnabled && newLayer?.visible == true) {
+    if (changed && layerFlashEnabled && newLayer.visible) {
         requestLayerContentFlash(i)
     }
 
-    if (newLayer != null && active3DLayers.containsKey(newLayer.id) && changed) {
+    if (changed && active3DLayers.containsKey(targetLayerId)) {
         // 进入 3D 参考图层时，清空引擎中可能留存的静止像素，完全交由实时 120Hz Canvas3DDrawer 接管
-        ensure3DLayerClearedInCore(newLayer.id)
+        ensure3DLayerClearedInCore(targetLayerId)
     }
     syncTextLayerToolLockState()
     // 纯选中: 不改内容, 不标脏、不拉自动保存引信 (见 notifyLayerChanged 注释)
-    runLayerCore(after = { notifyLayerChanged(forceThumbs = false, contentChanged = false) }) {
-        val coreIdx = if (targetLayerId != null) findCoreLayerIndexById(targetLayerId).takeIf { it >= 0 } ?: i else i
+    var confirmed = false
+    runLayerCore(after = {
+        if (session !== documentTasks) return@runLayerCore
+        notifyLayerChanged(forceThumbs = false, contentChanged = false)
+        // 异步切层期间可能发生重排或另一次切层。只发布仍选中目标的引擎索引。
+        val active = currentLayerIndex
+        if (changed && confirmed && layers.getOrNull(active)?.id == targetLayerId) {
+            com.reverie.paint.core.plugin.PluginEvents.post("layer.activeChanged", active.toString())
+        }
+    }) {
+        if (session !== documentTasks) return@runLayerCore
+        // 目标已删除时不能回退到旧下标，否则会选中补位的另一层。
+        val coreIdx = findCoreLayerIndexById(targetLayerId)
+        if (coreIdx < 0) return@runLayerCore
         ReverieCoreBridge.setCurrentLayer(coreIdx)
+        confirmed = ReverieCoreBridge.currentLayerIndex() == coreIdx
     }
 }
 

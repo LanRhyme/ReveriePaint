@@ -95,6 +95,12 @@
 
 ### 3.2 图层查询与编辑 (`layers.*`, `mask.*`, `text.*`, `asset.*`)
 
+`layer.activeChanged` 在引擎切层并同步面板数据后发出。`detail` 是该次选中图层的十进制索引字符串，
+与 `document.info.currentLayer` 和 `layers.*` 的 `index` 使用同一套引擎索引。背景为 `0`，
+组、被折叠的子层和蒙版各自占用索引。面板只调整显示顺序，插件无需按行号换算或反转索引。
+事件到达异步监听器时，用户可能已经再次切层。需要操作最新活动层时，请读取 `layers.list` 中
+`current` 为 `true` 的条目。
+
 `layers.list` 和 `layers.tree` 每次调用都从引擎独立取快照。需要层级和当前图层时，单次调用 `layers.tree` 即可。增删或重排后下标可能改变，请在同一文档内用 `uuid` 关联图层，切换文档后重新查询。独显期间，`list.visible` 表示图层自身开关，`tree` 中的 `visible` 表示独显效果。
 
 | 方法 | 权限 | 关键参数 | 返回值与语义说明 |
@@ -123,7 +129,7 @@
 | `layers.setClipped` | `layer_write` | `{index, value\|clipped}` | 剪切蒙版开关 |
 | `layers.setLocked` | `layer_write` | `{index, value\|locked}` | 图层锁定开关（不入撤销栈，背景层与协同他人层拒绝） |
 | `layers.setColorLabel` | `layer_write` | `{index, label}` | 颜色标签 `0..8`（蒙版无颜色标签，不入撤销栈） |
-| `layers.setProps` | `layer_write` | `{index, props}` | 批量属性写并经引擎回读校验，失败字段回滚并记入 `rejected` |
+| `layers.setProps` | `layer_write` | `{index, props}` 或 `{indices, props}` | 按引擎索引写入图层属性并回读校验，成功的索引记入 `applied`，失败的图层回滚并记入 `rejected` |
 | `layers.extras.setAlphaInherited` | `layer_write` | `{index, value}` | 组内 Alpha 继承开关 |
 | `layers.extras.setPassThrough` | `layer_write` | `{index, value}` | 图层组穿透模式开关 |
 | `layers.extras.stamp` | `layer_write` | `{name?}` | 可见图层盖印为新图层（合并可见投影） |
