@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -272,7 +273,7 @@ def check_persisted_keys(explicit_base: str | None) -> tuple[list[Finding], bool
         return [], False
     diff = subprocess.run(
         [
-            "git", "-C", str(REPO_ROOT), "diff", "--unified=0", base, "HEAD",
+            "git", "-C", str(REPO_ROOT), "diff", "--no-color", "--unified=0", base,
             "--", "app/src/main/java",
         ],
         capture_output=True,
@@ -281,25 +282,37 @@ def check_persisted_keys(explicit_base: str | None) -> tuple[list[Finding], bool
     if diff.returncode != 0:
         return [Finding("git", 0, diff.stderr.strip())], True
 
-    findings: list[Finding] = []
+    return persisted_key_findings(diff.stdout), True
+
+
+def persisted_key_findings(diff: str) -> list[Finding]:
+    """Compare keys, not their surrounding expressions. Count repeated uses per file."""
+    changes: Counter[tuple[str, str, bool]] = Counter()
     current = ""
-    for raw in diff.stdout.splitlines():
-        if raw.startswith("+++ b/"):
-            current = raw[6:]
+    for raw in diff.splitlines():
+        if raw.startswith("diff --git "):
+            current = ""
             continue
-        if not raw.startswith("+") or raw.startswith("+++"):
+        if raw.startswith("+++ "):
+            current = raw[4:].removeprefix("b/")
             continue
+        if not current.endswith(".kt") or not raw.startswith(("+", "-")):
+            continue
+        delta = 1 if raw.startswith("+") else -1
         line = raw[1:]
-        if not current.endswith(".kt"):
-            continue
         for key in PERSISTED_WRITE_RE.findall(line):
-            if not KEY_RE.fullmatch(key) or key.endswith("_") or "__" in key or len(key) > 64:
-                findings.append(Finding(current, 0, f"new persisted key is not snake_case: '{key}'"))
+            changes[current, key, False] += delta
         for name, key in PERSISTED_CONST_RE.findall(line):
-            normalized = key[:-1] if name.endswith("_PREFIX") and key.endswith("_") else key
-            if not KEY_RE.fullmatch(normalized) or normalized.endswith("_") or "__" in key or len(key) > 64:
-                findings.append(Finding(current, 0, f"new persisted key is not snake_case: '{key}'"))
-    return findings, True
+            changes[current, key, name.endswith("_PREFIX")] += delta
+
+    findings: list[Finding] = []
+    for (file, key, is_prefix), count in changes.items():
+        if count <= 0:
+            continue
+        normalized = key.removesuffix("_") if is_prefix else key
+        if not KEY_RE.fullmatch(normalized) or normalized.endswith("_") or "__" in key or len(key) > 64:
+            findings.append(Finding(file, 0, f"new persisted key is not snake_case: '{key}'"))
+    return findings
 
 
 # --------------------------------------------------------------------------- main
