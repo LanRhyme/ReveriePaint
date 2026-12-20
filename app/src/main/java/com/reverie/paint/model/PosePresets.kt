@@ -170,8 +170,6 @@ object PosePresets {
     // ------------------------------------------------------------------
 
     private fun buildCatPose(b: Builder, posePreset: String, jointAngles: Map<String, Float>) {
-        // 预设角度全部来自 CatPosePresets.TABLE (由 scripts/model/cat_pose_solver.py 生成)。
-        // 新骨架 (2026-10 重绑): 躯干 5 段 root/spine_01..03/chest、颈 1 段、尾 6 段、四肢各 5 段。
         CatPosePresets.TABLE[posePreset.lowercase()]?.forEach { (bone, a) ->
             if (a[0] != 0f || a[1] != 0f || a[2] != 0f) {
                 b.addTo(bone, 0, a[0])
@@ -184,48 +182,40 @@ object PosePresets {
         fun slider(key: String): Float = jointAngles[key] ?: 0f
 
         slider("cat_head_pitch").let { if (it != 0f) b.addTo("head", 0, it) }
-        // 新骨架的头骨朝前, 局部 Y 是脸朝向: 左右转头要绕局部 Z (roll), 绕 Y 只是歪头
-        slider("cat_head_yaw").let { if (it != 0f) b.addTo("head", 2, it) }
+        slider("cat_head_yaw").let { if (it != 0f) b.addTo("head", 1, it) }
 
-        // 弓背/塌腰: 沿脊柱逐段递减, 形成弧线而不是折角
         val arch = slider("cat_spine_arch")
         if (arch != 0f) {
-            b.addTo("spine_01", 0, arch * 0.40f)
-            b.addTo("spine_02", 0, arch * 0.40f)
-            b.addTo("spine_03", 0, arch * 0.30f)
-            b.addTo("chest", 0, arch * 0.20f)
+            b.addTo("lumbar", 0, arch * 0.20f)
+            b.addTo("spine_01", 0, arch * 0.30f)
+            b.addTo("spine_02", 0, arch * 0.30f)
+            b.addTo("spine_03", 0, arch * 0.20f)
         }
 
-        // 四肢: 每侧摊到两段关节
-        val fl = slider("cat_fl_leg")
-        if (fl != 0f) {
-            b.addTo("shoulder_L", 0, fl * 0.5f)
-            b.addTo("elbow_L", 0, fl * 0.5f)
+        // 前腿从肩胛带动前臂，后腿从髋带动膝，保留腕、跗和趾关节的独立微调
+        fun legs(side: String, front: Float, hind: Float) {
+            if (front != 0f) {
+                b.addTo("scapula_$side", 0, front * 0.25f)
+                b.addTo("shoulder_$side", 0, front * 0.50f)
+                b.addTo("forearm_$side", 0, front * 0.25f)
+            }
+            if (hind != 0f) {
+                b.addTo("hip_$side", 0, hind * 0.65f)
+                b.addTo("knee_$side", 0, hind * 0.35f)
+            }
         }
-        val fr = slider("cat_fr_leg")
-        if (fr != 0f) {
-            b.addTo("shoulder_R", 0, fr * 0.5f)
-            b.addTo("elbow_R", 0, fr * 0.5f)
-        }
-        val hl = slider("cat_hl_leg")
-        if (hl != 0f) {
-            b.addTo("hip_L", 0, hl * 0.5f)
-            b.addTo("knee_L", 0, hl * 0.5f)
-        }
-        val hr = slider("cat_hr_leg")
-        if (hr != 0f) {
-            b.addTo("hip_R", 0, hr * 0.5f)
-            b.addTo("knee_R", 0, hr * 0.5f)
-        }
+        legs("L", slider("cat_fl_leg"), slider("cat_hl_leg"))
+        legs("R", slider("cat_fr_leg"), slider("cat_hr_leg"))
 
-        // 尾巴: 6 段按衰减系数联动 (俯仰 + 左右摆走 roll, 绕骨轴扭转没用)
-        val tailP = slider("cat_tail_pitch")
+        // 局部 Y 沿尾骨，绕 Z 侧摆。八节合计保留原滑杆的 3.2 倍转角
+        val tailPitch = slider("cat_tail_pitch")
         val tailSide = slider("cat_tail_yaw")
-        if (tailP != 0f || tailSide != 0f) {
-            for (i in 0 until 5) {
-                val decay = 1f - i * 0.18f
-                if (tailP != 0f) b.addTo("tail_%02d".format(i + 1), 0, tailP * decay)
-                if (tailSide != 0f) b.addTo("tail_%02d".format(i + 1), 2, tailSide * decay * 0.8f)
+        if (tailPitch != 0f || tailSide != 0f) {
+            for (i in 1..8) {
+                val factor = 0.68f - i * (0.56f / 9f)
+                val bone = "tail_0$i"
+                if (tailPitch != 0f) b.addTo(bone, 0, tailPitch * factor)
+                if (tailSide != 0f) b.addTo(bone, 2, tailSide * factor * 0.8f)
             }
         }
     }

@@ -213,7 +213,7 @@ root → spine_01 → spine_02 → spine_03 → chest → neck → head → muzz
 本节记录一次完整的"自动绑定 → 人工调点 → 重算蒙皮"闭环, 以及途中排掉的错误方向。
 教训密度很高, 改资产前建议先读完。
 
-### 13.1 资产现状
+### 13.1 UniRig 初次绑定结果（后续校准见第 14 节）
 
 `app/src/main/assets/3d_models/anime_cat.glb` = **原网格 (未改一个顶点) + 43 关节骨架 + 重算权重**
 
@@ -293,3 +293,52 @@ python3 build/rigless/make_skeleton_npz.py # 生成 UniRig 输入 npz
 SKIN=~/下载/predict_skin.npz DST=build/rigless/out.glb python3 build/rigless/apply_skin.py
 SRC=build/rigless/out.glb DST=build/rigless/final.glb python3 build/rigless/clean_weights.py
 ```
+
+## 14. 内置模型关节与蒙皮校准
+
+当前资产保留网格、关节名、索引及每顶点最多四个影响骨。男、女各 18 个关节，家猫 43 个。
+所有拟合均离线完成。切面头像是静态网格，不参与重绑。
+
+- 人体以原蒙皮分隔腋下和胯部的相邻表面。按各自的肩、肘、腕、膝、踝位置重新分配同一肢体的权重，腕轴从掌心移到腕部
+- 家猫的 `lumbar` 位于 `root` 与 `spine_01` 之间。前肢有 `forearm_L/R`，后肢由 `hip → knee → hock → meta → toe_hind` 控制。双耳改挂 `head`，头骨局部 Y 向上。尾巴按中心线弧长分配给八节，末端上翘处也有独立权重
+- 家猫的髋关节上移，膝关节略向外移。大腿外侧更多地随股骨转动，臀部保留部分骨盆权重，避免深屈膝时将臀侧一起拉向前方。原网格右后爪靠后，左右腿分别校准落点
+- 对重合顶点统一计算权重，沿三角形边平滑过渡。家猫再用九个预设拟合关节混合区域，固定影响骨集合和落爪位置。短边按最小参考长度 0.008 计算，超过 50% 的拉伸会加大惩罚。仅在离线脚本中使用 SciPy
+- 旧工程的关节键仍可解析。预设和绑定轴心有变化，重新编辑已有 3D 图层时姿态可能与旧版不同
+
+### 14.1 复现
+
+从仓库根目录运行。人体分区沿用初始权重，重复生成时始终从同一份原始输入开始。脚本默认写到构建目录，核对后再同步应用资产和家猫备份。
+
+```bash
+mkdir -p build/rig-review/orig
+for name in cat boy girl; do
+    git show "7a50a289:app/src/main/assets/3d_models/anime_${name}.glb" > "build/rig-review/orig/anime_${name}.glb"
+done
+# Python 3.12，NumPy 和 SciPy
+python3 scripts/model/refine_builtin_rigs.py --source build/rig-review/orig
+python3 scripts/model/preview_cat_poses.py --model build/rig-review/next/anime_cat.glb --views side,quarter
+```
+
+预览脚本直接读取 `CatPosePresets.kt` 中的三轴角度。没有 Blender 时可添加 `--no-render`。
+替换资产后用 `SkeletonPoseTest` 和 `Model3DTest` 验证实际 GLB 解析、关节拖拽、接缝、手掌刚性与支撑点。
+
+### 14.2 复核结果
+
+以变形后的边长除以静止边长，忽略原长 ≤ 0.008 的绒毛细节。原值取自 `7a50a289`。各版均使用自己的资产和姿态表，数值包含姿态调整的影响。
+
+| 姿态 | 原 p99 | 现 p99 | 原最大值 | 现最大值 |
+|---|---:|---:|---:|---:|
+| 端坐 | 1.280 | 1.273 | 3.706 | 1.500 |
+| 农民揣 | 1.334 | 1.352 | 4.146 | 1.545 |
+| 蜷缩 | 1.308 | 1.391 | 4.543 | 1.644 |
+| 伸懒腰 | 1.204 | 1.263 | 3.331 | 1.589 |
+
+早期校准只考察四爪高度，曾出现四爪触地、臀部和腹部仍悬空的情形。姿势复核增加了侧视、斜视和俯视对照。
+
+- 端坐与回首检查臀部和跗部离地距离，农民揣检查腹部与胸口的高度
+- 端坐、回首和农民揣还检查两侧膝关节相对跗关节的高度、内外位置与折叠方向。四爪贴地也可能出现小腿和跖骨近乎重叠的情况。按 `knee → hock → meta` 三点测量，当前端坐和回首的跗关节夹角约为 29°–33°，农民揣约为 25°–27°
+- 蜷缩采用右侧卧，右侧两爪和身体着地，左爪在上方，口鼻靠近右前爪
+- 迈步用左前爪、右后爪支撑，立身用双后爪支撑，其余预设检验四爪
+
+体型和拓扑均保持不变。更深的屈肢与侧卧使部分姿势的 p99 升高，局部最大拉伸仍低于 2 倍。
+边长指标无法检测全部自相交，深度折叠和叠加手动旋转仍需从多个角度查看。

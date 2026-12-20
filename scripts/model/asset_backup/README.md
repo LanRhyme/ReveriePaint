@@ -1,8 +1,9 @@
 # 猫猫资产备份
 
-- `anime_cat.current.glb` —— 当前进包的版本（含耳骨轴心修正 `fix_cat_ears.py` 与脊柱中段骨
-  `add_spine_mid.py` 的改动，30 关节，sha256 `3746ac75…`）。
-  改动骨骼/权重前务必从这里回滚：`cp scripts/model/asset_backup/anime_cat.current.glb app/src/main/assets/3d_models/anime_cat.glb`
+- `anime_cat.current.glb` 与应用内置的 43 关节版本相同。恢复时执行
+  `cp scripts/model/asset_backup/anime_cat.current.glb app/src/main/assets/3d_models/anime_cat.glb`
+- 重新拟合权重请按 [3D 骨骼文档第 14 节](../../../docs/architecture/3D-SKELETON.md) 提取原始输入。
+  `prev30j` 和 `prev_spine_mid` 是早期实验资产，不适用于当前姿态表
 - 重新生成/改造资产后请同时更新本备份，并在 commit 里写明改了什么、用 `Model3DTest`
   的"静止姿态零形变"契约(`world × inverseBind ≈ I`)与 `preview_cat_poses.py` 渲染核对过。
 - 2026-10-27 `add_spine_mid.py`: 在 Spine 骨中点插入 `spine_mid`（关节索引追加到 29，既有

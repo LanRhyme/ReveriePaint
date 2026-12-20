@@ -13,12 +13,12 @@
     python3 scripts/model/preview_cat_poses.py --no-render            # 只看数值 (贴地/拉伸)
     python3 scripts/model/preview_cat_poses.py --model build/3d-rig/anime_cat.spine_mid.glb
 
-注意: 本脚本内的预设数值需要与 app/src/main/java/com/reverie/paint/model/PosePresets.kt 同步,
-它只用于离线核对, 不参与 App 构建。
+预设从 CatPosePresets.kt 读取。此脚本只用于离线核对，不参与 App 构建。
 """
 import argparse
 import json
 import os
+import re
 import shutil
 import struct
 import subprocess
@@ -29,25 +29,28 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_GLB = os.path.join(ROOT, 'app/src/main/assets/3d_models/anime_cat.glb')
 
-# ---------------------------------------------------------------------------
-# 与 PosePresets 猫猫分支同步的预设表 (角度单位: 度; 平移单位: 世界单位)
-#   p = pitch (绕骨骼局部 X), y = yaw (绕局部 Y), r = roll (绕局部 Z)
-# ---------------------------------------------------------------------------
-# ---------------------------------------------------------------------------
-# 与 CatPosePresets.kt 完全一致的角度表 (骨骼名 -> (pitch, yaw, roll))
-# 由 scripts/model/cat_pose_solver.py 生成; 改姿态请改求解器再重新生成, 不要手改这里
-# ---------------------------------------------------------------------------
-PRESETS = {
-    'stand': {'tail_01': (8.0, 0.0, 0.0), 'tail_02': (10.0, 0.0, 0.0), 'tail_03': (8.0, 0.0, 0.0), 'tail_04': (5.0, 0.0, 0.0), 'tail_05': (2.0, 0.0, 0.0)},
-    'sit': {'carpus_L': (8.0, 0.0, 0.0), 'carpus_R': (8.0, 0.0, 0.0), 'chest': (-4.0, 0.0, 0.0), 'elbow_L': (12.0, 0.0, 0.0), 'elbow_R': (12.0, 0.0, 0.0), 'head': (10.0, 0.0, 0.0), 'hip_L': (-64.0, 0.0, 0.0), 'hip_R': (-64.0, 0.0, 0.0), 'hock_L': (-100.0, 0.0, 0.0), 'hock_R': (-100.0, 0.0, 0.0), 'knee_L': (78.0, 0.0, 0.0), 'knee_R': (78.0, 0.0, 0.0), 'meta_L': (30.0, 0.0, 0.0), 'meta_R': (30.0, 0.0, 0.0), 'neck': (-6.0, 0.0, 0.0), 'root': (-10.0, 0.0, 0.0), 'scapula_L': (12.0, 0.0, 0.0), 'scapula_R': (12.0, 0.0, 0.0), 'shoulder_L': (14.0, 0.0, 0.0), 'shoulder_R': (14.0, 0.0, 0.0), 'spine_01': (-12.0, 0.0, 0.0), 'spine_02': (-12.0, 0.0, 0.0), 'spine_03': (-8.0, 0.0, 0.0), 'tail_01': (20.0, 0.0, 0.0), 'tail_02': (25.0, 0.0, 0.0), 'tail_03': (20.0, 0.0, 0.0), 'tail_04': (12.0, 0.0, 0.0), 'tail_05': (6.0, 0.0, 0.0)},
-    'loaf': {'carpus_L': (-15.0, 0.0, 0.0), 'carpus_R': (-15.0, 0.0, 0.0), 'chest': (2.0, 0.0, 0.0), 'elbow_L': (-45.0, 0.0, 0.0), 'elbow_R': (-45.0, 0.0, 0.0), 'head': (4.0, 0.0, 0.0), 'hip_L': (-70.0, 0.0, 0.0), 'hip_R': (-70.0, 0.0, 0.0), 'hock_L': (-110.0, 0.0, 0.0), 'hock_R': (-110.0, 0.0, 0.0), 'knee_L': (85.0, 0.0, 0.0), 'knee_R': (85.0, 0.0, 0.0), 'meta_L': (35.0, 0.0, 0.0), 'meta_R': (35.0, 0.0, 0.0), 'neck': (-2.0, 0.0, 0.0), 'root': (-6.0, 0.0, 0.0), 'scapula_L': (-25.0, 0.0, 0.0), 'scapula_R': (-25.0, 0.0, 0.0), 'shoulder_L': (45.0, 0.0, 0.0), 'shoulder_R': (45.0, 0.0, 0.0), 'spine_01': (-6.0, 0.0, 0.0), 'spine_02': (-6.0, 0.0, 0.0), 'spine_03': (-4.0, 0.0, 0.0), 'tail_01': (22.0, 0.0, 0.0), 'tail_02': (28.0, 0.0, 0.0), 'tail_03': (22.0, 0.0, 0.0), 'tail_04': (14.0, 0.0, 0.0), 'tail_05': (6.0, 0.0, 0.0)},
-    'stretch': {'carpus_L': (-10.0, 0.0, 0.0), 'carpus_R': (-10.0, 0.0, 0.0), 'chest': (-6.0, 0.0, 0.0), 'elbow_L': (-26.0, 0.0, 0.0), 'elbow_R': (-26.0, 0.0, 0.0), 'head': (12.0, 0.0, 0.0), 'hip_L': (-18.0, 0.0, 0.0), 'hip_R': (-18.0, 0.0, 0.0), 'hock_L': (-12.0, 0.0, 0.0), 'hock_R': (-12.0, 0.0, 0.0), 'knee_L': (22.0, 0.0, 0.0), 'knee_R': (22.0, 0.0, 0.0), 'meta_L': (6.0, 0.0, 0.0), 'meta_R': (6.0, 0.0, 0.0), 'neck': (-8.0, 0.0, 0.0), 'root': (6.0, 0.0, 0.0), 'scapula_L': (-24.0, 0.0, 0.0), 'scapula_R': (-24.0, 0.0, 0.0), 'shoulder_L': (28.0, 0.0, 0.0), 'shoulder_R': (28.0, 0.0, 0.0), 'spine_01': (6.0, 0.0, 0.0), 'spine_02': (6.0, 0.0, 0.0), 'spine_03': (4.0, 0.0, 0.0), 'tail_01': (16.0, 0.0, 0.0), 'tail_02': (22.0, 0.0, 0.0), 'tail_03': (16.0, 0.0, 0.0), 'tail_04': (8.0, 0.0, 0.0), 'tail_05': (3.0, 0.0, 0.0)},
-    'walk': {'carpus_L': (6.0, 0.0, 0.0), 'carpus_R': (-4.0, 0.0, 0.0), 'chest': (-1.0, 0.0, 0.0), 'elbow_L': (-16.0, 0.0, 0.0), 'elbow_R': (12.0, 0.0, 0.0), 'head': (2.0, 0.0, 0.0), 'hip_L': (10.0, 0.0, 0.0), 'hip_R': (-8.0, 0.0, 0.0), 'hock_L': (8.0, 0.0, 0.0), 'hock_R': (-6.0, 0.0, 0.0), 'knee_L': (-12.0, 0.0, 0.0), 'knee_R': (10.0, 0.0, 0.0), 'meta_L': (-4.0, 0.0, 0.0), 'meta_R': (4.0, 0.0, 0.0), 'neck': (-2.0, 0.0, 0.0), 'root': (2.0, 0.0, 0.0), 'scapula_L': (-10.0, 0.0, 0.0), 'scapula_R': (8.0, 0.0, 0.0), 'shoulder_L': (14.0, 0.0, 0.0), 'shoulder_R': (-10.0, 0.0, 0.0), 'spine_01': (2.0, 0.0, 0.0), 'spine_02': (1.0, 0.0, 0.0), 'spine_03': (1.0, 0.0, 0.0), 'tail_01': (18.0, 0.0, 0.0), 'tail_02': (20.0, 0.0, 0.0), 'tail_03': (16.0, 0.0, 0.0), 'tail_04': (10.0, 0.0, 0.0), 'tail_05': (5.0, 0.0, 0.0)},
-    'curl': {'carpus_L': (-20.0, 0.0, 0.0), 'carpus_R': (-20.0, 0.0, 0.0), 'chest': (6.0, 0.0, 0.0), 'elbow_L': (-55.0, 0.0, 0.0), 'elbow_R': (-55.0, 0.0, 0.0), 'head': (-18.0, 28.0, 0.0), 'hip_L': (-75.0, 0.0, 0.0), 'hip_R': (-75.0, 0.0, 0.0), 'hock_L': (-120.0, 0.0, 0.0), 'hock_R': (-120.0, 0.0, 0.0), 'knee_L': (95.0, 0.0, 0.0), 'knee_R': (95.0, 0.0, 0.0), 'meta_L': (40.0, 0.0, 0.0), 'meta_R': (40.0, 0.0, 0.0), 'neck': (8.0, 0.0, 0.0), 'root': (8.0, 0.0, 0.0), 'scapula_L': (-35.0, 0.0, 0.0), 'scapula_R': (-35.0, 0.0, 0.0), 'shoulder_L': (55.0, 0.0, 0.0), 'shoulder_R': (55.0, 0.0, 0.0), 'spine_01': (-8.0, 0.0, 0.0), 'spine_02': (-8.0, 0.0, 0.0), 'spine_03': (-4.0, 0.0, 0.0), 'tail_01': (30.0, 0.0, 0.0), 'tail_02': (35.0, 0.0, 0.0), 'tail_03': (28.0, 0.0, 0.0), 'tail_04': (18.0, 0.0, 0.0), 'tail_05': (8.0, 0.0, 0.0)},
-    'pounce': {'carpus_L': (-12.0, 0.0, 0.0), 'carpus_R': (-12.0, 0.0, 0.0), 'chest': (-8.0, 0.0, 0.0), 'elbow_L': (-34.0, 0.0, 0.0), 'elbow_R': (-34.0, 0.0, 0.0), 'head': (8.0, 0.0, 0.0), 'hip_L': (-40.0, 0.0, 0.0), 'hip_R': (-40.0, 0.0, 0.0), 'hock_L': (-60.0, 0.0, 0.0), 'hock_R': (-60.0, 0.0, 0.0), 'knee_L': (52.0, 0.0, 0.0), 'knee_R': (52.0, 0.0, 0.0), 'meta_L': (20.0, 0.0, 0.0), 'meta_R': (20.0, 0.0, 0.0), 'neck': (-6.0, 0.0, 0.0), 'root': (10.0, 0.0, 0.0), 'scapula_L': (-20.0, 0.0, 0.0), 'scapula_R': (-20.0, 0.0, 0.0), 'shoulder_L': (34.0, 0.0, 0.0), 'shoulder_R': (34.0, 0.0, 0.0), 'spine_01': (8.0, 0.0, 0.0), 'spine_02': (6.0, 0.0, 0.0), 'spine_03': (2.0, 0.0, 0.0), 'tail_01': (12.0, 0.0, 0.0), 'tail_02': (16.0, 0.0, 0.0), 'tail_03': (12.0, 0.0, 0.0), 'tail_04': (8.0, 0.0, 0.0), 'tail_05': (4.0, 0.0, 0.0)},
-    'rear': {'carpus_L': (-8.0, 0.0, 0.0), 'carpus_R': (-8.0, 0.0, 0.0), 'chest': (-2.0, 0.0, 0.0), 'elbow_L': (-18.0, 0.0, 0.0), 'elbow_R': (-18.0, 0.0, 0.0), 'head': (4.0, 0.0, 0.0), 'hip_L': (-8.0, 0.0, 0.0), 'hip_R': (-8.0, 0.0, 0.0), 'hock_L': (-8.0, 0.0, 0.0), 'hock_R': (-8.0, 0.0, 0.0), 'knee_L': (10.0, 0.0, 0.0), 'knee_R': (10.0, 0.0, 0.0), 'meta_L': (4.0, 0.0, 0.0), 'meta_R': (4.0, 0.0, 0.0), 'neck': (-6.0, 0.0, 0.0), 'root': (-8.0, 0.0, 0.0), 'scapula_L': (-30.0, 0.0, 0.0), 'scapula_R': (-30.0, 0.0, 0.0), 'shoulder_L': (-25.0, 0.0, 0.0), 'shoulder_R': (-25.0, 0.0, 0.0), 'spine_01': (-8.0, 0.0, 0.0), 'spine_02': (-6.0, 0.0, 0.0), 'spine_03': (-4.0, 0.0, 0.0), 'tail_01': (-10.0, 0.0, 0.0), 'tail_02': (-8.0, 0.0, 0.0), 'tail_03': (-4.0, 0.0, 0.0), 'tail_04': (-2.0, 0.0, 0.0), 'tail_05': (0.0, 0.0, 0.0)},
-    'look': {'chest': (0.0, 0.0, 0.0), 'head': (0.0, 42.0, 0.0), 'neck': (4.0, 18.0, 0.0), 'root': (-2.0, 0.0, 0.0), 'spine_01': (-2.0, 0.0, 0.0), 'spine_02': (-1.0, 0.0, 0.0), 'spine_03': (0.0, 0.0, 0.0), 'tail_01': (14.0, 0.0, 0.0), 'tail_02': (18.0, 0.0, 0.0), 'tail_03': (20.0, 0.0, 0.0), 'tail_04': (16.0, 0.0, 0.0), 'tail_05': (10.0, 0.0, 0.0)},
-}
+
+def read_cat_presets():
+    """Read the app's literal angle table, including yaw and roll."""
+    path = os.path.join(ROOT, 'app/src/main/java/com/reverie/paint/model/CatPosePresets.kt')
+    result = {}
+    with open(path, encoding='utf-8') as source:
+        for line in source:
+            pose = re.match(r'\s*"(\w+)" to mapOf\(', line)
+            entry = re.match(r'\s*"(\w+)" to floatArrayOf\(([^)]+)\)', line)
+            if pose:
+                angles = result[pose[1]] = {}
+            elif entry:
+                pitch, yaw, roll = (float(v.strip().removesuffix('f')) for v in entry[2].split(','))
+                angles[entry[1]] = (pitch, yaw, roll)
+            elif ' to ' in line and '"' in line:
+                raise ValueError(f'Unrecognized preset entry in {path}: {line}')
+    if not result or not all(result.values()):
+        raise ValueError(f'Incomplete pose table in {path}')
+    return result
+
+
+PRESETS = read_cat_presets()
 
 # 美术标定的整体升降: 已清空 —— 根骨平移会被贴地精确抵消, 所有姿态走几何自动贴地
 TUNED_SHIFT = {}
@@ -294,7 +297,7 @@ def pose_map_rig(preset, rig):
     m = pose_map_dict(d)
     for k, v in d.items():
         if k in rig.index:
-            m[k] = (float(v[0]) if isinstance(v, (list, tuple)) else float(v), 0.0, 0.0)
+            m[k] = tuple(map(float, v)) if isinstance(v, (list, tuple)) else (float(v), 0.0, 0.0)
     return m
 
 
@@ -405,8 +408,7 @@ def main():
     if not os.path.exists(args.model):
         sys.exit('missing asset: ' + args.model)
     rig = Rig(args.model)
-    print('[rig] %s: %d joints, has spine_mid = %s' %
-          (os.path.basename(args.model), len(rig.names), 'spine_mid' in rig.index))
+    print(f'[rig] {os.path.basename(args.model)}: {len(rig.names)} joints')
     print('[rig] rest minY =', round(rig.rest_min, 4))
 
     jobs = []

@@ -94,15 +94,13 @@ class SkeletonPoseTest {
         val cat = catModel()
         val skeleton = cat.skeleton!!
         val names = skeleton.joints.map { it.name }.toSet()
-        // 躯干必须是 5 段 (旧资产只有 Hips/Spine/Chest 三段, 蜷缩只能靠顶点弯曲硬掰)
-        for (bone in listOf("root", "spine_01", "spine_02", "spine_03", "spine_04",
+        for (bone in listOf("root", "lumbar", "spine_01", "spine_02", "spine_03", "spine_04",
                             "spine_05", "spine_06", "head")) {
             assertTrue("missing torso bone: $bone", names.contains(bone))
         }
-        // 尾 6 段 (旧 5 段太长, 绕不成圈); 四肢各 5 段
-        for (i in 1..8) assertTrue("missing tail_%02d".format(i), names.contains("tail_%02d".format(i)))
+        for (i in 1..8) assertTrue("missing tail_0$i", "tail_0$i" in names)
         for (side in listOf("_L", "_R")) {
-            for (bone in listOf("scapula", "shoulder", "elbow", "carpus", "toe_front",
+            for (bone in listOf("scapula", "shoulder", "forearm", "elbow", "carpus", "toe_front",
                                 "hip", "knee", "hock", "meta", "toe_hind")) {
                 assertTrue("missing limb bone: $bone$side", names.contains("$bone$side"))
             }
@@ -110,16 +108,9 @@ class SkeletonPoseTest {
         assertTrue("old rig bone Chest must be gone", !names.contains("Chest"))
         assertEquals("joint count", 43, skeleton.count)
 
-        // 权重必须归一 (否则躯干会被缩放)
-        val weights = cat.jointWeights
-        assertNotNull("cat rig must be skinned", weights)
-        var worst = 0f
-        for (v in 0 until cat.baseMesh.vertexCount) {
-            var sum = 0f
-            for (k in 0 until 4) sum += weights!![v * 4 + k]
-            worst = maxOf(worst, abs(sum - 1f))
+        for ((preset, angles) in CatPosePresets.TABLE) {
+            assertEquals("unknown joints in $preset", emptySet<String>(), angles.keys - names)
         }
-        assertTrue("weight sums must be normalized (worst=$worst)", worst < 1e-3f)
 
         // 脊柱中段俯仰必须真的带动躯干顶点
         val rest = cat.createDeformedMesh(emptyMap())
@@ -135,6 +126,109 @@ class SkeletonPoseTest {
         }
         assertTrue("spine bend should move torso vertices (moved=$moved)",
             moved > cat.baseMesh.vertexCount / 20)
+    }
+
+    @Test
+    fun `built in skins use every joint and keep the same weights across seams`() {
+        for (model in listOf("cat", "boy", "girl")) {
+            val file = File("src/main/assets/3d_models/anime_$model.glb")
+            val skin = file.inputStream().use { GlbParser.parse(it) }
+            val joints = skin.skeleton!!.joints
+            val ids = skin.jointIndices!!
+            val weights = skin.jointWeights!!
+            val peaks = FloatArray(joints.size)
+            val seen = HashMap<Triple<Float, Float, Float>, Int>()
+            val pos = skin.baseMesh.positions
+            for (v in 0 until skin.baseMesh.vertexCount) {
+                val off = v * 3
+                val key = Triple(pos[off], pos[off + 1], pos[off + 2])
+                val first = seen.getOrPut(key) { v }
+                var sum = 0f
+                for (k in 0..3) {
+                    val i = v * 4 + k
+                    val weight = weights[i]
+                    assertTrue(weight in 0f..1f && ids[i] in joints.indices)
+                    peaks[ids[i]] = maxOf(peaks[ids[i]], weight)
+                    sum += weight
+                    assertEquals(ids[first * 4 + k], ids[i])
+                    assertEquals(weights[first * 4 + k], weight, 1e-6f)
+                }
+                assertEquals(1f, sum, 1e-5f)
+            }
+            for (i in peaks.indices) {
+                assertTrue("$model weak joint ${joints[i].name}", peaks[i] > 0.35f)
+            }
+        }
+    }
+
+    @Test
+    fun `cat sliders use the actual spine forearm and all eight tail joints`() {
+        val joints = catModel().skeleton!!.joints.map { it.name }.toSet()
+        val sliders = mapOf("cat_spine_arch" to 20f, "cat_fl_leg" to 12f, "cat_tail_yaw" to 10f)
+        val angles = PosePresets.buildEulerMap("cat", PosePresets.STAND, sliders)
+        assertTrue(joints.containsAll(angles.keys))
+        assertTrue(angles.getValue("lumbar")[0] > 0f)
+        assertTrue(angles.getValue("forearm_L")[0] > 0f)
+        assertTrue("forearm_R" !in angles)
+        var previous = Float.POSITIVE_INFINITY
+        for (i in 1..8) {
+            val swing = angles.getValue("tail_0$i")[2]
+            assertTrue(swing > 0f && swing < previous)
+            previous = swing
+        }
+    }
+
+    @Test
+    fun `cat ears turn with the head but do not pull the face`() {
+        val cat = catModel()
+        val yaw = PosePresets.buildEulerMap("cat", "stand", mapOf("cat_head_yaw" to 30f))
+        val rest = cat.baseMesh.positions
+        val turned = cat.createDeformedMesh(yaw).positions
+        for (side in listOf("L", "R")) {
+            val ear = "ear_$side"
+            val tip = "ear_tip_$side"
+            val tilt = mapOf(ear to floatArrayOf(25f, 0f, 0f))
+            val moved = cat.createDeformedMesh(tilt).positions
+            val start = worldJoint(cat, emptyMap(), tip)
+            assertTrue(abs(worldJoint(cat, yaw, tip)[0] - start[0]) > .01f)
+            assertTrue(abs(worldJoint(cat, tilt, tip)[2] - start[2]) > .005f)
+            for (i in rest.indices step 3) {
+                if (rest[i + 2] > .69f && rest[i + 1] < .425f) {
+                    for (j in i..i + 2) assertEquals(rest[j], moved[j], 1e-5f)
+                    assertEquals(rest[i + 1], turned[i + 1], 1e-5f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `human palms and fingers rotate together about the wrist`() {
+        for (model in listOf("boy", "girl")) {
+            val file = File("src/main/assets/3d_models/anime_$model.glb")
+            val skin = file.inputStream().use { GlbParser.parse(it) }
+            val rest = skin.baseMesh.positions
+            for (side in listOf("l", "r")) {
+                val hand = "hand.$side"
+                val pivot = worldJoint(skin, emptyMap(), hand)
+                assertTrue(abs(pivot[1]) < .035f)
+                val flex = skin.createDeformedMesh(mapOf(hand to floatArrayOf(55f, 0f, 0f))).positions
+                val sign = if (side == "l") 1 else -1
+                var count = 0
+                for (i in rest.indices step 3) {
+                    if (rest[i] * sign < .30f || rest[i + 1] > -.04f) continue
+                    assertEquals(distanceSquared(rest, i, pivot), distanceSquared(flex, i, pivot), 1e-5f)
+                    if (abs(flex[i + 2] - rest[i + 2]) > .01f) count++
+                }
+                assertTrue("$model $hand", count > 30)
+            }
+        }
+    }
+
+    private fun distanceSquared(p: FloatArray, i: Int, q: FloatArray, j: Int = 0): Float {
+        val x = p[i] - q[j]
+        val y = p[i + 1] - q[j + 1]
+        val z = p[i + 2] - q[j + 2]
+        return x * x + y * y + z * z
     }
 
     @Test
@@ -167,7 +261,7 @@ class SkeletonPoseTest {
     }
 
     @Test
-    fun `cat pose presets all ground the paws on the floor line`() {
+    fun `cat pose presets ground their supporting paws without overstretching joints`() {
         val cat = catModel()
         // 美术标定表已清空: 根骨平移会被贴地精确抵消, 所以所有姿态都走几何贴地,
         // 爪子必须落在绑定姿态的地面基准线上 (端坐/趴睡靠折叠四肢真实降低身体)
@@ -186,6 +280,87 @@ class SkeletonPoseTest {
                 PosePresets.buildTranslations("cat", preset, emptyMap()),
             )
             assertEquals("preset $preset should touch the floor", cat.restMinY, cat.minYOf(mesh), 3e-3f)
+
+            // 仅检查全局最低点无法发现尾巴着地、四爪悬空。按绑定位置分出左前、右前、左后、右后
+            val rest = cat.baseMesh.positions
+            val pawY = FloatArray(4) { Float.POSITIVE_INFINITY }
+            for (i in rest.indices step 3) {
+                if (rest[i + 1] >= -.495f) continue
+                val paw = (if (rest[i + 2] < 0f) 2 else 0) + (if (rest[i] < 0f) 1 else 0)
+                pawY[paw] = minOf(pawY[paw], mesh.positions[i + 1])
+            }
+            val support = when (preset) {
+                PosePresets.CURL -> listOf(1, 3) // 右侧卧，左爪叠在上方
+                PosePresets.WALK -> listOf(0, 3)
+                PosePresets.REAR -> listOf(2, 3)
+                else -> listOf(0, 1, 2, 3)
+            }
+            for (paw in support) assertEquals("$preset paw $paw", cat.restMinY, pawY[paw], .006f)
+
+            // 与 preview_cat_poses.py 一样，过滤绒毛短边，检查大幅弯折处的异常拉伸
+            val indices = mesh.indices
+            var maxRatioSquared = 0f
+            for (k in indices.indices) {
+                val i = indices[k] * 3
+                val j = indices[if (k % 3 == 2) k - 2 else k + 1] * 3
+                val before = distanceSquared(rest, i, rest, j)
+                if (before <= .008f * .008f) continue
+                val after = distanceSquared(mesh.positions, i, mesh.positions, j)
+                maxRatioSquared = maxOf(maxRatioSquared, after / before)
+            }
+            assertTrue("$preset stretched an edge beyond 2x", maxRatioSquared < 4f)
+        }
+    }
+
+    @Test
+    fun `cat folded hind legs keep knees above hocks and tuck shins inside the thighs`() {
+        val cat = catModel()
+        for (preset in listOf(PosePresets.SIT, PosePresets.LOOK, PosePresets.LOAF)) {
+            val pose = PosePresets.buildEulerMap("cat", preset, emptyMap())
+            for (side in listOf("L", "R")) {
+                val knee = worldJoint(cat, pose, "knee_$side")
+                val hock = worldJoint(cat, pose, "hock_$side")
+                val paw = worldJoint(cat, pose, "meta_$side")
+
+                // 四爪贴地时仍可能把小腿和跖骨压成一条线。膝向前抬起，跗部向后、向内收
+                assertTrue("$preset $side flattened shin", knee[1] - hock[1] > .10f)
+                assertTrue("$preset $side reversed fold", knee[2] > hock[2] && paw[2] > hock[2])
+                assertTrue("$preset $side crossed legs", knee[0] * hock[0] > 0f)
+                assertTrue("$preset $side exposed hock", abs(knee[0]) - abs(hock[0]) > .02f)
+            }
+        }
+    }
+
+    @Test
+    fun `cat sitting loaf and curl rest on the intended body parts`() {
+        val cat = catModel()
+        val rest = cat.baseMesh.positions
+        val nose = (rest.indices step 3).maxBy { rest[it + 2] }
+        for (preset in listOf(PosePresets.SIT, PosePresets.LOOK, PosePresets.LOAF, PosePresets.CURL)) {
+            val pose = PosePresets.buildEulerMap("cat", preset, emptyMap())
+            val mesh = cat.createDeformedMesh(pose)
+            val floor = cat.minYOf(mesh)
+
+            // 用绑定姿态中的区域跟踪表面，防止折叠后把贴地的尾巴或爪子误当成身体
+            fun gap(inRegion: (y: Float, z: Float) -> Boolean): Float =
+                (rest.indices step 3).filter { inRegion(rest[it + 1], rest[it + 2]) }
+                    .minOf { mesh.positions[it + 1] } - floor
+
+            if (preset == PosePresets.SIT || preset == PosePresets.LOOK) {
+                val rump = gap { y, z -> z in -0.31f..-0.215f && y in -0.04f..0.085f }
+                val hock = gap { y, z -> z < 0f && y in -0.405f..-0.31f }
+                assertTrue("$preset floating rump or hock", rump < .02f && hock < .04f)
+            } else {
+                val belly = gap { _, z -> z in 0.015f..0.24f }
+                val chest = gap { y, z -> z in 0.345f..0.51f && y > -.077f }
+                assertTrue("$preset floating torso", belly < .06f && chest < .04f)
+            }
+            if (preset == PosePresets.CURL) {
+                val paw = worldJoint(cat, pose, "toe_front_R")
+                assertTrue("muzzle should rest near paw", distanceSquared(mesh.positions, nose, paw) < .13f * .13f)
+                val left = worldJoint(cat, pose, "toe_front_L")
+                assertTrue("side lying paws should stack", left[1] - paw[1] > .08f)
+            }
         }
     }
 
@@ -248,7 +423,7 @@ class SkeletonPoseTest {
         // 具体方向交由下方"网格顶点是否向下移动"的行为断言验证
         assertTrue("head pitch sign must be resolved", skeleton.dragPitchSign(headIdx) in listOf(-1f, 1f))
 
-        // 新骨架的 head 是叶子关节 (耳挂在 spine_06 上), 关节位置不会动 —— 直接看网格顶点
+        // 转动时头部轴心不动，直接看网格顶点
         val restMesh = cat.createDeformedMesh(PosePresets.buildEulerMap("cat", PosePresets.STAND, emptyMap()))
         val down = cat.createDeformedMesh(
             PosePresets.buildEulerMap("cat", PosePresets.STAND, mapOf("head_p" to 20f)),
