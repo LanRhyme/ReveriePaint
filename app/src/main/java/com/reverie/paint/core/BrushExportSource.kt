@@ -6,7 +6,6 @@ package com.reverie.paint.core
 
 import com.reverie.paint.core.brushstore.BrushDiagnostics
 import com.reverie.paint.core.brushstore.BrushImportPipeline
-import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.EffectivePresetBuilder
 import java.io.File
 
@@ -32,7 +31,8 @@ internal object BrushExportSource {
     /** [id] 是唯一查找键；名字（条目的显示名）只用来找没有快照的旧文件 / assets 里的原件。 */
     fun effective(id: String, presetDir: File, asset: (String) -> ByteArray? = { null }): Exported? {
         val e = BrushStoreVm.resolveEntry(id) ?: return null
-        EffectivePresetBuilder.buildFor(e.id)?.let { return Exported(e.ext, it) }
+        val overrides = BrushStoreVm.exportOverrides(e.id)
+        EffectivePresetBuilder.buildFor(e.id, overrides = overrides)?.let { return Exported(e.ext, it) }
         BrushDiagnostics.log("export_fallback_raw", "id" to e.id, "name" to e.name)
         for (ext in BrushImportPipeline.PRESET_EXTS) {
             val src = File(presetDir, "${e.name}.$ext")
@@ -68,10 +68,11 @@ internal object BrushExportSource {
 
     /** 笔尖文件：已暂存 → 用户 brushes/ → assets/brushes/（后者复制进暂存目录）。分享单个与导出整组共用。 */
     fun tipFile(tipName: String, stagingDir: File, brushDir: File, asset: (String) -> ByteArray?): File? {
-        val staged = File(stagingDir, tipName)
-        if (staged.exists()) return staged
+        if (tipName.isBlank() || tipName == "." || tipName == ".." || '/' in tipName || '\\' in tipName) return null
+        val staged = File(stagingDir, "brushes/$tipName")
+        if (staged.isFile) return staged
         val live = File(brushDir, tipName)
-        if (live.exists()) return live
+        if (live.isFile) return live
         val bytes = asset("brushes/$tipName") ?: return null
         staged.parentFile?.mkdirs()
         staged.writeBytes(bytes)

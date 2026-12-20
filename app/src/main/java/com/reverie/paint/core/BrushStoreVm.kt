@@ -9,6 +9,7 @@ import com.reverie.paint.core.brushstore.BrushApply
 import com.reverie.paint.core.brushstore.BrushDiagnostics
 import com.reverie.paint.core.brushstore.BrushEditSession
 import com.reverie.paint.core.brushstore.BrushIdentity
+import com.reverie.paint.core.brushstore.BrushMetadata
 import com.reverie.paint.core.brushstore.BrushOverrideStore
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import com.reverie.paint.core.brushstore.ControlClass
@@ -134,10 +135,40 @@ internal object BrushStoreVm {
         pendingControls[id]?.isNotEmpty() == true || id in inflightFlush
     }
 
+    /** Include slider changes still waiting for the debounce timer without forcing a reload or disk write. */
+    fun exportOverrides(id: String): BrushOverrideStore.Overrides = synchronized(lock) {
+        val saved = BrushOverrideStore.get(id)
+        val pending = pendingControls[id] ?: return saved
+        saved.copy(controls = saved.controls + pending)
+    }
+
     fun stage(vm: PaintViewModel, controlId: ControlId, v: Any) {
         val preset = vm.brushPresets.firstOrNull { it.index == vm.brushPresetIndex } ?: return
         stage(preset.id, controlId, v, VmFlushHost(vm))
     }
+
+    /** Commit the three editor fields together, without marking the preset as tuned or changing its lock. */
+    fun saveMetadata(preset: BrushPresetInfo, author: String, version: String, description: String): BrushMetadata? =
+        synchronized(lock) {
+            if (preset.isBuiltIn || BrushStoreBootstrap.readOnly) return null
+            val entry = BrushStoreBootstrap.managedEntry(preset.id) ?: return null
+            if (entry.kind == BrushIdentity.Kind.BUILTIN) return null
+            val current = BrushMetadata.forPreset(preset)
+            val next = current.copy(
+                author = if (current.isAuthorLocked) current.author else author,
+                version = version,
+                description = description,
+            )
+            if (next.author.length > BrushMetadata.AUTHOR_LIMIT || version.length > BrushMetadata.VERSION_LIMIT ||
+                description.length > BrushMetadata.DESCRIPTION_LIMIT || version.isBlank() ||
+                (!next.isAuthorLocked && next.author.isBlank())
+            ) return null
+            if (next != current) {
+                val old = BrushOverrideStore.get(entry.id)
+                BrushOverrideStore.replace(entry.id, old.copy(controls = old.controls + next.controls()))
+            }
+            next
+        }
 
     fun mergeControl(id: String, controlId: ControlId, value: Any?): BrushOverrideStore.Overrides {
         val entry = resolveEntry(id)

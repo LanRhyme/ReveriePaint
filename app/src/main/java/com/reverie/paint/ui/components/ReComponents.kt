@@ -2462,13 +2462,15 @@ fun ReTextInput(
         androidx.compose.ui.text.input.VisualTransformation.None,
     keyboardOptions: androidx.compose.foundation.text.KeyboardOptions =
         androidx.compose.foundation.text.KeyboardOptions.Default,
+    maxLines: Int = 1,
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val colors = Theme.current
     androidx.compose.material3.OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        singleLine = true,
+        singleLine = maxLines == 1,
+        maxLines = maxLines,
         visualTransformation = visualTransformation,
         keyboardOptions = keyboardOptions,
         trailingIcon = trailingIcon,

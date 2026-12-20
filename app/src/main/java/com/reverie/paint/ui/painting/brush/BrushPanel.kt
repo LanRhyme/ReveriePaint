@@ -186,6 +186,7 @@ fun BrushPanel(
     var isBatchMode by remember { mutableStateOf(false) }
     var selectedPresets by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    var exportSelection by remember { mutableStateOf<BrushExportSelection?>(null) }
     var showBatchMoveDialog by remember { mutableStateOf(false) }
     var categoryMenuTarget by remember { mutableStateOf<String?>(null) }
     var showCategoryOverflowMenu by remember { mutableStateOf(false) }
@@ -840,7 +841,9 @@ fun BrushPanel(
                                                     onDismiss = { categoryMenuTarget = null },
                                                     onMoveUp = { vm.moveCategoryUp(cat, categories) },
                                                     onMoveDown = { vm.moveCategoryDown(cat, categories) },
-                                                    onExportGroup = { vm.exportBrushGroup(context, cat) },
+                                                    onExportGroup = {
+                                                        exportSelection = vm.brushExportSelection(cat)
+                                                    },
                                                     onBatchManage = {
                                                         selectedCategory = cat
                                                         isBatchMode = true
@@ -1120,7 +1123,9 @@ fun BrushPanel(
                                                         onDismiss = { showCategoryOverflowMenu = false },
                                                         onMoveUp = { vm.moveCategoryUp(selectedCategory, categories) },
                                                         onMoveDown = { vm.moveCategoryDown(selectedCategory, categories) },
-                                                        onExportGroup = { vm.exportBrushGroup(context, selectedCategory) },
+                                                        onExportGroup = {
+                                                            exportSelection = vm.brushExportSelection(selectedCategory)
+                                                        },
                                                         onBatchManage = {
                                                             isBatchMode = true
                                                             selectedPresets = emptySet()
@@ -1719,6 +1724,19 @@ fun BrushPanel(
                                     }
 
                                     Spacer(Modifier.weight(1f))
+                                    ReTextButton(
+                                        text = stringResource(R.string.common_export),
+                                        icon = R.drawable.ic_export,
+                                        enabled = hasSelection,
+                                        fontSize = 11.sp,
+                                        onClick = {
+                                            exportSelection = BrushExportSelection(
+                                                selectedCategory,
+                                                vm.brushPresets.filter { it.name in selectedPresets },
+                                            )
+                                        },
+                                    )
+                                    Spacer(Modifier.weight(1f))
 
                                     Row(
                                         modifier = Modifier
@@ -2105,6 +2123,9 @@ fun BrushPanel(
                 )
             }
         }
+    }
+    exportSelection?.let { selection ->
+        BrushBundleExportDialog(vm, selection, onDismiss = { exportSelection = null })
     }
     if (showBatchDeleteConfirm) {
         val targets = remember(selectedPresets, vm.brushPresets) {

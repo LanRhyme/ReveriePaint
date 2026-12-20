@@ -2212,6 +2212,16 @@
     <string name="brush_studio_delete_brush">Delete Current Brush</string>
     <string name="brush_share_action">Share &amp; Export Brush</string>
     <string name="brush_share_title">Share Brush: %s</string>
+    <string name="brush_metadata_edit">Edit Brush Info</string>
+    <string name="brush_metadata_author_locked">Author (locked)</string>
+    <string name="brush_metadata_save_failed">Could not save brush information</string>
+    <string name="brush_bundle_title">Export Brush Bundle (%d)</string>
+    <string name="brush_bundle_hint">Leave the bundle author blank to use the brush authors. Each brush keeps its own credits.</string>
+    <string name="brush_bundle_name">Bundle name</string>
+    <string name="brush_bundle_author">Bundle author (optional)</string>
+    <string name="brush_bundle_description">Bundle description (optional)</string>
+    <string name="brush_bundle_exporting">Packing brushes…</string>
+    <string name="brush_export_saved">Brush bundle saved</string>
     <string name="brush_export_group_action">Export Brush Group (.bundle)</string>
     <string name="brush_share_group_title">Export Brush Group: %s</string>
     <string name="brush_group_empty_export">No brushes found in the current group to export</string>

@@ -908,6 +908,7 @@ internal fun PresetTabContent(
     textSub: Color,
     onDuplicate: () -> Unit,
     onRename: () -> Unit,
+    onExportGroup: () -> Unit,
     onReset: () -> Unit,
     onDelete: () -> Unit,
     onImportThumbnail: () -> Unit = {},
@@ -1131,55 +1132,8 @@ internal fun PresetTabContent(
         }
     }
 
-    // 5. 元数据与信息归属
-    StudioGroupCard(stringResource(R.string.brush_studio_prop_info_title)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.brush_studio_prop_name), color = textSub, fontSize = 11.sp)
-            if (preset?.isBuiltIn == true) {
-                Icon(painterResource(R.drawable.ic_lock), contentDescription = null, tint = Morandi.subText.copy(alpha = 0.7f), modifier = Modifier.size(12.dp))
-                Text(stringResource(R.string.brush_studio_prop_builtin_tag), color = textSub.copy(alpha = 0.8f), fontSize = 10.sp)
-            }
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(Theme.cornerShape(10.dp))
-                .background(Morandi.panelHi)
-                .padding(10.dp),
-        ) {
-            Text(preset?.name ?: stringResource(R.string.brush_studio_builtin_brush), color = textMain, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        }
-
-        Spacer(Modifier.height(4.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(stringResource(R.string.brush_studio_prop_author), color = textSub, fontSize = 11.sp)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                ) {
-                    Text(vm.brushAuthor.ifBlank { "ReveriePaint" }, color = textMain, fontSize = 11.5.sp, maxLines = 1)
-                }
-            }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(stringResource(R.string.brush_studio_prop_group), color = textSub, fontSize = 11.sp)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi)
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                ) {
-                    Text(preset?.group ?: stringResource(R.string.brush_studio_prop_default_group), color = textMain, fontSize = 11.5.sp, maxLines = 1)
-                }
-            }
-        }
+    if (preset != null) {
+        BrushMetadataCard(vm, preset, onExportGroup)
     }
 
     if (showEnginePicker) {

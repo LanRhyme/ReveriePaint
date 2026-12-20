@@ -538,6 +538,9 @@ object BrushImportPipeline {
 
         try {
             java.util.zip.ZipFile(archiveFile).use { zip ->
+                val metadata = zip.getEntry(BrushMetadata.PATH)?.let {
+                    readZipEntryAtMost(zip, it, BrushMetadata.MAX_BYTES)?.let(BrushMetadata::decode)
+                }.orEmpty()
                 val manifestEntry = zip.getEntry(MANIFEST_PATH)
                     ?: zip.entries().asSequence().firstOrNull { it.name.replace('\\', '/').equals(MANIFEST_PATH, true) }
                 if (manifestEntry != null) {
@@ -682,7 +685,11 @@ object BrushImportPipeline {
                                     .put("file", "$wantedName.$ext").put("md5", BrushDiagnostics.md5(cleanBytes)),
                             )
                             BrushIdentity.register(BrushIdentity.Entry(id, name, ext, BrushIdentity.Kind.IMPORTED, fileName))
-                            if (raw.isNotEmpty()) BrushOverrideStore.replace(id, BrushOverrideStore.Overrides(rawKeys = raw))
+                            val controls = metadata[path]?.controls().orEmpty()
+                            if (raw.isNotEmpty() || controls.isNotEmpty()) {
+                                val overrides = BrushOverrideStore.Overrides(controls = controls, rawKeys = raw)
+                                BrushOverrideStore.replace(id, overrides)
+                            }
                             val materialized = EffectivePresetBuilder.materialize(id, presetDir, store)
                             if (isMyb) {
                                 val sidecar = File(presetDir, "${name}_prev.png")

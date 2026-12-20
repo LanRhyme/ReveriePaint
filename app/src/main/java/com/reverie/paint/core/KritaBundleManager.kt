@@ -3,6 +3,7 @@ package com.reverie.paint.core
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
+import com.reverie.paint.core.brushstore.BrushMetadata
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
@@ -14,6 +15,14 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 object KritaBundleManager {
+    const val MIME_TYPE = "application/x-krita-resourcebundle"
+
+    fun bundleFileName(title: String): String {
+        val base = title.trim().replace(Regex("(?i)\\.bundle$"), "")
+            .map { if (it.isISOControl() || it in "/\\:*?\"<>|") '_' else it }
+            .joinToString("").take(80).trim(' ', '.').ifBlank { "bundle" }
+        return "$base.bundle"
+    }
 
     /**
      * Builds and exports a standard Krita .bundle file containing the specified presets and brush tips.
@@ -26,12 +35,16 @@ object KritaBundleManager {
         tipAssets: List<File>,
         patternAssets: List<File> = emptyList(),
         customOutDir: File? = null,
+        author: String = "",
+        description: String = "",
+        presetMetadata: Map<String, BrushMetadata> = emptyMap(),
+        presetGroups: Map<String, String> = emptyMap(),
     ): File {
         val outDir = (customOutDir ?: File(context?.cacheDir ?: File(System.getProperty("java.io.tmpdir") ?: "/tmp"), "export_bundles")).apply {
             if (!exists()) mkdirs()
         }
         val safeBundleName = bundleName.trim().ifEmpty { "bundle" }
-        val bundleFile = File(outDir, "$safeBundleName.bundle")
+        val bundleFile = File(outDir, bundleFileName(safeBundleName))
         if (bundleFile.exists()) bundleFile.delete()
 
         val validPresets = presets.filter { it.second.exists() }
@@ -57,11 +70,15 @@ object KritaBundleManager {
 
         val escapedBundleName = escapeXml(safeBundleName)
         val escapedGroupName = escapeXml(groupName.trim().ifEmpty { "General" })
+        val escapedAuthor = escapeXml(author.trim().ifBlank {
+            presetMetadata.values.map { it.author.trim() }.filter { it.isNotEmpty() }
+                .distinct().joinToString(", ").ifBlank { "ReveriePaint" }
+        })
         val dateIso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT).format(Date())
 
         ZipOutputStream(FileOutputStream(bundleFile)).use { zos ->
             // 1. First entry MUST be uncompressed 'mimetype' (STORED method) with standard resourcebundle type
-            val mimetypeBytes = "application/x-krita-resourcebundle".toByteArray(Charsets.US_ASCII)
+            val mimetypeBytes = MIME_TYPE.toByteArray(Charsets.US_ASCII)
             val crc = CRC32().apply { update(mimetypeBytes) }
             val mEntry = ZipEntry("mimetype").apply {
                 method = ZipEntry.STORED
@@ -117,11 +134,11 @@ object KritaBundleManager {
 <meta:meta xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
  <meta:generator>ReveriePaint</meta:generator>
  <meta:bundle-version>1</meta:bundle-version>
- <dc:author>ReveriePaint</dc:author>
+ <dc:author>$escapedAuthor</dc:author>
  <dc:title>$escapedBundleName</dc:title>
- <dc:description></dc:description>
- <meta:initial-creator>ReveriePaint</meta:initial-creator>
- <dc:creator>ReveriePaint</dc:creator>
+ <dc:description>${escapeXml(description.trim())}</dc:description>
+ <meta:initial-creator>$escapedAuthor</meta:initial-creator>
+ <dc:creator>$escapedAuthor</dc:creator>
  <meta:creation-date>$dateIso</meta:creation-date>
  <meta:dc-date>$dateIso</meta:dc-date>
  <meta:meta-userdefined meta:name="tag" meta:value="$escapedGroupName"/>
@@ -132,6 +149,15 @@ object KritaBundleManager {
             zos.write(metaXml.toByteArray(Charsets.UTF_8))
             zos.closeEntry()
 
+            val credits = validPresets.mapNotNull { (name, file) ->
+                presetMetadata[name]?.let { "paintoppresets/${file.name}" to it }
+            }.toMap()
+            if (credits.isNotEmpty()) {
+                zos.putNextEntry(ZipEntry(BrushMetadata.PATH))
+                zos.write(BrushMetadata.encode(credits))
+                zos.closeEntry()
+            }
+
             // 6. META-INF/manifest.xml (Standard OASIS manifest required by KoResourceBundleManifest)
             val manifestSb = StringBuilder()
             manifestSb.append("""<?xml version="1.0" encoding="UTF-8"?>
@@ -140,19 +166,21 @@ object KritaBundleManager {
 """)
             for ((pName, _) in validPresets) {
                 val md5 = presetMd5Map[pName] ?: ""
-                manifestSb.append("""  <manifest:file-entry manifest:media-type="paintoppresets" manifest:full-path="paintoppresets/${presetFiles[pName]}" manifest:md5sum="$md5">
+                val tag = presetGroups[pName]?.takeIf { it.isNotBlank() }?.let(::escapeXml) ?: escapedGroupName
+                val fileName = escapeXml(presetFiles.getValue(pName))
+                manifestSb.append("""  <manifest:file-entry manifest:media-type="paintoppresets" manifest:full-path="paintoppresets/$fileName" manifest:md5sum="$md5">
     <manifest:tags>
-      <manifest:tag>$escapedGroupName</manifest:tag>
+      <manifest:tag>$tag</manifest:tag>
     </manifest:tags>
   </manifest:file-entry>
 """)
             }
             for ((brushName, brushMd5) in writtenBrushes) {
-                manifestSb.append("""  <manifest:file-entry manifest:media-type="brushes" manifest:full-path="brushes/$brushName" manifest:md5sum="$brushMd5"/>
+                manifestSb.append("""  <manifest:file-entry manifest:media-type="brushes" manifest:full-path="brushes/${escapeXml(brushName)}" manifest:md5sum="$brushMd5"/>
 """)
             }
             for ((patName, patMd5) in writtenPatterns) {
-                manifestSb.append("""  <manifest:file-entry manifest:media-type="patterns" manifest:full-path="patterns/$patName" manifest:md5sum="$patMd5"/>
+                manifestSb.append("""  <manifest:file-entry manifest:media-type="patterns" manifest:full-path="patterns/${escapeXml(patName)}" manifest:md5sum="$patMd5"/>
 """)
             }
             manifestSb.append("</manifest:manifest>\n")

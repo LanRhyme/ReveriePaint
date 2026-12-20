@@ -131,9 +131,13 @@ object EffectivePresetBuilder {
     }
 
     /** 按 id 生成有效字节；没有快照返回 null */
-    fun buildFor(id: String, resources: ResourceStore? = BrushStoreBootstrap.resourceStore): ByteArray? {
+    fun buildFor(
+        id: String,
+        resources: ResourceStore? = BrushStoreBootstrap.resourceStore,
+        overrides: BrushOverrideStore.Overrides = BrushOverrideStore.get(id),
+    ): ByteArray? {
         val snap = PresetSnapshotStore.snapshotFile(id) ?: return null
-        val built = build(snap.readBytes(), snap.extension, BrushOverrideStore.get(id), BrushThumbStore.get(id))
+        val built = build(snap.readBytes(), snap.extension, overrides, BrushThumbStore.get(id))
         if (resources != null && snap.extension.equals("kpp", ignoreCase = true)) {
             return TipFilenameHeal.apply(built, resources.dirFor(ResourceStore.Kind.TIP), resources)
         }

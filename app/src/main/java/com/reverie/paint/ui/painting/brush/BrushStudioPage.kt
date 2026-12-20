@@ -97,6 +97,7 @@ fun BrushStudioPage(
     var pendingAction by remember(preset?.id) { mutableStateOf<BrushPresetAction?>(null) }
     val requestReset: () -> Unit = { preset?.let { pendingAction = BrushPresetAction.Reset(it) } }
     val requestDelete: () -> Unit = { preset?.let { pendingAction = BrushPresetAction.Delete(it) } }
+    var exportSelection by remember { mutableStateOf<BrushExportSelection?>(null) }
     var showRevertConfirmDialog by remember { mutableStateOf(false) }
     var showTipPickerModal by remember { mutableStateOf(false) }
     var showMaskingTipPickerModal by remember { mutableStateOf(false) }
@@ -315,7 +316,7 @@ fun BrushStudioPage(
                             icon = R.drawable.ic_export,
                             onClick = {
                                 showMenu = false
-                                preset?.group?.let { vm.exportBrushGroup(context, it) }
+                                preset?.let { exportSelection = vm.brushExportSelection(it.group) }
                             },
                         )
                         ReDropdownMenuItem(
@@ -448,6 +449,9 @@ fun BrushStudioPage(
                                         }
                                     },
                                     onRename = { showRenameDialog = true },
+                                    onExportGroup = {
+                                        preset?.let { exportSelection = vm.brushExportSelection(it.group) }
+                                    },
                                     onReset = requestReset,
                                     onDelete = requestDelete,
                                     onImportThumbnail = { importThumbnailLauncher.launch("image/*") },
@@ -741,6 +745,9 @@ fun BrushStudioPage(
             )
         }
 
+        exportSelection?.let { selection ->
+            BrushBundleExportDialog(vm, selection, onDismiss = { exportSelection = null })
+        }
         pendingAction?.let { action ->
             BrushPresetActionDialog(vm, action, onDismiss = { pendingAction = null })
         }

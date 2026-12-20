@@ -84,16 +84,14 @@ internal fun CategoryDropdownMenu(
                 },
             )
         }
-        if (!isSpecialPinned) {
-            ReDropdownMenuItem(
-                text = stringResource(R.string.brush_export_group_action),
-                icon = R.drawable.ic_export,
-                onClick = {
-                    onDismiss()
-                    onExportGroup()
-                },
-            )
-        }
+        ReDropdownMenuItem(
+            text = stringResource(R.string.brush_export_group_action),
+            icon = R.drawable.ic_export,
+            onClick = {
+                onDismiss()
+                onExportGroup()
+            },
+        )
         ReDropdownMenuItem(
             text = stringResource(R.string.brush_batch_manage),
             icon = R.drawable.ic_circle_check,
