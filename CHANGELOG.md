@@ -2,6 +2,28 @@
 
 [English](CHANGELOG.md) | [简体中文](CHANGELOG_ZH.md)
 
+## [v1.15.0] - 2026-12-20
+
+### Features
+- **Pigment mixing** — Enable realistic mixing for layered strokes, watercolors and smudging on the same layer when you create a project (by @LanRhyme in #340)
+- **Floating mixing palette** — Test, mix and pick colors with 12 independent steps of undo and redo, leaving your artwork untouched (by @LanRhyme in #340)
+- **Layer comps** — Save layer visibility and optional opacity and blend settings in More Layers, preview comps with a 3D page turn and export as PNG or ZIP
+- **Brush credits and export** — Edit the author, version and description, then export or share a group or a selection of brushes with individual credits, tips, textures and groups intact
+- **Floating top bar** — Search the full Quick Actions catalog to add Cut, Copy, Paste, plugin actions and more, then scroll horizontally or vertically to reach additional buttons
+- **Fit canvas to screen edges** — Enable this option in Interface & Layout to remove extra margins while keeping the entire artwork in proportion
+- **Plugin controls** — Plugins can read gamepad sticks and triggers and run built-in actions with your permission
+
+### Bug Fixes
+- **Clear layer** — Clearing a layer can be undone again and is disabled during unfinished edits such as transforms
+- **Brush restoration** — Fixed a case where restoring settings in Brush Studio after deleting or importing brushes could change a different brush
+- **Plugin layer updates** — Fixed stale layer information after switching layers and delayed canvas updates after batch edits
+
+### Improvements
+- **Drawing with many layers** — Reduced pauses between strokes when drawing in quick succession
+- **Accidental edits** — Clear Layer now has its own icon, and deleting or resetting a brush shows its name and asks for confirmation
+- **Built-in 3D models** — Improved joint movement in the human and cat models, especially the hind legs of the sitting and resting cat
+- **Translations** — Added Japanese, Traditional Chinese and Cat language text for layer comps, brushes, animation, shortcuts and more
+
 ## [v1.14.2] - 2026-12-18
 
 ### Features
