@@ -942,6 +942,9 @@ bool ReverieCore::startClipboardTransformPreview(QImage *outImage, QVector<int> 
     KisImageSP image = m_document;
     if (!image || !m_canvasClipboard) return false;
     if (m_currentLayer < 0 || m_currentLayer >= m_layers.size()) return false;
+    // Clipboard pixels need a new paint layer. Never promise an in-place paste
+    // that commitClipboardTransformDevice cannot apply to editable vector ink.
+    if (m_layers[m_currentLayer].nodeType == NodeTypeVector) return false;
     KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node);
     if (!pl || !pl->isEditable() || !collabCanEditLayerIndex(m_currentLayer)) return false;
 

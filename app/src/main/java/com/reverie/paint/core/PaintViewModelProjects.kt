@@ -154,6 +154,10 @@ internal fun PaintViewModel.saveProject(
     name: String,
     onComplete: (() -> Unit)? = null,
 ) {
+    if (isHistoryBlockedByTransform) {
+        showActionToast(R.string.toast_transform_blocks_undo, R.drawable.ic_tf_standard)
+        return
+    }
     if (isCollabFullSaveRestricted()) {
         showActionToast(R.string.collab_own_only_in_room_blocked, R.drawable.ic_lock)
         return
@@ -367,7 +371,7 @@ internal fun PaintViewModel.saveProject(
 }
 
 internal fun PaintViewModel.autoSaveProject(isPeriodic: Boolean = true) {
-    if (isCollabFullSaveRestricted()) return
+    if (isCollabFullSaveRestricted() || isHistoryBlockedByTransform) return
     if (isAutoSaving || isBlockingLoading || isFilterAdjustActive || pluginFilterSession != null) return
     val doc = documentTasks
     val session = doc.autoSave

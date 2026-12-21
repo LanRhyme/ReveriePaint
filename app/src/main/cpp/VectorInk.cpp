@@ -39,7 +39,10 @@ double projection(QPointF p, QPointF a, QPointF b)
 
 Point lerp(const Point &a, const Point &b, double t)
 {
-    auto mix = [t](float x, float y) { return float(x + (y - x) * t); };
+    // Preserve the exact values accepted by the archive, especially MinWidth.
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    auto mix = [t](double x, double y) { return float(x + (y - x) * t); };
     return {a.pos + (b.pos - a.pos) * t, mix(a.width, b.width),
             mix(a.pressure, b.pressure), mix(a.tiltX, b.tiltX), mix(a.tiltY, b.tiltY),
             mix(a.rotation, b.rotation), mix(a.elapsedMs, b.elapsedMs), t < .5 ? a.brush : b.brush};

@@ -662,6 +662,27 @@ internal fun PaintViewModel.copyLayer(i: Int) {
     }
 }
 
+internal fun PaintViewModel.isLayerEffectivelyLocked(index: Int): Boolean {
+    val layer = layers.getOrNull(index) ?: return true
+    if (layer.locked) return true
+    var depth = layer.depth
+    for (i in index - 1 downTo 0) {
+        if (depth == 0) break
+        val parent = layers[i]
+        if (parent.depth < depth) {
+            if (parent.locked) return true
+            depth = parent.depth
+        }
+    }
+    return false
+}
+
+private fun PaintViewModel.blockLockedVectorEdit(index: Int): Boolean {
+    if (layers.getOrNull(index)?.nodeType != LayerNodeType.VECTOR || !isLayerEffectivelyLocked(index)) return false
+    showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+    return true
+}
+
 internal fun PaintViewModel.clearLayer(i: Int) {
     val layer = layers.getOrNull(i) ?: return
     if (isHistoryBlockedByTransform || isQuickShapeEditing || isStrokeSessionActive ||
@@ -670,6 +691,7 @@ internal fun PaintViewModel.clearLayer(i: Int) {
         showActionToast(R.string.layer_toast_finish_edit_before_clear, R.drawable.ic_clear_layer)
         return
     }
+    if (blockLockedVectorEdit(i)) return
     if (layer.locked) {
         showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
         return
@@ -930,6 +952,7 @@ internal fun PaintViewModel.setLayerAlphaInherited(
 }
 
 internal fun PaintViewModel.flipLayerHorizontal(i: Int) {
+    if (blockLockedVectorEdit(i)) return
     if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
@@ -941,6 +964,7 @@ internal fun PaintViewModel.flipLayerHorizontal(i: Int) {
 }
 
 internal fun PaintViewModel.flipLayerVertical(i: Int) {
+    if (blockLockedVectorEdit(i)) return
     if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
@@ -1313,10 +1337,7 @@ internal fun PaintViewModel.applyMask(layerIndex: Int) {
 internal fun PaintViewModel.rasterizeLayer(i: Int) {
     val layer = layers.getOrNull(i)
     if (layer?.nodeType == LayerNodeType.ADJUSTMENT && !requireRasterLayers()) return
-    if (layer?.nodeType == LayerNodeType.VECTOR && layer.locked) {
-        showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
-        return
-    }
+    if (blockLockedVectorEdit(i)) return
     if (layer?.isGroup == true) {
         flattenGroup(i)
         return

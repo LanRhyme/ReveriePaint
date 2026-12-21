@@ -1238,7 +1238,7 @@ bool ReverieCore::rasterizeLayer(int index)
     }
 
     if (m_layers[index].nodeType == NodeTypeVector) {
-        if (m_layers[index].locked || m_collabActive) return false;
+        if (!node->isEditable(false) || m_collabActive) return false;
         // The cache already holds the exact pixels. Keep the same node, including child masks.
         pushUndoCommand(makeVectorRasterizeCommand(node));
         syncLayersFromImage();

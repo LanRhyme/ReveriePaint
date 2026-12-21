@@ -39,7 +39,7 @@ KUndo2Command *makeVectorRasterizeCommand(KisNodeSP node)
 void ReverieCore::flipVectorLayer(int index, bool horizontal)
 {
     auto &e = m_layers[index];
-    if (m_collabActive || e.locked || !e.node || m_strokeBatchOpen || m_pluginStrokeOpen) return;
+    if (m_collabActive || !e.node || !e.node->isEditable(false) || m_strokeBatchOpen || m_pluginStrokeOpen) return;
     auto dev = layerPaintDeviceFor(e);
     if (!dev || !dev->dataManager() || dev->dataManager()->hasCurrentMemento()) return;
     const QRect bounds = dev->exactBounds();
@@ -71,7 +71,7 @@ bool ReverieCore::editVectorInk(int index, int action, const float *samples, int
         m_strokeBatchOpen || m_pluginStrokeOpen || action < Draw || action > Clear) return false;
     const LayerEntry &e = m_layers[index];
     if (!e.node || e.nodeType != NodeTypeVector || e.locked || e.background) return false;
-    if (action != Clear && (index != m_currentLayer || !e.node->isEditable())) return false;
+    if ((action != Clear && index != m_currentLayer) || !e.node->isEditable(action != Clear)) return false;
     if (action != Clear && action != Draw && action != Erase && hasSelection()) return false;
     const auto before = reverie::vectorInk(e.node);
     auto dev = layerPaintDeviceFor(e);

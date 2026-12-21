@@ -442,7 +442,8 @@ internal fun CanvasTouchView.handleToolDown(
         // Don't let a rejected contact start a late raster stroke on MOVE.
         toolBlockedUntilUp = true
         when {
-            activeLayer.locked -> v.showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+            v.isLayerEffectivelyLocked(v.currentLayerIndex) ->
+                v.showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
             v.isLayerEffectivelyHidden(v.currentLayerIndex) ->
                 v.showActionToast(R.string.canvas_toast_layer_hidden, R.drawable.ic_eye_off)
             else -> beginVectorInk(

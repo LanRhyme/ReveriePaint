@@ -105,6 +105,7 @@ Snapshot decode(const QByteArray &bytes);
 void render(const Drawing &drawing, QImage &tile, const QPoint &origin);
 void appendPatch(QVector<Patch> &ink, const QImage &image, QPoint origin);
 void clipInk(Stroke &part, const Stroke &source, double from, double to);
+void fitInkFragment(Stroke &line);
 void scaleInk(Stroke &line, const QVector<float> &scales);
 void joinInk(Stroke &line, const Stroke &bridge, const Stroke *other);
 

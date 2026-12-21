@@ -155,6 +155,20 @@ internal class VectorInkGesture {
     }
 }
 
+internal fun CanvasTouchView.abortVectorInk(): Boolean {
+    val gesture = vectorInk ?: return false
+    if (!gesture.active) return false
+    gesture.cancel()
+    // Consume the remaining MOVE/UP events without starting a new stroke.
+    toolBlockedUntilUp = true
+    removeCallbacks(longPressRunnable)
+    isPendingLongPress = false
+    longPressToken++
+    vm?.let { clearAllEvasionState(it) }
+    invalidate()
+    return true
+}
+
 internal fun CanvasTouchView.beginVectorInk(
     v: PaintViewModel,
     layer: PaintViewModel.LayerUiState,
@@ -174,6 +188,7 @@ internal fun CanvasTouchView.beginVectorInk(
         v.hasSelection && !erasing && v.vectorInkMode != VectorInkMode.DRAW ->
             v.showActionToast(R.string.vector_ink_selection, R.drawable.ic_select)
         else -> {
+            v.discardTransientTransformSelection()
             val gesture = vectorInk ?: VectorInkGesture().also { vectorInk = it }
             gesture.begin(
                 v, layer, erasing,

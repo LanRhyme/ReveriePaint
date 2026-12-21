@@ -122,6 +122,51 @@ static void checkContinuousTrim()
     assert(center && center->strokes.size() == 1 && center->strokes.first().closed());
 }
 
+static Region rectangularMask(QRect box, int *reads = nullptr)
+{
+    return {box, [box, reads](QPoint origin) {
+        if (reads) ++*reads;
+        QImage img(TileSide, TileSide, QImage::Format_Alpha8);
+        img.fill(0);
+        QPainter painter(&img);
+        painter.fillRect(box.translated(-origin), Qt::white);
+        painter.end();
+        return img;
+    }};
+}
+
+static void checkClippedInk()
+{
+    QRect dirty;
+    const float samples[] = {20, 40, 1, 0, 0, 0, 0, 200, 40, 0, 0, 0, 0, 100};
+    const auto hairline = edit({}, Draw, samples, 2, .5f, 0xff000000, 2, dirty);
+    Drawing cut;
+    assert(hairline && splitRegion(*hairline, rectangularMask({70, 0, 40, 80}), &cut, nullptr, dirty));
+    assert(cut.strokes.size() == 2 && cut.strokes.last().points.last().width == .1f);
+    assert(decode(encode(cut)));
+
+    QImage block(TileSide, TileSide, QImage::Format_ARGB32);
+    block.fill(Qt::black);
+    Stroke broad{0xff000000, {}, {}, {}};
+    const float wide[] = {10, 100, 1, 0, 0, 0, 0, 138, 100, 1, 0, 0, 0, 100};
+    assert(appendSamples(broad, wide, 2, 128, true));
+    appendPatch(broad.ink, block, {10, 36});
+    broad.updateBounds();
+    int reads = 0;
+    Drawing copy;
+    assert(splitRegion({{broad}}, rectangularMask({0, 0, 256, 256}, &reads), nullptr, &copy, dirty));
+    assert(reads == 4);
+
+    Drawing edge;
+    const QRect rim(60, 36, 20, 10);
+    assert(splitRegion({{broad}}, rectangularMask(rim), nullptr, &edge, dirty));
+    const auto restored = decode(encode(edge));
+    assert(restored && restored->strokes.size() == 1 && restored->strokes.first().ink.first().rect == rim);
+    assert(!apply(restored, Trim, {15, 100, 1}));
+    const auto trimmed = apply(restored, Trim, {70, 41, 1});
+    assert(trimmed && trimmed->strokes.isEmpty());
+}
+
 static void checkRegionEdits()
 {
     const QRect canvas(0, 0, 400, 160);
@@ -188,14 +233,7 @@ static void checkRegionEdits()
     }
 
     const QRect box(80, 20, 140, 40);
-    const Region selection{box, [box](QPoint origin) {
-        QImage img(TileSide, TileSide, QImage::Format_Alpha8);
-        img.fill(0);
-        QPainter painter(&img);
-        painter.fillRect(box.translated(-origin), Qt::white);
-        painter.end();
-        return img;
-    }};
+    const Region selection = rectangularMask(box);
     Drawing moved, copied;
     const auto move = QTransform::fromTranslate(10, 70);
     assert(transformRegion(before, selection, move, false, moved, dirty));
@@ -305,6 +343,7 @@ int main()
 {
     checkLiveSamples();
     checkContinuousTrim();
+    checkClippedInk();
     checkRegionEdits();
     checkTexture();
     Snapshot empty = std::make_shared<Drawing>();

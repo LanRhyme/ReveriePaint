@@ -50,7 +50,6 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         return true
     }
     if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN || isPointerCanceledEvent(event)) {
-        if (isPointerCanceledEvent(event) || !v.isStylusTouching) vectorInk?.cancel()
         removeCallbacks(quickShapeHold)
         v.quickShapeCapture = null
     }
@@ -236,6 +235,13 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 fingerIndices[fingerCount++] = i
             }
         }
+    }
+
+    if (vectorInk?.active == true && GenericStylusProtocol.interruptsStroke(
+            event.actionMasked, event.actionIndex, stylusPointerIndex, event.flags, Build.VERSION.SDK_INT,
+        )
+    ) {
+        vectorInk?.cancel()
     }
 
     // 软开关：若已开启“禁用画布触控”，拦截一切手指交互，专供手写笔与鼠标操作

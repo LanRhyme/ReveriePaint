@@ -1268,6 +1268,11 @@ void revpClearSaveCache()
 
 bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, const QByteArray &recordingBlob)
 {
+    // Preview transactions temporarily remove the transformed pixels from their layers.
+    if (isTransformPreviewOpen()) {
+        setLastSaveError({"busy", 0, "Transform preview in progress"});
+        return false;
+    }
     KisImageSP image = m_document ? m_document : KisImageSP();
     if (!image) {
         setLastSaveError({"no_document", 0, "No active document image"});
@@ -1579,6 +1584,10 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
 
 bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJson, const QByteArray &recordingBlob)
 {
+    if (isTransformPreviewOpen()) {
+        setLastSaveError({"busy", 0, "Transform preview in progress"});
+        return false;
+    }
     if (s_savingRevpAsync.load()) {
         qDebug() << "saveRevpAsync: previous async save still running, skip";
         setLastSaveError({"busy", 0, "Previous async save still running"});

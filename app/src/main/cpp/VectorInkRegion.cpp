@@ -35,19 +35,26 @@ public:
     int alpha(QPoint p)
     {
         if (!region.bounds.contains(p)) return 0;
-        if (!area.contains(p)) {
-            area = QRect(originAt(p), TileSize);
-            tile = region.tile(area.topLeft());
+        if (!current->area.contains(p)) {
+            // A cropped patch spans at most 2x2 mask tiles. Keep all four
+            // across scanlines, including empty tiles of a sparse eraser.
+            const auto origin = originAt(p);
+            current = &cache[(origin.x() / TileSide) & 1][(origin.y() / TileSide) & 1];
+            if (current->area.topLeft() != origin || current->area.isEmpty()) {
+                current->area = QRect(origin, TileSize);
+                current->tile = region.tile(origin);
+            }
         }
-        if (tile.isNull()) return 0;
-        return tile.constScanLine(p.y() - area.y())[p.x() - area.x()];
+        if (current->tile.isNull()) return 0;
+        return current->tile.constScanLine(p.y() - current->area.y())[p.x() - current->area.x()];
     }
 
     bool selected(QPointF p) { return alpha({qFloor(p.x()), qFloor(p.y())}) >= 128; }
     const Region &region;
 private:
-    QRect area;
-    QImage tile;
+    struct Entry { QRect area; QImage tile; };
+    Entry cache[2][2];
+    Entry *current = &cache[0][0];
 };
 
 struct Span { double start, end; };
@@ -110,8 +117,8 @@ void appendParts(Drawing &out, const Stroke &line, QVector<Span> spans)
     if (line.ink.isEmpty()) return;
     const int n = line.points.size() - 1;
     if (spans.isEmpty() || (spans.size() == 1 && spans.first().start == 0 && spans.first().end == n)) {
-        // A narrow eraser can remove a thick line's axis but leave its edges.
         out.strokes.append(line);
+        if (spans.isEmpty()) fitInkFragment(out.strokes.last());
         return;
     }
     const bool wrap = line.closed() && spans.size() > 1 && spans.first().start == 0 && spans.last().end == n;

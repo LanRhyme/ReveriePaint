@@ -191,6 +191,61 @@ void clipInk(Stroke &part, const Stroke &source, double from, double to)
     }
 }
 
+// A selection can lift just the rim of a broad stroke without touching its
+// axis. Keep the brush samples along that rim, not a second full-length path.
+void fitInkFragment(Stroke &line)
+{
+    QRect ink;
+    for (const auto &patch : std::as_const(line.ink)) ink |= patch.rect;
+    const QRectF box(ink);
+    if (ink.isEmpty() || line.points.isEmpty()) return;
+    // A narrow eraser running along the axis can leave ink on both sides.
+    if (std::all_of(line.points.cbegin(), line.points.cend(),
+                    [&](const Point &p) { return box.contains(p.pos); })) return;
+
+    double first = line.points.size(), last = -1;
+    double minX = std::numeric_limits<double>::infinity(), minY = minX, maxX = -minX, maxY = -minX;
+    for (const auto &patch : std::as_const(line.ink)) {
+        const auto segments = nearSegments(line, patch.rect);
+        const auto image = patch.image();
+        if (image.isNull()) throw std::bad_alloc();
+        for (int y = 0; y < image.height(); ++y) {
+            const auto *row = reinterpret_cast<const QRgb *>(image.constScanLine(y));
+            for (int x = 0; x < image.width(); ++x) {
+                if (!qAlpha(row[x])) continue;
+                const QPointF p = patch.rect.topLeft() + QPointF(x + .5, y + .5);
+                const auto foot = nearest(segments, p);
+                first = qMin(first, foot.index + foot.t);
+                last = qMax(last, foot.index + foot.t);
+                const auto offset = p - foot.pos;
+                minX = qMin(minX, offset.x());
+                maxX = qMax(maxX, offset.x());
+                minY = qMin(minY, offset.y());
+                maxY = qMax(maxY, offset.y());
+            }
+        }
+    }
+    if (last < first) return;
+    QVector<Point> points;
+    appendRange(points, line, first, last);
+    const float width = qMax(maxX - minX, maxY - minY) + 1;
+    if (points.isEmpty()) {
+        auto dot = line.points.at(qRound(first));
+        dot.pos = box.center();
+        dot.width = qMin(dot.width, width);
+        points.append(dot);
+    } else {
+        const QPointF shift((minX + maxX) * .5, (minY + maxY) * .5);
+        for (auto &p : points) {
+            p.pos.setX(qBound(box.left(), p.pos.x() + shift.x(), box.right()));
+            p.pos.setY(qBound(box.top(), p.pos.y() + shift.y(), box.bottom()));
+            p.width = qMin(p.width, width);
+        }
+    }
+    line.points = std::move(points);
+    line.updateBounds();
+}
+
 void scaleInk(Stroke &line, const QVector<float> &scales)
 {
     // Pull from the captured texture perpendicular to the path. Pressure is

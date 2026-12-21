@@ -154,6 +154,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
             if (field != value) {
                 field = value
                 clearPredictionState(triggerInvalidate = true)
+                abortVectorInk()
                 if (strokeStarted) {
                     vm?.let { cancelActiveStroke(it) }
                     strokeStarted = false
@@ -2195,6 +2196,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
      * 插件落笔工具 (Tool.PLUGIN) 与画笔同口径: 回滚引擎笔画 + 给落笔回调会话补空轨迹 END。
      */
     override fun abortActiveStrokeForHistory(): Boolean {
+        if (abortVectorInk()) return true
         if (!strokeStarted) return false
         when (strokeTool) {
             Tool.BRUSH, Tool.ERASER, Tool.SMUDGE, Tool.PLUGIN -> Unit
