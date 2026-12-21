@@ -34,7 +34,7 @@ import com.reverie.paint.core.stylus.StylusHardwareInspector
 import com.reverie.paint.core.stylus.StylusHardwareSnapshot
 import com.reverie.paint.core.updateGenericHapticsEnabled
 import com.reverie.paint.core.updateGenericStylusEnabled
-import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 private fun GenericTelemetryRow(
@@ -42,7 +42,7 @@ private fun GenericTelemetryRow(
     value: String,
     highlight: Boolean = false,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -85,7 +85,7 @@ internal fun GenericStylusConfigDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     val hw = remember(vm.genericStylusEnabled) { StylusHardwareInspector.inspect(context) }
     StylusConfigDialog(
@@ -174,7 +174,7 @@ internal fun GenericStylusConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

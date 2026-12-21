@@ -46,7 +46,6 @@ internal fun GeneralSettingsSubPage(
 ) {
     var showAutoSaveHistoryDialog by remember { mutableStateOf(false) }
     PaintSettingsPage(
-        vm = vm,
         title = R.string.settings_general,
         subtitle = R.string.settings_general_sub,
         showBackButton = showBackButton,

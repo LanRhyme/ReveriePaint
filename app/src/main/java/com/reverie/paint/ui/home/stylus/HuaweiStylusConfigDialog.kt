@@ -28,23 +28,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.core.detectedHuaweiPencilModel
+import com.reverie.paint.core.huaweiPencilModel
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateHuaweiDoubleTapAction
 import com.reverie.paint.core.updateHuaweiHapticsEnabled
 import com.reverie.paint.core.updateHuaweiLongPressAction
 import com.reverie.paint.core.updateHuaweiPencilModelMode
-import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateHuaweiSingleClickAction
 import com.reverie.paint.core.updateHuaweiSqueezeAction
-import com.reverie.paint.core.detectedHuaweiPencilModel
-import com.reverie.paint.core.huaweiPencilModel
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun HuaweiStylusConfigDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
 
     val detectedEditionName = stringResource(vm.detectedHuaweiPencilModel.editionNameRes)
     val modelOptions = listOf(
@@ -81,7 +81,7 @@ internal fun HuaweiStylusConfigDialog(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Theme.corners.sm))
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
                             .background(if (vm.huaweiPencilModel.isNearLink) colors.accent.copy(alpha = 0.2f) else colors.panel)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
@@ -161,7 +161,7 @@ internal fun HuaweiStylusConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

@@ -53,10 +53,10 @@ import com.reverie.paint.core.updateTabletAspectMode
 import com.reverie.paint.core.updateTabletDriverMode
 import com.reverie.paint.core.updateTabletMappingScope
 import com.reverie.paint.core.updateTabletRotationMode
-import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 private fun TabletStatusRow(
@@ -64,7 +64,7 @@ private fun TabletStatusRow(
     value: String,
     highlight: Boolean = false,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -95,7 +95,7 @@ internal fun GraphicsTabletConfigDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -207,7 +207,7 @@ internal fun GraphicsTabletConfigDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 8.dp)
-                            .clip(Theme.cornerShape(10.dp))
+                            .clip(RevoTheme.corners.shape(10.dp))
                             .background(colors.accent.copy(alpha = 0.14f))
                             .clickable { manager.requestUsbPermission() }
                             .padding(vertical = 10.dp),
@@ -388,7 +388,7 @@ internal fun GraphicsTabletConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

@@ -52,7 +52,7 @@ Android 构建使用系统 zlib 读写工程。预编译目录中请勿放入 li
 
 ### 使用 RevoUI 构建
 
-通用设置、主题设置和界面与布局页默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI)，版本固定在 `app/build.gradle.kts`，无需另行克隆组件库
+设置页默认从 Maven Central 引入 [RevoUI](https://github.com/ReverieNook/RevoUI)，版本固定在 `app/build.gradle.kts`，无需另行克隆组件库
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central 发布版

@@ -4,18 +4,8 @@
 
 package com.reverie.paint.ui.home.stylus
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTextButton
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,13 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import com.reverie.paint.ui.components.ReChevronIcon
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,11 +38,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.pressScale
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoButton
+import top.reverienook.revo.ui.RevoChevronIcon
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoSettingDropdown
+import top.reverienook.revo.ui.RevoSettingNavigation
+import top.reverienook.revo.ui.RevoSettingSlider
+import top.reverienook.revo.ui.RevoSettingSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 /** 固定标题与操作区，仅滚动设备配置。 */
 @Composable
@@ -62,18 +59,18 @@ internal fun StylusConfigDialog(
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
         maxWidth = 500.dp,
         modifier = Modifier.padding(vertical = 24.dp).heightIn(max = 720.dp),
-        containerColor = Theme.current.panel,
+        containerColor = RevoTheme.colors.panel,
     ) {
         StylusDialogHeader(iconRes = iconRes, title = title, onClose = onDismiss)
         Spacer(Modifier.height(12.dp))
         Column(
             modifier = Modifier.weight(1f, fill = false)
                 .fillMaxWidth()
-                .animateContentSize(Motion.springSpec(dampingRatio = 1f))
+                .animateContentSize(RevoTheme.motion.springSpec(dampingRatio = 1f))
                 .verticalScroll(rememberScrollState()),
             content = content,
         )
@@ -88,11 +85,11 @@ internal fun StylusDialogCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(Theme.corners.lg))
+            .clip(RoundedCornerShape(RevoTheme.corners.lg))
             .background(colors.panelHi)
             .padding(vertical = 4.dp),
         content = content,
@@ -102,7 +99,7 @@ internal fun StylusDialogCard(
 /** 分类分组标题 (莫兰迪强调色) */
 @Composable
 internal fun StylusDialogSectionTitle(title: String) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Text(
         text = title,
         color = colors.accent,
@@ -121,7 +118,7 @@ internal fun StylusDialogHeader(
     title: String,
     onClose: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -133,7 +130,7 @@ internal fun StylusDialogHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .background(colors.accent.copy(alpha = 0.15f))
                     .padding(if (iconRes == null) 8.dp else 7.dp),
                 contentAlignment = Alignment.Center,
@@ -156,14 +153,15 @@ internal fun StylusDialogHeader(
             )
         }
         Spacer(Modifier.width(8.dp))
-        ReIconButton(
-            icon = R.drawable.ic_x,
-            desc = stringResource(R.string.common_close),
-            onTap = onClose,
+        RevoIconButton(
+            description = stringResource(R.string.common_close),
+            onClick = onClose,
             size = 40.dp,
             iconSize = 18.dp,
             tint = colors.subText,
-        )
+        ) { tint, size ->
+            Icon(painterResource(R.drawable.ic_x), null, Modifier.size(size), tint)
+        }
     }
 }
 
@@ -176,41 +174,13 @@ internal fun StylusDialogSwitchItem(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    val colors = Theme.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (enabled) Modifier.clickable { onCheckedChange(!checked) } else Modifier
-            )
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = if (enabled) colors.text else colors.subText.copy(alpha = 0.5f),
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            if (summary.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = summary,
-                    color = if (enabled) colors.subText else colors.subText.copy(alpha = 0.4f),
-                    fontSize = 11.5.sp,
-                    lineHeight = 15.sp,
-                )
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        ReSwitch(
-            checked = checked,
-            enabled = enabled,
-            onChecked = onCheckedChange,
-        )
-    }
+    RevoSettingSwitch(
+        title = title,
+        summary = summary,
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
+    )
 }
 
 @Composable
@@ -219,7 +189,7 @@ internal fun StylusModelPicker(
     models: List<Pair<String, String>>,
     onSelect: (String) -> Unit,
 ) {
-    val current = models.firstOrNull { it.first == mode } ?: models.first()
+    val current = models.firstOrNull { it.first == mode } ?: models.firstOrNull() ?: return
     StylusDialogDropdownItem(
         currentText = current.second,
         options = models.map { it.second },
@@ -244,80 +214,34 @@ internal fun StylusDialogDropdownItem(
     options: List<String>,
     onSelect: (Int) -> Unit,
 ) {
-    val colors = Theme.current
+    if (title != null) {
+        RevoSettingDropdown(
+            title = title,
+            options = options,
+            selectedIndex = options.indexOf(currentText),
+            placeholder = currentText,
+            onSelect = onSelect,
+        )
+        return
+    }
+
+    // 型号选择器在行内与说明并排，不占用标题栏
     var expanded by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { expanded = true }
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        if (title != null) {
-            Text(
-                text = title,
-                color = colors.text,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(10.dp))
+    Box {
+        RevoTextButton(onClick = { expanded = true }, enabled = options.isNotEmpty()) {
+            Text(currentText, fontSize = 12.sp)
+            RevoChevronIcon(expanded, size = 12.dp)
         }
-        Box(if (title == null) Modifier.fillMaxWidth() else Modifier.weight(1.5f, fill = false)) {
-            val triggerInteraction = remember { MutableInteractionSource() }
-            val triggerShape = RoundedCornerShape(Theme.corners.sm)
-            val triggerBg by animateColorAsState(
-                targetValue = if (expanded) colors.accent.copy(alpha = 0.12f) else colors.panel,
-                animationSpec = Motion.exitTween(160),
-                label = "StylusDropdownTriggerBg",
-            )
-            val triggerBorder by animateColorAsState(
-                targetValue = if (expanded) colors.accent.copy(alpha = 0.45f) else colors.hairline,
-                animationSpec = Motion.exitTween(160),
-                label = "StylusDropdownTriggerBorder",
-            )
-            Row(
-                modifier = Modifier
-                    .pressScale(triggerInteraction, pressedScale = Motion.cardPressScale)
-                    .clip(triggerShape)
-                    .background(triggerBg)
-                    .border(0.75.dp, triggerBorder, triggerShape)
-                    .clickable(interactionSource = triggerInteraction, indication = null) { expanded = true }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = currentText,
-                    modifier = Modifier.weight(1f, fill = title == null),
-                    color = colors.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
+        RevoDropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+            options.forEachIndexed { index, option ->
+                RevoDropdownMenuItem(
+                    text = option,
+                    selected = option == currentText,
+                    onClick = {
+                        expanded = false
+                        onSelect(index)
+                    },
                 )
-                Spacer(Modifier.width(4.dp))
-                ReChevronIcon(
-                    expanded = expanded,
-                    tint = colors.accent,
-                    size = 12.dp,
-                )
-            }
-
-            ReDropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-            ) {
-                options.forEachIndexed { idx, opt ->
-                    val isSelected = opt == currentText
-                    ReDropdownMenuItem(
-                        text = opt,
-                        selected = isSelected,
-                        onClick = {
-                            onSelect(idx)
-                            expanded = false
-                        },
-                    )
-                }
             }
         }
     }
@@ -331,37 +255,12 @@ internal fun StylusDialogSliderItem(
     value: Float,
     onValueChange: (Float) -> Unit,
 ) {
-    val colors = Theme.current
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = title,
-                color = colors.text,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Text(
-                text = valueText,
-                color = colors.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        Spacer(Modifier.height(6.dp))
-        ReSlider(
-            value = value,
-            onValue = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
+    RevoSettingSlider(
+        title = title,
+        valueText = valueText,
+        value = value,
+        onValueChange = onValueChange,
+    )
 }
 
 /** 平整导航条目 */
@@ -372,59 +271,18 @@ internal fun StylusDialogNavItem(
     summary: String = "",
     onClick: () -> Unit,
 ) {
-    val colors = Theme.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.weight(1f),
-        ) {
-            if (iconRes != null) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null,
-                    tint = colors.icon,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-            }
-            Column {
-                Text(
-                    text = title,
-                    color = colors.text,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                if (summary.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = summary,
-                        color = colors.subText,
-                        fontSize = 11.5.sp,
-                        lineHeight = 15.sp,
-                    )
-                }
-            }
-        }
-        Icon(
-            painter = painterResource(R.drawable.ic_chevron),
-            contentDescription = null,
-            tint = colors.subText.copy(alpha = 0.5f),
-            modifier = Modifier.size(14.dp),
-        )
-    }
+    RevoSettingNavigation(
+        title = title,
+        summary = summary,
+        icon = iconRes?.let { { Icon(painterResource(it), null) } },
+        onClick = onClick,
+    )
 }
 
 /** 组内分割线 (左右缩进 16dp) */
 @Composable
 internal fun StylusDialogDivider() {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -439,10 +297,8 @@ internal fun StylusDialogDivider() {
 internal fun StylusDialogDoneButton(
     onClick: () -> Unit,
 ) {
-    ReTextButton(
-        text = stringResource(R.string.common_done),
+    RevoButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-        primary = true,
-    )
+    ) { Text(stringResource(R.string.common_done)) }
 }

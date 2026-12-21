@@ -7,6 +7,7 @@ package com.reverie.paint.ui.home
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
@@ -37,9 +38,9 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.AppScaleConfig
 import com.reverie.paint.model.QuickSliderStyle
-import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.painting.FloatingLayoutConfigDialog
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoConfirmDialog
 import top.reverienook.revo.ui.RevoRadioRow
 import top.reverienook.revo.ui.RevoSettingGroup
 import top.reverienook.revo.ui.RevoSettingNavigation
@@ -59,7 +60,6 @@ internal fun LayoutSettingsSubPage(
         LocalWindowInfo.current.containerDpSize.width < 600.dp
 
     PaintSettingsPage(
-        vm = vm,
         title = R.string.settings_layout,
         subtitle = R.string.settings_layout_sub,
         showBackButton = showBackButton,
@@ -88,7 +88,7 @@ internal fun LayoutSettingsSubPage(
         FloatingLayoutConfigDialog(vm = vm, onDismiss = { showFloatingLayoutDialog = false })
     }
     if (showSmallScreenWarningDialog) {
-        ReConfirmDialog(
+        RevoConfirmDialog(
             title = stringResource(R.string.theme_floating_small_screen_title),
             message = stringResource(R.string.theme_floating_small_screen_msg),
             confirmText = stringResource(R.string.common_confirm_enable),
@@ -97,7 +97,7 @@ internal fun LayoutSettingsSubPage(
                 showSmallScreenWarningDialog = false
                 vm.updateFloatingUiEnabled(true)
             },
-            onDismiss = { showSmallScreenWarningDialog = false },
+            onDismissRequest = { showSmallScreenWarningDialog = false },
         )
     }
 }

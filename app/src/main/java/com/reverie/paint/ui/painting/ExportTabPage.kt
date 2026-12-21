@@ -150,10 +150,11 @@ internal fun ExportTabPage(
     val restrictedMsg = stringResource(R.string.collab_own_only_in_room_blocked)
 
     val scrollState = rememberScrollState()
-    Box(modifier = Modifier.fillMaxSize()) {
+    // 面板只约束最大高度，短内容随页收起，溢出时由内部滚动。
+    Box(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
                 .verticalFeatherEdge(scrollState)
                 .verticalScroll(scrollState)
                 .padding(vertical = 4.dp),

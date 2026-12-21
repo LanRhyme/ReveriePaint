@@ -12,6 +12,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,12 +25,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,9 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -58,53 +57,55 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.foundation.focusable
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.commitBindings
 import com.reverie.paint.core.exportShortcutScheme
 import com.reverie.paint.core.findShortcutConflictsFor
 import com.reverie.paint.core.getShortcutKeys
+import com.reverie.paint.core.getString
 import com.reverie.paint.core.keyEventToString
 import com.reverie.paint.core.pluginShortcutsRevision
-import com.reverie.paint.core.commitBindings
-import com.reverie.paint.model.DragKey
-import com.reverie.paint.model.shortcutKeysOverlap
-import com.reverie.paint.model.applyShortcutPresetPreservingPlugins
-import com.reverie.paint.model.decodeShortcutBindings
-import com.reverie.paint.model.mergeShortcutScheme
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReConfirmDialog
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import com.reverie.paint.core.resetShortcuts
 import com.reverie.paint.core.setShortcutKeys
+import com.reverie.paint.core.showActionToast
+import com.reverie.paint.model.DragKey
 import com.reverie.paint.model.MAX_SHORTCUT_KEYS_PER_ACTION
 import com.reverie.paint.model.ShortcutCategory
 import com.reverie.paint.model.ShortcutDefinition
 import com.reverie.paint.model.ShortcutPreset
 import com.reverie.paint.model.allShortcutDefinitions
+import com.reverie.paint.model.applyShortcutPresetPreservingPlugins
+import com.reverie.paint.model.decodeShortcutBindings
 import com.reverie.paint.model.dynamicShortcutDefinitions
 import com.reverie.paint.model.findConflictingShortcutIds
 import com.reverie.paint.model.findShortcutDefinition
 import com.reverie.paint.model.isPluginShortcutId
 import com.reverie.paint.model.isShortcutCustomized
+import com.reverie.paint.model.mergeShortcutScheme
 import com.reverie.paint.model.normalizeShortcut
 import com.reverie.paint.model.resolveShortcutKeys
+import com.reverie.paint.model.shortcutKeysOverlap
 import com.reverie.paint.model.shortcutMatchesQuery
 import com.reverie.paint.model.shortcutPresetOverrides
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.painting.TextInputGuard
-import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.core.getString
-import com.reverie.paint.core.showActionToast
-import androidx.compose.ui.res.pluralStringResource
+import com.reverie.paint.ui.home.settingsInputGuard
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoRadioRow
+import top.reverienook.revo.ui.RevoSearchBar
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSettingCard
+import top.reverienook.revo.ui.RevoSettingSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTextInput
+import top.reverienook.revo.ui.RevoTheme
 
 /** 待确认的冲突：动作、期望按键、被占用的其他动作。 */
 private data class ShortcutConflictRequest(
@@ -112,9 +113,6 @@ private data class ShortcutConflictRequest(
     val keys: List<String>,
     val conflicts: List<ShortcutDefinition>,
 )
-
-private val BlockShape = Theme.cornerShape(14.dp)
-private val ChipShape = Theme.cornerShape(9.dp)
 
 private enum class CapsuleState { BOUND, EMPTY, CONFLICT }
 
@@ -126,6 +124,7 @@ internal fun ShortcutSettingsPage(
     vm: PaintViewModel,
     onBack: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     var query by remember { mutableStateOf("") }
     var activeCategory by remember { mutableStateOf<ShortcutCategory?>(null) }
     var modifiers by remember { mutableStateOf(false) }
@@ -139,10 +138,7 @@ internal fun ShortcutSettingsPage(
     var showPresetPicker by remember { mutableStateOf(false) }
     var showSchemeDialog by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
-    var searchFocused by remember { mutableStateOf(false) }
 
-    // 搜索框输入期间必须让全局快捷键让路，否则打得进去的字母会先被工具切换吃掉
-    if (searchFocused) TextInputGuard(vm)
 
     val bindings = vm.shortcutBindings
     val pluginRev = vm.pluginShortcutsRevision
@@ -198,9 +194,15 @@ internal fun ShortcutSettingsPage(
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.weight(1f)) {
-                    ShortcutSearchField(query, { search(it) }, { searchFocused = it })
+                    RevoSearchBar(
+                        query = query,
+                        onQueryChange = { search(it) },
+                        placeholder = stringResource(R.string.shortcut_search_hint),
+                        clearDescription = stringResource(R.string.common_clear),
+                        modifier = Modifier.settingsInputGuard(vm),
+                    )
                 }
-                ReChip(stringResource(R.string.shortcut_reverse_key), { lookup = true }, selected = exact)
+                RevoChip(stringResource(R.string.shortcut_reverse_key), { lookup = true }, selected = exact)
             }
             ShortcutCategoryBar(
                 activeCategory = activeCategory,
@@ -230,18 +232,20 @@ internal fun ShortcutSettingsPage(
                             if (conflictIds.isEmpty()) "" else " · " + pluralStringResource(
                                 R.plurals.shortcut_conflict_count, conflictIds.size, conflictIds.size,
                             ),
-                        color = if (conflictIds.isEmpty()) Morandi.subText else Morandi.error,
+                        color = if (conflictIds.isEmpty()) colors.subText else colors.error,
                         fontSize = 11.sp, modifier = Modifier.padding(6.dp),
                     )
                     if (exact) ShortcutSource(vm, query) { modifiers = true }
                 }
                 if (visibleDefs.isEmpty() && !(exact && DragKey.forKey(query) != null)) {
-                    item { Text(stringResource(R.string.shortcut_search_empty), color = Morandi.subText, fontSize = 12.sp) }
+                    item {
+                        Text(stringResource(R.string.shortcut_search_empty), color = colors.subText, fontSize = 12.sp)
+                    }
                 }
                 visibleDefs.forEach { (section, defs) ->
                     item("section:" + section.id) {
                         val prefix = if (activeCategory == null) stringResource(section.category.titleRes) + " / " else ""
-                        Text(prefix + stringResource(section.titleRes), color = Morandi.accent,
+                        Text(prefix + stringResource(section.titleRes), color = colors.accent,
                             fontSize = 11.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(6.dp))
                     }
                     items(defs.size, key = { defs[it].id }) { index ->
@@ -255,7 +259,7 @@ internal fun ShortcutSettingsPage(
                             onReset = { save(def, def.defaultKeys) },
                         )
                         if (def.id == "zoom_in" || def.id == "zoom_out") {
-                            Text(stringResource(R.string.shortcut_zoom_hint), color = Morandi.subText,
+                            Text(stringResource(R.string.shortcut_zoom_hint), color = colors.subText,
                                 fontSize = 10.sp, modifier = Modifier.padding(start = 8.dp))
                         }
                     }
@@ -281,11 +285,13 @@ internal fun ShortcutSettingsPage(
                 }
             }
         }
-        ReConfirmDialog(
+        RevoConfirmDialog(
             title = stringResource(R.string.shortcut_scheme_title),
             message = message.joinToString("\n"),
             onConfirm = { vm.commitBindings(next); preview = null },
-            onDismiss = { preview = null },
+            onDismissRequest = { preview = null },
+            confirmText = stringResource(R.string.common_confirm),
+            cancelText = stringResource(R.string.common_cancel),
         )
     }
 
@@ -341,41 +347,17 @@ internal fun ShortcutSettingsPage(
 
     // ---- 重置确认 ----
     if (showResetConfirm) {
-        AlertDialog(
+        RevoConfirmDialog(
+            title = stringResource(R.string.shortcut_reset_confirm_title),
+            message = stringResource(R.string.shortcut_reset_confirm_desc),
+            confirmText = stringResource(R.string.settings_shortcut_reset),
+            cancelText = stringResource(R.string.common_cancel),
+            onConfirm = {
+                vm.resetShortcuts()
+                showResetConfirm = false
+            },
             onDismissRequest = { showResetConfirm = false },
-            title = {
-                Text(
-                    stringResource(R.string.shortcut_reset_confirm_title),
-                    color = Morandi.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            },
-            text = {
-                Text(
-                    stringResource(R.string.shortcut_reset_confirm_desc),
-                    color = Morandi.subText,
-                    fontSize = 12.sp,
-                )
-            },
-            confirmButton = {
-                DialogActionText(
-                    text = stringResource(R.string.settings_shortcut_reset),
-                    color = Morandi.accent,
-                    bold = true,
-                ) {
-                    vm.resetShortcuts()
-                    showResetConfirm = false
-                }
-            },
-            dismissButton = {
-                DialogActionText(
-                    text = stringResource(R.string.common_cancel),
-                    color = Morandi.subText,
-                ) { showResetConfirm = false }
-            },
-            containerColor = Morandi.panel,
-            shape = Theme.cornerShape(16.dp),
+            isDestructive = true,
         )
     }
 }
@@ -390,6 +372,7 @@ private fun ShortcutPageHeader(
     onBack: () -> Unit,
     onReset: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -400,90 +383,30 @@ private fun ShortcutPageHeader(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(Theme.cornerShape(8.dp))
+                .clip(RevoTheme.corners.shape(8.dp))
                 .clickable { onBack() }
                 .padding(vertical = 4.dp, horizontal = 2.dp),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_left),
                 contentDescription = stringResource(R.string.common_back),
-                tint = Morandi.text,
+                tint = colors.text,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text(title, color = Morandi.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(title, color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
         Text(
             stringResource(R.string.settings_shortcut_reset),
-            color = Morandi.accent,
+            color = colors.accent,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             modifier = Modifier
-                .clip(Theme.cornerShape(8.dp))
-                .background(Morandi.accent.copy(alpha = 0.12f))
+                .clip(RevoTheme.corners.shape(8.dp))
+                .background(colors.accent.copy(alpha = 0.12f))
                 .clickable { onReset() }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
         )
-    }
-}
-
-@Composable
-private fun ShortcutSearchField(
-    query: String,
-    onQueryChange: (String) -> Unit,
-    onFocusChanged: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(36.dp)
-            .clip(ChipShape)
-            .background(Morandi.panelHi.copy(alpha = 0.5f))
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_search),
-            contentDescription = null,
-            tint = Morandi.subText.copy(alpha = 0.8f),
-            modifier = Modifier.size(14.dp),
-        )
-        Spacer(Modifier.width(8.dp))
-        Box(modifier = Modifier.weight(1f)) {
-            if (query.isEmpty()) {
-                Text(
-                    stringResource(R.string.shortcut_search_hint),
-                    color = Morandi.subText.copy(alpha = 0.6f),
-                    fontSize = 12.sp,
-                )
-            }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(color = Morandi.text, fontSize = 12.sp),
-                cursorBrush = SolidColor(Morandi.accent),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { onFocusChanged(it.isFocused) },
-            )
-        }
-        if (query.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(Theme.cornerShape(12.dp))
-                    .clickable { onQueryChange("") },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_x),
-                    contentDescription = stringResource(R.string.common_clear),
-                    tint = Morandi.subText,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-        }
     }
 }
 
@@ -494,11 +417,12 @@ private fun ShortcutCategoryBar(
     showPluginsCategory: Boolean,
     onSelect: (ShortcutCategory?) -> Unit,
 ) {
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(Theme.cornerShape(11.dp))
-            .background(Morandi.panelHi.copy(alpha = 0.4f))
+            .clip(RevoTheme.corners.shape(11.dp))
+            .background(colors.panelHi.copy(alpha = 0.4f))
             .horizontalScroll(rememberScrollState())
             .padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -528,10 +452,11 @@ private fun ShortcutChip(
     hasConflict: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier
-            .clip(Theme.cornerShape(8.dp))
-            .background(if (selected) Morandi.panel else Color.Transparent)
+            .clip(RevoTheme.corners.shape(8.dp))
+            .background(if (selected) colors.panel else Color.Transparent)
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -539,7 +464,7 @@ private fun ShortcutChip(
     ) {
         Text(
             label,
-            color = if (selected) Morandi.accent else Morandi.subText,
+            color = if (selected) colors.accent else colors.subText,
             fontSize = 11.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         )
@@ -548,7 +473,7 @@ private fun ShortcutChip(
                 modifier = Modifier
                     .size(5.dp)
                     .clip(CircleShape)
-                    .background(Morandi.error),
+                    .background(colors.error),
             )
         }
     }
@@ -560,6 +485,7 @@ private fun ShortcutSchemeRow(
     onOpenPresets: () -> Unit,
     onOpenScheme: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -568,21 +494,21 @@ private fun ShortcutSchemeRow(
         Row(
             modifier = Modifier
                 .weight(1f)
-                .clip(ChipShape)
-                .background(Morandi.panelHi.copy(alpha = 0.5f))
+                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                .background(colors.panelHi.copy(alpha = 0.5f))
                 .clickable { onOpenPresets() }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 stringResource(R.string.shortcut_preset_label),
-                color = Morandi.subText,
+                color = colors.subText,
                 fontSize = 11.sp,
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 presetLabel,
-                color = Morandi.text,
+                color = colors.text,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
@@ -590,14 +516,14 @@ private fun ShortcutSchemeRow(
             Icon(
                 painter = painterResource(R.drawable.ic_chevron),
                 contentDescription = null,
-                tint = Morandi.subText.copy(alpha = 0.5f),
+                tint = colors.subText.copy(alpha = 0.5f),
                 modifier = Modifier.size(13.dp),
             )
         }
         Row(
             modifier = Modifier
-                .clip(ChipShape)
-                .background(Morandi.panelHi.copy(alpha = 0.5f))
+                .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                .background(colors.panelHi.copy(alpha = 0.5f))
                 .clickable { onOpenScheme() }
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -605,13 +531,13 @@ private fun ShortcutSchemeRow(
             Icon(
                 painter = painterResource(R.drawable.ic_copy),
                 contentDescription = null,
-                tint = Morandi.icon,
+                tint = colors.icon,
                 modifier = Modifier.size(13.dp),
             )
             Spacer(Modifier.width(5.dp))
             Text(
                 stringResource(R.string.shortcut_scheme_title),
-                color = Morandi.text,
+                color = colors.text,
                 fontSize = 11.sp,
             )
         }
@@ -627,11 +553,12 @@ private fun ShortcutRow(
     onRecord: () -> Unit,
     onReset: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(Theme.cornerShape(8.dp))
-            .background(if (hasConflict) Morandi.error.copy(alpha = 0.09f) else Color.Transparent)
+            .clip(RevoTheme.corners.shape(8.dp))
+            .background(if (hasConflict) colors.error.copy(alpha = 0.09f) else Color.Transparent)
             .clickable { onRecord() }
             .padding(start = 8.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -640,14 +567,14 @@ private fun ShortcutRow(
             Icon(
                 painter = painterResource(R.drawable.ic_alert_triangle),
                 contentDescription = stringResource(R.string.shortcut_conflict_title),
-                tint = Morandi.error,
+                tint = colors.error,
                 modifier = Modifier.size(13.dp),
             )
             Spacer(Modifier.width(5.dp))
         }
         Text(
             title,
-            color = if (hasConflict) Morandi.error else Morandi.text,
+            color = if (hasConflict) colors.error else colors.text,
             fontSize = 12.sp,
             fontWeight = if (hasConflict) FontWeight.Medium else FontWeight.Normal,
             modifier = Modifier.weight(1f),
@@ -656,10 +583,10 @@ private fun ShortcutRow(
             Icon(
                 painter = painterResource(R.drawable.ic_refresh),
                 contentDescription = stringResource(R.string.shortcut_reset_row),
-                tint = Morandi.accent.copy(alpha = 0.75f),
+                tint = colors.accent.copy(alpha = 0.75f),
                 modifier = Modifier
                     .size(18.dp)
-                    .clip(Theme.cornerShape(9.dp))
+                    .clip(RevoTheme.corners.shape(9.dp))
                     .clickable { onReset() }
                     .padding(3.dp),
             )
@@ -691,19 +618,20 @@ private fun ShortcutKeyCapsule(
     text: String,
     state: CapsuleState,
 ) {
+    val colors = RevoTheme.colors
     val background = when (state) {
-        CapsuleState.BOUND -> Morandi.accent.copy(alpha = 0.14f)
-        CapsuleState.EMPTY -> Morandi.panelHi.copy(alpha = 0.35f)
-        CapsuleState.CONFLICT -> Morandi.error.copy(alpha = 0.16f)
+        CapsuleState.BOUND -> colors.accent.copy(alpha = 0.14f)
+        CapsuleState.EMPTY -> colors.panelHi.copy(alpha = 0.35f)
+        CapsuleState.CONFLICT -> colors.error.copy(alpha = 0.16f)
     }
     val content = when (state) {
-        CapsuleState.BOUND -> Morandi.accent
-        CapsuleState.EMPTY -> Morandi.subText.copy(alpha = 0.55f)
-        CapsuleState.CONFLICT -> Morandi.error
+        CapsuleState.BOUND -> colors.accent
+        CapsuleState.EMPTY -> colors.subText.copy(alpha = 0.55f)
+        CapsuleState.CONFLICT -> colors.error
     }
     Box(
         modifier = Modifier
-            .clip(Theme.cornerShape(6.dp))
+            .clip(RevoTheme.corners.shape(6.dp))
             .background(background)
             .padding(horizontal = 7.dp, vertical = 3.dp),
     ) {
@@ -723,51 +651,26 @@ internal fun ShortcutGlobalOptions(
     holdTemporary: Boolean,
     onHoldTemporaryChange: (Boolean) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(BlockShape)
-            .background(Morandi.panelHi.copy(alpha = 0.38f))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        ShortcutOptionRow(
+    val colors = RevoTheme.colors
+    RevoSettingCard {
+        RevoSettingSwitch(
             title = stringResource(R.string.shortcut_hold_temporary),
-            desc = stringResource(R.string.shortcut_hold_temporary_desc),
+            summary = stringResource(R.string.shortcut_hold_temporary_desc),
             checked = holdTemporary,
             onCheckedChange = onHoldTemporaryChange,
         )
-        ShortcutOptionRow(
+        RevoSettingSwitch(
             title = stringResource(R.string.shortcut_auto_repeat),
-            desc = stringResource(R.string.shortcut_auto_repeat_desc),
+            summary = stringResource(R.string.shortcut_auto_repeat_desc),
             checked = autoRepeat,
             onCheckedChange = onAutoRepeatChange,
         )
         Text(
             stringResource(R.string.shortcut_space_hint),
-            color = Morandi.subText.copy(alpha = 0.75f),
+            color = colors.subText,
             fontSize = 10.sp,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         )
-    }
-}
-
-@Composable
-private fun ShortcutOptionRow(
-    title: String,
-    desc: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(title, color = Morandi.text, fontSize = 12.sp)
-            Text(desc, color = Morandi.subText, fontSize = 10.sp)
-        }
-        ReSwitch(checked = checked, onChecked = onCheckedChange)
     }
 }
 
@@ -782,6 +685,7 @@ private fun ShortcutRecordDialog(
     onDismiss: () -> Unit,
     onSave: (List<String>) -> Unit,
 ) {
+    val colors = RevoTheme.colors
     // 录制期间让全局快捷键与手写笔按键全部让路
     DisposableEffect(Unit) {
         vm.isShortcutRecordingActive = true
@@ -800,26 +704,22 @@ private fun ShortcutRecordDialog(
                 key.resolve(vm.shortcutInput.overrides, it) != com.reverie.paint.model.DragAction.OFF
             }
     }
-    val infiniteTransition = rememberInfiniteTransition(label = "listening_pulse")
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pulse_alpha",
-    )
+    val pulse = if (RevoTheme.motion == RevoMotion.Off) null else {
+        rememberInfiniteTransition(label = "listening_pulse").animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "pulse_alpha",
+        )
+    }
+    val pulseAlpha = pulse?.value ?: 1f
 
-    val maxDialogW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 24)
-        .coerceAtLeast(240).dp
-    Dialog(onDismissRequest = onDismiss) {
+    RevoDialogSurface(onDismissRequest = onDismiss, maxWidth = 420.dp) {
         Box(
             modifier = Modifier
-                .widthIn(min = minOf(340.dp, maxDialogW), max = minOf(420.dp, maxDialogW))
-                .fillMaxWidth(0.92f)
-                .clip(Theme.cornerShape(16.dp))
-                .background(Morandi.panel)
                 .focusRequester(focusRequester)
                 .focusable()
                 .onKeyEvent { event ->
@@ -836,7 +736,7 @@ private fun ShortcutRecordDialog(
                     if (activeSlot == 0) primary = keyStr else secondary = keyStr
                     true
                 }
-                .padding(16.dp),
+                .verticalScroll(rememberScrollState()),
         ) {
             LaunchedEffect(Unit) {
                 try {
@@ -847,13 +747,13 @@ private fun ShortcutRecordDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     stringResource(R.string.settings_shortcut_dialog_title),
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     def.dynamicLabel ?: stringResource(def.nameRes),
-                    color = Morandi.accent,
+                    color = colors.accent,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -876,17 +776,17 @@ private fun ShortcutRecordDialog(
                 )
 
                 if (reserved) Text(stringResource(R.string.shortcut_modifier_reserved),
-                    color = Morandi.error, fontSize = 11.sp)
+                    color = colors.error, fontSize = 11.sp)
                 if (def.holdTemporary && vm.shortcutHoldTemporaryTools) {
                     Text(
                         stringResource(R.string.shortcut_hold_temporary_hint),
-                        color = Morandi.accent.copy(alpha = 0.8f),
+                        color = colors.accent.copy(alpha = 0.8f),
                         fontSize = 10.sp,
                     )
                 }
                 Text(
                     stringResource(R.string.shortcut_record_hint),
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 10.sp,
                 )
 
@@ -895,45 +795,23 @@ private fun ShortcutRecordDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        stringResource(R.string.shortcut_record_clear),
-                        color = Morandi.subText,
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .clip(Theme.cornerShape(8.dp))
-                            .clickable {
-                                if (activeSlot == 0) primary = "" else secondary = ""
-                            }
-                            .padding(8.dp),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            stringResource(R.string.common_cancel),
-                            color = Morandi.subText,
-                            fontSize = 12.sp,
-                            modifier = Modifier
-                                .clip(Theme.cornerShape(8.dp))
-                                .clickable { onDismiss() }
-                                .padding(8.dp),
-                        )
-                        Text(
-                            stringResource(R.string.common_save),
-                            color = Morandi.onAccent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(Morandi.accent)
-                                .clickable(enabled = !reserved) {
-                                    val keys = listOf(primary, secondary)
-                                        .map { it.trim() }
-                                        .filter { it.isNotEmpty() }
-                                        .distinctBy { normalizeShortcut(it) }
-                                    onSave(keys)
-                                }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
+                    RevoTextButton(onClick = {
+                        if (activeSlot == 0) primary = "" else secondary = ""
+                    }) { Text(stringResource(R.string.shortcut_record_clear), fontSize = 12.sp) }
+                    RevoTextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.common_cancel), fontSize = 12.sp)
                     }
+                    RevoTextButton(
+                        primary = true,
+                        enabled = !reserved,
+                        onClick = {
+                            val keys = listOf(primary, secondary)
+                                .map { it.trim() }
+                                .filter { it.isNotEmpty() }
+                                .distinctBy { normalizeShortcut(it) }
+                            onSave(keys)
+                        },
+                    ) { Text(stringResource(R.string.common_save), fontSize = 12.sp) }
                 }
             }
         }
@@ -949,15 +827,17 @@ private fun ShortcutSlotField(
     onClick: () -> Unit,
     onClear: (() -> Unit)? = null,
 ) {
+    val colors = RevoTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = Morandi.subText, fontSize = 10.sp)
+        Text(label, color = colors.subText, fontSize = 10.sp)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp)
-                .clip(Theme.cornerShape(10.dp))
+                .clip(RevoTheme.corners.shape(10.dp))
                 .background(
-                    if (active) Morandi.accent.copy(alpha = 0.12f + 0.08f * pulseAlpha) else Morandi.panelHi.copy(alpha = 0.45f)
+                    if (active) colors.accent.copy(alpha = 0.12f + 0.08f * pulseAlpha)
+                    else colors.panelHi.copy(alpha = 0.45f)
                 )
                 .clickable { onClick() }
                 .padding(horizontal = 12.dp),
@@ -965,7 +845,7 @@ private fun ShortcutSlotField(
         ) {
             Text(
                 value.ifBlank { stringResource(R.string.shortcut_slot_empty) },
-                color = if (value.isBlank()) Morandi.subText else Morandi.text,
+                color = if (value.isBlank()) colors.subText else colors.text,
                 fontSize = 13.sp,
                 fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
             )
@@ -979,11 +859,11 @@ private fun ShortcutSlotField(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
-                            .background(Morandi.accent.copy(alpha = pulseAlpha)),
+                            .background(colors.accent.copy(alpha = pulseAlpha)),
                     )
                     Text(
                         stringResource(R.string.settings_shortcut_press_key),
-                        color = Morandi.accent.copy(alpha = pulseAlpha),
+                        color = colors.accent.copy(alpha = pulseAlpha),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -994,14 +874,14 @@ private fun ShortcutSlotField(
                 Box(
                     modifier = Modifier
                         .size(24.dp)
-                        .clip(Theme.cornerShape(12.dp))
+                        .clip(RevoTheme.corners.shape(12.dp))
                         .clickable { onClear() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_x),
                         contentDescription = stringResource(R.string.common_clear),
-                        tint = Morandi.subText,
+                        tint = colors.subText,
                         modifier = Modifier.size(13.dp),
                     )
                 }
@@ -1021,24 +901,22 @@ private fun ShortcutConflictDialog(
     onCancel: () -> Unit,
     onReplace: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        title = {
+    val colors = RevoTheme.colors
+    RevoDialogSurface(onDismissRequest = onCancel) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(R.string.shortcut_conflict_title),
-                color = Morandi.text,
+                color = colors.text,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
             )
-        },
-        text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     stringResource(
                         R.string.shortcut_conflict_message,
                         request.keys.joinToString(", "),
                     ),
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 12.sp,
                 )
                 request.conflicts.forEach { conflicting ->
@@ -1049,7 +927,7 @@ private fun ShortcutConflictDialog(
                         Icon(
                             painter = painterResource(R.drawable.ic_alert_triangle),
                             contentDescription = null,
-                            tint = Morandi.error,
+                            tint = colors.error,
                             modifier = Modifier.size(12.dp),
                         )
                         Spacer(Modifier.width(6.dp))
@@ -1057,29 +935,18 @@ private fun ShortcutConflictDialog(
                             (conflicting.dynamicLabel ?: stringResource(conflicting.nameRes)) + " · " +
                                 if (kept.isEmpty()) stringResource(R.string.shortcut_none)
                                 else stringResource(R.string.shortcut_preserved, kept.joinToString()),
-                            color = Morandi.text,
+                            color = colors.text,
                             fontSize = 12.sp,
                         )
                     }
                 }
             }
-        },
-        confirmButton = {
-            DialogActionText(
-                text = stringResource(R.string.shortcut_transfer),
-                color = Morandi.accent,
-                bold = true,
-            ) { onReplace() }
-        },
-        dismissButton = {
-            DialogActionText(
-                text = stringResource(R.string.shortcut_conflict_keep),
-                color = Morandi.subText,
-            ) { onCancel() }
-        },
-        containerColor = Morandi.panel,
-        shape = Theme.cornerShape(16.dp),
-    )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                RevoTextButton(onClick = onCancel) { Text(stringResource(R.string.shortcut_conflict_keep)) }
+                RevoTextButton(onClick = onReplace, primary = true) { Text(stringResource(R.string.shortcut_transfer)) }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1088,89 +955,23 @@ private fun ShortcutPresetDialog(
     onDismiss: () -> Unit,
     onPick: (ShortcutPreset) -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(R.string.shortcut_preset_dialog_title),
-                color = Morandi.text,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    stringResource(R.string.shortcut_preset_hint),
-                    color = Morandi.subText,
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(bottom = 6.dp),
+    val colors = RevoTheme.colors
+    RevoDialogSurface(onDismissRequest = onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.shortcut_preset_dialog_title), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.shortcut_preset_hint), color = colors.subText, fontSize = 11.sp)
+            ShortcutPreset.entries.forEach { preset ->
+                RevoRadioRow(
+                    title = stringResource(preset.labelRes),
+                    selected = preset == activePreset,
+                    onClick = { onPick(preset) },
                 )
-                ShortcutPreset.entries.forEach { preset ->
-                    val selected = preset == activePreset
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(Theme.cornerShape(9.dp))
-                            .background(if (selected) Morandi.accent.copy(alpha = 0.12f) else Color.Transparent)
-                            .clickable { onPick(preset) }
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_grid),
-                            contentDescription = null,
-                            tint = if (selected) Morandi.accent else Morandi.subText.copy(alpha = 0.8f),
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            stringResource(preset.labelRes),
-                            color = if (selected) Morandi.accent else Morandi.text,
-                            fontSize = 13.sp,
-                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (selected) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = null,
-                                tint = Morandi.accent,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
-                }
             }
-        },
-        confirmButton = {
-            DialogActionText(
-                text = stringResource(R.string.common_close),
-                color = Morandi.accent,
-            ) { onDismiss() }
-        },
-        containerColor = Morandi.panel,
-        shape = Theme.cornerShape(16.dp),
-    )
-}
-
-@Composable
-private fun DialogActionText(
-    text: String,
-    color: Color,
-    bold: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Text(
-        text,
-        color = color,
-        fontSize = 13.sp,
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-        modifier = Modifier
-            .clip(Theme.cornerShape(8.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-    )
+            RevoTextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.common_close))
+            }
+        }
+    }
 }
 
 @Composable
@@ -1180,6 +981,7 @@ private fun ShortcutSchemeDialog(
     onImport: (Map<String, List<String>>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     var mode by remember { mutableIntStateOf(0) } // 0 = 导出, 1 = 导入
     var importText by remember { mutableStateOf("") }
@@ -1187,158 +989,98 @@ private fun ShortcutSchemeDialog(
     fun clipboard(): android.content.ClipboardManager? =
         context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
 
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .width(320.dp)
-                .clip(Theme.cornerShape(16.dp))
-                .background(Morandi.panel)
-                .padding(14.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(R.string.shortcut_scheme_title),
-                    color = Morandi.text,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Row(
+    RevoDialogSurface(onDismissRequest = onDismiss, maxWidth = 360.dp) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.shortcut_scheme_title), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            RevoSegmentedBar(
+                labels = listOf(
+                    stringResource(R.string.shortcut_scheme_export),
+                    stringResource(R.string.shortcut_scheme_import),
+                ),
+                selectedIndex = mode,
+                onSelect = { mode = it },
+            )
+            Text(
+                stringResource(
+                    if (mode == 0) R.string.shortcut_scheme_export_hint else R.string.shortcut_scheme_import_hint
+                ),
+                color = colors.subText.copy(alpha = 0.85f),
+                fontSize = 10.sp,
+            )
+
+            if (mode == 0) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.panelHi.copy(alpha = 0.45f))
-                        .padding(3.dp),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        .heightIn(max = 160.dp)
+                        .clip(RevoTheme.corners.shape(10.dp))
+                        .background(colors.panelHi.copy(alpha = 0.32f))
+                        .verticalScroll(rememberScrollState())
+                        .padding(10.dp),
                 ) {
-                    listOf(
-                        stringResource(R.string.shortcut_scheme_export),
-                        stringResource(R.string.shortcut_scheme_import),
-                    ).forEachIndexed { index, label ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(if (mode == index) Morandi.panel else Color.Transparent)
-                                .clickable { mode = index }
-                                .padding(vertical = 7.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                label,
-                                color = if (mode == index) Morandi.accent else Morandi.subText,
-                                fontSize = 12.sp,
-                                fontWeight = if (mode == index) FontWeight.Bold else FontWeight.Normal,
-                            )
-                        }
-                    }
+                    Text(
+                        exported.ifBlank { stringResource(R.string.shortcut_none) },
+                        color = colors.text,
+                        fontSize = 10.sp,
+                    )
                 }
-
-                Text(
-                    stringResource(
-                        if (mode == 0) R.string.shortcut_scheme_export_hint else R.string.shortcut_scheme_import_hint
-                    ),
-                    color = Morandi.subText.copy(alpha = 0.85f),
-                    fontSize = 10.sp,
+            } else {
+                RevoTextInput(
+                    value = importText,
+                    onValueChange = { importText = it },
+                    placeholder = stringResource(R.string.shortcut_scheme_import_hint),
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth().height(120.dp),
                 )
+            }
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (mode == 0) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 160.dp)
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(Morandi.panelHi.copy(alpha = 0.32f))
-                            .verticalScroll(rememberScrollState())
-                            .padding(10.dp),
+                    SchemeActionButton(
+                        label = stringResource(R.string.shortcut_scheme_copy),
+                        primary = false,
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Text(
-                            exported.ifBlank { stringResource(R.string.shortcut_none) },
-                            color = Morandi.text,
-                            fontSize = 10.sp,
+                        clipboard()?.setPrimaryClip(
+                            android.content.ClipData.newPlainText("ReveriePaint Shortcuts", exported)
                         )
+                        vm.showActionToast(R.string.shortcut_scheme_copied, R.drawable.ic_copy)
                     }
                 } else {
-                    if (importText.isNotEmpty()) TextInputGuard(vm)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp)
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(Morandi.panelHi.copy(alpha = 0.32f))
-                            .padding(10.dp),
+                    SchemeActionButton(
+                        label = stringResource(R.string.shortcut_scheme_paste),
+                        primary = false,
+                        modifier = Modifier.weight(1f),
                     ) {
-                        if (importText.isEmpty()) {
-                            Text(
-                                stringResource(R.string.shortcut_scheme_import_hint),
-                                color = Morandi.subText.copy(alpha = 0.55f),
-                                fontSize = 10.sp,
-                            )
+                        val text = clipboard()?.primaryClip?.takeIf { it.itemCount > 0 }
+                            ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
+                        if (text.isBlank()) {
+                            vm.showActionToast(R.string.shortcut_scheme_clipboard_empty, R.drawable.ic_copy)
+                        } else {
+                            importText = text
                         }
-                        BasicTextField(
-                            value = importText,
-                            onValueChange = { importText = it },
-                            textStyle = TextStyle(color = Morandi.text, fontSize = 10.sp),
-                            cursorBrush = SolidColor(Morandi.accent),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
                     }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (mode == 0) {
-                        SchemeActionButton(
-                            label = stringResource(R.string.shortcut_scheme_copy),
-                            primary = false,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            clipboard()?.setPrimaryClip(
-                                android.content.ClipData.newPlainText("ReveriePaint Shortcuts", exported)
-                            )
-                            vm.showActionToast(R.string.shortcut_scheme_copied, R.drawable.ic_copy)
-                        }
-                    } else {
-                        SchemeActionButton(
-                            label = stringResource(R.string.shortcut_scheme_paste),
-                            primary = false,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            val text = clipboard()?.primaryClip?.takeIf { it.itemCount > 0 }
-                                ?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                            if (text.isBlank()) {
-                                vm.showActionToast(R.string.shortcut_scheme_clipboard_empty, R.drawable.ic_copy)
-                            } else {
-                                importText = text
-                            }
-                        }
-                        SchemeActionButton(
-                            label = stringResource(R.string.common_confirm),
-                            primary = true,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            val imported = decodeShortcutBindings(importText)
-                            if (imported.isEmpty()) {
-                                vm.showActionToast(R.string.shortcut_import_invalid, R.drawable.ic_alert_triangle)
-                            } else {
-                                onImport(mergeShortcutScheme(vm.shortcutBindings, imported))
-                                onDismiss()
-                            }
+                    SchemeActionButton(
+                        label = stringResource(R.string.common_confirm),
+                        primary = true,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        val imported = decodeShortcutBindings(importText)
+                        if (imported.isEmpty()) {
+                            vm.showActionToast(R.string.shortcut_import_invalid, R.drawable.ic_alert_triangle)
+                        } else {
+                            onImport(mergeShortcutScheme(vm.shortcutBindings, imported))
+                            onDismiss()
                         }
                     }
                 }
+            }
 
-                Text(
-                    stringResource(R.string.common_close),
-                    color = Morandi.subText,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .align(Alignment.End)
-                        .clip(Theme.cornerShape(8.dp))
-                        .clickable { onDismiss() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                )
+            RevoTextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.common_close))
             }
         }
     }
@@ -1351,19 +1093,7 @@ private fun SchemeActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Box(
-        modifier = modifier
-            .height(36.dp)
-            .clip(Theme.cornerShape(10.dp))
-            .background(if (primary) Morandi.accent else Morandi.panelHi.copy(alpha = 0.45f))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = if (primary) Morandi.onAccent else Morandi.text,
-            fontSize = 12.sp,
-            fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
-        )
+    RevoTextButton(onClick = onClick, modifier = modifier, primary = primary) {
+        Text(label, fontSize = 12.sp)
     }
 }

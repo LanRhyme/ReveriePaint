@@ -4,25 +4,19 @@
 
 package com.reverie.paint.ui.home
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeveloperMode
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import top.reverienook.revo.ui.RevoSettingGroup
+import top.reverienook.revo.ui.RevoSettingNavigation
 
 /**
  * 隐私与高级: 崩溃遥测、参考图缓存与开发者选项。
@@ -45,42 +39,31 @@ internal fun PrivacyAdvancedSettingsSubPage(
         return
     }
 
-    SettingsScrollContainer(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    PaintSettingsPage(
+        title = R.string.settings_privacy_advanced,
+        subtitle = R.string.settings_privacy_advanced_sub,
+        showBackButton = showBackButton,
+        compact = compact,
+        onBack = onBack,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = LocalSettingsContentMaxWidth.current)
-                .padding(horizontal = if (compact) 12.dp else 20.dp, vertical = if (compact) 12.dp else 20.dp),
-        ) {
-            SettingSubPageHeader(
-                title = stringResource(R.string.settings_privacy_advanced),
-                subtitle = stringResource(R.string.settings_privacy_advanced_sub),
-                showBackButton = showBackButton,
-                compact = compact,
-                onBack = onBack,
-            )
+        // 隐私 (崩溃遥测自动上报, 未配置端点时整节不渲染)
+        TelemetrySettingsSection()
 
-            // 隐私 (崩溃遥测自动上报, 未配置端点时整节不渲染)
-            TelemetrySettingsSection()
+        // 参考图缓存
+        ReferenceCacheSettings(vm = vm)
 
-            // 参考图缓存
-            ReferenceCacheSettings(vm = vm)
-
-            // 高级
-            SettingCategoryTitle(stringResource(R.string.settings_category_advanced))
-            SettingGroup {
-                SettingNavGroupItem(
-                    icon = Icons.Rounded.DeveloperMode,
-                    title = stringResource(R.string.settings_developer_options),
+        // 高级
+        SettingCategoryTitle(stringResource(R.string.settings_category_advanced))
+        val developer = stringResource(R.string.settings_developer_options)
+        RevoSettingGroup {
+            searchItem(developer) { title ->
+                RevoSettingNavigation(
+                    icon = { SettingIcon(Icons.Rounded.DeveloperMode, tint = LocalContentColor.current) },
+                    title = title,
                     summary = stringResource(R.string.settings_developer_options_sub),
-                    shape = settingGroupShape(0, 1),
                     onClick = { showDeveloperSettings = true },
                 )
             }
-
-            Spacer(Modifier.height(80.dp))
         }
     }
 }

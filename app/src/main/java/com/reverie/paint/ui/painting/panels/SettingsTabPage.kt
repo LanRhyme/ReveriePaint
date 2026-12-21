@@ -4,34 +4,25 @@
 
 package com.reverie.paint.ui.painting.panels
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
-import com.reverie.paint.model.GestureAction
-import com.reverie.paint.model.GestureConfig
-import com.reverie.paint.model.GestureTrigger
-import com.reverie.paint.model.labelRes
-import com.reverie.paint.model.descRes
-import com.reverie.paint.model.iconRes
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -40,9 +31,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import com.reverie.paint.ui.components.verticalFeatherEdge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,11 +44,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,32 +55,42 @@ import com.reverie.paint.core.*
 import com.reverie.paint.model.BackKeyAction
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.EyedropperOffsetDirection
+import com.reverie.paint.model.GestureAction
+import com.reverie.paint.model.GestureConfig
+import com.reverie.paint.model.GestureTrigger
 import com.reverie.paint.model.RotationSnap
-import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
-import com.reverie.paint.ui.components.LiquidSegmentedBar
+import com.reverie.paint.model.descRes
+import com.reverie.paint.model.iconRes
+import com.reverie.paint.model.labelRes
 import com.reverie.paint.ui.components.QuickSliderStyleSelector
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.noRippleClickable
-import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Theme
-import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.components.verticalFeatherEdge
+import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
+import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoRadioButton
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.revoHover
 
 @Composable
 internal fun SettingsTabPage(
     vm: PaintViewModel,
     onClose: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
+    val motion = RevoTheme.motion
     var currentSubPage by remember { mutableStateOf<String?>(null) }
     var canvasEditMenuCustomizeOpen by remember { mutableStateOf(false) }
     var selectingTriggerForAction by remember { mutableStateOf<GestureTrigger?>(null) }
 
     AnimatedVisibility(
         visible = canvasEditMenuCustomizeOpen,
-        enter = fadeIn(Motion.enterSpring()),
-        exit = fadeOut(Motion.exitTween(150)),
+        enter = fadeIn(motion.enterSpring()),
+        exit = fadeOut(motion.exitTween(150)),
     ) {
         CanvasEditMenuCustomizeDialog(vm, onDismiss = { canvasEditMenuCustomizeOpen = false })
     }
@@ -109,8 +107,8 @@ internal fun SettingsTabPage(
     AnimatedContent(
         targetState = currentSubPage,
         transitionSpec = {
-            fadeIn(tween(160, easing = FastOutSlowInEasing))
-                .togetherWith(fadeOut(tween(100)))
+            fadeIn(motion.enterSpring())
+                .togetherWith(fadeOut(motion.exitTween(100)))
         },
         label = "SettingsSubPageTransition",
     ) { subPage ->
@@ -140,7 +138,12 @@ internal fun SettingsTabPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(stringResource(R.string.settings_quick_slider), color = Morandi.text, fontSize = 13.sp)
+                            Text(
+                                stringResource(R.string.settings_quick_slider),
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                color = colors.text,
+                                fontSize = 13.sp,
+                            )
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -151,19 +154,11 @@ internal fun SettingsTabPage(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.clickable { vm.updateQuickSliderMode(1) },
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .border(
-                                                width = if (isFlow) 5.dp else 1.5.dp,
-                                                color = if (isFlow) Morandi.accent else Morandi.subText,
-                                                shape = CircleShape,
-                                            ),
-                                    )
+                                    RevoRadioButton(selected = isFlow, onClick = null)
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         stringResource(R.string.settings_quick_slider_flow),
-                                        color = if (isFlow) Morandi.text else Morandi.subText,
+                                        color = if (isFlow) colors.text else colors.subText,
                                         fontSize = 12.sp,
                                     )
                                 }
@@ -174,19 +169,11 @@ internal fun SettingsTabPage(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.clickable { vm.updateQuickSliderMode(0) },
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .border(
-                                                width = if (isOpacity) 5.dp else 1.5.dp,
-                                                color = if (isOpacity) Morandi.accent else Morandi.subText,
-                                                shape = CircleShape,
-                                            ),
-                                    )
+                                    RevoRadioButton(selected = isOpacity, onClick = null)
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         stringResource(R.string.settings_quick_slider_opacity),
-                                        color = if (isOpacity) Morandi.text else Morandi.subText,
+                                        color = if (isOpacity) colors.text else colors.subText,
                                         fontSize = 12.sp,
                                     )
                                 }
@@ -203,12 +190,12 @@ internal fun SettingsTabPage(
                         ) {
                             Text(
                                 text = stringResource(R.string.layout_quick_slider_style_title),
-                                color = Morandi.text,
+                                color = colors.text,
                                 fontSize = 13.sp,
                             )
                             Text(
                                 text = stringResource(R.string.layout_quick_slider_style_desc),
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = 11.sp,
                             )
                             Spacer(Modifier.height(8.dp))
@@ -231,18 +218,18 @@ internal fun SettingsTabPage(
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(R.string.settings_panel_pinning_title),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_panel_pinning_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.panelPinningEnabled,
-                                onChecked = { vm.updatePanelPinningEnabled(it) },
+                                onCheckedChange = { vm.updatePanelPinningEnabled(it) },
                             )
                         }
 
@@ -259,85 +246,65 @@ internal fun SettingsTabPage(
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(R.string.auto_hide_panels_on_stroke_title),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                 )
                                 Text(
                                     text = stringResource(R.string.auto_hide_panels_on_stroke_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.autoHidePanelsOnStroke,
-                                onChecked = { vm.updateAutoHidePanelsOnStroke(it) },
+                                onCheckedChange = { vm.updateAutoHidePanelsOnStroke(it) },
                             )
                         }
 
                         SettingsInnerDivider()
 
                         // ABR 导入混合模式策略 (柔和容错 vs 严格精准)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = stringResource(R.string.settings_abr_blend_policy_title),
-                                    color = Morandi.text,
-                                    fontSize = 13.sp,
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_abr_blend_policy_desc),
-                                    color = Morandi.subText,
-                                    fontSize = 11.sp,
-                                )
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Text(
+                                text = stringResource(R.string.settings_abr_blend_policy_title),
+                                color = colors.text,
+                                fontSize = 13.sp,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_abr_blend_policy_desc),
+                                color = colors.subText,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                val isCompat = vm.abrBlendPolicy == com.reverie.paint.core.AbrBlendModes.Policy.COMPAT_SAFE
+                                val isCompat = vm.abrBlendPolicy == AbrBlendModes.Policy.COMPAT_SAFE
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { vm.abrBlendPolicy = com.reverie.paint.core.AbrBlendModes.Policy.COMPAT_SAFE },
+                                    modifier = Modifier.clickable { vm.abrBlendPolicy = AbrBlendModes.Policy.COMPAT_SAFE },
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .border(
-                                                width = if (isCompat) 5.dp else 1.5.dp,
-                                                color = if (isCompat) Morandi.accent else Morandi.subText,
-                                                shape = CircleShape,
-                                            ),
-                                    )
+                                    RevoRadioButton(selected = isCompat, onClick = null)
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         stringResource(R.string.settings_abr_blend_policy_compat),
-                                        color = if (isCompat) Morandi.text else Morandi.subText,
+                                        color = if (isCompat) colors.text else colors.subText,
                                         fontSize = 12.sp,
                                     )
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { vm.abrBlendPolicy = com.reverie.paint.core.AbrBlendModes.Policy.PRECISION },
+                                    modifier = Modifier.clickable { vm.abrBlendPolicy = AbrBlendModes.Policy.PRECISION },
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .border(
-                                                width = if (!isCompat) 5.dp else 1.5.dp,
-                                                color = if (!isCompat) Morandi.accent else Morandi.subText,
-                                                shape = CircleShape,
-                                            ),
-                                    )
+                                    RevoRadioButton(selected = !isCompat, onClick = null)
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         stringResource(R.string.settings_abr_blend_policy_precision),
-                                        color = if (!isCompat) Morandi.text else Morandi.subText,
+                                        color = if (!isCompat) colors.text else colors.subText,
                                         fontSize = 12.sp,
                                     )
                                 }
@@ -357,18 +324,18 @@ internal fun SettingsTabPage(
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(R.string.settings_layer_header_inherit_alpha_title),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_layer_header_inherit_alpha_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.layerHeaderInheritAlpha,
-                                onChecked = { vm.updateLayerHeaderInheritAlpha(it) },
+                                onCheckedChange = { vm.updateLayerHeaderInheritAlpha(it) },
                             )
                         }
 
@@ -385,18 +352,18 @@ internal fun SettingsTabPage(
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(R.string.settings_large_brush_guard_title),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_large_brush_guard_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.largeBrushGuardEnabled,
-                                onChecked = { vm.updateLargeBrushGuardEnabled(it) },
+                                onCheckedChange = { vm.updateLargeBrushGuardEnabled(it) },
                             )
                         }
                     }
@@ -411,10 +378,14 @@ internal fun SettingsTabPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(stringResource(R.string.settings_canvas_rotation), color = Morandi.text, fontSize = 13.sp)
-                            ReSwitch(
+                            Text(
+                                stringResource(R.string.settings_canvas_rotation),
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                color = colors.text, fontSize = 13.sp,
+                            )
+                            RevoSwitch(
                                 checked = vm.canvasRotationEnabled,
-                                onChecked = { vm.updateCanvasRotationEnabled(it) },
+                                onCheckedChange = { vm.updateCanvasRotationEnabled(it) },
                             )
                         }
 
@@ -434,7 +405,7 @@ internal fun SettingsTabPage(
                                 ) {
                                     Text(
                                         stringResource(R.string.settings_canvas_rotation_snap),
-                                        color = Morandi.text,
+                                        color = colors.text,
                                         fontSize = 13.sp,
                                     )
                                     Text(
@@ -446,7 +417,7 @@ internal fun SettingsTabPage(
                                                 vm.canvasRotationSnapDegrees.roundToInt(),
                                             )
                                         },
-                                        color = Morandi.accent,
+                                        color = colors.accent,
                                         fontSize = 12.sp,
                                     )
                                 }
@@ -454,9 +425,11 @@ internal fun SettingsTabPage(
                                 Spacer(Modifier.height(8.dp))
 
                                 // 0 ~ MAX 映射到 0~1; 拖到最左即关闭吸附
-                                ReSlider(
-                                    value = (vm.canvasRotationSnapDegrees / RotationSnap.MAX_THRESHOLD_DEGREES).coerceIn(0f, 1f),
-                                    onValue = { frac ->
+                                RevoSlider(
+                                    modifier = Modifier.height(20.dp),
+                                    value = (vm.canvasRotationSnapDegrees / RotationSnap.MAX_THRESHOLD_DEGREES)
+                                        .coerceIn(0f, 1f),
+                                    onValueChange = { frac ->
                                         vm.updateCanvasRotationSnapDegrees(frac * RotationSnap.MAX_THRESHOLD_DEGREES)
                                     },
                                 )
@@ -473,10 +446,14 @@ internal fun SettingsTabPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(stringResource(R.string.settings_magnification_interpolation), color = Morandi.text, fontSize = 13.sp)
-                            ReSwitch(
+                            Text(
+                                stringResource(R.string.settings_magnification_interpolation),
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                color = colors.text, fontSize = 13.sp,
+                            )
+                            RevoSwitch(
                                 checked = vm.magnificationInterpolation,
-                                onChecked = { vm.updateMagnificationInterpolation(it) },
+                                onCheckedChange = { vm.updateMagnificationInterpolation(it) },
                             )
                         }
 
@@ -490,10 +467,15 @@ internal fun SettingsTabPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(stringResource(R.string.settings_pixel_grid), color = Morandi.text, fontSize = 13.sp)
-                            ReSwitch(
+                            Text(
+                                stringResource(R.string.settings_pixel_grid),
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                color = colors.text,
+                                fontSize = 13.sp,
+                            )
+                            RevoSwitch(
                                 checked = vm.pixelGridEnabled,
-                                onChecked = { vm.updatePixelGridEnabled(it) },
+                                onCheckedChange = { vm.updatePixelGridEnabled(it) },
                             )
                         }
 
@@ -507,10 +489,15 @@ internal fun SettingsTabPage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(stringResource(R.string.settings_undo_toast), color = Morandi.text, fontSize = 13.sp)
-                            ReSwitch(
+                            Text(
+                                stringResource(R.string.settings_undo_toast),
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                color = colors.text,
+                                fontSize = 13.sp,
+                            )
+                            RevoSwitch(
                                 checked = vm.undoToastEnabled,
-                                onChecked = { vm.updateUndoToastEnabled(it) },
+                                onCheckedChange = { vm.updateUndoToastEnabled(it) },
                             )
                         }
 
@@ -527,18 +514,18 @@ internal fun SettingsTabPage(
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(R.string.settings_transform_toast_title),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_transform_toast_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.transformToastEnabled,
-                                onChecked = { vm.updateTransformToastEnabled(it) },
+                                onCheckedChange = { vm.updateTransformToastEnabled(it) },
                             )
                         }
 
@@ -555,18 +542,18 @@ internal fun SettingsTabPage(
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(R.string.settings_undo_scrub_bar_title),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_undo_scrub_bar_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.undoBarEnabled,
-                                onChecked = { vm.updateUndoBarEnabled(it) },
+                                onCheckedChange = { vm.updateUndoBarEnabled(it) },
                             )
                         }
 
@@ -583,18 +570,18 @@ internal fun SettingsTabPage(
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(R.string.settings_layer_flash),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_layer_flash_sub),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.layerFlashEnabled,
-                                onChecked = { vm.updateLayerFlashEnabled(it) },
+                                onCheckedChange = { vm.updateLayerFlashEnabled(it) },
                             )
                         }
 
@@ -611,18 +598,18 @@ internal fun SettingsTabPage(
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                                 Text(
                                     text = stringResource(R.string.settings_brush_size_scales_with_canvas_title),
-                                    color = Morandi.text,
+                                    color = colors.text,
                                     fontSize = 13.sp,
                                 )
                                 Text(
                                     text = stringResource(R.string.settings_brush_size_scales_with_canvas_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.brushSizeScalesWithCanvas,
-                                onChecked = { vm.updateBrushSizeScalesWithCanvas(it) },
+                                onCheckedChange = { vm.updateBrushSizeScalesWithCanvas(it) },
                             )
                         }
                     }
@@ -652,7 +639,7 @@ internal fun SettingsTabPage(
                     // 卡片 1: 画笔触控调节 (独立的连续交互开关)
                     Text(
                         stringResource(R.string.gesture_brush_adjust_group),
-                        color = Morandi.accent,
+                        color = colors.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 4.dp, top = 2.dp),
@@ -666,12 +653,18 @@ internal fun SettingsTabPage(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(stringResource(R.string.brush_slide_adjust_title), color = Morandi.text, fontSize = 13.sp)
-                                Text(stringResource(R.string.brush_slide_adjust_desc), color = Morandi.subText, fontSize = 11.sp)
+                                Text(
+                                    stringResource(R.string.brush_slide_adjust_title),
+                                    color = colors.text, fontSize = 13.sp,
+                                )
+                                Text(
+                                    stringResource(R.string.brush_slide_adjust_desc),
+                                    color = colors.subText, fontSize = 11.sp,
+                                )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.brushSlideAdjustEnabled,
-                                onChecked = { vm.updateBrushSlideAdjustEnabled(it) },
+                                onCheckedChange = { vm.updateBrushSlideAdjustEnabled(it) },
                             )
                         }
                     }
@@ -679,7 +672,7 @@ internal fun SettingsTabPage(
                     // 卡片 2: 快捷手势映射 (核心离散手势)
                     Text(
                         stringResource(R.string.gesture_mappings_title),
-                        color = Morandi.accent,
+                        color = colors.accent,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 4.dp, top = 4.dp),
@@ -711,7 +704,7 @@ internal fun SettingsTabPage(
                             if (trigger == GestureTrigger.THREE_FINGER_SWIPE_DOWN && vm.brushSlideAdjustEnabled) {
                                 Text(
                                     stringResource(R.string.gesture_three_finger_slide_priority_hint),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                                 )
@@ -723,12 +716,12 @@ internal fun SettingsTabPage(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
                                     horizontalArrangement = Arrangement.End,
                                 ) {
-                                    ReTextButton(
-                                        text = stringResource(R.string.canvas_edit_customize),
+                                    RevoTextButton(
                                         onClick = { canvasEditMenuCustomizeOpen = true },
-                                        textColor = Morandi.accent,
-                                        fontSize = 12.sp,
-                                    )
+                                        contentColor = colors.accent,
+                                    ) {
+                                        Text(stringResource(R.string.canvas_edit_customize), fontSize = 12.sp)
+                                    }
                                 }
                             }
                         }
@@ -738,13 +731,16 @@ internal fun SettingsTabPage(
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            ReTextButton(
-                                text = stringResource(R.string.gesture_reset_defaults),
+                            RevoTextButton(
                                 onClick = { vm.resetGestureConfigToDefaults() },
-                                icon = R.drawable.ic_refresh,
-                                textColor = Morandi.accent,
-                                fontSize = 12.sp,
-                            )
+                                contentColor = colors.accent,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(16.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(stringResource(R.string.gesture_reset_defaults), fontSize = 12.sp)
+                                }
+                            }
                         }
                     }
 
@@ -753,14 +749,14 @@ internal fun SettingsTabPage(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(Theme.cornerShape(10.dp))
-                                .background(Morandi.panelHi.copy(alpha = 0.5f))
-                                .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
+                                .clip(RevoTheme.corners.shape(10.dp))
+                                .background(colors.panelHi.copy(alpha = 0.5f))
+                                .border(1.dp, colors.hairline, RevoTheme.corners.shape(10.dp))
                                 .padding(10.dp),
                         ) {
                             Text(
                                 stringResource(R.string.gesture_screenshot_tip),
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = 11.sp,
                                 lineHeight = 16.sp,
                             )
@@ -777,12 +773,18 @@ internal fun SettingsTabPage(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(stringResource(R.string.settings_pen_mode_single_finger_pan_title), color = Morandi.text, fontSize = 13.sp)
-                                Text(stringResource(R.string.settings_pen_mode_single_finger_pan_desc), color = Morandi.subText, fontSize = 11.sp)
+                                Text(
+                                    stringResource(R.string.settings_pen_mode_single_finger_pan_title),
+                                    color = colors.text, fontSize = 13.sp,
+                                )
+                                Text(
+                                    stringResource(R.string.settings_pen_mode_single_finger_pan_desc),
+                                    color = colors.subText, fontSize = 11.sp,
+                                )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.penModeSingleFingerPanEnabled,
-                                onChecked = { vm.updatePenModeSingleFingerPan(it) },
+                                onCheckedChange = { vm.updatePenModeSingleFingerPan(it) },
                             )
                         }
 
@@ -791,12 +793,12 @@ internal fun SettingsTabPage(
                         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             Text(
                                 stringResource(R.string.settings_back_key_title),
-                                color = Morandi.text,
+                                color = colors.text,
                                 fontSize = 13.sp,
                             )
                             Text(
                                 stringResource(R.string.settings_back_key_desc),
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = 11.sp,
                             )
 
@@ -806,8 +808,8 @@ internal fun SettingsTabPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(32.dp)
-                                    .clip(Theme.cornerShape(8.dp))
-                                    .background(Morandi.panel)
+                                    .clip(RevoTheme.corners.shape(8.dp))
+                                    .background(colors.panel)
                                     .padding(2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
@@ -817,14 +819,14 @@ internal fun SettingsTabPage(
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxHeight()
-                                            .clip(Theme.cornerShape(6.dp))
-                                            .background(if (isSelected) Morandi.accent else Color.Transparent)
+                                            .clip(RevoTheme.corners.shape(6.dp))
+                                            .background(if (isSelected) colors.accent else Color.Transparent)
                                             .clickable { vm.updateBackKeyAction(action) },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             stringResource(action.labelRes()),
-                                            color = if (isSelected) Morandi.onAccent else Morandi.subText,
+                                            color = if (isSelected) colors.onAccent else colors.subText,
                                             fontSize = 11.sp,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         )
@@ -843,12 +845,18 @@ internal fun SettingsTabPage(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(stringResource(R.string.settings_allow_edge_back_title), color = Morandi.text, fontSize = 13.sp)
-                                Text(stringResource(R.string.settings_allow_edge_back_desc), color = Morandi.subText, fontSize = 11.sp)
+                                Text(
+                                    stringResource(R.string.settings_allow_edge_back_title),
+                                    color = colors.text, fontSize = 13.sp,
+                                )
+                                Text(
+                                    stringResource(R.string.settings_allow_edge_back_desc),
+                                    color = colors.subText, fontSize = 11.sp,
+                                )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.allowEdgeBackGesture,
-                                onChecked = { vm.updateAllowEdgeBackGesture(it) },
+                                onCheckedChange = { vm.updateAllowEdgeBackGesture(it) },
                             )
                         }
 
@@ -862,12 +870,18 @@ internal fun SettingsTabPage(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(stringResource(R.string.settings_gesture_continuous_undo_title), color = Morandi.text, fontSize = 13.sp)
-                                Text(stringResource(R.string.settings_gesture_continuous_undo_desc), color = Morandi.subText, fontSize = 11.sp)
+                                Text(
+                                    stringResource(R.string.settings_gesture_continuous_undo_title),
+                                    color = colors.text, fontSize = 13.sp,
+                                )
+                                Text(
+                                    stringResource(R.string.settings_gesture_continuous_undo_desc),
+                                    color = colors.subText, fontSize = 11.sp,
+                                )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.gestureContinuousUndo,
-                                onChecked = { vm.updateGestureContinuousUndo(it) },
+                                onCheckedChange = { vm.updateGestureContinuousUndo(it) },
                             )
                         }
                     }
@@ -875,14 +889,14 @@ internal fun SettingsTabPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(Morandi.panelHi.copy(alpha = 0.5f))
-                            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
+                            .clip(RevoTheme.corners.shape(10.dp))
+                            .background(colors.panelHi.copy(alpha = 0.5f))
+                            .border(1.dp, colors.hairline, RevoTheme.corners.shape(10.dp))
                             .padding(10.dp),
                     ) {
                         Text(
                             stringResource(R.string.settings_gesture_pen_hint),
-                            color = Morandi.subText,
+                            color = colors.subText,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
                         )
@@ -914,17 +928,20 @@ internal fun SettingsTabPage(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(stringResource(R.string.settings_eyedropper_long_press_title), color = Morandi.text, fontSize = 13.sp)
+                                Text(
+                                    stringResource(R.string.settings_eyedropper_long_press_title),
+                                    color = colors.text, fontSize = 13.sp,
+                                )
                                 Text(
                                     if (vm.penOnlyMode) stringResource(R.string.settings_eyedropper_long_press_stylus_desc)
                                     else stringResource(R.string.settings_eyedropper_long_press_finger_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.longPressEyedropperEnabled,
-                                onChecked = { vm.updateLongPressEyedropperEnabled(it) },
+                                onCheckedChange = { vm.updateLongPressEyedropperEnabled(it) },
                             )
                         }
 
@@ -947,11 +964,15 @@ internal fun SettingsTabPage(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(stringResource(R.string.settings_eyedropper_sensitivity), color = Morandi.text, fontSize = 13.sp)
+                                    Text(
+                                        stringResource(R.string.settings_eyedropper_sensitivity),
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        color = colors.text, fontSize = 13.sp,
+                                    )
                                     Box(
                                         modifier = Modifier
-                                            .clip(Theme.cornerShape(4.dp))
-                                            .background(Morandi.panel)
+                                            .clip(RevoTheme.corners.shape(4.dp))
+                                            .background(colors.panel)
                                             .padding(horizontal = 8.dp, vertical = 2.dp),
                                     ) {
                                         Text(
@@ -961,7 +982,7 @@ internal fun SettingsTabPage(
                                                 sensitivityLabels[curIdx],
                                                 sensitivityTimes[curIdx]
                                             ),
-                                            color = Morandi.subText,
+                                            color = colors.subText,
                                             fontSize = 11.sp,
                                         )
                                     }
@@ -969,34 +990,18 @@ internal fun SettingsTabPage(
 
                                 Spacer(Modifier.height(8.dp))
 
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(32.dp)
-                                        .clip(Theme.cornerShape(8.dp))
-                                        .background(Morandi.panel)
-                                        .padding(2.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    for (i in 1..5) {
-                                        val isSelected = vm.eyedropperSensitivity == i
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .clip(Theme.cornerShape(6.dp))
-                                                .background(if (isSelected) Morandi.accent else Color.Transparent)
-                                                .clickable { vm.updateEyedropperSensitivity(i) },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                stringResource(R.string.settings_eyedropper_level_suffix, i),
-                                                color = if (isSelected) Morandi.onAccent else Morandi.subText,
-                                                fontSize = 11.sp,
-                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            )
-                                        }
-                                    }
+                                RevoSegmentedBar(
+                                    count = 5,
+                                    selectedIndex = (vm.eyedropperSensitivity - 1).coerceIn(0, 4),
+                                    onSelect = { vm.updateEyedropperSensitivity(it + 1) },
+                                    modifier = Modifier.fillMaxWidth().height(32.dp),
+                                ) { index, active ->
+                                    Text(
+                                        stringResource(R.string.settings_eyedropper_level_suffix, index + 1),
+                                        color = if (active) colors.onAccent else colors.subText,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    )
                                 }
                             }
 
@@ -1010,16 +1015,19 @@ internal fun SettingsTabPage(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                    Text(stringResource(R.string.settings_eyedropper_stylus_in_pen_mode_title), color = Morandi.text, fontSize = 13.sp)
+                                    Text(
+                                        stringResource(R.string.settings_eyedropper_stylus_in_pen_mode_title),
+                                        color = colors.text, fontSize = 13.sp,
+                                    )
                                     Text(
                                         stringResource(R.string.settings_eyedropper_stylus_in_pen_mode_desc),
-                                        color = Morandi.subText,
+                                        color = colors.subText,
                                         fontSize = 11.sp,
                                     )
                                 }
-                                ReSwitch(
+                                RevoSwitch(
                                     checked = vm.penModeStylusEyedropperEnabled,
-                                    onChecked = { vm.updatePenModeStylusEyedropperEnabled(it) },
+                                    onCheckedChange = { vm.updatePenModeStylusEyedropperEnabled(it) },
                                 )
                             }
                         }
@@ -1027,14 +1035,17 @@ internal fun SettingsTabPage(
 
                     SettingsCard {
                         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Text(stringResource(R.string.settings_eyedropper_style_title), color = Morandi.text, fontSize = 13.sp)
+                            Text(
+                                stringResource(R.string.settings_eyedropper_style_title),
+                                color = colors.text, fontSize = 13.sp,
+                            )
                             Text(
                                 text = if (vm.eyedropperLoupeStyle == EyedropperLoupeStyle.CENTERED) {
                                     stringResource(R.string.settings_eyedropper_style_centered_desc)
                                 } else {
                                     stringResource(R.string.settings_eyedropper_style_classic_desc)
                                 },
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = 11.sp,
                             )
                             Spacer(Modifier.height(8.dp))
@@ -1043,7 +1054,7 @@ internal fun SettingsTabPage(
                                 EyedropperLoupeStyle.CLASSIC to R.string.settings_eyedropper_style_classic,
                             )
                             val styleIdx = styleOptions.indexOfFirst { it.first == vm.eyedropperLoupeStyle }.coerceAtLeast(0)
-                            LiquidSegmentedBar(
+                            RevoSegmentedBar(
                                 count = styleOptions.size,
                                 selectedIndex = styleIdx,
                                 onSelect = { idx ->
@@ -1052,14 +1063,14 @@ internal fun SettingsTabPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(34.dp),
-                                trackColor = Morandi.panel,
-                                pillColor = Morandi.accent,
-                                trackCornerRadius = Theme.corners.md,
-                                pillCornerRadius = Theme.corners.sm,
+                                trackColor = colors.panel,
+                                pillColor = colors.accent,
+                                trackCornerRadius = RevoTheme.corners.md,
+                                pillCornerRadius = RevoTheme.corners.sm,
                             ) { idx, isActive ->
                                 Text(
                                     text = stringResource(styleOptions[idx].second),
-                                    color = if (isActive) Morandi.onAccent else Morandi.subText,
+                                    color = if (isActive) colors.onAccent else colors.subText,
                                     fontSize = 11.sp,
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                     maxLines = 1,
@@ -1070,10 +1081,13 @@ internal fun SettingsTabPage(
                         SettingsInnerDivider()
 
                         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                            Text(stringResource(R.string.settings_eyedropper_offset_title), color = Morandi.text, fontSize = 13.sp)
+                            Text(
+                                stringResource(R.string.settings_eyedropper_offset_title),
+                                color = colors.text, fontSize = 13.sp,
+                            )
                             Text(
                                 text = stringResource(R.string.settings_eyedropper_offset_desc),
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = 11.sp,
                             )
                             Spacer(Modifier.height(8.dp))
@@ -1084,7 +1098,7 @@ internal fun SettingsTabPage(
                                 EyedropperOffsetDirection.TOP_RIGHT to R.string.settings_eyedropper_offset_top_right,
                             )
                             val offsetIdx = offsetOptions.indexOfFirst { it.first == vm.eyedropperOffsetDirection }.coerceAtLeast(0)
-                            LiquidSegmentedBar(
+                            RevoSegmentedBar(
                                 count = offsetOptions.size,
                                 selectedIndex = offsetIdx,
                                 onSelect = { idx ->
@@ -1093,14 +1107,14 @@ internal fun SettingsTabPage(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(34.dp),
-                                trackColor = Morandi.panel,
-                                pillColor = Morandi.accent,
-                                trackCornerRadius = Theme.corners.md,
-                                pillCornerRadius = Theme.corners.sm,
+                                trackColor = colors.panel,
+                                pillColor = colors.accent,
+                                trackCornerRadius = RevoTheme.corners.md,
+                                pillCornerRadius = RevoTheme.corners.sm,
                             ) { idx, isActive ->
                                 Text(
                                     text = stringResource(offsetOptions[idx].second),
-                                    color = if (isActive) Morandi.onAccent else Morandi.subText,
+                                    color = if (isActive) colors.onAccent else colors.subText,
                                     fontSize = 11.sp,
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
                                     maxLines = 1,
@@ -1118,16 +1132,19 @@ internal fun SettingsTabPage(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(stringResource(R.string.settings_color_wheel_compare_title), color = Morandi.text, fontSize = 13.sp)
+                                Text(
+                                    stringResource(R.string.settings_color_wheel_compare_title),
+                                    color = colors.text, fontSize = 13.sp,
+                                )
                                 Text(
                                     stringResource(R.string.settings_color_wheel_compare_desc),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.colorWheelCompareEnabled,
-                                onChecked = { vm.updateColorWheelCompareEnabled(it) },
+                                onCheckedChange = { vm.updateColorWheelCompareEnabled(it) },
                             )
                         }
                     }
@@ -1135,14 +1152,14 @@ internal fun SettingsTabPage(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(Morandi.panelHi.copy(alpha = 0.5f))
-                            .border(1.dp, Morandi.hairline, Theme.cornerShape(10.dp))
+                            .clip(RevoTheme.corners.shape(10.dp))
+                            .background(colors.panelHi.copy(alpha = 0.5f))
+                            .border(1.dp, colors.hairline, RevoTheme.corners.shape(10.dp))
                             .padding(10.dp),
                     ) {
                         Text(
                             stringResource(R.string.settings_eyedropper_footer_desc),
-                            color = Morandi.subText,
+                            color = colors.subText,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
                         )
@@ -1162,53 +1179,25 @@ internal fun SettingsTabPage(
                 ) {
                     // 1. 触控与手写笔
                     SettingsGroupCard(title = stringResource(R.string.settings_group_touch_stylus)) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp)
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        PanelSettingRow(
+                            title = stringResource(R.string.settings_pen_mode),
+                            icon = R.drawable.ic_pencil,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_pencil),
-                                    contentDescription = null,
-                                    tint = Morandi.icon,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(stringResource(R.string.settings_pen_mode), color = Morandi.text, fontSize = 13.sp)
-                            }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.penOnlyMode,
-                                onChecked = { vm.updatePenOnlyMode(it) },
+                                onCheckedChange = { vm.updatePenOnlyMode(it) },
                             )
                         }
 
                         SettingsInnerDivider()
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp)
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        PanelSettingRow(
+                            title = stringResource(R.string.setting_speed_simulated_pressure_title),
+                            icon = R.drawable.ic_brush_quick,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_brush_quick),
-                                    contentDescription = null,
-                                    tint = Morandi.icon,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(Modifier.width(10.dp))
-                                Text(stringResource(R.string.setting_speed_simulated_pressure_title), color = Morandi.text, fontSize = 13.sp)
-                            }
-                            ReSwitch(
+                            RevoSwitch(
                                 checked = vm.speedSimulatedPressureEnabled,
-                                onChecked = { vm.updateSpeedSimulatedPressureEnabled(it) },
+                                onCheckedChange = { vm.updateSpeedSimulatedPressureEnabled(it) },
                             )
                         }
 
@@ -1217,7 +1206,7 @@ internal fun SettingsTabPage(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1226,20 +1215,22 @@ internal fun SettingsTabPage(
                                 ) {
                                     Text(
                                         stringResource(R.string.setting_speed_pressure_influence_title),
-                                        color = Morandi.subText,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        color = colors.subText,
                                         fontSize = 12.sp,
                                     )
                                     Text(
                                         "${(vm.speedPressureInfluence * 100).toInt()}%",
-                                        color = Morandi.accent,
+                                        color = colors.accent,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium,
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
-                                ReSlider(
+                                RevoSlider(
+                                    modifier = Modifier.height(20.dp),
                                     value = ((vm.speedPressureInfluence - 0.05f) / (1.0f - 0.05f)).coerceIn(0f, 1f),
-                                    onValue = { frac ->
+                                    onValueChange = { frac ->
                                         vm.updateSpeedPressureInfluence(0.05f + frac * (1.0f - 0.05f))
                                     },
                                 )
@@ -1273,15 +1264,15 @@ internal fun SettingsTabPage(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f).padding(end = 10.dp)) {
-                                Text(stringResource(R.string.pigment_mixing), color = Morandi.text, fontSize = 13.sp)
+                                Text(stringResource(R.string.pigment_mixing), color = colors.text, fontSize = 13.sp)
                                 Text(
                                     stringResource(R.string.pigment_mixing_hint),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                     lineHeight = 15.sp,
                                 )
                             }
-                            ReSwitch(checked = vm.pigmentMixing, onChecked = vm::updatePigmentMixing)
+                            RevoSwitch(checked = vm.pigmentMixing, onCheckedChange = vm::updatePigmentMixing)
                         }
                         SettingsInnerDivider()
 
@@ -1354,40 +1345,47 @@ internal fun SettingsTabPage(
 }
 
 @Composable
-internal fun SettingNavRow(
+private fun SettingNavRow(
     title: String,
-    icon: Int? = null,
+    @DrawableRes icon: Int,
     onClick: () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    Row(
+    val source = remember { MutableInteractionSource() }
+    PanelSettingRow(
+        title = title,
+        icon = icon,
         modifier = Modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .clip(Theme.cornerShape(8.dp))
-            .clickable(interactionSource = interaction, indication = null) { onClick() }
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+            .revoHover()
+            .clickable(source, indication = null, role = Role.Button, onClick = onClick)
+            .pressScale(source, pressedScale = 0.985f),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Icon(
-                    painter = painterResource(icon),
-                    contentDescription = null,
-                    tint = Morandi.icon,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(10.dp))
-            }
-            Text(title, color = Morandi.text, fontSize = 13.sp)
-        }
         Icon(
-            painter = painterResource(R.drawable.ic_chevron),
+            painterResource(R.drawable.ic_chevron),
             contentDescription = null,
-            tint = Morandi.subText.copy(alpha = 0.6f),
+            tint = RevoTheme.colors.subText.copy(alpha = 0.6f),
             modifier = Modifier.size(16.dp),
         )
+    }
+}
+
+// 浮层宽度只有 350 dp，入口和开关共用同一列图标及文字，长标题向下换行
+@Composable
+private fun PanelSettingRow(
+    title: String,
+    @DrawableRes icon: Int,
+    modifier: Modifier = Modifier,
+    trailing: @Composable () -> Unit,
+) {
+    val colors = RevoTheme.colors
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 42.dp).padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(18.dp), tint = colors.icon)
+        Text(title, Modifier.weight(1f), color = colors.text, fontSize = 13.sp, lineHeight = 17.sp)
+        trailing()
     }
 }
 
@@ -1396,14 +1394,15 @@ internal fun SettingInfoRow(
     label: String,
     value: String,
 ) {
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, color = Morandi.subText, fontSize = 12.sp, modifier = Modifier.width(72.dp))
-        Text(value, color = Morandi.text, fontSize = 12.sp)
+        Text(label, color = colors.subText, fontSize = 12.sp, modifier = Modifier.width(72.dp))
+        Text(value, color = colors.text, fontSize = 12.sp)
     }
 }
 
@@ -1413,36 +1412,31 @@ private fun SettingsGroupCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val colors = RevoTheme.colors
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = title,
-            color = Morandi.subText,
+            color = colors.subText,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
         )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(Theme.cornerShape(14.dp))
-                .background(Morandi.panelHi.copy(alpha = 0.5f))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            content = content,
-        )
+        SettingsCard(contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp), content = content)
     }
 }
 
 @Composable
 private fun SettingsCard(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    // 让下层的面板玻璃透出来，避免叠一层设置页的不透明底色
     Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(Theme.cornerShape(14.dp))
-            .background(Morandi.panelHi.copy(alpha = 0.5f))
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier = modifier.fillMaxWidth()
+            .clip(RevoTheme.corners.shape(14.dp))
+            .background(RevoTheme.colors.panelHi.copy(alpha = 0.5f))
+            .padding(contentPadding),
         content = content,
     )
 }
@@ -1458,6 +1452,7 @@ private fun SubPageHeader(
     onBack: () -> Unit,
     action: (@Composable () -> Unit)? = null,
 ) {
+    val colors = RevoTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1468,20 +1463,20 @@ private fun SubPageHeader(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(Theme.cornerShape(8.dp))
+                .clip(RevoTheme.corners.shape(8.dp))
                 .clickable { onBack() }
                 .padding(vertical = 4.dp, horizontal = 2.dp),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_arrow_left),
                 contentDescription = stringResource(R.string.common_back),
-                tint = Morandi.text,
+                tint = colors.text,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 title,
-                color = Morandi.text,
+                color = colors.text,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -1497,10 +1492,11 @@ private fun ActionPickerSheet(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     val allActions = GestureConfig.TRIGGER_SUPPORTED_ACTIONS[trigger] ?: listOf(GestureAction.NONE)
     val actionScroll = rememberScrollState()
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
         modifier = Modifier.widthIn(max = 420.dp),
     ) {
@@ -1508,13 +1504,13 @@ private fun ActionPickerSheet(
             Column {
                 Text(
                     stringResource(R.string.gesture_select_action_title),
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     stringResource(trigger.labelRes()),
-                    color = Morandi.accent,
+                    color = colors.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.padding(top = 2.dp),
@@ -1537,8 +1533,8 @@ private fun ActionPickerSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(if (isSelected) Morandi.accent.copy(alpha = 0.12f) else Color.Transparent)
+                            .clip(RevoTheme.corners.shape(8.dp))
+                            .background(if (isSelected) colors.accent.copy(alpha = 0.12f) else Color.Transparent)
                             .clickable {
                                 vm.updateTriggerAction(trigger, action)
                                 onDismiss()
@@ -1546,22 +1542,12 @@ private fun ActionPickerSheet(
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        RadioButton(
-                            selected = isSelected,
-                            onClick = {
-                                vm.updateTriggerAction(trigger, action)
-                                onDismiss()
-                            },
-                            colors = RadioButtonDefaults.colors(
-                                selectedColor = Morandi.accent,
-                                unselectedColor = Morandi.subText,
-                            ),
-                        )
+                        RevoRadioButton(selected = isSelected, onClick = null)
                         Spacer(Modifier.width(8.dp))
                         Icon(
                             painterResource(action.iconRes()),
                             contentDescription = null,
-                            tint = if (isSelected) Morandi.accent else Morandi.subText,
+                            tint = if (isSelected) colors.accent else colors.subText,
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
@@ -1569,7 +1555,7 @@ private fun ActionPickerSheet(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     stringResource(action.labelRes()),
-                                    color = if (isSelected) Morandi.accent else Morandi.text,
+                                    color = if (isSelected) colors.accent else colors.text,
                                     fontSize = 13.sp,
                                     fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                                 )
@@ -1577,14 +1563,14 @@ private fun ActionPickerSheet(
                                     Spacer(Modifier.width(6.dp))
                                     Text(
                                         "(${stringResource(boundTrigger.labelRes())})",
-                                        color = Morandi.subText,
+                                        color = colors.subText,
                                         fontSize = 11.sp,
                                     )
                                 }
                             }
                             Text(
                                 stringResource(action.descRes()),
-                                color = Morandi.subText,
+                                color = colors.subText,
                                 fontSize = 11.sp,
                                 lineHeight = 14.sp,
                                 modifier = Modifier.padding(top = 2.dp),
@@ -1597,11 +1583,9 @@ private fun ActionPickerSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.close),
-                    onClick = onDismiss,
-                    textColor = Morandi.accent,
-                )
+                RevoTextButton(onClick = onDismiss, contentColor = colors.accent) {
+                    Text(stringResource(R.string.close), fontSize = 13.sp)
+                }
             }
         }
     }
@@ -1615,11 +1599,12 @@ private fun GestureTriggerRow(
     disabled: Boolean = false,
     disabledHint: String? = null,
 ) {
+    val colors = RevoTheme.colors
     val alpha = if (disabled) 0.5f else 1f
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(Theme.cornerShape(8.dp))
+            .clip(RevoTheme.corners.shape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 8.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1628,20 +1613,20 @@ private fun GestureTriggerRow(
         Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
             Text(
                 stringResource(trigger.labelRes()),
-                color = Morandi.text.copy(alpha = alpha),
+                color = colors.text.copy(alpha = alpha),
                 fontSize = 13.sp,
             )
             if (disabledHint != null) {
                 Text(
                     disabledHint,
-                    color = Morandi.subText.copy(alpha = 0.7f),
+                    color = colors.subText.copy(alpha = 0.7f),
                     fontSize = 10.sp,
                     modifier = Modifier.padding(top = 1.dp),
                 )
             } else if (trigger == GestureTrigger.SINGLE_FINGER_TOUCH_SLIDE) {
                 Text(
                     stringResource(R.string.gesture_trigger_single_finger_touch_slide_desc),
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
                     modifier = Modifier.padding(top = 2.dp),
@@ -1649,14 +1634,17 @@ private fun GestureTriggerRow(
             }
         }
         val displayAction = if (disabled) GestureAction.NONE else action
-        val chipShape = Theme.cornerShape(8.dp)
+        val inactive = displayAction == GestureAction.NONE
+        val chipShape = RoundedCornerShape(RevoTheme.corners.sm)
         Box(
             modifier = Modifier
                 .clip(chipShape)
-                .background(if (displayAction == GestureAction.NONE || disabled) Morandi.panelHi.copy(alpha = 0.4f) else Morandi.accent.copy(alpha = 0.15f))
+                .background(
+                    if (inactive) colors.panelHi.copy(alpha = 0.4f) else colors.accent.copy(alpha = 0.15f),
+                )
                 .border(
                     1.dp,
-                    if (displayAction == GestureAction.NONE || disabled) Morandi.hairline else Morandi.accent.copy(alpha = 0.35f),
+                    if (inactive) colors.hairline else colors.accent.copy(alpha = 0.35f),
                     chipShape,
                 ),
         ) {
@@ -1665,24 +1653,24 @@ private fun GestureTriggerRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (displayAction != GestureAction.NONE && !disabled) {
+                if (!inactive) {
                     Icon(
                         painterResource(displayAction.iconRes()),
                         contentDescription = null,
-                        tint = Morandi.accent,
+                        tint = colors.accent,
                         modifier = Modifier.size(13.dp),
                     )
                 }
                 Text(
                     stringResource(displayAction.labelRes()),
-                    color = if (displayAction == GestureAction.NONE || disabled) Morandi.subText.copy(alpha = 0.7f) else Morandi.accent,
+                    color = if (inactive) colors.subText.copy(alpha = 0.7f) else colors.accent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                 )
                 Icon(
                     painterResource(R.drawable.ic_chevron),
                     contentDescription = null,
-                    tint = if (displayAction == GestureAction.NONE || disabled) Morandi.subText.copy(alpha = 0.4f) else Morandi.accent,
+                    tint = if (inactive) colors.subText.copy(alpha = 0.4f) else colors.accent,
                     modifier = Modifier.size(14.dp),
                 )
             }

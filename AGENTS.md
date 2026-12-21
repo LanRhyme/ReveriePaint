@@ -190,7 +190,7 @@ art/        # 图标素材
 
 保持既有视觉和交互，复用现有控件，禁止在页面手绘同款或复制组件库源码
 
-按页面逐步迁移，通用、主题和界面与布局设置页共用 `ui/home/PaintSettings.kt` 的 `PaintSettingsPage` 与 `ui/theme/PaintRevoTheme.kt`
+设置目录和子页在 `SettingsPageContent` 统一接入 `PaintRevoTheme(vm)`，子页复用 `ui/home/PaintSettings.kt` 的页面骨架、分组与输入保护，绘画工具栏的设置标签单独接入
 
 | 范围 | 组件与职责 |
 |---|---|
@@ -202,7 +202,7 @@ art/        # 图标素材
 - **颜色和圆角** 在迁移区域使用 `RevoTheme.colors` 和 `RevoTheme.corners`，旧区域使用 `Theme.current` / `Morandi` 和 `Theme.corners`，禁止散落硬编码主题色
 - **形状** 按语义选用 `xs/sm/md/lg/card/panel/dialog` 并直接传给 `RoundedCornerShape`，不要用 `Theme.cornerShape(6.dp)` 等字面量，胶囊保持全圆角
 - **避免二次计算** 将 `Theme.current.accent` 传给 `RevoStyle.primary`，将 `Theme.corners.card` 传给 `radius`，不要重复取色、缩放或给浅色控件底色叠加透明度
-- **设置页** 保留 `SettingsScrollContainer`、分组标题、`settingsAnchor` 与 `SettingsFocus` 高亮，用搜索索引的标题定位，折叠行可回退到分组标题
+- **设置页** 内嵌输入框用 `Modifier.settingsInputGuard(vm)`，保留 `SettingsScrollContainer`、分组标题、`settingsAnchor` 与 `SettingsFocus` 高亮，用搜索索引的标题定位，折叠行可回退到分组标题
 - **设置控件** 静态分组用 `RevoSettingGroup`，需要展开动画时用 `RevoSettingCard` 控制首尾圆角，开关只绑定一次，滑块按业务范围传 `valueRange`，分段选择保留原持久化值
 - **文案取用**: Composable 体内一律 `stringResource(R.string.*)`; 启动器回调 / `onClick` 等非 Composable 作用域需要文案时, 先在体内解析成变量再引用 —— 直接 `context.getString(...)` 会触发 lint `LocalContextGetResourceValueCall`, 而 CI 的 `lintDebug` 会因此失败
 - **面板形态**: 绘画页新增面板是工具式开关 (不是常驻弹窗); 工具属性面板用内置胶囊且必须可关闭

@@ -20,7 +20,14 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
 import com.reverie.paint.ui.components.*
-import com.reverie.paint.ui.theme.Morandi
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 internal enum class ShortcutStatus(val label: Int) {
     ALL(R.string.shortcut_all_states),
@@ -60,8 +67,9 @@ internal enum class FilterGroup(val label: Int) {
 
 @Composable
 private fun Segments(labels: List<Int>, index: Int, onSelect: (Int) -> Unit) {
-    LiquidSegmentedBar(labels.size, index, onSelect, Modifier.fillMaxWidth().height(36.dp)) { i, selected ->
-        Text(stringResource(labels[i]), color = if (selected) Morandi.onAccent else Morandi.text,
+    val colors = RevoTheme.colors
+    RevoSegmentedBar(labels.size, index, onSelect, Modifier.fillMaxWidth().height(36.dp)) { i, selected ->
+        Text(stringResource(labels[i]), color = if (selected) colors.onAccent else colors.text,
             fontSize = 12.sp, maxLines = 1, modifier = Modifier.align(Alignment.Center))
     }
 }
@@ -82,39 +90,40 @@ internal fun ShortcutFilters(
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         vm.shortcutInput.undo?.let { old ->
-            ReChip(stringResource(R.string.shortcut_undo_changes), {
+            RevoChip(stringResource(R.string.shortcut_undo_changes), {
                 vm.commitBindings(old)
                 vm.shortcutInput.undo = null
             })
         }
         Box {
-            ReChip(stringResource(status.label) + " ▾", { open = true }, selected = status != ShortcutStatus.ALL)
-            ReDropdownMenu(open, { open = false }) {
+            RevoChip(stringResource(status.label) + " ▾", { open = true }, selected = status != ShortcutStatus.ALL)
+            RevoDropdownMenu(open, { open = false }) {
                 ShortcutStatus.entries.forEach { item ->
-                    ReDropdownMenuItem(stringResource(item.label), { setStatus(item); open = false },
+                    RevoDropdownMenuItem(stringResource(item.label), { setStatus(item); open = false },
                         selected = status == item)
                 }
             }
         }
         if (filters) FilterGroup.entries.forEach { item ->
-            ReChip(stringResource(item.label), { setGroup(item) }, selected = item == group)
+            RevoChip(stringResource(item.label), { setGroup(item) }, selected = item == group)
         }
     }
 }
 
 @Composable
 internal fun ShortcutModifierPage(vm: PaintViewModel) {
+    val colors = RevoTheme.colors
     val scopes = listOf("global", "brush", "eraser")
     var selected by remember { mutableIntStateOf(0) }
     val scope = scopes[selected]
     val input = vm.shortcutInput
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        Text(stringResource(R.string.shortcut_drag_title), color = Morandi.text, fontSize = 14.sp)
+        Text(stringResource(R.string.shortcut_drag_title), color = colors.text, fontSize = 14.sp)
         Segments(listOf(R.string.shortcut_drag_global, R.string.tool_brush, R.string.tool_eraser), selected) {
             selected = it
         }
-        Text(stringResource(R.string.shortcut_mod_explain), color = Morandi.subText, fontSize = 11.sp)
+        Text(stringResource(R.string.shortcut_mod_explain), color = colors.subText, fontSize = 11.sp)
         DragKey.entries.forEach { key ->
             val slot = key.slot(scope)
             val overridden = findShortcutDefinitionForKey(vm.shortcutBindings, key.key) != null
@@ -122,22 +131,22 @@ internal fun ShortcutModifierPage(vm: PaintViewModel) {
             var open by remember(slot) { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(key.key, color = Morandi.text, fontSize = 13.sp)
+                    Text(key.key, color = colors.text, fontSize = 13.sp)
                     if (selected != 0) Text(stringResource(key.resolve(input.overrides, "global").label),
-                        color = Morandi.subText, fontSize = 10.sp)
+                        color = colors.subText, fontSize = 10.sp)
                 }
                 Box {
-                    ReChip(stringResource(current?.label ?: R.string.shortcut_drag_inherit) + " ▾", { open = true })
-                    ReDropdownMenu(open, { open = false }) {
+                    RevoChip(stringResource(current?.label ?: R.string.shortcut_drag_inherit) + " ▾", { open = true })
+                    RevoDropdownMenu(open, { open = false }) {
                         if (selected != 0) {
-                            ReDropdownMenuItem(stringResource(R.string.shortcut_drag_inherit), {
+                            RevoDropdownMenuItem(stringResource(R.string.shortcut_drag_inherit), {
                                 input.overrides -= slot
                                 vm.saveShortcutInput()
                                 open = false
                             }, selected = current == null)
                         }
                         DragAction.entries.forEach { item ->
-                            ReDropdownMenuItem(stringResource(item.label), {
+                            RevoDropdownMenuItem(stringResource(item.label), {
                                 input.overrides += slot to item
                                 vm.saveShortcutInput()
                                 open = false
@@ -147,45 +156,48 @@ internal fun ShortcutModifierPage(vm: PaintViewModel) {
                 }
             }
             if (overridden) Text(stringResource(R.string.shortcut_drag_conflict, key.key),
-                color = Morandi.error, fontSize = 11.sp)
+                color = colors.error, fontSize = 11.sp)
         }
         ShortcutGlobalOptions(vm.shortcutAutoRepeatEnabled, { vm.updateShortcutAutoRepeat(it) },
             vm.shortcutHoldTemporaryTools, { vm.updateShortcutHoldTemporaryTools(it) })
         if (vm.shortcutHoldTemporaryTools) {
-            Text(stringResource(R.string.shortcut_threshold, input.threshold), color = Morandi.text, fontSize = 12.sp)
-            ReSlider(value = input.threshold.toFloat(), onValue = { input.threshold = it.toInt() },
-                valueRange = 120f..600f, onRelease = { vm.saveShortcutInput() })
+            Text(stringResource(R.string.shortcut_threshold, input.threshold), color = colors.text, fontSize = 12.sp)
+            RevoSlider(value = input.threshold.toFloat(), onValueChange = { input.threshold = it.toInt() },
+                modifier = Modifier.height(20.dp), valueRange = 120f..600f,
+                onValueChangeFinished = { vm.saveShortcutInput() })
         }
-        ReTextButton(stringResource(R.string.settings_shortcut_reset), {
+        RevoTextButton(onClick = {
             input.overrides = input.overrides.filterKeys { !it.startsWith("$scope:") }
             vm.saveShortcutInput()
-        })
+        }) { Text(stringResource(R.string.settings_shortcut_reset)) }
     }
 }
 
 @Composable
 internal fun ShortcutSource(vm: PaintViewModel, query: String, onModifiers: () -> Unit) {
+    val colors = RevoTheme.colors
     val key = DragKey.forKey(query)
     if (key != null) {
         val used = findShortcutDefinitionForKey(vm.shortcutBindings, query) != null
         val text = if (used) stringResource(R.string.shortcut_drag_conflict, query)
             else stringResource(R.string.shortcut_mod_tab) + " · " +
                 stringResource(key.resolve(vm.shortcutInput.overrides, vm.currentToolId).label)
-        ReTextButton(text, onModifiers)
+        RevoTextButton(onClick = onModifiers) { Text(text) }
     }
     if (query in listOf("VolumeUp", "VolumeDown") && vm.physicalButtons.volume(query == "VolumeUp").enabled) {
-        Text(stringResource(R.string.shortcut_key_source), color = Morandi.accent, fontSize = 12.sp)
+        Text(stringResource(R.string.shortcut_key_source), color = colors.accent, fontSize = 12.sp)
     }
 }
 
 @Composable
 internal fun ShortcutLookup(vm: PaintViewModel, dismiss: () -> Unit, lookup: (String) -> Unit) {
+    val colors = RevoTheme.colors
     val focus = remember { FocusRequester() }
     DisposableEffect(vm) {
         vm.isShortcutRecordingActive = true
         onDispose { vm.isShortcutRecordingActive = false }
     }
-    ReDialogSurface(onDismissRequest = dismiss) {
+    RevoDialogSurface(onDismissRequest = dismiss) {
         LaunchedEffect(Unit) { focus.requestFocus() }
         Column(Modifier.onPreviewKeyEvent { event ->
             val e = event.nativeKeyEvent
@@ -198,8 +210,8 @@ internal fun ShortcutLookup(vm: PaintViewModel, dismiss: () -> Unit, lookup: (St
             true
         }.focusRequester(focus).focusable()) {
             Column(Modifier.padding(16.dp)) {
-                    Text(stringResource(R.string.shortcut_reverse_help), color = Morandi.text, fontSize = 14.sp)
-                ReTextButton(stringResource(R.string.common_cancel), dismiss)
+                    Text(stringResource(R.string.shortcut_reverse_help), color = colors.text, fontSize = 14.sp)
+                RevoTextButton(onClick = dismiss) { Text(stringResource(R.string.common_cancel)) }
             }
         }
     }

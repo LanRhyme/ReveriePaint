@@ -96,7 +96,6 @@ internal fun ThemeSettingsSubPage(
     onBack: () -> Unit,
 ) {
     PaintSettingsPage(
-        vm = vm,
         title = R.string.theme_settings_title,
         subtitle = R.string.theme_settings_subtitle,
         showBackButton = showBackButton,

@@ -6,8 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,20 +22,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.StrokeFilters
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 private val modes = listOf(
     PaintViewModel.SMOOTHING_OFF to R.string.settings_smoothing_mode_off,
@@ -42,7 +48,7 @@ private val modes = listOf(
 
 @Composable
 internal fun StrokeSmoothingSettings(vm: PaintViewModel) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val mode = vm.strokeSmoothingType
     val options = vm.filterOptions
     var open by remember { mutableStateOf(false) }
@@ -53,20 +59,21 @@ internal fun StrokeSmoothingSettings(vm: PaintViewModel) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(R.string.settings_stroke_stabilizer),
-                Modifier.weight(1f),
+                Modifier.weight(1f).padding(end = 8.dp),
                 color = colors.text,
                 fontSize = 13.sp,
             )
             Box {
-                ReTextButton(
-                    text = stringResource(modes.first { it.first == mode }.second),
-                    icon = R.drawable.ic_chevron_down,
-                    onClick = { open = true },
-                    fontSize = 12.sp,
-                )
-                ReDropdownMenu(open, onDismissRequest = { open = false }) {
+                RevoTextButton(onClick = { open = true }, modifier = Modifier.widthIn(max = 176.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(modes.first { it.first == mode }.second), fontSize = 12.sp)
+                    }
+                }
+                RevoDropdownMenu(open, onDismissRequest = { open = false }) {
                     modes.forEach { (id, label) ->
-                        ReDropdownMenuItem(
+                        RevoDropdownMenuItem(
                             text = stringResource(label),
                             selected = mode == id,
                             onClick = {
@@ -130,13 +137,15 @@ private fun WeightedSettings(vm: PaintViewModel) {
             range, px(vm.strokeSmoothnessDistanceMax),
         ) { vm.updateStrokeSmoothnessDistanceMax(it) }
     }
-    ReTextButton(
-        text = stringResource(R.string.settings_stroke_smoothing_advanced),
-        icon = if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down,
-        onClick = { expanded = !expanded },
-        fontSize = 12.sp,
-    )
-    AnimatedVisibility(expanded, enter = Motion.expandEnter(), exit = Motion.collapseExit()) {
+    RevoTextButton(onClick = { expanded = !expanded }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val icon = if (expanded) R.drawable.ic_arrow_up else R.drawable.ic_arrow_down
+            Icon(painterResource(icon), null, Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(stringResource(R.string.settings_stroke_smoothing_advanced), fontSize = 12.sp)
+        }
+    }
+    AnimatedVisibility(expanded, enter = RevoTheme.motion.expandEnter(), exit = RevoTheme.motion.collapseExit()) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterSwitch(R.string.settings_smoothing_lock_distance, linked) {
                 vm.updateStrokeSmoothDistanceLocked(it)
@@ -180,22 +189,27 @@ private fun FilterSlider(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(label), Modifier.weight(1f), color = Theme.current.text, fontSize = 12.sp)
-            Text(display, color = Theme.current.accent, fontSize = 12.sp)
+            Text(stringResource(label), Modifier.weight(1f), color = RevoTheme.colors.text, fontSize = 12.sp)
+            Text(display, color = RevoTheme.colors.accent, fontSize = 12.sp)
         }
-        ReSlider(value = value.toFloat(), valueRange = range, onValue = { onValue(it.toDouble()) })
+        RevoSlider(
+            value = value.toFloat(),
+            valueRange = range,
+            onValueChange = { onValue(it.toDouble()) },
+            modifier = Modifier.height(20.dp),
+        )
     }
 }
 
 @Composable
 private fun FilterSwitch(label: Int, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(label), Modifier.weight(1f), color = Theme.current.text, fontSize = 12.sp)
-        ReSwitch(checked = checked, onChecked = onChange)
+        Text(stringResource(label), Modifier.weight(1f), color = RevoTheme.colors.text, fontSize = 12.sp)
+        RevoSwitch(checked = checked, onCheckedChange = onChange)
     }
 }
 
 @Composable
 private fun FilterHint(label: Int) {
-    Text(stringResource(label), color = Theme.current.subText, fontSize = 11.sp, lineHeight = 15.sp)
+    Text(stringResource(label), color = RevoTheme.colors.subText, fontSize = 11.sp, lineHeight = 15.sp)
 }

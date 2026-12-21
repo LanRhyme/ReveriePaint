@@ -1420,8 +1420,8 @@
     <string name="canvas_action_resize">Resize</string>
     <string name="canvas_action_import_image">Import Image</string>
     <string name="canvas_action_stamp">Stamp Visible</string>
-    <string name="canvas_action_flip_h">Flip Horizontally</string>
-    <string name="canvas_action_flip_v">Flip Vertically</string>
+    <string name="canvas_action_flip_h">Flip Horizontal</string>
+    <string name="canvas_action_flip_v">Flip Vertical</string>
     <string name="canvas_action_filters">Filters</string>
 
     <!-- Painting: Settings Tab Page -->
@@ -3242,6 +3242,7 @@
     <string name="about_oss_desc_eigen">Linear algebra library used for geometry and matrix computation</string>
     <string name="about_oss_desc_libunibreak">Unicode line breaking algorithm implementation</string>
     <string name="about_oss_desc_libcxx">C++ standard library runtime</string>
+    <string name="about_oss_desc_revoui">Compose components for settings and navigation</string>
     <string name="about_oss_desc_compose">Android declarative UI toolkit used by the whole interface</string>
     <string name="about_oss_desc_androidx">Android platform extensions including Core, Lifecycle, Activity and Glance widgets</string>
     <string name="about_oss_desc_haze">Fast GPU glassmorphism and background blur for Compose</string>

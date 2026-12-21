@@ -3194,6 +3194,7 @@
     <string name="about_oss_desc_eigen">线性代数库，用于几何与矩阵运算</string>
     <string name="about_oss_desc_libunibreak">Unicode 换行算法实现</string>
     <string name="about_oss_desc_libcxx">C++ 标准库运行时</string>
+    <string name="about_oss_desc_revoui">用于设置与导航的 Compose 组件库</string>
     <string name="about_oss_desc_compose">Android 声明式 UI 工具包，承载全部界面</string>
     <string name="about_oss_desc_androidx">Android 平台扩展库，包含 Core、Lifecycle、Activity 与 Glance 小组件</string>
     <string name="about_oss_desc_haze">为 Compose 提供高性能毛玻璃与背景模糊</string>

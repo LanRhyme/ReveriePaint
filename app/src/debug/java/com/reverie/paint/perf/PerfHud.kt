@@ -9,8 +9,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.view.View
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
@@ -18,17 +22,16 @@ import com.reverie.paint.core.LiquifyGlesPreview
 import com.reverie.paint.core.LiquifyGpuPreview
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.PerfTrace
-import com.reverie.paint.model.CanvasViewTransform
-import com.reverie.paint.ui.home.SettingCategoryTitle
-import com.reverie.paint.ui.home.SettingDropdownGroupItem
-import com.reverie.paint.ui.home.SettingGroup
-import com.reverie.paint.ui.home.SettingSwitchGroupItem
-import com.reverie.paint.ui.home.settingGroupShape
 import com.reverie.paint.core.updateLiquifyCoalesceSteps
 import com.reverie.paint.core.updateLiquifyField
 import com.reverie.paint.core.updateLiquifyHostDraw
 import com.reverie.paint.core.updateLiquifyProxyPercent
 import com.reverie.paint.core.updatePerfHudEnabled
+import com.reverie.paint.model.CanvasViewTransform
+import com.reverie.paint.ui.home.SettingCategoryTitle
+import top.reverienook.revo.ui.RevoSettingDropdown
+import top.reverienook.revo.ui.RevoSettingGroup
+import top.reverienook.revo.ui.RevoSettingSwitch
 
 /**
  * 性能标尺 (开发/量测用, **debug 构建专属**)。
@@ -264,79 +267,71 @@ internal object PerfHud {
     @Composable
     fun SettingsSection(vm: PaintViewModel) {
         SettingCategoryTitle(stringResource(R.string.settings_diagnostics))
-        SettingGroup {
-            // 属性强制打开时开关显示为开: 只看偏好会出现"开关关着, 标尺却在画"的错配。
-            // 点掉它会撤掉属性强制状态 (见 PaintViewModel.updatePerfHudEnabled);
-            // 用 vm 上的状态镜像而不是直接读 PerfTrace, 否则关掉后这一行不会重组。
-            val forcedByProp = vm.perfHudForcedByProp
-            SettingSwitchGroupItem(
-                icon = Icons.Rounded.Schedule,
-                title = stringResource(R.string.settings_perf_hud),
-                summary = if (forcedByProp) {
-                    stringResource(R.string.settings_perf_hud_forced_by_prop)
-                } else {
-                    stringResource(R.string.settings_perf_hud_sub)
-                },
-                checked = vm.perfHudEnabled || forcedByProp,
-                shape = settingGroupShape(0, 4),
-                onCheckedChange = { vm.updatePerfHudEnabled(it) },
-            )
-            val autoText = stringResource(R.string.settings_experiment_auto)
-            val offText = stringResource(R.string.settings_experiment_off)
-            SettingDropdownGroupItem(
-                title = stringResource(R.string.settings_liquify_proxy),
-                summary = stringResource(R.string.settings_liquify_proxy_sub),
-                currentText = if (vm.liquifyProxyPercent <= 0) autoText else "${vm.liquifyProxyPercent}%",
-                options = listOf(autoText, "100%", "75%", "50%", "25%"),
-                shape = settingGroupShape(1, 5),
-                onSelect = { idx -> vm.updateLiquifyProxyPercent(PROXY_VALUES[idx]) },
-            )
-            SettingDropdownGroupItem(
-                title = stringResource(R.string.settings_liquify_coalesce),
-                summary = stringResource(R.string.settings_liquify_coalesce_sub),
-                currentText = when {
-                    vm.liquifyCoalesceSteps < 0 -> autoText
-                    vm.liquifyCoalesceSteps == 0 -> offText
-                    else -> vm.liquifyCoalesceSteps.toString()
-                },
-                options = listOf(autoText, offText, "2", "4", "8"),
-                shape = settingGroupShape(2, 5),
-                onSelect = { idx -> vm.updateLiquifyCoalesceSteps(COALESCE_VALUES[idx]) },
-            )
-            // Phase 5 · C2: 预览由谁画 —— **没有数据线时**做 AGSL↔GLES A/B 的唯一入口。
-            // 标尺里的"预览"一格会显示实际生效的那条路, 所以切完拖一笔即可确认。
-            val engineText = stringResource(R.string.settings_liquify_host_engine)
-            val agslText = stringResource(R.string.settings_liquify_host_agsl)
-            val glesText = stringResource(R.string.settings_liquify_host_gles)
-            SettingDropdownGroupItem(
-                title = stringResource(R.string.settings_liquify_host),
-                summary = stringResource(R.string.settings_liquify_host_sub),
-                currentText = when (vm.liquifyHostDraw) {
-                    LiquifyGpuPreview.HOST_OVERRIDE_ENGINE -> engineText
-                    LiquifyGpuPreview.HOST_OVERRIDE_AGSL -> agslText
-                    LiquifyGpuPreview.HOST_OVERRIDE_GLES -> glesText
-                    else -> autoText
-                },
-                options = listOf(autoText, engineText, agslText, glesText),
-                shape = settingGroupShape(3, 5),
-                onSelect = { idx -> vm.updateLiquifyHostDraw(HOST_VALUES[idx]) },
-            )
-            // Phase 5 · C3: 位移场来源 —— "常驻浮点场"与"Krita 网格"的同笔 A/B 入口。
-            // 标尺 4.5 行的"场"一格会显示实际生效的场规模(或"已回退网格"), 切完拖一笔即可确认。
-            val fieldText = stringResource(R.string.settings_liquify_field_field)
-            val gridText = stringResource(R.string.settings_liquify_field_grid)
-            SettingDropdownGroupItem(
-                title = stringResource(R.string.settings_liquify_field),
-                summary = stringResource(R.string.settings_liquify_field_sub),
-                currentText = when (vm.liquifyField) {
-                    LiquifyGlesPreview.FIELD_OVERRIDE_ON -> fieldText
-                    LiquifyGlesPreview.FIELD_OVERRIDE_OFF -> gridText
-                    else -> autoText
-                },
-                options = listOf(autoText, fieldText, gridText),
-                shape = settingGroupShape(4, 5),
-                onSelect = { idx -> vm.updateLiquifyField(FIELD_VALUES[idx]) },
-            )
+        // 属性强制打开时开关显示为开: 只看偏好会出现"开关关着, 标尺却在画"的错配。
+        // 点掉它会撤掉属性强制状态 (见 PaintViewModel.updatePerfHudEnabled);
+        // 用 vm 上的状态镜像而不是直接读 PerfTrace, 否则关掉后这一行不会重组。
+        val forcedByProp = vm.perfHudForcedByProp
+        val autoText = stringResource(R.string.settings_experiment_auto)
+        val offText = stringResource(R.string.settings_experiment_off)
+        // Phase 5 · C2: 预览由谁画 —— **没有数据线时**做 AGSL↔GLES A/B 的唯一入口。
+        // 标尺里的"预览"一格会显示实际生效的那条路, 所以切完拖一笔即可确认。
+        val engineText = stringResource(R.string.settings_liquify_host_engine)
+        val agslText = stringResource(R.string.settings_liquify_host_agsl)
+        val glesText = stringResource(R.string.settings_liquify_host_gles)
+        // Phase 5 · C3: 位移场来源 —— "常驻浮点场"与"Krita 网格"的同笔 A/B 入口。
+        // 标尺 4.5 行的"场"一格会显示实际生效的场规模(或"已回退网格"), 切完拖一笔即可确认。
+        val fieldText = stringResource(R.string.settings_liquify_field_field)
+        val gridText = stringResource(R.string.settings_liquify_field_grid)
+        RevoSettingGroup {
+            item {
+                RevoSettingSwitch(
+                    icon = { Icon(Icons.Rounded.Schedule, null) },
+                    title = stringResource(R.string.settings_perf_hud),
+                    summary = if (forcedByProp) {
+                        stringResource(R.string.settings_perf_hud_forced_by_prop)
+                    } else {
+                        stringResource(R.string.settings_perf_hud_sub)
+                    },
+                    checked = vm.perfHudEnabled || forcedByProp,
+                    onCheckedChange = { vm.updatePerfHudEnabled(it) },
+                )
+            }
+            item {
+                RevoSettingDropdown(
+                    title = stringResource(R.string.settings_liquify_proxy),
+                    summary = stringResource(R.string.settings_liquify_proxy_sub),
+                    selectedIndex = PROXY_VALUES.indexOf(vm.liquifyProxyPercent).coerceAtLeast(0),
+                    options = listOf(autoText, "100%", "75%", "50%", "25%"),
+                    onSelect = { idx -> vm.updateLiquifyProxyPercent(PROXY_VALUES[idx]) },
+                )
+            }
+            item {
+                RevoSettingDropdown(
+                    title = stringResource(R.string.settings_liquify_coalesce),
+                    summary = stringResource(R.string.settings_liquify_coalesce_sub),
+                    selectedIndex = COALESCE_VALUES.indexOf(vm.liquifyCoalesceSteps).coerceAtLeast(0),
+                    options = listOf(autoText, offText, "2", "4", "8"),
+                    onSelect = { idx -> vm.updateLiquifyCoalesceSteps(COALESCE_VALUES[idx]) },
+                )
+            }
+            item {
+                RevoSettingDropdown(
+                    title = stringResource(R.string.settings_liquify_host),
+                    summary = stringResource(R.string.settings_liquify_host_sub),
+                    selectedIndex = HOST_VALUES.indexOf(vm.liquifyHostDraw).coerceAtLeast(0),
+                    options = listOf(autoText, engineText, agslText, glesText),
+                    onSelect = { idx -> vm.updateLiquifyHostDraw(HOST_VALUES[idx]) },
+                )
+            }
+            item {
+                RevoSettingDropdown(
+                    title = stringResource(R.string.settings_liquify_field),
+                    summary = stringResource(R.string.settings_liquify_field_sub),
+                    selectedIndex = FIELD_VALUES.indexOf(vm.liquifyField).coerceAtLeast(0),
+                    options = listOf(autoText, fieldText, gridText),
+                    onSelect = { idx -> vm.updateLiquifyField(FIELD_VALUES[idx]) },
+                )
+            }
         }
     }
 }

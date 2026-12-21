@@ -7,47 +7,47 @@ package com.reverie.paint.ui.home.stylus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.detectedXiaomiPencilModel
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.stylus.XiaomiPencilModel
-import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.core.updateXiaomiDoubleTapAction
 import com.reverie.paint.core.updateXiaomiFocusButtonAction
 import com.reverie.paint.core.updateXiaomiPencilModelMode
 import com.reverie.paint.core.updateXiaomiPrimaryButtonAction
 import com.reverie.paint.core.updateXiaomiSecondaryButtonAction
-import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateXiaomiSlideAction
 import com.reverie.paint.core.updateXiaomiSlideSensitivity
 import com.reverie.paint.core.updateXiaomiSqueezeAction
-import com.reverie.paint.core.detectedXiaomiPencilModel
 import com.reverie.paint.core.xiaomiPencilModel
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun XiaomiStylusConfigDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
 
     val detectedEditionName = stringResource(vm.detectedXiaomiPencilModel.editionNameRes)
     val modelOptions = listOf(
@@ -86,7 +86,7 @@ internal fun XiaomiStylusConfigDialog(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Theme.corners.sm))
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
                             .background(if (isPro || isFocus) colors.accent.copy(alpha = 0.2f) else colors.panel)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
@@ -218,7 +218,7 @@ internal fun XiaomiStylusConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,

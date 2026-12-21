@@ -28,21 +28,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.core.detectedHonorPencilModel
+import com.reverie.paint.core.honorPencilModel
+import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateHonorDoubleTapAction
 import com.reverie.paint.core.updateHonorHapticsEnabled
 import com.reverie.paint.core.updateHonorPencilModelMode
-import com.reverie.paint.core.stylus.StylusBrand
 import com.reverie.paint.core.updateHonorSingleClickAction
-import com.reverie.paint.core.detectedHonorPencilModel
-import com.reverie.paint.core.honorPencilModel
+import top.reverienook.revo.ui.RevoTheme
 
 @Composable
 internal fun HonorStylusConfigDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
 
     val detectedEditionName = stringResource(vm.detectedHonorPencilModel.editionNameRes)
     val modelOptions = listOf(
@@ -78,7 +78,7 @@ internal fun HonorStylusConfigDialog(
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(Theme.corners.sm))
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
                             .background(colors.accent.copy(alpha = 0.2f))
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
@@ -144,7 +144,7 @@ internal fun HonorStylusConfigDialog(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.md))
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
                 .background(colors.accent.copy(alpha = 0.08f))
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.Top,
