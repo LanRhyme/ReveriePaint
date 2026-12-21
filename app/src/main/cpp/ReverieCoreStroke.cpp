@@ -184,6 +184,8 @@ void ReverieCore::touchStrokeStart(qreal x, qreal y, qreal pressure, qreal tiltX
     if (!m_document || std::isnan(x) || std::isnan(y) || !std::isfinite(x) || !std::isfinite(y)) {
         return;
     }
+    if (m_currentLayer >= 0 && m_currentLayer < m_layers.size() &&
+        m_layers[m_currentLayer].nodeType == NodeTypeVector) return;
     if (m_collabActive && !collabCanEditCurrentLayer()) {
         return;
     }
@@ -2031,6 +2033,7 @@ QString ReverieCore::redoText() const
 
 void ReverieCore::prepareHistoryReplay()
 {
+    cancelVectorPreview();
     if (m_pluginStrokeOpen) {
         pluginStrokeCancel();
     }

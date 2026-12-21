@@ -22,7 +22,7 @@
 void ReverieCore::cropCanvas(int x, int y, int w, int h)
 {
     KisImageSP image = m_document;
-    if (!image || w <= 0 || h <= 0) {
+    if (!image || w <= 0 || h <= 0 || hasVectorLayers()) {
         return;
     }
     // 结构性操作必须等 resizeImage 的异步 stroke 落地才能读新尺寸; 图像被撤销宏锁住
@@ -57,7 +57,7 @@ void ReverieCore::cropCanvas(int x, int y, int w, int h)
 void ReverieCore::scaleImage(int w, int h, int filterStrategyType)
 {
     KisImageSP image = m_document;
-    if (!image || w <= 0 || h <= 0) {
+    if (!image || w <= 0 || h <= 0 || hasVectorLayers()) {
         return;
     }
     // 同 cropCanvas: 锁住时 scaleImage 的 stroke 派发不了, 等待会卡死 -> 拒绝本次缩放。

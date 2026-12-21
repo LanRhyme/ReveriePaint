@@ -422,6 +422,7 @@ class PaintViewModel : ViewModel() {
         }
 
     /** 橡皮模式 (Krita 风格): 当前笔刷不变, 仅将底层绘制模式切换为擦除 */
+    var vectorInkMode by mutableStateOf(com.reverie.paint.model.VectorInkMode.DRAW)
     var isEraserMode by mutableStateOf(false)
         internal set
 
@@ -1453,7 +1454,7 @@ class PaintViewModel : ViewModel() {
         val locked: Boolean,
         val alphaLocked: Boolean,
         val isGroup: Boolean,
-        val nodeType: Int = 0, // 0paint/1group/2fill/3adjust/5clone/10-13四mask
+        val nodeType: Int = 0, // 0paint/1group/2fill/3adjust/4vector/5clone/10-13四mask
         val depth: Int,
         val colorLabel: Int,
         val clipped: Boolean,

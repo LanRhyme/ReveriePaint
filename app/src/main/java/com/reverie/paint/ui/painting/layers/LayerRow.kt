@@ -1132,6 +1132,13 @@ internal fun LayerRowContent(
                         tint = Morandi.accent,
                         modifier = Modifier.size(12.dp),
                     )
+                } else if (layer.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR) {
+                    Icon(
+                        painterResource(R.drawable.ic_shape_bezier),
+                        contentDescription = stringResource(R.string.layer_type_vector),
+                        tint = Morandi.accent,
+                        modifier = Modifier.size(12.dp),
+                    )
                 } else if (layer.isStrokeLayer || layer.nodeType == 6) {
                     Icon(
                         painterResource(R.drawable.ic_shape_stroke),
@@ -1260,6 +1267,8 @@ internal fun LayerRowContent(
                 } else {
                     val tag = when {
                         layer.nodeType == 2 -> stringResource(R.string.layer_tag_fill_prefix)
+                        layer.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR ->
+                            stringResource(R.string.layer_tag_vector_prefix)
                         layer.nodeType == 3 -> stringResource(R.string.layer_tag_filter_prefix)
                         isStroke -> stringResource(R.string.layer_tag_stroke_prefix)
                         layer.nodeType == com.reverie.paint.model.LayerNodeType.SELECTION_MASK -> stringResource(R.string.layer_tag_selection_mask_prefix)

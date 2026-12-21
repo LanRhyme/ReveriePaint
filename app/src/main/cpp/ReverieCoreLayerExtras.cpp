@@ -46,6 +46,19 @@ void watchNode(const KisNode *node)
 
 } // namespace
 
+ink::Snapshot vectorInk(const KisNode *node)
+{
+    const auto it = extras().constFind(node);
+    return it == extras().constEnd() ? nullptr : it->vectorInk;
+}
+
+void setVectorInk(const KisNode *node, ink::Snapshot drawing)
+{
+    if (!node) return;
+    watchNode(node);
+    extras()[node].vectorInk = std::move(drawing);
+}
+
 QVariant layerProperty(const KisNode *node, const char *key)
 {
     if (!node || !key) return QVariant();

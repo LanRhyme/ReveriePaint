@@ -1018,6 +1018,9 @@ internal fun PaintViewModel.flushPendingToolAfterStroke() {
 
 internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
     if (isQuickShapeEditing) return
+    if ((toolId == com.reverie.paint.model.Tool.TRANSFORM.id ||
+            toolId == com.reverie.paint.model.Tool.LIQUIFY.id) && !requireRasterLayer(currentLayerIndex)
+    ) return
     if (isCurrentLayerText && toolId != com.reverie.paint.model.Tool.TEXT.id) {
         pendingToolIdAfterStroke = null
         showActionToast(R.string.canvas_toast_text_tool_locked, R.drawable.ic_text)
@@ -1415,6 +1418,7 @@ internal fun PaintViewModel.cropCanvas(
     w: Int,
     h: Int,
 ) {
+    if (!requireRasterLayers()) return
     if (!com.reverie.paint.model.CollabToolSupportPolicy.canResizeOrCropCanvas(collab.isActive)) {
         showActionToast(R.string.collab_canvas_resize_disabled, R.drawable.ic_lock)
         return
@@ -1452,6 +1456,7 @@ internal fun PaintViewModel.scaleImage(
     h: Int,
     filterType: Int = 0,
 ) {
+    if (!requireRasterLayers()) return
     if (!com.reverie.paint.model.CollabToolSupportPolicy.canResizeOrCropCanvas(collab.isActive)) {
         showActionToast(R.string.collab_canvas_resize_disabled, R.drawable.ic_lock)
         return

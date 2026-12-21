@@ -384,6 +384,7 @@ internal fun CanvasTouchView.handleToolDown(
     eventTimeMs: Long = 0L,
 ) {
     val v = vm ?: return
+    vectorInk?.cancel()
     toolBlockedUntilUp = false
     // 落笔时按用户偏好收起「临时态」快捷调色盘(默认不收起, 见 quickColorAutoHideOnStroke)
     v.dismissEphemeralQuickColor()
@@ -426,6 +427,7 @@ internal fun CanvasTouchView.handleToolDown(
     val isPluginInking = t == Tool.PLUGIN && v.activePluginToolDraws
     val isInkingTool = isDrawingTool || isPluginInking
     if (v.isLayerBackendBusy() && (isInkingTool || tool == Tool.LIQUIFY)) {
+        if (v.currentLayerIsVector) toolBlockedUntilUp = true
         return
     }
     // 拆分等结构操作可能把当前层留在隐藏的分格蒙版/边框上，先改回内容层再落笔
@@ -434,6 +436,21 @@ internal fun CanvasTouchView.handleToolDown(
     }
     val activeLayer = v.layers.firstOrNull { it.index == v.currentLayerIndex }
 
+    if (activeLayer?.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR &&
+        (isInkingTool || t == Tool.LIQUIFY || t == Tool.TRANSFORM)
+    ) {
+        // Don't let a rejected contact start a late raster stroke on MOVE.
+        toolBlockedUntilUp = true
+        when {
+            activeLayer.locked -> v.showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+            v.isLayerEffectivelyHidden(v.currentLayerIndex) ->
+                v.showActionToast(R.string.canvas_toast_layer_hidden, R.drawable.ic_eye_off)
+            else -> beginVectorInk(
+                v, activeLayer, docPos, pressure, t, tiltX, tiltY, rotation, eventTimeMs,
+            )
+        }
+        return
+    }
     if (activeLayer?.isGroup == true && isInkingTool) {
         v.showActionToast(context.getString(R.string.canvas_toast_group_not_drawable), R.drawable.ic_folder)
         return
@@ -1117,7 +1134,13 @@ internal fun CanvasTouchView.handleToolMove(event: MotionEvent, pointerIndex: In
     if (draggingGuideHandleIndex != -1) {
         if (handleGuideHandleDrag(docPos)) return
     }
-    if (toolBlockedUntilUp) return
+    if (toolBlockedUntilUp) {
+        val gesture = vectorInk
+        if (gesture != null && gesture.active) {
+            moveVectorInk(gesture, v, event, pointerIndex, docPos, pressure, isStylus)
+        }
+        return
+    }
 
     when (StrokeDispatch.toolForMove(strokeStarted, strokeTool, effTool())) {
         Tool.BRUSH, Tool.ERASER, Tool.SMUDGE -> {
@@ -2066,6 +2089,7 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
     removeCallbacks(liquifyHoldRunnable)
 
     if (toolBlockedUntilUp) {
+        vectorInk?.finish(v, docPos, isCancel)
         toolBlockedUntilUp = false
         firstDocPos = Offset.Zero
         shapeEndDocPos = Offset.Zero

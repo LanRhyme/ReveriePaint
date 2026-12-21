@@ -7,6 +7,7 @@
  * (part of the ReverieCore module split; shared helpers live in
  * ReverieCoreInternal.h, public API in ReverieCore.h)
  * ============================================================ */
+#include <QScopeGuard>
 #include "ReverieCoreInternal.h"
 #include "LayerMotion.h"
 #include "PixelAlpha.h"
@@ -452,6 +453,12 @@ bool ReverieCore::renderToBuffer(quint8 *buffer, int w, int h, bool forceFull)
         image->waitForDone();
     }
 
+    // Attach only while composing a display frame. Saves and layer snapshots
+    // must never see the in-flight vector stroke as committed layer pixels.
+    auto *inkLayer = attachVectorPreview();
+    const auto detachInk = qScopeGuard([inkLayer] {
+        if (inkLayer) inkLayer->setTemporaryTarget(nullptr);
+    });
     if (m_soloedNode) {
         proj = compositeSoloProjection();
     } else {
@@ -649,6 +656,12 @@ int ReverieCore::beginTileFrame(QRect *outRects, int cap)
     perf.phase("waitMerger");
 
     KisPaintDeviceSP proj;
+    // Attach only while composing a display frame. Saves and layer snapshots
+    // must never see the in-flight vector stroke as committed layer pixels.
+    auto *inkLayer = attachVectorPreview();
+    const auto detachInk = qScopeGuard([inkLayer] {
+        if (inkLayer) inkLayer->setTemporaryTarget(nullptr);
+    });
     if (m_soloedNode) {
         proj = compositeSoloProjection();
     } else {

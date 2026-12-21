@@ -431,6 +431,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
      * 不再迟到起笔 (否则撤销后笔尖继续移动会画出一条新笔画); 落笔 / 抬笔时复位。
      */
     internal var strokeAbortedUntilUp = false
+    internal var vectorInk: VectorInkGesture? = null
     internal var toolBlockedUntilUp = false
 
     /** 插件落笔回调 (A1) 的手势侧状态: 整笔复用一份批缓冲, 宿主落笔线程永不等待 JS */
@@ -971,6 +972,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
         val v = vm ?: return@Runnable
         if (activeLongPressToken == longPressToken && isPendingLongPress && !isTransformActive && maxTouchPointers <= 1) {
             isPendingLongPress = false
+            vectorInk?.cancel()
             longPressPointerId = pendingLongPressPointerId
             // 12 条强制复位路径之一：长按吸色打断笔画。
             clearAllEvasionState(v)
@@ -1479,6 +1481,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     }
 
     override fun onDetachedFromWindow() {
+        vectorInk?.cancel()
         unbindCanvasHost()
         holeMasks.shutdown()
         releaseLargeBitmapTiles()

@@ -145,6 +145,11 @@ object LayerMaskType {
     const val SELECTION = 3
 }
 
+// Matches reverie::ink::Action.
+enum class VectorInkMode(val id: Int) {
+    DRAW(0), TRIM(1), JOIN(2), WIDEN(3), NARROW(4)
+}
+
 /** 图层节点类型定义 (对齐 ReverieCore::NodeType) */
 object LayerNodeType {
     const val PAINT = 0

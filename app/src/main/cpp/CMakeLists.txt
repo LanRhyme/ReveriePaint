@@ -297,6 +297,11 @@ add_library(reverie_core SHARED
     ReverieCoreWebpAnim.cpp
     ReverieCoreDocument.cpp
     ReverieCoreLayers.cpp
+    ReverieCoreVector.cpp
+    VectorInk.cpp
+    VectorInkTexture.cpp
+    VectorInkCodec.cpp
+    ReverieCoreVectorBrush.cpp
     ReverieCoreLayerComps.cpp
     ReverieCoreLayerOps.cpp
     ReverieCoreFilters.cpp

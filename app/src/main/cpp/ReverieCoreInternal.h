@@ -1620,6 +1620,17 @@ void registerCoreFilters();
 void registerReverieRegistryFilters();
 void registerReverieGenerators();
 
+namespace reverie::ink { struct Drawing; struct Stroke; }
+bool paintVectorBrush(reverie::ink::Stroke &line, bool bridge, const reverie::ink::Drawing &before,
+                      const KisPaintOpPresetSP &preset, const KisResourcesInterfaceSP &resources,
+                      KisImageSP image, float size, const QColor &secondary,
+                      const std::shared_ptr<VectorBrushStroke> &live);
+KisPaintOpPresetSP loadVectorPreset(const QByteArray &data, const KisResourcesInterfaceSP &resources);
+
+// Vector metadata accompanies the same pixel command on both undo and redo.
+KUndo2Command *makeVectorMirrorCommand(KisNodeSP node, bool horizontal, const QRect &bounds);
+KUndo2Command *makeVectorRasterizeCommand(KisNodeSP node);
+
 /** 新图层插入位置判定（定义于 ReverieCoreLayers.cpp，调整层等域复用） */
 void currentInsertPosition(const QVector<ReverieCore::LayerEntry> &layers, int current,
                            KisNodeSP &above, KisNodeSP &parent, KisImageSP image);

@@ -63,6 +63,7 @@ internal fun PaintViewModel.dismissToolbarSqueezedWarning(forever: Boolean) {
 }
 
 internal fun PaintViewModel.enterCanvasAdjustMode(mode: com.reverie.paint.model.CanvasAdjustMode = com.reverie.paint.model.CanvasAdjustMode.CROP_EXPAND) {
+    if (!requireRasterLayers()) return
     val w = docWidth
     val h = docHeight
     canvasAdjustState = com.reverie.paint.model.CanvasAdjustState(

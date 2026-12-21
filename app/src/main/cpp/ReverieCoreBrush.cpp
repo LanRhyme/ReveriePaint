@@ -404,6 +404,66 @@ KisBrushSP registerMemoryBrush(const QByteArray &bytes, const QString &fileName,
 
 } // namespace
 
+// Restore linked tips and patterns locally for a vector connector. Loading an
+// artwork must never replace a same-named resource in the user's brush pool.
+KisPaintOpPresetSP loadVectorPreset(const QByteArray &data, const KisResourcesInterfaceSP &resources)
+{
+    QDomDocument doc;
+    // The outer document is written without a prolog. Sensor curves inside
+    // CDATA legitimately contain their own "<!DOCTYPE params>" declarations.
+    if (!data.startsWith("<Preset ") || !doc.setContent(data)) return {};
+    auto root = doc.documentElement();
+    if (root.tagName() != QLatin1String("Preset")) return {};
+    auto pool = QSharedPointer<ReverieBrushResourcePool>::create();
+    pool->setSelfWeak(pool);
+    KisResourcesInterfaceSP source = resources;
+    int assets = 0;
+    while (true) {
+        const auto asset = root.firstChildElement("asset");
+        if (asset.isNull()) break;
+        if (++assets > 16) return {};
+        const auto type = asset.attribute("type");
+        const auto file = QFileInfo(asset.attribute("filename")).fileName();
+        const auto md5 = asset.attribute("md5");
+        const auto name = asset.attribute("name");
+        const auto bytes = QByteArray::fromBase64(asset.text().toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+        KoResourceSP resource;
+        if (type == ResourceType::Patterns) {
+            resource = registerMemoryPattern(bytes, name, file, md5, pool);
+        } else if (type == ResourceType::Brushes) {
+            resource = registerMemoryBrush(bytes, file, md5, file.endsWith(".gbr", Qt::CaseInsensitive), pool);
+        }
+        if (resource) {
+            pool->addResource(type, resource, {file, name}, md5, true);
+            source = pool;
+        }
+        root.removeChild(asset);
+    }
+    // Older Krita presets store paper grain inside the settings, outside
+    // linkedResources(). Bind it before constructing the paintop.
+    QHash<QString, QString> pattern;
+    for (auto param = root.firstChildElement("param"); !param.isNull(); param = param.nextSiblingElement("param")) {
+        const auto key = param.attribute("name");
+        if (key.startsWith("Texture/Pattern/")) pattern.insert(key.mid(16), param.text());
+    }
+    if (!pattern.value("Pattern").isEmpty()) {
+        const auto name = pattern.value("Name");
+        const auto file = QFileInfo(pattern.value("PatternFileName")).fileName();
+        const auto md5 = resolveMd5HexFromXml(pattern.value("PatternMD5Sum", pattern.value("PatternMD5")));
+        const auto bytes = QByteArray::fromBase64(pattern.value("Pattern").toLatin1());
+        const auto texture = registerMemoryPattern(bytes, name, file, md5, pool);
+        if (texture) {
+            pool->addResource(ResourceType::Patterns, texture, {file, name}, md5, true);
+            source = pool;
+        }
+    }
+    KisPaintOpPresetSP preset(new KisPaintOpPreset(QStringLiteral("vector.kpp")));
+    preset->fromXML(root, source);
+    if (!preset->valid() || !preset->settings()) return {};
+    preset->settings()->setProperty("reverieSecondary", root.attribute("secondary"));
+    return preset;
+}
+
 ReverieBrushResourcePool *ReverieCore::ensureBrushPool()
 {
     if (!m_brushPool) {

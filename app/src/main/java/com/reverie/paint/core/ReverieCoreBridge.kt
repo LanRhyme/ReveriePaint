@@ -1548,6 +1548,27 @@ object ReverieCoreBridge {
         filterId: Int,
     )
 
+    // A null batch cancels just this gesture. Offset/count are in samples.
+    external fun previewVectorInk(
+        layerId: Long,
+        gestureId: Long,
+        samples: FloatArray?,
+        offset: Int,
+        count: Int,
+        size: Float,
+        argb: Int,
+    ): Boolean
+
+    external fun editVectorInk(
+        layerId: Long,
+        gestureId: Long,
+        action: Int,
+        samples: FloatArray,
+        size: Float,
+        argb: Int,
+        radius: Float,
+    ): Boolean
+
     external fun addLayerWithType(
         name: String,
         type: Int,

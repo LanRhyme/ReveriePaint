@@ -56,7 +56,7 @@ void ReverieCore::collectTransformTargets(const QVector<int> &layers,
         if (!collabCanEditLayerIndex(idx)) continue;
         const LayerEntry &e = m_layers[idx];
         if (!e.node || e.isGroup || e.background || e.locked) continue;
-        if (e.nodeType == NodeTypeAdjustment || e.nodeType == NodeTypeClone ||
+        if (e.nodeType == NodeTypeAdjustment || e.nodeType == NodeTypeClone || e.nodeType == NodeTypeVector ||
             e.nodeType == NodeTypeFilterMask || e.nodeType == NodeTypeTransformMask ||
             e.nodeType == NodeTypeSelectionMask || e.nodeType == NodeTypeTransparencyMask) {
             continue;
@@ -987,7 +987,8 @@ bool ReverieCore::commitClipboardTransformDevice(KisPaintDeviceSP transformed)
     m_previewDevices.clear();
     if (!image || !transformed || idx < 0 || idx >= m_layers.size()) return false;
     KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[idx].node);
-    if (!pl || !pl->isEditable() || !collabCanEditLayerIndex(idx)) return false;
+    if (!pl || !pl->isEditable() || m_layers[idx].nodeType == NodeTypeVector ||
+        !collabCanEditLayerIndex(idx)) return false;
     KisPaintDeviceSP targetDev = pl->paintDevice();
     if (!targetDev) return false;
 

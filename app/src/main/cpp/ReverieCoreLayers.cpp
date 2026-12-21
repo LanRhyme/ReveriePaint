@@ -30,7 +30,8 @@ bool ReverieCore::isLayerEditable(int index) const
         return false;
     }
     const auto &e = m_layers[index];
-    return !(e.isGroup || e.background || e.locked || e.nodeType == NodeTypeAdjustment);
+    return !(e.isGroup || e.background || e.locked || e.nodeType == NodeTypeAdjustment ||
+             e.nodeType == NodeTypeVector);
 }
 
 KisPaintDeviceSP ReverieCore::layerPaintDeviceFor(const LayerEntry &entry) const
@@ -343,7 +344,10 @@ bool ReverieCore::addLayerWithType(const QString &name, int type, quint32 fillCo
     } else {
         const KoColorSpace *cs = image->colorSpace();
         KisPaintLayerSP paintLayer = new KisPaintLayer(image, finalName, 255, cs);
-        if (type == LayerTypeFill) {
+        if (type == LayerTypeVector) {
+            reverie::setVectorInk(paintLayer.data(), std::make_shared<reverie::ink::Drawing>());
+            newNode = paintLayer;
+        } else if (type == LayerTypeFill) {
             // 保留预填色颜料层实现，用显式标记区分类型，不能依赖可编辑名称
             reverie::setLayerProperty(&*paintLayer, "reverie_is_fill", true);
             reverie::setLayerProperty(&*paintLayer, "reverie_fill_color", (quint32)fillColor);
@@ -827,6 +831,9 @@ void ReverieCore::removeLayer(int index)
 
 bool ReverieCore::clearLayer(int index)
 {
+    if (index >= 0 && index < m_layers.size() && m_layers[index].nodeType == NodeTypeVector) {
+        return editVectorInk(index, reverie::ink::Clear, nullptr, 0, 0, 0, 0);
+    }
     if (!m_document || !isLayerEditable(index) || !collabCanEditLayerIndex(index)) {
         return false;
     }
@@ -917,6 +924,7 @@ void ReverieCore::setCurrentLayer(int index)
     if (index < 0 || index >= m_layers.size() || index == m_currentLayer) {
         return;
     }
+    cancelVectorPreview();
     // 切换图层前收尾尚未结束的笔画事务, 避免事务绑定在旧层设备上跨层存活
     if (m_strokeBatchOpen || m_strokeTxnActive) {
         touchStrokeEnd();
@@ -1071,7 +1079,7 @@ bool ReverieCore::layerAlphaLocked(int index) const
 
 void ReverieCore::setLayerAlphaLocked(int index, bool locked)
 {
-    if (index <= 0 || index >= m_layers.size()) {
+    if (index <= 0 || index >= m_layers.size() || m_layers[index].nodeType == NodeTypeVector) {
         return;  // background is always alpha-locked
     }
     if (m_collabActive && !m_collabSuppressEmit && !collabCanModifyLayerProps(index)) {

@@ -852,6 +852,7 @@ internal fun PaintViewModel.setLayerAlphaLocked(
     i: Int,
     locked: Boolean,
 ) {
+    if (!requireRasterLayer(i)) return
     if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
@@ -1015,6 +1016,7 @@ internal fun PaintViewModel.flipCanvasVerticalFull() {
 
 /** 用当前前景色填充整层 (区别于 floodFill 的角点连通区填充)。 */
 internal fun PaintViewModel.fillLayerForeground(i: Int) {
+    if (!requireRasterLayer(i)) return
     if (layers.getOrNull(i)?.let { activeTextLayers.containsKey(it.id) } == true) {
         showActionToast(R.string.toast_text_layer_unsupported_op, R.drawable.ic_text)
         return
@@ -1310,6 +1312,11 @@ internal fun PaintViewModel.applyMask(layerIndex: Int) {
 
 internal fun PaintViewModel.rasterizeLayer(i: Int) {
     val layer = layers.getOrNull(i)
+    if (layer?.nodeType == LayerNodeType.ADJUSTMENT && !requireRasterLayers()) return
+    if (layer?.nodeType == LayerNodeType.VECTOR && layer.locked) {
+        showActionToast(R.string.canvas_toast_layer_locked, R.drawable.ic_lock)
+        return
+    }
     if (layer?.isGroup == true) {
         flattenGroup(i)
         return
@@ -1384,7 +1391,7 @@ internal fun PaintViewModel.mergeDown(i: Int, onResult: ((Boolean) -> Unit)? = n
     while (ti > 0 && layers.getOrNull(ti)?.isGroup == true) {
         ti--
     }
-    if (collab.isActive && !ensureCollabLayerEditable(ti)) {
+    if (!requireRasterLayer(ti) || (collab.isActive && !ensureCollabLayerEditable(ti))) {
         onResult?.invoke(false)
         return
     }

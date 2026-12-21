@@ -42,6 +42,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         v.cancelLayerContentFlash()
     }
     if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+        vectorInk?.cancel()
         removeCallbacks(stylusPostUpHoverGuardRunnable)
     }
     if (v.isQuickShapeEditing) {
@@ -49,6 +50,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
         return true
     }
     if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN || isPointerCanceledEvent(event)) {
+        if (isPointerCanceledEvent(event) || !v.isStylusTouching) vectorInk?.cancel()
         removeCallbacks(quickShapeHold)
         v.quickShapeCapture = null
     }
@@ -1956,7 +1958,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 var drewStroke = false
                 if (wasDrawing) {
                     handleToolDown(downScreen, downDoc, 1f, isStylus = false, eventTimeMs = event.downTime)
-                    drewStroke = strokeStarted
+                    drewStroke = strokeStarted || vectorInk?.active == true
                     handleToolUp(event, downDoc, isCancel = false)
                 }
                 clearTouchCursor(clearHover = true)
@@ -1981,7 +1983,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 var drewStroke = false
                 if (wasDrawing) {
                     handleToolDown(pendingDownScreenPos, pendingDownDocPos, pendingDownPressure, isStylus = false, eventTimeMs = event.downTime)
-                    drewStroke = strokeStarted
+                    drewStroke = strokeStarted || vectorInk?.active == true
                     handleToolUp(event, pendingDownDocPos, isCancel = false)
                 }
                 clearTouchCursor(clearHover = true)
@@ -2000,7 +2002,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 return true
             }
 
-            val wasStroke = strokeStarted
+            val wasStroke = strokeStarted || vectorInk?.active == true
             if (!isSinglePointerPan) {
                 if (v.penOnlyMode) {
                     clearTouchCursor(clearHover = true)

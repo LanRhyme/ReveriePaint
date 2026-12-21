@@ -43,6 +43,7 @@
 class KisBrush;
 typedef QSharedPointer<KisBrush> KisBrushSP;
 class KisImage;
+class VectorBrushStroke;
 class KisPaintLayer;
 class PuppetWarpEngine;
 class KisPainter;
@@ -112,6 +113,12 @@ public:
     int copyLayer(int index);                            // returns new index
     int stampVisibleLayers();                            // returns new layer index
     bool clearLayer(int index);
+    bool editVectorInk(int index, int action, const float *samples, int count,
+                       float size, quint32 color, float radius, quint64 gestureId = 0);
+    bool previewVectorInk(quint64 layerId, quint64 gestureId, const float *samples, int offset, int count,
+                          float size, quint32 color);
+    void cancelVectorPreview(quint64 gestureId = 0);
+    bool hasVectorLayers() const;
     // 透明蒙版专用真清空 (透明=遮挡语义, 释放全部瓦片): 与 clearLayer 的语义差异见实现
     void clearLayerToTransparent(int index);
     void setCurrentLayer(int index);
@@ -1979,6 +1986,10 @@ private:
     // KisPaintDeviceSP 只是 shared pointer 拷贝, 不持有额外像素。
     KisPaintDeviceSP m_tileFrameProjection;
     void markBlendChanged(int index);  // blend-only change: targeted thumb invalidation
+    std::shared_ptr<VectorBrushStroke> m_vectorPreview;
+    std::shared_ptr<VectorBrushStroke> takeVectorPreview(quint64 gestureId);
+    KisPaintLayer *attachVectorPreview();
+    void flipVectorLayer(int index, bool horizontal);
     void flipCanvasCommon(bool horizontal); // flipCanvasHorizontal/Vertical shared body
 
     QRect m_lastAsyncUpdateRect;

@@ -353,6 +353,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             }
             v.onLiquifyBitmapDrawn(bmp)
         }
+        vectorInk?.draw(canvas, imgW, imgH)
         val draft = v.quickShapeDraft
         val preview = draft?.pathPreview
         if (draft != null && preview != null && preview.visibleAt(v.tileRevision)) {

@@ -114,6 +114,7 @@ ReverieCore::~ReverieCore()
     puppetWarpClear();
     collabStopSession();
     // 插件 dab 会话持有事务与 painter, 必须先于文档释放
+    cancelVectorPreview();
     pluginStrokeCancel();
     if (m_sigImageUpdatedConn) {
         QObject::disconnect(m_sigImageUpdatedConn);
@@ -139,6 +140,7 @@ bool ReverieCore::newDocument(int width, int height, bool infiniteCanvas)
     m_infiniteCanvas = infiniteCanvas;
 
     // 插件 dab 会话的事务绑定旧图像, 先回滚再换文档
+    cancelVectorPreview();
     pluginStrokeCancel();
 
     // Release any previous document. KisImage destructor frees its owned undo store,
@@ -284,6 +286,7 @@ void ReverieCore::closeDocument()
     // them while their document is still alive, including an interrupted gesture.
     liquifyCancel();
     // 插件 dab 会话同理: 事务绑定旧图像, 必须在文档销毁前回滚
+    cancelVectorPreview();
     pluginStrokeCancel();
     cancelFillPreview();
     cancelSelectionPreview();
@@ -572,6 +575,7 @@ void ReverieCore::fillBackground(const QString &colorName)
     KisPaintDeviceSP dev;
     for (int i = m_layers.size() - 1; i >= 0; --i) {
         if (!m_layers[i].isGroup && !m_layers[i].background && !m_layers[i].locked) {
+            if (m_layers[i].nodeType == NodeTypeVector) return;
             dev = layerPaintDeviceFor(m_layers[i]);
             break;
         }
@@ -803,6 +807,8 @@ void ReverieCore::syncLayersFromImage()
                     entry.nodeType = NodeTypeFill;
                 } else if (dynamic_cast<KisCloneLayer *>(l)) {
                     entry.nodeType = NodeTypeClone;
+                } else if (reverie::vectorInk(node.data())) {
+                    entry.nodeType = NodeTypeVector;
                 } else if (entry.isStrokeLayer) {
                     entry.nodeType = NodeTypeStroke;
                 } else if (reverie::layerProperty(&*node, "reverie_is_transparency_mask").toBool()) {

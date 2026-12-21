@@ -14,6 +14,7 @@
 #ifndef REVERIECORELAYEREXTRAS_H
 #define REVERIECORELAYEREXTRAS_H
 
+#include "VectorInk.h"
 #include <QHash>
 #include <QSet>
 #include <QString>
@@ -25,6 +26,7 @@ class KisNode;
 namespace reverie {
 
 struct NodeExtra {
+    ink::Snapshot vectorInk; // null for ordinary layers, copied on edit
     bool isFill = false;
     bool hasFillColor = false;
     quint32 fillColor = 0xFFFFFFFFu;
@@ -47,6 +49,9 @@ struct NodeExtra {
     QString ownerPeerId;
     int collabPermission = 0;
 };
+
+ink::Snapshot vectorInk(const KisNode *node);
+void setVectorInk(const KisNode *node, ink::Snapshot drawing);
 
 QVariant layerProperty(const KisNode *node, const char *key);
 void setLayerProperty(const KisNode *node, const char *key, const QVariant &value);

@@ -566,7 +566,7 @@ void ReverieCore::moveLayerContentLayers(const QVector<int> &layers, int dx, int
     QVector<int> targets = layers.isEmpty() ? QVector<int>{m_currentLayer} : layers;
     for (int idx : targets) {
         if (idx < 0 || idx >= m_layers.size()) continue;
-        if (!collabCanEditLayerIndex(idx)) continue;
+        if (m_layers[idx].nodeType == NodeTypeVector || !collabCanEditLayerIndex(idx)) continue;
         KisPaintDeviceSP dev = layerPaintDeviceFor(m_layers[idx]);
         if (!dev) continue;
         bool dup = false;
@@ -697,6 +697,7 @@ QRect ReverieCore::contentBounds(const QVector<int> &layers)
         if (idx < 0 || idx >= m_layers.size()) continue;
         const LayerEntry &e = m_layers[idx];
         if (e.isGroup || e.background || e.locked || e.nodeType == NodeTypeAdjustment || e.nodeType == NodeTypeClone ||
+            e.nodeType == NodeTypeVector ||
             e.nodeType == NodeTypeFilterMask || e.nodeType == NodeTypeTransformMask || e.nodeType == NodeTypeSelectionMask) {
             continue;
         }

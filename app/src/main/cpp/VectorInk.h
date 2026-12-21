@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <QImage>
+#include <QVector>
+#include <functional>
+#include <memory>
+
+namespace reverie::ink {
+
+// A joined line can have a different brush at each end. Keep that association
+// through reversals, splits and inserted samples, without copying the preset.
+struct Brush {
+    QByteArray preset;
+    quint32 seed;
+    float size;
+};
+
+struct Point {
+    QPointF pos;
+    float width;
+    float pressure = 1, tiltX = 0, tiltY = 0, rotation = 0, elapsedMs = 0;
+    std::shared_ptr<const Brush> brush;
+};
+
+// Cropped, non-overlapping impressions in document pixels. Ink is immutable
+// between edits and implicitly shared by snapshots and duplicated layers.
+constexpr int TileSide = 128;
+struct Patch {
+    QRect rect;
+    QByteArray pixels;
+    QImage image() const;
+};
+
+struct Stroke {
+    QRgb color;
+    QVector<Point> points;
+    QRect bounds;
+    QVector<Patch> ink;
+    void updateBounds();
+    bool closed() const;
+    void mirror(bool horizontal, const QRect &area);
+};
+
+struct Drawing {
+    QVector<Stroke> strokes;
+};
+using Snapshot = std::shared_ptr<const Drawing>;
+using Paint = std::function<bool(Stroke &line, bool bridge)>;
+
+// Matches VectorInkMode in Kotlin. Clear is internal to the layer commands.
+enum Action { Draw, Trim, Join, Widen, Narrow, Clear };
+constexpr int MaxSamples = 16384;
+constexpr int SampleStride = 7;
+constexpr int MaxBytes = 128 * 1024 * 1024;
+constexpr int MaxPreset = 16 * 1024 * 1024;
+
+bool appendSamples(Stroke &input, const float *xyz, int count, float size, bool draw);
+Snapshot edit(const Drawing &before, Action action, const float *samples, int count,
+              float size, QRgb color, float radius, QRect &dirty, const Paint &paint = {});
+bool fitsArchive(const Drawing &drawing);
+QByteArray encode(const Drawing &drawing);
+Snapshot decode(const QByteArray &bytes);
+void render(const Drawing &drawing, QImage &tile, const QPoint &origin);
+void appendPatch(QVector<Patch> &ink, const QImage &image, QPoint origin);
+void clipInk(Stroke &part, const Stroke &source, double from, double to);
+void scaleInk(Stroke &line, const QVector<float> &scales);
+void joinInk(Stroke &line, const Stroke &bridge, const Stroke *other);
+
+} // namespace reverie::ink

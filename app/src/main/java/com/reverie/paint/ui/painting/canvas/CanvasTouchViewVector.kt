@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.ui.painting.canvas
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.view.MotionEvent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.graphics.withTranslation
+import com.reverie.paint.R
+import com.reverie.paint.core.*
+import com.reverie.paint.core.VectorInkPreview.Companion.STRIDE
+import com.reverie.paint.model.Tool
+import com.reverie.paint.model.VectorInkMode
+import com.reverie.paint.ui.theme.Morandi
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+/** Only the in-flight gesture lives here. The native document owns all committed lines. */
+internal class VectorInkGesture {
+    private var live: VectorInkPreview? = null
+    private val samples = FloatArray(STRIDE * 16384)
+    private var startTimeMs = 0L
+    private val path = Path()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var length = 0
+    private var overflow = false
+    private var layer = 0L
+    private var mode = VectorInkMode.DRAW
+    private var width = 1f
+    private var color = 0
+    private var radius = 1f
+    private var scale = 1f
+    private var docW = 1
+    private var docH = 1
+    val active get() = length > 0
+
+    fun startPreview(vm: PaintViewModel) {
+        if (active && mode == VectorInkMode.DRAW) live = VectorInkPreview(vm, layer, samples, width, color)
+    }
+
+    fun publish() {
+        live?.publish(length)
+    }
+
+    fun cancel() {
+        live?.close(cancel = true)
+        live = null
+        length = 0
+        overflow = false
+        path.rewind()
+    }
+
+    fun begin(
+        vm: PaintViewModel,
+        current: PaintViewModel.LayerUiState,
+        erasing: Boolean,
+        rgb: Int,
+        zoom: Float,
+        density: Float,
+    ) {
+        cancel()
+        layer = current.id
+        mode = if (erasing) VectorInkMode.TRIM else vm.vectorInkMode
+        docW = vm.docWidth.coerceAtLeast(1)
+        docH = vm.docHeight.coerceAtLeast(1)
+        val renderW = vm.displayTiles.drawable()?.grid?.width ?: vm.displayBitmap?.width ?: docW
+        scale = (zoom * renderW / docW).coerceAtLeast(.001f)
+        val widthTool = mode == VectorInkMode.WIDEN || mode == VectorInkMode.NARROW
+        radius = ((if (widthTool) 16f else 10f) * density / scale).coerceIn(.1f, 10000f)
+        width = vm.brushSize.toFloat().coerceIn(.1f, 2048f)
+        val alpha = (vm.brushOpacity * 255).roundToInt().coerceIn(0, 255)
+        color = (rgb and 0xFFFFFF) or (alpha shl 24)
+    }
+
+    fun append(pos: Offset, pressure: Float, tiltX: Double, tiltY: Double, rotation: Double, timeMs: Long) {
+        if (!pos.x.isFinite() || !pos.y.isFinite() || !pressure.isFinite()) return
+        if (active && mode == VectorInkMode.TRIM) return
+        if (mode == VectorInkMode.JOIN && active) {
+            length = STRIDE
+            path.rewind()
+        }
+        if (length >= samples.size) {
+            overflow = true
+            return
+        }
+        val p = pressure.coerceIn(0f, 1f)
+        if (active) {
+            val x = samples[length - STRIDE]
+            val y = samples[length - STRIDE + 1]
+            val dx = pos.x - x
+            val dy = pos.y - y
+            val d = hypot(dx, dy)
+            if (d * scale < .5f) return
+            when (mode) {
+                VectorInkMode.DRAW -> Unit
+                VectorInkMode.JOIN -> {
+                    path.moveTo(x, y)
+                    path.lineTo(pos.x, pos.y)
+                }
+                else -> path.lineTo(pos.x, pos.y)
+            }
+        } else {
+            path.moveTo(pos.x, pos.y)
+        }
+        if (!active) startTimeMs = timeMs
+        samples[length++] = pos.x
+        samples[length++] = pos.y
+        samples[length++] = p
+        samples[length++] = tiltX.toFloat()
+        samples[length++] = tiltY.toFloat()
+        samples[length++] = rotation.toFloat()
+        samples[length++] = (timeMs - startTimeMs).coerceAtLeast(0L).toFloat()
+    }
+
+    fun finish(vm: PaintViewModel, end: Offset, cancelled: Boolean) {
+        if (active && !cancelled) {
+            val last = length - STRIDE
+            append(
+                end, samples[last + 2], samples[last + 3].toDouble(), samples[last + 4].toDouble(),
+                samples[last + 5].toDouble(), android.os.SystemClock.uptimeMillis(),
+            )
+            if (overflow) {
+                vm.showActionToast(R.string.vector_ink_failed, R.drawable.ic_shape_bezier)
+            } else {
+                vm.commitVectorInk(layer, live, mode, samples.copyOf(length), width, color, radius)
+                live = null
+            }
+        }
+        cancel()
+    }
+
+    fun draw(canvas: Canvas, imgW: Float, imgH: Float) {
+        if (!active || mode == VectorInkMode.DRAW) return
+        canvas.withTranslation(-imgW * .5f, -imgH * .5f) {
+            canvas.clipRect(0f, 0f, imgW, imgH)
+            canvas.scale(imgW / docW, imgH / docH)
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.color = Morandi.accent.toArgb()
+            val widthTool = mode == VectorInkMode.WIDEN || mode == VectorInkMode.NARROW
+            paint.strokeWidth = if (widthTool) radius * 2 else 2f / scale
+            if (widthTool) paint.alpha = 70
+            canvas.drawPath(path, paint)
+            paint.alpha = 255
+            paint.strokeWidth = 2f / scale
+            canvas.drawCircle(samples[length - STRIDE], samples[length - STRIDE + 1], radius, paint)
+            if (mode == VectorInkMode.JOIN) canvas.drawCircle(samples[0], samples[1], radius, paint)
+        }
+    }
+}
+
+internal fun CanvasTouchView.beginVectorInk(
+    v: PaintViewModel,
+    layer: PaintViewModel.LayerUiState,
+    pos: Offset,
+    pressure: Float,
+    tool: Tool,
+    tiltX: Double,
+    tiltY: Double,
+    rotation: Double,
+    timeMs: Long,
+) {
+    when {
+        v.collab.isActive -> v.showActionToast(R.string.collab_layer_type_unsupported, R.drawable.ic_lock)
+        tool != Tool.BRUSH && tool != Tool.ERASER ->
+            v.showActionToast(R.string.vector_ink_rasterize, R.drawable.ic_rasterize)
+        v.hasSelection -> v.showActionToast(R.string.vector_ink_selection, R.drawable.ic_select)
+        else -> {
+            val gesture = vectorInk ?: VectorInkGesture().also { vectorInk = it }
+            gesture.begin(
+                v, layer, tool == Tool.ERASER || v.isEraserMode, resolveBrushColorCached(v.brushColor),
+                canvasFitScale * canvasZoom, density,
+            )
+            beginStrokeTilt(tiltX, tiltY, pos.x, pos.y)
+            gesture.append(
+                pos, v.computeEffectivePressure(pressure.toDouble()).toFloat(),
+                strokeTiltX, strokeTiltY, rotation, timeMs,
+            )
+            gesture.startPreview(v)
+            invalidate()
+        }
+    }
+}
+
+internal fun CanvasTouchView.moveVectorInk(
+    gesture: VectorInkGesture,
+    v: PaintViewModel,
+    event: MotionEvent,
+    pointerIndex: Int,
+    pos: Offset,
+    pressure: Float,
+    stylus: Boolean,
+) {
+    for (i in 0 until event.historySize) {
+        val p = if (stylus) event.getHistoricalPressure(pointerIndex, i) else 1f
+        val screen = Offset(event.getHistoricalX(pointerIndex, i), event.getHistoricalY(pointerIndex, i))
+        val doc = screenToDoc(screen)
+        updateStylusSensors(event, pointerIndex, stylus, historyPos = i)
+        resolveStrokeTilt(touchTiltX, touchTiltY, doc.x, doc.y)
+        gesture.append(
+            doc, v.computeEffectivePressure(p.toDouble()).toFloat(),
+            strokeTiltX, strokeTiltY, touchRotation, event.getHistoricalEventTime(i),
+        )
+    }
+    updateStylusSensors(event, pointerIndex, stylus)
+    resolveStrokeTilt(touchTiltX, touchTiltY, pos.x, pos.y)
+    gesture.append(
+        pos, v.computeEffectivePressure(pressure.toDouble()).toFloat(),
+        strokeTiltX, strokeTiltY, touchRotation, event.eventTime,
+    )
+    gesture.publish()
+    invalidate()
+}
