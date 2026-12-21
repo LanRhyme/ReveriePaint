@@ -285,6 +285,13 @@
 | `model.list` / `fetch` / `infer` / `result` / `cancel` / `apply` | `model_infer` | `{name, jobId?, input?...}` | 仅按 `models.json` 名称下载校验并运行 ONNX `float32` 推理，`model.apply` 将结果写回目标图层 |
 | `bus.emit` / `bus.poll` | `plugin_bus` | `{topic, payload}` / `{since?}` | 向 `manifest.bus` 白名单主题广播或拉取消息，发送方 `from` 由宿主强制注入 `pluginId` |
 
+#### 大文件选择与读取
+
+- `file.pick({multiple: true})` 一次最多选择 16 个文件，单文件和整批均无固定字节上限。宿主分块暂存到应用私有目录，实际容量取决于设备可用空间。暂存期间会检查剩余空间，低于 16 MiB 时停止写入，单次传输超时为 30 分钟
+- 用 `file.read({jobId, index, offset, maxBytes})` 查询进度并分段取回 Base64 数据。等到 `state` 为 `ready` 再处理数据，按 `nextOffset` 继续，直到 `eof` 为真。偏移量按原始字节计算，请勿用位运算截断为 32 位。每次默认读取 64 KiB，最多 1 MiB
+- 原样另存大文件可调用 `file.save({jobId, index, name})`。直接传 `data` 时仍有 32 MiB 的解码后大小限制。等读取和另存都结束后，调用 `file.cancel({jobId})` 释放选取文件的暂存
+- 每个插件最多保留 4 个文件作业，空闲暂存的预算为 256 MiB。新建作业时，宿主会按创建顺序清理超出预算的旧作业，跳过正在执行的作业和另存所需的源文件。选取超过 256 MiB 的文件后，建议先读完或用该 `jobId` 另存，再发起其他选取请求
+
 ---
 
 ### 3.8 `tool.options.*` 与 `guide.*` 参数键清单

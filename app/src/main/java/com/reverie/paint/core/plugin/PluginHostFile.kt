@@ -35,6 +35,8 @@ import com.reverie.paint.model.plugin.PluginPermission
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -58,8 +60,8 @@ private const val MAX_RETAINED_PER_PLUGIN = 4
 /** 每插件已终止作业的落盘总量上限 (超出按最旧淘汰) */
 private const val RETAINED_BUDGET_BYTES = 256L * 1024 * 1024
 
-/** 单个作业的落盘总量上限 */
-private const val MAX_JOB_BYTES = 128L * 1024 * 1024
+/** Leave room for document writes, including when a provider does not report a size. */
+private const val STAGING_RESERVE_BYTES = 16L * 1024 * 1024
 
 /** file.save 内联 base64 解码后上限 (32 MiB) */
 private const val MAX_INLINE_BYTES = 32L * 1024 * 1024
@@ -184,7 +186,7 @@ internal class PluginFileJob(
 }
 
 /** 一次拷贝的结果: aborted = 被取消/超时/会话失效 (由 abortState 决定终态) */
-private class CopyOutcome(val bytes: Long, val aborted: Boolean, val error: String?)
+internal class CopyOutcome(val bytes: Long, val aborted: Boolean, val error: String?)
 
 internal object PluginFileJobs {
 
@@ -208,6 +210,21 @@ internal object PluginFileJobs {
     /** running 与 cancelling 都占在途名额 (cancelling 的 worker 仍在写, 不能当它不存在) */
     fun isInflight(job: PluginFileJob): Boolean =
         job.state == STATE_PENDING || job.state == STATE_RUNNING || job.state == STATE_CANCELLING
+
+    /** Pending and running saves still need their pick files, even above the idle cache budget. */
+    internal fun evictionCandidates(owned: List<PluginFileJob>, sourceJobId: String?): List<PluginFileJob> {
+        val pinned = owned.filter(::isInflight).mapNotNullTo(mutableSetOf()) { it.sourceJobId }
+        if (sourceJobId != null) pinned += sourceJobId
+        val idle = owned.filter { !isInflight(it) && it.jobId !in pinned }
+        // Only ready picks actually retain staged bytes. Save totals describe the destination.
+        var bytes = idle.sumOf { if (it.state == STATE_READY) it.totalBytes else 0L }
+        var count = 0
+        while (count < idle.size && (owned.size - count >= MAX_RETAINED_PER_PLUGIN || bytes > RETAINED_BUDGET_BYTES)) {
+            val old = idle[count++]
+            if (old.state == STATE_READY) bytes -= old.totalBytes
+        }
+        return idle.take(count)
+    }
 
     // ------------------------------------------------------------ 生命周期
 
@@ -237,36 +254,20 @@ internal object PluginFileJobs {
         }
         val evicted = ArrayList<PluginFileJob>()
         val job = synchronized(lock) {
-            var inflightPlugin = 0
-            var inflightTotal = 0
-            var retainedPlugin = 0
-            var retainedBytes = 0L
-            for (j in jobs.values) {
-                if (isInflight(j)) {
-                    inflightTotal++
-                    if (j.pluginId == pluginId) inflightPlugin++
-                }
-                if (j.pluginId == pluginId) {
-                    retainedPlugin++
-                    if (!isInflight(j)) retainedBytes += j.totalBytes
-                }
-            }
-            if (inflightPlugin >= MAX_INFLIGHT_PER_PLUGIN || inflightTotal >= MAX_INFLIGHT_TOTAL) {
+            val owned = jobs.values.filter { it.pluginId == pluginId }
+            if (owned.count(::isInflight) >= MAX_INFLIGHT_PER_PLUGIN ||
+                jobs.values.count(::isInflight) >= MAX_INFLIGHT_TOTAL
+            ) {
                 PluginDiagnostics.log("file.jobRejected", "plugin" to pluginId, "reason" to "inflight")
                 return@synchronized null
             }
-            // 保留数/落盘字节超限: 只淘汰本插件**已终止**的旧作业 (在途产物绝不能删)
-            while (retainedPlugin >= MAX_RETAINED_PER_PLUGIN || retainedBytes > RETAINED_BUDGET_BYTES) {
-                val old = jobs.values.firstOrNull { it.pluginId == pluginId && !isInflight(it) } ?: break
-                jobs.remove(old.jobId)
-                evicted.add(old)
-                retainedPlugin--
-                retainedBytes -= old.totalBytes
-            }
-            if (retainedPlugin >= MAX_RETAINED_PER_PLUGIN) {
+            val old = evictionCandidates(owned, sourceJobId)
+            if (owned.size - old.size >= MAX_RETAINED_PER_PLUGIN) {
                 PluginDiagnostics.log("file.jobRejected", "plugin" to pluginId, "reason" to "retained")
                 return@synchronized null
             }
+            old.forEach { jobs.remove(it.jobId) }
+            evicted.addAll(old)
             val jobId = "f" + java.lang.Long.toString(System.currentTimeMillis(), 36) + "-" + (++counter)
             val created = PluginFileJob(
                 jobId = jobId,
@@ -687,7 +688,7 @@ private fun runPickCopy(vm: PaintViewModel, job: PluginFileJob, uris: List<Uri>)
                     break
                 }
                 val name = queryFileName(vm.appContext, uris[index]) ?: "file_$index"
-                val outcome = copyUriToFile(vm, job, uris[index], target, total)
+                val outcome = copyUriToFile(vm, job, uris[index], target)
                 if (outcome.aborted) {
                     aborted = true
                     failure = outcome.error
@@ -726,7 +727,12 @@ private fun runSaveWrite(vm: PaintViewModel, job: PluginFileJob, target: Uri) {
         PluginFileJobs.settle(vm, job, PluginFileJobs.STATE_ERROR, "save source is no longer available", false)
         return
     }
-    val outcome = copyFileToUri(vm, job, source, target)
+    val outcome = try {
+        copyFileToUri(vm, job, source, target)
+    } catch (e: Exception) {
+        PluginFileJobs.settle(vm, job, PluginFileJobs.STATE_ERROR, "write failed: ${e.javaClass.simpleName}", false)
+        return
+    }
     if (outcome.aborted) {
         PluginFileJobs.settle(vm, job, job.abortState, outcome.error ?: "cancelled", keepStaging = false)
         return
@@ -754,7 +760,6 @@ private fun copyUriToFile(
     job: PluginFileJob,
     uri: Uri,
     target: File,
-    alreadyTotal: Long,
 ): CopyOutcome {
     val resolver = vm.appContext.contentResolver
     val input = try {
@@ -762,39 +767,11 @@ private fun copyUriToFile(
     } catch (t: Throwable) {
         return CopyOutcome(0L, false, "cannot open the selected file: ${t.javaClass.simpleName}")
     } ?: return CopyOutcome(0L, false, "cannot open the selected file")
-    return input.use inputUse@ { ins ->
-        target.outputStream().use outputUse@ { out ->
-            val buf = ByteArray(COPY_BUFFER_BYTES)
-            var written = 0L
-            var chunks = 0
-            while (true) {
-                if (job.cancel.get()) return@outputUse CopyOutcome(written, true, null)
-                if (job.startedAt > 0L && System.currentTimeMillis() - job.startedAt > RUN_TIMEOUT_MS) {
-                    job.abortState = PluginFileJobs.STATE_TIMEOUT
-                    return@outputUse CopyOutcome(written, true, "transfer exceeded ${RUN_TIMEOUT_MS}ms")
-                }
-                val read = try {
-                    ins.read(buf)
-                } catch (t: Throwable) {
-                    return@outputUse CopyOutcome(written, false, "read failed: ${t.javaClass.simpleName}")
-                }
-                if (read < 0) break
-                if (alreadyTotal + written + read > MAX_JOB_BYTES) {
-                    val tooBig = "selected file is too large (max $MAX_JOB_BYTES bytes)"
-                    return@outputUse CopyOutcome(written, false, tooBig)
-                }
-                out.write(buf, 0, read)
-                written += read
-                chunks++
-                if (chunks % LIVENESS_EVERY_CHUNKS == 0 &&
-                    !pluginFileSessionAlive(vm, job.pluginId, job.docGen, job.authEpoch, job.fingerprint)
-                ) {
-                    job.abortState = PluginFileJobs.STATE_CANCELLED
-                    return@outputUse CopyOutcome(written, true, "plugin session ended")
-                }
+    return input.use { ins ->
+        target.outputStream().use { out ->
+            streamPluginFile(ins, out, job, usableSpace = { job.dir.usableSpace }) {
+                pluginFileSessionAlive(vm, job.pluginId, job.docGen, job.authEpoch, job.fingerprint)
             }
-            out.flush()
-            CopyOutcome(written, false, null)
         }
     }
 }
@@ -807,37 +784,51 @@ private fun copyFileToUri(vm: PaintViewModel, job: PluginFileJob, source: File, 
     } catch (t: Throwable) {
         return CopyOutcome(0L, false, "cannot open the selected target: ${t.javaClass.simpleName}")
     } ?: return CopyOutcome(0L, false, "cannot open the selected target")
-    return output.use outputUse@ { out ->
-        source.inputStream().use inputUse@ { ins ->
-            val buf = ByteArray(COPY_BUFFER_BYTES)
-            var written = 0L
-            var chunks = 0
-            while (true) {
-                if (job.cancel.get()) return@inputUse CopyOutcome(written, true, null)
-                if (job.startedAt > 0L && System.currentTimeMillis() - job.startedAt > RUN_TIMEOUT_MS) {
-                    job.abortState = PluginFileJobs.STATE_TIMEOUT
-                    return@inputUse CopyOutcome(written, true, "transfer exceeded ${RUN_TIMEOUT_MS}ms")
-                }
-                val read = try {
-                    ins.read(buf)
-                } catch (t: Throwable) {
-                    return@inputUse CopyOutcome(written, false, "read failed: ${t.javaClass.simpleName}")
-                }
-                if (read < 0) break
-                out.write(buf, 0, read)
-                written += read
-                chunks++
-                if (chunks % LIVENESS_EVERY_CHUNKS == 0 &&
-                    !pluginFileSessionAlive(vm, job.pluginId, job.docGen, job.authEpoch, job.fingerprint)
-                ) {
-                    job.abortState = PluginFileJobs.STATE_CANCELLED
-                    return@inputUse CopyOutcome(written, true, "plugin session ended")
-                }
+    return output.use { out ->
+        source.inputStream().use { ins ->
+            streamPluginFile(ins, out, job) {
+                pluginFileSessionAlive(vm, job.pluginId, job.docGen, job.authEpoch, job.fingerprint)
             }
-            out.flush()
-            CopyOutcome(written, false, null)
         }
     }
+}
+
+/** Stream through a fixed buffer. Only picks stage new data on the app volume. */
+internal fun streamPluginFile(
+    input: InputStream,
+    output: OutputStream,
+    job: PluginFileJob,
+    usableSpace: (() -> Long)? = null,
+    sessionAlive: () -> Boolean,
+): CopyOutcome {
+    val buffer = ByteArray(COPY_BUFFER_BYTES)
+    var written = 0L
+    var chunks = 0
+    while (true) {
+        if (job.cancel.get()) return CopyOutcome(written, true, null)
+        if (job.startedAt > 0L && System.currentTimeMillis() - job.startedAt > RUN_TIMEOUT_MS) {
+            job.abortState = PluginFileJobs.STATE_TIMEOUT
+            return CopyOutcome(written, true, "transfer exceeded ${RUN_TIMEOUT_MS}ms")
+        }
+        val read = try {
+            input.read(buffer)
+        } catch (t: Throwable) {
+            return CopyOutcome(written, false, "read failed: ${t.javaClass.simpleName}")
+        }
+        if (read < 0) break
+        if (chunks % LIVENESS_EVERY_CHUNKS == 0 && usableSpace != null && usableSpace() < STAGING_RESERVE_BYTES) {
+            return CopyOutcome(written, false, "insufficient storage for the selected files")
+        }
+        output.write(buffer, 0, read)
+        written += read
+        chunks++
+        if (chunks % LIVENESS_EVERY_CHUNKS == 0 && !sessionAlive()) {
+            job.abortState = PluginFileJobs.STATE_CANCELLED
+            return CopyOutcome(written, true, "plugin session ended")
+        }
+    }
+    output.flush()
+    return CopyOutcome(written, false, null)
 }
 
 /**
@@ -870,7 +861,7 @@ private fun writeBase64ToFile(encoded: String, target: File): Long {
 }
 
 /** 从落盘文件读一段 (offset 越界返回空数组; 文件不可用返回 null) */
-private fun readStaged(file: File, offset: Long, maxBytes: Int): ByteArray? {
+internal fun readStaged(file: File, offset: Long, maxBytes: Int): ByteArray? {
     if (!file.isFile) return null
     return try {
         RandomAccessFile(file, "r").use { raf ->
@@ -1155,9 +1146,9 @@ private fun fileSave(ctx: PluginHostContext): String {
             PluginFileJobs.abort(vm, job, PluginFileJobs.STATE_ERROR, msg)
             return PluginHostBridge.error(msg)
         }
-        if (written > MAX_JOB_BYTES) {
-            PluginFileJobs.abort(vm, job, PluginFileJobs.STATE_ERROR, "data too large (max $MAX_JOB_BYTES bytes)")
-            return PluginHostBridge.error("data too large (max $MAX_JOB_BYTES bytes)")
+        if (written > MAX_INLINE_BYTES) {
+            PluginFileJobs.abort(vm, job, PluginFileJobs.STATE_ERROR, "data too large (max $MAX_INLINE_BYTES bytes)")
+            return PluginHostBridge.error("data too large (max $MAX_INLINE_BYTES bytes)")
         }
         job.totalBytes = written
     } else {
