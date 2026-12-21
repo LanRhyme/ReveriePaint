@@ -1793,10 +1793,7 @@
     <string name="vector_ink_join">连线</string>
     <string name="vector_ink_widen">加粗</string>
     <string name="vector_ink_narrow">变细</string>
-    <string name="vector_ink_draw_hint">使用当前笔刷绘制线条</string>
-    <string name="vector_ink_trim_hint">点按擦至两侧交点或线端，无交点时擦除整条线</string>
     <string name="vector_ink_join_hint">从一个端点拖到另一端点，颜色和不透明度须相同</string>
-    <string name="vector_ink_width_hint">沿线涂抹，局部调整线宽</string>
     <string name="vector_ink_miss">当前图层此处没有可调整的线条</string>
     <string name="vector_ink_failed">无法编辑矢量图层</string>
     <string name="vector_ink_rasterize">请先在图层详情中栅格化此矢量图层</string>

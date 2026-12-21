@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "VectorInk.h"
 
+#include <QBitArray>
+#include <QHash>
+#include <QVarLengthArray>
 #include <QtMath>
 #include <QPainter>
 #include <QPainterPath>
@@ -83,65 +86,129 @@ Hit nearest(const Drawing &drawing, QPointF pos, double radius, bool endsOnly)
     return hit;
 }
 
-// Partition long strokes once per trim. Nearby segments usually touch only a few
-// blocks, even when the line crosses its own bounding box thousands of times.
+// Group nearby segments once per gesture. Both intersection queries and sweeps
+// use the original drawing so deleting a crossing cannot move a later cut.
 struct SegmentBlock {
-    const Stroke *stroke;
-    int first;
-    int end;
+    int stroke, first, end;
     QRect bounds;
 };
 
-QVector<SegmentBlock> candidates(const Drawing &drawing, const Stroke &line)
+QVector<SegmentBlock> indexSegments(const Drawing &drawing)
 {
     QVector<SegmentBlock> blocks;
     constexpr int blockSize = 32;
-    for (const auto &other : drawing.strokes) {
-        if (!other.bounds.intersects(line.bounds)) continue;
-        const int n = other.points.size() - 1;
+    for (int i = 0; i < drawing.strokes.size(); ++i) {
+        const auto &line = drawing.strokes[i];
+        const int n = line.points.size() - 1;
+        if (n < blockSize) {
+            if (n >= 0) blocks.append({i, 0, n, line.bounds});
+            continue;
+        }
         for (int start = 0; start < n; start += blockSize) {
             const int end = qMin(start + blockSize, n);
-            QRect bounds;
+            double x0 = line.points[start].pos.x(), x1 = x0;
+            double y0 = line.points[start].pos.y(), y1 = y0;
+            float width = 0;
             for (int j = start; j <= end; ++j) {
-                bounds |= QRect(other.points[j].pos.toPoint(), QSize(1, 1));
+                const auto &p = line.points[j];
+                x0 = qMin(x0, p.pos.x());
+                x1 = qMax(x1, p.pos.x());
+                y0 = qMin(y0, p.pos.y());
+                y1 = qMax(y1, p.pos.y());
+                width = qMax(width, p.width);
             }
-            if (bounds.intersects(line.bounds)) blocks.append({&other, start, end, bounds});
+            const double pad = width * .5 + 1;
+            const QRectF bounds(QPointF(x0 - pad, y0 - pad), QPointF(x1 + pad, y1 + pad));
+            blocks.append({i, start, end, bounds.toAlignedRect()});
         }
     }
     return blocks;
 }
 
-// Walk out from the touched segment. Stop at the first crossing in each direction.
-// Adjacent segments of a stroke share a vertex and are not intersections.
-double boundary(const Stroke &line, const QVector<SegmentBlock> &blocks, Hit hit, int direction)
+// Clip the eraser's travel parameter to the half-plane f(u) >= 0.
+bool clipLinear(double f0, double f1, double &lo, double &hi)
+{
+    if (f0 < 0 && f1 < 0) return false;
+    if (f0 < 0) lo = qMax(lo, f0 / (f0 - f1));
+    if (f1 < 0) hi = qMin(hi, f0 / (f0 - f1));
+    return lo <= hi;
+}
+
+// Return the range of centerline offsets actually swept by the cursor. A
+// perpendicular pass has a single offset, even if the disk overlaps a junction.
+// Linear width interpolation keeps the test exact for tapered segments.
+bool sweptRange(const Point &a, const Point &b, QPointF start, QPointF end, double radius,
+                double &from, double &to)
+{
+    const auto v = b.pos - a.pos;
+    const double len2 = dot(v, v);
+    if (len2 <= Eps) return false;
+    const double t0 = dot(start - a.pos, v) / len2;
+    const double t1 = dot(end - a.pos, v) / len2;
+    double lo = 0, hi = 1;
+    if (!clipLinear(t0, t1, lo, hi) || !clipLinear(1 - t0, 1 - t1, lo, hi)) return false;
+    const auto normal = QPointF(-v.y(), v.x()) / std::sqrt(len2);
+    const double d0 = dot(start - a.pos, normal), d1 = dot(end - a.pos, normal);
+    const double r0 = radius + .5 * (a.width + t0 * (b.width - a.width));
+    const double r1 = radius + .5 * (a.width + t1 * (b.width - a.width));
+    if (!clipLinear(r0 - d0, r1 - d1, lo, hi) || !clipLinear(r0 + d0, r1 + d1, lo, hi)) return false;
+    from = qBound(0., t0 + (t1 - t0) * lo, 1.);
+    to = qBound(0., t0 + (t1 - t0) * hi, 1.);
+    if (from > to) std::swap(from, to);
+    return true;
+}
+
+struct CutLine {
+    QVector<double> edges;
+    QBitArray removed;
+    QVector<Stroke> parts;
+    bool wrap = false;
+    bool changed = false;
+
+    bool partition(const Stroke &line, const Drawing &drawing, const QVector<SegmentBlock> &blocks, int &budget);
+    void rebuild(const Stroke &line);
+};
+
+bool CutLine::partition(const Stroke &line, const Drawing &drawing,
+                        const QVector<SegmentBlock> &blocks, int &budget)
 {
     const int n = line.points.size() - 1;
     const bool loop = line.closed();
-    const int start = qMin(int(hit.offset), n - 1);
-    for (int step = 0; step <= n; ++step) {
-        const int k = start + direction * step;
-        if (!loop && (k < 0 || k >= n)) break;
-        const int i = (k + n) % n;
+    wrap = loop;
+    edges.append(0);
+    // Cull distant strokes once per touched line, not once per point.
+    QVarLengthArray<const SegmentBlock *, 64> nearby;
+    for (const auto &block : blocks) {
+        if (line.bounds.intersects(block.bounds)) nearby.append(&block);
+    }
+    for (int i = 0; i < n; ++i) {
         const QLineF seg(line.points[i].pos, line.points[i + 1].pos);
         const QRect box = QRectF(seg.p1(), seg.p2()).normalized().toAlignedRect().adjusted(-1, -1, 1, 1);
-        double best = std::numeric_limits<double>::infinity();
-        for (const auto &block : blocks) {
-            if (!block.bounds.intersects(box)) continue;
-            const auto &other = *block.stroke;
-            for (int j = block.first; j < block.end; ++j) {
+        for (const auto *block : nearby) {
+            if (!block->bounds.intersects(box)) continue;
+            const auto &other = drawing.strokes[block->stroke];
+            for (int j = block->first; j < block->end; ++j) {
                 if (&other == &line && (qAbs(i - j) <= 1 || (loop && qAbs(i - j) == n - 1))) continue;
                 QPointF cross;
                 if (seg.intersects(QLineF(other.points[j].pos, other.points[j + 1].pos), &cross)
                     != QLineF::BoundedIntersection) continue;
-                const double t = k + projection(cross, seg.p1(), seg.p2());
-                // An exact tap at a junction chooses the segment following it.
-                const double delta = (t - hit.offset) * direction;
-                if (direction < 0 ? delta >= -Eps : delta > Eps) best = qMin(best, delta);
+                const double t = i + projection(cross, seg.p1(), seg.p2());
+                if (t <= Eps || t >= n - Eps) {
+                    wrap = false; // the seam itself is a junction
+                } else {
+                    if (--budget < 0) return false;
+                    edges.append(t);
+                }
             }
         }
-        if (std::isfinite(best)) return hit.offset + direction * best;
     }
-    return direction < 0 ? 0 : n;
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end(), [](double a, double b) {
+        return b - a <= Eps;
+    }), edges.end());
+    edges.append(qMax(1, n)); // A dot is also one erasable interval.
+    removed.resize(edges.size() - 1);
+    return true;
 }
 
 void appendPart(QVector<Point> &out, const Stroke &line, double from, double to)
@@ -157,47 +224,41 @@ void appendPart(QVector<Point> &out, const Stroke &line, double from, double to)
     out.append(at(to));
 }
 
-bool trim(Drawing &drawing, QPointF pos, float radius, QRect &dirty)
+void CutLine::rebuild(const Stroke &line)
 {
-    const Hit hit = nearest(drawing, pos, radius, false);
-    if (hit.stroke < 0) return false;
-    const auto &target = drawing.strokes.at(hit.stroke);
-    const auto blocks = candidates(drawing, target);
-    const int n = target.points.size() - 1;
-    const double left = n ? boundary(target, blocks, hit, -1) : 0;
-    const double right = n ? boundary(target, blocks, hit, 1) : 0;
-    const auto line = target;
-    dirty = line.bounds;
-    drawing.strokes.removeAt(hit.stroke);
-    int index = hit.stroke;
-    Stroke part{line.color, {}, {}, {}};
-    auto insert = [&](double from, double to) {
+    parts.clear();
+    changed = false;
+    auto keep = [&](double from, double to) {
+        Stroke part{line.color, {}, {}, {}};
+        if (from > to) {
+            appendPart(part.points, line, from, edges.last());
+            appendPart(part.points, line, 0, to);
+        } else {
+            appendPart(part.points, line, from, to);
+        }
         if (part.points.size() < 2) return;
         clipInk(part, line, from, to);
-        if (line.ink.isEmpty() || !part.ink.isEmpty()) {
-            part.updateBounds();
-            drawing.strokes.insert(index++, part);
-        }
-        part.points.clear();
-        part.ink.clear();
+        if (!line.ink.isEmpty() && part.ink.isEmpty()) return;
+        part.updateBounds();
+        parts.append(std::move(part));
     };
-    if (line.closed()) {
-        if (right - left < n - Eps) {
-            if (left < 0) appendPart(part.points, line, right, left + n);
-            else if (right > n) appendPart(part.points, line, right - n, left);
-            else {
-                appendPart(part.points, line, right, n);
-                appendPart(part.points, line, 0, left);
-            }
-            insert(right > n ? right - n : right, left < 0 ? left + n : left);
-        }
-    } else {
-        appendPart(part.points, line, 0, left);
-        insert(0, left);
-        appendPart(part.points, line, right, n);
-        insert(right, n);
+    int start = 0, end = removed.size();
+    // Preserve a single continuous arc across the point where a loop was drawn.
+    if (line.closed() && !removed[0] && !removed[end - 1]) {
+        // At least one interval has been removed whenever rebuild is called.
+        while (start < end && !removed[start]) ++start;
+        while (end > start && !removed[end - 1]) --end;
+        keep(edges[end], edges[start]);
     }
-    return true;
+    while (start < end) {
+        if (removed[start]) {
+            ++start;
+            continue;
+        }
+        const int first = start;
+        while (start < end && !removed[start]) ++start;
+        keep(edges[first], edges[start]);
+    }
 }
 
 bool join(Drawing &drawing, QPointF start, QPointF end, float radius, QRect &dirty, const Paint &paint)
@@ -287,6 +348,118 @@ bool correctWidth(Stroke &line, const QVector<Point> &path, const QRectF &box, f
 }
 } // namespace
 
+struct TrimSession::State {
+    const Drawing before;
+    const double radius;
+    const QVector<SegmentBlock> blocks;
+    QHash<int, CutLine> cuts;
+    int processed = 0;
+    int budget = MaxPoints;
+    Snapshot after;
+
+    State(const Drawing &source, float r) : before(source), radius(r), blocks(indexSegments(before)) {}
+
+    bool erase(int index, double from, double to, QRect &dirty)
+    {
+        auto &cut = cuts[index];
+        const auto &line = before.strokes[index];
+        if (cut.edges.isEmpty() && !cut.partition(line, before, blocks, budget)) return false;
+        const auto &edges = std::as_const(cut.edges);
+        const int last = cut.removed.size() - 1;
+        const int indexAfter = std::upper_bound(edges.begin(), edges.end(), from + Eps) - edges.begin();
+        const int first = qBound(0, indexAfter - 1, last);
+        // A tap exactly on a junction chooses just the following interval.
+        for (int i = first; i <= last && (i == first || edges[i] < to - Eps); ++i) {
+            if (cut.removed.testBit(i)) continue;
+            cut.removed.setBit(i);
+            if (cut.wrap && (i == 0 || i == last)) cut.removed.setBit(i == 0 ? last : 0);
+            cut.changed = true;
+            dirty |= line.bounds;
+        }
+        return true;
+    }
+
+    bool sweep(QPointF start, QPointF end, QRect &dirty)
+    {
+        const int pad = qCeil(radius) + 1;
+        const auto box = QRectF(start, end).normalized().toAlignedRect().adjusted(-pad, -pad, pad, pad);
+        for (const auto &block : blocks) {
+            if (!block.bounds.intersects(box)) continue;
+            const auto &line = before.strokes[block.stroke];
+            const auto &pts = line.points;
+            const int n = pts.size() - 1;
+            const int limit = block.end == n ? n + 1 : block.end;
+            for (int i = block.first; i < limit; ++i) {
+                const auto &p = pts[i];
+                if (i < n) {
+                    double from, to;
+                    if (sweptRange(p, pts[i + 1], start, end, radius, from, to) &&
+                        !erase(block.stroke, i + from, i + to, dirty)) return false;
+                }
+                // Round caps, dots and outside corners where neither adjacent
+                // segment contains the perpendicular foot. Internal samples
+                // must not act as extra caps beyond a nearby intersection.
+                const auto d = start + (end - start) * projection(p.pos, start, end) - p.pos;
+                const double r = radius + .5 * p.width;
+                if (dot(d, d) > r * r) continue;
+                if (i == n && line.closed()) continue;
+                const int prev = i ? i - 1 : (line.closed() ? n - 1 : -1);
+                if (prev >= 0 && dot(d, p.pos - pts[prev].pos) <= 0) continue;
+                if (i < n && dot(d, pts[i + 1].pos - p.pos) >= 0) continue;
+                if (!erase(block.stroke, i, i, dirty)) return false;
+            }
+        }
+        return true;
+    }
+
+    bool rebuild()
+    {
+        auto result = std::make_shared<Drawing>();
+        auto &out = result->strokes;
+        out.reserve(before.strokes.size());
+        for (int i = 0; i < before.strokes.size(); ++i) {
+            auto cut = cuts.find(i);
+            if (cut == cuts.end()) {
+                out.append(before.strokes[i]);
+            } else {
+                if (cut->changed) cut->rebuild(before.strokes[i]);
+                out += cut->parts;
+            }
+            if (out.size() > MaxStrokes) return false;
+        }
+        qsizetype total = 0;
+        for (const auto &s : std::as_const(out)) total += s.points.size();
+        if (total > MaxPoints || !fitsArchive(*result)) return false;
+        after = std::move(result);
+        return true;
+    }
+};
+
+TrimSession::TrimSession(const Drawing &before, float radius) : state(std::make_unique<State>(before, radius)) {}
+TrimSession::~TrimSession() = default;
+
+Snapshot TrimSession::result() const
+{
+    return state->after;
+}
+
+bool TrimSession::advance(const QVector<Point> &path, QRect &changed)
+{
+    changed = {};
+    auto &s = *state;
+    if (path.isEmpty() || path.size() < s.processed || path.size() > MaxSamples ||
+        !(s.radius >= .05f && s.radius <= 10000)) return false;
+    if (!s.processed) {
+        const Hit hit = nearest(s.before, path.first().pos, s.radius, false);
+        if (hit.stroke >= 0 && !s.erase(hit.stroke, hit.offset, hit.offset, changed)) return false;
+        s.processed = 1;
+    }
+    for (; s.processed < path.size(); ++s.processed) {
+        if (!s.sweep(path[s.processed - 1].pos, path[s.processed].pos, changed)) return false;
+    }
+    return changed.isEmpty() || s.rebuild();
+}
+
 void Stroke::updateBounds()
 {
     bounds = {};
@@ -330,7 +503,7 @@ Snapshot edit(const Drawing &before, Action action, const float *xyz, int count,
         lines.clear();
         return dirty.isEmpty() ? nullptr : result;
     }
-    if (!xyz || count < 1 || count > MaxSamples || !(radius >= .1 && radius <= 10000) ||
+    if (!xyz || count < 1 || count > MaxSamples || !(radius >= .05f && radius <= 10000) ||
         !std::isfinite(size) || size <= 0) return {};
     Stroke input{color, {}, {}, {}};
     input.points.reserve(count);
@@ -342,9 +515,10 @@ Snapshot edit(const Drawing &before, Action action, const float *xyz, int count,
         dirty = input.bounds;
         lines.append(input);
         break;
-    case Trim:
-        if (!trim(*result, input.points.first().pos, radius, dirty)) return {};
-        break;
+    case Trim: {
+        TrimSession trim(before, radius);
+        return trim.advance(input.points, dirty) ? trim.result() : nullptr;
+    }
     case Join:
         if (!join(*result, input.points.first().pos, input.points.last().pos, radius, dirty, paint)) return {};
         break;

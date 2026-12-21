@@ -1557,6 +1557,8 @@ object ReverieCoreBridge {
         count: Int,
         size: Float,
         argb: Int,
+        action: Int,
+        radius: Float,
     ): Boolean
 
     external fun editVectorInk(

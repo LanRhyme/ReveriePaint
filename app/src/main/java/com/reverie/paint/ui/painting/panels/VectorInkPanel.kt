@@ -28,42 +28,29 @@ internal fun VectorInkPanel(vm: PaintViewModel, erasing: Boolean, hazeState: Haz
     ToolFloatPanel(vm = vm, hazeState = hazeState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (expanded) {
-                Column(
-                    modifier = Modifier.widthIn(max = 360.dp).weight(1f, fill = false),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    LiquidSegmentedBar(
-                        count = VectorInkMode.entries.size,
-                        selectedIndex = mode.ordinal,
-                        onSelect = {
-                            vm.vectorInkMode = VectorInkMode.entries[it]
-                            if (erasing) vm.applyTool(Tool.BRUSH.id)
-                        },
-                        modifier = Modifier.fillMaxWidth().height(36.dp),
-                    ) { i, selected ->
-                        val label = when (VectorInkMode.entries[i]) {
-                            VectorInkMode.DRAW -> R.string.vector_ink_draw
-                            VectorInkMode.TRIM -> R.string.vector_ink_trim
-                            VectorInkMode.JOIN -> R.string.vector_ink_join
-                            VectorInkMode.WIDEN -> R.string.vector_ink_widen
-                            VectorInkMode.NARROW -> R.string.vector_ink_narrow
-                        }
-                        Text(
-                            stringResource(label),
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = if (selected) colors.onAccent else colors.text,
-                        )
+                LiquidSegmentedBar(
+                    count = VectorInkMode.entries.size,
+                    selectedIndex = mode.ordinal,
+                    onSelect = {
+                        vm.vectorInkMode = VectorInkMode.entries[it]
+                        if (erasing) vm.applyTool(Tool.BRUSH.id)
+                    },
+                    modifier = Modifier.widthIn(max = 360.dp).weight(1f, fill = false).fillMaxWidth().height(36.dp),
+                ) { i, selected ->
+                    val label = when (VectorInkMode.entries[i]) {
+                        VectorInkMode.DRAW -> R.string.vector_ink_draw
+                        VectorInkMode.TRIM -> R.string.vector_ink_trim
+                        VectorInkMode.JOIN -> R.string.vector_ink_join
+                        VectorInkMode.WIDEN -> R.string.vector_ink_widen
+                        VectorInkMode.NARROW -> R.string.vector_ink_narrow
                     }
-                    val hint = when (mode) {
-                        VectorInkMode.DRAW -> R.string.vector_ink_draw_hint
-                        VectorInkMode.TRIM -> R.string.vector_ink_trim_hint
-                        VectorInkMode.JOIN -> R.string.vector_ink_join_hint
-                        VectorInkMode.WIDEN, VectorInkMode.NARROW -> R.string.vector_ink_width_hint
-                    }
-                    Text(stringResource(hint), fontSize = 11.sp, color = colors.subText)
+                    Text(
+                        stringResource(label),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = if (selected) colors.onAccent else colors.text,
+                    )
                 }
             }
             ReIconButton(

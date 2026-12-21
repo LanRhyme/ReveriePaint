@@ -116,7 +116,7 @@ public:
     bool editVectorInk(int index, int action, const float *samples, int count,
                        float size, quint32 color, float radius, quint64 gestureId = 0);
     bool previewVectorInk(quint64 layerId, quint64 gestureId, const float *samples, int offset, int count,
-                          float size, quint32 color);
+                          float size, quint32 color, int action, float radius);
     void cancelVectorPreview(quint64 gestureId = 0);
     bool hasVectorLayers() const;
     // 透明蒙版专用真清空 (透明=遮挡语义, 释放全部瓦片): 与 clearLayer 的语义差异见实现
@@ -1988,6 +1988,8 @@ private:
     void markBlendChanged(int index);  // blend-only change: targeted thumb invalidation
     std::shared_ptr<VectorBrushStroke> m_vectorPreview;
     std::shared_ptr<VectorBrushStroke> takeVectorPreview(quint64 gestureId);
+    KisPaintDeviceSP m_vectorTrimDisplay;
+    KisPaintDeviceSP displayLayerDeviceFor(const LayerEntry &e) const;
     KisPaintLayer *attachVectorPreview();
     void flipVectorLayer(int index, bool horizontal);
     void flipCanvasCommon(bool horizontal); // flipCanvasHorizontal/Vertical shared body

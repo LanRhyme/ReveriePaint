@@ -36,8 +36,12 @@ internal class VectorInkGesture {
     private var docH = 1
     val active get() = length > 0
 
+    val showsEditCursor get() = active && mode != VectorInkMode.DRAW
+
     fun startPreview(vm: PaintViewModel) {
-        if (active && mode == VectorInkMode.DRAW) live = VectorInkPreview(vm, layer, samples, width, color)
+        if (active && (mode == VectorInkMode.DRAW || mode == VectorInkMode.TRIM)) {
+            live = VectorInkPreview(vm, layer, samples, width, color, mode, radius)
+        }
     }
 
     fun publish() {
@@ -67,16 +71,14 @@ internal class VectorInkGesture {
         docH = vm.docHeight.coerceAtLeast(1)
         val renderW = vm.displayTiles.drawable()?.grid?.width ?: vm.displayBitmap?.width ?: docW
         scale = (zoom * renderW / docW).coerceAtLeast(.001f)
-        val widthTool = mode == VectorInkMode.WIDEN || mode == VectorInkMode.NARROW
-        radius = ((if (widthTool) 16f else 10f) * density / scale).coerceIn(.1f, 10000f)
         width = vm.brushSize.toFloat().coerceIn(.1f, 2048f)
+        radius = if (mode == VectorInkMode.TRIM) (10f * density / scale).coerceIn(.1f, 10000f) else width * .5f
         val alpha = (vm.brushOpacity * 255).roundToInt().coerceIn(0, 255)
         color = (rgb and 0xFFFFFF) or (alpha shl 24)
     }
 
     fun append(pos: Offset, pressure: Float, tiltX: Double, tiltY: Double, rotation: Double, timeMs: Long) {
         if (!pos.x.isFinite() || !pos.y.isFinite() || !pressure.isFinite()) return
-        if (active && mode == VectorInkMode.TRIM) return
         if (mode == VectorInkMode.JOIN && active) {
             length = STRIDE
             path.rewind()
@@ -94,7 +96,7 @@ internal class VectorInkGesture {
             val d = hypot(dx, dy)
             if (d * scale < .5f) return
             when (mode) {
-                VectorInkMode.DRAW -> Unit
+                VectorInkMode.DRAW, VectorInkMode.TRIM -> Unit
                 VectorInkMode.JOIN -> {
                     path.moveTo(x, y)
                     path.lineTo(pos.x, pos.y)
@@ -132,7 +134,7 @@ internal class VectorInkGesture {
     }
 
     fun draw(canvas: Canvas, imgW: Float, imgH: Float) {
-        if (!active || mode == VectorInkMode.DRAW) return
+        if (!showsEditCursor) return
         canvas.withTranslation(-imgW * .5f, -imgH * .5f) {
             canvas.clipRect(0f, 0f, imgW, imgH)
             canvas.scale(imgW / docW, imgH / docH)
@@ -143,7 +145,7 @@ internal class VectorInkGesture {
             val widthTool = mode == VectorInkMode.WIDEN || mode == VectorInkMode.NARROW
             paint.strokeWidth = if (widthTool) radius * 2 else 2f / scale
             if (widthTool) paint.alpha = 70
-            canvas.drawPath(path, paint)
+            if (mode != VectorInkMode.TRIM) canvas.drawPath(path, paint)
             paint.alpha = 255
             paint.strokeWidth = 2f / scale
             canvas.drawCircle(samples[length - STRIDE], samples[length - STRIDE + 1], radius, paint)

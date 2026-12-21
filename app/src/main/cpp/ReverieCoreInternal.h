@@ -1621,6 +1621,10 @@ void registerReverieRegistryFilters();
 void registerReverieGenerators();
 
 namespace reverie::ink { struct Drawing; struct Stroke; }
+bool renderVectorRegion(const reverie::ink::Drawing &drawing, KisPaintDeviceSP dev, const QRect &dirty);
+std::shared_ptr<const reverie::ink::Drawing> finishVectorTrim(
+    const std::shared_ptr<VectorBrushStroke> &live, const reverie::ink::Drawing &before,
+    const float *samples, int count, float radius, QRect &dirty);
 bool paintVectorBrush(reverie::ink::Stroke &line, bool bridge, const reverie::ink::Drawing &before,
                       const KisPaintOpPresetSP &preset, const KisResourcesInterfaceSP &resources,
                       KisImageSP image, float size, const QColor &secondary,

@@ -59,6 +59,8 @@ internal class VectorInkPreview(
     private val source: FloatArray,
     private val size: Float,
     private val color: Int,
+    private val mode: VectorInkMode,
+    private val radius: Float,
 ) : Runnable {
     companion object {
         const val STRIDE = 7
@@ -77,9 +79,12 @@ internal class VectorInkPreview(
     init {
         source.copyInto(batch, endIndex = STRIDE)
         vm.runCore {
-            ready = ReverieCoreBridge.previewVectorInk(layer, id, batch, 0, 1, size, color)
+            ready = sendBatch(batch, 0, 1)
         }
     }
+
+    private fun sendBatch(data: FloatArray?, offset: Int, count: Int): Boolean =
+        ReverieCoreBridge.previewVectorInk(layer, id, data, offset, count, size, color, mode.id, radius)
 
     @Synchronized
     fun publish(length: Int) {
@@ -107,7 +112,7 @@ internal class VectorInkPreview(
             consumed += count
         }
         try {
-            ready = ReverieCoreBridge.previewVectorInk(layer, id, batch, offset, count, size, color)
+            ready = sendBatch(batch, offset, count)
             vm.scheduleRender()
         } catch (e: Exception) {
             ready = false
@@ -124,7 +129,7 @@ internal class VectorInkPreview(
     fun close(cancel: Boolean) {
         if (closed) return
         closed = true
-        if (cancel) vm.runCore { ReverieCoreBridge.previewVectorInk(layer, id, null, 0, 0, size, color) }
+        if (cancel) vm.runCore { sendBatch(null, 0, 0) }
     }
 }
 

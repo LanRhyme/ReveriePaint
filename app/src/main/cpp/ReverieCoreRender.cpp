@@ -456,7 +456,8 @@ bool ReverieCore::renderToBuffer(quint8 *buffer, int w, int h, bool forceFull)
     // Attach only while composing a display frame. Saves and layer snapshots
     // must never see the in-flight vector stroke as committed layer pixels.
     auto *inkLayer = attachVectorPreview();
-    const auto detachInk = qScopeGuard([inkLayer] {
+    const auto detachInk = qScopeGuard([this, inkLayer] {
+        m_vectorTrimDisplay.clear();
         if (inkLayer) inkLayer->setTemporaryTarget(nullptr);
     });
     if (m_soloedNode) {
@@ -659,7 +660,8 @@ int ReverieCore::beginTileFrame(QRect *outRects, int cap)
     // Attach only while composing a display frame. Saves and layer snapshots
     // must never see the in-flight vector stroke as committed layer pixels.
     auto *inkLayer = attachVectorPreview();
-    const auto detachInk = qScopeGuard([inkLayer] {
+    const auto detachInk = qScopeGuard([this, inkLayer] {
+        m_vectorTrimDisplay.clear();
         if (inkLayer) inkLayer->setTemporaryTarget(nullptr);
     });
     if (m_soloedNode) {
@@ -1672,7 +1674,7 @@ void ReverieCore::compositeSoloRange(KisPaintDeviceSP out, int startIdx, int end
                 if (!m_soloRawMode && (e.isStrokeLayer || e.nodeType == NodeTypeStroke)) {
                     compositeStrokeLayer(out, e, r);
                 } else {
-                    KisPaintDeviceSP dev = layerPaintDeviceFor(e);
+                    KisPaintDeviceSP dev = displayLayerDeviceFor(e);
                     if (dev) {
                         const bool rawOverride = (m_soloRawMode && e.node == m_soloedNode);
                         const qreal opacity = rawOverride ? 1.0 : (qreal(e.node->opacity()) / 255.0);
@@ -2020,7 +2022,7 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
     };
 
     auto compositePaintLayer = [&](KisPaintDeviceSP target, const LayerEntry &le, int leIdx, bool lockAlpha, qreal overrideOpacity, const QString &overrideOp, int maskIdx, const QRect &paintR) {
-        KisPaintDeviceSP dev = layerPaintDeviceFor(le);
+        KisPaintDeviceSP dev = displayLayerDeviceFor(le);
         if (!dev) return;
 
         KisPaintDeviceSP src = nullptr;
@@ -2193,7 +2195,7 @@ void ReverieCore::compositeLayersRange(KisPaintDeviceSP out, int startIdx, int e
             .adjusted(-2, -2, 2, 2).intersected(doc);
         if (!entry.isGroup && mask < 0 && !m_drawing && !m_collabActive) {
             auto *paint = dynamic_cast<KisPaintLayer *>(entry.node);
-            const auto device = layerPaintDeviceFor(entry);
+            const auto device = displayLayerDeviceFor(entry);
             if (paint && !paint->onionSkinEnabled() && !paint->hasTemporaryTarget() && device &&
                 device->colorSpace()->opacityU8(device->defaultPixel().data()) == 0) {
                 source &= device->extent();
@@ -2684,7 +2686,7 @@ void ReverieCore::compositeTransformFilteredRange(KisPaintDeviceSP out, int star
             }
             return;
         }
-        KisPaintDeviceSP dev = layerPaintDeviceFor(le);
+        KisPaintDeviceSP dev = displayLayerDeviceFor(le);
         if (!dev) return;
         KisPaintDeviceSP maskDev = (maskIdx >= 0) ? groupMaskDeviceFor(maskIdx, r) : nullptr;
         const qreal opacity = (overrideOpacity >= 0.0) ? overrideOpacity : (qreal(le.node->opacity()) / 255.0);

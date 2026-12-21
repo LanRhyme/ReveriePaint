@@ -441,7 +441,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setGroupPassThrough(JNIEnv *, jobj
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_previewVectorInk(
     JNIEnv *env, jobject, jlong layer, jlong gesture, jfloatArray data, jint offset, jint count,
-    jfloat size, jint color)
+    jfloat size, jint color, jint action, jfloat radius)
 {
     if (!core() || !gesture) return JNI_FALSE;
     constexpr int stride = reverie::ink::SampleStride;
@@ -452,7 +452,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_previewVectorInk(
             float samples[batch * stride];
             env->GetFloatArrayRegion(data, 0, count * stride, samples);
             if (!env->ExceptionCheck() &&
-                core()->previewVectorInk(layer, gesture, samples, offset, count, size, quint32(color))) {
+                core()->previewVectorInk(layer, gesture, samples, offset, count, size, quint32(color), action, radius)) {
                 return JNI_TRUE;
             }
         }

@@ -83,6 +83,8 @@ public:
     KisNodeSP owner;
     Snapshot baseline;
     Stroke path;
+    std::unique_ptr<TrimSession> trim;
+    float trimRadius = 0;
     int received = 0;
     int painted = 0;
     QRect dirty;
@@ -253,18 +255,20 @@ bool VectorBrushStroke::capture(Stroke &line)
 }
 
 bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *samples,
-                                   int offset, int count, float size, quint32 color)
+                                   int offset, int count, float size, quint32 color, int action, float radius)
 {
+    const bool trimming = action == Trim;
+    if (trimming ? !(radius >= .05f && radius <= 10000) : action != Draw || !qAlpha(color)) return false;
     const int index = m_currentLayer;
     if (!m_document || m_collabActive || m_strokeBatchOpen || m_pluginStrokeOpen ||
         !gestureId || !id || index <= 0 || index >= m_layers.size() || layerId(index) != id ||
-        !(size >= .1f && size <= 2048) || !qAlpha(color)) return false;
+        !(size >= .1f && size <= 2048)) return false;
     const auto &e = m_layers[index];
     if (e.nodeType != NodeTypeVector || e.locked || !e.node->isEditable() || hasSelection()) return false;
     if (!offset) {
         cancelVectorPreview();
         KisPaintOpPresetSP preset;
-        if (m_brushPreset && !readsPixels(m_brushPreset->paintOp().id())) {
+        if (!trimming && m_brushPreset && !readsPixels(m_brushPreset->paintOp().id())) {
             preset = m_brushPreset->clone().dynamicCast<KisPaintOpPreset>();
             if (!preset || !preset->valid() || !preset->settings()) return false;
         }
@@ -273,20 +277,51 @@ bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *s
         m_vectorPreview->gesture = gestureId;
         m_vectorPreview->owner = e.node;
         m_vectorPreview->baseline = reverie::vectorInk(e.node);
+        if (!m_vectorPreview->baseline) return false;
+        if (trimming) {
+            m_vectorPreview->trim = std::make_unique<TrimSession>(*m_vectorPreview->baseline, radius);
+            m_vectorPreview->trimRadius = radius;
+        }
         m_vectorPreview->path.points.reserve(256);
     }
     const auto &live = m_vectorPreview;
     if (!live || live->gesture != gestureId || live->owner.data() != e.node || live->received != offset ||
-        !live->baseline || live->baseline != reverie::vectorInk(e.node) ||
-        !appendSamples(live->path, samples, count, size, true)) return false;
-    if (!offset && !live->start(live->path.points.first())) return false;
+        live->baseline != reverie::vectorInk(e.node) || bool(live->trim) != trimming ||
+        !appendSamples(live->path, samples, count, size, !trimming)) return false;
     live->received += count;
-    const QRect changed = live->advance(live->path.points, false);
+    QRect changed;
+    if (trimming) {
+        if (live->trimRadius != radius || !live->trim->advance(live->path.points, changed)) return false;
+        changed &= m_document->bounds();
+        if (changed.isEmpty()) return true;
+        if (!live->target) {
+            auto dev = layerPaintDeviceFor(e);
+            if (!dev) return false;
+            live->target = new KisPaintDevice(*dev);
+        }
+        if (!renderVectorRegion(*live->trim->result(), live->target, changed)) return false;
+    } else {
+        if (!offset && !live->start(live->path.points.first())) return false;
+        changed = live->advance(live->path.points, false);
+    }
     if (!changed.isEmpty()) {
         live->dirty |= changed;
         markStrokeDirty(changed);
     }
     return true;
+}
+
+Snapshot finishVectorTrim(const std::shared_ptr<VectorBrushStroke> &live, const Drawing &before,
+                          const float *samples, int count, float radius, QRect &dirty)
+{
+    if (!live || !live->trim || live->baseline.get() != &before || radius != live->trimRadius ||
+        !samples || count < live->received || count > MaxSamples) return {};
+    if (count > live->received &&
+        !appendSamples(live->path, samples + live->received * SampleStride, count - live->received,
+                       live->size, false)) return {};
+    if (!live->trim->advance(live->path.points, dirty)) return {};
+    dirty |= live->dirty;
+    return live->trim->result();
 }
 
 std::shared_ptr<VectorBrushStroke> ReverieCore::takeVectorPreview(quint64 gestureId)
@@ -302,6 +337,12 @@ void ReverieCore::cancelVectorPreview(quint64 gestureId)
     takeVectorPreview(gestureId);
 }
 
+KisPaintDeviceSP ReverieCore::displayLayerDeviceFor(const LayerEntry &e) const
+{
+    if (m_vectorTrimDisplay && e.node == m_layers[m_currentLayer].node) return m_vectorTrimDisplay;
+    return layerPaintDeviceFor(e);
+}
+
 KisPaintLayer *ReverieCore::attachVectorPreview()
 {
     const auto &live = m_vectorPreview;
@@ -310,6 +351,12 @@ KisPaintLayer *ReverieCore::attachVectorPreview()
         live->baseline != reverie::vectorInk(live->owner.data())) return nullptr;
     auto *layer = dynamic_cast<KisPaintLayer *>(live->owner.data());
     if (!layer || layer->hasTemporaryTarget()) return nullptr;
+    // A trim preview replaces this layer's pixels, including the transparent gaps.
+    // Only display composition can read the copy. Saves still see the original.
+    if (live->trim) {
+        m_vectorTrimDisplay = live->target;
+        return nullptr;
+    }
     layer->setTemporaryTarget(live->target);
     layer->setTemporaryCompositeOp(QStringLiteral("normal"));
     layer->setTemporaryOpacity(live->opacity);
@@ -328,7 +375,7 @@ bool paintVectorBrush(Stroke &line, bool bridge, const Drawing &before, const Ki
     QColor background = secondary;
     quint32 seed = QRandomGenerator::global()->generate();
     if (live) {
-        if (live->baseline.get() != &before || live->image != image ||
+        if (live->trim || live->baseline.get() != &before || live->image != image ||
             live->size != size || live->color != line.color || live->painted > line.points.size()) return false;
         if (!live->preset) return true;
         preset = live->preset;

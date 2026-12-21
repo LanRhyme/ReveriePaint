@@ -40,6 +40,87 @@ static void checkLiveSamples()
     assert(!appendSamples(line, bad, 1, 5, true));
 }
 
+static void checkContinuousTrim()
+{
+    const auto empty = std::make_shared<Drawing>();
+    auto base = apply(empty, Draw, {0, 20, 1, 100, 20, 1});
+    auto left = apply(base, Draw, {25, 0, 1, 25, 50, 1});
+    auto grid = apply(left, Draw, {75, 0, 1, 75, 50, 1});
+    const auto original = encode(*grid);
+    // Both samples miss. The segment between them crosses both overhangs.
+    auto trimmed = apply(grid, Trim, {0, 5, 1, 100, 5, 1});
+    assert(trimmed && trimmed->strokes.size() == 3);
+    assert(trimmed->strokes[1].points.first().pos == QPointF(25, 20));
+    assert(trimmed->strokes[2].points.first().pos == QPointF(75, 20));
+    auto retraced = apply(grid, Trim, {0, 5, 1, 50, 5, 1, 100, 5, 1, 0, 5, 1});
+    assert(retraced && encode(*retraced) == encode(*trimmed));
+
+    // Remove both verticals, then cut only the middle of the horizontal.
+    // Both original intersections must still exist for this gesture.
+    const float data[] = {
+        0, 5, 1, 0, 0, 0, 0, 100, 5, 1, 0, 0, 0, 8,
+        120, 40, 1, 0, 0, 0, 16, 0, 40, 1, 0, 0, 0, 24,
+        50, 40, 1, 0, 0, 0, 32, 50, 0, 1, 0, 0, 0, 40
+    };
+    Stroke path{0, {}, {}, {}};
+    TrimSession live(*grid, 2);
+    QRect dirty;
+    assert(appendSamples(path, data, 1, 1, false));
+    assert(live.advance(path.points, dirty) && dirty.isEmpty() && !live.result());
+    assert(appendSamples(path, data + SampleStride, 1, 1, false));
+    assert(live.advance(path.points, dirty) && !dirty.isEmpty() && encode(*live.result()) == encode(*trimmed));
+    assert(live.advance(path.points, dirty) && dirty.isEmpty());
+    assert(appendSamples(path, data + 2 * SampleStride, 4, 1, false));
+    assert(live.advance(path.points, dirty) && !dirty.isEmpty());
+    auto cuts = live.result();
+    assert(cuts && cuts->strokes.size() == 2 && encode(*grid) == original);
+    assert(cuts->strokes[0].points.last().pos == QPointF(25, 20));
+    assert(cuts->strokes[1].points.first().pos == QPointF(75, 20));
+    auto once = edit(*grid, Trim, data, 6, 1, 0, 2, dirty);
+    assert(once && encode(*once) == encode(*cuts));
+
+    // One pass along the line visits every interval of a single sparse segment.
+    auto along = apply(grid, Trim, {-10, 20, 1, 110, 20, 1});
+    assert(along && along->strokes.size() == 2);
+    for (const auto &s : along->strokes) assert(s.points.last().pos.y() == 20);
+
+    // A nearby cut must not be crossed just by the edge of the cursor.
+    // Test a T at a shared sample and at the interior of a long segment.
+    auto dense = apply(empty, Draw, {0, 20, 1, 24, 20, 1, 25, 20, 1, 26, 20, 1, 100, 20, 1});
+    for (auto line : {base, dense}) {
+        auto tee = apply(line, Draw, {25, 20, 1, 25, 50, 1});
+        auto edge = apply(tee, Trim, {23, 0, 1, 23, 30, 1});
+        assert(edge && edge->strokes.first().points.first().pos == QPointF(25, 20));
+        assert(edge->strokes.first().points.last().pos == QPointF(100, 20));
+    }
+    // A long stroke with intersections at two block boundaries. One drag
+    // crosses the two tips and leaves the interior and both dividers intact.
+    Stroke longLine{0xff000000, {}, {}, {}};
+    for (int i = 0; i <= 96; ++i) {
+        longLine.points.append({QPointF(i, 20), 2, 1, 0, 0, 0, 0, {}});
+    }
+    longLine.updateBounds();
+    auto longGrid = apply(std::make_shared<Drawing>(Drawing{{longLine}}), Draw, {32, 0, 1, 32, 40, 1});
+    longGrid = apply(longGrid, Draw, {64, 0, 1, 64, 40, 1});
+    auto tips = apply(longGrid, Trim, {10, 0, 1, 10, 60, 1, 90, 60, 1, 90, 0, 1});
+    assert(tips && tips->strokes.size() == 3);
+    assert(tips->strokes.first().points.first().pos == QPointF(32, 20));
+    assert(tips->strokes.first().points.last().pos == QPointF(64, 20));
+    assert(tips->strokes.first().points.size() == 33);
+    auto dot = apply(empty, Draw, {20, 20, 1});
+    assert(apply(dot, Trim, {0, 20, 1, 40, 20, 1})->strokes.isEmpty());
+    assert(!apply(dot, Trim, {0, 20, 1, 20, 0, 1}));
+    auto loop = apply(empty, Draw, {0, 0, 1, 40, 0, 1, 40, 40, 1, 0, 40, 1, 0, 0, 1});
+    auto across = apply(loop, Draw, {20, -20, 1, 20, 60, 1});
+    auto removed = apply(across, Trim, {-10, 10, 1, 50, 10, 1});
+    assert(removed && removed->strokes.size() == 2);
+    assert(removed->strokes[0].points.last().pos == QPointF(20, 0));
+    assert(removed->strokes[1].points.first().pos == QPointF(20, 40));
+    auto bow = apply(empty, Draw, {0, 0, 1, 40, 40, 1, 0, 40, 1, 40, 0, 1});
+    auto center = apply(bow, Trim, {-10, 5, 1, 50, 5, 1});
+    assert(center && center->strokes.size() == 1 && center->strokes.first().closed());
+}
+
 static void checkTexture()
 {
     const float samples[] = {0, 20, .5f, -10, 20, 80, 0, 100, 20, 1, 30, 40, 100, 100};
@@ -72,6 +153,8 @@ static void checkTexture()
     auto cuts = apply(apply(restored, Draw, {25, 0, 1, 25, 50, 1}), Draw, {75, 0, 1, 75, 50, 1});
     auto cut = apply(cuts, Trim, {50, 20, 1});
     assert(cut && cut->strokes.size() == 4);
+    auto swept = apply(cuts, Trim, {50, 0, 1, 50, 40, 1});
+    assert(swept && encode(*swept) == encode(*cut));
     const auto &end = cut->strokes.first().points.last();
     assert(end.pressure == .625f && end.tiltX == 0 && end.rotation == 85 && end.elapsedMs == 25);
     QImage a(100, 50, QImage::Format_ARGB32), b(a.size(), a.format());
@@ -106,6 +189,7 @@ static void checkTexture()
 int main()
 {
     checkLiveSamples();
+    checkContinuousTrim();
     checkTexture();
     Snapshot empty = std::make_shared<Drawing>();
     auto base = apply(empty, Draw, {0, 20, .5f, 100, 20, 1});

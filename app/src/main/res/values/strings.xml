@@ -1821,10 +1821,7 @@
     <string name="vector_ink_join">Join</string>
     <string name="vector_ink_widen">Thicken</string>
     <string name="vector_ink_narrow">Thin</string>
-    <string name="vector_ink_draw_hint">Draw with the current brush</string>
-    <string name="vector_ink_trim_hint">Tap a segment to erase up to crossings or line ends</string>
     <string name="vector_ink_join_hint">Drag between two endpoints of the same color and opacity</string>
-    <string name="vector_ink_width_hint">Brush over a line to adjust its width locally</string>
     <string name="vector_ink_miss">No line here on this layer</string>
     <string name="vector_ink_failed">Could not edit the vector layer</string>
     <string name="vector_ink_rasterize">Rasterize this vector layer first in layer details</string>

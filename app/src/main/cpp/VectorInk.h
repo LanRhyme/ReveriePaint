@@ -55,6 +55,19 @@ constexpr int SampleStride = 7;
 constexpr int MaxBytes = 128 * 1024 * 1024;
 constexpr int MaxPreset = 16 * 1024 * 1024;
 
+// Each preview batch extends the same path. All cuts refer to the pen-down geometry.
+class TrimSession {
+public:
+    TrimSession(const Drawing &before, float radius);
+    ~TrimSession();
+    bool advance(const QVector<Point> &path, QRect &changed);
+    Snapshot result() const;
+
+private:
+    struct State;
+    std::unique_ptr<State> state;
+};
+
 bool appendSamples(Stroke &input, const float *xyz, int count, float size, bool draw);
 Snapshot edit(const Drawing &before, Action action, const float *samples, int count,
               float size, QRgb color, float radius, QRect &dirty, const Paint &paint = {});

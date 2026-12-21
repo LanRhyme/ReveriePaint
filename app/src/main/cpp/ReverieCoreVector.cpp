@@ -66,7 +66,7 @@ bool ReverieCore::editVectorInk(int index, int action, const float *samples, int
 {
     using namespace reverie::ink;
     const auto live = gestureId ? takeVectorPreview(gestureId) : nullptr;
-    if (gestureId && (!live || action != Draw)) return false;
+    if (gestureId && (!live || (action != Draw && action != Trim))) return false;
     if (!m_document || m_collabActive || index <= 0 || index >= m_layers.size() ||
         m_strokeBatchOpen || m_pluginStrokeOpen || action < Draw || action > Clear) return false;
     const LayerEntry &e = m_layers[index];
@@ -81,7 +81,9 @@ bool ReverieCore::editVectorInk(int index, int action, const float *samples, int
         return paintVectorBrush(line, bridge, *before, m_brushPreset, m_brushResources,
                                 m_document, size, m_brushSecondaryColor, live);
     };
-    const auto after = edit(*before, Action(action), samples, count, size, color, radius, dirty, paint);
+    const auto after = action == Trim && live
+        ? finishVectorTrim(live, *before, samples, count, radius, dirty)
+        : edit(*before, Action(action), samples, count, size, color, radius, dirty, paint);
     if (!after) return false;
     dirty &= QRect(0, 0, m_docWidth, m_docHeight);
     if (dirty.isEmpty() && action != Clear) return false;
@@ -90,22 +92,9 @@ bool ReverieCore::editVectorInk(int index, int action, const float *samples, int
     // Bound transient memory even for a diagonal line across a large canvas.
     const auto label = kundo2_i18n("Vector ink");
     KisTransaction txn(label, dev);
-    if (after->strokes.isEmpty()) {
-        dev->clear();
-    } else {
-        constexpr int side = 512;
-        for (int y = dirty.top(); y <= dirty.bottom(); y += side) {
-            for (int x = dirty.left(); x <= dirty.right(); x += side) {
-                const QRect rect = dirty.intersected(QRect(x, y, side, side));
-                QImage tile(rect.size(), QImage::Format_ARGB32);
-                if (tile.isNull()) {
-                    txn.revert();
-                    return false;
-                }
-                render(*after, tile, rect.topLeft());
-                dev->convertFromQImage(tile, nullptr, x, y);
-            }
-        }
+    if (!renderVectorRegion(*after, dev, dirty)) {
+        txn.revert();
+        return false;
     }
     // Both changes must be undone together, even after a copy, deletion or reorder.
     pushUndoCommand(new ReverieCompositeCommand(label, {
@@ -114,5 +103,24 @@ bool ReverieCore::editVectorInk(int index, int action, const float *samples, int
     dev->setDirty(dirty);
     markDirty(dirty);
     bumpLayerThumbGen(e.node);
+    return true;
+}
+
+bool renderVectorRegion(const reverie::ink::Drawing &drawing, KisPaintDeviceSP dev, const QRect &dirty)
+{
+    if (drawing.strokes.isEmpty()) {
+        dev->clear();
+    } else {
+        constexpr int side = 512;
+        for (int y = dirty.top(); y <= dirty.bottom(); y += side) {
+            for (int x = dirty.left(); x <= dirty.right(); x += side) {
+                const QRect rect = dirty.intersected(QRect(x, y, side, side));
+                QImage tile(rect.size(), QImage::Format_ARGB32);
+                if (tile.isNull()) return false;
+                reverie::ink::render(drawing, tile, rect.topLeft());
+                dev->convertFromQImage(tile, nullptr, x, y);
+            }
+        }
+    }
     return true;
 }
