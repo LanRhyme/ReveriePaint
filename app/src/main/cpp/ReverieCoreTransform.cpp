@@ -46,7 +46,7 @@ static inline bool hasValidTransformScale(double xs, double ys)
 
 void ReverieCore::collectTransformTargets(const QVector<int> &layers,
                                           QVector<KisPaintDeviceSP> &outDevices,
-                                          QVector<int> &outLayerIndices) const
+                                          QVector<int> &outLayerIndices, bool includeVectors) const
 {
     outDevices.clear();
     outLayerIndices.clear();
@@ -57,6 +57,7 @@ void ReverieCore::collectTransformTargets(const QVector<int> &layers,
         const LayerEntry &e = m_layers[idx];
         if (!e.node || e.isGroup || e.background || e.locked) continue;
         if (e.nodeType == NodeTypeAdjustment || e.nodeType == NodeTypeClone ||
+            (e.nodeType == NodeTypeVector && (!includeVectors || m_collabActive || !e.node->isEditable())) ||
             e.nodeType == NodeTypeFilterMask || e.nodeType == NodeTypeTransformMask ||
             e.nodeType == NodeTypeSelectionMask || e.nodeType == NodeTypeTransparencyMask) {
             continue;
@@ -113,7 +114,7 @@ bool ReverieCore::applyPerspectiveTransformLayers(
 
     QVector<KisPaintDeviceSP> devices;
     QVector<int> deviceLayerIndices;
-    collectTransformTargets(layers, devices, deviceLayerIndices);
+    collectTransformTargets(layers, devices, deviceLayerIndices, true);
     if (devices.isEmpty()) return false;
 
     QVector<KisPaintDeviceSP> deviceCollabBefore;
@@ -176,10 +177,12 @@ bool ReverieCore::applyPerspectiveTransformLayers(
     const bool activeSel = hasSelection();
     invalidateRedoState("transform-perspective");
     QVector<KUndo2Command *> children;
+    if (!prepareVectorTransforms(deviceLayerIndices, tf, false, children)) return false;
     QVector<QPair<int, KisPaintDeviceSP>> collabBatch;
     {
         ScopedImageBarrierLock lock(image);
         for (int di = 0; di < devices.size(); ++di) {
+            if (m_layers[deviceLayerIndices[di]].nodeType == NodeTypeVector) continue;
             KisPaintDeviceSP device = devices[di];
             KisTransaction *txn = nullptr;
             if (activeSel) {
@@ -267,13 +270,7 @@ bool ReverieCore::applyPerspectiveTransformLayers(
 
     recompositeProjection();
     markDirty();
-    if (m_undoCaptureEnabled) {
-        image->undoAdapter()->addCommand(
-            new ReverieCompositeCommand(kundo2_i18n("Perspective Transform"), children));
-        m_redoCount = 0;
-    } else {
-        qDeleteAll(children);
-    }
+    pushUndoCommand(new ReverieCompositeCommand(kundo2_i18n("Perspective Transform"), children));
     if (!collabBatch.isEmpty()) {
         collabRecordLayerPixelBatch(collabBatch);
     }
@@ -501,6 +498,11 @@ bool ReverieCore::applyTransform(double xscale, double yscale,
         }
         return commitClipboardTransformDevice(tmp);
     }
+    if (m_currentLayer >= 0 && m_currentLayer < m_layers.size() &&
+        m_layers[m_currentLayer].nodeType == NodeTypeVector) {
+        return applyTransformLayers({m_currentLayer}, xscale, yscale, xshear, yshear, rotationRad,
+                                    xtranslate, ytranslate, originX, originY, false);
+    }
     if (!collabCanEditLayerIndex(m_currentLayer)) return false;
     KisPaintDeviceSP device = currentPaintDevice();
     if (!device) return false;
@@ -668,7 +670,7 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
 
     QVector<KisPaintDeviceSP> devices;
     QVector<int> deviceLayerIndices;
-    collectTransformTargets(layers, devices, deviceLayerIndices);
+    collectTransformTargets(layers, devices, deviceLayerIndices, true);
     if (devices.isEmpty()) return false;
 
     QVector<KisPaintDeviceSP> deviceCollabBefore;
@@ -719,10 +721,13 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
     // 循环前统一让重做区失效一次。
     invalidateRedoState("transform-layers");
     QVector<KUndo2Command *> children;
+    const auto matrix = tfWorkerNoTrans * QTransform::fromTranslate(effectiveTx, effectiveTy);
+    if (!prepareVectorTransforms(deviceLayerIndices, matrix, copyOnly, children)) return false;
     QVector<QPair<int, KisPaintDeviceSP>> collabBatch;
     {
         ScopedImageBarrierLock lock(image);
         for (int di = 0; di < devices.size(); ++di) {
+            if (m_layers[deviceLayerIndices[di]].nodeType == NodeTypeVector) continue;
             KisPaintDeviceSP device = devices[di];
             KisTransaction *txn = nullptr;
             if (activeSel) {
@@ -847,13 +852,7 @@ bool ReverieCore::applyTransformLayers(const QVector<int> &layers,
 
     recompositeProjection();
     markDirty();
-    if (m_undoCaptureEnabled) {
-        image->undoAdapter()->addCommand(
-            new ReverieCompositeCommand(kundo2_i18n("Transform"), children));
-        m_redoCount = 0;
-    } else {
-        qDeleteAll(children);
-    }
+    pushUndoCommand(new ReverieCompositeCommand(kundo2_i18n("Transform"), children));
     if (!collabBatch.isEmpty()) {
         collabRecordLayerPixelBatch(collabBatch);
     }
@@ -871,7 +870,7 @@ bool ReverieCore::startTransformPreview(const QVector<int> &layers, QImage* outI
 
     QVector<KisPaintDeviceSP> devices;
     QVector<int> deviceLayerIndices;
-    collectTransformTargets(layers, devices, deviceLayerIndices);
+    collectTransformTargets(layers, devices, deviceLayerIndices, true);
     if (devices.isEmpty()) return false;
 
     m_previewTempDevice = new KisPaintDevice(image->colorSpace());
@@ -943,6 +942,9 @@ bool ReverieCore::startClipboardTransformPreview(QImage *outImage, QVector<int> 
     KisImageSP image = m_document;
     if (!image || !m_canvasClipboard) return false;
     if (m_currentLayer < 0 || m_currentLayer >= m_layers.size()) return false;
+    // Clipboard pixels need a new paint layer. Never promise an in-place paste
+    // that commitClipboardTransformDevice cannot apply to editable vector ink.
+    if (m_layers[m_currentLayer].nodeType == NodeTypeVector) return false;
     KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[m_currentLayer].node);
     if (!pl || !pl->isEditable() || !collabCanEditLayerIndex(m_currentLayer)) return false;
 
@@ -987,7 +989,8 @@ bool ReverieCore::commitClipboardTransformDevice(KisPaintDeviceSP transformed)
     m_previewDevices.clear();
     if (!image || !transformed || idx < 0 || idx >= m_layers.size()) return false;
     KisPaintLayer *pl = dynamic_cast<KisPaintLayer *>(m_layers[idx].node);
-    if (!pl || !pl->isEditable() || !collabCanEditLayerIndex(idx)) return false;
+    if (!pl || !pl->isEditable() || m_layers[idx].nodeType == NodeTypeVector ||
+        !collabCanEditLayerIndex(idx)) return false;
     KisPaintDeviceSP targetDev = pl->paintDevice();
     if (!targetDev) return false;
 

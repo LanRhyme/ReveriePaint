@@ -701,6 +701,14 @@ internal fun LayerListView(
                         )
                         if (!vm.collab.isActive) {
                             ReDropdownMenuItem(
+                                text = stringResource(R.string.layer_type_vector),
+                                icon = R.drawable.ic_shape_bezier,
+                                onClick = {
+                                    showNewLayerMenu = false
+                                    vm.addVectorLayer()
+                                },
+                            )
+                            ReDropdownMenuItem(
                                 text = stringResource(R.string.layer_type_filter),
                                 icon = R.drawable.ic_image_adjust,
                                 onClick = {
@@ -864,14 +872,16 @@ internal fun LayerListView(
                         }
                     },
                 )
-                val isTextLayer = selLayer != null && vm.activeTextLayers.containsKey(selLayer.id)
+                val canLockAlpha = !isBg && !isFilter && selLayer != null &&
+                    selLayer.nodeType != com.reverie.paint.model.LayerNodeType.VECTOR &&
+                    !vm.activeTextLayers.containsKey(selLayer.id) && canModifyProps
                 TopIcon(
                     resId = R.drawable.ic_alpha_lock,
                     desc = stringResource(R.string.layer_op_alpha_lock),
                     active = selLayer?.alphaLocked == true,
-                    enabled = !isBg && !isFilter && !isTextLayer && canModifyProps,
+                    enabled = canLockAlpha,
                     onClick = {
-                        if (selectedIndex >= 0 && !isBg && !isFilter && !isTextLayer) {
+                        if (selectedIndex >= 0 && canLockAlpha) {
                             vm.setLayerAlphaLocked(selectedIndex, !(selLayer?.alphaLocked == true))
                         }
                     },

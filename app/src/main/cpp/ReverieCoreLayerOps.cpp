@@ -53,6 +53,10 @@ static KisNodeSP maskHostNode(const KisNodeSP &mask)
 
 void ReverieCore::flipLayerHorizontal(int index)
 {
+    if (index > 0 && index < m_layers.size() && m_layers[index].nodeType == NodeTypeVector) {
+        flipVectorLayer(index, true);
+        return;
+    }
     if (!isLayerEditable(index) || !collabCanEditLayerIndex(index)) {
         return;
     }
@@ -72,6 +76,10 @@ void ReverieCore::flipLayerHorizontal(int index)
 
 void ReverieCore::flipLayerVertical(int index)
 {
+    if (index > 0 && index < m_layers.size() && m_layers[index].nodeType == NodeTypeVector) {
+        flipVectorLayer(index, false);
+        return;
+    }
     if (!isLayerEditable(index) || !collabCanEditLayerIndex(index)) {
         return;
     }
@@ -158,6 +166,9 @@ void ReverieCore::flipCanvasCommon(bool horizontal)
         KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(idx);
         invalidateRedoState("flip-canvas");
         KisTransaction *txn = new KisTransaction(magic, dev, nullptr, -1, nullptr);
+        if (e.nodeType == NodeTypeVector) {
+            children << makeVectorMirrorCommand(KisNodeSP(e.node), horizontal, QRect(0, 0, docW, docH));
+        }
         flipCanvasDevice(dev, horizontal, docW, docH);
         children << txn->endAndTake();
         delete txn;
@@ -253,7 +264,7 @@ bool ReverieCore::mergeDown(int index)
     while (ti > 0 && m_layers[ti].isGroup) {
         --ti;
     }
-    if (ti < 0 || m_layers[ti].isGroup || m_layers[ti].locked) {
+    if (ti < 0 || m_layers[ti].isGroup || m_layers[ti].locked || m_layers[ti].nodeType == NodeTypeVector) {
         return false;
     }
     if (m_collabActive && !m_collabSuppressEmit &&
@@ -1125,7 +1136,7 @@ bool ReverieCore::applyMask(int layerIndex)
 
     if (!maskNode || !parentLayer || !maskNode->parent()) return false;
     KisPaintLayer *paintLayer = dynamic_cast<KisPaintLayer *>(parentLayer.data());
-    if (!paintLayer) return false;
+    if (!paintLayer || reverie::vectorInk(paintLayer)) return false;
 
     KisPaintDeviceSP layerDev = paintLayer->paintDevice();
     KisPaintDeviceSP maskDev;
@@ -1226,7 +1237,16 @@ bool ReverieCore::rasterizeLayer(int index)
         return rasterizeLayerStroke(index);
     }
 
+    if (m_layers[index].nodeType == NodeTypeVector) {
+        if (!node->isEditable(false) || m_collabActive) return false;
+        // The cache already holds the exact pixels. Keep the same node, including child masks.
+        pushUndoCommand(makeVectorRasterizeCommand(node));
+        syncLayersFromImage();
+        markDirty();
+        return true;
+    }
     if (m_layers[index].nodeType == NodeTypeAdjustment) {
+        if (hasVectorLayers()) return false;
         const int iw = image->width();
         const int ih = image->height();
         const QRect fullRect(0, 0, iw, ih);

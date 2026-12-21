@@ -13,6 +13,19 @@ import org.junit.Test
 class GenericStylusProtocolTest {
 
     @Test
+    fun `palm contact and rejection preserve the pen but pinch and pen cancellation interrupt a stroke`() {
+        with(GenericStylusProtocol) {
+            assertFalse(interruptsStroke(ACTION_POINTER_DOWN, 1, 0, 0, 33))
+            assertFalse(interruptsStroke(ACTION_POINTER_UP, 0, 1, FLAG_CANCELED, 33))
+            assertTrue(interruptsStroke(ACTION_POINTER_DOWN, 1, -1, 0, 33))
+            assertTrue(interruptsStroke(ACTION_POINTER_DOWN, 1, 1, 0, 33))
+            assertTrue(interruptsStroke(ACTION_POINTER_UP, 1, 1, FLAG_CANCELED, 33))
+            assertFalse(interruptsStroke(ACTION_POINTER_UP, 1, 1, 0, 33))
+            assertTrue(interruptsStroke(ACTION_CANCEL, 0, 1, 0, 30))
+        }
+    }
+
+    @Test
     fun `stylus channel separates three barrel buttons and never treats tip touch as side button`() {
         val touchOnly = GenericStylusProtocol.BUTTON_PRIMARY
         assertFalse(GenericStylusProtocol.hasAnySideButtonBit(touchOnly))

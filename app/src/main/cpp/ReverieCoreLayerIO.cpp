@@ -124,6 +124,8 @@ static void writeLayerElementAttributes(QXmlStreamWriter &w, const ReverieCore::
     // 预填色颜料层仍保存像素，不能按 generator 重建而丢失后续笔画
     const bool paintFill = e.node && reverie::layerProperty(&*e.node, "reverie_is_fill").toBool();
     w.writeStartElement(paintFill ? "paintlayer" : nodeElementName(e.nodeType));
+    // All readers still get the ordinary paintlayer PNG. Keep large ink data out of XML.
+    if (e.nodeType == ReverieCore::NodeTypeVector) w.writeAttribute("ink_id", QString::number(i));
     writeCommonAttrs(w, e);
     if (!e.isGroup && e.nodeType != ReverieCore::NodeTypeAdjustment) {
         // 数据文件名与 saveRevp/saveKra 的逐层 PNG 循环一致(含跳组空洞)
@@ -317,6 +319,13 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
                 reverie::setLayerProperty(&*node, "reverie_fill_color", fCol);
             }
         }
+        if (dynamic_cast<KisPaintLayer *>(node.data()) && a.hasAttribute("vector_ink")) {
+            const auto data = a.value("vector_ink");
+            if (data.size() <= 17 * 1024 * 1024) {
+                const auto bytes = QByteArray::fromBase64(data.toLatin1(), QByteArray::AbortOnBase64DecodingErrors);
+                if (auto ink = reverie::ink::decode(bytes)) reverie::setVectorInk(node.data(), ink);
+            }
+        }
         if (a.value("is_stroke") == QLatin1String("1")) {
             reverie::setLayerProperty(&*node, "reverie_is_stroke", true);
             reverie::setLayerProperty(&*node, "reverie_stroke_size", attrInt("stroke_size", 6));
@@ -365,6 +374,17 @@ bool ReverieCore::loadLayersXmlTree(const QByteArray &xmlData, KisImageSP image,
                 // 若 offset 晚于写像素生效, 内容会被再平移一次 offset (见 t35 实证)。
                 applyCommonAttrs(pl);
                 attrsApplied = true;
+                bool hasInk = false;
+                const int inkId = r.attributes().value("ink_id").toInt(&hasInk);
+                if (hasInk && inkId >= 0 && store->open(QStringLiteral("ink/%1.bin").arg(inkId))) {
+                    const qint64 bytes = store->size();
+                    if (bytes > 0 && bytes <= reverie::ink::MaxBytes) {
+                        if (auto ink = reverie::ink::decode(store->read(bytes))) {
+                            reverie::setVectorInk(pl.data(), ink);
+                        }
+                    }
+                    store->close();
+                }
                 const QString fn = r.attributes().value("filename").toString();
                 QByteArray png;
                 if (!fn.isEmpty() && store->open(fn)) {

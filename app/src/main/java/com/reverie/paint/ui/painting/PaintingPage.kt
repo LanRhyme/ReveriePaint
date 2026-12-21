@@ -2116,6 +2116,16 @@ fun PaintingPage(
             )
         }
 
+        if (filterController == null && chromeEntered && (tool == Tool.BRUSH || tool == Tool.ERASER) &&
+            vm.currentLayerIsVector
+        ) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = bottomDockPadding)) {
+                com.reverie.paint.ui.painting.panels.VectorInkPanel(
+                    vm, erasing = tool == Tool.ERASER || vm.isEraserMode, hazeState = hazeState,
+                )
+            }
+        }
+
         // ---- Shape tools options panel ----
         androidx.compose.animation.AnimatedVisibility(
             visible = filterController == null && tool == Tool.SHAPES && chromeEntered,

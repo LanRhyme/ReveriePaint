@@ -1214,6 +1214,16 @@ void revpIncrCommit(RevpIncrCtx &ctx, bool ok)
     s_incrCache.insert(ctx.path, idx);
 }
 
+void writeVectorInk(RevpSavePipeline &pipeline, const QVector<ReverieCore::LayerEntry> &layers)
+{
+    for (int i = 0; i < layers.size(); ++i) {
+        if (layers[i].nodeType != ReverieCore::NodeTypeVector) continue;
+        if (const auto ink = reverie::vectorInk(layers[i].node)) {
+            pipeline.addRawEntry(QStringLiteral("ink/%1.bin").arg(i), reverie::ink::encode(*ink), false, true);
+        }
+    }
+}
+
 bool writeRevpStore(const QString &path,
                     const QJsonObject &meta,
                     const QString &layersXml,
@@ -1258,6 +1268,11 @@ void revpClearSaveCache()
 
 bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, const QByteArray &recordingBlob)
 {
+    // Preview transactions temporarily remove the transformed pixels from their layers.
+    if (isTransformPreviewOpen()) {
+        setLastSaveError({"busy", 0, "Transform preview in progress"});
+        return false;
+    }
     KisImageSP image = m_document ? m_document : KisImageSP();
     if (!image) {
         setLastSaveError({"no_document", 0, "No active document image"});
@@ -1438,6 +1453,7 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
     pipeline.addRawEntry(QStringLiteral("meta.json"), doc.toJson(QJsonDocument::Indented), false, true);
     if (!xml.isEmpty()) {
         pipeline.addRawEntry(QStringLiteral("layers.xml"), xml.toUtf8(), false, true);
+        writeVectorInk(pipeline, m_layers);
     }
 
     // 预览/缩略图: 只有这一项需要整幅物化 (缩略图要从它缩放), 其余条目全部流式
@@ -1568,6 +1584,10 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
 
 bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJson, const QByteArray &recordingBlob)
 {
+    if (isTransformPreviewOpen()) {
+        setLastSaveError({"busy", 0, "Transform preview in progress"});
+        return false;
+    }
     if (s_savingRevpAsync.load()) {
         qDebug() << "saveRevpAsync: previous async save still running, skip";
         setLastSaveError({"busy", 0, "Previous async save still running"});
@@ -1746,6 +1766,7 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
     pipeline->addRawEntry(QStringLiteral("meta.json"), doc.toJson(QJsonDocument::Indented), false, true);
     if (!xml.isEmpty()) {
         pipeline->addRawEntry(QStringLiteral("layers.xml"), xml.toUtf8(), false, true);
+        writeVectorInk(*pipeline, m_layers);
     }
 
     // 预览/缩略图: 只有这一项需要整幅物化 (缩略图要从它缩放), 其余条目全部流式
@@ -2619,6 +2640,7 @@ bool ReverieCore::loadRevp(const QString &path)
     // Reset pipeline & stroke batch state
     m_canvasClipboard = nullptr;
     waitForDocumentTasks();
+    cancelVectorPreview();
     m_document.clear();
     m_undoStore = nullptr;
     m_selection = KisSelectionSP();
@@ -3057,6 +3079,7 @@ bool ReverieCore::loadPsd(const QString &path)
     // Reset pipeline & stroke batch state
     m_canvasClipboard = nullptr;
     waitForDocumentTasks();
+    cancelVectorPreview();
     m_document.clear();
     m_undoStore = nullptr;
     m_selection = KisSelectionSP();

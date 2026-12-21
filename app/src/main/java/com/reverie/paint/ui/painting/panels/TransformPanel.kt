@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.model.LayerNodeType
 import com.reverie.paint.model.NudgeAcceleration
 import com.reverie.paint.model.PuppetWarpGeometry
 import com.reverie.paint.ui.theme.Morandi
@@ -155,6 +156,9 @@ fun TransformPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // 1. 变换模式下拉
+                val hasVectorTarget = remember(vm.layers, vm.currentLayerIndex, vm.selectedLayerIndices) {
+                    vm.editTargetLayers().any { vm.layers.getOrNull(it)?.nodeType == LayerNodeType.VECTOR }
+                }
                 val modeItems = if (vm.transformSession.copyOnly) {
                     listOf(
                         ToolDropdownItemData(TransformMode.STANDARD, R.drawable.ic_tf_standard, stringResource(R.string.transform_mode_standard)),
@@ -167,7 +171,9 @@ fun TransformPanel(
                         ToolDropdownItemData(TransformMode.PERSPECTIVE, R.drawable.ic_tf_perspective, stringResource(R.string.transform_mode_perspective)),
                         ToolDropdownItemData(TransformMode.DISTORT, R.drawable.ic_tf_distort, stringResource(R.string.transform_mode_distort)),
                         ToolDropdownItemData(TransformMode.PUPPET, R.drawable.ic_tf_puppet, stringResource(R.string.transform_mode_puppet)),
-                    )
+                    ).filterNot {
+                        hasVectorTarget && (it.value == TransformMode.DISTORT || it.value == TransformMode.PUPPET)
+                    }
                 }
                 ToolBubbleDropdown(
                     items = modeItems,

@@ -339,6 +339,7 @@ internal fun LayerDetailPage(
         val isFilterLayer = (layer?.nodeType == 3)
         val isStrokeLayer = (layer?.isStrokeLayer == true) || (layer?.nodeType == 6)
         val isMaskLayer = com.reverie.paint.model.LayerNodeType.isMask(layer?.nodeType ?: 0)
+        val isVector = layer?.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR
         val isTextLayer = layer != null && vm.activeTextLayers.containsKey(layer.id)
         val canModifyProps = !vm.collab.isActive || vm.canModifyLayerPropsInCollab(layer)
         val canToggleLock = !vm.collab.isActive || vm.canToggleLayerLockInCollab(layer)
@@ -951,7 +952,7 @@ internal fun LayerDetailPage(
         }
 
         // 滤镜与颜色调整 (非滤镜/蒙版/文本图层时显示)
-        if (layer?.isGroup != true && !isFilterLayer && !isMaskLayer && !isTextLayer) {
+        if (layer?.isGroup != true && !isFilterLayer && !isMaskLayer && !isTextLayer && !isVector) {
             val canApplyFilters = !vm.collab.isActive || vm.canEditLayerInCollab(layer)
             Row(
                 modifier =
@@ -1380,7 +1381,7 @@ internal fun LayerDetailPage(
                 OpToggle(R.drawable.ic_lock, stringResource(R.string.layer_op_lock_layer), layer?.locked == true || isBg, enabled = !isBg && canToggleLock) {
                     vm.setLayerLocked(index, !(layer?.locked == true))
                 }
-                if (!isTextLayer) {
+                if (!isTextLayer && !isVector) {
                     OpToggle(R.drawable.ic_alpha_lock, stringResource(R.string.layer_op_alpha_lock), layer?.alphaLocked == true, enabled = !isBg && !isFilterLayer && canModifyProps) {
                         vm.setLayerAlphaLocked(index, !(layer?.alphaLocked == true))
                     }
@@ -1406,7 +1407,11 @@ internal fun LayerDetailPage(
                 }
                 val canRasterize = !isTextLayer && (isFilterLayer || isFillLayer || (layer != null && layer.nodeType != 0 && !layer.isGroup))
                 if (canRasterize) {
-                    OpItem(R.drawable.ic_rasterize, stringResource(R.string.layer_op_rasterize), enabled = canDelete && canCopyInCollab) {
+                    OpItem(
+                        R.drawable.ic_rasterize,
+                        stringResource(R.string.layer_op_rasterize),
+                        enabled = canDelete && canCopyInCollab && (!isVector || layer?.locked != true),
+                    ) {
                         if (isFilterLayer) {
                             showRasterizeConfirm = true
                         } else {

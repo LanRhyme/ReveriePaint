@@ -252,6 +252,11 @@ void ReverieCore::lassoFill(const QVector<QPoint> &points)
 
 void ReverieCore::lassoClear(const QVector<QPoint> &points)
 {
+    if (m_currentLayer >= 0 && m_currentLayer < m_layers.size() &&
+        m_layers[m_currentLayer].nodeType == NodeTypeVector) {
+        if (points.size() >= 3) clearVectorRegion(points);
+        return;
+    }
     if (points.size() < 3) {
         return;
     }

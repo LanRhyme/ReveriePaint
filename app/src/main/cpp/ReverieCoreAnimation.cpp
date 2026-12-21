@@ -46,7 +46,7 @@ namespace {
 KisNode *nodeAtIndex(const QVector<ReverieCore::LayerEntry> &layers, int index)
 {
     if (index < 0 || index >= layers.size()) return nullptr;
-    return layers.at(index).node;
+    return layers.at(index).nodeType == ReverieCore::NodeTypeVector ? nullptr : layers.at(index).node;
 }
 
 // 图层索引 -> 栅格关键帧通道。
@@ -654,7 +654,7 @@ bool ReverieCore::layerAnimatable(int index) const
     if (index < 0 || index >= m_layers.size()) return false;
     const ReverieCore::LayerEntry &e = m_layers.at(index);
     // 背景层(白底、alpha 锁定)与组/调整/填充/矢量层不参与逐帧动画
-    if (e.background || e.isGroup) return false;
+    if (e.background || e.isGroup || e.nodeType == NodeTypeVector) return false;
     return dynamic_cast<KisPaintLayer *>(e.node) != nullptr;
 }
 

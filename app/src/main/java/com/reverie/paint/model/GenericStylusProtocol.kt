@@ -49,6 +49,7 @@ object GenericStylusProtocol {
 
     const val ACTION_BUTTON_PRESS = 11
     const val ACTION_BUTTON_RELEASE = 12
+    const val ACTION_POINTER_DOWN = 5
     const val ACTION_POINTER_UP = 6
     const val ACTION_CANCEL = 3
     const val FLAG_CANCELED = 32
@@ -61,6 +62,12 @@ object GenericStylusProtocol {
     fun isPointerCanceled(actionMasked: Int, flags: Int, sdkInt: Int): Boolean =
         actionMasked == ACTION_CANCEL ||
             (actionMasked == ACTION_POINTER_UP && sdkInt >= API_TIRAMISU && (flags and FLAG_CANCELED) != 0)
+
+    /** A palm landing or being rejected must not cancel the pen that is still in contact. */
+    fun interruptsStroke(action: Int, actionIndex: Int, stylusIndex: Int, flags: Int, sdkInt: Int): Boolean =
+        action == ACTION_CANCEL ||
+            ((stylusIndex < 0 || actionIndex == stylusIndex) &&
+                (action == ACTION_POINTER_DOWN || isPointerCanceled(action, flags, sdkInt)))
 
     // KeyEvent 常量数值 (经 Android SDK 核对)
     const val KEYCODE_CAMERA = 27

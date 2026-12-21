@@ -30,6 +30,7 @@ object UndoActionFormatter {
         if (rawAction.isNullOrBlank()) return null
         val trimmed = rawAction.trim()
         return when (trimmed) {
+            "Vector ink" -> context.getString(R.string.undo_action_vector_ink)
             "Stroke", "Symmetry Stroke" -> context.getString(R.string.undo_action_stroke)
             "Merge Down", "向下合并" -> context.getString(R.string.undo_action_merge_down)
             "合并图层组" -> context.getString(R.string.undo_action_merge_group)

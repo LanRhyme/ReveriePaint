@@ -353,6 +353,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
             }
             v.onLiquifyBitmapDrawn(bmp)
         }
+        vectorInk?.draw(canvas, imgW, imgH)
         val draft = v.quickShapeDraft
         val preview = draft?.pathPreview
         if (draft != null && preview != null && preview.visibleAt(v.tileRevision)) {
@@ -720,7 +721,7 @@ internal fun CanvasTouchView.drawCanvas(canvas: Canvas) {
     drawHoleCursor(canvas)
 
     if (v.brushStudioOpen || v.moreSettingsOpen || overlayPanelsOpen) return
-    if (!hasLocalCursorPos) return
+    if (!hasLocalCursorPos || vectorInk?.showsEditCursor == true) return
     // 局部非空 Offset 为内联值类, 无堆分配
     val pos = Offset(localCursorX, localCursorY)
     val isEraser = effTool() == Tool.ERASER
