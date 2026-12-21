@@ -11,10 +11,9 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContract
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -25,8 +24,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,9 +34,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,23 +48,18 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,10 +67,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import com.reverie.paint.R
-import com.reverie.paint.core.TemplateManager
-import kotlinx.coroutines.launch
 import com.reverie.paint.core.AnimationExportOptions
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.TemplateManager
 import com.reverie.paint.core.exportAnimation
 import com.reverie.paint.core.exportAnimationFramePngToGallery
 import com.reverie.paint.core.exportAnimationToGallery
@@ -89,19 +83,19 @@ import com.reverie.paint.core.playbackStartFrame
 import com.reverie.paint.core.shareAnimation
 import com.reverie.paint.core.showActionToast
 import com.reverie.paint.model.AnimationExportModel
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.verticalFeatherEdge
-import com.reverie.paint.ui.components.liquidHighlight
-import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
-import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.painting.panels.settingsPanelContainerColor
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
-import androidx.compose.ui.res.pluralStringResource
+import kotlinx.coroutines.launch
+import top.reverienook.revo.ui.RevoMotion
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
+import top.reverienook.revo.ui.pressScale
+import top.reverienook.revo.ui.verticalFeatherEdge
 
 /**
  * 携带指定 MIME 类型的文档创建合约。
@@ -128,14 +122,14 @@ data class ExportFormatItem(
     val isLayered: Boolean,
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ExportTabPage(
     vm: PaintViewModel,
     onClose: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val colors = RevoTheme.colors
     val hasAnimation = vm.anim.enabled
+    val motion = RevoTheme.motion
 
     // 分类状态：若从时间轴快捷跳转，优先开启「动画导出」
     var isAnimationMode by remember {
@@ -160,110 +154,65 @@ internal fun ExportTabPage(
                 .padding(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-        if (saveRestricted) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(Theme.cornerShape(10.dp))
-                    .background(Morandi.accent.copy(alpha = 0.14f))
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_lock),
-                    contentDescription = null,
-                    tint = Morandi.accent,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = restrictedMsg,
-                    color = Morandi.text,
-                    fontSize = 11.5.sp,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-        // 顶部分类切换 (当且仅当该工程支持动画时展示)
-        if (hasAnimation) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(Theme.cornerShape(10.dp))
-                    .background(Morandi.panelHi)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                val staticInteraction = remember { MutableInteractionSource() }
-                val animInteraction = remember { MutableInteractionSource() }
-
-                Box(
+            if (saveRestricted) {
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(if (!isAnimationMode) Morandi.accent.copy(alpha = 0.18f) else Color.Transparent)
-                        .clickable(interactionSource = staticInteraction, indication = null) {
-                            isAnimationMode = false
-                        }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .clip(RevoTheme.corners.shape(10.dp))
+                        .background(colors.accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = stringResource(R.string.export_static_image),
-                        color = if (!isAnimationMode) Morandi.accent else Morandi.text,
-                        fontSize = 12.sp,
-                        fontWeight = if (!isAnimationMode) FontWeight.Bold else FontWeight.Medium,
+                    Icon(
+                        painter = painterResource(R.drawable.ic_lock),
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(15.dp),
                     )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(if (isAnimationMode) Morandi.accent.copy(alpha = 0.18f) else Color.Transparent)
-                        .clickable(interactionSource = animInteraction, indication = null) {
-                            isAnimationMode = true
-                        }
-                        .padding(vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
                     Text(
-                        text = stringResource(R.string.export_animation_tab),
-                        color = if (isAnimationMode) Morandi.accent else Morandi.text,
-                        fontSize = 12.sp,
-                        fontWeight = if (isAnimationMode) FontWeight.Bold else FontWeight.Medium,
+                        text = restrictedMsg,
+                        color = colors.text,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-        }
+            if (hasAnimation) {
+                ExportCategoryBar(isAnimationMode) { isAnimationMode = it }
+            }
 
-        AnimatedContent(
-            targetState = isAnimationMode,
-            transitionSpec = {
-                fadeIn(tween(180, easing = FastOutSlowInEasing))
-                    .togetherWith(fadeOut(tween(120)))
-            },
-            label = "ExportCategoryTransition",
-        ) { animMode ->
-            if (animMode) {
-                AnimationExportSection(vm = vm, onClose = onClose)
-            } else {
-                StaticExportSection(vm = vm, onClose = onClose)
+            AnimatedContent(
+                targetState = isAnimationMode,
+                transitionSpec = {
+                    if (motion == RevoMotion.Off) {
+                        (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                    } else {
+                        fadeIn(motion.exitTween(180)) togetherWith fadeOut(motion.exitTween(120))
+                    }
+                },
+                label = "ExportCategoryTransition",
+            ) { animMode ->
+                if (animMode) {
+                    AnimationExportSection(vm = vm, onClose = onClose)
+                } else {
+                    StaticExportSection(vm = vm, onClose = onClose)
+                }
             }
         }
-        }
-        ReTopRightScrollIndicator(scrollState = scrollState)
+        RevoTopRightScrollIndicator(scrollState = scrollState)
     }
 }
 
 /**
  * 静态图像导出模块。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun StaticExportSection(
     vm: PaintViewModel,
     onClose: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     var selectedFormat by remember { mutableStateOf("PNG") }
     var isExporting by remember { mutableStateOf(false) }
@@ -346,11 +295,19 @@ private fun StaticExportSection(
                         val targetDesc = uri.lastPathSegment?.let { segment ->
                             if (segment.contains(":")) segment.substringAfterLast(":") else segment
                         } ?: context.getString(R.string.export_selected_location)
-                        Toast.makeText(context, context.getString(R.string.export_toast_success, targetDesc), Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.export_toast_success, targetDesc),
+                            Toast.LENGTH_LONG,
+                        ).show()
                         onClose()
                     } catch (e: Exception) {
                         isExporting = false
-                        Toast.makeText(context, context.getString(R.string.export_toast_save_failed, e.message ?: ""), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.export_toast_save_failed, e.message ?: ""),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 },
                 onError = { err ->
@@ -362,108 +319,14 @@ private fun StaticExportSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // 格式选择控制台 (Compact Capsule Switcher)
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            val row1 = exportFormats.take(4)
-            val row2 = exportFormats.drop(4)
+        ExportFormatGrid(exportFormats, selectedFormat) { selectedFormat = it }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                row1.forEach { item ->
-                    val isSel = selectedFormat == item.format
-                    val chipInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .pressScale(chipInteraction, pressedScale = 0.94f)
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(if (isSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi.copy(alpha = 0.5f))
-                            .clickable(interactionSource = chipInteraction, indication = null) {
-                                selectedFormat = item.format
-                            }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                text = item.format,
-                                color = if (isSel) Morandi.accent else Morandi.text,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                            )
-                            if (item.isLayered) {
-                                Spacer(Modifier.width(3.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSel) Morandi.accent else Morandi.subText),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                row2.forEach { item ->
-                    val isSel = selectedFormat == item.format
-                    val chipInteraction = remember { MutableInteractionSource() }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .pressScale(chipInteraction, pressedScale = 0.94f)
-                            .clip(Theme.cornerShape(10.dp))
-                            .background(if (isSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi.copy(alpha = 0.5f))
-                            .clickable(interactionSource = chipInteraction, indication = null) {
-                                selectedFormat = item.format
-                            }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                text = item.format,
-                                color = if (isSel) Morandi.accent else Morandi.text,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                            )
-                            if (item.isLayered) {
-                                Spacer(Modifier.width(3.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(4.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSel) Morandi.accent else Morandi.subText),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 格式参数与属性控制台卡片 (Unified Console Parameters Card - Zero Border)
         val detail = exportFormats.firstOrNull { it.format == selectedFormat } ?: exportFormats.first()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Theme.cornerShape(14.dp))
-                .background(Morandi.panelHi.copy(alpha = 0.5f))
+                .clip(RevoTheme.corners.shape(14.dp))
+                .background(settingsPanelContainerColor())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -475,23 +338,28 @@ private fun StaticExportSection(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(Theme.cornerShape(6.dp))
-                        .background(Morandi.accent.copy(alpha = 0.14f))
+                        .clip(RevoTheme.corners.shape(6.dp))
+                        .background(colors.accent.copy(alpha = 0.14f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
-                    Text(stringResource(detail.tagRes), color = Morandi.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        stringResource(detail.tagRes),
+                        color = colors.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = stringResource(detail.nameRes),
-                        color = Morandi.text,
+                        color = colors.text,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(1.dp))
                     Text(
                         text = stringResource(detail.descriptionRes),
-                        color = Morandi.subText,
+                        color = colors.subText,
                         fontSize = 11.sp,
                         maxLines = 1,
                     )
@@ -500,7 +368,7 @@ private fun StaticExportSection(
                     Icon(
                         painter = painterResource(R.drawable.ic_layerstack),
                         contentDescription = stringResource(R.string.export_has_layers),
-                        tint = Morandi.accent,
+                        tint = colors.accent,
                         modifier = Modifier.size(16.dp),
                     )
                 }
@@ -515,11 +383,11 @@ private fun StaticExportSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.export_select_format), color = Morandi.subText, fontSize = 11.sp)
+                    Text(stringResource(R.string.export_select_format), color = colors.subText, fontSize = 11.sp)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         stringResource(R.string.export_pixel_dimension, vm.coreW, vm.coreH),
-                        color = Morandi.text,
+                        color = colors.text,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -532,12 +400,12 @@ private fun StaticExportSection(
                     ) {
                         Text(
                             text = stringResource(R.string.export_author_meta),
-                            color = Morandi.text,
+                            color = colors.text,
                             fontSize = 12.sp,
                         )
-                        ReSwitch(
+                        RevoSwitch(
                             checked = embedAuthor,
-                            onChecked = { embedAuthor = it },
+                            onCheckedChange = { embedAuthor = it },
                         )
                     }
                 }
@@ -546,57 +414,27 @@ private fun StaticExportSection(
 
         Spacer(Modifier.height(2.dp))
 
-        // 主操作：导出到文件 (自定义保存位置)
-        val currentItem = exportFormats.firstOrNull { it.format == selectedFormat } ?: exportFormats.first()
-        val exportInteraction = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pressScale(exportInteraction, pressedScale = 0.97f)
-                .height(44.dp)
-                .clip(Theme.cornerShape(12.dp))
-                .liquidHighlight(exportInteraction, Color.White, radius = 80.dp)
-                .background(
-                    when {
-                        saveRestricted -> Morandi.panelHi.copy(alpha = 0.55f)
-                        isExporting -> Morandi.accent.copy(alpha = 0.6f)
-                        else -> Morandi.accent
-                    },
-                )
-                .clickable(interactionSource = exportInteraction, indication = null, enabled = !isExporting) {
-                    if (saveRestricted) {
-                        vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                        return@clickable
-                    }
-                    val ext = selectedFormat.lowercase()
-                    val mime = when (selectedFormat.uppercase()) {
-                        "PNG" -> "image/png"
-                        "JPEG", "JPG" -> "image/jpeg"
-                        "WEBP" -> "image/webp"
-                        "PSD" -> "application/vnd.adobe.photoshop"
-                        "TIFF" -> "image/tiff"
-                        "KRA" -> "application/x-krita"
-                        "REVP" -> "application/x-reveriepaint"
-                        else -> "*/*"
-                    }
-                    createDocLauncher.launch(mime to "${vm.docName}_export.$ext")
-                },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+        ExportFileButton(
+            format = detail.format,
+            exporting = isExporting,
+            restricted = saveRestricted,
         ) {
-            Icon(
-                painter = painterResource(if (saveRestricted) R.drawable.ic_lock else R.drawable.ic_export),
-                contentDescription = null,
-                tint = if (saveRestricted) Morandi.subText else Morandi.onAccent,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (isExporting) stringResource(R.string.export_exporting) else stringResource(R.string.export_to_file_format, currentItem.format),
-                color = if (saveRestricted) Morandi.subText else Morandi.onAccent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (saveRestricted) {
+                vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+                return@ExportFileButton
+            }
+            val ext = selectedFormat.lowercase()
+            val mime = when (selectedFormat.uppercase()) {
+                "PNG" -> "image/png"
+                "JPEG", "JPG" -> "image/jpeg"
+                "WEBP" -> "image/webp"
+                "PSD" -> "application/vnd.adobe.photoshop"
+                "TIFF" -> "image/tiff"
+                "KRA" -> "application/x-krita"
+                "REVP" -> "application/x-reveriepaint"
+                else -> "*/*"
+            }
+            createDocLauncher.launch(mime to "${vm.docName}_export.$ext")
         }
 
         // 次级操作栏：存入相册与分享
@@ -606,127 +444,103 @@ private fun StaticExportSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (supportsGallery) {
-                val galleryInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .pressScale(galleryInteraction, pressedScale = 0.97f)
-                        .height(38.dp)
-                        .clip(Theme.cornerShape(10.dp))
-                        .liquidHighlight(galleryInteraction, Color.White, radius = 60.dp)
-                        .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
-                        .clickable(interactionSource = galleryInteraction, indication = null, enabled = !isExporting) {
-                            if (saveRestricted) {
-                                vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                                return@clickable
-                            }
-                            isExporting = true
-                            vm.exportImageToGallery(
-                                format = selectedFormat.lowercase(),
-                                embedAuthor = embedAuthor,
-                                onSuccess = { _ ->
-                                    isExporting = false
-                                    Toast.makeText(context, context.getString(R.string.export_toast_saved_to_gallery), Toast.LENGTH_LONG).show()
-                                    onClose()
-                                },
-                                onError = { err ->
-                                    isExporting = false
-                                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                                },
-                            )
-                        },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
+                ExportSecondaryButton(
+                    icon = R.drawable.ic_save_as,
+                    label = stringResource(R.string.export_save_to_gallery),
+                    modifier = Modifier.weight(1f),
+                    enabled = !isExporting,
+                    restricted = saveRestricted,
+                    emphasize = true,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_save_as),
-                        contentDescription = null,
-                        tint = (if (saveRestricted) Morandi.subText else Morandi.accent),
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        stringResource(R.string.export_save_to_gallery),
-                        color = if (saveRestricted) Morandi.subText else Morandi.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                    if (saveRestricted) {
+                        vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+                        return@ExportSecondaryButton
+                    }
+                    isExporting = true
+                    vm.exportImageToGallery(
+                        format = selectedFormat.lowercase(),
+                        embedAuthor = embedAuthor,
+                        onSuccess = { _ ->
+                            isExporting = false
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.export_toast_saved_to_gallery),
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            onClose()
+                        },
+                        onError = { err ->
+                            isExporting = false
+                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                        },
                     )
                 }
             }
 
-            val shareInteraction = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .pressScale(shareInteraction, pressedScale = 0.97f)
-                    .height(38.dp)
-                    .clip(Theme.cornerShape(10.dp))
-                    .liquidHighlight(shareInteraction, Color.White, radius = 60.dp)
-                    .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
-                    .clickable(interactionSource = shareInteraction, indication = null, enabled = !isExporting) {
-                        if (saveRestricted) {
-                            vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                            return@clickable
-                        }
-                        isExporting = true
-                        val ext = selectedFormat.lowercase()
-                        val shareDir = File(context.cacheDir, "share")
-                        shareDir.mkdirs()
-                        val shareFile = File(shareDir, "${vm.docName}.$ext")
-                        vm.exportDocument(
-                            format = ext,
-                            targetFile = shareFile,
-                            embedAuthor = embedAuthor,
-                            onSuccess = { file ->
-                                isExporting = false
-                                try {
-                                    val uri = FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.fileprovider",
-                                        file,
-                                    )
-                                    val mime = when (ext) {
-                                        "png" -> "image/png"
-                                        "jpg", "jpeg" -> "image/jpeg"
-                                        "webp" -> "image/webp"
-                                        "psd" -> "image/vnd.adobe.photoshop"
-                                        "tiff", "tif" -> "image/tiff"
-                                        "kra" -> "application/x-krita"
-                                        "revp" -> "application/x-reveriepaint"
-                                        else -> "*/*"
-                                    }
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = mime
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.export_share_artwork)))
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, context.getString(R.string.export_toast_share_failed, e.message ?: ""), Toast.LENGTH_SHORT).show()
-                                }
-                                onClose()
-                            },
-                            onError = { err ->
-                                isExporting = false
-                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                            },
-                        )
-                    },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+            ExportSecondaryButton(
+                icon = R.drawable.ic_share,
+                label = stringResource(R.string.export_share_artwork),
+                modifier = Modifier.weight(1f),
+                enabled = !isExporting,
+                restricted = saveRestricted,
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_share),
-                    contentDescription = null,
-                    tint = Morandi.text,
-                    modifier = Modifier.size(16.dp),
+                if (saveRestricted) {
+                    vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+                    return@ExportSecondaryButton
+                }
+                isExporting = true
+                val ext = selectedFormat.lowercase()
+                val shareDir = File(context.cacheDir, "share")
+                shareDir.mkdirs()
+                val shareFile = File(shareDir, "${vm.docName}.$ext")
+                vm.exportDocument(
+                    format = ext,
+                    targetFile = shareFile,
+                    embedAuthor = embedAuthor,
+                    onSuccess = { file ->
+                        isExporting = false
+                        try {
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                file,
+                            )
+                            val mime = when (ext) {
+                                "png" -> "image/png"
+                                "jpg", "jpeg" -> "image/jpeg"
+                                "webp" -> "image/webp"
+                                "psd" -> "image/vnd.adobe.photoshop"
+                                "tiff", "tif" -> "image/tiff"
+                                "kra" -> "application/x-krita"
+                                "revp" -> "application/x-reveriepaint"
+                                else -> "*/*"
+                            }
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = mime
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(
+                                Intent.createChooser(sendIntent, context.getString(R.string.export_share_artwork)),
+                            )
+                        } catch (e: Exception) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.export_toast_share_failed, e.message ?: ""),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        onClose()
+                    },
+                    onError = { err ->
+                        isExporting = false
+                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    },
                 )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.export_share_artwork), color = Morandi.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
 
-        HorizontalDivider(color = Morandi.hairline, thickness = 0.8.dp)
+        HorizontalDivider(color = colors.hairline, thickness = 0.8.dp)
 
         // 存为模板卡片 (Issue #101)
         var showSaveTemplateDialog by remember { mutableStateOf(false) }
@@ -735,8 +549,8 @@ private fun StaticExportSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .pressScale(templateInteraction, pressedScale = 0.98f)
-                .clip(Theme.cornerShape(12.dp))
-                .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.35f else 0.6f))
+                .clip(RevoTheme.corners.shape(12.dp))
+                .background(settingsPanelContainerColor(darkAlpha = if (saveRestricted) 0.35f else 0.6f))
                 .clickable(interactionSource = templateInteraction, indication = null) {
                     if (saveRestricted) {
                         vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
@@ -751,34 +565,34 @@ private fun StaticExportSection(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(Theme.cornerShape(8.dp))
-                    .background(Morandi.accent.copy(alpha = 0.16f)),
+                    .clip(RevoTheme.corners.shape(8.dp))
+                    .background(colors.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_layers),
                     contentDescription = null,
-                    tint = Morandi.accent,
+                    tint = colors.accent,
                     modifier = Modifier.size(18.dp),
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.template_save_as_template),
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = stringResource(R.string.template_save_as_template_desc),
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 11.sp,
                 )
             }
             Icon(
                 painter = painterResource(R.drawable.ic_chevron),
                 contentDescription = null,
-                tint = Morandi.subText,
+                tint = colors.subText,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -789,7 +603,11 @@ private fun StaticExportSection(
                 onDismiss = { showSaveTemplateDialog = false },
                 onSuccess = {
                     showSaveTemplateDialog = false
-                    Toast.makeText(context, context.resources.getString(R.string.template_save_success), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        context,
+                        context.resources.getString(R.string.template_save_success),
+                        Toast.LENGTH_SHORT,
+                    ).show()
                     onClose()
                 },
             )
@@ -802,8 +620,8 @@ private fun StaticExportSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .pressScale(timelapseInteraction, pressedScale = 0.98f)
-                .clip(Theme.cornerShape(12.dp))
-                .background(Morandi.panelHi.copy(alpha = 0.6f))
+                .clip(RevoTheme.corners.shape(12.dp))
+                .background(settingsPanelContainerColor(darkAlpha = 0.6f))
                 .clickable(interactionSource = timelapseInteraction, indication = null) {
                     onClose()
                     vm.goReplay()
@@ -815,38 +633,43 @@ private fun StaticExportSection(
             Box(
                 modifier = Modifier
                     .size(34.dp)
-                    .clip(Theme.cornerShape(8.dp))
-                    .background(Morandi.accent.copy(alpha = 0.16f)),
+                    .clip(RevoTheme.corners.shape(8.dp))
+                    .background(colors.accent.copy(alpha = 0.16f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_play),
                     contentDescription = null,
-                    tint = Morandi.accent,
+                    tint = colors.accent,
                     modifier = Modifier.size(18.dp),
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = stringResource(R.string.timelapse_export_title),
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = if (frameCount > 0) {
-                        pluralStringResource(R.plurals.timelapse_export_frame_counter, frameCount, frameCount, frameCount)
+                        pluralStringResource(
+                            R.plurals.timelapse_export_frame_counter,
+                            frameCount,
+                            frameCount,
+                            frameCount,
+                        )
                     } else {
                         stringResource(R.string.timelapse_export_desc)
                     },
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 11.sp,
                 )
             }
             Icon(
                 painter = painterResource(R.drawable.ic_chevron),
                 contentDescription = null,
-                tint = Morandi.subText.copy(alpha = 0.6f),
+                tint = colors.subText.copy(alpha = 0.6f),
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -860,8 +683,10 @@ private fun SaveAsTemplateDialog(
     onDismiss: () -> Unit,
     onSuccess: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val fieldColor = settingsPanelContainerColor(darkAlpha = 1f)
     val defaultTemplateName = vm.docName.ifEmpty { stringResource(R.string.template_default_name) }
     val defaultCategory = stringResource(R.string.export_default_category)
     var templateName by remember { mutableStateOf(defaultTemplateName) }
@@ -898,15 +723,15 @@ private fun SaveAsTemplateDialog(
                         indication = null,
                         onClick = {},
                     )
-                    .clip(Theme.cornerShape(18.dp))
-                    .background(Morandi.panel)
-                    .border(0.8.dp, Morandi.hairline, Theme.cornerShape(18.dp))
+                    .clip(RevoTheme.corners.shape(18.dp))
+                    .background(colors.panel)
+                    .border(0.8.dp, colors.hairline, RevoTheme.corners.shape(18.dp))
                     .padding(22.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
                         text = stringResource(R.string.template_save_dialog_title),
-                        color = Morandi.text,
+                        color = colors.text,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                     )
@@ -915,7 +740,7 @@ private fun SaveAsTemplateDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = stringResource(R.string.template_save_name_label),
-                            color = Morandi.subText,
+                            color = colors.subText,
                             fontSize = 12.sp,
                         )
                         BasicTextField(
@@ -924,13 +749,13 @@ private fun SaveAsTemplateDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(Morandi.panelHi)
-                                .border(0.8.dp, Morandi.hairline, Theme.cornerShape(8.dp))
+                                .clip(RevoTheme.corners.shape(8.dp))
+                                .background(fieldColor)
+                                .border(0.8.dp, colors.hairline, RevoTheme.corners.shape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 13.sp),
-                            cursorBrush = SolidColor(Morandi.accent),
+                            textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 13.sp),
+                            cursorBrush = SolidColor(colors.accent),
                         )
                     }
 
@@ -938,7 +763,7 @@ private fun SaveAsTemplateDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = stringResource(R.string.template_save_category_label),
-                            color = Morandi.subText,
+                            color = colors.subText,
                             fontSize = 12.sp,
                         )
                         Row(
@@ -949,8 +774,8 @@ private fun SaveAsTemplateDialog(
                                 val isSel = !isCustomCat && selectedCategory == cat
                                 Box(
                                     modifier = Modifier
-                                        .clip(Theme.cornerShape(6.dp))
-                                        .background(if (isSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi)
+                                        .clip(RevoTheme.corners.shape(6.dp))
+                                        .background(if (isSel) colors.accent.copy(alpha = 0.18f) else fieldColor)
                                         .clickable {
                                             isCustomCat = false
                                             selectedCategory = cat
@@ -959,7 +784,7 @@ private fun SaveAsTemplateDialog(
                                 ) {
                                     Text(
                                         text = cat,
-                                        color = if (isSel) Morandi.accent else Morandi.text,
+                                        color = if (isSel) colors.accent else colors.text,
                                         fontSize = 12.sp,
                                         fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
                                     )
@@ -968,14 +793,14 @@ private fun SaveAsTemplateDialog(
                             val isCustomSel = isCustomCat
                             Box(
                                 modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
-                                    .background(if (isCustomSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi)
+                                    .clip(RevoTheme.corners.shape(6.dp))
+                                    .background(if (isCustomSel) colors.accent.copy(alpha = 0.18f) else fieldColor)
                                     .clickable { isCustomCat = true }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                             ) {
                                 Text(
                                     text = stringResource(R.string.export_custom_category),
-                                    color = if (isCustomSel) Morandi.accent else Morandi.subText,
+                                    color = if (isCustomSel) colors.accent else colors.subText,
                                     fontSize = 12.sp,
                                 )
                             }
@@ -988,16 +813,20 @@ private fun SaveAsTemplateDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(34.dp)
-                                    .clip(Theme.cornerShape(8.dp))
-                                    .background(Morandi.panelHi)
-                                    .border(0.8.dp, Morandi.hairline, Theme.cornerShape(8.dp))
+                                    .clip(RevoTheme.corners.shape(8.dp))
+                                    .background(fieldColor)
+                                    .border(0.8.dp, colors.hairline, RevoTheme.corners.shape(8.dp))
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 singleLine = true,
-                                textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 12.sp),
-                                cursorBrush = SolidColor(Morandi.accent),
+                                textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 12.sp),
+                                cursorBrush = SolidColor(colors.accent),
                                 decorationBox = { inner ->
                                     if (customCategory.isEmpty()) {
-                                        Text(stringResource(R.string.template_category_input_hint), color = Morandi.subText, fontSize = 12.sp)
+                                        Text(
+                                            stringResource(R.string.template_category_input_hint),
+                                            color = colors.subText,
+                                            fontSize = 12.sp,
+                                        )
                                     }
                                     inner()
                                 },
@@ -1009,7 +838,7 @@ private fun SaveAsTemplateDialog(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
                             text = stringResource(R.string.template_save_desc_label),
-                            color = Morandi.subText,
+                            color = colors.subText,
                             fontSize = 12.sp,
                         )
                         BasicTextField(
@@ -1018,13 +847,13 @@ private fun SaveAsTemplateDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(38.dp)
-                                .clip(Theme.cornerShape(8.dp))
-                                .background(Morandi.panelHi)
-                                .border(0.8.dp, Morandi.hairline, Theme.cornerShape(8.dp))
+                                .clip(RevoTheme.corners.shape(8.dp))
+                                .background(fieldColor)
+                                .border(0.8.dp, colors.hairline, RevoTheme.corners.shape(8.dp))
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             singleLine = true,
-                            textStyle = LocalTextStyle.current.copy(color = Morandi.text, fontSize = 13.sp),
-                            cursorBrush = SolidColor(Morandi.accent),
+                            textStyle = LocalTextStyle.current.copy(color = colors.text, fontSize = 13.sp),
+                            cursorBrush = SolidColor(colors.accent),
                         )
                     }
 
@@ -1032,7 +861,7 @@ private fun SaveAsTemplateDialog(
                     Text(
                         text = "${vm.docWidth} × ${vm.docHeight} • ${vm.docDpi} DPI • " +
                             pluralStringResource(R.plurals.export_layer_count, vm.layers.size, vm.layers.size),
-                        color = Morandi.subText,
+                        color = colors.subText,
                         fontSize = 11.sp,
                     )
 
@@ -1041,18 +870,21 @@ private fun SaveAsTemplateDialog(
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ReTextButton(
-                            text = stringResource(R.string.common_cancel),
+                        RevoTextButton(
                             onClick = onDismiss,
                             enabled = !isSaving,
-                            textColor = Morandi.subText,
-                            fontSize = 14.sp,
-                        )
+                            contentColor = colors.subText,
+                        ) {
+                            Text(stringResource(R.string.common_cancel))
+                        }
                         Spacer(Modifier.width(8.dp))
-                        ReTextButton(
-                            text = stringResource(R.string.common_confirm),
+                        RevoTextButton(
                             onClick = {
-                                val finalCat = if (isCustomCat) customCategory.trim().ifEmpty { TemplateManager.CATEGORY_UNCATEGORIZED } else selectedCategory
+                                val finalCat = if (isCustomCat) {
+                                    customCategory.trim().ifEmpty { TemplateManager.CATEGORY_UNCATEGORIZED }
+                                } else {
+                                    selectedCategory
+                                }
                                 isSaving = true
                                 coroutineScope.launch {
                                     val result = TemplateManager.saveCurrentAsTemplate(
@@ -1066,17 +898,21 @@ private fun SaveAsTemplateDialog(
                                     if (result != null) {
                                         onSuccess()
                                     } else {
-                                        Toast.makeText(context, context.resources.getString(R.string.template_save_failed), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(
+                                            context,
+                                            context.resources.getString(R.string.template_save_failed),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                     }
                                 }
                             },
                             enabled = !isSaving && templateName.isNotBlank(),
                             primary = true,
-                            containerColor = Morandi.accent,
+                            containerColor = colors.accent,
                             contentColor = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                        )
+                        ) {
+                            Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -1087,12 +923,12 @@ private fun SaveAsTemplateDialog(
 /**
  * 动画导出专区模块。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AnimationExportSection(
     vm: PaintViewModel,
     onClose: () -> Unit,
 ) {
+    val colors = RevoTheme.colors
     val context = LocalContext.current
     val saveRestricted = vm.isCollabFullSaveRestricted()
     val restrictedMsg = stringResource(R.string.collab_own_only_in_room_blocked)
@@ -1213,11 +1049,19 @@ private fun AnimationExportSection(
                         val targetDesc = uri.lastPathSegment?.let { segment ->
                             if (segment.contains(":")) segment.substringAfterLast(":") else segment
                         } ?: context.getString(R.string.export_selected_location)
-                        Toast.makeText(context, context.getString(R.string.export_anim_toast_success, targetDesc), Toast.LENGTH_LONG).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.export_anim_toast_success, targetDesc),
+                            Toast.LENGTH_LONG,
+                        ).show()
                         onClose()
                     } catch (e: Exception) {
                         isExporting = false
-                        Toast.makeText(context, context.getString(R.string.export_toast_save_failed, e.message ?: ""), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.export_toast_save_failed, e.message ?: ""),
+                            Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 },
                 onError = { err ->
@@ -1229,72 +1073,54 @@ private fun AnimationExportSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // 动画格式胶囊切换栏 (Compact Capsule Switcher)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            animFormats.forEach { item ->
-                val isSel = selectedFormat == item.format
-                val chipInteraction = remember { MutableInteractionSource() }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .pressScale(chipInteraction, pressedScale = 0.94f)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(if (isSel) Morandi.accent.copy(alpha = 0.18f) else Morandi.panelHi.copy(alpha = 0.5f))
-                        .clickable(interactionSource = chipInteraction, indication = null) {
-                            selectedFormat = item.format
-                        }
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = item.format,
-                        color = if (isSel) Morandi.accent else Morandi.text,
-                        fontSize = 12.sp,
-                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                    )
-                }
-            }
-        }
+        ExportFormatGrid(animFormats, selectedFormat) { selectedFormat = it }
 
         // 选中格式介绍卡 (Unified Card - Zero Border)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Theme.cornerShape(14.dp))
-                .background(Morandi.panelHi.copy(alpha = 0.5f))
+                .clip(RevoTheme.corners.shape(14.dp))
+                .background(settingsPanelContainerColor())
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
-                    .clip(Theme.cornerShape(6.dp))
-                    .background(Morandi.accent.copy(alpha = 0.14f))
+                    .clip(RevoTheme.corners.shape(6.dp))
+                    .background(colors.accent.copy(alpha = 0.14f))
                     .padding(horizontal = 7.dp, vertical = 2.dp),
             ) {
-                Text(stringResource(currentItem.tagRes), color = Morandi.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(currentItem.tagRes),
+                    color = colors.accent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
             }
             Column(Modifier.weight(1f)) {
                 Text(
                     text = stringResource(currentItem.nameRes),
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Spacer(Modifier.height(1.dp))
                 Text(
                     text = stringResource(currentItem.descriptionRes),
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 11.sp,
                     maxLines = 1,
                 )
             }
             Text(
-                pluralStringResource(R.plurals.export_anim_fps_frames_format, totalDrawn, vm.anim.framerate, totalDrawn),
-                color = Morandi.subText,
+                pluralStringResource(
+                    R.plurals.export_anim_fps_frames_format,
+                    totalDrawn,
+                    vm.anim.framerate,
+                    totalDrawn,
+                ),
+                color = colors.subText,
                 fontSize = 11.sp,
             )
         }
@@ -1303,8 +1129,8 @@ private fun AnimationExportSection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(Theme.cornerShape(14.dp))
-                .background(Morandi.panelHi.copy(alpha = 0.5f))
+                .clip(RevoTheme.corners.shape(14.dp))
+                .background(settingsPanelContainerColor())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1315,10 +1141,15 @@ private fun AnimationExportSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text(stringResource(R.string.export_anim_scale_ratio), color = Morandi.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        stringResource(R.string.export_anim_scale_ratio),
+                        color = colors.text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                     Text(
                         text = stringResource(R.string.export_dimensions_pixels_format, finalWidth, finalHeight),
-                        color = Morandi.subText,
+                        color = colors.subText,
                         fontSize = 10.sp,
                     )
                 }
@@ -1327,14 +1158,14 @@ private fun AnimationExportSection(
                         val isSel = scaleRatio == ratio
                         Box(
                             modifier = Modifier
-                                .clip(Theme.cornerShape(6.dp))
-                                .background(if (isSel) Morandi.accent else Morandi.panel)
+                                .clip(RevoTheme.corners.shape(6.dp))
+                                .background(if (isSel) colors.accent else colors.panel)
                                 .clickable { scaleRatio = ratio }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                         ) {
                             Text(
                                 text = label,
-                                color = if (isSel) Morandi.onAccent else Morandi.text,
+                                color = if (isSel) colors.onAccent else colors.text,
                                 fontSize = 11.sp,
                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
                             )
@@ -1351,12 +1182,16 @@ private fun AnimationExportSection(
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = stringResource(R.string.export_anim_frame_range),
-                        color = Morandi.text,
+                        color = colors.text,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                     )
                     val countText = when (rangeMode) {
-                        "all" -> pluralStringResource(R.plurals.export_anim_all_frames_range_format, totalDrawn, totalDrawn)
+                        "all" -> pluralStringResource(
+                            R.plurals.export_anim_all_frames_range_format,
+                            totalDrawn,
+                            totalDrawn,
+                        )
                         "playback" -> stringResource(
                             R.string.export_anim_playback_range_format,
                             playbackStart + 1,
@@ -1365,10 +1200,16 @@ private fun AnimationExportSection(
                         )
                         else -> {
                             val count = max(1, customEndFrame - customStartFrame + 1)
-                            pluralStringResource(R.plurals.export_anim_custom_frames_range_format, count, customStartFrame, customEndFrame, count)
+                            pluralStringResource(
+                                R.plurals.export_anim_custom_frames_range_format,
+                                count,
+                                customStartFrame,
+                                customEndFrame,
+                                count,
+                            )
                         }
                     }
-                    Text(countText, color = Morandi.subText, fontSize = 10.sp)
+                    Text(countText, color = colors.subText, fontSize = 10.sp)
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1383,15 +1224,15 @@ private fun AnimationExportSection(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(Theme.cornerShape(6.dp))
-                                .background(if (isSel) Morandi.accent else Morandi.panel)
+                                .clip(RevoTheme.corners.shape(6.dp))
+                                .background(if (isSel) colors.accent else colors.panel)
                                 .clickable { rangeMode = mode }
                                 .padding(horizontal = 4.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = label,
-                                color = if (isSel) Morandi.onAccent else Morandi.text,
+                                color = if (isSel) colors.onAccent else colors.text,
                                 fontSize = 11.sp,
                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal,
                                 maxLines = 1,
@@ -1405,19 +1246,27 @@ private fun AnimationExportSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(Theme.cornerShape(8.dp))
-                            .background(Morandi.panel)
+                            .clip(RevoTheme.corners.shape(8.dp))
+                            .background(colors.panel)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(stringResource(R.string.export_anim_start_end_frame), color = Morandi.subText, fontSize = 11.sp)
+                        Text(
+                            stringResource(R.string.export_anim_start_end_frame),
+                            color = colors.subText,
+                            fontSize = 11.sp,
+                        )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.export_anim_from), color = Morandi.subText, fontSize = 11.sp)
+                                Text(
+                                    stringResource(R.string.export_anim_from),
+                                    color = colors.subText,
+                                    fontSize = 11.sp,
+                                )
                                 FrameStepper(
                                     value = customStartFrame,
                                     onValueChange = { customStartFrame = it.coerceIn(1, customEndFrame) },
@@ -1426,7 +1275,7 @@ private fun AnimationExportSection(
                                 )
                             }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.export_anim_to), color = Morandi.subText, fontSize = 11.sp)
+                                Text(stringResource(R.string.export_anim_to), color = colors.subText, fontSize = 11.sp)
                                 FrameStepper(
                                     value = customEndFrame,
                                     onValueChange = { customEndFrame = it.coerceAtLeast(customStartFrame) },
@@ -1442,8 +1291,8 @@ private fun AnimationExportSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(Theme.cornerShape(8.dp))
-                        .background(Morandi.panel.copy(alpha = 0.5f))
+                        .clip(RevoTheme.corners.shape(8.dp))
+                        .background(colors.panel.copy(alpha = 0.5f))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1451,12 +1300,12 @@ private fun AnimationExportSection(
                     Icon(
                         painter = painterResource(R.drawable.ic_info_circle),
                         contentDescription = null,
-                        tint = Morandi.subText,
+                        tint = colors.subText,
                         modifier = Modifier.size(13.dp),
                     )
                     Text(
                         text = stringResource(R.string.export_anim_frames_unlimited_tip),
-                        color = Morandi.subText,
+                        color = colors.subText,
                         fontSize = 10.sp,
                     )
                 }
@@ -1468,17 +1317,25 @@ private fun AnimationExportSection(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text(stringResource(R.string.export_anim_transparent_bg), color = Morandi.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
                     Text(
-                        text = if (selectedFormat == "MP4") stringResource(R.string.export_mp4_no_alpha_tip) else stringResource(R.string.export_alpha_channel_tip),
-                        color = Morandi.subText,
+                        stringResource(R.string.export_anim_transparent_bg),
+                        color = colors.text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (selectedFormat == "MP4") R.string.export_mp4_no_alpha_tip
+                            else R.string.export_alpha_channel_tip,
+                        ),
+                        color = colors.subText,
                         fontSize = 10.sp,
                     )
                 }
-                ReSwitch(
+                RevoSwitch(
                     checked = effectiveTransparentBg,
-                    onChecked = { transparentBg = it },
+                    onCheckedChange = { transparentBg = it },
                 )
             }
 
@@ -1492,13 +1349,13 @@ private fun AnimationExportSection(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.export_anim_bg_color),
-                            color = Morandi.text,
+                            color = colors.text,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
                             text = stringResource(R.string.export_anim_bg_color_tip),
-                            color = Morandi.subText,
+                            color = colors.subText,
                             fontSize = 10.sp,
                         )
                     }
@@ -1509,14 +1366,14 @@ private fun AnimationExportSection(
                         if (exportBgColor != null) {
                             Box(
                                 modifier = Modifier
-                                    .clip(Theme.cornerShape(6.dp))
-                                    .background(Morandi.panel)
+                                    .clip(RevoTheme.corners.shape(6.dp))
+                                    .background(colors.panel)
                                     .clickable { exportBgColor = null }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
                                 Text(
                                     text = stringResource(R.string.export_anim_bg_reset),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 11.sp,
                                 )
                             }
@@ -1525,15 +1382,15 @@ private fun AnimationExportSection(
                             modifier = Modifier
                                 .size(26.dp)
                                 .clip(CircleShape)
-                                .background(exportBgColor ?: Morandi.panel)
-                                .border(1.dp, Morandi.hairline, CircleShape)
+                                .background(exportBgColor ?: colors.panel)
+                                .border(1.dp, colors.hairline, CircleShape)
                                 .clickable { showBgColorPicker = true },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (exportBgColor == null) {
                                 Text(
                                     text = stringResource(R.string.export_anim_bg_default),
-                                    color = Morandi.subText,
+                                    color = colors.subText,
                                     fontSize = 8.sp,
                                 )
                             }
@@ -1552,13 +1409,13 @@ private fun AnimationExportSection(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.export_anim_gif_loop),
-                            color = Morandi.text,
+                            color = colors.text,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
                             text = stringResource(R.string.export_anim_gif_loop_tip),
-                            color = Morandi.subText,
+                            color = colors.subText,
                             fontSize = 10.sp,
                         )
                     }
@@ -1578,19 +1435,19 @@ private fun AnimationExportSection(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.export_anim_gif_dither),
-                            color = Morandi.text,
+                            color = colors.text,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
                             text = stringResource(R.string.export_anim_gif_dither_tip),
-                            color = Morandi.subText,
+                            color = colors.subText,
                             fontSize = 10.sp,
                         )
                     }
-                    ReSwitch(
+                    RevoSwitch(
                         checked = gifDither,
-                        onChecked = { gifDither = it },
+                        onCheckedChange = { gifDither = it },
                     )
                 }
             }
@@ -1602,68 +1459,36 @@ private fun AnimationExportSection(
                 ) {
                     Text(
                         text = stringResource(R.string.export_anim_webp_lossless),
-                        color = Morandi.text,
+                        modifier = Modifier.weight(1f),
+                        color = colors.text,
                         fontSize = 12.sp,
                     )
-                    ReSwitch(checked = webpLossless, onChecked = { webpLossless = it })
+                    RevoSwitch(checked = webpLossless, onCheckedChange = { webpLossless = it })
                 }
             }
         }
 
         Spacer(Modifier.height(2.dp))
 
-        // 主操作：导出动画到文件 (自定义保存位置)
-        val currentItem = animFormats.firstOrNull { it.format == selectedFormat } ?: animFormats.first()
-        val exportInteraction = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pressScale(exportInteraction, pressedScale = 0.97f)
-                .height(44.dp)
-                .clip(Theme.cornerShape(12.dp))
-                .liquidHighlight(exportInteraction, Color.White, radius = 80.dp)
-                .background(
-                    when {
-                        saveRestricted -> Morandi.panelHi.copy(alpha = 0.55f)
-                        isExporting -> Morandi.accent.copy(alpha = 0.6f)
-                        else -> Morandi.accent
-                    },
-                )
-                .clickable(
-                    interactionSource = exportInteraction,
-                    indication = null,
-                    enabled = !isExporting && !isFrameExporting,
-                ) {
-                    if (saveRestricted) {
-                        vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                        return@clickable
-                    }
-                    val ext = selectedFormat.lowercase()
-                    val mime = when (selectedFormat.uppercase()) {
-                        "MP4" -> "video/mp4"
-                        "GIF" -> "image/gif"
-                        "WEBP" -> "image/webp"
-                        "ZIP" -> "application/zip"
-                        else -> "*/*"
-                    }
-                    createDocLauncher.launch(mime to "${vm.docName}_anim.$ext")
-                },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+        ExportFileButton(
+            format = currentItem.format,
+            exporting = isExporting,
+            restricted = saveRestricted,
+            frameExporting = isFrameExporting,
         ) {
-            Icon(
-                painter = painterResource(if (saveRestricted) R.drawable.ic_lock else R.drawable.ic_export),
-                contentDescription = null,
-                tint = if (saveRestricted) Morandi.subText else Morandi.onAccent,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (isExporting) stringResource(R.string.export_exporting) else stringResource(R.string.export_to_file_format, currentItem.format),
-                color = if (saveRestricted) Morandi.subText else Morandi.onAccent,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (saveRestricted) {
+                vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+                return@ExportFileButton
+            }
+            val ext = selectedFormat.lowercase()
+            val mime = when (selectedFormat.uppercase()) {
+                "MP4" -> "video/mp4"
+                "GIF" -> "image/gif"
+                "WEBP" -> "image/webp"
+                "ZIP" -> "application/zip"
+                else -> "*/*"
+            }
+            createDocLauncher.launch(mime to "${vm.docName}_anim.$ext")
         }
 
         // 次级操作栏：存入相册与分享
@@ -1673,193 +1498,135 @@ private fun AnimationExportSection(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (supportsGallery) {
-                val galleryInteraction = remember { MutableInteractionSource() }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .pressScale(galleryInteraction, pressedScale = 0.97f)
-                        .height(38.dp)
-                        .clip(Theme.cornerShape(10.dp))
-                        .liquidHighlight(galleryInteraction, Color.White, radius = 60.dp)
-                        .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
-                        .clickable(
-                            interactionSource = galleryInteraction,
-                            indication = null,
-                            enabled = !isExporting && !isFrameExporting,
-                        ) {
-                            if (saveRestricted) {
-                                vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                                return@clickable
-                            }
-                            isExporting = true
-                            exportCancelled = false
-
-                            vm.exportAnimationToGallery(
-                                options = exportOptions,
-                                isCancelled = { exportCancelled },
-                                onProgress = { cur, tot, stage ->
-                                    exportCurrentFrame = cur
-                                    exportTotalFrames = tot
-                                    exportStage = stage
-                                },
-                                onSuccess = { _ ->
-                                    isExporting = false
-                                    Toast.makeText(context, context.getString(R.string.export_toast_saved_to_gallery), Toast.LENGTH_LONG).show()
-                                    onClose()
-                                },
-                                onError = { err ->
-                                    isExporting = false
-                                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                                },
-                            )
-                        },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_save_as),
-                        contentDescription = null,
-                        tint = if (saveRestricted) Morandi.subText else Morandi.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        stringResource(R.string.export_save_to_gallery),
-                        color = if (saveRestricted) Morandi.subText else Morandi.text,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-
-            val shareInteraction = remember { MutableInteractionSource() }
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .pressScale(shareInteraction, pressedScale = 0.97f)
-                    .height(38.dp)
-                    .clip(Theme.cornerShape(10.dp))
-                    .liquidHighlight(shareInteraction, Color.White, radius = 60.dp)
-                    .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
-                    .clickable(
-                        interactionSource = shareInteraction,
-                        indication = null,
-                        enabled = !isExporting && !isFrameExporting,
-                    ) {
-                        if (saveRestricted) {
-                            vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                            return@clickable
-                        }
-                        isExporting = true
-                        exportCancelled = false
-
-                        vm.shareAnimation(
-                            options = exportOptions,
-                            isCancelled = { exportCancelled },
-                            onProgress = { cur, tot, stage ->
-                                exportCurrentFrame = cur
-                                exportTotalFrames = tot
-                                exportStage = stage
-                            },
-                            onSuccess = { file ->
-                                isExporting = false
-                                try {
-                                    val uri = FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.fileprovider",
-                                        file,
-                                    )
-                                    val mime = when (selectedFormat.lowercase()) {
-                                        "gif" -> "image/gif"
-                                        "mp4" -> "video/mp4"
-                                        "webp" -> "image/webp"
-                                        "zip" -> "application/zip"
-                                        else -> "*/*"
-                                    }
-                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = mime
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(sendIntent, context.getString(R.string.export_share_animation)))
-                                } catch (e: Exception) {
-                                    Toast.makeText(context, context.getString(R.string.export_toast_share_failed, e.message ?: ""), Toast.LENGTH_SHORT).show()
-                                }
-                                onClose()
-                            },
-                            onError = { err ->
-                                isExporting = false
-                                Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
-                            },
-                        )
-                    },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_share),
-                    contentDescription = null,
-                    tint = Morandi.text,
-                    modifier = Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.export_share_artwork), color = Morandi.text, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-        // 单帧导出: 当前帧全分辨率 PNG 存入系统相册
-        val frameInteraction = remember { MutableInteractionSource() }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .pressScale(frameInteraction, pressedScale = 0.97f)
-                .height(38.dp)
-                .clip(Theme.cornerShape(10.dp))
-                .liquidHighlight(frameInteraction, Color.White, radius = 60.dp)
-                .background(Morandi.panelHi.copy(alpha = if (saveRestricted) 0.45f else 1f))
-                .clickable(
-                    interactionSource = frameInteraction,
-                    indication = null,
+                ExportSecondaryButton(
+                    icon = R.drawable.ic_save_as,
+                    label = stringResource(R.string.export_save_to_gallery),
+                    modifier = Modifier.weight(1f),
                     enabled = !isExporting && !isFrameExporting,
+                    restricted = saveRestricted,
+                    emphasize = true,
                 ) {
                     if (saveRestricted) {
                         vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
-                        return@clickable
+                        return@ExportSecondaryButton
                     }
-                    isFrameExporting = true
-                    vm.exportAnimationFramePngToGallery(
+                    isExporting = true
+                    exportCancelled = false
+
+                    vm.exportAnimationToGallery(
+                        options = exportOptions,
+                        isCancelled = { exportCancelled },
+                        onProgress = { cur, tot, stage ->
+                            exportCurrentFrame = cur
+                            exportTotalFrames = tot
+                            exportStage = stage
+                        },
                         onSuccess = { _ ->
-                            isFrameExporting = false
+                            isExporting = false
                             Toast.makeText(
                                 context,
                                 context.getString(R.string.export_toast_saved_to_gallery),
                                 Toast.LENGTH_LONG,
                             ).show()
+                            onClose()
                         },
                         onError = { err ->
-                            isFrameExporting = false
+                            isExporting = false
                             Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
                         },
                     )
-                },
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
+                }
+            }
+
+            ExportSecondaryButton(
+                icon = R.drawable.ic_share,
+                label = stringResource(R.string.export_share_artwork),
+                modifier = Modifier.weight(1f),
+                enabled = !isExporting && !isFrameExporting,
+                restricted = saveRestricted,
+            ) {
+                if (saveRestricted) {
+                    vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+                    return@ExportSecondaryButton
+                }
+                isExporting = true
+                exportCancelled = false
+
+                vm.shareAnimation(
+                    options = exportOptions,
+                    isCancelled = { exportCancelled },
+                    onProgress = { cur, tot, stage ->
+                        exportCurrentFrame = cur
+                        exportTotalFrames = tot
+                        exportStage = stage
+                    },
+                    onSuccess = { file ->
+                        isExporting = false
+                        try {
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                file,
+                            )
+                            val mime = when (selectedFormat.lowercase()) {
+                                "gif" -> "image/gif"
+                                "mp4" -> "video/mp4"
+                                "webp" -> "image/webp"
+                                "zip" -> "application/zip"
+                                else -> "*/*"
+                            }
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = mime
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(
+                                Intent.createChooser(sendIntent, context.getString(R.string.export_share_animation)),
+                            )
+                        } catch (e: Exception) {
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.export_toast_share_failed, e.message ?: ""),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        onClose()
+                    },
+                    onError = { err ->
+                        isExporting = false
+                        Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+        }
+        // 单帧导出: 当前帧全分辨率 PNG 存入系统相册
+        ExportSecondaryButton(
+            icon = R.drawable.ic_save_as,
+            label = stringResource(
+                if (isFrameExporting) R.string.export_exporting else R.string.export_anim_frame_png,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !isExporting && !isFrameExporting,
+            restricted = saveRestricted,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_save_as),
-                contentDescription = null,
-                tint = if (saveRestricted) Morandi.subText else Morandi.text,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = if (isFrameExporting) {
-                    stringResource(R.string.export_exporting)
-                } else {
-                    stringResource(R.string.export_anim_frame_png)
+            if (saveRestricted) {
+                vm.showActionToast(restrictedMsg, R.drawable.ic_lock)
+                return@ExportSecondaryButton
+            }
+            isFrameExporting = true
+            vm.exportAnimationFramePngToGallery(
+                onSuccess = { _ ->
+                    isFrameExporting = false
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.export_toast_saved_to_gallery),
+                        Toast.LENGTH_LONG,
+                    ).show()
                 },
-                color = if (saveRestricted) Morandi.subText else Morandi.text,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
+                onError = { err ->
+                    isFrameExporting = false
+                    Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                },
             )
         }
     }
@@ -1891,22 +1658,22 @@ private fun AnimationExportSection(
             Column(
                 modifier = Modifier
                     .width(260.dp)
-                    .clip(Theme.cornerShape(16.dp))
-                    .background(Morandi.panelHi)
-                    .border(1.dp, Morandi.hairline, Theme.cornerShape(16.dp))
+                    .clip(RevoTheme.corners.shape(16.dp))
+                    .background(settingsPanelContainerColor(darkAlpha = 1f))
+                    .border(1.dp, colors.hairline, RevoTheme.corners.shape(16.dp))
                     .padding(horizontal = 20.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
                     text = stringResource(R.string.export_anim_progress_title),
-                    color = Morandi.text,
+                    color = colors.text,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = exportStage.ifBlank { stringResource(R.string.export_anim_preparing) },
-                    color = Morandi.subText,
+                    color = colors.subText,
                     fontSize = 12.sp,
                 )
                 val progress = if (exportTotalFrames > 0) {
@@ -1919,34 +1686,40 @@ private fun AnimationExportSection(
                         .fillMaxWidth()
                         .height(6.dp)
                         .clip(CircleShape),
-                    color = Morandi.accent,
-                    trackColor = Morandi.panel,
+                    color = colors.accent,
+                    trackColor = colors.panel,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = pluralStringResource(R.plurals.export_anim_frame_progress_format, exportTotalFrames, exportCurrentFrame, exportTotalFrames),
-                        color = Morandi.subText,
+                        text = pluralStringResource(
+                            R.plurals.export_anim_frame_progress_format,
+                            exportTotalFrames,
+                            exportCurrentFrame,
+                            exportTotalFrames,
+                        ),
+                        color = colors.subText,
                         fontSize = 11.sp,
                     )
                     Text(
                         text = "${(progress * 100).roundToInt()}%",
-                        color = Morandi.accent,
+                        color = colors.accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
                 Spacer(Modifier.height(4.dp))
-                ReTextButton(
-                    text = if (exportCancelled) cancelingText else stringResource(R.string.export_anim_cancel_btn),
-                    textColor = if (exportCancelled) Morandi.subText.copy(alpha = 0.5f) else Morandi.subText,
+                RevoTextButton(
+                    contentColor = if (exportCancelled) colors.subText.copy(alpha = 0.5f) else colors.subText,
                     onClick = {
                         exportCancelled = true
                         exportStage = cancelingText
                     },
-                )
+                ) {
+                    Text(if (exportCancelled) cancelingText else stringResource(R.string.export_anim_cancel_btn))
+                }
             }
         }
     }
@@ -1963,6 +1736,7 @@ private fun FrameStepper(
     max: Int,
     valueLabel: String? = null,
 ) {
+    val colors = RevoTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1970,21 +1744,21 @@ private fun FrameStepper(
         Box(
             modifier = Modifier
                 .size(24.dp)
-                .clip(Theme.cornerShape(4.dp))
-                .background(Morandi.panelHi)
+                .clip(RevoTheme.corners.shape(4.dp))
+                .background(settingsPanelContainerColor(darkAlpha = 1f))
                 .clickable(enabled = value > min) { onValueChange(value - 1) },
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "-",
-                color = if (value > min) Morandi.text else Morandi.subText.copy(alpha = 0.3f),
+                color = if (value > min) colors.text else colors.subText.copy(alpha = 0.3f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
             )
         }
         Text(
             text = valueLabel ?: "$value",
-            color = Morandi.text,
+            color = colors.text,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 4.dp),
@@ -1992,14 +1766,14 @@ private fun FrameStepper(
         Box(
             modifier = Modifier
                 .size(24.dp)
-                .clip(Theme.cornerShape(4.dp))
-                .background(Morandi.panelHi)
+                .clip(RevoTheme.corners.shape(4.dp))
+                .background(settingsPanelContainerColor(darkAlpha = 1f))
                 .clickable(enabled = value < max) { onValueChange(value + 1) },
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "+",
-                color = if (value < max) Morandi.text else Morandi.subText.copy(alpha = 0.3f),
+                color = if (value < max) colors.text else colors.subText.copy(alpha = 0.3f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
             )

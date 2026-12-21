@@ -63,7 +63,6 @@ import com.reverie.paint.model.descRes
 import com.reverie.paint.model.iconRes
 import com.reverie.paint.model.labelRes
 import com.reverie.paint.ui.components.QuickSliderStyleSelector
-import com.reverie.paint.ui.components.verticalFeatherEdge
 import com.reverie.paint.ui.painting.CanvasEditMenuCustomizeDialog
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoDialogSurface
@@ -75,6 +74,7 @@ import top.reverienook.revo.ui.RevoTextButton
 import top.reverienook.revo.ui.RevoTheme
 import top.reverienook.revo.ui.pressScale
 import top.reverienook.revo.ui.revoHover
+import top.reverienook.revo.ui.verticalFeatherEdge
 
 @Composable
 internal fun SettingsTabPage(
@@ -750,7 +750,7 @@ internal fun SettingsTabPage(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RevoTheme.corners.shape(10.dp))
-                                .background(colors.panelHi.copy(alpha = 0.5f))
+                                .background(settingsPanelContainerColor())
                                 .border(1.dp, colors.hairline, RevoTheme.corners.shape(10.dp))
                                 .padding(10.dp),
                         ) {
@@ -890,7 +890,7 @@ internal fun SettingsTabPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RevoTheme.corners.shape(10.dp))
-                            .background(colors.panelHi.copy(alpha = 0.5f))
+                            .background(settingsPanelContainerColor())
                             .border(1.dp, colors.hairline, RevoTheme.corners.shape(10.dp))
                             .padding(10.dp),
                     ) {
@@ -1153,7 +1153,7 @@ internal fun SettingsTabPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RevoTheme.corners.shape(10.dp))
-                            .background(colors.panelHi.copy(alpha = 0.5f))
+                            .background(settingsPanelContainerColor())
                             .border(1.dp, colors.hairline, RevoTheme.corners.shape(10.dp))
                             .padding(10.dp),
                     ) {
@@ -1435,7 +1435,7 @@ private fun SettingsCard(
     Column(
         modifier = modifier.fillMaxWidth()
             .clip(RevoTheme.corners.shape(14.dp))
-            .background(RevoTheme.colors.panelHi.copy(alpha = 0.5f))
+            .background(settingsPanelContainerColor())
             .padding(contentPadding),
         content = content,
     )

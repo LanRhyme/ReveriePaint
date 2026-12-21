@@ -190,7 +190,9 @@ art/        # 图标素材
 
 保持既有视觉和交互，复用现有控件，禁止在页面手绘同款或复制组件库源码
 
-设置目录和子页在 `SettingsPageContent` 统一接入 `PaintRevoTheme(vm)`，子页复用 `ui/home/PaintSettings.kt` 的页面骨架、分组与输入保护，绘画工具栏的设置标签单独接入
+设置目录和子页在 `SettingsPageContent` 统一接入 `PaintRevoTheme(vm)`，子页复用 `ui/home/PaintSettings.kt` 的页面骨架、分组与输入保护
+
+绘画页齿轮面板的画布、导出和设置标签在 `SettingsPanel` 共用一次主题适配，保留绘画页的文字行高。内部容器使用 `settingsPanelContainerColor()`，浅色跟随设置分组，深色可通过 `darkAlpha` 保留原透明度
 
 | 范围 | 组件与职责 |
 |---|---|
