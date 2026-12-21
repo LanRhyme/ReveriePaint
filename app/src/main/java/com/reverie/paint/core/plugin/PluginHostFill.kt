@@ -548,7 +548,7 @@ private fun fillPattern(ctx: PluginHostContext): String {
     val feather = featherArg.value.roundToInt()
     val closeGap = closeGapArg.value.roundToInt()
     val opacity = opacityArg.value.coerceIn(0.0, 1.0)
-    val sampleMerged = ctx.args.optBoolean("sampleMerged", true)
+    val sampleLayers = if (ctx.args.optBoolean("sampleMerged", true)) 1 else 0
 
     val target = resolveFillTarget(ctx)
     target.error?.let { return it }
@@ -607,7 +607,7 @@ private fun fillPattern(ctx: PluginHostContext): String {
                     false
                 } else {
                     val filled = ReverieCoreBridge.floodFillPatternAt(
-                        x, y, tolerance, sampleMerged, expand, feather, closeGap, opacity, compositeOp, png,
+                        x, y, tolerance, sampleLayers, expand, feather, closeGap, opacity, compositeOp, png,
                     )
                     // 填充直接改了当前帧像素, 洋葱皮缓存要失效 (它不感知帧内改动)
                     if (filled) ReverieCoreBridge.flushOnionSkinCaches()

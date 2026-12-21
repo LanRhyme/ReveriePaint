@@ -38,7 +38,8 @@ enum {
     RP_LAYER_CLIPPED         = 1u << 7,
     RP_LAYER_ALPHA_INHERITED = 1u << 8,
     RP_LAYER_PASS_THROUGH    = 1u << 9,
-    RP_LAYER_SOLO_SHADOWED   = 1u << 10 /* solo 生效时该层在面板上显示为隐藏 */
+    RP_LAYER_SOLO_SHADOWED   = 1u << 10, /* solo 生效时该层在面板上显示为隐藏 */
+    RP_LAYER_REFERENCE       = 1u << 11
 };
 
 /**

@@ -1907,6 +1907,12 @@
     <string name="selection_undo_point">撤销点</string>
     <string name="selection_discard">放弃</string>
     <string name="selection_current_layer">当前图层</string>
+    <string name="layer_reference">参考图层</string>
+    <string name="fill_sample_reference_short">参考</string>
+    <string name="layer_op_reference">设为参考图层</string>
+    <string name="layer_reference_set">填充将自动参考「%1$s」</string>
+    <string name="layer_reference_required">请先在普通或矢量图层的详情中开启「设为参考图层」</string>
+    <string name="layer_reference_failed">无法更改参考图层</string>
     <string name="selection_all_layers">全部图层</string>
     <string name="selection_tolerance">容差</string>
     <string name="selection_close_gap">空隙</string>

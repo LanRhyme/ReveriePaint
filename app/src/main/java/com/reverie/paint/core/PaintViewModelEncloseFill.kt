@@ -21,7 +21,7 @@ internal fun PaintViewModel.updateEncloseFillTolerance(value: Int) {
 }
 
 internal fun PaintViewModel.updateEncloseFillSampleLayers(value: Int) {
-    encloseFillSampleLayers = value.coerceIn(0, 1)
+    encloseFillSampling = selectSampling(encloseFillSampling, value)
     saveToolOptions()
 }
 
@@ -61,7 +61,7 @@ internal fun PaintViewModel.updateEncloseFillErase(erase: Boolean) {
 internal fun PaintViewModel.encloseAndFill(
     points: List<Pair<Int, Int>>,
     tolerance: Int = encloseFillTolerance,
-    sampleMerged: Boolean = encloseFillSampleLayers == 1,
+    sampleLayers: Int = encloseFillSampleLayers,
     expand: Int = encloseFillExpand,
     feather: Int = encloseFillFeather,
     closeGap: Int = encloseFillCloseGap,
@@ -92,7 +92,7 @@ internal fun PaintViewModel.encloseAndFill(
             ys,
             points.size,
             tolerance,
-            sampleMerged,
+            sampleLayers,
             expand,
             feather,
             closeGap,

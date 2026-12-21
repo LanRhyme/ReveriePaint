@@ -625,6 +625,7 @@ internal fun CanvasTouchView.handleToolDown(
             if (liquifyMode in 1..4) postOnAnimation(liquifyHoldRunnable)
         }
         Tool.PICKER -> {
+            layerSampler = null
             pickerActive?.value = true
             val refHex = v.brushColor
             pickerInitialColor?.value = parseColor(refHex)
@@ -2523,17 +2524,15 @@ internal fun CanvasTouchView.handleToolUp(event: MotionEvent, docPos: Offset, is
         }
         Tool.PICKER -> {
             pickerActive?.value = false
-            val curCol = pickerCurrentColor?.value
-            val sampled = !isCancel && curCol != null && curCol.alpha > 0f
-            if (sampled) {
-                val r = (curCol.red * 255).toInt().coerceIn(0, 255)
-                val g = (curCol.green * 255).toInt().coerceIn(0, 255)
-                val b = (curCol.blue * 255).toInt().coerceIn(0, 255)
-                val hex = String.format("#%02X%02X%02X", r, g, b)
-                v.updateBrushColor(hex)
-                v.showActionToast(context.getString(R.string.canvas_toast_color_picked), R.drawable.ic_picker)
+            val finishTool = heldContactTool != Tool.PICKER
+            if (isCancel) {
+                layerSampler = null
+                if (finishTool) v.finishPicker(false)
+            } else {
+                commitPickedColor(v, minAlpha = 0f) { sampled ->
+                    if (finishTool) v.finishPicker(sampled)
+                }
             }
-            if (heldContactTool != Tool.PICKER) v.finishPicker(sampled)
         }
         Tool.FILL -> {
             if (liveToleranceAdjusting) {

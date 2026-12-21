@@ -74,12 +74,6 @@ private fun getGradientBlendOptions(): List<ToolDropdownItemData<String>> = list
 )
 
 @Composable
-private fun getFillSampleOptions(): List<ToolDropdownItemData<Int>> = listOf(
-    ToolDropdownItemData(0, R.drawable.ic_rect, androidx.compose.ui.res.stringResource(R.string.selection_current_layer)),
-    ToolDropdownItemData(1, R.drawable.ic_layers, androidx.compose.ui.res.stringResource(R.string.selection_all_layers)),
-)
-
-@Composable
 private fun getGradientSourceOptions(): List<ToolDropdownItemData<Int>> = listOf(
     ToolDropdownItemData(0, R.drawable.ic_circle, androidx.compose.ui.res.stringResource(R.string.gradient_dynamic_fg_trans)),
     ToolDropdownItemData(1, R.drawable.ic_palette, androidx.compose.ui.res.stringResource(R.string.gradient_dynamic_fg_bg)),
@@ -312,7 +306,7 @@ fun FillPanel(
         onDismiss = { showPatterns = false },
         onUseColor = { vm.fillPattern = null },
     )
-    val fillSampleOptions = getFillSampleOptions()
+    val fillSampleOptions = layerSampleOptions()
 
     ToolFloatPanel(modifier = Modifier, vm = vm, hazeState = hazeState) {
         val maxPanelW = (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp - 44)
@@ -335,7 +329,9 @@ fun FillPanel(
                 ToolBubbleDropdown(
                     items = fillSampleOptions,
                     selected = sampleLayers,
-                    labelOverride = if (sampleLayers == 0) androidx.compose.ui.res.stringResource(R.string.fill_sample_current_short) else androidx.compose.ui.res.stringResource(R.string.fill_sample_all_short),
+                    labelOverride = androidx.compose.ui.res.stringResource(
+                        sampleLayerLabel(sampleLayers, short = true),
+                    ),
                     onSelect = onSampleLayers,
                     active = true,
                 )

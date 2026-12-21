@@ -1344,6 +1344,14 @@ internal fun LayerRowContent(
                     modifier = Modifier.size(13.dp),
                 )
             }
+            if (layer.isReference) {
+                Icon(
+                    painterResource(R.drawable.ic_reference),
+                    contentDescription = stringResource(R.string.layer_reference),
+                    tint = Morandi.accent,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
             if (layer.alphaLocked && !isBg) {
                 Icon(
                     painterResource(R.drawable.ic_alpha_lock),

@@ -59,6 +59,10 @@ ReverieCore::ReverieCore()
 
 void ReverieCore::setupDocumentConnections(KisImageSP image)
 {
+    {
+        std::lock_guard<std::mutex> lock(m_layerMirrorMutex);
+        m_referenceLayerUuid.clear();
+    }
     m_pigmentMixing = false;
     if (m_sigImageUpdatedConn) {
         QObject::disconnect(m_sigImageUpdatedConn);

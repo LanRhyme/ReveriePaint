@@ -161,6 +161,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 }
                 if (value != Tool.PICKER && !isLongPressPickerActive) {
                     pickerActive?.value = false
+                    layerSampler = null
                 }
                 if (value != Tool.PANEL) {
                     // 离开分格工具: 收长按菜单并作废任何进行中的分格手势, 切分模式复位回建格
@@ -250,6 +251,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
     var pickerScreenPos: MutableState<Offset>? = null
     var pickerInitialColor: MutableState<Color>? = null
     var pickerCurrentColor: MutableState<Color>? = null
+    internal var layerSampler: LayerColorSampler? = null
     var liveSelectionPath: MutableState<Path?>? = null
 
     var fillTolerance: Int = 24
@@ -992,6 +994,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
                 ?: if (v.longPressEyedropperEnabled) com.reverie.paint.model.GestureAction.EYEDROPPER else com.reverie.paint.model.GestureAction.NONE
 
             if (configuredAction == com.reverie.paint.model.GestureAction.EYEDROPPER) {
+                layerSampler = null
                 isLongPressPickerActive = true
                 pickerActive?.value = true
                 val refHex = v.brushColor
@@ -1438,6 +1441,7 @@ class CanvasTouchView(context: Context) : View(context), CanvasViewHost {
 
     /** 新画布可能先于旧画布的 detach 到达，先收尾旧笔画，再交接 VM 回调。 */
     private fun unbindCanvasHost() {
+        layerSampler = null
         removeCallbacks(snapshotRebuildRunnable)
         removeCallbacks(clearEvasionAfterUpRunnable)
         snapshotRebuildPending = false

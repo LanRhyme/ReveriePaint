@@ -129,7 +129,7 @@ void ReverieCore::selectPolygon(const QVector<QPoint> &points)
 // Build a selection from a boolean mask (BFS / global scan results).
 // Install a new selection from a mask, honouring the current merge mode
 
-void ReverieCore::selectContiguousAt(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap, int smooth)
+void ReverieCore::selectContiguousAt(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap, int smooth)
 {
     ensureRgbU8DifferenceHook();
     KisImageSP image = m_document;
@@ -142,9 +142,8 @@ void ReverieCore::selectContiguousAt(int x, int y, int tolerance, bool sampleMer
         return;
     }
 
-    KisPaintDeviceSP targetDevice = currentPaintDevice();
-    if (!targetDevice) return;
-    KisPaintDeviceSP sourceDevice = sampleMerged ? mergedProjectionDevice() : targetDevice;
+    // A selection writes only to its mask. The current layer may itself be locked or vector ink.
+    KisPaintDeviceSP sourceDevice = samplingDevice(sampleLayers, currentPaintDevice());
     if (!sourceDevice) return;
 
     const KisSelectionSP oldSel = m_selection;
@@ -160,8 +159,8 @@ void ReverieCore::selectContiguousAt(int x, int y, int tolerance, bool sampleMer
 
     const int clampedTol = qBound(1, tolerance, 100);
 
-    KisPixelSelectionSP newPixelSel = new KisPixelSelection(new KisSelectionDefaultBounds(targetDevice));
-    KisFillPainter fillPainter(targetDevice);
+    KisPixelSelectionSP newPixelSel = new KisPixelSelection(new KisSelectionDefaultBounds(sourceDevice));
+    KisFillPainter fillPainter(sourceDevice);
     fillPainter.setWidth(iw);
     fillPainter.setHeight(ih);
     fillPainter.setFillThreshold(clampedTol);
@@ -193,7 +192,7 @@ void ReverieCore::selectContiguousAt(int x, int y, int tolerance, bool sampleMer
     markDirty();
 }
 
-void ReverieCore::selectSimilarAt(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int smooth)
+void ReverieCore::selectSimilarAt(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int smooth)
 {
     KisImageSP image = m_document;
     if (!image) {
@@ -214,12 +213,11 @@ void ReverieCore::selectSimilarAt(int x, int y, int tolerance, bool sampleMerged
     if (x < 0 || y < 0 || x >= iw || y >= ih) {
         return;
     }
-    // Match against the visible composite (projection) or current layer
-    KisPaintDeviceSP device = sampleMerged ? mergedProjectionDevice() : currentPaintDevice();
+    KisPaintDeviceSP device = samplingDevice(sampleLayers, currentPaintDevice());
     if (!device) return;
     // 图像被撤销宏锁住 (对称笔画进行中) 时不等: 锁住的调度器排不空, waitForDone 会卡死;
     // 锁住期间也没有 worker 在跑, 不存在要等的并发写者 (见 RenderLockGate.h)。
-    if (!sampleMerged && reverie::mayWaitForImage(image->locked())) {
+    if (sampleLayers != SampleAll && reverie::mayWaitForImage(image->locked())) {
         image->waitForDone();
     }
     QVector<quint8> bytes(size_t(iw) * ih * 4);
@@ -274,7 +272,7 @@ void ReverieCore::selectSimilarAt(int x, int y, int tolerance, bool sampleMerged
     markDirty();
 }
 
-bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, bool sampleMerged,
+bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, int sampleLayers,
                                         int expand, int feather, int closeGap, int smooth)
 {
     ensureRgbU8DifferenceHook();
@@ -284,9 +282,7 @@ bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolera
     const int ih = image->height();
     if (x < 0 || y < 0 || x >= iw || y >= ih) return false;
 
-    KisPaintDeviceSP targetDevice = currentPaintDevice();
-    if (!targetDevice) return false;
-    KisPaintDeviceSP sourceDevice = sampleMerged ? mergedProjectionDevice() : targetDevice;
+    KisPaintDeviceSP sourceDevice = samplingDevice(sampleLayers, currentPaintDevice());
     if (!sourceDevice) return false;
 
     if (m_selPreview.active) {
@@ -297,7 +293,6 @@ bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolera
     m_selPreview.isSimilar = isSimilar;
     m_selPreview.x = x;
     m_selPreview.y = y;
-    m_selPreview.sampleMerged = sampleMerged;
     m_selPreview.expand = expand;
     m_selPreview.feather = feather;
     m_selPreview.closeGap = closeGap;
@@ -317,7 +312,7 @@ bool ReverieCore::beginSelectionPreview(bool isSimilar, int x, int y, int tolera
     m_selPreview.similarSourceBytes.clear();
 
     if (isSimilar) {
-        if (!sampleMerged && reverie::mayWaitForImage(image->locked())) {
+        if (sampleLayers != SampleAll && reverie::mayWaitForImage(image->locked())) {
             image->waitForDone();
         }
         m_selPreview.similarSourceBytes.resize(size_t(iw) * ih * 4);
@@ -334,8 +329,8 @@ void ReverieCore::updateSelectionPreview(int tolerance)
     KisImageSP image = m_document;
     const int iw = image->width();
     const int ih = image->height();
-    KisPaintDeviceSP targetDevice = currentPaintDevice();
-    if (!targetDevice || !m_selPreview.sourceDevice) return;
+    const auto &sourceDevice = m_selPreview.sourceDevice;
+    if (!sourceDevice) return;
 
     // Restore pre-preview selection so setSelectionFromMask / createFloodSelection
     // combines against the original selection state rather than the previous preview.
@@ -351,8 +346,8 @@ void ReverieCore::updateSelectionPreview(int tolerance)
 
     const int clampedTol = qBound(1, tolerance, 100);
     if (!m_selPreview.isSimilar) {
-        KisPixelSelectionSP newPixelSel = new KisPixelSelection(new KisSelectionDefaultBounds(targetDevice));
-        KisFillPainter fillPainter(targetDevice);
+        KisPixelSelectionSP newPixelSel = new KisPixelSelection(new KisSelectionDefaultBounds(sourceDevice));
+        KisFillPainter fillPainter(sourceDevice);
         fillPainter.setWidth(iw);
         fillPainter.setHeight(ih);
         fillPainter.setFillThreshold(clampedTol);

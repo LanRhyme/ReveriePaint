@@ -22,6 +22,7 @@ import com.reverie.paint.model.AssistedDrawingGeometry
 import com.reverie.paint.model.CompositionGuideGeometry
 import com.reverie.paint.model.FisheyeGuideGeometryCache
 import com.reverie.paint.model.GuideMode
+import com.reverie.paint.model.LayerSampling
 import com.reverie.paint.model.DrawingGuideHandleGeometry
 import com.reverie.paint.model.EyedropperLoupeStyle
 import com.reverie.paint.model.PERSPECTIVE_RAY_COUNT_MAX
@@ -640,7 +641,7 @@ internal fun DrawScope.drawColorLoupe(
     pickerCurrentColor: Color,
     animProgress: Float = 1f,
     modePulseProgress: Float = 0f,
-    sampleLayersMode: Int = 1,
+    sampleLayersMode: Int = LayerSampling.ALL,
     modeLabel: String = "",
     loupeTextPaint: android.graphics.Paint? = null,
     loupeStyle: EyedropperLoupeStyle = EyedropperLoupeStyle.CENTERED,
@@ -878,8 +879,8 @@ internal fun DrawScope.drawColorLoupe(
             val iconY = badgeCenter.y
             val iconW = 9.dp.toPx()
             val iconH = 6.dp.toPx()
-            if (sampleLayersMode == 0) {
-                // 单图层 (当前图层)
+            if (sampleLayersMode != LayerSampling.ALL) {
+                // Single layer (current or reference)
                 drawRoundRect(
                     color = Color.White.copy(alpha = 0.9f * alpha),
                     topLeft = Offset(iconX - iconW / 2, iconY - iconH / 2),

@@ -140,7 +140,7 @@ bool ReverieCore::setFillLayerPattern(int index, const QByteArray &png)
     return true;
 }
 
-bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, bool sampleMerged,
+bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, int sampleLayers,
                                     int expand, int feather, int closeGap, double opacity,
                                     const QString &compositeOp, const QByteArray &png)
 {
@@ -155,6 +155,8 @@ bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, bool sampleMer
     if (image.isNull()) return false;
     ensureRgbU8DifferenceHook();
     KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(m_currentLayer);
+    KisPaintDeviceSP srcDev = samplingDevice(sampleLayers, target);
+    if (!srcDev) return false;
     KisTransaction transaction(kundo2_i18n("Pattern Fill"), target);
     KisFillPainter painter(target);
     painter.setWidth(m_document->width());
@@ -175,8 +177,6 @@ bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, bool sampleMer
                                 ((compositeOp == "difference") ? COMPOSITE_DIFF : compositeOp);
     painter.setCompositeOpId(effectiveOp);
     painter.setPattern(KoPatternSP(new KoPattern(image, "Pattern", "pattern.png")));
-    KisPaintDeviceSP srcDev = sampleMerged ? mergedProjectionDevice() : target;
-    if (!srcDev) return false;
     painter.fillPattern(x, y, srcDev);
     target->setDirty();
     pushUndoCommand(transaction.endAndTake());
@@ -186,7 +186,7 @@ bool ReverieCore::floodFillPatternAt(int x, int y, int tolerance, bool sampleMer
     return true;
 }
 
-bool ReverieCore::beginPatternFillPreview(int x, int y, int tolerance, bool sampleMerged,
+bool ReverieCore::beginPatternFillPreview(int x, int y, int tolerance, int sampleLayers,
                                           int expand, int feather, int closeGap, double opacity,
                                           const QString &compositeOp, const QByteArray &png)
 {
@@ -199,7 +199,7 @@ bool ReverieCore::beginPatternFillPreview(int x, int y, int tolerance, bool samp
     if (!target) return false;
     const QImage image = decodePattern(png);
     if (image.isNull()) return false;
-    KisPaintDeviceSP srcDev = sampleMerged ? mergedProjectionDevice() : target;
+    KisPaintDeviceSP srcDev = samplingDevice(sampleLayers, target);
     if (!srcDev) return false;
 
     ensureRgbU8DifferenceHook();
@@ -211,7 +211,6 @@ bool ReverieCore::beginPatternFillPreview(int x, int y, int tolerance, bool samp
     m_fillPreview.isPattern = true;
     m_fillPreview.x = x;
     m_fillPreview.y = y;
-    m_fillPreview.sampleMerged = sampleMerged;
     m_fillPreview.expand = expand;
     m_fillPreview.feather = feather;
     m_fillPreview.closeGap = closeGap;

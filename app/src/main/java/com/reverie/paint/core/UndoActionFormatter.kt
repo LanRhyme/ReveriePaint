@@ -50,6 +50,7 @@ object UndoActionFormatter {
             "Move", "Move Layers" -> context.getString(R.string.undo_action_move_layers)
             "Move Layers to Group" -> context.getString(R.string.undo_action_move_layers)
             "Copy Layer with Masks" -> context.getString(R.string.undo_action_copy_layer)
+            "Reference layer" -> context.getString(R.string.layer_reference)
             "Stamp" -> context.getString(R.string.undo_action_stamp)
             "Shape" -> context.getString(R.string.undo_action_shape)
             "Polygon" -> context.getString(R.string.undo_action_polygon)

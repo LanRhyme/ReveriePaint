@@ -1333,6 +1333,26 @@ internal fun LayerDetailPage(
         } else {
             // Vertical operation list
             Column {
+                if (layer != null && !isBg && !isTextLayer && !layer.isStrokeLayer &&
+                    (layer.nodeType == com.reverie.paint.model.LayerNodeType.PAINT || isVector)
+                ) {
+                    val marked = stringResource(R.string.layer_reference_set, layer.name)
+                    val failed = stringResource(R.string.layer_reference_failed)
+                    OpToggle(
+                        R.drawable.ic_reference,
+                        stringResource(R.string.layer_op_reference),
+                        layer.isReference,
+                        enabled = !vm.collab.isActive,
+                    ) {
+                        vm.setReferenceLayer(layer.id, !layer.isReference) { success ->
+                            if (!success || !layer.isReference) {
+                                val message = if (success) marked else failed
+                                android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT)
+                                    .show()
+                            }
+                        }
+                    }
+                }
                 OpItem(R.drawable.ic_copy, stringResource(R.string.layer_op_duplicate), enabled = canCopyInCollab) { vm.copyLayer(index) }
                 OpItem(R.drawable.ic_rename, stringResource(R.string.layer_op_rename), enabled = canModifyProps) { onRename(name) }
                 if (!isBg && !isFilterLayer) {

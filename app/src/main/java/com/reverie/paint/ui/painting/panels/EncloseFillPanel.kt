@@ -48,12 +48,6 @@ import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
 
 @Composable
-private fun getEncloseFillSampleOptions(): List<ToolDropdownItemData<Int>> = listOf(
-    ToolDropdownItemData(0, R.drawable.ic_rect, stringResource(R.string.selection_current_layer)),
-    ToolDropdownItemData(1, R.drawable.ic_layers, stringResource(R.string.selection_all_layers)),
-)
-
-@Composable
 private fun getEncloseFillActionOptions(): List<ToolDropdownItemData<Int>> = listOf(
     ToolDropdownItemData(0, R.drawable.ic_enclose_fill, stringResource(R.string.enclose_fill_action_fill)),
     ToolDropdownItemData(1, R.drawable.ic_eraser, stringResource(R.string.enclose_fill_action_erase)),
@@ -89,7 +83,7 @@ fun EncloseFillPanel(
     onFeather: (Int) -> Unit = { vm.updateEncloseFillFeather(it) },
     hazeState: HazeState? = null,
 ) {
-    val sampleOptions = getEncloseFillSampleOptions()
+    val sampleOptions = layerSampleOptions()
     val actionOptions = getEncloseFillActionOptions()
     val modeOptions = getEncloseFillRegionModeOptions()
     var propsOpen by remember { mutableStateOf(false) }
@@ -121,11 +115,7 @@ fun EncloseFillPanel(
                 ToolBubbleDropdown(
                     items = sampleOptions,
                     selected = sampleLayers,
-                    labelOverride = if (sampleLayers == 0) {
-                        stringResource(R.string.fill_sample_current_short)
-                    } else {
-                        stringResource(R.string.fill_sample_all_short)
-                    },
+                    labelOverride = stringResource(sampleLayerLabel(sampleLayers, short = true)),
                     onSelect = onSampleLayers,
                     active = true,
                 )

@@ -347,7 +347,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val tolerance = ctx.args
             .optInt("tolerance", SELECTION_TOLERANCE_DEFAULT)
             .coerceIn(SELECTION_TOLERANCE_MIN, SELECTION_TOLERANCE_MAX)
-        val sampleMerged = ctx.args.optBoolean("sampleMerged", true)
+        val sampleLayers = if (ctx.args.optBoolean("sampleMerged", true)) 1 else 0
         val expand = ctx.args.optInt("expand", 0).coerceIn(SELECTION_EXPAND_MIN, SELECTION_EXPAND_MAX)
         val feather = ctx.args.optInt("feather", 0).coerceIn(0, SELECTION_FEATHER_MAX)
         val closeGap = ctx.args.optInt("closeGap", 4).coerceIn(0, SELECTION_CLOSE_GAP_MAX)
@@ -373,7 +373,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
                 outOfBounds = true
                 return@engineSync false
             }
-            ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap, smooth)
+            ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleLayers, expand, feather, closeGap, smooth)
             overlay = ctx.vm.buildSelectionOverlayLocked()
             ctx.vm.refreshDisplay()
             applied = true
@@ -397,7 +397,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
         val tolerance = ctx.args
             .optInt("tolerance", SELECTION_TOLERANCE_DEFAULT)
             .coerceIn(SELECTION_TOLERANCE_MIN, SELECTION_TOLERANCE_MAX)
-        val sampleMerged = ctx.args.optBoolean("sampleMerged", true)
+        val sampleLayers = if (ctx.args.optBoolean("sampleMerged", true)) 1 else 0
         val expand = ctx.args.optInt("expand", 0).coerceIn(SELECTION_EXPAND_MIN, SELECTION_EXPAND_MAX)
         val feather = ctx.args.optInt("feather", 0).coerceIn(0, SELECTION_FEATHER_MAX)
         val smooth = ctx.args.optInt("smooth", 0).coerceIn(SELECTION_SMOOTH_RANGE)
@@ -420,7 +420,7 @@ internal val pluginTransformMethods: Map<String, PluginHostHandler> = mapOf(
                 outOfBounds = true
                 return@engineSync false
             }
-            ReverieCoreBridge.selectSimilarAt(x, y, tolerance, sampleMerged, expand, feather, smooth)
+            ReverieCoreBridge.selectSimilarAt(x, y, tolerance, sampleLayers, expand, feather, smooth)
             overlay = ctx.vm.buildSelectionOverlayLocked()
             ctx.vm.refreshDisplay()
             applied = true

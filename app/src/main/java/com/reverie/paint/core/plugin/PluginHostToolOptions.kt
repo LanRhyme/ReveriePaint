@@ -400,7 +400,7 @@ private fun applySectionOptions(vm: PaintViewModel, section: String, obj: JSONOb
                 updatedAny = true
             }
             if (has("sampleLayers")) {
-                vm.updateFillSampleLayers(strictInt(obj, "sampleLayers").coerceIn(0, 1))
+                vm.updateFillSampleLayers(strictInt(obj, "sampleLayers"))
                 updatedAny = true
             }
             if (has("expand")) {
@@ -501,7 +501,7 @@ private fun applySectionOptions(vm: PaintViewModel, section: String, obj: JSONOb
                 updatedAny = true
             }
             if (has("sampleLayers")) {
-                vm.updateSelectionSampleLayers(strictInt(obj, "sampleLayers").coerceIn(0, 1))
+                vm.updateSelectionSampleLayers(strictInt(obj, "sampleLayers"))
                 updatedAny = true
             }
             if (has("feather")) {
@@ -576,7 +576,7 @@ private fun applySectionOptions(vm: PaintViewModel, section: String, obj: JSONOb
         }
         "picker" -> {
             if (has("sampleLayers")) {
-                vm.updatePickerSampleLayers(strictInt(obj, "sampleLayers").coerceIn(0, 1))
+                vm.updatePickerSampleLayers(strictInt(obj, "sampleLayers"))
                 updatedAny = true
             }
         }

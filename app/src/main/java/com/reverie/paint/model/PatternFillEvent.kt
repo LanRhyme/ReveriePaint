@@ -8,7 +8,7 @@ data class PatternFillEvent(
     val x: Int = 0,
     val y: Int = 0,
     val tolerance: Int = 16,
-    val sampleMerged: Boolean = true,
+    val sampleLayers: Int = LayerSampling.ALL,
     val expand: Int = 0,
     val feather: Int = 0,
     val closeGap: Int = 4,
@@ -18,6 +18,7 @@ data class PatternFillEvent(
 ) {
     init {
         require(layer >= 0 && opacity.isFinite() && opacity in 0.0..1.0)
+        require(sampleLayers in LayerSampling.CURRENT..LayerSampling.REFERENCE)
         require(png.isNotEmpty() && png.size <= MAX_PATTERN_BYTES)
         require(compositeOp.length in 1..64)
     }

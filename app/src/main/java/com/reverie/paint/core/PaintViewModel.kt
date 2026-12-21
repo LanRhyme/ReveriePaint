@@ -1119,7 +1119,8 @@ class PaintViewModel : ViewModel() {
 
     // Tool options states (persisted)
     var fillTolerance by mutableIntStateOf(16)
-    var fillSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
+    internal var fillSampling by mutableStateOf(LayerSampling())
+    val fillSampleLayers get() = fillSampling.mode
     var fillExpand by mutableIntStateOf(0) // 拓展 (-16..32 px)
     var fillFeather by mutableIntStateOf(0) // 羽化 (0..32 px)
     var fillCloseGap by mutableIntStateOf(0) // 闭合空隙 (0..16 px, 默认为 0 保证秒级瞬时填充)
@@ -1130,7 +1131,8 @@ class PaintViewModel : ViewModel() {
     // 圈涂 (Enclose and Fill) 属性状态 (持久化)
     var encloseFillCloseGap by mutableIntStateOf(4) // 闭合空隙 (0..32 px)
     var encloseFillTolerance by mutableIntStateOf(16) // 容差 (1..100)
-    var encloseFillSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
+    internal var encloseFillSampling by mutableStateOf(LayerSampling())
+    val encloseFillSampleLayers get() = encloseFillSampling.mode
     var encloseFillExpand by mutableIntStateOf(0) // 拓展 (-16..32 px)
     var encloseFillFeather by mutableIntStateOf(0) // 羽化 (0..32 px)
     var encloseFillRegionMode by mutableStateOf(com.reverie.paint.model.EncloseFillRegionMode.ALL) // 过滤模式 (默认全部区域: 仅参考外层轮廓)
@@ -1209,7 +1211,8 @@ class PaintViewModel : ViewModel() {
     val lassoSegmentCounts get() = selectionSession.segmentCounts
     var customUndoHook: (() -> Boolean)? = null
     var selectionTolerance by mutableIntStateOf(24)
-    var selectionSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
+    internal var selectionSampling by mutableStateOf(LayerSampling())
+    val selectionSampleLayers get() = selectionSampling.mode
     var selectionFeatherRadius by mutableIntStateOf(0)
     var selectionCloseGap by mutableIntStateOf(4) // 闭合空隙 (0..16 px)
     var selectionExpand by mutableIntStateOf(0) // 拓展 (-64..64 px)
@@ -1222,7 +1225,8 @@ class PaintViewModel : ViewModel() {
     internal var pickerAfterPreference by mutableStateOf<PickerAfterAction?>(null)
     val pickerAfterAction: PickerAfterAction
         get() = pickerAfterPreference ?: PickerAfterAction.defaultFor(isTemporaryPicker)
-    var pickerSampleLayers by mutableIntStateOf(1) // 0: 当前图层, 1: 全部图层
+    internal var pickerSampling by mutableStateOf(LayerSampling())
+    val pickerSampleLayers get() = pickerSampling.mode
 
     var settingsInitialSubPage by mutableStateOf("MAIN")
 
@@ -1476,6 +1480,7 @@ class PaintViewModel : ViewModel() {
         val uuid: String = "",
         val ownerPeerId: String = "",
         val collabPermission: Int = 0,
+        val isReference: Boolean = false,
     )
 
     // ---- async render plumbing ----
@@ -2359,7 +2364,7 @@ class PaintViewModel : ViewModel() {
 
     internal val layerThumbnails = LayerThumbnailState<Bitmap>()
 
-    var pickerCurrentLayerOnly by mutableStateOf(false)
+    internal var referenceLayerId by mutableLongStateOf(0L)
     var isFilterAdjustActive by mutableStateOf(false)
 
     // ---- Replay (延时摄影回放) ----

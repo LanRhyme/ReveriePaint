@@ -19,7 +19,7 @@ internal fun PaintViewModel.executeExtendedShortcut(id: String) {
         "selection_add" -> updateSelectionMode(1)
         "selection_sub" -> updateSelectionMode(2)
         "selection_intersect" -> updateSelectionMode(3)
-        "selection_sample" -> updateSelectionSampleLayers(if (selectionSampleLayers == 0) 1 else 0)
+        "selection_sample" -> updateSelectionSampleLayers(selectionSampling.next(referenceLayerId != 0L))
         "guide_show" -> toggleDrawingGuideLines()
         "guide_symmetry", "guide_perspective" -> {
             val mode = if (id == "guide_symmetry") GuideMode.SYMMETRY else GuideMode.PERSPECTIVE

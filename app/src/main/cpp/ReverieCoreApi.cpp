@@ -113,6 +113,7 @@ const rp_snapshot *rp_doc_snapshot(rp_doc *doc)
     snap->info.current_layer = corePtr->currentLayerIndex();
     snap->info.solo_active = soloActive ? 1u : 0u;
     snap->layers.resize(static_cast<size_t>(qMax(0, count)));
+    const int referenceIndex = corePtr->referenceLayerIndex();
 
     for (int i = 0; i < count; ++i) {
         rp_layer_snapshot &out = snap->layers[static_cast<size_t>(i)];
@@ -138,6 +139,7 @@ const rp_snapshot *rp_doc_snapshot(rp_doc *doc)
 
         const bool soloShadowed = soloActive && !soloKeep.contains(i);
         out.flags = layerFlags(corePtr, i, soloShadowed);
+        if (i == referenceIndex) out.flags |= RP_LAYER_REFERENCE;
     }
 
     return snap;

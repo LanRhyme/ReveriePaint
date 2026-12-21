@@ -1310,6 +1310,7 @@ bool ReverieCore::saveRevp(const QString &path, const QString &extraMetaJson, co
     }
 
     meta["pigment_mixing"] = m_pigmentMixing;
+    if (referenceLayerIndex() >= 0) meta["reference_layer_uuid"] = m_referenceLayerUuid;
     meta["pigment_version"] = 1;
 
     // Author metadata
@@ -1628,6 +1629,7 @@ bool ReverieCore::saveRevpAsync(const QString &path, const QString &extraMetaJso
     }
 
     meta["pigment_mixing"] = m_pigmentMixing;
+    if (referenceLayerIndex() >= 0) meta["reference_layer_uuid"] = m_referenceLayerUuid;
     meta["pigment_version"] = 1;
 
     // Author metadata
@@ -2832,6 +2834,10 @@ bool ReverieCore::loadRevp(const QString &path)
 
     m_document = image.data();
     setupDocumentConnections(image);
+    {
+        std::lock_guard<std::mutex> lock(m_layerMirrorMutex);
+        m_referenceLayerUuid = meta.value("reference_layer_uuid").toString();
+    }
     m_pigmentMixing = meta.value("pigment_version").toInt(1) == 1 &&
                        meta.value("pigment_mixing").toBool(false);
     m_docWidth = w;

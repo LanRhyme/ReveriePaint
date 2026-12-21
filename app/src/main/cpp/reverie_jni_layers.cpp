@@ -175,6 +175,12 @@ Java_com_reverie_paint_core_ReverieCoreBridge_setLayerLocked(JNIEnv *, jobject, 
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
+Java_com_reverie_paint_core_ReverieCoreBridge_setReferenceLayer(JNIEnv *, jobject, jlong layerId, jboolean enabled)
+{
+    return core()->setReferenceLayer(quint64(layerId), enabled == JNI_TRUE) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
 Java_com_reverie_paint_core_ReverieCoreBridge_layerLocked(JNIEnv *, jobject, jint index)
 {
     return core()->layerLocked(index);

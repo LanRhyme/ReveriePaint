@@ -559,17 +559,6 @@ internal fun PaintViewModel.toggleLayerVisible(i: Int) {
 
 internal fun PaintViewModel.layerName(i: Int) = ReverieCoreBridge.layerName(i)
 
-/** Sample the color at document-space (x, y) and set it as the brush color. */
-internal fun PaintViewModel.pickColor(
-    x: Float,
-    y: Float,
-    currentLayerOnly: Boolean = pickerCurrentLayerOnly,
-): String? {
-    val c = ReverieCoreBridge.pickColorAt(x.toInt(), y.toInt(), currentLayerOnly) ?: return null
-    updateBrushColor(c)
-    return c
-}
-
 internal fun PaintViewModel.layerVisible(i: Int) = ReverieCoreBridge.layerVisible(i)
 
 // ---- Full layer system ----

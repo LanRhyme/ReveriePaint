@@ -387,7 +387,7 @@ internal fun PaintViewModel.updateSelectionTolerance(value: Int) {
 }
 
 internal fun PaintViewModel.updateSelectionSampleLayers(value: Int) {
-    selectionSampleLayers = value
+    selectionSampling = selectSampling(selectionSampling, value)
     saveToolOptions()
 }
 
@@ -417,7 +417,7 @@ internal fun PaintViewModel.updateFillTolerance(value: Int) {
 }
 
 internal fun PaintViewModel.updateFillSampleLayers(value: Int) {
-    fillSampleLayers = value
+    fillSampling = selectSampling(fillSampling, value)
     saveToolOptions()
 }
 
@@ -496,8 +496,7 @@ internal fun PaintViewModel.updatePickerAfterAction(action: PickerAfterAction) {
 }
 
 internal fun PaintViewModel.updatePickerSampleLayers(value: Int) {
-    pickerSampleLayers = value
-    pickerCurrentLayerOnly = value == 0
+    pickerSampling = selectSampling(pickerSampling, value)
     saveToolOptions()
 }
 
@@ -505,7 +504,7 @@ internal fun PaintViewModel.saveToolOptions() {
     try {
         val o = org.json.JSONObject()
         o.put("fill_tol", fillTolerance)
-        o.put("fill_sample", fillSampleLayers)
+        o.put("fill_sample", fillSampling.base)
         o.put("fill_expand", fillExpand)
         o.put("fill_feather", fillFeather)
         o.put("fill_close_gap", fillCloseGap)
@@ -521,18 +520,18 @@ internal fun PaintViewModel.saveToolOptions() {
         o.put("shape_pivot", shapeState.pivot.name)
         o.put("sel_mode", selectionMode)
         o.put("sel_tol", selectionTolerance)
-        o.put("sel_sample", selectionSampleLayers)
+        o.put("sel_sample", selectionSampling.base)
         o.put("sel_feather", selectionFeatherRadius)
         o.put("sel_close_gap", selectionCloseGap)
         o.put("sel_expand", selectionExpand)
         o.put("sel_smooth", selectionSmoothRadius)
         o.put("lasso_sub_mode", lassoSubMode)
-        o.put("picker_sample", pickerSampleLayers)
+        o.put("picker_sample", pickerSampling.base)
         pickerAfterPreference?.let { o.put("picker_after_action", it.id) }
         o.put("measure_stroke_w", measureStrokeWidth.toDouble())
         o.put("enc_close_gap", encloseFillCloseGap)
         o.put("enc_tol", encloseFillTolerance)
-        o.put("enc_sample", encloseFillSampleLayers)
+        o.put("enc_sample", encloseFillSampling.base)
         o.put("enc_expand", encloseFillExpand)
         o.put("enc_feather", encloseFillFeather)
         o.put("enc_mode", encloseFillRegionMode.id)
@@ -554,7 +553,7 @@ internal fun PaintViewModel.loadToolOptions() {
         val raw = prefs().getString("tool_options", null) ?: return
         val o = org.json.JSONObject(raw)
         fillTolerance = o.optInt("fill_tol", 16)
-        fillSampleLayers = o.optInt("fill_sample", 1)
+        fillSampling = fillSampling.copy(base = o.optInt("fill_sample", 1).coerceIn(0, 1))
         fillExpand = o.optInt("fill_expand", 0)
         fillFeather = o.optInt("fill_feather", 0)
         fillCloseGap = o.optInt("fill_close_gap", 0)
@@ -575,19 +574,18 @@ internal fun PaintViewModel.loadToolOptions() {
         runCore(render = false) { ReverieCoreBridge.setSelectionMode(sm) }
         lassoSubMode = o.optInt("lasso_sub_mode", LassoSubMode.FREEHAND).coerceIn(0, 2)
         selectionTolerance = o.optInt("sel_tol", 24)
-        selectionSampleLayers = o.optInt("sel_sample", 1)
+        selectionSampling = selectionSampling.copy(base = o.optInt("sel_sample", 1).coerceIn(0, 1))
         selectionFeatherRadius = o.optInt("sel_feather", 0).coerceIn(0, 32)
         selectionCloseGap = o.optInt("sel_close_gap", 4).coerceIn(0, 32)
         selectionExpand = o.optInt("sel_expand", 0).coerceIn(-64, 64)
         selectionSmoothRadius = o.optInt("sel_smooth", 0).coerceIn(SELECTION_SMOOTH_RANGE)
-        pickerSampleLayers = o.optInt("picker_sample", 1)
+        pickerSampling = pickerSampling.copy(base = o.optInt("picker_sample", 1).coerceIn(0, 1))
         pickerAfterPreference = PickerAfterAction.fromId(o.optString("picker_after_action"))
             ?: if (o.optBoolean("picker_shortcut_to_brush", false)) PickerAfterAction.BRUSH else null
-        pickerCurrentLayerOnly = pickerSampleLayers == 0
         measureStrokeWidth = o.optDouble("measure_stroke_w", 2.5).toFloat().coerceIn(1f, 10f)
         encloseFillCloseGap = o.optInt("enc_close_gap", 4)
         encloseFillTolerance = o.optInt("enc_tol", 16)
-        encloseFillSampleLayers = o.optInt("enc_sample", 1)
+        encloseFillSampling = encloseFillSampling.copy(base = o.optInt("enc_sample", 1).coerceIn(0, 1))
         encloseFillExpand = o.optInt("enc_expand", 0)
         encloseFillFeather = o.optInt("enc_feather", 0)
         encloseFillRegionMode = com.reverie.paint.model.EncloseFillRegionMode.fromId(o.optInt("enc_mode", 0))
@@ -608,7 +606,7 @@ internal fun PaintViewModel.selectContiguous(
     x: Int,
     y: Int,
     tolerance: Int = selectionTolerance,
-    sampleMerged: Boolean = selectionSampleLayers == 1,
+    sampleLayers: Int = selectionSampleLayers,
     expand: Int = selectionExpand,
     feather: Int = selectionFeatherRadius,
     closeGap: Int = selectionCloseGap,
@@ -625,7 +623,7 @@ internal fun PaintViewModel.selectContiguous(
         selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
-        ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleMerged, expand, feather, closeGap, smooth)
+        ReverieCoreBridge.selectContiguousAt(x, y, tolerance, sampleLayers, expand, feather, closeGap, smooth)
         ov = buildSelectionOverlayLocked()
     }
 }
@@ -636,7 +634,7 @@ internal fun PaintViewModel.selectSimilar(
 ) {
     discardTransientTransformSelection()
     val tol = selectionTolerance
-    val sampleMerged = selectionSampleLayers == 1
+    val sampleLayers = selectionSampleLayers
     val expand = selectionExpand
     val feather = selectionFeatherRadius
     val smooth = selectionSmoothRadius
@@ -650,7 +648,7 @@ internal fun PaintViewModel.selectSimilar(
         selectionSession.overlay = ov
         PluginEvents.post("selection.changed")
     }) {
-        ReverieCoreBridge.selectSimilarAt(x, y, tol, sampleMerged, expand, feather, smooth)
+        ReverieCoreBridge.selectSimilarAt(x, y, tol, sampleLayers, expand, feather, smooth)
         ov = buildSelectionOverlayLocked()
     }
 }
@@ -753,7 +751,7 @@ internal fun PaintViewModel.floodFill(
     x: Float,
     y: Float,
     tolerance: Int = fillTolerance,
-    sampleMerged: Boolean = fillSampleLayers == 1,
+    sampleLayers: Int = fillSampleLayers,
     expand: Int = fillExpand,
     feather: Int = fillFeather,
     closeGap: Int = fillCloseGap,
@@ -775,7 +773,7 @@ internal fun PaintViewModel.floodFill(
     commitColorCompareBaseline()
 
     if (fillPattern != null) {
-        floodFillPattern(x, y, tolerance, sampleMerged, expand, feather, closeGap)
+        floodFillPattern(x, y, tolerance, sampleLayers, expand, feather, closeGap)
         return
     }
     runCore(after = {
@@ -783,7 +781,7 @@ internal fun PaintViewModel.floodFill(
         triggerTimelapseCapture(isChanged = true)
         refreshUndoCounts()
     }) {
-        ReverieCoreBridge.floodFillAt(x.toInt(), y.toInt(), tolerance, sampleMerged, expand, feather, closeGap)
+        ReverieCoreBridge.floodFillAt(x.toInt(), y.toInt(), tolerance, sampleLayers, expand, feather, closeGap)
         // 填充直接改了当前帧像素, 洋葱皮缓存要失效 (它不感知帧内改动)
         ReverieCoreBridge.flushOnionSkinCaches()
     }
@@ -822,11 +820,11 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
     val pattern = if (isFill) fillPattern else null
     val patternOp = if (fillCompositeOp == "difference") "diff" else fillCompositeOp
     val patternOpacity = fillOpacity.coerceIn(0.0, 1.0)
-    val fillMerged = fillSampleLayers == 1
+    val fillSource = fillSampleLayers
     val fExpand = fillExpand
     val fFeather = fillFeather
     val fCloseGap = fillCloseGap
-    val selMerged = selectionSampleLayers == 1
+    val selectionSource = selectionSampleLayers
     val sExpand = selectionExpand
     val sFeather = selectionFeatherRadius
     val sCloseGap = selectionCloseGap
@@ -850,15 +848,15 @@ internal fun PaintViewModel.beginLiveTolerancePreview(
         started = if (isFill) {
             if (pattern != null) {
                 ReverieCoreBridge.beginPatternFillPreview(
-                    ix, iy, tol, fillMerged, fExpand, fFeather, fCloseGap,
+                    ix, iy, tol, fillSource, fExpand, fFeather, fCloseGap,
                     patternOpacity, patternOp, pattern.png,
                 )
             } else {
-                ReverieCoreBridge.beginFillPreview(ix, iy, tol, fillMerged, fExpand, fFeather, fCloseGap)
+                ReverieCoreBridge.beginFillPreview(ix, iy, tol, fillSource, fExpand, fFeather, fCloseGap)
             }
         } else {
             ReverieCoreBridge.beginSelectionPreview(
-                isSimilar, ix, iy, tol, selMerged, sExpand, sFeather, sCloseGap, sSmooth,
+                isSimilar, ix, iy, tol, selectionSource, sExpand, sFeather, sCloseGap, sSmooth,
             ).also { ok ->
                 if (ok) ov = buildSelectionOverlayLocked()
             }

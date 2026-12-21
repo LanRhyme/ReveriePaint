@@ -11,13 +11,13 @@ internal fun PaintViewModel.setFillLayerPattern(index: Int, pattern: FillPattern
 }
 
 internal fun PaintViewModel.floodFillPattern(
-    x: Float, y: Float, tolerance: Int, merged: Boolean, expand: Int, feather: Int, closeGap: Int,
+    x: Float, y: Float, tolerance: Int, sampleLayers: Int, expand: Int, feather: Int, closeGap: Int,
 ) {
     val pattern = fillPattern ?: return
     val index = currentLayerIndex
     if (!x.isFinite() || !y.isFinite() || index < 0 || layers.getOrNull(index)?.locked != false) return
     if (!ensureCollabLayerEditable(index)) return
-    applyPatternFill(PatternFillEvent(index, false, x.toInt(), y.toInt(), tolerance, merged,
+    applyPatternFill(PatternFillEvent(index, false, x.toInt(), y.toInt(), tolerance, sampleLayers,
         expand, feather, closeGap, fillOpacity.coerceIn(0.0, 1.0), fillCompositeOp, pattern.png))
 }
 
@@ -41,6 +41,6 @@ internal fun applyPatternFillLocked(event: PatternFillEvent): Boolean {
     if (event.wholeLayer) return ReverieCoreBridge.setFillLayerPattern(event.layer, event.png)
     ReverieCoreBridge.setCurrentLayer(event.layer)
     val op = if (event.compositeOp == "difference") "diff" else event.compositeOp
-    return ReverieCoreBridge.floodFillPatternAt(event.x, event.y, event.tolerance, event.sampleMerged,
+    return ReverieCoreBridge.floodFillPatternAt(event.x, event.y, event.tolerance, event.sampleLayers,
         event.expand, event.feather, event.closeGap, event.opacity, op, event.png)
 }

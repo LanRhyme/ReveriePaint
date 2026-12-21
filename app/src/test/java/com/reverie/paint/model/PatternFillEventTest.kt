@@ -5,7 +5,13 @@ import org.junit.Test
 
 class PatternFillEventTest {
     private val png = byteArrayOf(1, 2, 3, 4)
-    private fun event() = PatternFillEvent(3, false, 42, 17, 25, false, -8, 4, 6, 0.37, "multiply", png)
+    private fun event() = PatternFillEvent(3, false, 42, 17, 25, LayerSampling.CURRENT, -8, 4, 6, 0.37, "multiply", png)
+
+    @Test
+    fun `pattern accepts the reference source and rejects out of range modes`() {
+        event().copy(sampleLayers = LayerSampling.REFERENCE)
+        assertThrows(IllegalArgumentException::class.java) { event().copy(sampleLayers = 3) }
+    }
 
     @Test
     fun `invalid opacity and empty pattern are rejected`() {

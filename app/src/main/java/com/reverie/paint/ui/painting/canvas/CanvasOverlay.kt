@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
+import com.reverie.paint.ui.painting.panels.sampleLayerLabel
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.delay
@@ -167,9 +168,7 @@ internal fun CanvasOverlay(
             typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
         }
     }
-    val currentLayerStr = stringResource(com.reverie.paint.R.string.selection_current_layer)
-    val allLayersStr = stringResource(com.reverie.paint.R.string.selection_all_layers)
-    val pickerModeLabel = if (vm.pickerSampleLayers == 0) currentLayerStr else allLayersStr
+    val pickerModeLabel = stringResource(sampleLayerLabel(vm.pickerSampleLayers))
     val selectionCache = remember { SelectionOverlayCache() }
     val measureCache = remember { MeasureOverlayCache() }
 

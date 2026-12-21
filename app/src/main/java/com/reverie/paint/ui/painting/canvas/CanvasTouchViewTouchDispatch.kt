@@ -14,6 +14,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.plugin.PluginGestureSuppressions
 import com.reverie.paint.model.*
+import com.reverie.paint.ui.painting.panels.sampleLayerIcon
+import com.reverie.paint.ui.painting.panels.sampleLayerLabel
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -843,11 +845,11 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
     isInteracting = true
 
     // ---- 长按吸色状态下的副手指点按交互 ----
-    // 单指长按激活吸色后，若另一只手指点击画布，切换吸取模式 (当前图层 <-> 全部图层)，不打断吸色与变换
+    // A second finger cycles the available sources without ending the pick.
     if (isLongPressPickerActive) {
         when (event.actionMasked) {
             MotionEvent.ACTION_POINTER_DOWN -> {
-                val newMode = if (v.pickerSampleLayers == 1) 0 else 1
+                val newMode = v.pickerSampling.next(v.referenceLayerId != 0L)
                 v.updatePickerSampleLayers(newMode)
                 val primaryIdx = if (longPressPointerId >= 0) event.findPointerIndex(longPressPointerId) else -1
                 val primaryPos = if (primaryIdx >= 0) {
@@ -859,9 +861,7 @@ internal fun CanvasTouchView.handleTouchEvent(event: MotionEvent): Boolean {
                 try {
                     performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
                 } catch (_: Throwable) {}
-                val modeName = if (newMode == 0) R.string.selection_current_layer else R.string.selection_all_layers
-                val modeIcon = if (newMode == 0) R.drawable.ic_rect else R.drawable.ic_layers
-                v.showActionToast(modeName, modeIcon)
+                v.showActionToast(sampleLayerLabel(newMode), sampleLayerIcon(newMode))
                 return true
             }
             MotionEvent.ACTION_MOVE -> {

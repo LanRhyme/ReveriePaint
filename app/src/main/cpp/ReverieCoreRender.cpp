@@ -778,7 +778,7 @@ bool ReverieCore::renderTileToBuffer(quint8 *buffer, int bufW, int bufH, int doc
     return !writtenLocal.isNull();
 }
 
-void ReverieCore::floodFillAt(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap)
+void ReverieCore::floodFillAt(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap)
 {
     ensureRgbU8DifferenceHook();
     KisImageSP image = m_document ? m_document : KisImageSP();
@@ -787,7 +787,7 @@ void ReverieCore::floodFillAt(int x, int y, int tolerance, bool sampleMerged, in
     if (x < 0 || y < 0 || x >= image->width() || y >= image->height()) return;
     KisPaintDeviceSP targetDevice = currentPaintDevice();
     if (!targetDevice) return;
-    KisPaintDeviceSP srcDevice = sampleMerged ? mergedProjectionDevice() : targetDevice;
+    KisPaintDeviceSP srcDevice = samplingDevice(sampleLayers, targetDevice);
     if (!srcDevice) return;
     KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(m_currentLayer);
 
@@ -802,8 +802,8 @@ void ReverieCore::floodFillAt(int x, int y, int tolerance, bool sampleMerged, in
         seedCol.toQColor(&qSeed);
         const QRect beforeBounds = targetDevice->exactBounds();
         __android_log_print(ANDROID_LOG_INFO, "RP_FILL",
-            "floodFillAt START: pt=(%d, %d), tol=%d, exp=%d, fth=%d, gap=%d, merged=%d, seedRGBA=(%d,%d,%d,%d), targetBefore=(%d,%d,%d,%d)",
-            x, y, clampedTol, expand, feather, closeGap, sampleMerged ? 1 : 0,
+            "floodFillAt START: pt=(%d, %d), tol=%d, exp=%d, fth=%d, gap=%d, sampleLayers=%d, seedRGBA=(%d,%d,%d,%d), targetBefore=(%d,%d,%d,%d)",
+            x, y, clampedTol, expand, feather, closeGap, sampleLayers,
             qSeed.red(), qSeed.green(), qSeed.blue(), qSeed.alpha(),
             beforeBounds.x(), beforeBounds.y(), beforeBounds.width(), beforeBounds.height());
     }
@@ -857,7 +857,7 @@ void ReverieCore::floodFillAt(int x, int y, int tolerance, bool sampleMerged, in
     }
 }
 
-bool ReverieCore::beginFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap)
+bool ReverieCore::beginFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap)
 {
     ensureRgbU8DifferenceHook();
     KisImageSP image = m_document ? m_document : KisImageSP();
@@ -866,7 +866,7 @@ bool ReverieCore::beginFillPreview(int x, int y, int tolerance, bool sampleMerge
     if (x < 0 || y < 0 || x >= image->width() || y >= image->height()) return false;
     KisPaintDeviceSP targetDevice = currentPaintDevice();
     if (!targetDevice) return false;
-    KisPaintDeviceSP srcDevice = sampleMerged ? mergedProjectionDevice() : targetDevice;
+    KisPaintDeviceSP srcDevice = samplingDevice(sampleLayers, targetDevice);
     if (!srcDevice) return false;
 
     if (m_fillPreview.active) {
@@ -877,7 +877,6 @@ bool ReverieCore::beginFillPreview(int x, int y, int tolerance, bool sampleMerge
     m_fillPreview.isPattern = false;
     m_fillPreview.x = x;
     m_fillPreview.y = y;
-    m_fillPreview.sampleMerged = sampleMerged;
     m_fillPreview.expand = expand;
     m_fillPreview.feather = feather;
     m_fillPreview.closeGap = closeGap;
@@ -990,7 +989,7 @@ void ReverieCore::cancelFillPreview()
 
 void ReverieCore::encloseAndFill(const QVector<QPoint> &points,
                                  int tolerance,
-                                 bool sampleMerged,
+                                 int sampleLayers,
                                  int expand,
                                  int feather,
                                  int closeGap,
@@ -1022,7 +1021,7 @@ void ReverieCore::encloseAndFill(const QVector<QPoint> &points,
     if (workRect.isEmpty()) return;
 
     KisPaintDeviceSP srcDevice;
-    if (sampleMerged) {
+    if (sampleLayers == SampleAll) {
         const int startIdx = (!m_layers.isEmpty() && m_layers[0].background) ? 1 : 0;
         if (startIdx < m_layers.size()) {
             KisPaintDeviceSP compDev = new KisPaintDevice(image->colorSpace());
@@ -1032,16 +1031,17 @@ void ReverieCore::encloseAndFill(const QVector<QPoint> &points,
             srcDevice = targetDevice;
         }
     } else {
-        srcDevice = targetDevice;
+        srcDevice = samplingDevice(sampleLayers, targetDevice);
     }
+    if (!srcDevice) return;
 
     const int clampedTol = qBound(1, tolerance, 100);
 
     const bool traceFill = true; // Log unconditionally for diagnosis
     if (traceFill) {
         __android_log_print(ANDROID_LOG_INFO, "RP_FILL",
-            "encloseAndFill START: pts=%d, tol=%d, exp=%d, fth=%d, gap=%d, method=%d, incContour=%d, merged=%d",
-            (int)points.size(), clampedTol, expand, feather, closeGap, regionSelectionMethod, includeContourRegions ? 1 : 0, sampleMerged ? 1 : 0);
+            "encloseAndFill START: pts=%d, tol=%d, exp=%d, fth=%d, gap=%d, method=%d, incContour=%d, sampleLayers=%d",
+            (int)points.size(), clampedTol, expand, feather, closeGap, regionSelectionMethod, includeContourRegions ? 1 : 0, sampleLayers);
     }
 
     KisTransaction txn(kundo2_i18n("Enclose and Fill"), targetDevice);

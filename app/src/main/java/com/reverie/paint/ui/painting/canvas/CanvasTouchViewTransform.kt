@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting.canvas
 
 import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
-import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.*
 import com.reverie.paint.perf.FbGeomLog
@@ -136,6 +135,7 @@ internal fun CanvasTouchView.settleRotationToSnap(pivotX: Float, pivotY: Float) 
 
 internal fun CanvasTouchView.dismissPickerOverlay() {
     if (isLongPressPickerActive || (tool != Tool.PICKER && pickerActive?.value == true)) {
+        layerSampler = null
         pickerActive?.value = false
         isLongPressPickerActive = false
         longPressPointerId = -1
@@ -153,15 +153,8 @@ internal fun CanvasTouchView.finishLongPressPicker(v: PaintViewModel) {
     lastSingleFingerTapDrewStroke = false
     longPressPointerId = -1
     pendingLongPressPointerId = -1
-    val curCol = pickerCurrentColor?.value
-    if (curCol != null && curCol.alpha > 0.05f) {
-        val r = (curCol.red * 255).toInt().coerceIn(0, 255)
-        val g = (curCol.green * 255).toInt().coerceIn(0, 255)
-        val b = (curCol.blue * 255).toInt().coerceIn(0, 255)
-        val hex = String.format("#%02X%02X%02X", r, g, b)
-        v.updateBrushColor(hex)
-        v.switchToBrushAfterLongPressPick()
-        v.showActionToast(context.getString(R.string.canvas_toast_color_picked), R.drawable.ic_picker)
+    commitPickedColor(v, minAlpha = 0.05f) { sampled ->
+        if (sampled) v.switchToBrushAfterLongPressPick()
     }
     pickerActive?.value = false
     isLongPressPickerActive = false

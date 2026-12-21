@@ -139,6 +139,8 @@ object ReverieCoreBridge {
 
     external fun layerBlendMode(index: Int): String
 
+    external fun setReferenceLayer(layerId: Long, enabled: Boolean): Boolean
+
     external fun setLayerVisible(
         index: Int,
         visible: Boolean,
@@ -553,7 +555,7 @@ object ReverieCoreBridge {
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
@@ -563,7 +565,7 @@ object ReverieCoreBridge {
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
@@ -580,7 +582,7 @@ object ReverieCoreBridge {
         ys: IntArray,
         count: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
@@ -854,6 +856,8 @@ object ReverieCoreBridge {
         outWritten: IntArray,
     ): Boolean
 
+    external fun pickLayerArgb(x: Int, y: Int, sampleLayers: Int): Int
+
     external fun pickColorAt(
         x: Int,
         y: Int,
@@ -1017,7 +1021,7 @@ object ReverieCoreBridge {
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
@@ -1028,7 +1032,7 @@ object ReverieCoreBridge {
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         smooth: Int = 0,
@@ -1039,7 +1043,7 @@ object ReverieCoreBridge {
         x: Int,
         y: Int,
         tolerance: Int,
-        sampleMerged: Boolean = true,
+        sampleLayers: Int = 1,
         expand: Int = 0,
         feather: Int = 0,
         closeGap: Int = 4,
@@ -1379,12 +1383,12 @@ object ReverieCoreBridge {
     external fun setFillLayerColor(index: Int, colorArgb: Int): Boolean
     external fun setFillLayerPattern(index: Int, png: ByteArray): Boolean
     external fun floodFillPatternAt(
-        x: Int, y: Int, tolerance: Int, sampleMerged: Boolean, expand: Int, feather: Int,
+        x: Int, y: Int, tolerance: Int, sampleLayers: Int, expand: Int, feather: Int,
         closeGap: Int, opacity: Double, compositeOp: String, png: ByteArray,
     ): Boolean
 
     external fun beginPatternFillPreview(
-        x: Int, y: Int, tolerance: Int, sampleMerged: Boolean, expand: Int, feather: Int,
+        x: Int, y: Int, tolerance: Int, sampleLayers: Int, expand: Int, feather: Int,
         closeGap: Int, opacity: Double, compositeOp: String, png: ByteArray,
     ): Boolean
 

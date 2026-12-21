@@ -40,6 +40,7 @@ internal data class SnapshotLayer(
     val strokeOpacity: Int,
     val fillColor: Int,
     val passThrough: Boolean,
+    val isReference: Boolean = false,
 )
 
 internal data class SnapshotPage(
@@ -120,6 +121,7 @@ internal object LayerSnapshotProbe {
         strokeOpacity = layer.strokeOpacity,
         fillColor = layer.fillColor,
         passThrough = layer.passThrough,
+        isReference = layer.isReference,
     )
 
     /** 快照暂不可用 (解析失败/未就绪): 限流告警, 保持上一次镜像 */
@@ -182,6 +184,7 @@ internal object SnapshotCodec {
     const val FLAG_ALPHA_INHERITED = 1 shl 8
     const val FLAG_PASS_THROUGH = 1 shl 9
     const val FLAG_SOLO_SHADOWED = 1 shl 10
+    const val FLAG_REFERENCE = 1 shl 11
 
     fun parse(buffer: ByteBuffer): SnapshotPage? {
         buffer.order(ByteOrder.LITTLE_ENDIAN)
@@ -225,6 +228,7 @@ internal object SnapshotCodec {
                     strokeOpacity = buffer.getInt(base + 40),
                     fillColor = buffer.getInt(base + 48),
                     passThrough = (flags and FLAG_PASS_THROUGH) != 0,
+                    isReference = (flags and FLAG_REFERENCE) != 0,
                 ),
             )
         }

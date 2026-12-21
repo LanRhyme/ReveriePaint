@@ -729,6 +729,7 @@ internal fun PaintViewModel.syncLayersFromNative() {
         } else {
             val mapped = page.layers.map(LayerSnapshotProbe::toUiState)
             layers = enrichLayersWithCollabMeta(mapped)
+            syncReferenceSampling(mapped.firstOrNull { it.isReference }?.id ?: 0L)
             syncNewCompLayers()
         }
     } else {

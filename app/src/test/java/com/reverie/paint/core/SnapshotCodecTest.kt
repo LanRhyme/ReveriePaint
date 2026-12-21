@@ -81,6 +81,22 @@ class SnapshotCodecTest {
     }
 
     @Test
+    fun `reference bit is independent of lock and visibility and absent from legacy flags`() {
+        val buffer = newBuffer(count = 2, rev = 1, currentLayer = 0)
+        buffer.writeLayer(slot = 0, id = 1L, name = "paint", blend = "normal", index = 0,
+            nodeType = 0, depth = 0, colorLabel = 0, opacity = 1.0,
+            flags = SnapshotCodec.FLAG_VISIBLE)
+        buffer.writeLayer(slot = 1, id = 2L, name = "ink", blend = "normal", index = 1,
+            nodeType = 4, depth = 0, colorLabel = 0, opacity = 1.0,
+            flags = SnapshotCodec.FLAG_REFERENCE or SnapshotCodec.FLAG_LOCKED)
+        val layers = SnapshotCodec.parse(buffer)!!.layers
+        assertFalse(layers[0].isReference)
+        assertTrue(layers[1].isReference)
+        assertTrue(layers[1].locked)
+        assertFalse(layers[1].visible)
+    }
+
+    @Test
     fun `parse reads header and layer fields from documented offsets`() {
         val buffer = newBuffer(count = 2, rev = 42, currentLayer = 1)
         buffer.writeLayer(

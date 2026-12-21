@@ -131,6 +131,12 @@ public:
     }
     QString layerUuid(int index) const;
     int layerIndexByUuid(const QString &uuid) const;
+    // Keep in sync with LayerSampling on the Kotlin side.
+    enum SampleLayers { SampleCurrent = 0, SampleAll = 1, SampleReference = 2 };
+    int referenceLayerIndex() const;
+    bool setReferenceLayer(quint64 layerId, bool enabled);
+    KisPaintDeviceSP samplingDevice(int sampleLayers, KisPaintDeviceSP current);
+    quint32 pickLayerArgb(int x, int y, int sampleLayers) const;
     QString layerOwnerPeerId(int index) const;
     void setLayerOwnerPeerId(int index, const QString &ownerPeerId);
     int layerCollabPermission(int index) const;
@@ -284,7 +290,7 @@ public:
     bool setFillLayerColor(int index, quint32 colorArgb);
     quint32 getFillLayerColor(int index) const;
     bool setFillLayerPattern(int index, const QByteArray &png);
-    bool floodFillPatternAt(int x, int y, int tolerance, bool sampleMerged, int expand,
+    bool floodFillPatternAt(int x, int y, int tolerance, int sampleLayers, int expand,
                             int feather, int closeGap, double opacity, const QString &compositeOp,
                             const QByteArray &png);
     // 描边图层属性与栅格化
@@ -621,10 +627,10 @@ public:
     };
 
     // Fill the current layer's region (or whole layer) with the brush color
-    void floodFillAt(int x, int y, int tolerance = 16, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 0);
+    void floodFillAt(int x, int y, int tolerance = 16, int sampleLayers = SampleAll, int expand = 0, int feather = 0, int closeGap = 0);
     // Live tolerance preview session for flood fill (solid color & pattern)
-    bool beginFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap);
-    bool beginPatternFillPreview(int x, int y, int tolerance, bool sampleMerged, int expand, int feather, int closeGap,
+    bool beginFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap);
+    bool beginPatternFillPreview(int x, int y, int tolerance, int sampleLayers, int expand, int feather, int closeGap,
                                  double opacity, const QString &compositeOp, const QByteArray &png);
     void updateFillPreview(int tolerance);
     void commitFillPreview();
@@ -632,7 +638,7 @@ public:
     // Enclose and Fill: fills closed regions bounded by points (Krita KisEncloseAndFillPainter)
     void encloseAndFill(const QVector<QPoint> &points,
                         int tolerance = 16,
-                        bool sampleMerged = true,
+                        int sampleLayers = SampleAll,
                         int expand = 0,
                         int feather = 0,
                         int closeGap = 4,
@@ -662,10 +668,10 @@ public:
     // Magnetic lasso: edge-snapping path from 'from' to 'to' (Krita's
     // KisMagneticWorker logic, self-contained A* over a Sobel edge map)
     QVector<QPoint> magneticLasso(const QPoint &from, const QPoint &to, int radius);
-    void selectContiguousAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
-    void selectSimilarAt(int x, int y, int tolerance = 24, bool sampleMerged = true, int expand = 0, int feather = 0, int smooth = 0);
+    void selectContiguousAt(int x, int y, int tolerance = 24, int sampleLayers = SampleAll, int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
+    void selectSimilarAt(int x, int y, int tolerance = 24, int sampleLayers = SampleAll, int expand = 0, int feather = 0, int smooth = 0);
     // Live tolerance preview session for magic wand & similar-color selection
-    bool beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, bool sampleMerged,
+    bool beginSelectionPreview(bool isSimilar, int x, int y, int tolerance, int sampleLayers,
                                int expand = 0, int feather = 0, int closeGap = 4, int smooth = 0);
     void updateSelectionPreview(int tolerance);
     void commitSelectionPreview();
@@ -1456,6 +1462,7 @@ private:
     KisImageSP m_document;
     QVector<LayerEntry> m_layers;   // bottom -> top, tree traversal order
     QHash<QString, int> m_uuidToLayerIndex;
+    QString m_referenceLayerUuid;
     // m_layers 里存的是裸 KisNode*; 这份强引用保证"已被移出图层树、但 m_layers 还没重建"
     // 的节点在快照线程读取期间仍然活着 (线上 3bfafaf734: 主线程快照读 node->opacity()
     // 撞上核心线程删层 -> UAF)。syncLayersFromImage 重建 m_layers 时同步刷新。
@@ -2183,7 +2190,6 @@ private:
         bool isPattern = false;
         int x = 0;
         int y = 0;
-        bool sampleMerged = true;
         int expand = 0;
         int feather = 0;
         int closeGap = 0;
@@ -2201,7 +2207,6 @@ private:
         bool isSimilar = false;
         int x = 0;
         int y = 0;
-        bool sampleMerged = true;
         int expand = 0;
         int feather = 0;
         int closeGap = 4;

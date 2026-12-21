@@ -1935,6 +1935,12 @@
     <string name="selection_undo_point">Undo Point</string>
     <string name="selection_discard">Discard</string>
     <string name="selection_current_layer">Current Layer</string>
+    <string name="layer_reference">Reference Layer</string>
+    <string name="fill_sample_reference_short">Ref</string>
+    <string name="layer_op_reference">Set as Reference Layer</string>
+    <string name="layer_reference_set">Fill tools now use “%1$s” as the reference layer</string>
+    <string name="layer_reference_required">Open a paint or vector layer’s settings and turn on Set as Reference Layer</string>
+    <string name="layer_reference_failed">Could not change the reference layer</string>
     <string name="selection_all_layers">All Layers</string>
     <string name="selection_tolerance">Tolerance</string>
     <string name="selection_close_gap">Gap</string>

@@ -87,28 +87,18 @@ internal fun CanvasTouchView.sampleColorAtScreenPos(screenPos: Offset) {
     pickerScreenPos?.value = samplePos
     val docPos = screenToDoc(samplePos)
 
-    // 当前图层模式：直接从底层当前图层的 PaintDevice 采样
-    if (v.pickerSampleLayers == 0 || v.pickerCurrentLayerOnly) {
-        val ix = docPos.x.toInt()
-        val iy = docPos.y.toInt()
-        val docW = if (v.docWidth > 0) v.docWidth else (v.displayBitmap?.width ?: 0)
-        val docH = if (v.docHeight > 0) v.docHeight else (v.displayBitmap?.height ?: 0)
-        if (ix in 0 until docW && iy in 0 until docH) {
-            val hex = ReverieCoreBridge.pickColorAt(ix, iy, true)
-            if (!hex.isNullOrEmpty()) {
-                try {
-                    pickerCurrentColor?.value = Color(android.graphics.Color.parseColor(hex))
-                } catch (_: Throwable) {
-                    pickerCurrentColor?.value = Color.Transparent
-                }
-            } else {
-                pickerCurrentColor?.value = Color.Transparent
-            }
-        } else {
+    if (v.pickerSampleLayers != LayerSampling.ALL) {
+        if (!docPos.x.isFinite() || !docPos.y.isFinite() ||
+            docPos.x < 0f || docPos.y < 0f || docPos.x >= v.docWidth || docPos.y >= v.docHeight) {
+            layerSampler = null
             pickerCurrentColor?.value = Color.Transparent
+            return
         }
+        val sampler = layerSampler ?: LayerColorSampler(this, v).also { layerSampler = it }
+        sampler.request(docPos.x.toInt(), docPos.y.toInt(), v.pickerSampleLayers)
         return
     }
+    layerSampler = null
 
     val tiles = v.displayTiles.drawable()
     if (tiles != null) {
