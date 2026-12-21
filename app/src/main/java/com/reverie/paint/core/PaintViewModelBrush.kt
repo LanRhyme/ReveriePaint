@@ -5,6 +5,7 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.core.brushstore.BrushDiagnostics
+import com.reverie.paint.core.brushstore.BrushFileFormat
 import com.reverie.paint.core.brushstore.BrushGroupIdMigration
 import com.reverie.paint.core.brushstore.BrushIdPrefs
 import com.reverie.paint.core.brushstore.BrushIdentity
@@ -1295,31 +1296,13 @@ import kotlinx.coroutines.withContext
     }
 
     internal suspend fun PaintViewModel.importSingleBrushInternal(
-        uri: android.net.Uri,
+        file: BrushImportFile,
         targetGroup: String? = null,
     ): BrushImportResult {
-        if (com.reverie.paint.core.brushstore.BrushStoreBootstrap.readOnly) {
-            return BrushImportResult(success = false)
-        }
+        if (BrushStoreBootstrap.readOnly) return BrushImportResult(success = false)
         return try {
             val resolver = appContext.contentResolver
-            // 同时取 DISPLAY_NAME 与 SIZE: 后者用于在读取前就挡住超大画笔包 (整包进内存)
-            val (queriedName, queriedSize) = runCatching {
-                resolver.query(uri, null, null, null, null)?.use { cursor ->
-                    val nameIndex = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    val sizeIndex = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
-                    if (cursor.moveToFirst()) {
-                        val name = if (nameIndex >= 0 && !cursor.isNull(nameIndex)) cursor.getString(nameIndex) else null
-                        val size = if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else -1L
-                        name to size
-                    } else {
-                        null to -1L
-                    }
-                }
-            }.getOrNull() ?: (null to -1L)
-            val filename = queriedName ?: uri.lastPathSegment?.substringAfterLast("/")
-                ?: "import_${System.currentTimeMillis()}"
-            val fileSize = queriedSize
+            val (uri, filename, fileSize) = file
 
             val presetDir = ResourceDirs.presets(appContext.filesDir)
             if (!presetDir.exists()) presetDir.mkdirs()
@@ -1330,7 +1313,8 @@ import kotlinx.coroutines.withContext
 
             val chosenGroup = targetGroup?.trim()?.takeIf { it.isNotEmpty() }
 
-            if (com.reverie.paint.core.brushstore.BrushImportPipeline.isPreset(filename)) {
+            val format = file.format
+            if (format == BrushFileFormat.PRESET) {
                 @Suppress("DEPRECATION")
                 if (fileSize > AbrParser.MAX_IMPORT_BYTES) {
                     notifyImportTooLarge()
@@ -1358,7 +1342,7 @@ import kotlinx.coroutines.withContext
                     saveBrushGroups()
                 }
                 BrushImportResult(success = true, presetName = presetName, groupName = group)
-            } else if (filename.endsWith(".abr", ignoreCase = true)) {
+            } else if (format == BrushFileFormat.PHOTOSHOP) {
                 val packBaseName = filename.substringBeforeLast(".").trim().ifBlank { "ABR" }
                 val targetGroupName = canonicalBrushGroupId(chosenGroup ?: packBaseName)
 
@@ -1522,7 +1506,9 @@ import kotlinx.coroutines.withContext
                     groupName = targetGroupName,
                     count = importedPresetNames.size,
                 )
-            } else if (filename.endsWith(".png", true) || filename.endsWith(".gbr", true) || filename.endsWith(".gih", true)) {
+            } else if (format == BrushFileFormat.PNG || format == BrushFileFormat.GIMP ||
+                format == BrushFileFormat.GIMP_PIPE
+            ) {
                 val bytes = resolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: return BrushImportResult(success = false)
                 val registered = com.reverie.paint.core.brushstore.BrushStoreBootstrap.resourceStore(appContext.filesDir).register(
@@ -1549,7 +1535,7 @@ import kotlinx.coroutines.withContext
                     )
                 }
                 BrushImportResult(success = created, presetName = presetName, groupName = group)
-            } else if (filename.endsWith(".bundle", true) || filename.endsWith(".zip", true)) {
+            } else if (format == BrushFileFormat.BUNDLE || format == BrushFileFormat.ZIP) {
                 val defaultGroupName = chosenGroup ?: filename.substringBeforeLast(".")
                     .removeSuffix(".bundle")
                     .removeSuffix(".zip")
@@ -1626,5 +1612,3 @@ import kotlinx.coroutines.withContext
         val hasLetter = trimmed.any { it.isLetter() }
         return if (hasLetter) trimmed else "${packBaseName}_$trimmed"
     }
-
-    /** 导入外部笔刷文件 (.kpp, .bundle, .gbr, .png, .abr, .zip) */

@@ -1043,6 +1043,9 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
             onDismiss = { vm.pendingExternalBrushUris = null },
         )
     }
+    vm.brushImportConfirmation?.let {
+        com.reverie.paint.ui.dialog.BrushCompatibilityDialog(it)
+    }
 
     // 崩溃诊断弹窗：检测上次未提示的崩溃日志
     var pendingCrashLog by androidx.compose.runtime.remember {

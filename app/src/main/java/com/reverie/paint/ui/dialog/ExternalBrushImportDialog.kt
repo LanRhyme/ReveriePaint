@@ -47,20 +47,46 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.BrushGroupIds
+import com.reverie.paint.core.BrushImportConfirmation
 import com.reverie.paint.core.PaintViewModel
+import com.reverie.paint.core.brushstore.BrushFileFormat
 import com.reverie.paint.core.canonicalBrushGroupId
 import com.reverie.paint.core.importBrushesFromUris
 import com.reverie.paint.core.queryFileName
+import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.brush.brushCategoryDisplayName
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Motion
 import com.reverie.paint.ui.theme.Theme
+
+@Composable
+internal fun BrushCompatibilityDialog(request: BrushImportConfirmation) {
+    val labels = request.formats.mapNotNull { format ->
+        stringResource(
+            when (format) {
+                BrushFileFormat.PHOTOSHOP -> R.string.brush_format_photoshop
+                BrushFileFormat.GIMP -> R.string.brush_format_gimp
+                BrushFileFormat.GIMP_PIPE -> R.string.brush_format_gimp_pipe
+                BrushFileFormat.PNG -> R.string.brush_format_png
+                BrushFileFormat.ZIP -> R.string.brush_format_zip
+                BrushFileFormat.PRESET, BrushFileFormat.BUNDLE, BrushFileFormat.UNKNOWN -> return@mapNotNull null
+            },
+        )
+    }
+    ReConfirmDialog(
+        title = stringResource(R.string.brush_compatibility_title),
+        message = stringResource(R.string.brush_compatibility_message, labels.joinToString("\n")),
+        confirmText = stringResource(R.string.brush_compatibility_continue),
+        iconRes = R.drawable.ic_alert_triangle,
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        onConfirm = { request.decision.complete(true) },
+        onDismiss = { request.decision.complete(false) },
+    )
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -128,6 +154,11 @@ fun ExternalBrushImportDialog(
     var isCustomGroupMode by remember { mutableStateOf(false) }
     var customGroupName by remember { mutableStateOf("") }
 
+    val singleSuccess = stringResource(
+        R.string.toast_brush_import_success_single, fileNames.first().substringBeforeLast('.'),
+    )
+    val multipleSuccess = stringResource(R.string.toast_brush_import_success_multiple)
+    val failureMessage = stringResource(R.string.brush_studio_toast_import_failed)
     ReDialogSurface(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(Theme.corners.dialog),
@@ -352,15 +383,12 @@ fun ExternalBrushImportDialog(
                         }
                         onDismiss()
                         vm.importBrushesFromUris(uris, targetGroup = targetGroup) { success, count ->
-                            if (success) {
-                                val msg = if (count == 1) {
-                                    val name = fileNames.firstOrNull()?.substringBeforeLast('.') ?: ""
-                                    context.getString(R.string.toast_brush_import_success_single, name)
-                                } else {
-                                    context.getString(R.string.toast_brush_import_success_multiple, count)
-                                }
-                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            val message = when {
+                                !success -> failureMessage
+                                isSingle -> singleSuccess
+                                else -> multipleSuccess.format(count)
                             }
+                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),

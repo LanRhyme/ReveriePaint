@@ -3855,6 +3855,14 @@
 
     <!-- External Brush Import -->
     <string name="brush_import_dialog_title_single">导入笔刷</string>
+    <string name="brush_compatibility_title">笔刷兼容性提示</string>
+    <string name="brush_compatibility_message">%1$s\n\n各软件的笔刷引擎不同，无法完全复刻原笔刷的压感、纹理和混色效果\n\n请仅导入自制或已获授权在此转换和使用的笔刷，未经许可请勿转发或出售</string>
+    <string name="brush_compatibility_continue">继续导入</string>
+    <string name="brush_format_photoshop">Adobe Photoshop（.abr）</string>
+    <string name="brush_format_gimp">GIMP（.gbr）</string>
+    <string name="brush_format_gimp_pipe">GIMP（.gih）</string>
+    <string name="brush_format_png">PNG 图片 · 仅用作笔尖，无法确定来源软件</string>
+    <string name="brush_format_zip">ZIP 压缩包 · 无法确定来源软件，仅导入其中的 Krita 和 MyPaint 预设</string>
     <string name="brush_import_dialog_title_multiple">批量导入笔刷 (%d)</string>
     <string name="brush_import_dialog_desc_single">将笔刷预设或笔刷包导入至应用笔刷库</string>
     <string name="brush_import_dialog_desc_multiple">检测到 %d 个笔刷文件，选择归属分组后导入</string>

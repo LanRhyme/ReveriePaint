@@ -258,6 +258,8 @@ class PaintViewModel : ViewModel() {
     var customBrushGroups by mutableStateOf<List<String>>(emptyList())
     /** 笔刷导入进度: Pair(当前处理数, 总数), 非导入状态时为 null */
     var brushImportProgress by mutableStateOf<Pair<Int, Int>?>(null)
+    internal val brushImportMutex = kotlinx.coroutines.sync.Mutex()
+    internal var brushImportConfirmation by mutableStateOf<BrushImportConfirmation?>(null)
 
     // Custom display order of presets (persisted, 笔刷 id); empty = default (sorted)
     var brushOrder by mutableStateOf<List<String>>(emptyList())

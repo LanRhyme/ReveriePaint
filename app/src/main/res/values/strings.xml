@@ -3918,6 +3918,14 @@
 
     <!-- External Brush Import -->
     <string name="brush_import_dialog_title_single">Import Brush</string>
+    <string name="brush_compatibility_title">Brush compatibility</string>
+    <string name="brush_compatibility_message">%1$s\n\nBrush engines differ. Pressure, texture and blending cannot be reproduced exactly.\n\nOnly import brushes you created or have permission to convert and use here. Do not redistribute them without permission.</string>
+    <string name="brush_compatibility_continue">Continue import</string>
+    <string name="brush_format_photoshop">Adobe Photoshop (.abr)</string>
+    <string name="brush_format_gimp">GIMP (.gbr)</string>
+    <string name="brush_format_gimp_pipe">GIMP (.gih)</string>
+    <string name="brush_format_png">PNG image · Brush tip only, source app unknown</string>
+    <string name="brush_format_zip">ZIP archive · Source app unknown, only Krita and MyPaint presets will be imported</string>
     <string name="brush_import_dialog_title_multiple">Import Brushes (%d)</string>
     <string name="brush_import_dialog_desc_single">Import brush preset or bundle to the brush library</string>
     <string name="brush_import_dialog_desc_multiple">Detected %d brush files, choose target group to import</string>

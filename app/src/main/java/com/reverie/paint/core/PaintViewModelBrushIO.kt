@@ -4,14 +4,72 @@
 
 package com.reverie.paint.core
 
-import com.reverie.paint.core.brushstore.BrushImportPipeline
-import com.reverie.paint.core.brushstore.ResourceDirs
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
+import com.reverie.paint.core.brushstore.BrushFileFormat
+import com.reverie.paint.core.brushstore.BrushImportPipeline
+import com.reverie.paint.core.brushstore.ResourceDirs
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+internal class BrushImportConfirmation(val formats: List<BrushFileFormat>) {
+    val decision = CompletableDeferred<Boolean>()
+}
+
+/** Freeze provider metadata once so that the confirmed format is also the one we dispatch. */
+internal data class BrushImportFile(val uri: Uri, val name: String, val size: Long) {
+    val format = BrushFileFormat.of(name)
+}
+
+private fun PaintViewModel.describeBrush(uri: Uri): BrushImportFile {
+    val fallback = uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+    val columns = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+    return runCatching {
+        appContext.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val name = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            val size = cursor.getColumnIndex(OpenableColumns.SIZE)
+            BrushImportFile(
+                uri,
+                if (name >= 0 && !cursor.isNull(name)) cursor.getString(name) else fallback,
+                if (size >= 0 && !cursor.isNull(size)) cursor.getLong(size) else -1L,
+            )
+        }
+    }.getOrNull() ?: BrushImportFile(uri, fallback, -1L)
+}
+
+private fun PaintViewModel.launchBrushImport(
+    uris: List<Uri>,
+    onCancel: () -> Unit,
+    runImport: suspend (List<BrushImportFile>) -> Unit,
+) {
+    viewModelScope.launch {
+        brushImportMutex.withLock {
+            val files = withContext(Dispatchers.IO) { uris.map { describeBrush(it) } }
+            val formats = BrushFileFormat.warnings(files.map { it.format })
+            if (formats.isNotEmpty()) {
+                val request = BrushImportConfirmation(formats)
+                brushImportConfirmation = request
+                val approved = try {
+                    request.decision.await()
+                } finally {
+                    brushImportConfirmation = null
+                }
+                if (!approved) {
+                    onCancel()
+                    return@withLock
+                }
+            }
+            withContext(Dispatchers.IO) { runImport(files) }
+        }
+    }
+}
 
 /** Keep the same order as the imported presets, including the first one selected after reload. */
 internal fun importedBrushGroups(
@@ -33,8 +91,8 @@ internal fun importedBrushGroups(
         targetGroup: String? = null,
         onComplete: ((Boolean) -> Unit)? = null
     ): Boolean {
-        viewModelScope.launch(Dispatchers.IO) {
-            val result = importSingleBrushInternal(uri, targetGroup)
+        launchBrushImport(listOf(uri), onCancel = { onComplete?.invoke(false) }) { files ->
+            val result = importSingleBrushInternal(files.single(), targetGroup)
             withContext(Dispatchers.Main) {
                 if (result.success) {
                     if (result.groupName != null) {
@@ -71,15 +129,16 @@ internal fun importedBrushGroups(
     internal fun PaintViewModel.importBrushesFromUris(
         uris: List<android.net.Uri>,
         targetGroup: String? = null,
+        onCancel: () -> Unit = {},
         onComplete: ((Boolean, Int) -> Unit)? = null
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
+        launchBrushImport(uris, onCancel) { files ->
             var successCount = 0
             var lastPreset: String? = null
             var lastGroup: String? = targetGroup
 
-            for (u in uris) {
-                val res = importSingleBrushInternal(u, targetGroup)
+            for (file in files) {
+                val res = importSingleBrushInternal(file, targetGroup)
                 if (res.success) {
                     successCount++
                     if (res.presetName != null) lastPreset = res.presetName

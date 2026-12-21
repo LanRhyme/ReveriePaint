@@ -845,15 +845,18 @@ internal fun PaintViewModel.importPluginBrushes(id: String) {
             return@launch
         }
         withContext(Dispatchers.Main) {
-            importBrushesFromUris(uris, targetGroup = plugin.displayName) { _, count ->
+            fun finishImport() {
                 pluginBrushImportBusy = false
+                viewModelScope.launch(Dispatchers.IO) { staging.deleteRecursively() }
+            }
+            importBrushesFromUris(uris, targetGroup = plugin.displayName, onCancel = ::finishImport) { _, count ->
+                finishImport()
                 if (count > 0) {
                     PluginDiagnostics.log("brush.import", "id" to id, "count" to count)
                     showActionToast(R.string.plugin_brush_imported, null, count)
                 } else {
                     showActionToast(R.string.plugin_brush_import_failed)
                 }
-                viewModelScope.launch(Dispatchers.IO) { staging.deleteRecursively() }
             }
         }
     }
