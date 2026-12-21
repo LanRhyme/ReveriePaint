@@ -66,12 +66,13 @@ bool ReverieCore::editVectorInk(int index, int action, const float *samples, int
 {
     using namespace reverie::ink;
     const auto live = gestureId ? takeVectorPreview(gestureId) : nullptr;
-    if (gestureId && (!live || (action != Draw && action != Trim))) return false;
+    if (gestureId && (!live || (action != Draw && action != Trim && action != Erase))) return false;
     if (!m_document || m_collabActive || index <= 0 || index >= m_layers.size() ||
         m_strokeBatchOpen || m_pluginStrokeOpen || action < Draw || action > Clear) return false;
     const LayerEntry &e = m_layers[index];
     if (!e.node || e.nodeType != NodeTypeVector || e.locked || e.background) return false;
-    if (action != Clear && (index != m_currentLayer || !e.node->isEditable() || hasSelection())) return false;
+    if (action != Clear && (index != m_currentLayer || !e.node->isEditable())) return false;
+    if (action != Clear && action != Draw && action != Erase && hasSelection()) return false;
     const auto before = reverie::vectorInk(e.node);
     auto dev = layerPaintDeviceFor(e);
     if (!before || !dev || !dev->dataManager() || dev->dataManager()->hasCurrentMemento()) return false;
@@ -81,10 +82,20 @@ bool ReverieCore::editVectorInk(int index, int action, const float *samples, int
         return paintVectorBrush(line, bridge, *before, m_brushPreset, m_brushResources,
                                 m_document, size, m_brushSecondaryColor, live);
     };
-    const auto after = action == Trim && live
-        ? finishVectorTrim(live, *before, samples, count, radius, dirty)
+    auto after = (action == Trim || action == Erase) && live
+        ? finishVectorTrim(live, *before, samples, count, radius, dirty, action == Erase)
         : edit(*before, Action(action), samples, count, size, color, radius, dirty, paint);
     if (!after) return false;
+    if (action == Draw && hasSelection()) {
+        auto clipped = std::make_shared<Drawing>(*before);
+        Drawing selected;
+        const auto mask = vectorSelectionRegion(m_selection, m_document->bounds());
+        if (!splitRegion(Drawing{{after->strokes.last()}}, mask, nullptr, &selected, dirty) ||
+            selected.strokes.isEmpty()) return false;
+        clipped->strokes += selected.strokes;
+        if (!validDrawing(*clipped)) return false;
+        after = std::move(clipped);
+    }
     dirty &= QRect(0, 0, m_docWidth, m_docHeight);
     if (dirty.isEmpty() && action != Clear) return false;
 
@@ -122,5 +133,149 @@ bool renderVectorRegion(const reverie::ink::Drawing &drawing, KisPaintDeviceSP d
             }
         }
     }
+    return true;
+}
+
+reverie::ink::Region vectorSelectionRegion(KisSelectionSP selection, const QRect &canvas)
+{
+    using namespace reverie::ink;
+    if (!selection) return {};
+    auto pixels = selection->pixelSelection();
+    return {selection->selectedExactRect() & canvas, [pixels](QPoint origin) {
+        if (!pixels) return QImage();
+        QImage alpha(TileSide, TileSide, QImage::Format_Alpha8);
+        if (alpha.isNull()) throw std::bad_alloc();
+        pixels->readBytes(alpha.bits(), origin.x(), origin.y(), TileSide, TileSide);
+        return alpha;
+    }};
+}
+
+namespace {
+// Stage the replacement pixels before opening any document transactions.
+// A failed split, invalid transform or oversized archive leaves every target intact.
+struct VectorChange {
+    KisNodeSP node;
+    KisPaintDeviceSP device, pixels;
+    reverie::ink::Snapshot before, after;
+    QRect dirty;
+
+    bool prepare(KisNodeSP target, reverie::ink::Snapshot updated, QRect area)
+    {
+        node = target;
+        device = node->paintDevice();
+        before = reverie::vectorInk(node.data());
+        if (!before || !device || !device->dataManager() || device->dataManager()->hasCurrentMemento()) return false;
+        after = std::move(updated);
+        dirty = area;
+        pixels = new KisPaintDevice(device->colorSpace());
+        return renderVectorRegion(*after, pixels, dirty);
+    }
+
+    KUndo2Command *command()
+    {
+        const auto label = kundo2_i18n("Vector ink");
+        KisTransaction txn(label, device);
+        KisPainter painter(device);
+        painter.setCompositeOpId(COMPOSITE_COPY);
+        painter.bitBlt(dirty.topLeft(), pixels, dirty);
+        painter.end();
+        device->setDirty(dirty);
+        return new ReverieCompositeCommand(label, {
+            txn.endAndTake(), new InkCommand(node, before, after)
+        });
+    }
+};
+} // namespace
+
+bool ReverieCore::prepareVectorTransforms(const QVector<int> &indices, const QTransform &matrix,
+                                           bool copyOnly, QVector<KUndo2Command *> &children)
+{
+    using namespace reverie::ink;
+    QVector<VectorChange> pending;
+    const auto canvas = m_document->bounds();
+    for (int index : indices) {
+        const auto &e = m_layers[index];
+        if (e.nodeType != NodeTypeVector) continue;
+        if (m_collabActive || !e.node || !e.node->isEditable()) return false;
+        const auto before = reverie::vectorInk(e.node);
+        if (!before) return false;
+        const auto selection = hasSelection() ? vectorSelectionRegion(m_selection, canvas) : Region{};
+        auto after = std::make_shared<Drawing>();
+        QRect dirty;
+        if (!transformRegion(*before, selection, matrix, copyOnly, *after, dirty)) return false;
+        dirty &= canvas;
+        if (dirty.isEmpty()) continue;
+        VectorChange change;
+        if (!change.prepare(KisNodeSP(e.node), after, dirty)) return false;
+        pending.append(std::move(change));
+    }
+    for (auto &change : pending) {
+        children.append(change.command());
+        bumpLayerThumbGen(change.node.data());
+    }
+    return true;
+}
+
+KUndo2Command *makeVectorSelectionCommand(KisNodeSP source, KisNodeSP dest, KisSelectionSP selection,
+                                         const QRect &canvas, bool cut, bool &success)
+{
+    using namespace reverie::ink;
+    success = false;
+    const auto before = reverie::vectorInk(source.data());
+    if (!before || (cut && !source->isEditable())) return nullptr;
+    auto remaining = std::make_shared<Drawing>();
+    auto selected = std::make_shared<Drawing>();
+    QRect dirty;
+    if (!splitRegion(*before, vectorSelectionRegion(selection, canvas), cut ? remaining.get() : nullptr,
+                     dest ? selected.get() : nullptr, dirty)) return nullptr;
+    dirty &= canvas;
+    if (dirty.isEmpty()) return nullptr;
+    if (dest) {
+        if (selected->strokes.isEmpty() || !renderVectorRegion(*selected, dest->paintDevice(), dirty))
+            return nullptr;
+        reverie::setVectorInk(dest.data(), selected);
+        dest->paintDevice()->setDirty(dirty);
+    }
+    VectorChange change;
+    if (cut && !change.prepare(source, remaining, dirty)) return nullptr;
+    success = true;
+    return cut ? change.command() : nullptr;
+}
+
+bool ReverieCore::clearVectorRegion(const QVector<QPoint> &points)
+{
+    using namespace reverie::ink;
+    auto *node = m_layers[m_currentLayer].node;
+    if (!m_document || m_collabActive || !node || !node->isEditable()) return false;
+    const auto canvas = m_document->bounds();
+    auto before = reverie::vectorInk(node);
+    if (!before) return false;
+    const QPolygon polygon(points);
+    const auto selection = hasSelection() ? vectorSelectionRegion(m_selection, canvas) : Region{};
+    Region mask{polygon.boundingRect().intersected(canvas), [&](QPoint origin) {
+        QImage alpha(TileSide, TileSide, QImage::Format_Alpha8);
+        if (alpha.isNull()) throw std::bad_alloc();
+        alpha.fill(0);
+        QPainter painter(&alpha);
+        painter.translate(-origin);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(Qt::white);
+        painter.drawPolygon(polygon);
+        if (selection.tile) {
+            painter.setCompositionMode(QPainter::CompositionMode_DestinationIn);
+            painter.drawImage(origin, selection.tile(origin));
+        }
+        painter.end();
+        return alpha;
+    }};
+    auto after = std::make_shared<Drawing>();
+    QRect dirty;
+    if (!splitRegion(*before, mask, after.get(), nullptr, dirty) || dirty.isEmpty()) return false;
+    VectorChange change;
+    if (!change.prepare(KisNodeSP(node), after, dirty)) return false;
+    pushUndoCommand(change.command());
+    bumpLayerThumbGen(node);
+    markDirty(dirty);
     return true;
 }

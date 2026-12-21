@@ -299,6 +299,7 @@ add_library(reverie_core SHARED
     ReverieCoreLayers.cpp
     ReverieCoreVector.cpp
     VectorInk.cpp
+    VectorInkRegion.cpp
     VectorInkTexture.cpp
     VectorInkCodec.cpp
     ReverieCoreVectorBrush.cpp

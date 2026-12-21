@@ -437,7 +437,7 @@ internal fun CanvasTouchView.handleToolDown(
     val activeLayer = v.layers.firstOrNull { it.index == v.currentLayerIndex }
 
     if (activeLayer?.nodeType == com.reverie.paint.model.LayerNodeType.VECTOR &&
-        (isInkingTool || t == Tool.LIQUIFY || t == Tool.TRANSFORM)
+        (isInkingTool || t == Tool.LIQUIFY)
     ) {
         // Don't let a rejected contact start a late raster stroke on MOVE.
         toolBlockedUntilUp = true

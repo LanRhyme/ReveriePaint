@@ -546,16 +546,24 @@ int ReverieCore::copySelectionToNewLayer(bool cut)
     KisPaintDeviceSP dstDev = newLayer->paintDevice();
     if (!dstDev) return -1;
 
-    // Copy selected pixels from srcDev to dstDev
-    KisPainter p(dstDev);
-    p.setSelection(m_selection);
-    p.bitBlt(selBounds.topLeft(), srcDev, selBounds);
-    p.end();
-    dstDev->setDirty(selBounds);
+    KUndo2Command *vectorCut = nullptr;
+    if (src.nodeType == NodeTypeVector) {
+        if (m_collabActive) return -1;
+        bool ok = false;
+        vectorCut = makeVectorSelectionCommand(KisNodeSP(src.node), newLayer, m_selection, canvasRect, cut, ok);
+        if (!ok) return -1;
+        if (cut) bumpLayerThumbGen(src.node);
+    } else {
+        KisPainter p(dstDev);
+        p.setSelection(m_selection);
+        p.bitBlt(selBounds.topLeft(), srcDev, selBounds);
+        p.end();
+        dstDev->setDirty(selBounds);
+    }
 
     KisPaintDeviceSP cutCollabBefore = cut ? collabSnapshotLayerBefore(srcLayerIdx) : KisPaintDeviceSP();
     KisNodeSP sourceNode = src.node;
-    if (cut) {
+    if (cut && !vectorCut) {
         invalidateRedoState("cut-selection");
         KisTransaction *cutTxn = new KisTransaction(kundo2_i18n("Cut Selection"), srcDev, nullptr, -1, nullptr);
         srcDev->clearSelection(m_selection);
@@ -568,7 +576,9 @@ int ReverieCore::copySelectionToNewLayer(bool cut)
     KisNodeSP parent;
     currentInsertPosition(m_layers, m_currentLayer, above, parent, image);
     applyAutoClipIfBetweenClipped(newLayer, above);
-    pushUndoCommand(new KisImageLayerAddCommand(image, newLayer, parent, above));
+    auto *add = new KisImageLayerAddCommand(image, newLayer, parent, above);
+    if (vectorCut) pushUndoCommand(new ReverieCompositeCommand(kundo2_i18n("Cut Selection"), {vectorCut, add}));
+    else pushUndoCommand(add);
 
     // 图像被撤销宏锁住 (对称笔画进行中) 时不等: 锁住的调度器排不空, waitForDone 会卡死;
     // 锁住期间也没有 worker 在跑, 不存在要等的并发写者 (见 RenderLockGate.h)。
@@ -632,7 +642,16 @@ bool ReverieCore::copyCanvasToClipboard(bool cut)
     painter.end();
     // Do not replace a valid clipboard or cut pixels on an empty selection.
     if (copied->exactBounds().isEmpty()) return false;
-    if (cut) {
+    if (cut && m_layers[m_currentLayer].nodeType == NodeTypeVector) {
+        if (m_collabActive) return false;
+        auto *node = m_layers[m_currentLayer].node;
+        bool ok = false;
+        auto *command = makeVectorSelectionCommand(KisNodeSP(node), {}, selection, m_document->bounds(), true, ok);
+        if (!ok || !command) return false;
+        pushUndoCommand(command);
+        bumpLayerThumbGen(node);
+        markDirty(bounds);
+    } else if (cut) {
         KisPaintDeviceSP collabBefore = collabSnapshotLayerBefore(m_currentLayer);
         KisTransaction txn(kundo2_i18n("Cut"), srcDev);
         if (selection) srcDev->clearSelection(selection);

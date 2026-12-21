@@ -348,6 +348,19 @@ bool correctWidth(Stroke &line, const QVector<Point> &path, const QRectF &box, f
 }
 } // namespace
 
+void appendRange(QVector<Point> &out, const Stroke &line, double from, double to)
+{
+    appendPart(out, line, from, to);
+}
+
+bool validDrawing(const Drawing &drawing)
+{
+    if (drawing.strokes.size() > MaxStrokes) return false;
+    qsizetype total = 0;
+    for (const auto &s : drawing.strokes) total += s.points.size();
+    return total <= MaxPoints && fitsArchive(drawing);
+}
+
 struct TrimSession::State {
     const Drawing before;
     const double radius;
@@ -427,9 +440,7 @@ struct TrimSession::State {
             }
             if (out.size() > MaxStrokes) return false;
         }
-        qsizetype total = 0;
-        for (const auto &s : std::as_const(out)) total += s.points.size();
-        if (total > MaxPoints || !fitsArchive(*result)) return false;
+        if (!validDrawing(*result)) return false;
         after = std::move(result);
         return true;
     }
@@ -538,10 +549,7 @@ Snapshot edit(const Drawing &before, Action action, const float *xyz, int count,
     }
     default: return {};
     }
-    if (dirty.isEmpty() || lines.size() > MaxStrokes) return {};
-    qsizetype total = 0;
-    for (const auto &s : std::as_const(lines)) total += s.points.size();
-    return total <= MaxPoints && fitsArchive(*result) ? result : nullptr;
+    return !dirty.isEmpty() && validDrawing(*result) ? result : nullptr;
 }
 
 void render(const Drawing &drawing, QImage &tile, const QPoint &origin)

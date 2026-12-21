@@ -23,21 +23,34 @@ import dev.chrisbanes.haze.HazeState
 @Composable
 internal fun VectorInkPanel(vm: PaintViewModel, erasing: Boolean, hazeState: HazeState?) {
     var expanded by remember(vm.currentLayerIndex) { mutableStateOf(true) }
-    val mode = if (erasing) VectorInkMode.TRIM else vm.vectorInkMode
+    // The first slot reflects the active drawing tool. Trim is always explicit.
+    val modes = remember(erasing) {
+        listOf(
+            if (erasing) VectorInkMode.ERASE else VectorInkMode.DRAW,
+            VectorInkMode.TRIM,
+            VectorInkMode.JOIN,
+            VectorInkMode.WIDEN,
+            VectorInkMode.NARROW,
+        )
+    }
+    val mode = if (erasing) VectorInkMode.ERASE else vm.vectorInkMode
     val colors = Theme.current
     ToolFloatPanel(vm = vm, hazeState = hazeState) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (expanded) {
                 LiquidSegmentedBar(
-                    count = VectorInkMode.entries.size,
-                    selectedIndex = mode.ordinal,
+                    count = modes.size,
+                    selectedIndex = modes.indexOf(mode),
                     onSelect = {
-                        vm.vectorInkMode = VectorInkMode.entries[it]
-                        if (erasing) vm.applyTool(Tool.BRUSH.id)
+                        if (modes[it] != VectorInkMode.ERASE) {
+                            vm.vectorInkMode = modes[it]
+                            if (erasing) vm.applyTool(Tool.BRUSH.id)
+                        }
                     },
                     modifier = Modifier.widthIn(max = 360.dp).weight(1f, fill = false).fillMaxWidth().height(36.dp),
                 ) { i, selected ->
-                    val label = when (VectorInkMode.entries[i]) {
+                    val label = when (modes[i]) {
+                        VectorInkMode.ERASE -> R.string.tool_eraser
                         VectorInkMode.DRAW -> R.string.vector_ink_draw
                         VectorInkMode.TRIM -> R.string.vector_ink_trim
                         VectorInkMode.JOIN -> R.string.vector_ink_join

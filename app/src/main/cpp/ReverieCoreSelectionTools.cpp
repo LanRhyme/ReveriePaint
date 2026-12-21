@@ -697,7 +697,6 @@ QRect ReverieCore::contentBounds(const QVector<int> &layers)
         if (idx < 0 || idx >= m_layers.size()) continue;
         const LayerEntry &e = m_layers[idx];
         if (e.isGroup || e.background || e.locked || e.nodeType == NodeTypeAdjustment || e.nodeType == NodeTypeClone ||
-            e.nodeType == NodeTypeVector ||
             e.nodeType == NodeTypeFilterMask || e.nodeType == NodeTypeTransformMask || e.nodeType == NodeTypeSelectionMask) {
             continue;
         }

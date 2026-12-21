@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Build with VectorInk{,Texture,Codec}.cpp, -Iapp/src/main/cpp, -lz and Qt6Gui.
+// Build with VectorInk{,Texture,Codec,Region}.cpp, -Iapp/src/main/cpp, -lz and Qt6Gui.
 #include "VectorInk.h"
+#include <QPainter>
 #include <cassert>
 #include <cmath>
 
@@ -121,6 +122,120 @@ static void checkContinuousTrim()
     assert(center && center->strokes.size() == 1 && center->strokes.first().closed());
 }
 
+static void checkRegionEdits()
+{
+    const QRect canvas(0, 0, 400, 160);
+    const auto brush = std::make_shared<Brush>(Brush{"tip", 3, 20});
+    Stroke line{0xff225577, {}, {}, {}};
+    line.points.append({{10, 40}, 20, .5f, 0, 0, 0, 0, brush});
+    line.points.append({{310, 40}, 20, 1, 0, 0, 0, 100, brush});
+    for (int x = 10; x < 310; x += 100) {
+        QImage img(100, 20, QImage::Format_ARGB32);
+        img.fill(qRgba(34, 85, 119, 160));
+        appendPatch(line.ink, img, QPoint(x, 30));
+    }
+    line.updateBounds();
+    const Drawing before{{line}};
+    auto pixels = [&](const Drawing &drawing) {
+        QImage img(canvas.size(), QImage::Format_ARGB32);
+        render(drawing, img, {});
+        return img;
+    };
+    auto original = pixels(before);
+    const float sweep[] = {128, 10, 1, 0, 0, 0, 0, 128, 80, 1, 0, 0, 0, 8};
+    Stroke path{0, {}, {}, {}};
+    EraserMask eraser(6);
+    assert(appendSamples(path, sweep, 1, 12, false));
+    assert(eraser.advance(path.points, canvas));
+    assert(appendSamples(path, sweep + SampleStride, 1, 12, false));
+    assert(eraser.advance(path.points, canvas));
+    Drawing erased;
+    QRect dirty;
+    assert(splitRegion(before, eraser.region(), &erased, nullptr, dirty));
+    assert(erased.strokes.size() == 2);
+    assert(qAbs(erased.strokes[0].points.last().pos.x() - 122) < .01);
+    assert(qAbs(erased.strokes[1].points.first().pos.x() - 134) < .01);
+    auto result = pixels(erased);
+    assert(result.copy(0, 0, 121, 160) == original.copy(0, 0, 121, 160));
+    assert(result.copy(135, 0, 260, 160) == original.copy(135, 0, 260, 160));
+    assert(qAlpha(result.pixel(128, 40)) == 0);
+    assert(pixels(*decode(encode(erased))) == result);
+    auto oneSide = apply(std::make_shared<Drawing>(erased), Trim, {50, 40, 1});
+    assert(oneSide && oneSide->strokes.size() == 1 && pixels(*oneSide).pixel(210, 40) == original.pixel(210, 40));
+
+    // Erasing a narrow channel through a thick stroke must leave both edges.
+    EraserMask thin(3);
+    Stroke channel{0, {}, {}, {}};
+    const float along[] = {0, 40, 1, 0, 0, 0, 0, 320, 40, 1, 0, 0, 0, 8};
+    assert(appendSamples(channel, along, 2, 6, false));
+    assert(thin.advance(channel.points, canvas));
+    Drawing edges;
+    assert(splitRegion(before, thin.region(), &edges, nullptr, dirty));
+    const auto edgeInk = pixels(edges);
+    assert(!qAlpha(edgeInk.pixel(128, 40)) && qAlpha(edgeInk.pixel(128, 33)) == 160);
+    assert(qAlpha(edgeInk.pixel(128, 47)) == 160);
+
+    // Sparse input on a large canvas should only allocate tiles near the sweep.
+    EraserMask diagonal(4);
+    Stroke longPath{0, {}, {}, {}};
+    const float corners[] = {0, 0, 1, 0, 0, 0, 0, 16383, 16383, 1, 0, 0, 0, 8};
+    assert(appendSamples(longPath, corners, 2, 8, false));
+    assert(diagonal.advance(longPath.points, QRect(0, 0, 16384, 16384)));
+    assert(diagonal.changed.size() < 1024);
+    for (int i = 0; i < 16384; i += TileSide) {
+        const auto tile = diagonal.region().tile({i, i});
+        assert(!tile.isNull() && tile.constScanLine(64)[64] == 255);
+    }
+
+    const QRect box(80, 20, 140, 40);
+    const Region selection{box, [box](QPoint origin) {
+        QImage img(TileSide, TileSide, QImage::Format_Alpha8);
+        img.fill(0);
+        QPainter painter(&img);
+        painter.fillRect(box.translated(-origin), Qt::white);
+        painter.end();
+        return img;
+    }};
+    Drawing moved, copied;
+    const auto move = QTransform::fromTranslate(10, 70);
+    assert(transformRegion(before, selection, move, false, moved, dirty));
+    assert(moved.strokes.size() == 3);
+    const auto &part = moved.strokes.last();
+    assert(qAbs(part.points.first().pos.x() - 90) < .01 && qAbs(part.points.last().pos.x() - 230) < .01);
+    assert(part.points.first().pos.y() == 110 && part.points.first().brush == brush);
+    auto transformed = pixels(moved);
+    assert(transformed.copy(90, 90, 140, 40) == original.copy(box));
+    assert(!qAlpha(transformed.pixel(128, 40)) && qAlpha(transformed.pixel(230, 40)) == 160);
+    assert(transformRegion(before, selection, move, true, copied, dirty));
+    assert(copied.strokes.size() == 2 && pixels(copied).copy(box) == original.copy(box));
+    assert(pixels(*decode(encode(moved))) == transformed);
+    Drawing restricted;
+    assert(splitRegion(before, thin.region(selection), &restricted, nullptr, dirty));
+    assert(qAlpha(pixels(restricted).pixel(50, 40)) == 160 && !qAlpha(pixels(restricted).pixel(100, 40)));
+
+    Drawing scaled;
+    assert(transformRegion(before, {}, QTransform::fromScale(1.2, 2), false, scaled, dirty));
+    assert(scaled.strokes[0].points.last().pos == QPointF(372, 80));
+    const auto enlarged = pixels(scaled);
+    for (int x = 16; x < 369; ++x) assert(qAlpha(enlarged.pixel(x, 80)) == 160);
+    Drawing rotated;
+    QTransform turn;
+    turn.translate(100, 0);
+    turn.rotate(90);
+    assert(transformRegion(before, {}, turn, false, rotated, dirty));
+    assert(qAlpha(pixels(rotated).pixel(60, 125)) == 160);
+    Drawing projected;
+    const QTransform perspective(1, 0, .001, 0, 1, 0, 10, 70, 1);
+    assert(transformRegion(before, selection, perspective, false, projected, dirty));
+    assert(projected.strokes.size() == 3);
+    const auto warped = pixels(projected);
+    assert(qAlpha(warped.pixel(perspective.map(QPoint(128, 40)))) == 160);
+    assert(!qAlpha(warped.pixel(128, 40)) && warped.pixel(230, 40) == original.pixel(230, 40));
+    Drawing invalid;
+    assert(!transformRegion(before, {}, QTransform::fromScale(0, 1), false, invalid, dirty));
+    assert(pixels(before) == original);
+}
+
 static void checkTexture()
 {
     const float samples[] = {0, 20, .5f, -10, 20, 80, 0, 100, 20, 1, 30, 40, 100, 100};
@@ -190,6 +305,7 @@ int main()
 {
     checkLiveSamples();
     checkContinuousTrim();
+    checkRegionEdits();
     checkTexture();
     Snapshot empty = std::make_shared<Drawing>();
     auto base = apply(empty, Draw, {0, 20, .5f, 100, 20, 1});

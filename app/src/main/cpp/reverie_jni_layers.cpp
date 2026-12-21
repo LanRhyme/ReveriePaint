@@ -469,7 +469,7 @@ Java_com_reverie_paint_core_ReverieCoreBridge_editVectorInk(
 {
     if (!core()) return JNI_FALSE;
     const auto cleanup = qScopeGuard([gesture] { if (gesture) core()->cancelVectorPreview(gesture); });
-    if (!xyz || action < reverie::ink::Draw || action > reverie::ink::Narrow) return JNI_FALSE;
+    if (!xyz || action < reverie::ink::Draw || action > reverie::ink::Erase) return JNI_FALSE;
     const int index = core()->currentLayerIndex();
     if (index < 0 || core()->layerId(index) != quint64(id)) return JNI_FALSE;
     const int len = env->GetArrayLength(xyz);

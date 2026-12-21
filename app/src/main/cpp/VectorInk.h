@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <QHash>
+#include <QSet>
 #include <QImage>
 #include <QVector>
 #include <functional>
@@ -49,7 +51,7 @@ using Snapshot = std::shared_ptr<const Drawing>;
 using Paint = std::function<bool(Stroke &line, bool bridge)>;
 
 // Matches VectorInkMode in Kotlin. Clear is internal to the layer commands.
-enum Action { Draw, Trim, Join, Widen, Narrow, Clear };
+enum Action { Draw, Trim, Join, Widen, Narrow, Erase, Clear };
 constexpr int MaxSamples = 16384;
 constexpr int SampleStride = 7;
 constexpr int MaxBytes = 128 * 1024 * 1024;
@@ -67,6 +69,32 @@ private:
     struct State;
     std::unique_ptr<State> state;
 };
+
+// Coverage is read on demand in aligned TileSide x TileSide alpha tiles.
+// A null reader selects the entire drawing. An empty tile selects nothing.
+struct Region {
+    QRect bounds;
+    std::function<QImage(QPoint)> tile;
+};
+
+class EraserMask {
+public:
+    explicit EraserMask(float radius) : radius(radius) {}
+    bool advance(const QVector<Point> &path, const QRect &canvas);
+    Region region(const Region &selection = {}) const;
+    QSet<QPoint> changed;
+    const float radius;
+private:
+    QHash<QPoint, QImage> tiles;
+    int processed = 0;
+    QRect bounds;
+};
+
+void appendRange(QVector<Point> &out, const Stroke &line, double from, double to);
+bool splitRegion(const Drawing &source, const Region &region, Drawing *outside, Drawing *inside, QRect &dirty);
+bool transformRegion(const Drawing &source, const Region &region, const QTransform &matrix,
+                     bool copyOnly, Drawing &out, QRect &dirty);
+bool validDrawing(const Drawing &drawing);
 
 bool appendSamples(Stroke &input, const float *xyz, int count, float size, bool draw);
 Snapshot edit(const Drawing &before, Action action, const float *samples, int count,

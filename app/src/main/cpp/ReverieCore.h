@@ -1412,7 +1412,10 @@ private:
     KisPaintDeviceSP layerPaintDeviceFor(const LayerEntry &e) const;
     void collectTransformTargets(const QVector<int> &layers,
                                  QVector<KisPaintDeviceSP> &outDevices,
-                                 QVector<int> &outLayerIndices) const;
+                                 QVector<int> &outLayerIndices, bool includeVectors = false) const;
+    bool prepareVectorTransforms(const QVector<int> &indices, const QTransform &matrix, bool copyOnly,
+                                 QVector<KUndo2Command *> &children);
+    bool clearVectorRegion(const QVector<QPoint> &points);
     bool isLayerEditable(int index) const;   // background/locked check
     // Force a full synchronous recomposite of the root projection. Krita's
     // projection updates are driven by dirty-region propagation, which does

@@ -84,6 +84,9 @@ public:
     Snapshot baseline;
     Stroke path;
     std::unique_ptr<TrimSession> trim;
+    std::unique_ptr<EraserMask> eraser;
+    KisSelectionSP selection;
+    QByteArray erasePixels;
     float trimRadius = 0;
     int received = 0;
     int painted = 0;
@@ -258,17 +261,20 @@ bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *s
                                    int offset, int count, float size, quint32 color, int action, float radius)
 {
     const bool trimming = action == Trim;
-    if (trimming ? !(radius >= .05f && radius <= 10000) : action != Draw || !qAlpha(color)) return false;
+    const bool erasing = action == Erase;
+    if (action != Draw && !trimming && !erasing) return false;
+    if (action == Draw && !qAlpha(color)) return false;
+    if (!(radius >= .05f && radius <= 10000)) return false;
     const int index = m_currentLayer;
     if (!m_document || m_collabActive || m_strokeBatchOpen || m_pluginStrokeOpen ||
         !gestureId || !id || index <= 0 || index >= m_layers.size() || layerId(index) != id ||
         !(size >= .1f && size <= 2048)) return false;
     const auto &e = m_layers[index];
-    if (e.nodeType != NodeTypeVector || e.locked || !e.node->isEditable() || hasSelection()) return false;
+    if (e.nodeType != NodeTypeVector || e.locked || !e.node->isEditable() || (trimming && hasSelection())) return false;
     if (!offset) {
         cancelVectorPreview();
         KisPaintOpPresetSP preset;
-        if (!trimming && m_brushPreset && !readsPixels(m_brushPreset->paintOp().id())) {
+        if (action == Draw && m_brushPreset && !readsPixels(m_brushPreset->paintOp().id())) {
             preset = m_brushPreset->clone().dynamicCast<KisPaintOpPreset>();
             if (!preset || !preset->valid() || !preset->settings()) return false;
         }
@@ -278,7 +284,10 @@ bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *s
         m_vectorPreview->owner = e.node;
         m_vectorPreview->baseline = reverie::vectorInk(e.node);
         if (!m_vectorPreview->baseline) return false;
-        if (trimming) {
+        if (hasSelection()) m_vectorPreview->selection = m_selection;
+        if (erasing) {
+            m_vectorPreview->eraser = std::make_unique<EraserMask>(radius);
+        } else if (trimming) {
             m_vectorPreview->trim = std::make_unique<TrimSession>(*m_vectorPreview->baseline, radius);
             m_vectorPreview->trimRadius = radius;
         }
@@ -287,10 +296,35 @@ bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *s
     const auto &live = m_vectorPreview;
     if (!live || live->gesture != gestureId || live->owner.data() != e.node || live->received != offset ||
         live->baseline != reverie::vectorInk(e.node) || bool(live->trim) != trimming ||
-        !appendSamples(live->path, samples, count, size, !trimming)) return false;
+        bool(live->eraser) != erasing || !appendSamples(live->path, samples, count, size, action == Draw)) return false;
     live->received += count;
     QRect changed;
-    if (trimming) {
+    if (erasing) {
+        const QRect canvas = m_document->bounds();
+        auto dev = layerPaintDeviceFor(e);
+        if (!dev || !live->eraser->advance(live->path.points, canvas)) return false;
+        if (!live->target) {
+            live->target = new KisPaintDevice(*dev);
+            live->erasePixels.resize(TileSide * TileSide * dev->pixelSize());
+        }
+        // Always sample the original tile. Repeated visits must not apply
+        // selection feathering more than once or accumulate preview rounding.
+        const auto mask = live->eraser->region(vectorSelectionRegion(live->selection, canvas));
+        auto *pixels = reinterpret_cast<quint8 *>(live->erasePixels.data());
+        for (const auto origin : std::as_const(live->eraser->changed)) {
+            const auto tile = QRect(origin, QSize(TileSide, TileSide)) & canvas;
+            if (!tile.intersects(mask.bounds)) continue;
+            const auto alpha = mask.tile(origin);
+            if (alpha.isNull()) continue;
+            dev->readBytes(pixels, tile.x(), tile.y(), tile.width(), tile.height());
+            for (int y = 0; y < tile.height(); ++y) {
+                auto *row = pixels + y * tile.width() * dev->pixelSize();
+                dev->colorSpace()->applyInverseAlphaU8Mask(row, alpha.constScanLine(y), tile.width());
+            }
+            live->target->writeBytes(pixels, tile.x(), tile.y(), tile.width(), tile.height());
+            changed |= tile;
+        }
+    } else if (trimming) {
         if (live->trimRadius != radius || !live->trim->advance(live->path.points, changed)) return false;
         changed &= m_document->bounds();
         if (changed.isEmpty()) return true;
@@ -312,13 +346,23 @@ bool ReverieCore::previewVectorInk(quint64 id, quint64 gestureId, const float *s
 }
 
 Snapshot finishVectorTrim(const std::shared_ptr<VectorBrushStroke> &live, const Drawing &before,
-                          const float *samples, int count, float radius, QRect &dirty)
+                          const float *samples, int count, float radius, QRect &dirty, bool localErase)
 {
-    if (!live || !live->trim || live->baseline.get() != &before || radius != live->trimRadius ||
-        !samples || count < live->received || count > MaxSamples) return {};
+    if (!live || live->baseline.get() != &before || !samples ||
+        count < live->received || count > MaxSamples) return {};
+    if (localErase && (!live->eraser || radius != live->eraser->radius)) return {};
+    if (!localErase && (!live->trim || radius != live->trimRadius)) return {};
     if (count > live->received &&
         !appendSamples(live->path, samples + live->received * SampleStride, count - live->received,
                        live->size, false)) return {};
+    if (localErase) {
+        const auto canvas = live->image->bounds();
+        if (!live->eraser->advance(live->path.points, canvas)) return {};
+        auto after = std::make_shared<Drawing>();
+        const auto region = live->eraser->region(vectorSelectionRegion(live->selection, canvas));
+        if (!splitRegion(before, region, after.get(), nullptr, dirty) || dirty.isEmpty()) return {};
+        return after;
+    }
     if (!live->trim->advance(live->path.points, dirty)) return {};
     dirty |= live->dirty;
     return live->trim->result();
@@ -353,7 +397,7 @@ KisPaintLayer *ReverieCore::attachVectorPreview()
     if (!layer || layer->hasTemporaryTarget()) return nullptr;
     // A trim preview replaces this layer's pixels, including the transparent gaps.
     // Only display composition can read the copy. Saves still see the original.
-    if (live->trim) {
+    if (live->trim || live->eraser) {
         m_vectorTrimDisplay = live->target;
         return nullptr;
     }
@@ -375,7 +419,7 @@ bool paintVectorBrush(Stroke &line, bool bridge, const Drawing &before, const Ki
     QColor background = secondary;
     quint32 seed = QRandomGenerator::global()->generate();
     if (live) {
-        if (live->trim || live->baseline.get() != &before || live->image != image ||
+        if (live->trim || live->eraser || live->baseline.get() != &before || live->image != image ||
             live->size != size || live->color != line.color || live->painted > line.points.size()) return false;
         if (!live->preset) return true;
         preset = live->preset;

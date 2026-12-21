@@ -222,7 +222,8 @@ internal fun PaintViewModel.clearSelectionOverlayLocal() {
 internal fun PaintViewModel.canEraseSelectedPixels(): Boolean {
     val layer = layers.getOrNull(currentLayerIndex) ?: return false
     if (!hasSelection || isBlockingLoading || isHistoryBlockedByTransform ||
-        layer.nodeType != LayerNodeType.PAINT || layer.alphaLocked || layer.isStrokeLayer ||
+        (layer.nodeType != LayerNodeType.PAINT && layer.nodeType != LayerNodeType.VECTOR) ||
+        layer.alphaLocked || layer.isStrokeLayer ||
         layer.id in activeTextLayers || layer.id in active3DLayers || !canEditLayerInCollab(layer)
     ) return false
     var depth = layer.depth

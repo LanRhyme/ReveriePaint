@@ -149,7 +149,7 @@ internal fun PaintViewModel.commitVectorInk(
     runCore(after = {
         if (changed) {
             notifyLayerChanged(forceThumbs = false, pixelChanged = true)
-        } else {
+        } else if (mode != VectorInkMode.ERASE) {
             val message = when (mode) {
                 VectorInkMode.JOIN -> R.string.vector_ink_join_hint
                 VectorInkMode.DRAW -> R.string.vector_ink_failed

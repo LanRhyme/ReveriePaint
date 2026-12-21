@@ -147,7 +147,7 @@ object LayerMaskType {
 
 // Matches reverie::ink::Action.
 enum class VectorInkMode(val id: Int) {
-    DRAW(0), TRIM(1), JOIN(2), WIDEN(3), NARROW(4)
+    DRAW(0), TRIM(1), JOIN(2), WIDEN(3), NARROW(4), ERASE(5)
 }
 
 /** 图层节点类型定义 (对齐 ReverieCore::NodeType) */

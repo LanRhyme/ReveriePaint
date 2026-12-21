@@ -1018,9 +1018,7 @@ internal fun PaintViewModel.flushPendingToolAfterStroke() {
 
 internal fun PaintViewModel.applyTool(toolId: String, force: Boolean = false) {
     if (isQuickShapeEditing) return
-    if ((toolId == com.reverie.paint.model.Tool.TRANSFORM.id ||
-            toolId == com.reverie.paint.model.Tool.LIQUIFY.id) && !requireRasterLayer(currentLayerIndex)
-    ) return
+    if (toolId == com.reverie.paint.model.Tool.LIQUIFY.id && !requireRasterLayer(currentLayerIndex)) return
     if (isCurrentLayerText && toolId != com.reverie.paint.model.Tool.TEXT.id) {
         pendingToolIdAfterStroke = null
         showActionToast(R.string.canvas_toast_text_tool_locked, R.drawable.ic_text)

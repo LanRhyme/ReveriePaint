@@ -39,7 +39,7 @@ internal class VectorInkGesture {
     val showsEditCursor get() = active && mode != VectorInkMode.DRAW
 
     fun startPreview(vm: PaintViewModel) {
-        if (active && (mode == VectorInkMode.DRAW || mode == VectorInkMode.TRIM)) {
+        if (active && (mode == VectorInkMode.DRAW || mode == VectorInkMode.TRIM || mode == VectorInkMode.ERASE)) {
             live = VectorInkPreview(vm, layer, samples, width, color, mode, radius)
         }
     }
@@ -60,18 +60,19 @@ internal class VectorInkGesture {
         vm: PaintViewModel,
         current: PaintViewModel.LayerUiState,
         erasing: Boolean,
+        size: Double,
         rgb: Int,
         zoom: Float,
         density: Float,
     ) {
         cancel()
         layer = current.id
-        mode = if (erasing) VectorInkMode.TRIM else vm.vectorInkMode
+        mode = if (erasing) VectorInkMode.ERASE else vm.vectorInkMode
         docW = vm.docWidth.coerceAtLeast(1)
         docH = vm.docHeight.coerceAtLeast(1)
         val renderW = vm.displayTiles.drawable()?.grid?.width ?: vm.displayBitmap?.width ?: docW
         scale = (zoom * renderW / docW).coerceAtLeast(.001f)
-        width = vm.brushSize.toFloat().coerceIn(.1f, 2048f)
+        width = size.toFloat().coerceIn(.1f, 2048f)
         radius = if (mode == VectorInkMode.TRIM) (10f * density / scale).coerceIn(.1f, 10000f) else width * .5f
         val alpha = (vm.brushOpacity * 255).roundToInt().coerceIn(0, 255)
         color = (rgb and 0xFFFFFF) or (alpha shl 24)
@@ -96,7 +97,7 @@ internal class VectorInkGesture {
             val d = hypot(dx, dy)
             if (d * scale < .5f) return
             when (mode) {
-                VectorInkMode.DRAW, VectorInkMode.TRIM -> Unit
+                VectorInkMode.DRAW, VectorInkMode.TRIM, VectorInkMode.ERASE -> Unit
                 VectorInkMode.JOIN -> {
                     path.moveTo(x, y)
                     path.lineTo(pos.x, pos.y)
@@ -145,7 +146,7 @@ internal class VectorInkGesture {
             val widthTool = mode == VectorInkMode.WIDEN || mode == VectorInkMode.NARROW
             paint.strokeWidth = if (widthTool) radius * 2 else 2f / scale
             if (widthTool) paint.alpha = 70
-            if (mode != VectorInkMode.TRIM) canvas.drawPath(path, paint)
+            if (widthTool || mode == VectorInkMode.JOIN) canvas.drawPath(path, paint)
             paint.alpha = 255
             paint.strokeWidth = 2f / scale
             canvas.drawCircle(samples[length - STRIDE], samples[length - STRIDE + 1], radius, paint)
@@ -165,15 +166,19 @@ internal fun CanvasTouchView.beginVectorInk(
     rotation: Double,
     timeMs: Long,
 ) {
+    val erasing = tool == Tool.ERASER || v.isEraserMode
     when {
         v.collab.isActive -> v.showActionToast(R.string.collab_layer_type_unsupported, R.drawable.ic_lock)
         tool != Tool.BRUSH && tool != Tool.ERASER ->
             v.showActionToast(R.string.vector_ink_rasterize, R.drawable.ic_rasterize)
-        v.hasSelection -> v.showActionToast(R.string.vector_ink_selection, R.drawable.ic_select)
+        v.hasSelection && !erasing && v.vectorInkMode != VectorInkMode.DRAW ->
+            v.showActionToast(R.string.vector_ink_selection, R.drawable.ic_select)
         else -> {
             val gesture = vectorInk ?: VectorInkGesture().also { vectorInk = it }
             gesture.begin(
-                v, layer, tool == Tool.ERASER || v.isEraserMode, resolveBrushColorCached(v.brushColor),
+                v, layer, erasing,
+                if (tool == Tool.ERASER && this.tool != Tool.ERASER) v.getToolEffectiveSize("eraser") else v.brushSize,
+                resolveBrushColorCached(v.brushColor),
                 canvasFitScale * canvasZoom, density,
             )
             beginStrokeTilt(tiltX, tiltY, pos.x, pos.y)
