@@ -125,6 +125,7 @@ class ReplayVerifyReceiver : BroadcastReceiver() {
         // newcanvas 模式不读工程 (用于在空白画布上跑性能/录制对照)
         val useNewCanvas = intent.getStringExtra("newcanvas") != null
         val verifyClear = useNewCanvas && intent.getStringExtra("clearverify") != null
+        val layerHistory = intent.getStringExtra("layerhistory")
         val parsed = if (useNewCanvas) {
             null
         } else {
@@ -146,8 +147,11 @@ class ReplayVerifyReceiver : BroadcastReceiver() {
         val t0 = SystemClock.elapsedRealtime()
         if (intent.getStringExtra("newcanvas") != null) {
             // 新建画布: 录制流短, 便于验证"录制->回放"的单个操作 (老工程的链太长, 解码困难)
-            if (intent.getStringExtra("celverify") != null || verifyClear) vm.startPainting(64, 64)
-            else vm.startPainting(1200, 900)
+            if (intent.getStringExtra("celverify") != null || verifyClear || layerHistory != null) {
+                vm.startPainting(64, 64)
+            } else {
+                vm.startPainting(1200, 900)
+            }
         } else {
             parsed?.let { vm.loadProject(it) }
         }
@@ -165,6 +169,10 @@ class ReplayVerifyReceiver : BroadcastReceiver() {
             }
             if (verifyClear) {
                 ClearLayerVerify.run(vm, outDir)
+                return@onDone
+            }
+            if (useNewCanvas && layerHistory != null) {
+                CollabLayerVerify.run(vm, outDir, layerHistory)
                 return@onDone
             }
             if (useNewCanvas && intent.getStringExtra("pigmentverify") != null) {

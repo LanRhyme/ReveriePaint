@@ -6,11 +6,13 @@
 
 #include "ReverieCoreInternal.h"
 #include "ReverieCoreCollab.h"
+#include "ReverieCoreCollabLayers.h"
 #include "CollabUndoWatermarks.h"
 #include "ReverieCoreLayerExtras.h"
 #include "StrokePaintInfo.h"
 #include "PaintOpTraits.h"
 
+#include <utility>
 #include <arpa/inet.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -639,16 +641,18 @@ struct CollabHistoryOp {
 
 struct CollabLocalSubOp {
     QString layerUuid;
-    QRect rect;
-    QByteArray beforeCompressed;
-    QByteArray afterCompressed;
-    bool hasStrokeReplay = false;
-    bool isEraserLike = false;
+    qint64 bytes = 0;
+
+    // Authoritative before/after data stays in the selective history, which
+    // is updated when another stroke is replayed over this operation.
+    explicit CollabLocalSubOp(const CollabHistoryOp &op)
+        : layerUuid(op.layerUuid), bytes(op.beforeCompressed.size() + op.afterCompressed.size() + 64) {}
 };
 
 struct CollabLocalStep {
     quint32 clientOpId = 0;
     QVector<CollabLocalSubOp> ops;
+    std::shared_ptr<CollabLayerHistory> layers;
 };
 
 struct PendingUndoReq {
@@ -784,6 +788,8 @@ public:
 
     void clearDocumentBoundState()
     {
+        m_layerEdit = {};
+        m_layerEditDepth = 0;
         qDeleteAll(m_remoteStrokes);
         m_remoteStrokes.clear();
         m_localBeforeDev = nullptr;
@@ -1145,14 +1151,7 @@ public:
                             op.hasStrokeReplay = true;
                             op.samples = strokeSamples;
                         }
-                        CollabLocalSubOp sub;
-                        sub.layerUuid = op.layerUuid;
-                        sub.rect = exactRect;
-                        sub.beforeCompressed = op.beforeCompressed;
-                        sub.afterCompressed = op.afterCompressed;
-                        sub.hasStrokeReplay = op.hasStrokeReplay;
-                        sub.isEraserLike = op.nonStrokeEraserLike;
-                        pushMyUndoStep(op.clientOpId, {sub});
+                        pushMyUndoStep(op.clientOpId, {CollabLocalSubOp(op)});
                         appendHistoryOp(op);
                     }
                 }
@@ -1230,6 +1229,26 @@ public:
         emitCtrlAction(pkt, /*orderedWithHostSeq=*/false);
     }
 
+    void beginLayerEdit(bool macroOnly)
+    {
+        ++m_layerEditDepth;
+        if (macroOnly || m_layerEdit.layers) return;
+        m_layerEdit.layers = std::make_shared<CollabLayerHistory>();
+        m_layerEdit.layers->before = CollabLayerHistory::capture(*m_core);
+    }
+
+    void endLayerEdit()
+    {
+        if (!m_layerEditDepth || --m_layerEditDepth || !m_layerEdit.layers) return;
+        CollabLocalStep step = std::move(m_layerEdit);
+        m_layerEdit = {};
+        step.layers->finish(*m_core);
+        if (step.layers->empty()) step.layers.reset();
+        if (!step.layers && step.ops.isEmpty()) return;
+        if (!step.clientOpId) step.clientOpId = ++m_nextLocalOpId;
+        pushMyUndoStep(step.clientOpId, step.ops, std::move(step.layers));
+    }
+
     void recordLocalToolBatch(const QVector<QPair<int, KisPaintDeviceSP>> &beforeList,
                               const QVector<QRect> &hintRects,
                               bool isEraserLike,
@@ -1239,7 +1258,9 @@ public:
         const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
         if (docRect.isEmpty()) return;
 
-        if (!clientOpId) clientOpId = ++m_nextLocalOpId;
+        const bool compound = m_layerEdit.layers && !clientOpId;
+        if (compound && !m_layerEdit.clientOpId) m_layerEdit.clientOpId = ++m_nextLocalOpId;
+        if (!clientOpId) clientOpId = compound ? m_layerEdit.clientOpId : ++m_nextLocalOpId;
         QVector<CollabLocalSubOp> localSubs;
         QVector<CollabHistoryOp> historyOps;
 
@@ -1258,46 +1279,62 @@ public:
             if (searchRect.isEmpty()) {
                 searchRect = docRect;
             }
-            const QRect diffRect = computeDeviceDiffRect(beforeDev, afterDev, searchRect);
-            if (diffRect.isEmpty()) continue;
-
+            // A large merge can exceed the single-patch limit. Keep its tiles
+            // under one operation ID so the layer removal is never recorded alone.
             const int pxSize = int(afterDev->pixelSize());
-            const qint64 byteCount = qint64(diffRect.width()) * diffRect.height() * pxSize;
-            if (byteCount <= 0 || byteCount > 64LL * 1024 * 1024) continue;
+            if (pxSize <= 0 || int(beforeDev->pixelSize()) != pxSize) continue;
+            // A layer created inside this macro carries its final pixels with
+            // the retained node. Undo removes it, so it cannot be a patch target.
+            const bool initial = compound && std::none_of(
+                m_layerEdit.layers->before.items.cbegin(), m_layerEdit.layers->before.items.cend(),
+                [&](const auto &item) { return item.uuid == layerUuid; });
+            auto recordRect = [&](const QRect &region) {
+                const QRect diffRect = computeDeviceDiffRect(beforeDev, afterDev, region);
+                if (diffRect.isEmpty()) return;
+                const qint64 byteCount = qint64(diffRect.width()) * diffRect.height() * pxSize;
+                if (byteCount <= 0 || byteCount > 64LL * 1024 * 1024) return;
 
-            QByteArray rawBefore(int(byteCount), 0);
-            QByteArray rawAfter(int(byteCount), 0);
-            beforeDev->readBytes(reinterpret_cast<quint8 *>(rawBefore.data()),
-                                 diffRect.x(), diffRect.y(), diffRect.width(), diffRect.height());
-            afterDev->readBytes(reinterpret_cast<quint8 *>(rawAfter.data()),
-                                diffRect.x(), diffRect.y(), diffRect.width(), diffRect.height());
+                QByteArray rawAfter(int(byteCount), 0);
+                afterDev->readBytes(reinterpret_cast<quint8 *>(rawAfter.data()),
+                                    diffRect.x(), diffRect.y(), diffRect.width(), diffRect.height());
+                if (initial) {
+                    emitTilePatchPacket(layerUuid, diffRect, qCompress(rawAfter, 4), 0, isEraserLike);
+                    return;
+                }
+                QByteArray rawBefore(int(byteCount), 0);
+                beforeDev->readBytes(reinterpret_cast<quint8 *>(rawBefore.data()),
+                                     diffRect.x(), diffRect.y(), diffRect.width(), diffRect.height());
 
-            CollabHistoryOp op;
-            op.authorPeerId = m_selfPeerId;
-            op.clientOpId = clientOpId;
-            op.layerUuid = layerUuid;
-            op.rect = diffRect;
-            op.hasStrokeReplay = false;
-            op.nonStrokeEraserLike = isEraserLike;
-            op.beforeCompressed = qCompress(rawBefore, 4);
-            op.afterCompressed = qCompress(rawAfter, 4);
-            op.nonStrokeMaskCompressed = buildChangedMaskCompressed(
-                rawBefore, rawAfter, diffRect.width() * diffRect.height(), pxSize);
+                CollabHistoryOp op;
+                op.authorPeerId = m_selfPeerId;
+                op.clientOpId = clientOpId;
+                op.layerUuid = layerUuid;
+                op.rect = diffRect;
+                op.hasStrokeReplay = false;
+                op.nonStrokeEraserLike = isEraserLike;
+                op.beforeCompressed = qCompress(rawBefore, 4);
+                op.afterCompressed = qCompress(rawAfter, 4);
+                op.nonStrokeMaskCompressed = buildChangedMaskCompressed(
+                    rawBefore, rawAfter, diffRect.width() * diffRect.height(), pxSize);
 
-            CollabLocalSubOp sub;
-            sub.layerUuid = layerUuid;
-            sub.rect = diffRect;
-            sub.beforeCompressed = op.beforeCompressed;
-            sub.afterCompressed = op.afterCompressed;
-            sub.hasStrokeReplay = false;
-            sub.isEraserLike = isEraserLike;
-
-            localSubs.append(std::move(sub));
-            historyOps.append(std::move(op));
+                localSubs.append(CollabLocalSubOp(op));
+                historyOps.append(std::move(op));
+            };
+            if (qint64(searchRect.width()) * searchRect.height() * pxSize <= 64LL * 1024 * 1024) {
+                recordRect(searchRect);
+            } else {
+                constexpr int kTile = 1024;
+                for (int y = searchRect.top(); y <= searchRect.bottom(); y += kTile) {
+                    for (int x = searchRect.left(); x <= searchRect.right(); x += kTile) {
+                        recordRect(QRect(x, y, kTile, kTile).intersected(searchRect));
+                    }
+                }
+            }
         }
 
         if (localSubs.isEmpty()) return;
-        pushMyUndoStep(clientOpId, localSubs);
+        if (compound) m_layerEdit.ops += localSubs;
+        else pushMyUndoStep(clientOpId, localSubs);
         for (CollabHistoryOp &op : historyOps) {
             appendHistoryOp(op);
             emitTilePatchPacket(op.layerUuid, op.rect, op.afterCompressed, clientOpId, isEraserLike);
@@ -1313,7 +1350,16 @@ public:
         QString ownerId = m_selfPeerId;
         int perm = 1; // OwnerOnly
         QString aboveUuid;
-        if (opKind == ReverieCore::CollabLayerAddPaint ||
+        if (m_replayingLayers && (opKind == ReverieCore::CollabLayerAddPaint ||
+            opKind == ReverieCore::CollabLayerAddGroup || opKind == ReverieCore::CollabLayerAddFill ||
+            opKind == ReverieCore::CollabLayerAddMask)) {
+            if (index <= 0 || index >= m_core->m_layers.size()) return;
+            const auto &entry = m_core->m_layers[index];
+            targetUuid = entry.uuid;
+            ownerId = entry.ownerPeerId;
+            perm = entry.collabPermission;
+            aboveUuid = m_core->m_layers[index - 1].uuid;
+        } else if (opKind == ReverieCore::CollabLayerAddPaint ||
             opKind == ReverieCore::CollabLayerAddGroup ||
             opKind == ReverieCore::CollabLayerAddFill) {
             if (index >= 0 && index < m_core->m_layers.size() && m_core->m_layers[index].node) {
@@ -1349,6 +1395,7 @@ public:
             ownerId = m_core->m_layers[index].ownerPeerId;
             perm = m_core->m_layers[index].collabPermission;
             if (opKind == ReverieCore::CollabLayerMoveRelative && m_core->m_layers[index].node) {
+                if (m_layerEdit.layers) m_layerEdit.layers->moved.insert(targetUuid);
                 KisNode *prevSib = m_core->m_layers[index].node->prevSibling().data();
                 if (prevSib) {
                     const int pSibIdx = m_core->indexOfNode(prevSib);
@@ -1384,10 +1431,13 @@ public:
         KisPaintDeviceSP dev = m_core->layerPaintDeviceFor(e);
         if (!dev) return;
         const QRect docRect(0, 0, m_core->m_docWidth, m_core->m_docHeight);
-        const QRect ext = dev->exactBounds().intersected(docRect);
-        if (ext.isEmpty()) return;
-
         const bool isMask = (e.nodeType == ReverieCore::NodeTypeTransparencyMask);
+        // A fully black mask can have empty alpha bounds. Its zeroes must still
+        // replace the receiver's white defaults when undo restores the mask.
+        QRect ext = isMask ? dev->extent() : dev->exactBounds();
+        if (isMask && dev->defaultPixel().data()[0] != 0xff) ext = docRect;
+        ext = ext.intersected(docRect);
+        if (ext.isEmpty()) return;
         const quint8 defaultByte = isMask ? 0xFF : 0x00;
         const int pxSize = int(dev->pixelSize());
         constexpr int kTile = 512;
@@ -1419,77 +1469,45 @@ public:
     int undoCount() const { return m_myUndoCursor; }
     int redoCount() const { return m_myUndoSteps.size() - m_myUndoCursor; }
 
-    bool undo()
-    {
-        if (!canUndo()) return false;
-        const CollabLocalStep step = m_myUndoSteps.at(m_myUndoCursor - 1);
-        if (m_isHost) {
-            --m_myUndoCursor;
-            if (executeSelectiveUndoRedo(m_selfPeerId, step.clientOpId, /*isRedo=*/false, /*broadcastResult=*/true)) {
-                return true;
-            }
-            bool any = false;
-            for (int i = step.ops.size() - 1; i >= 0; --i) {
-                const CollabLocalSubOp &sub = step.ops.at(i);
-                if (applyCompressedPatchToLayer(sub.layerUuid, sub.rect, sub.beforeCompressed, true)) {
-                    any = true;
-                }
-            }
-            return any;
-        }
-        --m_myUndoCursor;
-        // 客户端立即在本地应用乐观撤销（0ms 响应），再向房主请求权威合并与全员广播
-        bool localApplied = executeSelectiveUndoRedo(m_selfPeerId, step.clientOpId, /*isRedo=*/false, /*broadcastResult=*/false);
-        if (!localApplied) {
-            for (int i = step.ops.size() - 1; i >= 0; --i) {
-                const CollabLocalSubOp &sub = step.ops.at(i);
-                if (applyCompressedPatchToLayer(sub.layerUuid, sub.rect, sub.beforeCompressed, false)) {
-                    localApplied = true;
-                }
-            }
-        }
-        if (hasOpenHostCtrl()) {
-            m_optimisticUndoWatermarks.record(step.clientOpId, false, m_nextLocalOpId, step.ops.size());
-            emitUndoReq(step.clientOpId, /*isRedo=*/false);
-            return true;
-        }
-        return localApplied;
-    }
+    bool undo() { return replayLocalStep(false); }
+    bool redo() { return replayLocalStep(true); }
 
-    bool redo()
+    bool replayLocalStep(bool redo)
     {
-        if (!canRedo()) return false;
-        const CollabLocalStep step = m_myUndoSteps.at(m_myUndoCursor);
-        if (m_isHost) {
-            ++m_myUndoCursor;
-            if (executeSelectiveUndoRedo(m_selfPeerId, step.clientOpId, /*isRedo=*/true, /*broadcastResult=*/true)) {
-                return true;
+        if (m_layerEditDepth || (redo ? !canRedo() : !canUndo())) return false;
+        const int i = m_myUndoCursor - (redo ? 0 : 1);
+        const CollabLocalStep step = m_myUndoSteps.at(i);
+        if (step.layers) {
+            if (!step.layers->canReplay(*m_core, redo)) return false;
+            // An opaque merge target may have changed pixels only. Check its
+            // current permissions before restoring or broadcasting any nodes.
+            for (const auto &op : step.ops) {
+                const int index = m_core->layerIndexByUuid(op.layerUuid);
+                if (index < 0 && !redo && step.layers->wouldRemove(op.layerUuid, true)) continue;
+                if (!m_core->collabCanEditLayer(index)) return false;
             }
-            bool any = false;
-            for (int i = 0; i < step.ops.size(); ++i) {
-                const CollabLocalSubOp &sub = step.ops.at(i);
-                if (applyCompressedPatchToLayer(sub.layerUuid, sub.rect, sub.afterCompressed, true)) {
-                    any = true;
-                }
-            }
-            return any;
-        }
-        ++m_myUndoCursor;
-        bool localApplied = executeSelectiveUndoRedo(m_selfPeerId, step.clientOpId, /*isRedo=*/true, /*broadcastResult=*/false);
-        if (!localApplied) {
-            for (int i = 0; i < step.ops.size(); ++i) {
-                const CollabLocalSubOp &sub = step.ops.at(i);
-                if (applyCompressedPatchToLayer(sub.layerUuid, sub.rect, sub.afterCompressed, false)) {
-                    localApplied = true;
-                }
+            for (const auto *stroke : std::as_const(m_remoteStrokes)) {
+                if (stroke && step.layers->wouldRemove(stroke->layerUuid, redo)) return false;
             }
         }
-        if (hasOpenHostCtrl()) {
-            m_optimisticUndoWatermarks.record(step.clientOpId, true, m_nextLocalOpId, step.ops.size());
-            emitUndoReq(step.clientOpId, /*isRedo=*/true);
-            return true;
+        SuppressEmitGuard replay(m_replayingLayers);
+        // Restore a removed source before targeting its pixels. For redo send pixel
+        // changes before the removal, in the same order as the original merge.
+        if (step.layers && !redo) step.layers->replay(*m_core, false);
+        if (!step.ops.isEmpty()) {
+            // A stale raw patch could overwrite a later collaborator's stroke.
+            if (!executeSelectiveUndoRedo(m_selfPeerId, step.clientOpId, redo, m_isHost)) {
+                if (step.layers && !redo) step.layers->replay(*m_core, true);
+                return false;
+            }
+            if (!m_isHost && hasOpenHostCtrl()) {
+                m_optimisticUndoWatermarks.record(step.clientOpId, redo, m_nextLocalOpId, step.ops.size());
+                emitUndoReq(step.clientOpId, redo);
+            }
         }
-        return localApplied;
+        if (step.layers && redo) step.layers->replay(*m_core, true);
+        m_myUndoCursor += redo ? 1 : -1;
+        return true;
     }
 
     void syncOnReconnect(const QString &newHostPeerId, const QString &transportConfigJson, const QString &peersJson)
@@ -2958,6 +2976,9 @@ private:
     CollabHistoryOp m_pendingLocalStrokeOp;
 
     QVector<CollabLocalStep> m_myUndoSteps;
+    CollabLocalStep m_layerEdit;
+    int m_layerEditDepth = 0;
+    bool m_replayingLayers = false;
     int m_myUndoCursor = 0;
     quint32 m_nextLocalOpId = 0;
 
@@ -3584,9 +3605,10 @@ private:
             }
             const bool ok = skipOverwrite
                 ? true
-                : applyCompressedPatchToLayer(layerUuid, patchRect, compressed, false);
+                : applyCompressedPatchToLayer(layerUuid, patchRect, compressed);
             syncPassiveOpUndoFlag(targetAuthor, targetClientOpId, isRedo != 0, layerUuid);
             if (ok) {
+                if (targetAuthor != m_selfPeerId) protectRemoteEdit(layerUuid);
                 pushUiEvent(QJsonObject{{"type", QStringLiteral("layers_changed")}});
             }
             return ok;
@@ -4057,6 +4079,7 @@ private:
 
                         const QRect diffRect = computeDeviceDiffRect(beforeClone, dev, searchRect);
                         if (!diffRect.isEmpty()) {
+                            protectRemoteEdit(s->layerUuid);
                             const int pxSize = int(dev->pixelSize());
                             const qint64 byteCount = qint64(diffRect.width()) * diffRect.height() * pxSize;
                             if (byteCount > 0 && byteCount <= 64LL * 1024 * 1024) {
@@ -4163,6 +4186,11 @@ private:
             if (createdIdx < 0 || createdIdx >= m_core->m_layers.size() || !m_core->m_layers[createdIdx].node) {
                 return;
             }
+            // A replacement arrives before its namesake is removed (flatten/undo).
+            // Use the sender's name, including for renamed masks.
+            if (!extraStr.isEmpty() && m_core->m_layers[createdIdx].name != extraStr) {
+                m_core->setLayerName(createdIdx, extraStr);
+            }
             std::lock_guard<std::mutex> mirrorLock(m_core->m_layerMirrorMutex);
             KisNode *n = m_core->m_layers[createdIdx].node;
             const QString oldUuid = m_core->m_layers[createdIdx].uuid;
@@ -4214,9 +4242,21 @@ private:
             if (idx >= 0 && idx < m_core->m_layers.size()) {
                 switch (opKind) {
                 case ReverieCore::CollabLayerRemove:
-                    m_core->removeLayer(idx);
-                    changed = true;
+                case ReverieCore::CollabLayerRemoveMask: {
+                    QStringList subtree{layerUuid};
+                    const int depth = m_core->m_layers[idx].depth;
+                    for (int k = idx + 1; k < m_core->m_layers.size() && m_core->m_layers[k].depth > depth; ++k) {
+                        subtree.append(m_core->m_layers[k].uuid);
+                    }
+                    if (opKind == ReverieCore::CollabLayerRemoveMask) m_core->removeMask(idx);
+                    else m_core->removeLayer(idx);
+                    for (const auto &uuid : subtree) {
+                        if (m_core->layerIndexByUuid(uuid) >= 0) continue;
+                        protectRemoteEdit(uuid, opKind);
+                        changed = true;
+                    }
                     break;
+                }
                 case ReverieCore::CollabLayerRename:
                     m_core->setLayerName(idx, extraStr);
                     changed = true;
@@ -4268,10 +4308,6 @@ private:
                     break;
                 case ReverieCore::CollabLayerBgColor:
                     m_core->setBackgroundColor(static_cast<quint32>(extraInt), true);
-                    changed = true;
-                    break;
-                case ReverieCore::CollabLayerRemoveMask:
-                    m_core->removeMask(idx);
                     changed = true;
                     break;
                 case ReverieCore::CollabLayerMoveRelative: {
@@ -4332,9 +4368,7 @@ private:
             }
         }
 
-        if (!savedCurrentUuid.isEmpty() &&
-            opKind != ReverieCore::CollabLayerRemove &&
-            opKind != ReverieCore::CollabLayerRemoveMask) {
+        if (!savedCurrentUuid.isEmpty()) {
             const int restoredIdx = m_core->layerIndexByUuid(savedCurrentUuid);
             if (restoredIdx >= 0 && restoredIdx < m_core->m_layers.size()) {
                 m_core->m_currentLayer = restoredIdx;
@@ -4345,6 +4379,14 @@ private:
         }
         m_core->m_undoCaptureEnabled = prevUndo;
         if (changed) {
+            if (opKind != ReverieCore::CollabLayerRemove && opKind != ReverieCore::CollabLayerRemoveMask) {
+                protectRemoteEdit(layerUuid, opKind);
+                const int idx = m_core->layerIndexByUuid(layerUuid);
+                if (idx > 0 && m_core->m_layers[idx].depth > 0) {
+                    const int p = m_core->indexOfNode(m_core->m_layers[idx].node->parent().data());
+                    if (p > 0) protectRemoteEdit(m_core->m_layers[p].uuid);
+                }
+            }
             pushUiEvent(QJsonObject{{"type", QStringLiteral("layers_changed")}});
         }
         return changed;
@@ -4407,24 +4449,23 @@ private:
     static qint64 localStepApproxBytes(const CollabLocalStep &step)
     {
         qint64 bytes = 64;
-        for (const CollabLocalSubOp &sub : step.ops) {
-            // 本地步骤只保存前后像素块 (笔画样本只存在 CollabHistoryOp 里), 不要引用不存在的字段
-            bytes += sub.beforeCompressed.size()
-                   + sub.afterCompressed.size()
-                   + 64;
-        }
+        if (step.layers) bytes += step.layers->retainedBytes;
+        for (const auto &sub : step.ops) bytes += sub.bytes;
         return bytes;
     }
 
-    void pushMyUndoStep(quint32 clientOpId, const QVector<CollabLocalSubOp> &ops)
+    void pushMyUndoStep(quint32 clientOpId, const QVector<CollabLocalSubOp> &ops,
+                        std::shared_ptr<CollabLayerHistory> layers = {})
     {
-        if (ops.isEmpty()) return;
+        if (ops.isEmpty() && !layers) return;
         if (m_myUndoCursor < m_myUndoSteps.size()) {
             m_myUndoSteps.resize(m_myUndoCursor);
+            purgeAuthorRedoOps(m_selfPeerId);
         }
         CollabLocalStep step;
         step.clientOpId = clientOpId;
         step.ops = ops;
+        step.layers = std::move(layers);
         m_myUndoSteps.append(std::move(step));
         while (m_myUndoSteps.size() > kUndoCap) {
             m_myUndoSteps.removeFirst();
@@ -4438,6 +4479,44 @@ private:
             m_myUndoSteps.removeFirst();
         }
         m_myUndoCursor = m_myUndoSteps.size();
+    }
+
+    // Keep unrelated personal history. Undoing an add (or redoing a delete)
+    // must never take another participant's subsequent work with it.
+    void protectRemoteEdit(const QString &uuid, int kind = -1)
+    {
+        const bool removed = kind == ReverieCore::CollabLayerRemove || kind == ReverieCore::CollabLayerRemoveMask;
+        const int count = m_myUndoSteps.size();
+        for (int i = m_myUndoSteps.size() - 1; i >= 0; --i) {
+            const auto &step = m_myUndoSteps.at(i);
+            const bool redo = i >= m_myUndoCursor;
+            bool conflict = step.layers && step.layers->wouldRemove(uuid, redo);
+            if (step.layers && kind >= 0 && !conflict) {
+                const auto &dest = redo ? step.layers->after : step.layers->before;
+                for (const auto &item : dest.items) {
+                    if ((removed && (item.uuid == uuid || item.parent == uuid)) ||
+                        (item.uuid == uuid && ((item.move && kind == ReverieCore::CollabLayerMoveRelative) ||
+                         (item.restoreOpacity && kind == ReverieCore::CollabLayerOpacity) ||
+                         (item.restoreClip && kind == ReverieCore::CollabLayerClipped)))) {
+                        conflict = true;
+                        break;
+                    }
+                }
+            }
+            if (removed && !conflict) {
+                for (const auto &op : step.ops) {
+                    if (op.layerUuid == uuid) { conflict = true; break; }
+                }
+            }
+            if (!conflict) continue;
+            m_myUndoSteps.removeAt(i);
+            if (!redo) --m_myUndoCursor;
+        }
+        // Remote strokes normally only invalidate thumbnails. Refresh the two
+        // history counters as well if the next undo or redo has changed.
+        if (kind < 0 && m_myUndoSteps.size() != count) {
+            pushUiEvent(QJsonObject{{"type", QStringLiteral("layers_changed")}});
+        }
     }
 
     void purgeAuthorRedoOps(const QString &authorPeerId)
@@ -4456,6 +4535,8 @@ private:
         while (m_historyOps.size() > kHistoryCap || (m_historyBytes > kHistoryMaxBytes && m_historyOps.size() > 8)) {
             const QString firstAuthor = m_historyOps.first().authorPeerId;
             const quint32 firstOpId = m_historyOps.first().clientOpId;
+            // Never evict the first tiles of a single operation still being appended.
+            if (firstAuthor == m_historyOps.last().authorPeerId && firstOpId == m_historyOps.last().clientOpId) break;
             while (!m_historyOps.isEmpty() &&
                    m_historyOps.first().authorPeerId == firstAuthor &&
                    m_historyOps.first().clientOpId == firstOpId) {
@@ -4648,33 +4729,27 @@ private:
         }
         if (targetIndices.isEmpty()) return false;
 
-        bool anyApplied = false;
-        const int stepDirBegin = isRedo ? 0 : (targetIndices.size() - 1);
-        const int stepDirEnd = isRedo ? targetIndices.size() : -1;
-        const int stepInc = isRedo ? 1 : -1;
-
-        for (int ti = stepDirBegin; ti != stepDirEnd; ti += stepInc) {
-            const int targetIdx = targetIndices.at(ti);
-            CollabHistoryOp &target = m_historyOps[targetIdx];
+        // Preflight every tile before writing the first one. A missing layer or
+        // an oversized overlap must not leave a half-reverted merge.
+        struct ReplayRegion {
+            int target;
+            int layer;
+            QRect rect;
+            QVector<int> later;
+        };
+        QVector<ReplayRegion> regions;
+        if (!isRedo) std::reverse(targetIndices.begin(), targetIndices.end());
+        for (int targetIdx : std::as_const(targetIndices)) {
+            const auto &target = m_historyOps.at(targetIdx);
             const QString layerUuid = target.layerUuid;
             const int layerIdx = m_core->layerIndexByUuid(layerUuid);
-            if (layerIdx < 0 || layerIdx >= m_core->m_layers.size()) {
-                target.undone = !isRedo;
-                continue;
-            }
-            KisNode *layerNode = m_core->m_layers[layerIdx].node;
+            if (layerIdx < 0 || layerIdx >= m_core->m_layers.size()) return false;
             KisPaintDeviceSP layerDev = m_core->layerPaintDeviceFor(m_core->m_layers[layerIdx]);
-            if (!layerNode || !layerDev) {
-                target.undone = !isRedo;
-                continue;
-            }
+            if (!m_core->m_layers[layerIdx].node || !layerDev) return false;
 
             // 传播闭包计算同一图层上在此操作之后、空间范围相交的所有有效操作 (保留他人重叠笔迹)
             QRect affectedRect = target.rect.intersected(docRect);
-            if (affectedRect.isEmpty()) {
-                target.undone = !isRedo;
-                continue;
-            }
+            if (affectedRect.isEmpty()) return false;
             QVector<int> laterIndices;
             QVector<bool> included(m_historyOps.size(), false);
             bool expanded = true;
@@ -4684,6 +4759,7 @@ private:
                     if (included[i]) continue;
                     const CollabHistoryOp &later = m_historyOps.at(i);
                     if (later.undone || later.layerUuid != layerUuid) continue;
+                    if (later.authorPeerId == authorPeerId && later.clientOpId == clientOpId) continue;
                     const QRect lr = later.rect.intersected(docRect);
                     if (!lr.isEmpty() && lr.intersects(affectedRect)) {
                         included[i] = true;
@@ -4694,7 +4770,20 @@ private:
                 }
             }
             std::sort(laterIndices.begin(), laterIndices.end());
+            const qint64 size = qint64(affectedRect.width()) * affectedRect.height() * layerDev->pixelSize();
+            if (size <= 0 || size > 64LL * 1024 * 1024) return false;
+            regions.append(ReplayRegion{targetIdx, layerIdx, affectedRect, std::move(laterIndices)});
+        }
 
+        bool anyApplied = false;
+        for (const auto &region : std::as_const(regions)) {
+            CollabHistoryOp &target = m_historyOps[region.target];
+            const QString layerUuid = target.layerUuid;
+            const auto &entry = m_core->m_layers[region.layer];
+            KisNode *layerNode = entry.node;
+            KisPaintDeviceSP layerDev = m_core->layerPaintDeviceFor(entry);
+            const auto &laterIndices = region.later;
+            const QRect affectedRect = region.rect;
             // 极速路径: 后续无重叠操作, 直接应用单步局部块
             if (laterIndices.isEmpty()) {
                 const int pxSize = int(layerDev->pixelSize());
@@ -4750,7 +4839,6 @@ private:
             // 重叠路径: 在隔离画布块上按时序回滚 -> 切换目标状态 -> 无损重放其余所有人后续笔迹/工具
             const int pxSize = int(layerDev->pixelSize());
             const qint64 byteCount = qint64(affectedRect.width()) * affectedRect.height() * pxSize;
-            if (byteCount <= 0 || byteCount > 64LL * 1024 * 1024) continue;
 
             KisPaintDeviceSP workingDev(new KisPaintDevice(layerDev->colorSpace()));
             QByteArray initialRaw(int(byteCount), 0);
@@ -4883,6 +4971,7 @@ private:
         m_core->markDirty(rect);
         m_core->bumpLayerThumbGen(node);
 
+        protectRemoteEdit(layerUuid);
         if (clientOpId > 0) {
             CollabHistoryOp op;
             op.authorPeerId = actorPeerId;
@@ -4899,8 +4988,7 @@ private:
         return true;
     }
 
-    bool applyCompressedPatchToLayer(const QString &layerUuid, const QRect &rect,
-                                     const QByteArray &compressed, bool broadcastPatch)
+    bool applyCompressedPatchToLayer(const QString &layerUuid, const QRect &rect, const QByteArray &compressed)
     {
         if (!m_core->m_document || rect.isEmpty() || compressed.isEmpty()) return false;
         const int idx = m_core->layerIndexByUuid(layerUuid);
@@ -4920,9 +5008,6 @@ private:
         m_core->markDirty(rect);
         m_core->bumpLayerThumbGen(node);
 
-        if (broadcastPatch) {
-            emitTilePatchPacket(layerUuid, rect, compressed, 0, false);
-        }
         return true;
     }
 };
@@ -5312,6 +5397,16 @@ bool ReverieCore::collabTestSimulateRemoteStroke(const QString &peerId, const QS
     return m_collab ? m_collab->simulateRemoteStroke(peerId, layerUuid, colorArgb, brushSize, points, commit) : false;
 }
 
+void ReverieCore::collabBeginLayerEdit(bool macroOnly)
+{
+    if (m_collab && m_document && !m_collabSuppressEmit) m_collab->beginLayerEdit(macroOnly);
+}
+
+void ReverieCore::collabEndLayerEdit()
+{
+    if (m_collab && !m_collabSuppressEmit) m_collab->endLayerEdit();
+}
+
 void ReverieCore::collabEmitLayerOp(int opKind, int index, const QString &extraStr,
                                     double extraVal, int extraInt)
 {
@@ -5374,47 +5469,44 @@ void ReverieCore::collabEmitLayerTreeAdded(int rootIndex)
         ++spanEnd;
     }
 
-    QVector<KisNode *> nodes;
-    nodes.reserve(spanEnd - rootIndex);
-    for (int i = rootIndex; i < spanEnd; ++i) {
-        if (m_layers[i].node) nodes.append(m_layers[i].node);
-    }
+    for (int i = rootIndex; i < spanEnd; ++i) collabEmitNodeAdded(i);
+}
 
-    for (KisNode *n : nodes) {
-        const int idx = indexOfNode(n);
-        if (idx <= 0 || idx >= m_layers.size()) continue;
-        const LayerEntry &e = m_layers[idx];
-        if (e.isGroup) {
-            collabEmitLayerOp(CollabLayerAddGroup, idx, e.name);
-        } else if (e.nodeType == NodeTypeFill) {
-            collabEmitLayerOp(CollabLayerAddFill, idx, e.name, 0.0, static_cast<int>(getFillLayerColor(idx)));
-        } else if (e.nodeType == NodeTypeTransparencyMask) {
-            collabEmitLayerOp(CollabLayerAddMask, idx, e.name);
-        } else {
-            collabEmitLayerOp(CollabLayerAddPaint, idx, e.name);
-        }
-        // 非 mask 节点按真实树位置补齐一次 MoveRelative, 确保跨组复制/嵌套严格对齐
-        if (e.nodeType != NodeTypeTransparencyMask) {
-            collabEmitLayerMoved({n});
-        }
-        if (!e.visible) collabEmitLayerOp(CollabLayerVisible, idx, QString(), 0.0, 0);
-        const qreal op = layerOpacity(idx);
-        if (op < 0.998) collabEmitLayerOp(CollabLayerOpacity, idx, QString(), op, 0);
-        const QString blend = layerBlendMode(idx);
-        if (!blend.isEmpty() && blend != QStringLiteral("normal")) {
-            collabEmitLayerOp(CollabLayerBlend, idx, blend);
-        }
-        if (e.alphaLocked) collabEmitLayerOp(CollabLayerAlphaLocked, idx, QString(), 0.0, 1);
-        if (layerClipped(idx)) collabEmitLayerOp(CollabLayerClipped, idx, QString(), 0.0, 1);
-        if (layerAlphaInherited(idx)) collabEmitLayerOp(CollabLayerAlphaInherited, idx, QString(), 0.0, 1);
-        if (e.colorLabel != 0) collabEmitLayerOp(CollabLayerColorLabel, idx, QString(), 0.0, e.colorLabel);
-        if (e.isGroup && groupPassThrough(idx)) {
-            collabEmitLayerOp(CollabLayerGroupPassThrough, idx, QString(), 0.0, 1);
-        }
-        if (!e.isGroup && e.nodeType != NodeTypeFill) {
-            collabEmitLayerPixelsInitial(idx);
-        }
+void ReverieCore::collabEmitNodeAdded(int idx)
+{
+    if (idx <= 0 || idx >= m_layers.size() || !m_layers[idx].node) return;
+    const LayerEntry &e = m_layers[idx];
+    if (e.isGroup) {
+        collabEmitLayerOp(CollabLayerAddGroup, idx, e.name);
+    } else if (e.nodeType == NodeTypeFill) {
+        collabEmitLayerOp(CollabLayerAddFill, idx, e.name, 0.0, static_cast<int>(getFillLayerColor(idx)));
+    } else if (e.nodeType == NodeTypeTransparencyMask) {
+        collabEmitLayerOp(CollabLayerAddMask, idx, e.name);
+    } else {
+        collabEmitLayerOp(CollabLayerAddPaint, idx, e.name);
     }
+    // 非 mask 节点按真实树位置补齐一次 MoveRelative, 确保跨组复制/嵌套严格对齐
+    if (e.nodeType != NodeTypeTransparencyMask) {
+        collabEmitLayerMoved({e.node});
+    }
+    if (!e.visible) collabEmitLayerOp(CollabLayerVisible, idx, QString(), 0.0, 0);
+    const qreal op = layerOpacity(idx);
+    if (op < 0.998) collabEmitLayerOp(CollabLayerOpacity, idx, QString(), op, 0);
+    const QString blend = layerBlendMode(idx);
+    if (!blend.isEmpty() && blend != QStringLiteral("normal")) {
+        collabEmitLayerOp(CollabLayerBlend, idx, blend);
+    }
+    if (e.alphaLocked) collabEmitLayerOp(CollabLayerAlphaLocked, idx, QString(), 0.0, 1);
+    if (layerClipped(idx)) collabEmitLayerOp(CollabLayerClipped, idx, QString(), 0.0, 1);
+    if (layerAlphaInherited(idx)) collabEmitLayerOp(CollabLayerAlphaInherited, idx, QString(), 0.0, 1);
+    if (e.colorLabel != 0) collabEmitLayerOp(CollabLayerColorLabel, idx, QString(), 0.0, e.colorLabel);
+    if (e.isGroup && groupPassThrough(idx)) {
+        collabEmitLayerOp(CollabLayerGroupPassThrough, idx, QString(), 0.0, 1);
+    }
+    if (!e.isGroup && e.nodeType != NodeTypeFill) {
+        collabEmitLayerPixelsInitial(idx);
+    }
+    if (e.locked) collabEmitLayerOp(CollabLayerLocked, idx, {}, 0.0, 1);
 }
 
 void ReverieCore::collabOnLocalStrokeBegin(int seed)

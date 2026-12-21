@@ -332,6 +332,7 @@ add_library(reverie_core SHARED
     ReverieCorePanel.cpp
     ReverieCoreInstance.cpp
     ReverieCoreCollab.cpp
+    ReverieCoreCollabLayers.cpp
     ReverieCorePlugin.cpp
     ReverieCorePluginJs.cpp
     ReverieCorePluginWasm.cpp

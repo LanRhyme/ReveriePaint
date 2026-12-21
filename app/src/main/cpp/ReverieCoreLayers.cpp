@@ -159,6 +159,7 @@ void ReverieCore::collabSyncAddedLayerPlacement(int idx, int addOpKind,
 
 int ReverieCore::addLayer(const QString &name)
 {
+    CollabLayerEdit edit(*this);
     KisImageSP image = m_document;
     if (!image) {
         return -1;
@@ -222,6 +223,7 @@ int ReverieCore::addLayer(const QString &name)
 
 int ReverieCore::addGroupLayer(const QString &name)
 {
+    CollabLayerEdit edit(*this);
     KisImageSP image = m_document;
     if (!image) {
         return -1;
@@ -272,6 +274,7 @@ int ReverieCore::addGroupLayer(const QString &name)
 
 bool ReverieCore::addLayerWithType(const QString &name, int type, quint32 fillColor)
 {
+    CollabLayerEdit edit(*this);
     KisImageSP image = m_document;
     if (!image) {
         return false;
@@ -400,6 +403,7 @@ bool ReverieCore::addLayerWithType(const QString &name, int type, quint32 fillCo
 
 int ReverieCore::copyLayer(int index)
 {
+    CollabLayerEdit edit(*this);
     if (index <= 0 || index >= m_layers.size()) {
         return -1;  // background cannot be copied
     }
@@ -514,6 +518,7 @@ int ReverieCore::copyLayer(int index)
 
 int ReverieCore::copySelectionToNewLayer(bool cut)
 {
+    CollabLayerEdit edit(*this);
     KisImageSP image = m_document;
     if (!image) return -1;
     if (!hasSelection()) return -1;
@@ -545,6 +550,7 @@ int ReverieCore::copySelectionToNewLayer(bool cut)
     dstDev->setDirty(selBounds);
 
     KisPaintDeviceSP cutCollabBefore = cut ? collabSnapshotLayerBefore(srcLayerIdx) : KisPaintDeviceSP();
+    KisNodeSP sourceNode = src.node;
     if (cut) {
         invalidateRedoState("cut-selection");
         KisTransaction *cutTxn = new KisTransaction(kundo2_i18n("Cut Selection"), srcDev, nullptr, -1, nullptr);
@@ -574,14 +580,13 @@ int ReverieCore::copySelectionToNewLayer(bool cut)
     }
     if (m_collabActive && !m_collabSuppressEmit) {
         if (cut && cutCollabBefore) {
-            const int updatedSrcIdx = indexOfNode(srcDev == src.node->paintDevice() ? src.node : nullptr);
+            const int updatedSrcIdx = indexOfNode(sourceNode.data());
             const int cutIdx = (updatedSrcIdx >= 0) ? updatedSrcIdx : srcLayerIdx;
             collabRecordLayerPixelEdit(cutIdx, cutCollabBefore, selBounds, true);
         }
         if (idx >= 0) {
             collabSyncAddedLayerPlacement(idx, CollabLayerAddPaint, newName);
-            KisPaintDeviceSP emptyBefore(new KisPaintDevice(cs));
-            collabRecordLayerPixelEdit(idx, emptyBefore, selBounds);
+            collabEmitLayerPixelsInitial(idx);
         }
     }
     markDirty();
@@ -640,6 +645,7 @@ bool ReverieCore::copyCanvasToClipboard(bool cut)
 
 int ReverieCore::pasteCanvasClipboard()
 {
+    CollabLayerEdit edit(*this);
     if (!m_document || !m_canvasClipboard) return -1;
     const QRect bounds = m_canvasClipboard->exactBounds().intersected(
         QRect(0, 0, m_document->width(), m_document->height()));
@@ -672,6 +678,7 @@ int ReverieCore::pasteCanvasClipboard()
 
 int ReverieCore::stampVisibleLayers()
 {
+    CollabLayerEdit edit(*this);
     KisImageSP image = m_document;
     if (!image) {
         return -1;
@@ -715,6 +722,7 @@ int ReverieCore::stampVisibleLayers()
 
 void ReverieCore::removeLayer(int index)
 {
+    CollabLayerEdit edit(*this);
     if (index <= 0 || index >= m_layers.size()) {
         return;  // background (0) is protected
     }

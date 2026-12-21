@@ -236,6 +236,7 @@ void ReverieCore::fillLayer(int index)
 
 bool ReverieCore::mergeDown(int index)
 {
+    CollabLayerEdit edit(*this);
     if (index <= 0 || index >= m_layers.size()) {
         return false;
     }
@@ -246,17 +247,6 @@ bool ReverieCore::mergeDown(int index)
     // 蒙版防护: 若在透明度蒙版图层上执行向下合并，语义即为应用蒙版至其宿主图层
     if (e.nodeType == NodeTypeTransparencyMask) {
         return applyMask(index);
-    }
-    // 若待合并的父图层拥有依附的蒙版 (扁平表中紧随其后的 depth+1 蒙版条目)，
-    // 先将蒙版应用至父图层，再执行合并。applyMask 会重建 m_layers, 故用节点指针
-    // 重新定位索引并刷新条目副本, 避免引用失效。
-    if (e.node && index + 1 < m_layers.size() &&
-        m_layers[index + 1].nodeType == NodeTypeTransparencyMask && m_layers[index + 1].node) {
-        KisNodeSP hostNode(e.node);
-        applyMask(index + 1);
-        index = indexOfNode(hostNode.data());
-        if (index <= 0 || index >= m_layers.size()) return false;
-        e = m_layers[index];
     }
     // Target: nearest paint layer below (groups cannot be bitBlt targets)
     int ti = index - 1;
@@ -280,7 +270,21 @@ bool ReverieCore::mergeDown(int index)
     if (!image) {
         return false;
     }
+    // Applying a mask changes pixels and removes a node. Validate both layers
+    // first so a refused merge cannot leave a separate mask edit behind.
+    KisPaintDeviceSP dst = layerPaintDeviceFor(m_layers[ti]);
+    if (!dst) return false;
+    if (index + 1 < m_layers.size() && m_layers[index + 1].nodeType == NodeTypeTransparencyMask &&
+        m_layers[index + 1].node) {
+        KisNodeSP hostNode(e.node);
+        if (!applyMask(index + 1)) return false;
+        // The removed mask follows the host, so the lower target keeps its index.
+        index = indexOfNode(hostNode.data());
+        if (index <= 0 || index >= m_layers.size()) return false;
+        e = m_layers[index];
+    }
     KisPaintDeviceSP src = layerPaintDeviceFor(e);
+    if (!src) return false;
     KisPaintDeviceSP styledDev;
     if (e.isStrokeLayer || e.nodeType == NodeTypeStroke) {
         styledDev = new KisPaintDevice(image->colorSpace());
@@ -291,10 +295,6 @@ bool ReverieCore::mergeDown(int index)
             compositeStrokeLayer(styledDev, e, fullRect);
             src = styledDev;
         }
-    }
-    KisPaintDeviceSP dst = layerPaintDeviceFor(m_layers[ti]);
-    if (!src || !dst) {
-        return false;
     }
     KisNode *targetNode = m_layers[ti].node;
     const quint8 targetOpacity = targetNode->opacity();
@@ -363,6 +363,7 @@ bool ReverieCore::mergeDown(int index)
 
 bool ReverieCore::moveLayer(int fromIndex, int toIndex)
 {
+    CollabLayerEdit edit(*this);
     if (fromIndex <= 0 || fromIndex >= m_layers.size()) {
         return false;  // background (index 0) is never moved
     }
@@ -417,6 +418,7 @@ bool ReverieCore::moveLayer(int fromIndex, int toIndex)
 
 bool ReverieCore::moveLayerAbove(int fromIndex, int aboveIndex)
 {
+    CollabLayerEdit edit(*this);
     if (fromIndex <= 0 || fromIndex >= m_layers.size()) {
         return false;  // background (index 0) is never moved
     }
@@ -440,6 +442,17 @@ bool ReverieCore::moveLayerAbove(int fromIndex, int aboveIndex)
     KisNodeSP node(src.node);
     if (!node || isAttachedMaskNode(node)) {
         return false;  // 蒙版不能脱离宿主单独移动
+    }
+
+    // A remove/add pair detaches descendants of a group. Move the whole tree
+    // relative to the top-level sibling, just like a drag in the layer panel.
+    if (m_collabActive) {
+        if (!m_document) return false;
+        KisNodeSP root = m_document->rootLayer();
+        if (!root) return false;
+        auto top = root->lastChild();
+        while (top && isAttachedMaskNode(top)) top = top->prevSibling();
+        return top == node || (top && moveLayersRelative({fromIndex}, indexOfNode(top.data()), true));
     }
 
     // aboveIndex == -1: move to the very top of the root.
@@ -501,6 +514,7 @@ bool ReverieCore::moveLayerToGroup(int fromIndex, int groupIndex)
 
 bool ReverieCore::moveLayersToGroup(const QVector<int> &fromIndices, int groupIndex)
 {
+    CollabLayerEdit edit(*this);
     if (groupIndex <= 0 || groupIndex >= m_layers.size() || !m_document) {
         return false;
     }
@@ -591,6 +605,7 @@ bool ReverieCore::moveLayersToGroup(const QVector<int> &fromIndices, int groupIn
 
 bool ReverieCore::moveLayersRelative(const QVector<int> &fromIndices, int targetIndex, bool placeAbove)
 {
+    CollabLayerEdit edit(*this);
     if (targetIndex < 0 || targetIndex >= m_layers.size() || !m_document) {
         return false;
     }
@@ -749,6 +764,7 @@ bool ReverieCore::moveLayerDown(int index)
 
 bool ReverieCore::moveLayerOut(int index)
 {
+    CollabLayerEdit edit(*this);
     if (index <= 0 || index >= m_layers.size()) return false;
     if (m_layers[index].depth <= 0 || m_layers[index].locked) return false;
     KisImageSP image = m_document;
@@ -797,6 +813,7 @@ bool ReverieCore::moveLayerOut(int index)
 
 bool ReverieCore::addMaskToLayer(int layerIndex, int maskType)
 {
+    CollabLayerEdit edit(*this);
     if (layerIndex <= 0 || layerIndex >= m_layers.size()) return false;
     if (m_collabActive && !m_collabSuppressEmit) {
         if (maskType != MaskTypeTransparency || !collabCanModifyLayerProps(layerIndex)) {
@@ -879,6 +896,7 @@ bool ReverieCore::addMaskToLayer(int layerIndex, int maskType)
 
 bool ReverieCore::removeMask(int layerIndex)
 {
+    CollabLayerEdit edit(*this);
     if (layerIndex <= 0 || layerIndex >= m_layers.size()) return false;
     if (m_liquifyTxnActive) {
         liquifyCancel();
@@ -1034,10 +1052,13 @@ bool ReverieCore::invertMask(int layerIndex)
         }
         dev->writeBytes(bytes.constData(), 0, 0, iw, ih);
     } else {
-        // 1-channel mask space: defaultPixel 也必须取反 (空白蒙版反转后全黑遮挡)
-        KoColor def = dev->defaultPixel();
-        *def.data() = quint8(255 - *def.data());
-        dev->setDefaultPixel(def);
+        // 协同只同步画布内的像素, 默认值必须与远端新建的蒙版保持一致。
+        // 若先改默认值再读空白瓦片, 这些像素会被反转两次。
+        if (!m_collabActive) {
+            KoColor def = dev->defaultPixel();
+            *def.data() = quint8(255 - *def.data());
+            dev->setDefaultPixel(def);
+        }
         QVector<quint8> bytes(size_t(iw) * ih);
         dev->readBytes(bytes.data(), 0, 0, iw, ih);
         for (int i = 0; i < iw * ih; ++i) {
@@ -1059,6 +1080,7 @@ bool ReverieCore::invertMask(int layerIndex)
 
 bool ReverieCore::applyMask(int layerIndex)
 {
+    CollabLayerEdit edit(*this);
     if (layerIndex <= 0 || layerIndex >= m_layers.size()) return false;
     if (m_liquifyTxnActive) {
         liquifyCancel();
@@ -1172,6 +1194,7 @@ bool ReverieCore::applyMask(int layerIndex)
 
 bool ReverieCore::rasterizeLayer(int index)
 {
+    CollabLayerEdit edit(*this);
     if (index <= 0 || index >= m_layers.size()) return false;
     KisImageSP image = m_document;
     if (!image) return false;

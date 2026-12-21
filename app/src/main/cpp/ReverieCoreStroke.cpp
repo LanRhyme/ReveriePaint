@@ -1937,6 +1937,10 @@ void ReverieCore::setUndoLimit(int limit)
 
 void ReverieCore::beginUndoMacro(const QString &text)
 {
+    if (m_collabActive) {
+        collabBeginLayerEdit(true);
+        return;
+    }
     if (m_document && m_document->undoAdapter() && m_undoCaptureEnabled) {
         QString macroName = text.isEmpty() ? QStringLiteral("Stroke") : text;
         m_document->undoAdapter()->beginMacro(kundo2_i18n(macroName.toUtf8().constData()));
@@ -1946,6 +1950,10 @@ void ReverieCore::beginUndoMacro(const QString &text)
 
 void ReverieCore::endUndoMacro()
 {
+    if (m_collabActive) {
+        collabEndLayerEdit();
+        return;
+    }
     if (m_document && m_document->undoAdapter() && m_macroDepth > 0) {
         m_document->undoAdapter()->endMacro();
         m_macroDepth--;

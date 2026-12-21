@@ -137,13 +137,20 @@ struct StrokeSession {
 
 ### 4.3 Magma 式个人独立撤销设计
 
-Krita 自带的 [ReverieUndoStore.h](file:///home/lanrhyme/Projects/ReveriePaint-native/app/src/main/cpp/ReverieCoreUndoStore.h) 为单文档共享栈 (`KUndo2Stack`), 无法跳过他人操作单独撤回自己的笔, 协同模式下需切换为**协同撤销控制器**:
+单机使用 [ReverieUndoStore](../../app/src/main/cpp/ReverieCoreUndoStore.h) 的文档撤销栈。进入房间后，
+[CollabRuntime](../../app/src/main/cpp/ReverieCoreCollab.cpp) 按本人的操作顺序保存笔画、工具和图层变更。
+远端操作参与同步和重放，不占用本人的撤销步数。切换文档或结束会话时清空这段历史。
 
-- **个人专属图层 (`OwnerOnly`, 默认主力场景)**:
-  - A 与 B 各自只在自己的图层作画, 像素完全隔离
-  - C++ 侧按 `peerId` 维护各自独立的**图层快照/瓦片级撤回栈** (基于 `KisPaintDevice` 脏区 COW 切片或独立 `KUndo2Stack` 实例映射), A 点击撤回仅回滚自己图层的瓦片并广播 `OP_USER_UNDO`, 对 B 的图层零影响
-- **共享公共层 (`Shared`)**:
-  - 一期约定公共层支持“涂鸦即落盘”或仅允许撤回本人尚未与他人像素交叉的最后一笔; 二期可扩展单层 `Checkpoint + OpLog` 重放实现任意历史笔撤回
+- 像素操作按作者和操作编号查找前后像素块。撤销共享层上的一笔时，重放后来与它重叠的有效操作。
+- [图层历史](../../app/src/main/cpp/ReverieCoreCollabLayers.cpp) 按 UUID 记录父节点、前一个同级节点和当前选层，
+  只为新增和删除的节点保留原生引用。分组、批量删除和向下合并等复合操作只占一步。
+  例如撤销合并会恢复上层以及下层原有的像素和不透明度，再次撤销才处理合并前的操作。
+- 图层回放沿用现有的建层、移动、属性、像素块和删除消息。若另一位成员在新建层上补画，
+  会移除可能删掉该层的建层撤销步骤，保留其他可用步骤。撤销删除后有人补画时，同样保护该层免于重做删除。
+
+Debug 回归入口为 `ReplayVerifyReceiver` 的 `--es newcanvas 1 --es layerhistory host`，
+也可将角色改为 `member` 或 `solo`。它会新建一张测试画布，在指定输出目录生成 `layerhistory.txt`。
+三个角色分别运行，协作角色使用模拟远端笔画。双端同步需另外连接两个客户端核对图层和像素。
 
 ### 4.4 笔刷跨端隔离与资源加载
 

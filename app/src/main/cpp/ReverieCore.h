@@ -63,6 +63,7 @@ class KoStore;
 class ReverieCore;
 namespace reverie {
 class CollabRuntime;
+struct CollabLayerHistory;
 }
 int strokeStaticUnderlayStop(const ReverieCore &core);
 
@@ -1360,6 +1361,21 @@ public:
     void collabEmitLayerMoved(const QVector<KisNode *> &movedNodes);
 
 private:
+    // Native layer actions can nest inside a user macro (group selection, batch delete).
+    void collabBeginLayerEdit(bool macroOnly);
+    void collabEndLayerEdit();
+    class CollabLayerEdit {
+    public:
+        explicit CollabLayerEdit(ReverieCore &core) : m_core(core) {
+            if (m_core.m_collabActive) m_core.collabBeginLayerEdit(false);
+        }
+        ~CollabLayerEdit() { if (m_core.m_collabActive) m_core.collabEndLayerEdit(); }
+        CollabLayerEdit(const CollabLayerEdit &) = delete;
+        CollabLayerEdit &operator=(const CollabLayerEdit &) = delete;
+    private:
+        ReverieCore &m_core;
+    };
+    void collabEmitNodeAdded(int index);
     void collabAdjustProtectedInsertPosition(KisImageSP image, KisNodeSP &parent, KisNodeSP &above) const;
     void collabSyncAddedLayerPlacement(int idx, int addOpKind, const QString &layerName, int extraInt = 0);
     // 丢掉撤销栈的重做区, 让"引擎的历史状态"和"Kotlin 看到的重做可用性"一起失效。
@@ -2200,6 +2216,7 @@ private:
     void *m_dirtyCtx = nullptr;
 
     friend class reverie::CollabRuntime;
+    friend struct reverie::CollabLayerHistory;
     reverie::CollabRuntime *m_collab = nullptr;
     bool m_collabActive = false;
     bool m_collabSuppressEmit = false;
