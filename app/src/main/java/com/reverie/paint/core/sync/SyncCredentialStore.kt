@@ -5,6 +5,7 @@
 package com.reverie.paint.core.sync
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -23,16 +24,9 @@ internal object SyncCredentialStore {
     private const val GCM_TAG_BITS = 128
     private const val IV_LEN = 12
 
-    fun savePassword(
-        context: Context,
-        password: String,
-    ) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (password.isEmpty()) {
-            prefs.edit().remove(KEY_ENCRYPTED).apply()
-            return
-        }
-        try {
+    /** Stage the password in the same edit as the server and account it belongs to. */
+    fun putPassword(editor: SharedPreferences.Editor, password: String): Boolean {
+        return try {
             val cipher = Cipher.getInstance(TRANSFORM)
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
             val iv = cipher.iv
@@ -40,12 +34,11 @@ internal object SyncCredentialStore {
             val packed = ByteArray(iv.size + cipherText.size)
             System.arraycopy(iv, 0, packed, 0, iv.size)
             System.arraycopy(cipherText, 0, packed, iv.size, cipherText.size)
-            prefs
-                .edit()
-                .putString(KEY_ENCRYPTED, Base64.encodeToString(packed, Base64.NO_WRAP))
-                .apply()
+            editor.putString(KEY_ENCRYPTED, Base64.encodeToString(packed, Base64.NO_WRAP))
+            true
         } catch (e: Exception) {
             android.util.Log.e("ReverieSync", "保存同步凭据失败", e)
+            false
         }
     }
 

@@ -27,6 +27,32 @@ internal class WebDavSyncClient(
         serverUrl.trim().toHttpUrlOrNull()
             ?: throw SyncException(SyncException.Kind.PROTOCOL, "Invalid server URL: $serverUrl")
 
+    /** Only an explicit connection can create folders. Never fall back to the parent on failure. */
+    fun inFolder(folder: String, create: Boolean = false): WebDavSyncClient {
+        val path = SyncFolder.normalize(folder)
+            ?: throw SyncException(SyncException.Kind.PROTOCOL, "Invalid sync folder")
+        val target = if (path.isEmpty()) this else WebDavSyncClient(urlFor(path).toString(), username, password, client)
+        var root = target.stat("")
+        if (root == null && create && path.isNotEmpty()) {
+            requireDirectory(stat(""))
+            var current = ""
+            for (segment in path.split('/')) {
+                current = if (current.isEmpty()) segment else "$current/$segment"
+                val entry = stat(current)
+                if (entry == null) mkdir(current) else requireDirectory(entry)
+            }
+            // MKCOL can return 405 for an existing file or an unsupported operation.
+            root = target.stat("")
+        }
+        requireDirectory(root)
+        return target
+    }
+
+    private fun requireDirectory(entry: RemoteEntry?) {
+        if (entry == null) throw SyncException(SyncException.Kind.NOT_FOUND, "Sync folder missing")
+        if (!entry.isDirectory) throw SyncException(SyncException.Kind.PROTOCOL, "Expected a DAV collection")
+    }
+
     override fun list(remotePath: String): List<RemoteEntry> {
         val xml = propfind(remotePath, depth = "1", trailingSlash = true)
         val basePath = baseUrl.encodedPath

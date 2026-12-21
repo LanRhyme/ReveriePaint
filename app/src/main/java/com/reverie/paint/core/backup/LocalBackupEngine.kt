@@ -23,6 +23,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -50,10 +51,15 @@ object LocalBackupEngine {
     const val FONT_META_ENTRY = "data/references/fonts_metadata.json"
     const val AUTOSAVE_HISTORY_META_FILE = "snapshots_meta.json"
 
-    // 排除 Android Keystore 硬件绑定的加密密码及动态缓存
+    // A restored snapshot must not redirect this device's saved credentials or deletion history.
     val EXCLUDED_PREF_KEYS = setOf(
         "sync_password_enc",
         "sync_last_backup",
+        "sync_server_url",
+        "sync_username",
+        "sync_remote_folder",
+        "sync_legacy_manifest_owner",
+        "sync_trust_self_signed",
     )
 
     data class CategoryEstimate(
@@ -470,17 +476,17 @@ object LocalBackupEngine {
             processed++
 
             // 5. 写入工程文件
-            for (f in projectFiles) {
+            for ((index, f) in projectFiles.withIndex()) {
                 val rel = f.relativeTo(projRoot).path.replace('\\', '/')
-                writeFileToZip(zip, "data/projects/$rel", f)
+                writeFileToZip(zip, "data/projects/$rel", f, projectEntries[index].sha256)
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
 
             // 6. 写入自动保存草稿与历史快照
-            for (f in autosaveFiles) {
+            for ((index, f) in autosaveFiles.withIndex()) {
                 val rel = f.relativeTo(autoRoot).path.replace('\\', '/')
-                writeFileToZip(zip, "data/autosave/$rel", f)
+                writeFileToZip(zip, "data/autosave/$rel", f, autosaveEntries[index].sha256)
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
@@ -493,22 +499,26 @@ object LocalBackupEngine {
 
             // 7. 写入笔刷、材质、缩略图与工作台覆盖
             for (f in brushPresets) {
-                writeFileToZip(zip, "data/brushes/presets/${f.name}", f)
+                val path = "data/brushes/presets/${f.name}"
+                writeFileToZip(zip, path, f, fileChecksums[path])
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
             for (f in brushTips) {
-                writeFileToZip(zip, "data/brushes/tips/${f.name}", f)
+                val path = "data/brushes/tips/${f.name}"
+                writeFileToZip(zip, path, f, fileChecksums[path])
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
             for (f in brushPatterns) {
-                writeFileToZip(zip, "data/brushes/patterns/${f.name}", f)
+                val path = "data/brushes/patterns/${f.name}"
+                writeFileToZip(zip, path, f, fileChecksums[path])
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
             for (f in brushThumbFiles) {
-                writeFileToZip(zip, "data/brushes/thumbs/${f.name}", f)
+                val path = "data/brushes/thumbs/${f.name}"
+                writeFileToZip(zip, path, f, fileChecksums[path])
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
@@ -550,7 +560,8 @@ object LocalBackupEngine {
             }
             for (f in models3dFiles) {
                 val rel = f.relativeTo(modelsRoot).path.replace('\\', '/')
-                writeFileToZip(zip, "data/3d_models/$rel", f)
+                val path = "data/3d_models/$rel"
+                writeFileToZip(zip, path, f, fileChecksums[path])
                 processed++
                 onProgress(processed, totalItems, f.name)
             }
@@ -1260,10 +1271,18 @@ object LocalBackupEngine {
         return dir.walkTopDown().filter { it.isFile && filter(it) }.toList()
     }
 
-    private fun writeFileToZip(zip: ZipOutputStream, entryName: String, file: File) {
+    private fun writeFileToZip(zip: ZipOutputStream, entryName: String, file: File, expected: String? = null) {
         zip.putNextEntry(ZipEntry(entryName))
-        FileInputStream(file).use { input -> input.copyTo(zip, 32 * 1024) }
+        // A background export may overlap a save. Verify the actual bytes against the manifest.
+        val digest = expected?.let { MessageDigest.getInstance("SHA-256") }
+        FileInputStream(file).use { input ->
+            val source = if (digest == null) input else DigestInputStream(input, digest)
+            source.copyTo(zip, 32 * 1024)
+        }
         zip.closeEntry()
+        if (digest != null && digest.digest().joinToString("") { "%02x".format(it) } != expected) {
+            throw IOException("File changed during backup: ${file.name}")
+        }
     }
 
     private class ChecksumMismatchException(message: String) : IOException(message)
@@ -1385,6 +1404,7 @@ object LocalBackupEngine {
         val keys = obj.keys()
         while (keys.hasNext()) {
             val key = keys.next()
+            if (key in EXCLUDED_PREF_KEYS) continue
             if (excludeDeviceCalibration && BackupPreferenceKeys.isDeviceLocalCalibration(key)) continue
             val item = obj.getJSONObject(key)
             when (item.optString("t")) {
@@ -1477,7 +1497,7 @@ object LocalBackupEngine {
         val keys = obj.keys()
         while (keys.hasNext()) {
             val key = keys.next()
-            if (key == "shortcut_bindings") continue
+            if (key == "shortcut_bindings" || key in EXCLUDED_PREF_KEYS) continue
             if (excludeDeviceCalibration && BackupPreferenceKeys.isDeviceLocalCalibration(key)) continue
             val item = obj.optJSONObject(key) ?: continue
             when (item.optString("t")) {

@@ -114,6 +114,7 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
 
     // 同步与备份
     e(R.string.sync_field_server, null, R.string.sync_category_server, SettingsSubPage.SYNC),
+    e(R.string.sync_field_folder, null, R.string.sync_category_server, SettingsSubPage.SYNC),
     e(R.string.sync_field_username, null, R.string.sync_category_server, SettingsSubPage.SYNC),
     e(R.string.sync_field_password, null, R.string.sync_category_server, SettingsSubPage.SYNC),
     e(R.string.sync_connect_entry, null, R.string.sync_category_server, SettingsSubPage.SYNC),
@@ -122,6 +123,8 @@ internal fun settingsSearchIndex(): List<SettingsSearchEntry> = listOf(
     e(R.string.sync_wifi_only, R.string.sync_wifi_only_summary, R.string.sync_category_backup, SettingsSubPage.SYNC),
     e(R.string.sync_on_exit, R.string.sync_on_exit_summary, R.string.sync_category_backup, SettingsSubPage.SYNC),
     e(R.string.sync_periodic_backup, R.string.sync_periodic_backup_summary, R.string.sync_category_backup, SettingsSubPage.SYNC),
+    e(R.string.backup_directory_title, null, R.string.sync_category_local_backup, SettingsSubPage.SYNC),
+    e(R.string.backup_schedule_title, null, R.string.sync_category_local_backup, SettingsSubPage.SYNC),
     e(R.string.backup_export_title, R.string.backup_export_summary, R.string.sync_category_local_backup, SettingsSubPage.SYNC),
     e(R.string.backup_restore_title, R.string.backup_restore_summary, R.string.sync_category_local_backup, SettingsSubPage.SYNC),
 

@@ -4,16 +4,19 @@
 
 package com.reverie.paint.core
 
+import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.core.backup.BackupCategory
 import com.reverie.paint.core.backup.BackupDataMerge
 import com.reverie.paint.core.backup.BrushBackupMerge
+import com.reverie.paint.core.backup.LocalBackupDirectory
 import com.reverie.paint.core.backup.LocalBackupEngine
 import com.reverie.paint.core.brushstore.AtomicFiles
 import com.reverie.paint.core.brushstore.BrushIdentity
@@ -28,6 +31,7 @@ import com.reverie.paint.core.sync.SyncCredentialStore
 import com.reverie.paint.core.sync.SyncCredentials
 import com.reverie.paint.core.sync.SyncEngine
 import com.reverie.paint.core.sync.SyncException
+import com.reverie.paint.core.sync.SyncFolder
 import com.reverie.paint.core.sync.SyncHttp
 import com.reverie.paint.core.sync.SyncSource
 import com.reverie.paint.core.sync.WebDavSyncClient
@@ -46,6 +50,7 @@ internal enum class SyncBackupStatus { IDLE, RUNNING, DONE, FAILED, WAITING_WIFI
 
 internal class SyncState {
     var serverUrl by mutableStateOf("")
+    var remoteFolder by mutableStateOf("")
     var username by mutableStateOf("")
     var hasSavedPassword by mutableStateOf(false)
     var connected by mutableStateOf(false)
@@ -85,6 +90,8 @@ internal class SyncState {
 }
 
 private const val PREF_SERVER_URL = "sync_server_url"
+private const val PREF_FOLDER = "sync_remote_folder"
+private const val PREF_LEGACY_OWNER = "sync_legacy_manifest_owner"
 private const val PREF_USERNAME = "sync_username"
 private const val PREF_AUTO_BACKUP = "sync_auto_backup"
 private const val PREF_WIFI_ONLY = "sync_wifi_only"
@@ -95,16 +102,19 @@ private const val PREF_CAT_PREFIX = "sync_cat_"
 private const val SYNC_TICK_MS = 60_000L
 private const val SYNC_INTERVAL_MS = 30 * 60_000L
 private const val PREF_LAST_BACKUP = "sync_last_backup"
-private const val PREF_SYNC = "paint_prefs"
-private const val MANIFEST_FILE = "sync_manifest.txt"
 
 internal const val SYNC_DETAIL_NOT_CONFIGURED = "NOT_CONFIGURED"
 internal const val SYNC_DETAIL_PASSWORD_REQUIRED = "PASSWORD_REQUIRED"
+internal const val SYNC_DETAIL_PASSWORD_NOT_SAVED = "PASSWORD_NOT_SAVED"
+internal const val SYNC_DETAIL_INVALID_FOLDER = "INVALID_FOLDER"
 
-private fun PaintViewModel.syncPrefs() =
-    appContext.getSharedPreferences(PREF_SYNC, android.content.Context.MODE_PRIVATE)
+private fun PaintViewModel.syncPrefs() = prefs
 
-private fun PaintViewModel.syncManifestFile() = File(appContext.filesDir, MANIFEST_FILE)
+private fun PaintViewModel.syncManifestFile(): File {
+    val id = SyncFolder.manifestId(syncState.serverUrl, syncState.username, syncState.remoteFolder)
+    val legacy = syncPrefs().getString(PREF_LEGACY_OWNER, "") == id
+    return File(appContext.filesDir, if (legacy) "sync_manifest.txt" else "sync_manifest_$id.txt")
+}
 
 private fun PaintViewModel.savedPassword(): String =
     if (isAppContextReady()) SyncCredentialStore.loadPassword(appContext) else ""
@@ -476,7 +486,15 @@ internal fun PaintViewModel.loadSyncSettings() {
     if (!isAppContextReady()) return
     val prefs = syncPrefs()
     syncState.serverUrl = prefs.getString(PREF_SERVER_URL, "") ?: ""
+    syncState.remoteFolder = prefs.getString(PREF_FOLDER, "").orEmpty()
     syncState.username = prefs.getString(PREF_USERNAME, "") ?: ""
+    // Bind the previous single manifest once, before the user can edit the endpoint.
+    if (!prefs.contains(PREF_LEGACY_OWNER)) {
+        val owner = if (isSyncConfigValid() && syncState.remoteFolder.isEmpty()) {
+            SyncFolder.manifestId(syncState.serverUrl, syncState.username, "")
+        } else ""
+        prefs.edit { putString(PREF_LEGACY_OWNER, owner) }
+    }
     syncState.autoBackupEnabled = prefs.getBoolean(PREF_AUTO_BACKUP, false)
     syncState.wifiOnly = prefs.getBoolean(PREF_WIFI_ONLY, true)
     syncState.syncOnExitEnabled = prefs.getBoolean(PREF_SYNC_ON_EXIT, false)
@@ -605,7 +623,16 @@ internal fun PaintViewModel.connectSync(
     serverUrl: String,
     username: String,
     passwordDraft: String,
+    remoteFolder: String = "",
 ) {
+    if (!isAppContextReady()) return
+    if (syncState.backupStatus == SyncBackupStatus.RUNNING || syncState.status == SyncConnectionStatus.TESTING) return
+    val folder = SyncFolder.normalize(remoteFolder)
+    if (folder == null) {
+        syncState.status = SyncConnectionStatus.FAILED
+        syncState.statusDetail = SYNC_DETAIL_INVALID_FOLDER
+        return
+    }
     if (!SyncCredentials.isValidServerUrl(serverUrl) || username.isBlank()) {
         syncState.status = SyncConnectionStatus.FAILED
         syncState.statusDetail = SYNC_DETAIL_NOT_CONFIGURED
@@ -613,8 +640,8 @@ internal fun PaintViewModel.connectSync(
     }
     val normalized = SyncCredentials.normalizeServerUrl(serverUrl)
     val user = username
-    val existing = savedPassword()
-    val effectivePassword = passwordDraft.ifBlank { existing }
+    val sameAccount = normalized == syncState.serverUrl && user == syncState.username
+    val effectivePassword = passwordDraft.ifBlank { if (sameAccount) savedPassword() else "" }
     if (effectivePassword.isBlank()) {
         syncState.status = SyncConnectionStatus.FAILED
         syncState.statusDetail = SYNC_DETAIL_PASSWORD_REQUIRED
@@ -624,11 +651,14 @@ internal fun PaintViewModel.connectSync(
     syncState.statusDetail = ""
 
     viewModelScope.launch {
+        val changes = syncPrefs().edit()
         val failure =
             withContext(Dispatchers.IO) {
                 try {
-                    syncClient(normalized, user, effectivePassword).stat("")
-                    null
+                    syncClient(normalized, user, effectivePassword).inFolder(folder, create = true)
+                    if (passwordDraft.isNotBlank() && !SyncCredentialStore.putPassword(changes, passwordDraft)) {
+                        SYNC_DETAIL_PASSWORD_NOT_SAVED
+                    } else null
                 } catch (e: SyncException) {
                     e.kind.name
                 } catch (e: Exception) {
@@ -636,17 +666,19 @@ internal fun PaintViewModel.connectSync(
                 }
             }
         if (failure == null) {
+            if (!sameAccount || syncState.remoteFolder != folder) {
+                resetSyncResults()
+                syncState.lastBackupAtMs = 0L
+                syncState.lastPeriodicBackupMs = System.currentTimeMillis()
+                syncState.backupStatus = SyncBackupStatus.IDLE
+            }
             syncState.serverUrl = normalized
+            syncState.remoteFolder = folder
             syncState.username = user
             syncState.connected = true
             syncState.editing = false
-            if (isAppContextReady()) {
-                if (passwordDraft.isNotEmpty()) {
-                    SyncCredentialStore.savePassword(appContext, passwordDraft)
-                }
-                syncState.hasSavedPassword = savedPassword().isNotEmpty()
-                persistSyncSettings()
-            }
+            persistSyncSettings(changes)
+            syncState.hasSavedPassword = true
             syncState.status = SyncConnectionStatus.OK
             syncState.statusDetail = ""
         } else {
@@ -663,6 +695,7 @@ internal fun PaintViewModel.testSyncConnection() {
         return
     }
     val url = SyncCredentials.normalizeServerUrl(syncState.serverUrl)
+    val folder = syncState.remoteFolder
     val user = syncState.username
     val pass = savedPassword()
     syncState.status = SyncConnectionStatus.TESTING
@@ -671,7 +704,7 @@ internal fun PaintViewModel.testSyncConnection() {
         val failure =
             withContext(Dispatchers.IO) {
                 try {
-                    syncClient(url, user, pass).stat("")
+                    syncClient(url, user, pass).inFolder(folder)
                     null
                 } catch (e: SyncException) {
                     e.kind.name
@@ -685,10 +718,12 @@ internal fun PaintViewModel.testSyncConnection() {
 }
 
 internal fun PaintViewModel.disconnectSync() {
+    if (syncState.backupStatus == SyncBackupStatus.RUNNING || syncState.status == SyncConnectionStatus.TESTING) return
     if (isAppContextReady()) {
         SyncCredentialStore.clearPassword(appContext)
         val ed = syncPrefs().edit()
             .remove(PREF_SERVER_URL)
+            .remove(PREF_FOLDER)
             .remove(PREF_USERNAME)
             .remove(PREF_AUTO_BACKUP)
             .remove(PREF_WIFI_ONLY)
@@ -702,6 +737,7 @@ internal fun PaintViewModel.disconnectSync() {
     }
     stopSyncTimer()
     syncState.serverUrl = ""
+    syncState.remoteFolder = ""
     syncState.username = ""
     syncState.hasSavedPassword = false
     syncState.connected = false
@@ -743,6 +779,7 @@ internal fun PaintViewModel.restoreFromCloud() = runSyncPipeline(SyncConfigSnaps
 internal fun PaintViewModel.syncAll() = runSyncPipeline(SyncConfigSnapshots.Mode.TWO_WAY)
 
 private fun PaintViewModel.runSyncPipeline(mode: SyncConfigSnapshots.Mode) {
+    if (syncState.status == SyncConnectionStatus.TESTING) return
     if (!isSyncConfigValid()) {
         syncState.status = SyncConnectionStatus.FAILED
         syncState.statusDetail = SYNC_DETAIL_NOT_CONFIGURED
@@ -754,6 +791,7 @@ private fun PaintViewModel.runSyncPipeline(mode: SyncConfigSnapshots.Mode) {
     if (enabled.isEmpty()) return
 
     val url = SyncCredentials.normalizeServerUrl(syncState.serverUrl)
+    val folder = syncState.remoteFolder
     val user = syncState.username
     val pass = savedPassword()
     val manifestFile = syncManifestFile()
@@ -768,8 +806,9 @@ private fun PaintViewModel.runSyncPipeline(mode: SyncConfigSnapshots.Mode) {
 
     viewModelScope.launch {
         val outcome = withContext(Dispatchers.IO) {
+            LocalBackupDirectory.operation.lock()
             try {
-                val client = syncClient(url, user, pass)
+                val client = syncClient(url, user, pass).inFolder(folder)
                 var manifestNow: Map<String, ManifestEntry> = if (manifestFile.exists()) {
                     SyncEngine.decodeManifest(manifestFile.readText())
                 } else {
@@ -920,6 +959,8 @@ private fun PaintViewModel.runSyncPipeline(mode: SyncConfigSnapshots.Mode) {
                 null to e.kind.name
             } catch (e: Exception) {
                 null to (e.message ?: e.javaClass.simpleName)
+            } finally {
+                LocalBackupDirectory.operation.unlock()
             }
         }
 
@@ -1009,11 +1050,11 @@ private fun PaintViewModel.triggerAutoBackup() {
 private fun PaintViewModel.isSyncConfigValid(): Boolean =
     SyncCredentials.isValidServerUrl(syncState.serverUrl) && syncState.username.isNotBlank()
 
-private fun PaintViewModel.persistSyncSettings() {
+private fun PaintViewModel.persistSyncSettings(changes: SharedPreferences.Editor? = null) {
     if (!isAppContextReady()) return
-    syncPrefs()
-        .edit()
+    (changes ?: syncPrefs().edit())
         .putString(PREF_SERVER_URL, syncState.serverUrl)
+        .putString(PREF_FOLDER, syncState.remoteFolder)
         .putString(PREF_USERNAME, syncState.username)
         .putBoolean(PREF_AUTO_BACKUP, syncState.autoBackupEnabled)
         .putBoolean(PREF_WIFI_ONLY, syncState.wifiOnly)

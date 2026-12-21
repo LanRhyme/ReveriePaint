@@ -96,7 +96,7 @@ internal object WebDavMultistatus {
         val pathOnly = pathOf(noQuery)
         val decoded = percentDecode(pathOnly)
         val base = normalizeBase(basePath)
-        if (base.isNotEmpty() && !decoded.startsWith(base)) return null
+        if (base.isNotEmpty() && decoded != base && !decoded.startsWith("$base/")) return null
         return decoded.removePrefix(base).trim('/')
     }
 

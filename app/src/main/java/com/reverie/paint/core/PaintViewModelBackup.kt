@@ -4,6 +4,7 @@
 
 package com.reverie.paint.core
 
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -12,7 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewModelScope
 import com.reverie.paint.R
 import com.reverie.paint.core.backup.BackupCategory
+import com.reverie.paint.core.backup.BackupFrequency
 import com.reverie.paint.core.backup.BackupInspectionResult
+import com.reverie.paint.core.backup.LocalBackupDirectory
+import com.reverie.paint.core.backup.LocalBackupPlan
 import com.reverie.paint.core.backup.ConflictResolution
 import com.reverie.paint.core.backup.LocalBackupEngine
 import com.reverie.paint.core.backup.RestoreOptions
@@ -22,6 +26,7 @@ import com.reverie.paint.core.brushstore.BrushOverrideStore
 import com.reverie.paint.core.brushstore.BrushStoreBootstrap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 internal enum class LocalBackupStatus {
@@ -37,6 +42,8 @@ internal enum class LocalBackupStatus {
 }
 
 internal class LocalBackupState {
+    var plan by mutableStateOf(LocalBackupPlan())
+    var updatingPlan by mutableStateOf(false)
     var status by mutableStateOf(LocalBackupStatus.IDLE)
     var currentItem by mutableStateOf("")
     var doneCount by mutableIntStateOf(0)
@@ -59,6 +66,39 @@ internal class LocalBackupState {
     var brushConflictResolution by mutableStateOf(ConflictResolution.SKIP_EXISTING)
 
     var lastRestoreOutcome by mutableStateOf<RestoreOutcome?>(null)
+}
+
+internal fun PaintViewModel.observeLocalBackupPlan(): () -> Unit {
+    val settings = LocalBackupDirectory.preferences(appContext)
+    val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        localBackupState.plan = LocalBackupDirectory.read(appContext)
+    }
+    settings.registerOnSharedPreferenceChangeListener(listener)
+    localBackupState.plan = LocalBackupDirectory.read(appContext)
+    return { settings.unregisterOnSharedPreferenceChangeListener(listener) }
+}
+
+private fun PaintViewModel.updateLocalBackupPlan(change: () -> Unit) {
+    if (localBackupState.updatingPlan) return
+    localBackupState.updatingPlan = true
+    viewModelScope.launch {
+        try {
+            withContext(Dispatchers.IO) { LocalBackupDirectory.operation.withLock { change() } }
+        } catch (_: Exception) {
+            showActionToast(R.string.backup_plan_error, R.drawable.ic_alert_triangle)
+        } finally {
+            localBackupState.plan = LocalBackupDirectory.read(appContext)
+            localBackupState.updatingPlan = false
+        }
+    }
+}
+
+internal fun PaintViewModel.chooseBackupDirectory(tree: Uri?) = updateLocalBackupPlan {
+    LocalBackupDirectory.choose(appContext, tree)
+}
+
+internal fun PaintViewModel.setLocalBackupFrequency(frequency: BackupFrequency) = updateLocalBackupPlan {
+    LocalBackupDirectory.setFrequency(appContext, frequency)
 }
 
 internal fun PaintViewModel.openExportBackupDialog() {
@@ -97,7 +137,7 @@ internal fun PaintViewModel.closeBackupOutcomeDialog() {
     localBackupState.showOutcomeDialog = false
 }
 
-internal fun PaintViewModel.executeExportBackup(uri: Uri) {
+internal fun PaintViewModel.executeExportBackup(uri: Uri? = null) {
     if (!isAppContextReady()) return
     val categories = localBackupState.selectedExportCategories
     if (categories.isEmpty()) return
@@ -110,26 +150,12 @@ internal fun PaintViewModel.executeExportBackup(uri: Uri) {
 
     viewModelScope.launch(Dispatchers.IO) {
         try {
-            val appVersion = try {
-                val pkgInfo = appContext.packageManager.getPackageInfo(appContext.packageName, 0)
-                pkgInfo.versionName ?: ""
-            } catch (_: Exception) { "" }
-
-            val outStream = appContext.contentResolver.openOutputStream(uri)
-                ?: throw IllegalStateException(getString(R.string.backup_error_open_target))
-
-            outStream.use { stream ->
-                LocalBackupEngine.createBackup(
-                    context = appContext,
-                    selectedCategories = categories,
-                    outputStream = stream,
-                    appVersion = appVersion,
-                    onProgress = { done, total, label ->
-                        localBackupState.doneCount = done
-                        localBackupState.totalCount = total
-                        localBackupState.currentItem = label
-                    },
-                )
+            LocalBackupDirectory.operation.withLock {
+                LocalBackupDirectory.export(appContext, categories, destination = uri) { done, total, label ->
+                    localBackupState.doneCount = done
+                    localBackupState.totalCount = total
+                    localBackupState.currentItem = label
+                }
             }
 
             withContext(Dispatchers.Main) {
@@ -205,6 +231,7 @@ internal fun PaintViewModel.executeRestoreBackup() {
     )
 
     viewModelScope.launch(Dispatchers.IO) {
+        LocalBackupDirectory.operation.lock()
         try {
             if (selected.contains(BackupCategory.BRUSHES)) {
                 BrushStoreBootstrap.beginReconcilePending(appContext.filesDir)
@@ -283,6 +310,8 @@ internal fun PaintViewModel.executeRestoreBackup() {
                 localBackupState.errorMessage = e.message ?: e.javaClass.simpleName
                 showActionToast(R.string.backup_restore_failed_toast, R.drawable.ic_cloud)
             }
+        } finally {
+            LocalBackupDirectory.operation.unlock()
         }
     }
 }

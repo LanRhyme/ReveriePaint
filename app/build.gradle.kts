@@ -437,6 +437,10 @@ dependencies {
     // 桌面小组件 (Jetpack Glance 声明式组件与 Material 3 动态取色)
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.glance:glance-material3:1.1.1")
+    implementation("androidx.work:work-runtime") {
+        version { strictly("2.11.2") }
+        because("WorkManager 2.12 requires API 24, while ReveriePaint supports API 23")
+    }
 
     testImplementation("junit:junit:4.13.2")
     // android.jar 的 org.json 在 JVM 单测里是桩实现，brushstore 的 JSON 读写需要真实现

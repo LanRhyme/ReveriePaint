@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -23,14 +22,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,17 +47,17 @@ import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.core.backup.BackupCategory
+import com.reverie.paint.core.backup.BackupFrequency
+import com.reverie.paint.core.backup.LocalBackupDirectory
 import com.reverie.paint.core.sync.SyncCredentials
 import com.reverie.paint.core.sync.SyncException
 import com.reverie.paint.core.sync.SyncTimeFormat
+import com.reverie.paint.ui.components.ReTextInput
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Theme
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,17 +73,21 @@ internal fun SyncSettingsSubPage(
     val state = vm.syncState
 
     var draftServer by remember { mutableStateOf("") }
+    var draftFolder by remember { mutableStateOf("") }
     var draftUser by remember { mutableStateOf("") }
     var draftPass by remember { mutableStateOf("") }
 
     LaunchedEffect(state.editing) {
         if (state.editing) {
             draftServer = state.serverUrl
+            draftFolder = state.remoteFolder
             draftUser = state.username
             draftPass = ""
         }
     }
 
+    val isSyncRunning = state.backupStatus == SyncBackupStatus.RUNNING
+    val canEdit = !isSyncRunning && state.status != SyncConnectionStatus.TESTING
     val createBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri: Uri? ->
@@ -132,14 +131,21 @@ internal fun SyncSettingsSubPage(
                             value = draftServer,
                             placeholder = stringResource(R.string.sync_field_server_placeholder),
                             keyboardType = KeyboardType.Uri,
-                            shape = settingGroupShape(0, 3),
+                            shape = settingGroupShape(0, 4),
                             onValueChange = { draftServer = it },
+                        )
+                        SyncInputFieldItem(
+                            label = stringResource(R.string.sync_field_folder),
+                            value = draftFolder,
+                            placeholder = stringResource(R.string.sync_field_folder_hint),
+                            shape = settingGroupShape(1, 4),
+                            onValueChange = { draftFolder = it },
                         )
                         SyncInputFieldItem(
                             label = stringResource(R.string.sync_field_username),
                             value = draftUser,
                             placeholder = stringResource(R.string.sync_field_username_placeholder),
-                            shape = settingGroupShape(1, 3),
+                            shape = settingGroupShape(2, 4),
                             onValueChange = { draftUser = it },
                         )
                         SyncInputFieldItem(
@@ -147,7 +153,9 @@ internal fun SyncSettingsSubPage(
                             value = draftPass,
                             placeholder =
                                 stringResource(
-                                    if (state.hasSavedPassword) {
+                                    if (state.hasSavedPassword && draftUser == state.username &&
+                                        SyncCredentials.normalizeServerUrl(draftServer) == state.serverUrl
+                                    ) {
                                         R.string.sync_password_keep_hint
                                     } else {
                                         R.string.sync_field_password_placeholder
@@ -155,11 +163,17 @@ internal fun SyncSettingsSubPage(
                                 ),
                             keyboardType = KeyboardType.Password,
                             visualTransformation = PasswordVisualTransformation(),
-                            shape = settingGroupShape(2, 3),
+                            shape = settingGroupShape(3, 4),
                             onValueChange = { draftPass = it },
                         )
                     }
 
+                    Text(
+                        stringResource(R.string.sync_folder_help),
+                        color = colors.subText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
                     val testing = state.status == SyncConnectionStatus.TESTING
                     Spacer(Modifier.height(8.dp))
                     SettingGroup {
@@ -168,8 +182,8 @@ internal fun SyncSettingsSubPage(
                             total = 2,
                             text = stringResource(if (testing) R.string.sync_status_testing else R.string.sync_connect_action),
                             color = colors.accent,
-                            enabled = !testing,
-                        ) { vm.connectSync(draftServer, draftUser, draftPass) }
+                            enabled = canEdit,
+                        ) { vm.connectSync(draftServer, draftUser, draftPass, draftFolder) }
                         SyncActionRow(
                             index = 1,
                             total = 2,
@@ -188,6 +202,7 @@ internal fun SyncSettingsSubPage(
                     SettingGroup {
                         SyncSummaryItem(
                             server = SyncCredentials.redactServerUrl(state.serverUrl),
+                            folder = state.remoteFolder,
                             username = state.username,
                             passwordSaved = state.hasSavedPassword,
                             lastBackupAtMs = state.lastBackupAtMs,
@@ -208,18 +223,21 @@ internal fun SyncSettingsSubPage(
                             SyncInlineAction(
                                 text = stringResource(R.string.sync_test_connection),
                                 color = colors.accent,
+                                enabled = canEdit,
                                 modifier = Modifier.weight(1f),
                             ) { vm.testSyncConnection() }
                             SyncDivider()
                             SyncInlineAction(
                                 text = stringResource(R.string.sync_edit),
                                 color = colors.accent,
+                                enabled = canEdit,
                                 modifier = Modifier.weight(1f),
                             ) { vm.openSyncEditor() }
                             SyncDivider()
                             SyncInlineAction(
                                 text = stringResource(R.string.sync_disconnect),
                                 color = colors.error,
+                                enabled = canEdit,
                                 modifier = Modifier.weight(1f),
                             ) { vm.disconnectSync() }
                         }
@@ -258,8 +276,8 @@ internal fun SyncSettingsSubPage(
 
             Spacer(Modifier.height(8.dp))
             SettingCategoryTitle(stringResource(R.string.sync_category_backup))
-            val syncActionsEnabled = state.connected && state.enabledCategories.isNotEmpty()
-            val isSyncRunning = state.backupStatus == SyncBackupStatus.RUNNING
+            val syncActionsEnabled =
+                state.connected && !state.editing && canEdit && state.enabledCategories.isNotEmpty()
             SettingGroup {
                 SettingSwitchGroupItem(
                     icon = R.drawable.ic_cloud,
@@ -299,21 +317,21 @@ internal fun SyncSettingsSubPage(
                     total = 7,
                     text = stringResource(R.string.sync_now),
                     color = colors.accent,
-                    enabled = syncActionsEnabled && !isSyncRunning,
+                    enabled = syncActionsEnabled,
                 ) { vm.syncAll() }
                 SyncActionRow(
                     index = 5,
                     total = 7,
                     text = stringResource(R.string.sync_upload_only),
                     color = colors.accent,
-                    enabled = syncActionsEnabled && !isSyncRunning,
+                    enabled = syncActionsEnabled,
                 ) { vm.backupToCloud() }
                 SyncActionRow(
                     index = 6,
                     total = 7,
                     text = stringResource(R.string.sync_restore_only),
                     color = colors.accent,
-                    enabled = syncActionsEnabled && !isSyncRunning,
+                    enabled = syncActionsEnabled,
                 ) { vm.restoreFromCloud() }
             }
 
@@ -348,6 +366,8 @@ internal fun SyncSettingsSubPage(
 
             Spacer(Modifier.height(16.dp))
             SettingCategoryTitle(stringResource(R.string.sync_category_local_backup))
+            LocalBackupPlanSettings(vm)
+            Spacer(Modifier.height(8.dp))
             SettingGroup {
                 SettingNavGroupItem(
                     icon = R.drawable.ic_save_as,
@@ -384,10 +404,7 @@ internal fun SyncSettingsSubPage(
     if (vm.localBackupState.showExportDialog) {
         LocalBackupExportDialog(
             vm = vm,
-            onConfirmExport = {
-                val timestamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
-                createBackupLauncher.launch("ReveriePaint_Backup_$timestamp.revpbak")
-            },
+            onSaveAs = { createBackupLauncher.launch(LocalBackupDirectory.fileName(automatic = false)) },
             onDismiss = { vm.closeExportBackupDialog() },
         )
     }
@@ -406,6 +423,74 @@ internal fun SyncSettingsSubPage(
         vm = vm,
         onDismiss = { vm.closeBackupOutcomeDialog() },
     )
+}
+
+@Composable
+private fun LocalBackupPlanSettings(vm: PaintViewModel) {
+    val state = vm.localBackupState
+    val plan = state.plan
+    val configured = plan.tree.isNotEmpty()
+    DisposableEffect(vm) {
+        val unsubscribe = vm.observeLocalBackupPlan()
+        onDispose { unsubscribe() }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) vm.chooseBackupDirectory(uri)
+    }
+    val choose = {
+        if (!state.updatingPlan) picker.launch(plan.tree.takeIf { configured }?.let(Uri::parse))
+    }
+    SettingGroup {
+        SettingNavGroupItem(
+            icon = R.drawable.ic_folder,
+            title = stringResource(R.string.backup_directory_title),
+            summary = plan.label.ifEmpty { stringResource(R.string.backup_directory_hint) },
+            shape = settingGroupShape(0, if (configured) 3 else 2),
+            onClick = choose,
+        )
+        if (configured) {
+            val labels = listOf(
+                stringResource(R.string.backup_schedule_off),
+                stringResource(R.string.backup_schedule_daily),
+                stringResource(R.string.backup_schedule_weekly),
+            )
+            SettingDropdownGroupItem(
+                title = stringResource(R.string.backup_schedule_title),
+                summary = stringResource(R.string.backup_schedule_summary),
+                currentText = labels[plan.frequency.ordinal],
+                options = labels,
+                shape = settingGroupShape(1, 3),
+                onSelect = { vm.setLocalBackupFrequency(BackupFrequency.entries[it]) },
+            )
+            SyncActionRow(
+                index = 2,
+                total = 3,
+                text = stringResource(R.string.backup_directory_clear),
+                color = Theme.current.subText,
+                enabled = !state.updatingPlan,
+            ) { vm.chooseBackupDirectory(null) }
+        } else {
+            SettingNavGroupItem(
+                title = stringResource(R.string.backup_schedule_title),
+                summary = stringResource(R.string.backup_schedule_choose_first),
+                shape = settingGroupShape(1, 2),
+                onClick = choose,
+            )
+        }
+    }
+    if (plan.failed || plan.lastSuccess > 0L || state.updatingPlan) {
+        val status = when {
+            state.updatingPlan -> stringResource(R.string.backup_plan_updating)
+            plan.failed -> stringResource(R.string.backup_schedule_failed)
+            else -> stringResource(R.string.backup_schedule_last, SyncRelativeTime(plan.lastSuccess))
+        }
+        Text(
+            status,
+            color = if (plan.failed) Theme.current.error else Theme.current.subText,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(start = 8.dp, top = 6.dp),
+        )
+    }
 }
 
 @Composable
@@ -451,6 +536,7 @@ private fun SyncActionRow(
 private fun SyncInlineAction(
     text: String,
     color: Color,
+    enabled: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -459,11 +545,18 @@ private fun SyncInlineAction(
         modifier =
             modifier
                 .pressScale(interaction, pressedScale = 0.95f)
-                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                .clickable(enabled = enabled, interactionSource = interaction, indication = null, onClick = onClick)
                 .padding(vertical = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = text, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = text,
+            color = if (enabled) color else Theme.current.subText,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -482,6 +575,7 @@ private fun SyncDivider() {
 @Composable
 private fun SyncSummaryItem(
     server: String,
+    folder: String,
     username: String,
     passwordSaved: Boolean,
     lastBackupAtMs: Long,
@@ -503,6 +597,8 @@ private fun SyncSummaryItem(
             Spacer(Modifier.width(8.dp))
             SyncConnectedBadge()
         }
+        Spacer(Modifier.height(6.dp))
+        SyncSummaryLine(stringResource(R.string.sync_summary_folder), folder.ifEmpty { "/" })
         Spacer(Modifier.height(6.dp))
         val passwordText =
             if (passwordSaved) stringResource(R.string.sync_password_saved) else stringResource(R.string.sync_password_not_saved)
@@ -586,7 +682,9 @@ private fun SyncStatusLine(vm: PaintViewModel) {
 private fun syncFailureText(detail: String): String =
     when (detail) {
         SYNC_DETAIL_NOT_CONFIGURED -> stringResource(R.string.sync_error_not_configured)
+        SYNC_DETAIL_INVALID_FOLDER -> stringResource(R.string.sync_folder_invalid)
         SYNC_DETAIL_PASSWORD_REQUIRED -> stringResource(R.string.sync_error_password_required)
+        SYNC_DETAIL_PASSWORD_NOT_SAVED -> stringResource(R.string.sync_password_not_saved)
         SyncException.Kind.AUTH.name -> stringResource(R.string.sync_error_auth)
         SyncException.Kind.NETWORK.name -> stringResource(R.string.sync_error_network)
         SyncException.Kind.NOT_FOUND.name -> stringResource(R.string.sync_error_not_found)
@@ -745,25 +843,16 @@ private fun SyncInputFieldItem(
             fontWeight = FontWeight.Medium,
         )
         Spacer(Modifier.height(4.dp))
-        OutlinedTextField(
+        ReTextInput(
             value = value,
             onValueChange = onValueChange,
-            placeholder = { Text(placeholder, color = colors.subText.copy(alpha = 0.5f), fontSize = 12.sp) },
+            placeholder = placeholder,
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
             visualTransformation = visualTransformation,
             keyboardOptions =
                 KeyboardOptions(
                     keyboardType = keyboardType,
                     imeAction = ImeAction.Next,
-                ),
-            colors =
-                OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = colors.text,
-                    unfocusedTextColor = colors.text,
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.hairline,
-                    cursorColor = colors.accent,
                 ),
         )
     }

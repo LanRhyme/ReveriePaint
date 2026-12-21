@@ -46,6 +46,7 @@ import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.backup.BackupCategory
 import com.reverie.paint.core.backup.BackupDataMerge
 import com.reverie.paint.core.backup.ConflictResolution
+import com.reverie.paint.core.executeExportBackup
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reDialogSurface
@@ -58,7 +59,7 @@ import androidx.compose.ui.res.pluralStringResource
 @Composable
 internal fun LocalBackupExportDialog(
     vm: PaintViewModel,
-    onConfirmExport: () -> Unit,
+    onSaveAs: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val colors = Theme.current
@@ -170,6 +171,22 @@ internal fun LocalBackupExportDialog(
 
                 Spacer(Modifier.height(16.dp))
 
+                val useFolder = state.plan.tree.isNotEmpty()
+                if (useFolder) {
+                    Text(
+                        stringResource(R.string.backup_export_destination, state.plan.label),
+                        color = colors.subText,
+                        fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    ReTextButton(
+                        text = stringResource(R.string.backup_save_as),
+                        onClick = onSaveAs,
+                        enabled = state.selectedExportCategories.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
@@ -183,7 +200,7 @@ internal fun LocalBackupExportDialog(
                     Spacer(Modifier.width(10.dp))
                     ReTextButton(
                         text = stringResource(R.string.backup_export_btn),
-                        onClick = onConfirmExport,
+                        onClick = { if (useFolder) vm.executeExportBackup() else onSaveAs() },
                         primary = true,
                         enabled = state.selectedExportCategories.isNotEmpty(),
                     )
