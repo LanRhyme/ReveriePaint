@@ -564,21 +564,21 @@
     <string name="settings_history_performance">History &amp; Performance</string>
     <string name="settings_render_schedule_mode">Render Scheduling Policy</string>
     <string name="settings_render_schedule_mode_sub">Adjust stroke composition rate and throttling window to balance responsiveness and thermal output</string>
-    <string name="settings_schedule_mode_perf">Performance (Default)</string>
+    <string name="settings_schedule_mode_perf">Performance</string>
     <string name="settings_schedule_mode_balanced">Balanced</string>
     <string name="settings_schedule_mode_saver">Power Saver</string>
-    <string name="settings_schedule_mode_perf_desc">No throttling limit, lowest latency, highest power consumption and heat</string>
+    <string name="settings_schedule_mode_perf_desc">The default mode runs uncapped for the lowest latency, using the most power and generating the most heat</string>
     <string name="settings_schedule_mode_balanced_desc">Smart smooth scheduling (up to 90fps), balanced fluidity and temperature</string>
     <string name="settings_schedule_mode_saver_desc">Capped render rate (up to 50-60fps) with higher batching, significantly reduces heat and battery drain</string>
     <string name="settings_max_undo_steps">Max Undo Steps</string>
-    <string name="settings_max_undo_steps_sub">Upper limit of undo history; higher values allow longer undo chains</string>
+    <string name="settings_max_undo_steps_sub">How many actions you can undo</string>
     <plurals name="settings_step_unit">
         <item quantity="one">%d step</item>
         <item quantity="other">%d steps</item>
     </plurals>
     <plurals name="settings_step_recommend">
-        <item quantity="one">%d step (Recommended)</item>
-        <item quantity="other">%d steps (Recommended)</item>
+        <item quantity="one">%d (recommended)</item>
+        <item quantity="other">%d (recommended)</item>
     </plurals>
     <string name="settings_minute_unit">%d min</string>
     <string name="settings_project_manage">Project Management</string>
@@ -4387,9 +4387,9 @@
     </plurals>
     <string name="auto_save_capacity_pill">Limit: %1$d</string>
     <string name="settings_auto_save_max_snapshots">Snapshot Retention Count</string>
-    <string name="settings_auto_save_max_snapshots_sub">Maximum number of snapshots to keep, oldest will be evicted when limit is reached</string>
+    <string name="settings_auto_save_max_snapshots_sub">When the limit is reached, each new snapshot replaces the oldest one</string>
     <string name="settings_snapshot_count_unit">%1$d</string>
-    <string name="settings_snapshot_count_default">%1$d (Default)</string>
+    <string name="settings_snapshot_count_default">%1$d (def.)</string>
     <string name="auto_save_clear_confirm_title">Clear All Snapshots?</string>
     <string name="auto_save_clear_confirm_desc">This will delete all historical backup snapshots across artworks to free up storage space. This action cannot be undone.</string>
     <string name="crash_recovery_badge">Auto-Backup Disaster Recovery</string>

@@ -190,7 +190,7 @@ art/        # 图标素材
 
 保持既有视觉和交互，复用现有控件，禁止在页面手绘同款或复制组件库源码
 
-按页面逐步迁移，当前参考 `ui/home/ThemeSettingsSubPage.kt` 与 `ui/theme/PaintRevoTheme.kt`
+按页面逐步迁移，通用、主题和界面与布局设置页共用 `ui/home/PaintSettings.kt` 的 `PaintSettingsPage` 与 `ui/theme/PaintRevoTheme.kt`
 
 | 范围 | 组件与职责 |
 |---|---|

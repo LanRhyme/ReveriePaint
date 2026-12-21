@@ -8,7 +8,6 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -20,14 +19,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
@@ -43,7 +39,6 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -75,7 +70,6 @@ import com.reverie.paint.model.UiAnimationSpeed
 import com.reverie.paint.ui.painting.panels.CompactColorPickerPopup
 import com.reverie.paint.ui.painting.panels.labelRes
 import com.reverie.paint.ui.painting.panels.parseColorHexOrDefault
-import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.PresetAccentSwatches
 import com.reverie.paint.ui.theme.monetPrimary
 import com.reverie.paint.ui.theme.parseColor
@@ -87,12 +81,9 @@ import kotlinx.coroutines.withContext
 import top.reverienook.revo.ui.RevoButton
 import top.reverienook.revo.ui.RevoChip
 import top.reverienook.revo.ui.RevoMotion
-import top.reverienook.revo.ui.RevoSettingCard
 import top.reverienook.revo.ui.RevoSettingColorSwatch
 import top.reverienook.revo.ui.RevoSettingGroup
-import top.reverienook.revo.ui.RevoSettingGroupScope
 import top.reverienook.revo.ui.RevoSettingItem
-import top.reverienook.revo.ui.RevoSettingSegment
 import top.reverienook.revo.ui.RevoSettingSlider
 import top.reverienook.revo.ui.RevoSettingSwitch
 import top.reverienook.revo.ui.RevoTheme
@@ -104,77 +95,25 @@ internal fun ThemeSettingsSubPage(
     compact: Boolean = false,
     onBack: () -> Unit,
 ) {
-    PaintRevoTheme(vm) {
-        SettingsScrollContainer {
-            Column(
-                Modifier.widthIn(max = LocalSettingsContentMaxWidth.current)
-                    .fillMaxWidth()
-                    .padding(if (compact) 12.dp else 20.dp),
-            ) {
-                SettingSubPageHeader(
-                    title = stringResource(R.string.theme_settings_title),
-                    subtitle = stringResource(R.string.theme_settings_subtitle),
-                    showBackButton = showBackButton,
-                    compact = compact,
-                    onBack = onBack,
-                )
-                SettingCategoryTitle(stringResource(R.string.theme_category_color_appearance))
-                AppearanceSettings(vm)
-                Spacer(Modifier.height(8.dp))
-                ThemeColorSettings(vm)
-                Spacer(Modifier.height(8.dp))
-                SettingCategoryTitle(stringResource(R.string.theme_home_bg_category))
-                HomeBackgroundSettings(vm)
-                Spacer(Modifier.height(8.dp))
-                SettingCategoryTitle(stringResource(R.string.theme_category_effects))
-                EffectSettings(vm)
-                Spacer(Modifier.height(80.dp))
-            }
-        }
+    PaintSettingsPage(
+        vm = vm,
+        title = R.string.theme_settings_title,
+        subtitle = R.string.theme_settings_subtitle,
+        showBackButton = showBackButton,
+        compact = compact,
+        onBack = onBack,
+    ) {
+        SettingCategoryTitle(stringResource(R.string.theme_category_color_appearance))
+        AppearanceSettings(vm)
+        Spacer(Modifier.height(8.dp))
+        ThemeColorSettings(vm)
+        Spacer(Modifier.height(8.dp))
+        SettingCategoryTitle(stringResource(R.string.theme_home_bg_category))
+        HomeBackgroundSettings(vm)
+        Spacer(Modifier.height(8.dp))
+        SettingCategoryTitle(stringResource(R.string.theme_category_effects))
+        EffectSettings(vm)
     }
-}
-
-// 搜索索引使用原始标题，即使动态取色使可见标题变化，也要能定位到同一行
-private fun RevoSettingGroupScope.searchItem(title: String, content: @Composable (String) -> Unit) {
-    item(key = title, highlighted = SettingsFocus.highlightTitle == title) {
-        Box(Modifier.settingsAnchor(title)) { content(title) }
-    }
-}
-
-// 带展开动画的行由页面控制首尾圆角，保留退出过渡
-@Composable
-private fun ThemeCard(
-    @StringRes titleRes: Int,
-    first: Boolean = false,
-    last: Boolean = false,
-    content: @Composable (String) -> Unit,
-) {
-    val title = stringResource(titleRes)
-    RevoSettingCard(
-        modifier = Modifier.settingsAnchor(title),
-        first = first,
-        last = last,
-        highlighted = SettingsFocus.highlightTitle == title,
-    ) { content(title) }
-}
-
-@Composable
-private fun <T> ThemeSegment(
-    title: String,
-    icon: Any,
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    summary: String = "",
-) {
-    RevoSettingSegment(
-        title = title,
-        summary = summary,
-        icon = { SettingIcon(icon, tint = LocalContentColor.current) },
-        options = options.map { it.second },
-        selectedIndex = options.indexOfFirst { it.first == selected }.coerceAtLeast(0),
-        onSelect = { index -> options.getOrNull(index)?.let { onSelect(it.first) } },
-    )
 }
 
 @Composable
@@ -185,7 +124,7 @@ private fun AppearanceSettings(vm: PaintViewModel) {
     val monet = stringResource(R.string.theme_monet_title)
     RevoSettingGroup {
         searchItem(mode) { title ->
-            ThemeSegment(
+            PaintSettingSegment(
                 title = title,
                 icon = Icons.Rounded.Brightness4,
                 summary = stringResource(R.string.theme_color_mode_summary),
@@ -199,7 +138,7 @@ private fun AppearanceSettings(vm: PaintViewModel) {
             )
         }
         searchItem(contrast) { title ->
-            ThemeSegment(
+            PaintSettingSegment(
                 title = title,
                 icon = R.drawable.ic_contrast,
                 summary = stringResource(R.string.theme_contrast_summary),
@@ -220,7 +159,7 @@ private fun AppearanceSettings(vm: PaintViewModel) {
                 ThemeStyle.VIBRANT_GLOW -> R.string.theme_style_vibrant_glow_desc
                 else -> R.string.theme_style_summary
             }
-            ThemeSegment(
+            PaintSettingSegment(
                 title = title,
                 icon = Icons.Rounded.Palette,
                 summary = stringResource(description),
@@ -258,7 +197,7 @@ private val CanvasSwatches = listOf(
 @Composable
 private fun ThemeColorSettings(vm: PaintViewModel) {
     val wallpaper = vm.monetEnabled && RevoTheme.supportsWallpaper
-    ThemeCard(R.string.theme_accent_palette, first = true, last = true) { title ->
+    PaintSettingCard(R.string.theme_accent_palette, first = true, last = true) { title ->
         RevoSettingItem(
             title = if (wallpaper) stringResource(R.string.theme_accent_palette_monet) else title,
             summary = stringResource(if (wallpaper) R.string.theme_monet_override_hint else R.string.theme_accent_desc),
@@ -276,7 +215,7 @@ private fun ThemeColorSettings(vm: PaintViewModel) {
         )
     }
     Spacer(Modifier.height(8.dp))
-    ThemeCard(R.string.theme_canvas_bg_title, first = true, last = true) { title ->
+    PaintSettingCard(R.string.theme_canvas_bg_title, first = true, last = true) { title ->
         RevoSettingItem(
             title = title,
             summary = stringResource(R.string.theme_canvas_bg_desc),
@@ -371,7 +310,7 @@ private fun HomeBackgroundSettings(vm: PaintViewModel) {
     val file = remember(vm, enabled, vm.homeCustomBgVersion) { if (enabled) vm.getHomeCustomBgFile() else null }
     val motion = RevoTheme.motion
     SettingGroup {
-        ThemeCard(R.string.theme_home_bg_title, first = true, last = file == null) { title ->
+        PaintSettingCard(R.string.theme_home_bg_title, first = true, last = file == null) { title ->
             RevoSettingItem(
                 title = title,
                 summary = stringResource(R.string.theme_home_bg_desc),
@@ -464,7 +403,7 @@ private fun BackgroundActions(vm: PaintViewModel, hasImage: Boolean) {
 @Composable
 private fun BackgroundAdjustments(vm: PaintViewModel) {
     SettingGroup {
-        ThemeCard(R.string.theme_home_bg_opacity) { title ->
+        PaintSettingCard(R.string.theme_home_bg_opacity) { title ->
             val opacity = vm.homeCustomBgOpacity
             RevoSettingSlider(
                 title = title,
@@ -476,7 +415,7 @@ private fun BackgroundAdjustments(vm: PaintViewModel) {
                 onValueChange = vm::updateHomeBgOpacity,
             )
         }
-        ThemeCard(R.string.theme_home_bg_blur) { title ->
+        PaintSettingCard(R.string.theme_home_bg_blur) { title ->
             val blur = vm.homeCustomBgBlurDp
             RevoSettingSlider(
                 title = title,
@@ -488,8 +427,8 @@ private fun BackgroundAdjustments(vm: PaintViewModel) {
                 onValueChange = vm::updateHomeBgBlurDp,
             )
         }
-        ThemeCard(R.string.theme_home_bg_scale_mode) { title ->
-            ThemeSegment(
+        PaintSettingCard(R.string.theme_home_bg_scale_mode) { title ->
+            PaintSettingSegment(
                 title = title,
                 icon = Icons.Rounded.AspectRatio,
                 options = listOf(
@@ -500,7 +439,7 @@ private fun BackgroundAdjustments(vm: PaintViewModel) {
                 onSelect = vm::updateHomeBgScaleMode,
             )
         }
-        ThemeCard(R.string.theme_home_bg_mask, last = true) { title ->
+        PaintSettingCard(R.string.theme_home_bg_mask, last = true) { title ->
             val mask = vm.homeCustomBgMaskAlpha
             RevoSettingSlider(
                 title = title,
@@ -520,9 +459,8 @@ private fun EffectSettings(vm: PaintViewModel) {
     val blurSupported = RevoTheme.supportsBlur
     val waveSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val shader = vm.homeShaderEnabled
-    val motion = RevoTheme.motion
     SettingGroup {
-        ThemeCard(R.string.theme_blur_title, first = true) { title ->
+        PaintSettingCard(R.string.theme_blur_title, first = true) { title ->
             RevoSettingSwitch(
                 title = title,
                 icon = { Icon(Icons.Rounded.BlurOn, null) },
@@ -534,7 +472,7 @@ private fun EffectSettings(vm: PaintViewModel) {
                 onCheckedChange = vm::updateBlurBackground,
             )
         }
-        ThemeCard(R.string.theme_canvas_wave_title) { title ->
+        PaintSettingCard(R.string.theme_canvas_wave_title) { title ->
             RevoSettingSwitch(
                 title = title,
                 icon = { Icon(Icons.Rounded.AutoAwesome, null) },
@@ -546,8 +484,8 @@ private fun EffectSettings(vm: PaintViewModel) {
                 onCheckedChange = vm::updateCanvasOpenWaveEnabled,
             )
         }
-        ThemeCard(R.string.settings_anim_speed_title) { title ->
-            ThemeSegment(
+        PaintSettingCard(R.string.settings_anim_speed_title) { title ->
+            PaintSettingSegment(
                 title = title,
                 icon = Icons.Rounded.Speed,
                 summary = stringResource(R.string.settings_anim_speed_desc),
@@ -556,7 +494,7 @@ private fun EffectSettings(vm: PaintViewModel) {
                 onSelect = vm::updateUiAnimationSpeed,
             )
         }
-        ThemeCard(R.string.theme_home_shader_title, last = !shader) { title ->
+        PaintSettingCard(R.string.theme_home_shader_title, last = !shader) { title ->
             RevoSettingSwitch(
                 title = title,
                 icon = { Icon(Icons.Rounded.AutoAwesome, null) },
@@ -565,30 +503,28 @@ private fun EffectSettings(vm: PaintViewModel) {
                 onCheckedChange = { vm.updateHomeShaderEnabled(it, fromUserSettings = true) },
             )
         }
-        AnimatedVisibility(visible = shader, enter = motion.expandEnter(), exit = motion.collapseExit()) {
-            SettingGroup {
-                ThemeCard(R.string.theme_home_shader_preset_title) { title ->
-                    ThemeSegment(
-                        title = title,
-                        icon = Icons.Rounded.Palette,
-                        options = listOf(
-                            HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
-                            HomeShaderPreset.SILK_VEIL to stringResource(R.string.theme_home_shader_silk),
-                            HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
-                        ),
-                        selected = vm.homeShaderPreset,
-                        onSelect = vm::updateHomeShaderPreset,
-                    )
-                }
-                ThemeCard(R.string.theme_home_shader_follow_artwork_title, last = true) { title ->
-                    RevoSettingSwitch(
-                        title = title,
-                        icon = { Icon(Icons.Rounded.ColorLens, null) },
-                        summary = stringResource(R.string.theme_home_shader_follow_artwork_desc),
-                        checked = vm.homeShaderFollowArtwork,
-                        onCheckedChange = vm::updateHomeShaderFollowArtwork,
-                    )
-                }
+        PaintSettingDetails(shader) {
+            PaintSettingCard(R.string.theme_home_shader_preset_title) { title ->
+                PaintSettingSegment(
+                    title = title,
+                    icon = Icons.Rounded.Palette,
+                    options = listOf(
+                        HomeShaderPreset.WATERCOLOR_AURORA to stringResource(R.string.theme_home_shader_watercolor),
+                        HomeShaderPreset.SILK_VEIL to stringResource(R.string.theme_home_shader_silk),
+                        HomeShaderPreset.PAPER_RIPPLE to stringResource(R.string.theme_home_shader_paper),
+                    ),
+                    selected = vm.homeShaderPreset,
+                    onSelect = vm::updateHomeShaderPreset,
+                )
+            }
+            PaintSettingCard(R.string.theme_home_shader_follow_artwork_title, last = true) { title ->
+                RevoSettingSwitch(
+                    title = title,
+                    icon = { Icon(Icons.Rounded.ColorLens, null) },
+                    summary = stringResource(R.string.theme_home_shader_follow_artwork_desc),
+                    checked = vm.homeShaderFollowArtwork,
+                    onCheckedChange = vm::updateHomeShaderFollowArtwork,
+                )
             }
         }
     }

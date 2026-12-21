@@ -52,7 +52,7 @@ Android builds use the system zlib for project archives. Keep libz.so out of the
 
 ### Building with RevoUI
 
-The theme settings page uses [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central by default, with the version pinned in `app/build.gradle.kts`
+The General, Theme, and Interface & Layout settings pages use [RevoUI](https://github.com/ReverieNook/RevoUI) from Maven Central by default, with the version pinned in `app/build.gradle.kts`
 
 ```bash
 ./gradlew :app:assembleDebug                            # Maven Central
