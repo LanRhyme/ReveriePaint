@@ -16,6 +16,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -224,6 +225,10 @@ class MainActivity : ComponentActivity() {
         val initialImmerse = (vm.currentPage == Page.PAINTING)
         applyImmersive(initialImmerse, vm.extendToCutout)
         setContent {
+            // Activity 自行处理 uiMode 变化，跟随系统时要同步刷新应用色板和 RevoUI
+            LaunchedEffect(isSystemInDarkTheme()) {
+                if (vm.themeMode == "SYSTEM") vm.applyCurrentTheme()
+            }
             val theme = com.reverie.paint.ui.theme.Theme.current
             val isDark = vm.isCurrentlyDark()
             androidx.compose.runtime.LaunchedEffect(theme, isDark) {

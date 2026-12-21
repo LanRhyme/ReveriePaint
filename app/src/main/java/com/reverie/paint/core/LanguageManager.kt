@@ -136,7 +136,8 @@ object LanguageManager {
 
         Locale.setDefault(targetLocale)
 
-        val config = Configuration(baseContext.resources.configuration)
+        // Context 只覆盖语言，整份复制会把启动时的夜间模式和窗口尺寸也固定下来
+        val config = Configuration()
         applyLocaleToConfiguration(config, targetLocale)
         return baseContext.createConfigurationContext(config)
     }

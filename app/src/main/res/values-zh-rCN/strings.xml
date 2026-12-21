@@ -3390,6 +3390,8 @@
     <string name="theme_home_bg_scale_fit">完整显示</string>
     <string name="theme_home_bg_mask">蒙版暗度遮罩</string>
     <string name="theme_home_bg_mask_desc">叠加暗色保护层以保障对比度与文本可读性</string>
+    <string name="theme_value_percent">%1$d%%</string>
+    <string name="theme_value_dp">%1$d dp</string>
     <string name="theme_home_bg_import_success">已成功导入主页背景图</string>
     <string name="theme_home_bg_import_failed">导入背景图失败，请重试</string>
     <string name="theme_home_bg_cleared">已恢复默认背景</string>

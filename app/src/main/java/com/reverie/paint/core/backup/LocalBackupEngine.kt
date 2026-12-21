@@ -874,7 +874,7 @@ object LocalBackupEngine {
                                 if (index == 1) {
                                     text.format(R.string.backup_restore_copy_name, arrayOf(stem))
                                 } else {
-                                    text.format(R.string.backup_restore_copy_name_indexed, arrayOf(stem, index))
+                                    text.format(R.string.backup_restore_copy_name_indexed, arrayOf<Any>(stem, index))
                                 }
                             }
                             if (dest == null) {
@@ -942,7 +942,7 @@ object LocalBackupEngine {
                                 if (index == 1) {
                                     text.format(R.string.backup_restore_copy_name, arrayOf(stem))
                                 } else {
-                                    text.format(R.string.backup_restore_copy_name_indexed, arrayOf(stem, index))
+                                    text.format(R.string.backup_restore_copy_name_indexed, arrayOf<Any>(stem, index))
                                 }
                             }
                             if (dest == null) {
