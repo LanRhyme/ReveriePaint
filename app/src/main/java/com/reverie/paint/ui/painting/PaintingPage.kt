@@ -38,7 +38,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.graphics.luminance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onKeyEvent
@@ -57,6 +59,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +82,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,6 +100,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -255,6 +260,31 @@ fun PaintingPage(
         revealed = chromeEntered,
         delayMs = 85,
     )
+
+    // 仅在需要引导时等待错峰入场结束，避免逐帧重组绘画页或在离开后弹出。
+    var onboardingReady by remember { mutableStateOf(false) }
+    if (vm.onboardingActive && !onboardingReady && chromeEntered && vm.currentPage == Page.PAINTING) {
+        val systemBars = WindowInsets.systemBars
+        val density = LocalDensity.current
+        val direction = LocalLayoutDirection.current
+        LaunchedEffect(vm, systemBars, density, direction) {
+            snapshotFlow {
+                topBarEntrance.value == 1f && toolRailEntrance.value == 1f && sliderRailEntrance.value == 1f
+            }.first { it }
+            // 即使关闭应用动画，沉浸模式仍可能稍后才生效。分屏下系统栏可以一直保留。
+            val multiWindow = android.os.Build.VERSION.SDK_INT >= 24 && vm.windowActivity?.isInMultiWindowMode == true
+            if (!multiWindow) {
+                withTimeoutOrNull(2_000L) {
+                    snapshotFlow {
+                        systemBars.getTop(density) == 0 && systemBars.getBottom(density) == 0 &&
+                            systemBars.getLeft(density, direction) == 0 && systemBars.getRight(density, direction) == 0
+                    }.first { it }
+                }
+            }
+            awaitOnboardingToolRail(vm.panelOcclusion)
+            onboardingReady = true
+        }
+    }
 
     // Auto-hide action toast 1.0s after trigger
     LaunchedEffect(vm.actionToastRevision) {
@@ -3385,7 +3415,7 @@ fun PaintingPage(
 
         // 新手功能与工作区自定义聚光灯引导
         androidx.compose.animation.AnimatedVisibility(
-            visible = vm.onboardingActive,
+            visible = vm.onboardingActive && onboardingReady,
             enter = fadeIn(Motion.enterSpring()),
             exit = fadeOut(Motion.exitTween(180)),
             modifier = Modifier.fillMaxSize().zIndex(750f),
