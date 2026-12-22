@@ -102,7 +102,8 @@ import com.reverie.paint.ui.components.reportUiSlot
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.painting.ExternalPinnedPanelTopBar
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.platform.LocalDensity
@@ -867,13 +868,15 @@ fun BrushPanel(
                                         )
                                     }
 
-                                    ReTopRightScrollIndicator(
-                                        listState = categoryScrollState,
-                                        topPadding = 4.dp,
-                                        endPadding = 2.dp,
-                                        minOverflowRatio = 0.75f,
-                                        minOverflowDp = 180.dp,
-                                    )
+                                    PaintRevoTheme {
+                                        RevoTopRightScrollIndicator(
+                                            listState = categoryScrollState,
+                                            topPadding = 4.dp,
+                                            endPadding = 2.dp,
+                                            minOverflowRatio = 0.75f,
+                                            minOverflowDp = 180.dp,
+                                        )
+                                    }
                                 }
 
                                 // Right preset list
@@ -1511,13 +1514,15 @@ fun BrushPanel(
                                                         }
                                                     }
 
-                                                    ReTopRightScrollIndicator(
-                                                        gridState = presetGridScrollState,
-                                                        topPadding = 6.dp,
-                                                        endPadding = 4.dp,
-                                                        minOverflowRatio = 0.75f,
-                                                        minOverflowDp = 180.dp,
-                                                    )
+                                                    PaintRevoTheme {
+                                                        RevoTopRightScrollIndicator(
+                                                            gridState = presetGridScrollState,
+                                                            topPadding = 6.dp,
+                                                            endPadding = 4.dp,
+                                                            minOverflowRatio = 0.75f,
+                                                            minOverflowDp = 180.dp,
+                                                        )
+                                                    }
                                                 }
                                             } else {
                                                 Box(
@@ -1675,13 +1680,15 @@ fun BrushPanel(
                                                         }
                                                     }
 
-                                                    ReTopRightScrollIndicator(
-                                                        listState = presetScrollState,
-                                                        topPadding = 6.dp,
-                                                        endPadding = 4.dp,
-                                                        minOverflowRatio = 0.75f,
-                                                        minOverflowDp = 180.dp,
-                                                    )
+                                                    PaintRevoTheme {
+                                                        RevoTopRightScrollIndicator(
+                                                            listState = presetScrollState,
+                                                            topPadding = 6.dp,
+                                                            endPadding = 4.dp,
+                                                            minOverflowRatio = 0.75f,
+                                                            minOverflowDp = 180.dp,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }

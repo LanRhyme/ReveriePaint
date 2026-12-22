@@ -64,7 +64,8 @@ import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.components.ReChip
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 
@@ -364,11 +365,13 @@ internal fun StudioNewsDialog(
                             }
                         }
 
-                        ReTopRightScrollIndicator(
-                            scrollState = detailScroll,
-                            topPadding = 6.dp,
-                            endPadding = 6.dp,
-                        )
+                        PaintRevoTheme {
+                            RevoTopRightScrollIndicator(
+                                scrollState = detailScroll,
+                                topPadding = 6.dp,
+                                endPadding = 6.dp,
+                            )
+                        }
                     }
 
                     val action = activeItem.action

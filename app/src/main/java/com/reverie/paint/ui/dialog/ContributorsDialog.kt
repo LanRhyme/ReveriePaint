@@ -48,7 +48,8 @@ import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Motion
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.R
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -383,7 +384,9 @@ private fun FloatingBubbleGrid(
                 )
             }
         }
-        ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 8.dp, endPadding = 4.dp)
+        PaintRevoTheme {
+            RevoTopRightScrollIndicator(scrollState = scrollState, topPadding = 8.dp, endPadding = 4.dp)
+        }
     }
 }
 

@@ -10,10 +10,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.widget.Toast
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.io.FileOutputStream
-import java.util.zip.ZipFile
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -23,8 +19,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,20 +38,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,16 +59,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -84,20 +77,23 @@ import com.reverie.paint.core.PsdMetadataReader
 import com.reverie.paint.core.TemplateManager
 import com.reverie.paint.core.loadProject
 import com.reverie.paint.model.CanvasTemplate
-import com.reverie.paint.ui.components.ReConfirmDialog
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReDropdownMenu
-import com.reverie.paint.ui.components.ReDropdownMenuItem
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTextInput
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.components.pressScale
-import com.reverie.paint.ui.theme.Morandi
-import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.theme.Theme
-import kotlinx.coroutines.launch
 import java.io.File
-import androidx.compose.ui.res.pluralStringResource
+import java.io.FileOutputStream
+import java.util.zip.ZipFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import top.reverienook.revo.ui.RevoConfirmDialog
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoDropdownMenu
+import top.reverienook.revo.ui.RevoDropdownMenuItem
+import top.reverienook.revo.ui.RevoEmptyState
+import top.reverienook.revo.ui.RevoSearchBar
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTextInput
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
+import top.reverienook.revo.ui.pressScale
 
 /**
  * 模板工程浏览与管理主视图 (支持左侧标签分类、右侧网格浏览、批量管理、卡片快捷操作与外部导入)。
@@ -169,202 +165,94 @@ fun TemplateStudioSection(
         }
     }
 
-    Row(modifier = modifier.fillMaxSize()) {
-        // 1. 左侧分类标签栏 (宽屏固定宽度，窄屏略微收窄)
-        val sidebarWidth = if (isWide) 180.dp else 130.dp
-        Column(
-            modifier = Modifier
-                .width(sidebarWidth)
-                .fillMaxHeight()
-                .background(Morandi.panelHi)
-                .padding(vertical = 12.dp, horizontal = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            // "全部" 标签
-            val isAllSelected = selectedCategory == TemplateManager.CATEGORY_ALL
-            val totalCount = templates.size
-            CategoryTagItem(
-                name = stringResource(R.string.template_category_all),
-                count = totalCount,
-                isSelected = isAllSelected,
-                onClick = { selectedCategory = TemplateManager.CATEGORY_ALL },
-                onRename = null,
-                onDelete = null,
-            )
-
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 4.dp),
-                color = Morandi.hairline,
-                thickness = 0.8.dp,
-            )
-
-            // 用户分类列表
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+    val colors = RevoTheme.colors
+    val categoryItem: @Composable (String) -> Unit = { cat ->
+        val all = cat == TemplateManager.CATEGORY_ALL
+        val editable = !all && cat != TemplateManager.CATEGORY_UNCATEGORIZED
+        CategoryTagItem(
+            name = if (all) stringResource(R.string.template_category_all) else cat,
+            count = if (all) templates.size else templates.count { it.category == cat },
+            isSelected = selectedCategory == cat,
+            onClick = { selectedCategory = cat },
+            onRename = if (editable) ({ categoryToRename = cat }) else null,
+            onDelete = if (editable) ({ categoryToDelete = cat }) else null,
+            modifier = if (isWide) Modifier.fillMaxWidth() else Modifier.widthIn(max = 180.dp),
+        )
+    }
+    val importTemplate = {
+        templateImportLauncher.launch(
+            arrayOf("application/octet-stream", "application/x-krita", "image/vnd.adobe.photoshop", "*/*"),
+        )
+    }
+    Row(modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (isWide) {
+            Column(
+                modifier = Modifier.width(180.dp).fillMaxHeight()
+                    .background(colors.panel, RoundedCornerShape(RevoTheme.corners.card)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(categories, key = { it }) { cat ->
-                    val isSelected = selectedCategory == cat
-                    val count = templates.count { it.category == cat }
-                    val canEdit = cat != TemplateManager.CATEGORY_UNCATEGORIZED
-                    CategoryTagItem(
-                        name = cat,
-                        count = count,
-                        isSelected = isSelected,
-                        onClick = { selectedCategory = cat },
-                        onRename = if (canEdit) { { categoryToRename = cat } } else null,
-                        onDelete = if (canEdit) { { categoryToDelete = cat } } else null,
-                    )
+                categoryItem(TemplateManager.CATEGORY_ALL)
+                val state = rememberLazyListState()
+                Box(Modifier.weight(1f)) {
+                    LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(categories, key = { it }) { categoryItem(it) }
+                    }
+                    RevoTopRightScrollIndicator(listState = state, endPadding = 0.dp)
                 }
-            }
-
-            // 底部「新建标签」按钮
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(Theme.corners.sm))
-                    .background(Morandi.panel)
-                    .clickable { showNewCategoryDialog = true }
-                    .padding(vertical = 8.dp, horizontal = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_plus),
-                    contentDescription = null,
-                    tint = Morandi.accent,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.template_category_new),
-                    color = Morandi.accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                )
+                RevoTextButton(onClick = { showNewCategoryDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(16.dp))
+                    Text(stringResource(R.string.template_category_new), fontSize = 13.sp)
+                }
             }
         }
 
-        VerticalDivider(color = Morandi.hairline, thickness = 0.8.dp)
-
-        // 2. 右侧主体内容区域 (搜索栏/工具栏 + 模板卡片网格 + 批量操作底栏)
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 顶部工具条
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // 搜索框
-                val searchShape = Theme.cornerShape(10.dp)
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(38.dp)
-                        .clip(searchShape)
-                        .background(Morandi.panelHi)
-                        .border(0.8.dp, Morandi.hairline, searchShape)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_search),
-                        contentDescription = null,
-                        tint = Morandi.subText,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        textStyle = LocalTextStyle.current.copy(
-                            color = Morandi.text,
-                            fontSize = 13.sp,
-                        ),
-                        cursorBrush = SolidColor(Morandi.accent),
-                        decorationBox = { innerTextField ->
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.template_search_hint),
-                                    color = Morandi.subText.copy(alpha = 0.6f),
-                                    fontSize = 13.sp,
-                                )
-                            }
-                            innerTextField()
-                        },
-                    )
-                    if (searchQuery.isNotEmpty()) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_x),
-                            contentDescription = null,
-                            tint = Morandi.subText,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable { searchQuery = "" },
-                        )
+                RevoSearchBar(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    placeholder = stringResource(R.string.template_search_hint),
+                    clearDescription = stringResource(R.string.clear),
+                    modifier = Modifier.weight(1f).height(40.dp),
+                )
+                if (isWide) {
+                    RevoTextButton(onClick = importTemplate) {
+                        Icon(painterResource(R.drawable.ic_import), null, Modifier.size(16.dp))
+                        Text(stringResource(R.string.template_import), fontSize = 13.sp)
                     }
+                } else {
+                    CreateIconAction(R.drawable.ic_import, R.string.template_import, importTemplate)
                 }
-
-                // 「导入外部模板」按钮
+                RevoTextButton(
+                    onClick = {
+                        isBatchMode = !isBatchMode
+                        if (!isBatchMode) selectedIds = emptySet()
+                    },
+                    primary = isBatchMode,
+                    contentColor = if (isBatchMode) colors.onAccent else colors.text,
+                ) {
+                    val label = if (isBatchMode) R.string.template_batch_done else R.string.template_batch_mode
+                    Text(stringResource(label), fontSize = 13.sp)
+                }
+            }
+            if (!isWide) {
                 Row(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(Morandi.accent.copy(alpha = 0.16f))
-                        .clickable {
-                            templateImportLauncher.launch(
-                                arrayOf(
-                                    "application/octet-stream",
-                                    "application/x-krita",
-                                    "image/vnd.adobe.photoshop",
-                                    "*/*"
-                                )
-                            )
-                        }
-                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_import),
-                        contentDescription = null,
-                        tint = Morandi.accent,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.template_import),
-                        color = Morandi.accent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-
-                // 「批量管理」开关按钮
-                Box(
-                    modifier = Modifier
-                        .height(38.dp)
-                        .clip(Theme.cornerShape(10.dp))
-                        .background(if (isBatchMode) Morandi.accent else Morandi.panelHi)
-                        .clickable {
-                            isBatchMode = !isBatchMode
-                            if (!isBatchMode) selectedIds = emptySet()
-                        }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = stringResource(if (isBatchMode) R.string.template_batch_done else R.string.template_batch_mode),
-                        color = if (isBatchMode) Morandi.onAccent else Morandi.text,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                    LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        item { categoryItem(TemplateManager.CATEGORY_ALL) }
+                        items(categories, key = { it }) { categoryItem(it) }
+                    }
+                    CreateIconAction(
+                        R.drawable.ic_plus, R.string.template_category_new, { showNewCategoryDialog = true },
                     )
                 }
             }
@@ -376,45 +264,21 @@ fun TemplateStudioSection(
                     .fillMaxWidth(),
             ) {
                 if (filteredTemplates.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_layers),
-                            contentDescription = null,
-                            tint = Morandi.subText.copy(alpha = 0.4f),
-                            modifier = Modifier.size(54.dp),
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Text(
-                            text = stringResource(R.string.template_empty_title),
-                            color = Morandi.text,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.template_empty_desc),
-                            color = Morandi.subText,
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.widthIn(max = 380.dp),
-                        )
-                    }
+                    RevoEmptyState(
+                        title = stringResource(R.string.template_empty_title),
+                        description = stringResource(R.string.template_empty_desc),
+                        icon = { Icon(painterResource(R.drawable.ic_layers), null, Modifier.size(28.dp)) },
+                        modifier = Modifier.align(Alignment.Center).widthIn(max = 440.dp),
+                    )
                 } else {
-                    val gridCols = if (isWide) 3 else 2
                     val templateGridState = rememberLazyGridState()
                     LazyVerticalGrid(
                         state = templateGridState,
-                        columns = GridCells.Fixed(gridCols),
+                        columns = GridCells.Adaptive(if (isWide) 210.dp else 150.dp),
                         modifier = Modifier.fillMaxSize(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
-                        contentPadding = PaddingValues(bottom = if (isBatchMode) 68.dp else 12.dp),
+                        contentPadding = PaddingValues(bottom = 8.dp),
                     ) {
                         items(filteredTemplates, key = { it.id }) { template ->
                             val isSelected = selectedIds.contains(template.id)
@@ -449,30 +313,33 @@ fun TemplateStudioSection(
                             )
                         }
                     }
-                    ReTopRightScrollIndicator(gridState = templateGridState, topPadding = 6.dp, endPadding = 4.dp)
+                    RevoTopRightScrollIndicator(gridState = templateGridState, topPadding = 6.dp, endPadding = 4.dp)
                 }
+            }
 
-                // 批量编辑浮动底栏
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = isBatchMode,
-                    enter = Motion.expandEnter(),
-                    exit = Motion.collapseExit(),
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                ) {
-                    BatchActionsBar(
-                        selectedCount = selectedIds.size,
-                        totalCount = filteredTemplates.size,
-                        onSelectAll = {
-                            selectedIds = if (selectedIds.size == filteredTemplates.size) emptySet() else filteredTemplates.map { it.id }.toSet()
-                        },
-                        onMoveCategory = { showBatchMoveDialog = true },
-                        onShare = {
-                            val files = filteredTemplates.filter { selectedIds.contains(it.id) }.map { File(it.filePath) }
-                            shareTemplateFilesBatch(context, files)
-                        },
-                        onDelete = { showBatchDeleteConfirm = true },
-                    )
-                }
+            // 操作栏独立占位，避免覆盖最后一行模板
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isBatchMode,
+                enter = RevoTheme.motion.expandEnter(),
+                exit = RevoTheme.motion.collapseExit(),
+            ) {
+                BatchActionsBar(
+                    selectedCount = selectedIds.size,
+                    totalCount = filteredTemplates.size,
+                    onSelectAll = {
+                        selectedIds = if (selectedIds.size == filteredTemplates.size) {
+                            emptySet()
+                        } else {
+                            filteredTemplates.map { it.id }.toSet()
+                        }
+                    },
+                    onMoveCategory = { showBatchMoveDialog = true },
+                    onShare = {
+                        val files = filteredTemplates.filter { selectedIds.contains(it.id) }.map { File(it.filePath) }
+                        shareTemplateFilesBatch(context, files)
+                    },
+                    onDelete = { showBatchDeleteConfirm = true },
+                )
             }
         }
     }
@@ -666,23 +533,23 @@ private fun CategoryTagItem(
     onClick: () -> Unit,
     onRename: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    modifier: Modifier,
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
     Box {
         val rowBg by animateColorAsState(
             targetValue = when {
-                showMenu -> Morandi.accent.copy(alpha = 0.20f)
-                isSelected -> Morandi.accent.copy(alpha = 0.18f)
+                showMenu -> RevoTheme.colors.accent.copy(alpha = 0.20f)
+                isSelected -> RevoTheme.colors.accent.copy(alpha = 0.18f)
                 else -> Color.Transparent
             },
-            animationSpec = Motion.exitTween(160),
+            animationSpec = RevoTheme.motion.exitTween(160),
             label = "TemplateCatBg",
         )
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(Theme.corners.sm))
+            modifier = modifier
+                .clip(RoundedCornerShape(RevoTheme.corners.sm))
                 .background(rowBg)
                 .combinedClickable(
                     onClick = onClick,
@@ -696,30 +563,33 @@ private fun CategoryTagItem(
         ) {
             Text(
                 text = name,
-                color = if (isSelected) Morandi.accent else Morandi.text,
+                color = if (isSelected) RevoTheme.colors.accent else RevoTheme.colors.text,
                 fontSize = 13.sp,
                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
+            Spacer(Modifier.width(6.dp))
             Text(
                 text = count.toString(),
-                color = if (isSelected) Morandi.accent.copy(alpha = 0.8f) else Morandi.subText,
+                color = if (isSelected) RevoTheme.colors.accent.copy(alpha = 0.8f) else RevoTheme.colors.subText,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
             )
         }
 
         // 长按呼出的下拉操作菜单
-        ReDropdownMenu(
+        RevoDropdownMenu(
             expanded = showMenu,
             onDismissRequest = { showMenu = false },
         ) {
             if (onRename != null) {
-                ReDropdownMenuItem(
+                RevoDropdownMenuItem(
                     text = stringResource(R.string.template_action_rename),
-                    icon = R.drawable.ic_rename,
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_rename), null, Modifier.size(18.dp))
+                    },
                     onClick = {
                         showMenu = false
                         onRename()
@@ -727,9 +597,11 @@ private fun CategoryTagItem(
                 )
             }
             if (onDelete != null) {
-                ReDropdownMenuItem(
+                RevoDropdownMenuItem(
                     text = stringResource(R.string.common_delete),
-                    icon = R.drawable.ic_trash,
+                    leadingIcon = {
+                        Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(18.dp))
+                    },
                     isDestructive = true,
                     onClick = {
                         showMenu = false
@@ -824,15 +696,15 @@ private fun TemplateCardItem(
     var showMenu by remember { mutableStateOf(false) }
     val thumbBitmap = rememberTemplateThumbnail(template)
 
-    val cardShape = RoundedCornerShape(Theme.corners.md)
+    val cardShape = RoundedCornerShape(RevoTheme.corners.md)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .background(Morandi.panelHi)
+            .background(RevoTheme.colors.panelHi)
             .border(
                 width = if (isSelected) 1.5.dp else 0.8.dp,
-                color = if (isSelected) Morandi.accent else Morandi.hairline,
+                color = if (isSelected) RevoTheme.colors.accent else RevoTheme.colors.hairline,
                 shape = cardShape
             )
             .clickable(onClick = onClick)
@@ -847,7 +719,7 @@ private fun TemplateCardItem(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1.35f)
-                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .background(Color(0xFF141518)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -862,7 +734,7 @@ private fun TemplateCardItem(
                     Icon(
                         painter = painterResource(R.drawable.ic_layers),
                         contentDescription = null,
-                        tint = Morandi.subText.copy(alpha = 0.35f),
+                        tint = RevoTheme.colors.subText.copy(alpha = 0.35f),
                         modifier = Modifier.size(36.dp),
                     )
                 }
@@ -875,7 +747,7 @@ private fun TemplateCardItem(
                             .padding(6.dp)
                             .size(22.dp)
                             .clip(CircleShape)
-                            .background(if (isSelected) Morandi.accent else Color.Black.copy(alpha = 0.5f))
+                            .background(if (isSelected) RevoTheme.colors.accent else Color.Black.copy(alpha = 0.5f))
                             .border(1.dp, Color.White, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -883,7 +755,7 @@ private fun TemplateCardItem(
                             Icon(
                                 painter = painterResource(R.drawable.ic_check),
                                 contentDescription = null,
-                                tint = Morandi.onAccent,
+                                tint = RevoTheme.colors.onAccent,
                                 modifier = Modifier.size(14.dp),
                             )
                         }
@@ -899,7 +771,7 @@ private fun TemplateCardItem(
             ) {
                 Text(
                     text = template.name,
-                    color = Morandi.text,
+                    color = RevoTheme.colors.text,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -908,13 +780,13 @@ private fun TemplateCardItem(
                 )
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Theme.corners.xs))
-                        .background(Morandi.panel)
+                        .clip(RoundedCornerShape(RevoTheme.corners.xs))
+                        .background(RevoTheme.colors.panel)
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
                         text = template.category,
-                        color = Morandi.subText,
+                        color = RevoTheme.colors.subText,
                         fontSize = 10.sp,
                     )
                 }
@@ -928,7 +800,7 @@ private fun TemplateCardItem(
             ) {
                 Text(
                     text = "${template.width}×${template.height} • ${pluralStringResource(R.plurals.template_layer_count_format, template.layerCount, template.layerCount)}",
-                    color = Morandi.subText,
+                    color = RevoTheme.colors.subText,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -938,13 +810,13 @@ private fun TemplateCardItem(
                 if (!isBatchMode) {
                     val menuInteraction = remember { MutableInteractionSource() }
                     val menuBg by animateColorAsState(
-                        targetValue = if (showMenu) Morandi.accent.copy(alpha = 0.14f) else Color.Transparent,
-                        animationSpec = Motion.exitTween(160),
+                        targetValue = if (showMenu) RevoTheme.colors.accent.copy(alpha = 0.14f) else Color.Transparent,
+                        animationSpec = RevoTheme.motion.exitTween(160),
                         label = "TemplateMenuBg",
                     )
                     val menuTint by animateColorAsState(
-                        targetValue = if (showMenu) Morandi.accent else Morandi.subText,
-                        animationSpec = Motion.exitTween(160),
+                        targetValue = if (showMenu) RevoTheme.colors.accent else RevoTheme.colors.subText,
+                        animationSpec = RevoTheme.motion.exitTween(160),
                         label = "TemplateMenuTint",
                     )
                     Box {
@@ -967,47 +839,55 @@ private fun TemplateCardItem(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        ReDropdownMenu(
+                        RevoDropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false },
                         ) {
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.template_action_create),
-                                icon = R.drawable.ic_plus,
-                                textColor = Morandi.accent,
-                                iconColor = Morandi.accent,
+                                leadingIcon = { Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(18.dp)) },
+                                textColor = RevoTheme.colors.accent,
+                                iconColor = RevoTheme.colors.accent,
                                 onClick = {
                                     showMenu = false
                                     onClick()
                                 },
                             )
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.template_action_rename),
-                                icon = R.drawable.ic_rename,
+                                leadingIcon = {
+                                    Icon(painterResource(R.drawable.ic_rename), null, Modifier.size(18.dp))
+                                },
                                 onClick = {
                                     showMenu = false
                                     onRename()
                                 },
                             )
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.template_action_move),
-                                icon = R.drawable.ic_folder,
+                                leadingIcon = {
+                                    Icon(painterResource(R.drawable.ic_folder), null, Modifier.size(18.dp))
+                                },
                                 onClick = {
                                     showMenu = false
                                     onMoveCategory()
                                 },
                             )
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.template_action_export),
-                                icon = R.drawable.ic_share,
+                                leadingIcon = {
+                                    Icon(painterResource(R.drawable.ic_share), null, Modifier.size(18.dp))
+                                },
                                 onClick = {
                                     showMenu = false
                                     onExport()
                                 },
                             )
-                            ReDropdownMenuItem(
+                            RevoDropdownMenuItem(
                                 text = stringResource(R.string.template_action_delete),
-                                icon = R.drawable.ic_trash,
+                                leadingIcon = {
+                                    Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(18.dp))
+                                },
                                 isDestructive = true,
                                 onClick = {
                                     showMenu = false
@@ -1032,56 +912,48 @@ private fun BatchActionsBar(
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val batchBarShape = Theme.cornerShape(14.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(8.dp, batchBarShape)
-            .clip(batchBarShape)
-            .background(Morandi.panelHi)
-            .border(0.8.dp, Morandi.hairline, batchBarShape)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+    val colors = RevoTheme.colors
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().background(colors.panel, RoundedCornerShape(RevoTheme.corners.lg))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
+        val compact = maxWidth < 580.dp
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = stringResource(R.string.template_batch_selected_count, selectedCount),
-                color = Morandi.text,
+                stringResource(R.string.template_batch_selected_count, selectedCount),
+                modifier = Modifier.weight(1f),
+                color = colors.text,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
             )
+            val all = selectedCount == totalCount && totalCount > 0
+            val label = if (all) R.string.template_batch_deselect_all else R.string.template_batch_select_all
             Text(
-                text = stringResource(if (selectedCount == totalCount) R.string.template_batch_deselect_all else R.string.template_batch_select_all),
-                color = Morandi.accent,
-                fontSize = 13.sp,
-                modifier = Modifier.clickable(onClick = onSelectAll),
+                stringResource(label), color = colors.accent, fontSize = 13.sp,
+                modifier = Modifier.clickable(enabled = totalCount > 0, onClick = onSelectAll).padding(4.dp),
             )
-        }
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            ReTextButton(
-                text = stringResource(R.string.template_batch_move_category),
-                enabled = selectedCount > 0,
-                onClick = onMoveCategory,
-            )
-            ReTextButton(
-                text = stringResource(R.string.template_batch_share),
-                enabled = selectedCount > 0,
-                onClick = onShare,
-            )
-            ReTextButton(
-                text = stringResource(R.string.template_batch_delete),
-                enabled = selectedCount > 0,
-                textColor = Morandi.error,
-                onClick = onDelete,
-            )
+            val enabled = selectedCount > 0
+            if (compact) {
+                CreateIconAction(
+                    R.drawable.ic_folder, R.string.template_batch_move_category, onMoveCategory, enabled = enabled,
+                )
+                CreateIconAction(R.drawable.ic_share, R.string.template_batch_share, onShare, enabled = enabled)
+                CreateIconAction(R.drawable.ic_trash, R.string.template_batch_delete, onDelete, enabled = enabled)
+            } else {
+                RevoTextButton(enabled = enabled, onClick = onMoveCategory) {
+                    Text(stringResource(R.string.template_batch_move_category))
+                }
+                RevoTextButton(enabled = enabled, onClick = onShare) {
+                    Text(stringResource(R.string.template_batch_share))
+                }
+                RevoTextButton(enabled = enabled, onClick = onDelete, contentColor = colors.error) {
+                    Text(stringResource(R.string.template_batch_delete))
+                }
+            }
         }
     }
 }
@@ -1096,13 +968,19 @@ private fun TemplateConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    ReConfirmDialog(
+    RevoConfirmDialog(
         title = title,
         message = message,
         confirmText = confirmText,
         isDestructive = isDestructive,
+        cancelText = stringResource(R.string.common_cancel),
+        icon = if (isDestructive) {
+            { Icon(painterResource(R.drawable.ic_alert_triangle), null, Modifier.size(20.dp)) }
+        } else {
+            null
+        },
         onConfirm = onConfirm,
-        onDismiss = onDismiss,
+        onDismissRequest = onDismiss,
     )
 }
 
@@ -1117,20 +995,20 @@ private fun InputTextDialog(
 ) {
     var text by remember { mutableStateOf(initialText) }
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Theme.corners.dialog),
-        modifier = Modifier.widthIn(max = 360.dp),
+        containerColor = RevoTheme.colors.panel,
+        maxWidth = 360.dp,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
                 text = title,
-                color = Morandi.text,
+                color = RevoTheme.colors.text,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
 
-            ReTextInput(
+            RevoTextInput(
                 value = text,
                 onValueChange = { text = it },
                 placeholder = hint,
@@ -1141,21 +1019,17 @@ private fun InputTextDialog(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = onDismiss,
-                    textColor = Morandi.subText,
-                    fontSize = 14.sp,
-                )
+                RevoTextButton(onClick = onDismiss, contentColor = RevoTheme.colors.subText) {
+                    Text(stringResource(R.string.common_cancel))
+                }
                 Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    text = stringResource(R.string.common_confirm),
+                RevoTextButton(
                     onClick = { onConfirm(text.trim()) },
                     enabled = text.isNotBlank(),
                     primary = true,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                )
+                ) {
+                    Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
@@ -1172,15 +1046,15 @@ private fun CategoryPickerRadioDialog(
 ) {
     var selected by remember { mutableStateOf(currentCategory.ifEmpty { categories.firstOrNull() ?: TemplateManager.CATEGORY_UNCATEGORIZED }) }
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Theme.corners.dialog),
-        modifier = Modifier.widthIn(max = 360.dp),
+        containerColor = RevoTheme.colors.panel,
+        maxWidth = 360.dp,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
                 text = title,
-                color = Morandi.text,
+                color = RevoTheme.colors.text,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -1193,8 +1067,10 @@ private fun CategoryPickerRadioDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Theme.corners.sm))
-                            .background(if (selected == cat) Morandi.accent.copy(alpha = 0.16f) else Color.Transparent)
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
+                            .background(
+                                if (selected == cat) RevoTheme.colors.accent.copy(alpha = 0.16f) else Color.Transparent,
+                            )
                             .clickable { selected = cat }
                             .padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1202,7 +1078,7 @@ private fun CategoryPickerRadioDialog(
                     ) {
                         Text(
                             text = cat,
-                            color = if (selected == cat) Morandi.accent else Morandi.text,
+                            color = if (selected == cat) RevoTheme.colors.accent else RevoTheme.colors.text,
                             fontSize = 13.sp,
                             fontWeight = if (selected == cat) FontWeight.SemiBold else FontWeight.Normal,
                         )
@@ -1210,7 +1086,7 @@ private fun CategoryPickerRadioDialog(
                             Icon(
                                 painter = painterResource(R.drawable.ic_check),
                                 contentDescription = null,
-                                tint = Morandi.accent,
+                                tint = RevoTheme.colors.accent,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
@@ -1223,20 +1099,13 @@ private fun CategoryPickerRadioDialog(
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = onDismiss,
-                    textColor = Morandi.subText,
-                    fontSize = 14.sp,
-                )
+                RevoTextButton(onClick = onDismiss, contentColor = RevoTheme.colors.subText) {
+                    Text(stringResource(R.string.common_cancel))
+                }
                 Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    text = stringResource(R.string.common_confirm),
-                    onClick = { onSelect(selected) },
-                    primary = true,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                )
+                RevoTextButton(onClick = { onSelect(selected) }, primary = true) {
+                    Text(stringResource(R.string.common_confirm), fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

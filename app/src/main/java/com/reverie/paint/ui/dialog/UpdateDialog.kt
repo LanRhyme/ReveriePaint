@@ -45,7 +45,8 @@ import com.reverie.paint.model.ReleaseNotesLocalizer
 import com.reverie.paint.ui.components.MarkdownView
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -233,7 +234,9 @@ fun UpdateDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
-                    ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 8.dp, endPadding = 4.dp)
+                    PaintRevoTheme {
+                        RevoTopRightScrollIndicator(scrollState = scrollState, topPadding = 8.dp, endPadding = 4.dp)
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))

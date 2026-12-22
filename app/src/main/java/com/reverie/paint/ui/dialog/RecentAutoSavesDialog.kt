@@ -52,7 +52,8 @@ import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Motion
@@ -323,7 +324,11 @@ fun RecentAutoSavesDialog(
                                 )
                             }
                         }
-                        ReTopRightScrollIndicator(listState = historyListState, topPadding = 6.dp, endPadding = 4.dp)
+                        PaintRevoTheme {
+                            RevoTopRightScrollIndicator(
+                                listState = historyListState, topPadding = 6.dp, endPadding = 4.dp,
+                            )
+                        }
                     }
                 }
             }

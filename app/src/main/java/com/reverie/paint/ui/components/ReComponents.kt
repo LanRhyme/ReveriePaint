@@ -90,8 +90,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -2909,38 +2907,6 @@ fun Modifier.verticalFeatherEdge(
     showBottom = listState.canScrollForward,
     edgeHeight = edgeHeight,
 )
-
-/**
- * 带上下边缘柔焦羽化的设置页全屏滚动容器: 将底色绘制于外层容器，确保羽化仅作用于滚动内容而不擦透底色。
- */
-@Composable
-fun ReSettingsScrollContainer(
-    modifier: Modifier = Modifier,
-    backgroundColor: Color = Color.Transparent,
-    edgeHeight: Dp = 24.dp,
-    horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
-    showScrollIndicator: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val scrollState = rememberScrollState()
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(backgroundColor),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalFeatherEdge(scrollState, edgeHeight = edgeHeight)
-                .verticalScroll(scrollState),
-            horizontalAlignment = horizontalAlignment,
-            content = content,
-        )
-        if (showScrollIndicator) {
-            ReTopRightScrollIndicator(scrollState = scrollState)
-        }
-    }
-}
 
 /**
  * 长按确认按钮: 按住期间胶囊被填充色逐渐填满, 填满即触发; 提前松手则回退。

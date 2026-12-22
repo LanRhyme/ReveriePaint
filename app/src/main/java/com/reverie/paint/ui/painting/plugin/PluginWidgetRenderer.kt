@@ -17,14 +17,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
@@ -51,7 +49,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.model.plugin.PluginWidgetAngle
 import com.reverie.paint.model.plugin.PluginWidgetBadge
 import com.reverie.paint.model.plugin.PluginWidgetButton
@@ -87,15 +84,18 @@ import com.reverie.paint.model.plugin.PluginWidgetText
 import com.reverie.paint.model.plugin.PluginWidgetTextarea
 import com.reverie.paint.model.plugin.PluginWidgetToggle
 import com.reverie.paint.model.plugin.PluginWidgetTree
-import com.reverie.paint.ui.components.LiquidSegmentedBar
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTextInput
+import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
-import com.reverie.paint.ui.theme.Theme
+import com.reverie.paint.ui.theme.PaintRevoTheme
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoLinearProgressIndicator
+import top.reverienook.revo.ui.RevoSegmentedBar
+import top.reverienook.revo.ui.RevoSlider
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTextInput
+import top.reverienook.revo.ui.RevoTheme
 
 /** 控件交互回调: (控件 id, 新值; button 传 null) */
 internal typealias PluginWidgetAction = (String, Any?) -> Unit
@@ -109,14 +109,14 @@ internal fun PluginWidgetTreeView(
     vm: PaintViewModel? = null,
     hostTitle: String? = null,
     pluginId: String? = null,
-) {
+) = PaintRevoTheme {
     var colorPickerNode by remember { mutableStateOf<PluginWidgetColor?>(null) }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         tree.title?.takeIf { it.isNotBlank() && it != hostTitle }?.let { title ->
             Text(
                 text = title,
-                color = Theme.current.text,
+                color = RevoTheme.colors.text,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -166,7 +166,7 @@ internal fun PluginWidgetNodeView(
     modifier: Modifier = Modifier,
     pluginId: String? = null,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     when (node) {
         is PluginWidgetSection -> {
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -266,7 +266,7 @@ internal fun PluginWidgetNodeView(
             Column(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Theme.corners.md))
+                    .clip(RoundedCornerShape(RevoTheme.corners.md))
                     .background(colors.panelHi.copy(alpha = 0.45f))
                     .padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -304,30 +304,14 @@ internal fun PluginWidgetNodeView(
         }
 
         is PluginWidgetButton -> {
-            when (node.style) {
-                "primary" -> ReTextButton(
-                    text = node.label,
-                    onClick = { onAction(node.id, null) },
-                    enabled = enabled,
-                    primary = true,
-                    fontSize = 12.sp,
-                    modifier = modifier,
-                )
-                "danger" -> ReTextButton(
-                    text = node.label,
-                    onClick = { onAction(node.id, null) },
-                    enabled = enabled,
-                    textColor = colors.error,
-                    fontSize = 12.sp,
-                    modifier = modifier,
-                )
-                else -> ReTextButton(
-                    text = node.label,
-                    onClick = { onAction(node.id, null) },
-                    enabled = enabled,
-                    fontSize = 12.sp,
-                    modifier = modifier,
-                )
+            RevoTextButton(
+                onClick = { onAction(node.id, null) },
+                modifier = modifier,
+                enabled = enabled,
+                primary = node.style == "primary",
+                contentColor = if (node.style == "danger") colors.error else Color.Unspecified,
+            ) {
+                Text(node.label, fontSize = 12.sp)
             }
         }
 
@@ -357,12 +341,12 @@ internal fun PluginWidgetNodeView(
                         fontSize = 11.sp,
                     )
                 }
-                ReSlider(
+                RevoSlider(
                     value = localValue,
-                    onValue = { v -> localValue = v },
+                    onValueChange = { v -> localValue = v },
                     valueRange = node.min.toFloat()..safeMax,
                     enabled = enabled,
-                    onRelease = {
+                    onValueChangeFinished = {
                         val step = if (node.step > 0.0) node.step else 1.0
                         val steps = ((localValue - node.min) / step).roundToInt()
                         val snapped = (node.min + steps * step).coerceIn(node.min, node.max)
@@ -386,8 +370,7 @@ internal fun PluginWidgetNodeView(
                     fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    // 点击区只覆盖标签: ReSwitch 自己处理手势且不消费 down 事件,
-                    // 整行 clickable 会让同一次点击既触发开关又触发行, 脚本收到两次同值 action
+
                     modifier = Modifier
                         .weight(1f)
                         .then(
@@ -396,9 +379,9 @@ internal fun PluginWidgetNodeView(
                         ),
                 )
                 Spacer(Modifier.width(8.dp))
-                ReSwitch(
+                RevoSwitch(
                     checked = node.value,
-                    onChecked = { onAction(node.id, it) },
+                    onCheckedChange = { onAction(node.id, it) },
                     enabled = enabled,
                     modifier = Modifier.scale(0.8f),
                 )
@@ -413,11 +396,11 @@ internal fun PluginWidgetNodeView(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     node.options.forEachIndexed { index, option ->
-                        // ReChip 无 enabled 参数: 禁用态在回调内拦截, 与原先"不挂 clickable"等价 (不派发 action)
-                        ReChip(
+                        RevoChip(
                             text = option,
                             selected = index == node.value,
-                            onTap = { if (enabled) onAction(node.id, index) },
+                            enabled = enabled,
+                            onClick = { onAction(node.id, index) },
                         )
                     }
                 }
@@ -428,7 +411,7 @@ internal fun PluginWidgetNodeView(
             Row(
                 modifier = modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(Theme.corners.sm))
+                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                     .then(
                         if (enabled) Modifier.clickable { onPickColor(node) }
                         else Modifier,
@@ -451,9 +434,9 @@ internal fun PluginWidgetNodeView(
                     Spacer(
                         modifier = Modifier
                             .size(20.dp)
-                            .clip(RoundedCornerShape(Theme.corners.xs))
+                            .clip(RoundedCornerShape(RevoTheme.corners.xs))
                             .background(parseWidgetColor(node.value) ?: Color.Transparent)
-                            .border(0.75.dp, colors.hairline, RoundedCornerShape(Theme.corners.xs)),
+                            .border(0.75.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.xs)),
                     )
                 }
             }
@@ -473,17 +456,17 @@ internal fun PluginWidgetNodeView(
             if (vm != null && inputFocused) TextInputGuard(vm)
             Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(text = node.label, color = colors.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                ReTextInput(
+                RevoTextInput(
                     value = draft,
-                    // ReTextInput 无 enabled 参数: 禁用态在回调内拦截, 文本与 action 都不改 (与原先 enabled=false 等价)
-                    onValueChange = { if (enabled && it.length <= 200) draft = it },
+                    enabled = enabled,
+                    onValueChange = { if (it.length <= 200) draft = it },
                     placeholder = node.placeholder,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     trailingIcon = {
                         Box(
                             modifier = Modifier
                                 .size(22.dp)
-                                .clip(RoundedCornerShape(Theme.corners.xs))
+                                .clip(RoundedCornerShape(RevoTheme.corners.xs))
                                 .background(colors.accent.copy(alpha = 0.16f))
                                 .then(
                                     if (enabled) Modifier.clickable { onAction(node.id, draft) }
@@ -499,7 +482,7 @@ internal fun PluginWidgetNodeView(
                             )
                         }
                     },
-                    // onFocusChanged 挂在 ReTextInput 外层修饰符上, 覆盖内部文本域焦点 (面板内输入必须屏蔽画布快捷键)
+                    // onFocusChanged 挂在 RevoTextInput 外层修饰符上, 覆盖内部文本域焦点 (面板内输入必须屏蔽画布快捷键)
                     modifier = Modifier
                         .fillMaxWidth()
                         .onFocusChanged { inputFocused = it.isFocused },
@@ -527,21 +510,9 @@ internal fun PluginWidgetNodeView(
                     Spacer(Modifier.width(6.dp))
                     Text(text = rightText, color = colors.subText, fontSize = 11.sp)
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(CircleShape)
-                        .background(colors.panelHi),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(frac)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(colors.accent),
-                    )
-                }
+                RevoLinearProgressIndicator(
+                    progress = frac, modifier = Modifier.height(6.dp), trackColor = colors.panelHi,
+                )
             }
         }
 
@@ -568,7 +539,7 @@ internal fun PluginWidgetNodeView(
                 Spacer(Modifier.width(6.dp))
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(Theme.corners.sm))
+                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
                         .background(bg)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
@@ -586,7 +557,7 @@ internal fun PluginWidgetNodeView(
 
         is PluginWidgetTabs -> {
             // 共享液态分段栏: 等宽槽位 + 点按/拖拽跨槽; 禁用态在回调内拦截, 不派发 action
-            LiquidSegmentedBar(
+            RevoSegmentedBar(
                 count = node.options.size,
                 selectedIndex = node.value,
                 onSelect = { idx -> if (enabled) onAction(node.id, idx) },
@@ -623,12 +594,12 @@ internal fun PluginWidgetNodeView(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(22.dp)
-                                        .clip(RoundedCornerShape(Theme.corners.sm))
+                                        .clip(RoundedCornerShape(RevoTheme.corners.sm))
                                         .background(parseWidgetColor(hex) ?: Color.Transparent)
                                         .border(
                                             width = if (isSel) 2.dp else 0.75.dp,
                                             color = if (isSel) colors.accent else colors.hairline,
-                                            shape = RoundedCornerShape(Theme.corners.sm),
+                                            shape = RoundedCornerShape(RevoTheme.corners.sm),
                                         )
                                         .then(
                                             if (enabled) Modifier.clickable { onAction(node.id, idx) }
@@ -801,7 +772,7 @@ private fun PluginWidgetListView(
     pluginId: String?,
     modifier: Modifier = Modifier,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         node.label?.let { label ->
             Text(text = label, color = colors.text, fontSize = 12.sp)

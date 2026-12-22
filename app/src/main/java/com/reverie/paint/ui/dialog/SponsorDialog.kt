@@ -40,7 +40,8 @@ import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.R
 import com.reverie.paint.ui.components.ReFab
 import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import kotlinx.coroutines.Dispatchers
@@ -432,7 +433,11 @@ fun SponsorsDialog(onDismiss: () -> Unit) {
                                         SponsorListItem(item)
                                     }
                                 }
-                                ReTopRightScrollIndicator(listState = sponsorListState, topPadding = 6.dp, endPadding = 4.dp)
+                                PaintRevoTheme {
+                                    RevoTopRightScrollIndicator(
+                                        listState = sponsorListState, topPadding = 6.dp, endPadding = 4.dp,
+                                    )
+                                }
                             }
                         }
 

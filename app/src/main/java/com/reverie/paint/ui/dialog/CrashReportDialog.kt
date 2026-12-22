@@ -40,7 +40,8 @@ import com.reverie.paint.core.CrashHandler
 import com.reverie.paint.core.telemetry.TelemetryPrefs
 import com.reverie.paint.core.telemetry.TelemetryReporter
 import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Theme
 import java.text.SimpleDateFormat
@@ -254,7 +255,9 @@ fun CrashReportDialog(
                                 lineHeight = 15.sp,
                             )
                         }
-                        ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp)
+                        PaintRevoTheme {
+                            RevoTopRightScrollIndicator(scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp)
+                        }
                     }
                 }
 

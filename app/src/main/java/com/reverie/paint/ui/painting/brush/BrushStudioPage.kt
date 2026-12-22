@@ -52,7 +52,8 @@ import com.reverie.paint.ui.painting.TextInputGuard
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
 import com.reverie.paint.ui.theme.Motion
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.theme.systemHoverIcon
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
@@ -462,13 +463,15 @@ fun BrushStudioPage(
                         }
                     }
                     }
-                    ReTopRightScrollIndicator(
-                        scrollState = paramScroll,
-                        topPadding = 8.dp,
-                        endPadding = 4.dp,
-                        minOverflowRatio = 0.75f,
-                        minOverflowDp = 180.dp,
-                    )
+                    PaintRevoTheme {
+                        RevoTopRightScrollIndicator(
+                            scrollState = paramScroll,
+                            topPadding = 8.dp,
+                            endPadding = 4.dp,
+                            minOverflowRatio = 0.75f,
+                            minOverflowDp = 180.dp,
+                        )
+                    }
                 }
             }
 

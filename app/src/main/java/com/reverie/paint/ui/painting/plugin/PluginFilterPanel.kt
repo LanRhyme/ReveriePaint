@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting.plugin
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,20 +51,23 @@ import com.reverie.paint.core.pluginTexts
 import com.reverie.paint.core.resetPluginFilterValues
 import com.reverie.paint.core.togglePluginFilterPreview
 import com.reverie.paint.core.updatePluginFilterValue
+import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
 import com.reverie.paint.model.plugin.PluginType
-import com.reverie.paint.model.UiPanelSlot
-import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReIconButton
 import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.components.evadablePanelContent
 import com.reverie.paint.ui.components.evadablePanelSurface
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.reportUiSlot
+import com.reverie.paint.ui.painting.PaintingRevoTheme
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 /**
  * 插件滤镜选择器 (滤镜页「插件滤镜」入口)
@@ -76,10 +78,10 @@ internal fun PluginFilterPickerDialog(
     indices: List<Int>,
     onDismiss: () -> Unit,
     onStarted: () -> Unit,
-) {
-    val colors = Theme.current
+) = PaintingRevoTheme(vm) {
+    val colors = RevoTheme.colors
     val plugins = vm.enabledPixelFilterPlugins()
-    ReDialogSurface(onDismissRequest = onDismiss, maxWidth = 380.dp) {
+    RevoDialogSurface(onDismissRequest = onDismiss, maxWidth = 380.dp) {
         Text(
             text = stringResource(R.string.plugin_filters_entry),
             color = colors.text,
@@ -106,7 +108,7 @@ internal fun PluginFilterPickerDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Theme.corners.md))
+                            .clip(RoundedCornerShape(RevoTheme.corners.md))
                             .background(colors.panel)
                             .noRippleClickable {
                                 vm.beginPluginFilter(plugin.id, indices.toIntArray())
@@ -158,11 +160,9 @@ internal fun PluginFilterPickerDialog(
         }
         Spacer(Modifier.height(16.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            ReTextButton(
-                text = stringResource(R.string.close),
-                onClick = onDismiss,
-                fontSize = 14.sp,
-            )
+            RevoTextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
+            }
         }
     }
 }

@@ -124,7 +124,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.model.layersHiddenByHiddenGroup
 import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import dev.chrisbanes.haze.HazeState
@@ -1373,13 +1374,15 @@ internal fun LayerListView(
                 }
             }
 
-            ReTopRightScrollIndicator(
-                listState = listState,
-                topPadding = 6.dp,
-                endPadding = 4.dp,
-                minOverflowRatio = 0.75f,
-                minOverflowDp = 180.dp,
-            )
+            PaintRevoTheme {
+                RevoTopRightScrollIndicator(
+                    listState = listState,
+                    topPadding = 6.dp,
+                    endPadding = 4.dp,
+                    minOverflowRatio = 0.75f,
+                    minOverflowDp = 180.dp,
+                )
+            }
         }
     }
 }

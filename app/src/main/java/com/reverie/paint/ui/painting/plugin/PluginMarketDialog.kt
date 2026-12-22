@@ -6,7 +6,6 @@ package com.reverie.paint.ui.painting.plugin
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,17 +29,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,16 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -96,25 +88,28 @@ import com.reverie.paint.model.plugin.MarketPluginEntry
 import com.reverie.paint.model.plugin.PluginMarketParser
 import com.reverie.paint.model.plugin.PluginType
 import com.reverie.paint.ui.components.MarkdownView
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTextInput
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
-import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoCircularProgressIndicator
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoIconButton
+import top.reverienook.revo.ui.RevoLinearProgressIndicator
+import top.reverienook.revo.ui.RevoSearchBar
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTextInput
+import top.reverienook.revo.ui.RevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 
 @Composable
 internal fun PluginMarketDialog(vm: PaintViewModel) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val uriHandler = LocalUriHandler.current
     val localeTag = vm.currentAppLocaleTag()
     val appVersion = vm.currentAppVersionForPlugins()
-    val dialogHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.86f).coerceAtMost(660.dp)
+    val dialogHeight = (LocalWindowInfo.current.containerDpSize.height * 0.86f).coerceAtMost(660.dp)
 
     var query by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf<PluginType?>(null) }
     var updatableOnly by remember { mutableStateOf(false) }
-    var searchFocused by remember { mutableStateOf(false) }
     var sourceDialogOpen by remember { mutableStateOf(false) }
 
     val installedById = remember(vm.installedPlugins) {
@@ -137,7 +132,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
         }
     }
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = { vm.pluginMarketOpen = false },
         maxWidth = 600.dp,
         containerColor = colors.panel,
@@ -153,7 +148,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(Theme.corners.md))
+                        .clip(RoundedCornerShape(RevoTheme.corners.md))
                         .background(colors.accent.copy(alpha = 0.15f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -193,7 +188,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_external_link),
-                        contentDescription = stringResource(R.string.plugin_market_contribute),
+                        contentDescription = null,
                         tint = colors.accent,
                         modifier = Modifier.size(16.dp),
                     )
@@ -204,7 +199,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Link,
-                        contentDescription = stringResource(R.string.plugin_market_source_title),
+                        contentDescription = null,
                         tint = colors.icon,
                         modifier = Modifier.size(17.dp),
                     )
@@ -215,15 +210,14 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                     onClick = { vm.refreshPluginMarket() },
                 ) {
                     if (vm.pluginMarketLoading) {
-                        CircularProgressIndicator(
+                        RevoCircularProgressIndicator(
                             modifier = Modifier.size(15.dp),
-                            strokeWidth = 2.dp,
                             color = colors.accent,
                         )
                     } else {
                         Icon(
                             painter = painterResource(R.drawable.ic_refresh),
-                            contentDescription = stringResource(R.string.plugin_market_refresh),
+                            contentDescription = null,
                             tint = colors.icon,
                             modifier = Modifier.size(16.dp),
                         )
@@ -235,7 +229,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = stringResource(R.string.common_close),
+                        contentDescription = null,
                         tint = colors.icon,
                         modifier = Modifier.size(16.dp),
                     )
@@ -245,65 +239,13 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
             Spacer(Modifier.height(12.dp))
 
             // ---- 搜索与类型筛选栏 ----
-            val pillShape = RoundedCornerShape(Theme.corners.card)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp)
-                    .clip(pillShape)
-                    .background(colors.panelHi)
-                    .then(
-                        if (searchFocused) {
-                            Modifier.border(1.dp, colors.accent.copy(alpha = 0.6f), pillShape)
-                        } else {
-                            Modifier
-                        },
-                    )
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = null,
-                    tint = if (searchFocused) colors.accent else colors.subText,
-                    modifier = Modifier.size(15.dp),
-                )
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.plugin_market_search_hint),
-                            color = colors.subText,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = colors.text, fontSize = 13.sp),
-                        cursorBrush = SolidColor(colors.accent),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { searchFocused = it.isFocused },
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
-                        tint = colors.subText,
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clickable { query = "" },
-                    )
-                }
-            }
+            RevoSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(R.string.plugin_market_search_hint),
+                clearDescription = stringResource(R.string.clear),
+                modifier = Modifier.fillMaxWidth().height(38.dp),
+            )
 
             Spacer(Modifier.height(8.dp))
 
@@ -314,26 +256,26 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ReChip(
+                RevoChip(
                     text = stringResource(R.string.plugin_filter_all),
                     selected = selectedType == null && !updatableOnly,
-                    onTap = {
+                    onClick = {
                         selectedType = null
                         updatableOnly = false
                     },
                 )
                 if (updatableCount > 0) {
-                    ReChip(
+                    RevoChip(
                         text = stringResource(R.string.plugin_market_filter_updates, updatableCount),
                         selected = updatableOnly,
-                        onTap = { updatableOnly = !updatableOnly },
+                        onClick = { updatableOnly = !updatableOnly },
                     )
                 }
                 PluginType.entries.forEach { type ->
-                    ReChip(
+                    RevoChip(
                         text = pluginTypeLabel(type),
                         selected = selectedType == type,
-                        onTap = {
+                        onClick = {
                             selectedType = if (selectedType == type) null else type
                         },
                     )
@@ -355,9 +297,8 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            CircularProgressIndicator(
+                            RevoCircularProgressIndicator(
                                 modifier = Modifier.size(26.dp),
-                                strokeWidth = 2.4.dp,
                                 color = colors.accent,
                             )
                             Text(
@@ -373,7 +314,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clip(RoundedCornerShape(Theme.corners.card))
+                            .clip(RoundedCornerShape(RevoTheme.corners.card))
                             .background(colors.panelHi)
                             .padding(20.dp),
                         contentAlignment = Alignment.Center,
@@ -390,12 +331,9 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                                 color = colors.error,
                                 fontSize = 13.sp,
                             )
-                            ReTextButton(
-                                text = stringResource(R.string.plugin_market_retry),
-                                onClick = { vm.refreshPluginMarket() },
-                                primary = true,
-                                fontSize = 13.sp,
-                            )
+                            RevoTextButton(onClick = { vm.refreshPluginMarket() }, primary = true) {
+                                Text(stringResource(R.string.plugin_market_retry), fontSize = 13.sp)
+                            }
                         }
                     }
                 }
@@ -404,7 +342,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clip(RoundedCornerShape(Theme.corners.card))
+                            .clip(RoundedCornerShape(RevoTheme.corners.card))
                             .background(colors.panelHi)
                             .padding(24.dp),
                         contentAlignment = Alignment.Center,
@@ -421,7 +359,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clip(RoundedCornerShape(Theme.corners.card))
+                            .clip(RoundedCornerShape(RevoTheme.corners.card))
                             .background(colors.panelHi)
                             .padding(24.dp),
                         contentAlignment = Alignment.Center,
@@ -458,7 +396,7 @@ internal fun PluginMarketDialog(vm: PaintViewModel) {
                                 )
                             }
                         }
-                        ReTopRightScrollIndicator(listState = listState, topPadding = 4.dp, endPadding = 2.dp)
+                        RevoTopRightScrollIndicator(listState = listState, topPadding = 4.dp, endPadding = 2.dp)
                     }
                 }
             }
@@ -494,17 +432,13 @@ private fun MarketSquareAction(
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val colors = Theme.current
-    Box(
-        modifier = Modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(Theme.corners.card))
-            .background(colors.panelHi)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        content()
-    }
+    RevoIconButton(
+        description = desc,
+        onClick = onClick,
+        enabled = enabled,
+        size = 34.dp,
+        modifier = Modifier.background(RevoTheme.colors.panelHi, RoundedCornerShape(RevoTheme.corners.card)),
+    ) { _, _ -> content() }
 }
 
 @Composable
@@ -516,8 +450,8 @@ private fun MarketPluginCard(
     isCompatible: Boolean,
     localeTag: String,
 ) {
-    val colors = Theme.current
-    val cardShape = RoundedCornerShape(Theme.corners.card)
+    val colors = RevoTheme.colors
+    val cardShape = RoundedCornerShape(RevoTheme.corners.card)
     val hasUpdate = installedVersion != null && entry.hasUpdateFor(installedVersion)
     val isDownloading = vm.pluginMarketDownloadingId == entry.id
     val displayName = entry.localizedName(localeTag)
@@ -544,7 +478,7 @@ private fun MarketPluginCard(
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(Theme.corners.md))
+                    .clip(RoundedCornerShape(RevoTheme.corners.md))
                     .background(typeTint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -559,7 +493,7 @@ private fun MarketPluginCard(
                         } else {
                             Modifier
                                 .size(38.dp)
-                                .clip(RoundedCornerShape(Theme.corners.md))
+                                .clip(RoundedCornerShape(RevoTheme.corners.md))
                         },
                     )
                 } else {
@@ -649,50 +583,50 @@ private fun MarketPluginCard(
                     } else {
                         stringResource(R.string.cancel)
                     }
-                    ReTextButton(
-                        text = pctText,
+                    RevoTextButton(
                         onClick = { vm.cancelMarketDownload() },
                         containerColor = colors.error.copy(alpha = 0.14f),
-                        textColor = colors.error,
-                        fontSize = 11.5.sp,
-                    )
+                        contentColor = colors.error,
+                    ) {
+                        Text(pctText, fontSize = 11.5.sp)
+                    }
                 }
                 !isCompatible -> {
-                    ReTextButton(
-                        text = stringResource(R.string.plugin_market_incompatible),
+                    RevoTextButton(
                         onClick = {},
                         enabled = false,
                         containerColor = colors.panel,
-                        textColor = colors.subText,
-                        fontSize = 11.5.sp,
-                    )
+                        contentColor = colors.subText,
+                    ) {
+                        Text(stringResource(R.string.plugin_market_incompatible), fontSize = 11.5.sp)
+                    }
                 }
                 hasUpdate -> {
-                    ReTextButton(
-                        text = stringResource(R.string.plugin_market_update_confirm),
+                    RevoTextButton(
                         onClick = { vm.requestInstallMarketPlugin(entry) },
                         primary = true,
                         enabled = !vm.pluginImportBusy && vm.pluginMarketDownloadingId == null,
-                        fontSize = 11.5.sp,
-                    )
+                    ) {
+                        Text(stringResource(R.string.plugin_market_update_confirm), fontSize = 11.5.sp)
+                    }
                 }
                 isInstalled -> {
-                    ReTextButton(
-                        text = stringResource(R.string.plugin_market_installed),
+                    RevoTextButton(
                         onClick = { vm.requestInstallMarketPlugin(entry) },
                         containerColor = colors.panel,
-                        textColor = colors.subText,
-                        fontSize = 11.5.sp,
-                    )
+                        contentColor = colors.subText,
+                    ) {
+                        Text(stringResource(R.string.plugin_market_installed), fontSize = 11.5.sp)
+                    }
                 }
                 else -> {
-                    ReTextButton(
-                        text = stringResource(R.string.plugin_market_install),
+                    RevoTextButton(
                         onClick = { vm.requestInstallMarketPlugin(entry) },
                         primary = true,
                         enabled = !vm.pluginImportBusy && vm.pluginMarketDownloadingId == null,
-                        fontSize = 11.5.sp,
-                    )
+                    ) {
+                        Text(stringResource(R.string.plugin_market_install), fontSize = 11.5.sp)
+                    }
                 }
             }
         }
@@ -700,25 +634,11 @@ private fun MarketPluginCard(
         if (isDownloading) {
             val total = vm.pluginMarketDownloadTotalBytes
             val downloaded = vm.pluginMarketDownloadBytes
-            if (total > 0L) {
-                val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp),
-                    color = colors.accent,
-                    trackColor = colors.hairline,
-                )
-            } else {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(3.dp),
-                    color = colors.accent,
-                    trackColor = colors.hairline,
-                )
-            }
+            RevoLinearProgressIndicator(
+                progress = if (total > 0L) (downloaded.toFloat() / total).coerceIn(0f, 1f) else null,
+                modifier = Modifier.fillMaxWidth().height(3.dp),
+                trackColor = colors.hairline,
+            )
         }
     }
 }
@@ -733,16 +653,16 @@ private fun PluginMarketInstallConfirmDialog(
     isCompatible: Boolean,
     localeTag: String,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val uriHandler = LocalUriHandler.current
     val displayName = entry.localizedName(localeTag)
     val hasHighRisk = entry.highRiskPermissions.isNotEmpty()
-    val dialogHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.80f).coerceAtMost(580.dp)
+    val dialogHeight = (LocalWindowInfo.current.containerDpSize.height * 0.80f).coerceAtMost(580.dp)
 
     LaunchedEffect(entry.previewUrl) { vm.loadMarketImage(entry.previewUrl) }
     val previewBmp = entry.previewUrl?.let { vm.pluginMarketImages[it] }
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = { vm.dismissMarketInstallPrompt() },
         maxWidth = 500.dp,
         containerColor = colors.panel,
@@ -790,14 +710,14 @@ private fun PluginMarketInstallConfirmDialog(
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                             .heightIn(max = 160.dp)
-                            .clip(RoundedCornerShape(Theme.corners.card)),
+                            .clip(RoundedCornerShape(RevoTheme.corners.card)),
                     )
                 }
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Theme.corners.card))
+                        .clip(RoundedCornerShape(RevoTheme.corners.card))
                         .background(colors.panelHi)
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -841,7 +761,7 @@ private fun PluginMarketInstallConfirmDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(Theme.corners.card))
+                        .clip(RoundedCornerShape(RevoTheme.corners.card))
                         .background(
                             if (hasHighRisk) colors.warning.copy(alpha = 0.10f) else colors.panelHi,
                         )
@@ -871,7 +791,7 @@ private fun PluginMarketInstallConfirmDialog(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Theme.corners.card))
+                            .clip(RoundedCornerShape(RevoTheme.corners.card))
                             .background(colors.panelHi)
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -906,31 +826,34 @@ private fun PluginMarketInstallConfirmDialog(
             ) {
                 val linkUrl = entry.homepage.ifBlank { entry.repository }
                 if (linkUrl.isNotBlank()) {
-                    ReTextButton(
-                        text = stringResource(R.string.plugin_detail_homepage_label),
+                    RevoTextButton(
                         onClick = { runCatching { uriHandler.openUri(linkUrl) } },
-                        fontSize = 12.5.sp,
-                        textColor = colors.subText,
-                    )
+                        contentColor = colors.subText,
+                    ) {
+                        Text(stringResource(R.string.plugin_detail_homepage_label), fontSize = 12.5.sp)
+                    }
                 }
                 Spacer(Modifier.weight(1f))
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
+                RevoTextButton(
                     onClick = { vm.dismissMarketInstallPrompt() },
-                    fontSize = 13.sp,
-                    textColor = colors.subText,
-                )
+                    contentColor = colors.subText,
+                ) {
+                    Text(stringResource(R.string.cancel), fontSize = 13.sp)
+                }
                 if (isCompatible && (!isInstalled || isUpdate)) {
                     Spacer(Modifier.width(8.dp))
-                    ReTextButton(
-                        text = stringResource(
-                            if (isUpdate) R.string.plugin_market_update_confirm
-                            else R.string.plugin_market_install,
-                        ),
+                    RevoTextButton(
                         onClick = { vm.confirmInstallMarketPlugin(entry) },
                         primary = true,
-                        fontSize = 13.sp,
-                    )
+                    ) {
+                        Text(
+                            stringResource(
+                                if (isUpdate) R.string.plugin_market_update_confirm
+                                else R.string.plugin_market_install,
+                            ),
+                            fontSize = 13.sp,
+                        )
+                    }
                 }
             }
         }
@@ -942,11 +865,11 @@ private fun PluginMarketSourceDialog(
     vm: PaintViewModel,
     onDismiss: () -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var input by remember(vm.pluginMarketSourceUrl) { mutableStateOf(vm.pluginMarketSourceUrl) }
     val invalidMsg = stringResource(R.string.plugin_market_source_invalid)
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = onDismiss,
         maxWidth = 460.dp,
         containerColor = colors.panel,
@@ -965,7 +888,7 @@ private fun PluginMarketSourceDialog(
             lineHeight = 17.sp,
         )
         Spacer(Modifier.height(12.dp))
-        ReTextInput(
+        RevoTextInput(
             value = input,
             onValueChange = { input = it },
             placeholder = PluginMarketRepository.OFFICIAL_MARKET_INDEX_URL,
@@ -976,25 +899,21 @@ private fun PluginMarketSourceDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ReTextButton(
-                text = stringResource(R.string.plugin_market_source_reset),
+            RevoTextButton(
                 onClick = {
                     vm.setPluginMarketSourceUrl(PluginMarketRepository.OFFICIAL_MARKET_INDEX_URL)
                     onDismiss()
                 },
-                fontSize = 12.5.sp,
-                textColor = colors.subText,
-            )
+                contentColor = colors.subText,
+            ) {
+                Text(stringResource(R.string.plugin_market_source_reset), fontSize = 12.5.sp)
+            }
             Spacer(Modifier.weight(1f))
-            ReTextButton(
-                text = stringResource(R.string.cancel),
-                onClick = onDismiss,
-                fontSize = 13.sp,
-                textColor = colors.subText,
-            )
+            RevoTextButton(onClick = onDismiss, contentColor = colors.subText) {
+                Text(stringResource(R.string.cancel), fontSize = 13.sp)
+            }
             Spacer(Modifier.width(8.dp))
-            ReTextButton(
-                text = stringResource(R.string.confirm),
+            RevoTextButton(
                 onClick = {
                     if (vm.setPluginMarketSourceUrl(input)) {
                         onDismiss()
@@ -1003,8 +922,9 @@ private fun PluginMarketSourceDialog(
                     }
                 },
                 primary = true,
-                fontSize = 13.sp,
-            )
+            ) {
+                Text(stringResource(R.string.confirm), fontSize = 13.sp)
+            }
         }
     }
 }

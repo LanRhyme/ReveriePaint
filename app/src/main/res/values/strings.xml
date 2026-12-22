@@ -365,9 +365,6 @@
     <string name="create_from_image">Create from Image</string>
     <string name="create_tab_system_presets">Presets</string>
     <string name="create_tab_my_presets">My Presets</string>
-    <string name="create_tab_common_presets">Presets</string>
-    <string name="create_tab_custom_size">Custom</string>
-    <string name="create_mode_preset_size">Size Presets</string>
     <string name="create_mode_templates">Templates</string>
     <string name="template_category_all">All</string>
     <string name="template_category_uncategorized">Uncategorized</string>
@@ -447,7 +444,6 @@
     <string name="create_preset_name_hint">Name this preset:</string>
     <string name="create_preset_delete_title">Delete Preset</string>
     <string name="create_preset_delete_confirm">Are you sure you want to delete custom preset \"%s\"?</string>
-    <string name="create_anim_canvas">Animation Canvas (Timeline Mode)</string>
     <string name="create_anim_canvas_desc">Automatically opens bottom timeline for frame-by-frame animation</string>
     <string name="create_fps_label">FPS</string>
     <string name="create_toast_image_failed">Failed to load image</string>
@@ -477,8 +473,6 @@
     <string name="create_swap_dimensions">Swap</string>
     <string name="create_size_and_res">Dimensions &amp; Resolution</string>
     <string name="create_adjust">Adjust</string>
-    <string name="create_static_canvas">Static</string>
-    <string name="create_anim_tag">Anim</string>
     <plurals name="create_max_layers_desc">
         <item quantity="one">Up to %d layer</item>
         <item quantity="other">Up to %d layers</item>
@@ -3857,11 +3851,9 @@
     <string name="filter_param_scanline_intensity">Raster Intensity</string>
 
     <!-- Create Page Additional Strings -->
-    <string name="create_expected_max_layers">Estimated Max Layers</string>
     <string name="create_preset_default_title_format">Preset %1$d×%2$d</string>
     <string name="create_custom_preset_desc_format">Custom Preset · %s</string>
     <string name="create_pigment_mixing_hint">Mix paint when layering or smudging</string>
-    <string name="create_anim_canvas_title">Animation Canvas</string>
     <string name="create_anim_timeline_active">Timeline</string>
     <string name="create_anim_single_frame">Static Frame</string>
     <string name="create_save_preset_btn">Save Preset</string>

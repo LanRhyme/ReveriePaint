@@ -54,7 +54,8 @@ import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
 import com.reverie.paint.core.brushstore.BrushCompositeIds
 import com.reverie.paint.ui.components.ReIconButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.painting.TextInputGuard
@@ -570,13 +571,15 @@ internal fun BrushBlendModePickerDialog(
                                 }
                             }
                             }
-                            ReTopRightScrollIndicator(
-                                listState = listState,
-                                topPadding = 6.dp,
-                                endPadding = 2.dp,
-                                minOverflowRatio = 0.75f,
-                                minOverflowDp = 180.dp,
-                            )
+                            PaintRevoTheme {
+                                RevoTopRightScrollIndicator(
+                                    listState = listState,
+                                    topPadding = 6.dp,
+                                    endPadding = 2.dp,
+                                    minOverflowRatio = 0.75f,
+                                    minOverflowDp = 180.dp,
+                                )
+                            }
                         }
                     }
                 }

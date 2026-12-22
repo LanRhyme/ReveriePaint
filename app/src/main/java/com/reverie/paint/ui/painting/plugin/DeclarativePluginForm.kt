@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,9 +49,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reverie.paint.R
@@ -68,20 +67,22 @@ import com.reverie.paint.core.updatePluginFormValue
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamSchema
 import com.reverie.paint.model.plugin.PluginParamValue
-import com.reverie.paint.ui.components.ReChip
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReSwitch
-import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.home.SettingCardBox
-import com.reverie.paint.ui.home.SettingDropdownGroupItem
-import com.reverie.paint.ui.home.SettingSliderGroupItem
-import com.reverie.paint.ui.home.SettingSwitchGroupItem
-import com.reverie.paint.ui.home.settingGroupShape
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.painting.panels.ToolFloatSlider
+import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import java.util.Locale
 import kotlin.math.roundToInt
+import top.reverienook.revo.ui.RevoChip
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoSettingDropdown
+import top.reverienook.revo.ui.RevoSettingGroup
+import top.reverienook.revo.ui.RevoSettingItem
+import top.reverienook.revo.ui.RevoSettingSlider
+import top.reverienook.revo.ui.RevoSettingSwitch
+import top.reverienook.revo.ui.RevoSwitch
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 /**
  * 插件参数表单对话框 (管理页「调整参数」入口)
@@ -93,12 +94,12 @@ internal fun PluginParamFormDialog(vm: PaintViewModel) {
     val schema = vm.pluginFormSchema
     val values = vm.pluginFormValues
     val localized = vm.pluginTexts[pluginId]
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     var colorPickerKey by remember { mutableStateOf<String?>(null) }
 
     val displayName = localized?.name ?: plugin.displayName
 
-    ReDialogSurface(
+    RevoDialogSurface(
         onDismissRequest = { vm.closePluginForm() },
         maxWidth = 420.dp,
     ) {
@@ -112,11 +113,9 @@ internal fun PluginParamFormDialog(vm: PaintViewModel) {
                 maxLines = 1,
             )
             if (schema.params.isNotEmpty()) {
-                ReTextButton(
-                    text = stringResource(R.string.reset),
-                    onClick = { vm.resetPluginFormValues() },
-                    fontSize = 13.sp,
-                )
+                RevoTextButton(onClick = { vm.resetPluginFormValues() }) {
+                    Text(stringResource(R.string.reset), fontSize = 13.sp)
+                }
             }
         }
 
@@ -130,7 +129,6 @@ internal fun PluginParamFormDialog(vm: PaintViewModel) {
             )
         } else {
             PluginParamControlList(
-                vm = vm,
                 schema = schema,
                 values = values,
                 paramLabels = localized?.paramLabels,
@@ -150,12 +148,9 @@ internal fun PluginParamFormDialog(vm: PaintViewModel) {
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.End,
         ) {
-            ReTextButton(
-                text = stringResource(R.string.close),
-                onClick = { vm.closePluginForm() },
-                primary = true,
-                fontSize = 14.sp,
-            )
+            RevoTextButton(onClick = { vm.closePluginForm() }, primary = true) {
+                Text(stringResource(R.string.close))
+            }
         }
     }
 
@@ -185,7 +180,6 @@ internal fun PluginParamFormDialog(vm: PaintViewModel) {
  */
 @Composable
 internal fun PluginParamControlList(
-    vm: PaintViewModel,
     schema: PluginParamSchema,
     values: Map<String, PluginParamValue>,
     paramLabels: Map<String, String>?,
@@ -194,123 +188,101 @@ internal fun PluginParamControlList(
     onValueChange: (String, PluginParamValue) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        schema.params.forEachIndexed { index, def ->
-            PluginParamControl(
-                vm = vm,
-                def = def,
-                value = values[def.key] ?: def.defaultValue(),
-                label = paramLabels?.get(def.key) ?: def.label,
-                optionLabels = optionLabels?.get(def.key),
-                shape = settingGroupShape(index, schema.params.size),
-                onPickColor = { onPickColor(def.key) },
-                onValueChange = onValueChange,
-            )
+    RevoSettingGroup(modifier = modifier) {
+        schema.params.forEach { def ->
+            item {
+                PluginParamControl(
+                    def = def,
+                    value = values[def.key] ?: def.defaultValue(),
+                    label = paramLabels?.get(def.key) ?: def.label,
+                    optionLabels = optionLabels?.get(def.key),
+                    onPickColor = { onPickColor(def.key) },
+                    onValueChange = onValueChange,
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun PluginParamControl(
-    vm: PaintViewModel,
     def: PluginParamDef,
     value: PluginParamValue,
     label: String,
     optionLabels: Map<String, String>?,
-    shape: RoundedCornerShape,
     onPickColor: () -> Unit,
     onValueChange: (String, PluginParamValue) -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     when (def) {
         is PluginParamDef.FloatSlider -> {
             val v = (value as? PluginParamValue.FloatVal)?.value ?: def.default
             val fraction = if (def.max > def.min) (v - def.min) / (def.max - def.min) else 0f
-            SettingSliderGroupItem(
+            RevoSettingSlider(
                 title = label,
                 valueText = formatFloat(v, def.step),
-                sliderFraction = fraction,
-                shape = shape,
-            ) { f ->
-                onValueChange(def.key, PluginParamValue.FloatVal(def.min + f * (def.max - def.min)))
-            }
+                value = fraction,
+                onValueChange = { f ->
+                    onValueChange(def.key, PluginParamValue.FloatVal(def.min + f * (def.max - def.min)))
+                },
+            )
         }
 
         is PluginParamDef.IntSlider -> {
             val v = (value as? PluginParamValue.IntVal)?.value ?: def.default
             val fraction = if (def.max > def.min) (v - def.min).toFloat() / (def.max - def.min) else 0f
-            SettingSliderGroupItem(
+            RevoSettingSlider(
                 title = label,
                 valueText = v.toString(),
-                sliderFraction = fraction,
-                shape = shape,
-            ) { f ->
-                val raw = (def.min + f * (def.max - def.min)).roundToInt()
-                onValueChange(def.key, PluginParamValue.IntVal(raw))
-            }
+                value = fraction,
+                onValueChange = { f ->
+                    val raw = (def.min + f * (def.max - def.min)).roundToInt()
+                    onValueChange(def.key, PluginParamValue.IntVal(raw))
+                },
+            )
         }
 
         is PluginParamDef.Toggle -> {
             val checked = (value as? PluginParamValue.BoolVal)?.value ?: def.default
-            SettingSwitchGroupItem(
+            RevoSettingSwitch(
                 title = label,
                 checked = checked,
-                shape = shape,
-            ) { onValueChange(def.key, PluginParamValue.BoolVal(it)) }
+                onCheckedChange = { onValueChange(def.key, PluginParamValue.BoolVal(it)) },
+            )
         }
 
         is PluginParamDef.Color -> {
             val argb = (value as? PluginParamValue.ColorVal)?.argb ?: def.defaultArgb
-            SettingCardBox(shape = shape, onClick = onPickColor) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = label,
-                        color = colors.text,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "#%06X".format(argb and 0xFFFFFF),
-                            color = colors.subText,
-                            fontSize = 12.sp,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(RoundedCornerShape(Theme.corners.sm))
-                                .background(Color(argb))
-                                .border(0.75.dp, colors.hairline, RoundedCornerShape(Theme.corners.sm)),
-                        )
-                    }
-                }
+            RevoSettingItem(
+                title = label,
+                modifier = Modifier.clickable(onClick = onPickColor),
+            ) {
+                Text(
+                    text = "#%06X".format(argb and 0xFFFFFF),
+                    color = colors.subText,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.width(10.dp))
+                val shape = RoundedCornerShape(RevoTheme.corners.sm)
+                Box(
+                    modifier = Modifier.size(26.dp).clip(shape)
+                        .background(Color(argb))
+                        .border(0.75.dp, colors.hairline, shape),
+                )
             }
         }
 
         is PluginParamDef.Select -> {
             val selected = (value as? PluginParamValue.SelectVal)?.value ?: def.default
             val labels = def.options.map { opt -> optionLabels?.get(opt.value) ?: opt.label }
-            val currentText = def.options.firstOrNull { it.value == selected }
-                ?.let { optionLabels?.get(it.value) ?: it.label }
-                ?: labels.firstOrNull().orEmpty()
-            SettingDropdownGroupItem(
+            RevoSettingDropdown(
                 title = label,
-                currentText = currentText,
                 options = labels,
-                shape = shape,
-            ) { idx ->
-                def.options.getOrNull(idx)?.let {
-                    onValueChange(def.key, PluginParamValue.SelectVal(it.value))
-                }
-            }
+                selectedIndex = def.options.indexOfFirst { it.value == selected }.coerceAtLeast(0),
+                onSelect = { idx ->
+                    def.options.getOrNull(idx)?.let { onValueChange(def.key, PluginParamValue.SelectVal(it.value)) }
+                },
+            )
         }
 
         is PluginParamDef.Point2D -> {
@@ -323,7 +295,6 @@ private fun PluginParamControl(
                 maxX = def.maxX,
                 minY = def.minY,
                 maxY = def.maxY,
-                shape = shape,
             ) { nx, ny ->
                 onValueChange(def.key, PluginParamValue.PointVal(nx, ny))
             }
@@ -343,10 +314,9 @@ private fun PluginPointPad(
     maxX: Float,
     minY: Float,
     maxY: Float,
-    shape: RoundedCornerShape,
     onChange: (Float, Float) -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val density = LocalDensity.current
     var size by remember { mutableStateOf(IntSize.Zero) }
     val nx = if (maxX > minX) ((x - minX) / (maxX - minX)).coerceIn(0f, 1f) else 0.5f
@@ -360,75 +330,73 @@ private fun PluginPointPad(
         onChange(minX + fx * (maxX - minX), minY + fy * (maxY - minY))
     }
 
-    SettingCardBox(shape = shape) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = label,
-                    color = colors.text,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = String.format(Locale.US, "%.2f, %.2f", x, y),
-                    color = colors.accent,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                color = colors.text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = String.format(Locale.US, "%.2f, %.2f", x, y),
+                color = colors.accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp)
+                .clip(RoundedCornerShape(RevoTheme.corners.md))
+                .background(colors.panelHi)
+                .onSizeChanged { size = it }
+                .pointerInput(minX, maxX, minY, maxY) {
+                    detectTapGestures { off -> emit(off.x, off.y) }
+                }
+                .pointerInput(minX, maxX, minY, maxY) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        emit(change.position.x, change.position.y)
+                    }
+                },
+        ) {
+            androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                val grid = Theme.current.gridLine
+                for (f in listOf(0.25f, 0.5f, 0.75f)) {
+                    drawLine(
+                        color = grid,
+                        start = androidx.compose.ui.geometry.Offset(size.width * f, 0f),
+                        end = androidx.compose.ui.geometry.Offset(size.width * f, size.height.toFloat()),
+                        strokeWidth = 1f,
+                    )
+                    drawLine(
+                        color = grid,
+                        start = androidx.compose.ui.geometry.Offset(0f, size.height * f),
+                        end = androidx.compose.ui.geometry.Offset(size.width.toFloat(), size.height * f),
+                        strokeWidth = 1f,
+                    )
+                }
             }
-            Spacer(Modifier.height(10.dp))
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(150.dp)
-                    .clip(RoundedCornerShape(Theme.corners.md))
-                    .background(colors.panelHi)
-                    .onSizeChanged { size = it }
-                    .pointerInput(minX, maxX, minY, maxY) {
-                        detectTapGestures { off -> emit(off.x, off.y) }
-                    }
-                    .pointerInput(minX, maxX, minY, maxY) {
-                        detectDragGestures { change, _ ->
-                            change.consume()
-                            emit(change.position.x, change.position.y)
-                        }
-                    },
-            ) {
-                androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                    val grid = colors.gridLine
-                    for (f in listOf(0.25f, 0.5f, 0.75f)) {
-                        drawLine(
-                            color = grid,
-                            start = androidx.compose.ui.geometry.Offset(size.width * f, 0f),
-                            end = androidx.compose.ui.geometry.Offset(size.width * f, size.height.toFloat()),
-                            strokeWidth = 1f,
-                        )
-                        drawLine(
-                            color = grid,
-                            start = androidx.compose.ui.geometry.Offset(0f, size.height * f),
-                            end = androidx.compose.ui.geometry.Offset(size.width.toFloat(), size.height * f),
-                            strokeWidth = 1f,
+                    .offset {
+                        IntOffset(
+                            (nx * size.width).roundToInt() - knobPx / 2,
+                            (ny * size.height).roundToInt() - knobPx / 2,
                         )
                     }
-                }
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                (nx * size.width).roundToInt() - knobPx / 2,
-                                (ny * size.height).roundToInt() - knobPx / 2,
-                            )
-                        }
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(colors.accent)
-                        .border(2.dp, colors.onAccent, CircleShape),
-                )
-            }
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent)
+                    .border(2.dp, colors.onAccent, CircleShape),
+            )
         }
     }
 }
@@ -454,8 +422,8 @@ internal fun CompactPluginParamList(
     modifier: Modifier = Modifier,
     /** 同组滑块共用标签最小宽度, 保证滑杆左缘对齐 (null = 按标签自然宽度) */
     sliderLabelWidth: Dp? = null,
-) {
-    val colors = Theme.current
+) = PaintRevoTheme {
+    val colors = RevoTheme.colors
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -505,16 +473,15 @@ internal fun CompactPluginParamList(
                             fontSize = 12.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            // 点击区只覆盖标签: ReSwitch 自己处理手势且不消费 down 事件,
-                            // 整行 clickable 会让同一次点击既触发开关又触发行 (双写)
+
                             modifier = Modifier
                                 .weight(1f)
                                 .clickable { onValueChange(def.key, PluginParamValue.BoolVal(!checked)) },
                         )
                         Spacer(Modifier.width(8.dp))
-                        ReSwitch(
+                        RevoSwitch(
                             checked = checked,
-                            onChecked = { onValueChange(def.key, PluginParamValue.BoolVal(it)) },
+                            onCheckedChange = { onValueChange(def.key, PluginParamValue.BoolVal(it)) },
                             modifier = Modifier.scale(0.8f),
                         )
                     }
@@ -525,7 +492,7 @@ internal fun CompactPluginParamList(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(Theme.corners.sm))
+                            .clip(RoundedCornerShape(RevoTheme.corners.sm))
                             .clickable { onPickColor(def.key) }
                             .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -549,9 +516,9 @@ internal fun CompactPluginParamList(
                             Box(
                                 modifier = Modifier
                                     .size(22.dp)
-                                    .clip(RoundedCornerShape(Theme.corners.sm))
+                                    .clip(RoundedCornerShape(RevoTheme.corners.sm))
                                     .background(Color(argb))
-                                    .border(0.75.dp, colors.hairline, RoundedCornerShape(Theme.corners.sm)),
+                                    .border(0.75.dp, colors.hairline, RoundedCornerShape(RevoTheme.corners.sm)),
                             )
                         }
                     }
@@ -573,10 +540,10 @@ internal fun CompactPluginParamList(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             def.options.forEach { opt ->
-                                ReChip(
+                                RevoChip(
                                     text = perOpt?.get(opt.value) ?: opt.label,
                                     selected = opt.value == selected,
-                                    onTap = { onValueChange(def.key, PluginParamValue.SelectVal(opt.value)) },
+                                    onClick = { onValueChange(def.key, PluginParamValue.SelectVal(opt.value)) },
                                 )
                             }
                         }
@@ -613,7 +580,7 @@ private fun CompactPluginPointPad(
     maxY: Float,
     onChange: (Float, Float) -> Unit,
 ) {
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val density = LocalDensity.current
     var size by remember { mutableStateOf(IntSize.Zero) }
     val nx = if (maxX > minX) ((x - minX) / (maxX - minX)).coerceIn(0f, 1f) else 0.5f
@@ -645,7 +612,7 @@ private fun CompactPluginPointPad(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(96.dp)
-                .clip(RoundedCornerShape(Theme.corners.sm))
+                .clip(RoundedCornerShape(RevoTheme.corners.sm))
                 .background(colors.panelHi)
                 .onSizeChanged { size = it }
                 .pointerInput(minX, maxX, minY, maxY) {
@@ -659,7 +626,7 @@ private fun CompactPluginPointPad(
                 },
         ) {
             androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-                val grid = colors.gridLine
+                val grid = Theme.current.gridLine
                 for (f in listOf(0.25f, 0.5f, 0.75f)) {
                     drawLine(
                         color = grid,

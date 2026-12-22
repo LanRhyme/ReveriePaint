@@ -59,7 +59,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.TelemetryNoticeBar
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.R
@@ -1388,11 +1389,13 @@ fun HomePage(vm: PaintViewModel) {
                                         }
                                     }
                                 }
-                                ReTopRightScrollIndicator(
-                                    gridState = activeGridState,
-                                    topPadding = topContentInset + 6.dp,
-                                    endPadding = 6.dp,
-                                )
+                                PaintRevoTheme {
+                                    RevoTopRightScrollIndicator(
+                                        gridState = activeGridState,
+                                        topPadding = topContentInset + 6.dp,
+                                        endPadding = 6.dp,
+                                    )
+                                }
                             }
                         }
                         }

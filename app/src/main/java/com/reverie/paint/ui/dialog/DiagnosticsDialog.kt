@@ -38,7 +38,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.reverie.paint.R
 import com.reverie.paint.core.DiagnosticsManager
 import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.reDialogSurface
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -236,7 +237,11 @@ fun DiagnosticsDialog(
                                     lineHeight = 15.sp,
                                 )
                             }
-                            ReTopRightScrollIndicator(scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp)
+                            PaintRevoTheme {
+                                RevoTopRightScrollIndicator(
+                                    scrollState = scrollState, topPadding = 4.dp, endPadding = 2.dp,
+                                )
+                            }
                         }
                     }
 

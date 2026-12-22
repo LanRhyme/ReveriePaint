@@ -22,7 +22,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +58,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -112,9 +110,9 @@ import com.reverie.paint.model.UiPanelSlot
 import com.reverie.paint.model.WindowOrigin
 import com.reverie.paint.model.clampPlacedWindowOrigin
 import com.reverie.paint.model.isFloatingWindowPositioned
-import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
+import com.reverie.paint.model.resolveCollapseTransitionOrigin
 import com.reverie.paint.ui.components.ReDropdownMenu
 import com.reverie.paint.ui.components.ReDropdownMenuItem
 import com.reverie.paint.ui.components.ReTextButton
@@ -128,10 +126,13 @@ import com.reverie.paint.ui.painting.externalPillTouchWidthDp
 import com.reverie.paint.ui.painting.floatingGripGestures
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
 import com.reverie.paint.ui.theme.Motion
+import com.reverie.paint.ui.theme.PaintRevoTheme
 import com.reverie.paint.ui.theme.Theme
 import dev.chrisbanes.haze.HazeState
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 /** 挂载所有已注册插件面板 (按 openPluginPanelKeys 做开关过渡动效, 最多同时打开两个) */
 @Composable
@@ -770,8 +771,8 @@ internal fun PluginSurfaceLoadingState(
     fontSize: TextUnit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-) {
-    val colors = Theme.current
+) = PaintRevoTheme {
+    val colors = RevoTheme.colors
     var retryTick by remember { mutableIntStateOf(0) }
     var timedOut by remember { mutableStateOf(false) }
     LaunchedEffect(retryTick) {
@@ -789,14 +790,14 @@ internal fun PluginSurfaceLoadingState(
         )
         if (timedOut) {
             Spacer(Modifier.height(6.dp))
-            ReTextButton(
-                text = stringResource(R.string.plugin_surface_retry),
+            RevoTextButton(
                 onClick = {
                     retryTick++
                     onRetry()
                 },
-                fontSize = fontSize,
-            )
+            ) {
+                Text(stringResource(R.string.plugin_surface_retry), fontSize = fontSize)
+            }
         }
     }
 }
@@ -808,8 +809,8 @@ internal fun PluginSurfaceErrorState(
     fontSize: TextUnit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-) {
-    val colors = Theme.current
+) = PaintRevoTheme {
+    val colors = RevoTheme.colors
     Column(modifier = modifier) {
         Text(
             text = error,
@@ -817,10 +818,8 @@ internal fun PluginSurfaceErrorState(
             fontSize = fontSize,
         )
         Spacer(Modifier.height(6.dp))
-        ReTextButton(
-            text = stringResource(R.string.plugin_surface_retry),
-            onClick = onRetry,
-            fontSize = fontSize,
-        )
+        RevoTextButton(onClick = onRetry) {
+            Text(stringResource(R.string.plugin_surface_retry), fontSize = fontSize)
+        }
     }
 }

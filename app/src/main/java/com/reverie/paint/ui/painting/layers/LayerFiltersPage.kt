@@ -120,7 +120,8 @@ import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.*
 import com.reverie.paint.ui.components.ReSlider
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.theme.Morandi
 import com.reverie.paint.ui.theme.Theme
@@ -394,13 +395,15 @@ internal fun FiltersPage(
                         )
                     }
                     }
-                    ReTopRightScrollIndicator(
-                        scrollState = catScroll,
-                        topPadding = 6.dp,
-                        endPadding = 4.dp,
-                        minOverflowRatio = 0.75f,
-                        minOverflowDp = 180.dp,
-                    )
+                    PaintRevoTheme {
+                        RevoTopRightScrollIndicator(
+                            scrollState = catScroll,
+                            topPadding = 6.dp,
+                            endPadding = 4.dp,
+                            minOverflowRatio = 0.75f,
+                            minOverflowDp = 180.dp,
+                        )
+                    }
                 }
             } else {
                 // Category Filters (Level 2)
@@ -437,13 +440,15 @@ internal fun FiltersPage(
                         }
                     }
                     }
-                    ReTopRightScrollIndicator(
-                        scrollState = filterScroll,
-                        topPadding = 6.dp,
-                        endPadding = 4.dp,
-                        minOverflowRatio = 0.75f,
-                        minOverflowDp = 180.dp,
-                    )
+                    PaintRevoTheme {
+                        RevoTopRightScrollIndicator(
+                            scrollState = filterScroll,
+                            topPadding = 6.dp,
+                            endPadding = 4.dp,
+                            minOverflowRatio = 0.75f,
+                            minOverflowDp = 180.dp,
+                        )
+                    }
                 }
             }
         }

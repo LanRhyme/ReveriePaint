@@ -51,6 +51,10 @@ import com.reverie.paint.ui.replay.ReplayPage
 import com.reverie.paint.ui.painting.canvas.activeTouchView
 import com.reverie.paint.ui.painting.canvas.applyHighRefreshRateAndUnbuffered
 import com.reverie.paint.ui.painting.canvas.showsOwnBrushCursorAtWindowPos
+import com.reverie.paint.ui.painting.plugin.PluginManagerMountState
+import com.reverie.paint.ui.theme.LocalPaintRevoStyle
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import com.reverie.paint.ui.theme.paintRevoStyle
 
 class MainActivity : ComponentActivity() {
     private var currentViewModel: PaintViewModel? = null
@@ -274,7 +278,9 @@ class MainActivity : ComponentActivity() {
                 com.reverie.paint.core.Breadcrumbs.record("Navigation", "Current page: $appPage")
                 vm.refreshStylusAudioGate()
             }
-            ReverieApp(vm)
+            CompositionLocalProvider(LocalPaintRevoStyle provides paintRevoStyle(vm)) {
+                ReverieApp(vm)
+            }
             // 外部入口 (文件管理器/分享) 安装插件时的失败弹窗与权限确认:
             // 管理页未挂载时由这里渲染, 保证任何页面都有可见反馈
             com.reverie.paint.ui.painting.plugin.PluginExternalInstallFeedback(vm)
@@ -1036,8 +1042,11 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
         )
     }
 
-    if (vm.pluginMarketOpen && !vm.pluginManagerOpen) {
-        com.reverie.paint.ui.painting.plugin.PluginMarketDialog(vm = vm)
+    // 设置子页也内嵌了插件管理器，只有没有管理器挂载时才需要全局市场弹窗。
+    if (vm.pluginMarketOpen && PluginManagerMountState.mountedCount == 0) {
+        PaintRevoTheme(vm) {
+            com.reverie.paint.ui.painting.plugin.PluginMarketDialog(vm = vm)
+        }
     }
 
     val brushImportUris = vm.pendingExternalBrushUris

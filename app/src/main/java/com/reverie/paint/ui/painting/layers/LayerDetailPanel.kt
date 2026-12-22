@@ -135,7 +135,8 @@ import com.reverie.paint.ui.components.ReConfirmDialog
 import com.reverie.paint.ui.components.ReDialogSurface
 import com.reverie.paint.ui.components.ReSlider
 import com.reverie.paint.ui.components.ReTextButton
-import com.reverie.paint.ui.components.ReTopRightScrollIndicator
+import com.reverie.paint.ui.theme.PaintRevoTheme
+import top.reverienook.revo.ui.RevoTopRightScrollIndicator
 import com.reverie.paint.ui.components.noRippleClickable
 import com.reverie.paint.ui.components.pressScale
 import com.reverie.paint.ui.theme.Morandi
@@ -1454,13 +1455,15 @@ internal fun LayerDetailPage(
             }
         }
         }
-        ReTopRightScrollIndicator(
-            scrollState = detailScroll,
-            topPadding = 8.dp,
-            endPadding = 4.dp,
-            minOverflowRatio = 0.75f,
-            minOverflowDp = 180.dp,
-        )
+        PaintRevoTheme {
+            RevoTopRightScrollIndicator(
+                scrollState = detailScroll,
+                topPadding = 8.dp,
+                endPadding = 4.dp,
+                minOverflowRatio = 0.75f,
+                minOverflowDp = 180.dp,
+            )
+        }
     }
 }
 
@@ -1762,13 +1765,15 @@ internal fun BlendModesPage(
                 }
             }
 
-            ReTopRightScrollIndicator(
-                listState = listState,
-                topPadding = 6.dp,
-                endPadding = 2.dp,
-                minOverflowRatio = 0.75f,
-                minOverflowDp = 180.dp,
-            )
+            PaintRevoTheme {
+                RevoTopRightScrollIndicator(
+                    listState = listState,
+                    topPadding = 6.dp,
+                    endPadding = 2.dp,
+                    minOverflowRatio = 0.75f,
+                    minOverflowDp = 180.dp,
+                )
+            }
         }
     }
 }

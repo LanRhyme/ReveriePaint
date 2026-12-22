@@ -10,6 +10,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.reverie.paint.R
 import com.reverie.paint.core.*
+import com.reverie.paint.ui.painting.plugin.PluginConsoleDialog
+import com.reverie.paint.ui.painting.plugin.PluginDialogHost
+import com.reverie.paint.ui.painting.plugin.PluginParamFormDialog
 
 /**
  * Renders modal confirmation and information dialogs for PaintingPage:
@@ -111,16 +114,15 @@ internal fun PaintingGlobalDialogs(
         com.reverie.paint.ui.painting.plugin.PluginManagerDialog(vm = vm)
     }
 
-    if (vm.pluginConsoleOpen) {
-        com.reverie.paint.ui.painting.plugin.PluginConsoleDialog(vm = vm)
+    // 管理页会自行挂载参数表单，单独打开的弹窗也需要继承绘画页的主题与行高。
+    val showForm = vm.pluginFormDialogId != null && !vm.pluginManagerOpen
+    if (vm.pluginConsoleOpen || showForm || vm.pluginDialogSession != null) {
+        PaintingRevoTheme(vm) {
+            if (vm.pluginConsoleOpen) PluginConsoleDialog(vm)
+            if (showForm) PluginParamFormDialog(vm)
+            PluginDialogHost(vm)
+        }
     }
-
-    // 参数对话框: 管理页打开时由管理页自己挂载, 其余入口 (悬浮窗等) 在此兜底
-    if (vm.pluginFormDialogId != null && !vm.pluginManagerOpen) {
-        com.reverie.paint.ui.painting.plugin.PluginParamFormDialog(vm = vm)
-    }
-
-    com.reverie.paint.ui.painting.plugin.PluginDialogHost(vm = vm)
 
     com.reverie.paint.ui.painting.plugin.PluginExportHost(vm = vm)
 }

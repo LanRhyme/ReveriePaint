@@ -55,10 +55,10 @@ import com.reverie.paint.core.resetPluginDialogValues
 import com.reverie.paint.core.updatePluginDialogValue
 import com.reverie.paint.model.plugin.PluginParamDef
 import com.reverie.paint.model.plugin.PluginParamValue
-import com.reverie.paint.ui.components.ReDialogSurface
-import com.reverie.paint.ui.components.ReTextButton
 import com.reverie.paint.ui.painting.panels.FullColorPickerDialog
-import com.reverie.paint.ui.theme.Theme
+import top.reverienook.revo.ui.RevoDialogSurface
+import top.reverienook.revo.ui.RevoTextButton
+import top.reverienook.revo.ui.RevoTheme
 
 private const val DIALOG_MIN_WIDTH = 220
 private const val DIALOG_MAX_WIDTH = 460
@@ -68,7 +68,7 @@ private const val DIALOG_MAX_HEIGHT = 480
 @Composable
 internal fun PluginDialogHost(vm: PaintViewModel) {
     val session = vm.pluginDialogSession ?: return
-    val colors = Theme.current
+    val colors = RevoTheme.colors
     val surface = session.surface
     val dialogWidth = (session.width ?: surface.tree?.width ?: 420)
         .coerceIn(DIALOG_MIN_WIDTH, DIALOG_MAX_WIDTH).dp
@@ -80,7 +80,11 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
     val dialogParams = vm.pluginDialogParams
     var colorPickerKey by remember(session.key) { mutableStateOf<String?>(null) }
 
-    ReDialogSurface(onDismissRequest = { vm.closePluginDialog() }, maxWidth = dialogWidth) {
+    RevoDialogSurface(
+        onDismissRequest = { vm.closePluginDialog() },
+        minWidth = DIALOG_MIN_WIDTH.dp,
+        maxWidth = dialogWidth,
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
@@ -91,7 +95,7 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                     contentDescription = null,
                     modifier = Modifier
                         .size(20.dp)
-                        .clip(RoundedCornerShape(Theme.corners.xs)),
+                        .clip(RoundedCornerShape(RevoTheme.corners.xs)),
                 )
                 Spacer(Modifier.width(8.dp))
             }
@@ -127,12 +131,9 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.close),
-                    onClick = { vm.closePluginDialog() },
-                    primary = true,
-                    fontSize = 13.sp,
-                )
+                RevoTextButton(onClick = { vm.closePluginDialog() }, primary = true) {
+                    Text(stringResource(R.string.close), fontSize = 13.sp)
+                }
             }
         } else if (paramsPath != null) {
             val localized = vm.pluginTexts[session.pluginId]
@@ -161,27 +162,22 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (dialogParams != null && dialogParams.schema.params.isNotEmpty()) {
-                    ReTextButton(
-                        text = stringResource(R.string.reset),
+                    RevoTextButton(
                         onClick = { vm.resetPluginDialogValues() },
-                        textColor = colors.subText,
-                        fontSize = 13.sp,
-                    )
+                        contentColor = colors.subText,
+                    ) {
+                        Text(stringResource(R.string.reset), fontSize = 13.sp)
+                    }
                 }
                 Spacer(Modifier.weight(1f))
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
+                RevoTextButton(
                     onClick = { vm.closePluginDialog() },
-                    textColor = colors.subText,
-                    fontSize = 13.sp,
-                )
+                    contentColor = colors.subText,
+                ) {
+                    Text(stringResource(R.string.cancel), fontSize = 13.sp)
+                }
                 Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    text = if (vm.pluginScriptBusy) {
-                        stringResource(R.string.plugin_script_running)
-                    } else {
-                        stringResource(R.string.plugin_script_run)
-                    },
+                RevoTextButton(
                     onClick = {
                         if (!vm.pluginScriptBusy && dialogParams != null) {
                             vm.executePluginScript(
@@ -193,8 +189,16 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                     },
                     enabled = !vm.pluginScriptBusy && dialogParams != null,
                     primary = true,
-                    fontSize = 13.sp,
-                )
+                ) {
+                    Text(
+                        if (vm.pluginScriptBusy) {
+                            stringResource(R.string.plugin_script_running)
+                        } else {
+                            stringResource(R.string.plugin_script_run)
+                        },
+                        fontSize = 13.sp,
+                    )
+                }
             }
         } else {
             val tree = surface.tree
@@ -228,20 +232,20 @@ internal fun PluginDialogHost(vm: PaintViewModel) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
-                ReTextButton(
-                    text = stringResource(R.string.cancel),
+                RevoTextButton(
                     onClick = { vm.closePluginDialog() },
-                    textColor = colors.subText,
-                    fontSize = 13.sp,
-                )
+                    contentColor = colors.subText,
+                ) {
+                    Text(stringResource(R.string.cancel), fontSize = 13.sp)
+                }
                 Spacer(Modifier.width(8.dp))
-                ReTextButton(
-                    text = stringResource(R.string.common_confirm),
+                RevoTextButton(
                     onClick = { vm.confirmPluginDialog() },
                     enabled = !vm.pluginScriptBusy,
                     primary = true,
-                    fontSize = 13.sp,
-                )
+                ) {
+                    Text(stringResource(R.string.common_confirm), fontSize = 13.sp)
+                }
             }
         }
     }
