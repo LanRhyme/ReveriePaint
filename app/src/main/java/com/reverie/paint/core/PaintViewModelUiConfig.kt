@@ -4,9 +4,12 @@
 
 package com.reverie.paint.core
 
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.os.Build
+import androidx.core.content.edit
 import com.reverie.paint.model.*
+import com.reverie.paint.model.workspace.WorkspaceMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -128,33 +131,13 @@ internal fun PaintViewModel.updateFloatingUiEnabled(enabled: Boolean) {
     persistFloatingUiConfig()
 }
 
-internal fun PaintViewModel.updateFloatingUiPositions(
-    topBarPosition: com.reverie.paint.model.PanelPosition = floatingUiConfig.topBarPosition,
-    toolRailPosition: com.reverie.paint.model.PanelPosition = floatingUiConfig.toolRailPosition,
-    sliderRailPosition: com.reverie.paint.model.PanelPosition = floatingUiConfig.sliderRailPosition,
-    panelOrder: List<String> = floatingUiConfig.panelOrder,
-) {
-    floatingUiConfig = floatingUiConfig.copy(
-        topBarPosition = topBarPosition,
-        toolRailPosition = toolRailPosition,
-        sliderRailPosition = sliderRailPosition,
-        panelOrder = panelOrder,
-    )
-    persistFloatingUiConfig()
-}
-
-internal fun PaintViewModel.updateFloatingUiMargin(marginDp: Int) {
-    floatingUiConfig = floatingUiConfig.copy(marginDp = marginDp.coerceIn(8, 48))
+internal fun PaintViewModel.applyFloatingLayout(config: FloatingUiConfig) {
+    floatingUiConfig = config.copy(enabled = floatingUiConfig.enabled)
     persistFloatingUiConfig()
 }
 
 internal fun PaintViewModel.updateFloatingUiScale(scale: Float) {
     floatingUiConfig = floatingUiConfig.copy(scale = scale.coerceIn(0.70f, 1.40f))
-    persistFloatingUiConfig()
-}
-
-internal fun PaintViewModel.updateFloatingUiTopBarActions(actionIds: List<String>) {
-    floatingUiConfig = floatingUiConfig.copy(topBarActionIds = TopBarActions.normalize(actionIds))
     persistFloatingUiConfig()
 }
 
@@ -177,23 +160,23 @@ internal fun PaintViewModel.resetFloatingUiEdges() {
 }
 
 internal fun PaintViewModel.persistFloatingUiConfig() {
-    if (isAppContextReady()) {
-        prefs
-            .edit()
-            .putBoolean("floatingUi_enabled", floatingUiConfig.enabled)
-            .putString("floatingUi_topBarEdge", floatingUiConfig.topBarPosition.edge.name)
-            .putString("floatingUi_topBarAlign", floatingUiConfig.topBarPosition.alignment.name)
-            .putString("floatingUi_toolRailEdge", floatingUiConfig.toolRailPosition.edge.name)
-            .putString("floatingUi_toolRailAlign", floatingUiConfig.toolRailPosition.alignment.name)
-            .putString("floatingUi_sliderRailEdge", floatingUiConfig.sliderRailPosition.edge.name)
-            .putString("floatingUi_sliderRailAlign", floatingUiConfig.sliderRailPosition.alignment.name)
-            .putInt("floatingUi_marginDp", floatingUiConfig.marginDp)
-            .putFloat("floatingUi_scale", floatingUiConfig.scale)
-            .putString("floatingUi_topBarActions", floatingUiConfig.topBarActionIds.joinToString(","))
-            .putString("floatingUi_panelOrder", floatingUiConfig.panelOrder.joinToString(","))
-            .apply()
-    }
+    if (isAppContextReady()) prefs.edit().putFloatingUi(floatingUiConfig).apply()
 }
+
+// First-run confirmation and the layout editor use the same keys, in one preferences transaction.
+private fun SharedPreferences.Editor.putFloatingUi(config: FloatingUiConfig): SharedPreferences.Editor =
+    this
+        .putBoolean("floatingUi_enabled", config.enabled)
+        .putString("floatingUi_topBarEdge", config.topBarPosition.edge.name)
+        .putString("floatingUi_topBarAlign", config.topBarPosition.alignment.name)
+        .putString("floatingUi_toolRailEdge", config.toolRailPosition.edge.name)
+        .putString("floatingUi_toolRailAlign", config.toolRailPosition.alignment.name)
+        .putString("floatingUi_sliderRailEdge", config.sliderRailPosition.edge.name)
+        .putString("floatingUi_sliderRailAlign", config.sliderRailPosition.alignment.name)
+        .putInt("floatingUi_marginDp", config.marginDp)
+        .putFloat("floatingUi_scale", config.scale)
+        .putString("floatingUi_topBarActions", config.topBarActionIds.joinToString(","))
+        .putString("floatingUi_panelOrder", config.panelOrder.joinToString(","))
 
 internal fun PaintViewModel.updateLayerHeaderInheritAlpha(enabled: Boolean) {
     layerHeaderInheritAlpha = enabled
@@ -607,17 +590,25 @@ internal fun PaintViewModel.updateHomeDefaultTab(tab: Int) {
     }
 }
 
+internal const val WORKSPACE_SETUP_COMPLETED = "workspace_setup_completed_v2"
+
+/** A returning user can keep every preference, including settings this dialog does not expose. */
+internal fun PaintViewModel.keepWorkspaceSetup() {
+    if (workspaceSetupStage != WorkspaceSetupStage.UPGRADE) return
+    if (isAppContextReady()) prefs.edit { putBoolean(WORKSPACE_SETUP_COMPLETED, true) }
+    workspaceSetupStage = WorkspaceSetupStage.DONE
+}
+
 internal fun PaintViewModel.completeWorkspaceSetup(
     enableStudioHome: Boolean,
     enableShader: Boolean,
     uiScale: Float,
     fontScale: Float,
+    layout: WorkspaceMode = workspaceMode,
+    floating: FloatingUiConfig = floatingUiConfig,
 ) {
-    val mode = if (enableStudioHome) {
-        com.reverie.paint.model.HomeEntryMode.STUDIO
-    } else {
-        com.reverie.paint.model.HomeEntryMode.HIDDEN
-    }
+    val mode = currentHomeEntryMode().withHomeVisible(enableStudioHome)
+    val keepShaderOverride = enableShader && homeShaderUserForced
     val sanitizedUi = com.reverie.paint.model.AppScaleConfig.sanitizeUiScale(uiScale)
     val sanitizedFont = com.reverie.paint.model.AppScaleConfig.sanitizeFontScale(fontScale)
 
@@ -626,11 +617,13 @@ internal fun PaintViewModel.completeWorkspaceSetup(
     homeSelectedTab = mode.defaultTab
     homeDefaultTabApplied = true
     homeShaderEnabled = enableShader
-    homeShaderUserForced = false
+    homeShaderUserForced = keepShaderOverride
     homeShaderAutoDisabledNoticePending = false
     appUiScale = sanitizedUi
     appFontScale = sanitizedFont
-    showWorkspaceSetupDialog = false
+    workspaceMode = layout
+    floatingUiConfig = floating.copy(enabled = layout.legacyFloating(floatingUiConfig.enabled))
+    workspaceSetupStage = WorkspaceSetupStage.DONE
 
     if (isAppContextReady()) {
         prefs
@@ -638,10 +631,13 @@ internal fun PaintViewModel.completeWorkspaceSetup(
             .putBoolean("studio_home_visible", mode.studioHomeVisible)
             .putInt("home_default_tab", mode.defaultTab)
             .putBoolean("home_shader_enabled", enableShader)
-            .putBoolean("home_shader_user_forced", false)
+            .putBoolean("home_shader_user_forced", keepShaderOverride)
             .putFloat("app_ui_scale", sanitizedUi)
             .putFloat("app_font_scale", sanitizedFont)
+            .putString(WORKSPACE_MODE_KEY, layout.name)
+            .putFloatingUi(floatingUiConfig)
             .putBoolean("workspace_setup_completed_v1", true)
+            .putBoolean(WORKSPACE_SETUP_COMPLETED, true)
             .apply()
     }
 }

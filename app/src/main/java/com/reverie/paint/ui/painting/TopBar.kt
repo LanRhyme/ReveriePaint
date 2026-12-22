@@ -133,7 +133,7 @@ fun TopBar(
     }
 }
 
-private val studioActions = listOf(
+internal val studioActions = listOf(
     QuickAction.RESET_VIEW, QuickAction.ZOOM_OUT, QuickAction.ZOOM_IN, QuickAction.ROTATE_CCW,
     QuickAction.ROTATE_CW, QuickAction.FLIP_H, QuickAction.FLIP_V, QuickAction.LOCK_VIEW,
     QuickAction.PICK_COLOR, QuickAction.SWAP_COLOR, QuickAction.NEW_LAYER,

@@ -2337,7 +2337,7 @@
     <string name="theme_left_hand_mode_title">左手作画模式</string>
     <string name="theme_left_hand_mode_desc">把快捷工具栏和滑块停到屏幕右侧，方便左手拿笔喵</string>
     <string name="theme_category_layout">界面布局</string>
-    <string name="theme_layout_docked">默认贴边布局</string>
+    <string name="theme_layout_docked">贴边布局</string>
     <string name="theme_layout_docked_desc">经典停靠布局，工具栏和滑块贴边停靠喵</string>
     <string name="theme_layout_floating">自由悬浮模式</string>
     <string name="theme_layout_floating_desc">更适合大屏，小屏用起来可能挡住画布喵</string>

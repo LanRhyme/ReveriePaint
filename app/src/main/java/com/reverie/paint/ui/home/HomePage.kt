@@ -1603,17 +1603,7 @@ fun HomePage(vm: PaintViewModel) {
         }
 
         if (vm.showWorkspaceSetupDialog) {
-            com.reverie.paint.ui.dialog.WorkspaceSetupDialog(
-                vm = vm,
-                onComplete = { enableStudioHome, enableShader, uiScale, fontScale ->
-                    vm.completeWorkspaceSetup(
-                        enableStudioHome = enableStudioHome,
-                        enableShader = enableShader,
-                        uiScale = uiScale,
-                        fontScale = fontScale,
-                    )
-                },
-            )
+            com.reverie.paint.ui.dialog.WorkspaceSetupDialog(vm, vm::completeWorkspaceSetup)
         }
     }
 }

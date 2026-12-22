@@ -242,7 +242,7 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
             com.reverie.paint.model.FloatingUiConfig.DEFAULT_PANEL_ORDER
         }
         floatingUiConfig = com.reverie.paint.model.FloatingUiConfig(
-            enabled = floatingSavedEnabled,
+            enabled = workspaceMode.legacyFloating(floatingSavedEnabled),
             topBarPosition = com.reverie.paint.model.PanelPosition(
                 edge = runCatching { com.reverie.paint.model.PanelEdge.valueOf(topBarEdgeName) }.getOrDefault(com.reverie.paint.model.PanelEdge.TOP),
                 alignment = runCatching { com.reverie.paint.model.PanelAlignment.valueOf(topBarAlignName) }.getOrDefault(com.reverie.paint.model.PanelAlignment.END),
@@ -307,9 +307,11 @@ internal fun PaintViewModel.syncSettingsFromPrefs() {
         } else {
             homeSelectedTab = entryMode.sanitizeSelectedTab(homeSelectedTab)
         }
-        if (!prefs.getBoolean("workspace_setup_completed_v1", false)) {
-            showWorkspaceSetupDialog = true
-        }
+        workspaceSetupStage = com.reverie.paint.model.WorkspaceSetupStage.fromPrefs(
+            previouslySetUp = prefs.getBoolean("workspace_setup_completed_v1", false) ||
+                prefs.getBoolean("onboarding_completed_v1", false),
+            completed = prefs.getBoolean(WORKSPACE_SETUP_COMPLETED, false),
+        )
         monetEnabled = prefs.getBoolean(PREF_MONET_ENABLED, true) &&
             android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
         themeMode = prefs.getString("themeMode", "DARK") ?: "DARK"

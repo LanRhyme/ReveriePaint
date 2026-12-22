@@ -3433,7 +3433,7 @@
     <string name="studio_dock_here">拖到这里停靠</string>
     <string name="studio_save_layout">保存当前布局</string>
     <string name="studio_recall_layout">载入已存布局</string>
-    <string name="theme_layout_docked">默认贴边布局</string>
+    <string name="theme_layout_docked">贴边布局</string>
     <string name="theme_layout_docked_desc">经典停靠布局，工具栏和滑块贴边停靠</string>
     <string name="theme_layout_floating">自由悬浮模式</string>
     <string name="theme_layout_floating_desc">更适合大屏设备，小屏使用可能遮挡画布</string>
@@ -5553,7 +5553,17 @@
     <string name="layout_app_font_scale_title">字体大小</string>
     <string name="layout_app_font_scale_desc">在整体缩放基础上独立调节全应用文字大小</string>
     <string name="workspace_setup_title">欢迎来到 ReveriePaint</string>
-    <string name="workspace_setup_subtitle">按你的习惯设定起始界面与显示比例</string>
+    <string name="workspace_setup_subtitle">选择适合你的绘画布局</string>
+    <string name="workspace_setup_upgrade_title">选择绘画布局</string>
+    <string name="workspace_setup_upgrade_desc">新增专业工作区，你可以切换布局，也可以保留原设置</string>
+    <string name="workspace_setup_keep">保留原设置</string>
+    <string name="workspace_setup_apply">应用设置</string>
+    <string name="workspace_setup_docked_hint">工具栏和滑块贴边固定</string>
+    <string name="workspace_setup_floating_hint">自由调整悬浮栏位置</string>
+    <string name="workspace_setup_studio_hint">停靠面板，组合标签</string>
+    <string name="workspace_setup_studio_guide">新手引导使用基础布局，完成或跳过后进入专业工作区</string>
+    <string name="workspace_setup_size">显示大小</string>
+    <string name="workspace_setup_ui_scale">界面大小</string>
     <string name="workspace_setup_home_title">画室主页</string>
     <string name="workspace_setup_home_desc_on">展示继续创作、创作节律、画室资讯与插件小组件</string>
     <string name="workspace_setup_home_desc_off">隐藏主页，启动直达画廊并精简底部导航栏</string>
@@ -5565,7 +5575,7 @@
     <string name="workspace_setup_preview_title">缩放效果实时预览</string>
     <string name="workspace_setup_preview_body">界面控件与文本将以当前比例显示</string>
     <string name="workspace_setup_reset_scale">重置</string>
-    <string name="workspace_setup_footer_hint">以上选项随时可在设置（通用 / 主题 / 布局）中修改</string>
+    <string name="workspace_setup_footer_hint">之后可在设置中随时调整</string>
     <string name="workspace_setup_confirm">完成并进入</string>
 
     <string name="quick_shape_bar_title">驻笔成形: %s</string>

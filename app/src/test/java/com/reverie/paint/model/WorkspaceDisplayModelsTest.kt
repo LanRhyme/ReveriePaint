@@ -10,6 +10,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WorkspaceDisplayModelsTest {
+    @Test
+    fun `first install and previous setup each prompt once per revision`() {
+        assertEquals(WorkspaceSetupStage.FIRST_RUN, WorkspaceSetupStage.fromPrefs(false, false))
+        assertEquals(WorkspaceSetupStage.UPGRADE, WorkspaceSetupStage.fromPrefs(true, false))
+        assertEquals(WorkspaceSetupStage.DONE, WorkspaceSetupStage.fromPrefs(false, true))
+        assertEquals(WorkspaceSetupStage.DONE, WorkspaceSetupStage.fromPrefs(true, true))
+    }
+
+    @Test
+    fun `confirming the upgrade preserves the selected startup tab`() {
+        for (mode in HomeEntryMode.entries) {
+            assertEquals(mode, mode.withHomeVisible(mode.studioHomeVisible))
+            assertEquals(HomeEntryMode.HIDDEN, mode.withHomeVisible(false))
+        }
+        assertEquals(HomeEntryMode.STUDIO, HomeEntryMode.HIDDEN.withHomeVisible(true))
+    }
+
 
     @Test
     fun `scale config clamps and snaps to 5 percent steps`() {

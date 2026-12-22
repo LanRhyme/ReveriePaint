@@ -2258,7 +2258,7 @@
     <string name="theme_left_hand_mode_title">左手モード</string>
     <string name="theme_left_hand_mode_desc">ツールバーとスライダーを画面右側に配置し、左手での描画を快適にします</string>
     <string name="theme_category_layout">UIレイアウト</string>
-    <string name="theme_layout_docked">デフォルト（固定ドック）</string>
+    <string name="theme_layout_docked">固定ドック</string>
     <string name="theme_layout_docked_desc">ツールバーとスライダーが画面端にドッキングする定番レイアウト</string>
     <string name="theme_layout_floating">フリーフローティングモード</string>
     <string name="theme_layout_floating_desc">大画面端末に最適（小画面ではキャンバスが隠れる場合があります）</string>

@@ -63,13 +63,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import com.reverie.paint.R
 import com.reverie.paint.core.PaintViewModel
-import com.reverie.paint.core.updateFloatingUiMargin
-import com.reverie.paint.core.updateFloatingUiPositions
-import com.reverie.paint.core.updateFloatingUiScale
-import com.reverie.paint.core.updateFloatingUiTopBarActions
+import com.reverie.paint.core.applyFloatingLayout
+import com.reverie.paint.model.FloatingUiConfig
 import com.reverie.paint.model.PanelAlignment
 import com.reverie.paint.model.PanelEdge
 import com.reverie.paint.model.PanelPosition
+import com.reverie.paint.model.TopBarActions
 import com.reverie.paint.ui.theme.Theme
 import kotlin.math.roundToInt
 import top.reverienook.revo.ui.RevoButton
@@ -91,6 +90,8 @@ private enum class DragTargetPanel {
 @Composable
 fun FloatingLayoutConfigDialog(
     vm: PaintViewModel,
+    initial: FloatingUiConfig = vm.floatingUiConfig,
+    onConfirm: (FloatingUiConfig) -> Unit = vm::applyFloatingLayout,
     onDismiss: () -> Unit,
 ) {
     val colors = RevoTheme.colors
@@ -99,13 +100,13 @@ fun FloatingLayoutConfigDialog(
     val dark = RevoTheme.current.dark
     val sectionShape = corners.shape(14.dp)
     val cardColor = if (dark) colors.panelHi.copy(alpha = 0.38f) else colors.panelHi
-    var topPos by remember { mutableStateOf(vm.floatingUiConfig.topBarPosition) }
-    var toolPos by remember { mutableStateOf(vm.floatingUiConfig.toolRailPosition) }
-    var sliderPos by remember { mutableStateOf(vm.floatingUiConfig.sliderRailPosition) }
-    var marginDp by remember { mutableFloatStateOf(vm.floatingUiConfig.marginDp.toFloat()) }
-    var floatingScale by remember { mutableFloatStateOf(vm.floatingUiConfig.scale) }
-    val currentTopBarActions = remember { vm.floatingUiConfig.topBarActionIds.toMutableStateList() }
-    var currentPanelOrder by remember { mutableStateOf(vm.floatingUiConfig.panelOrder) }
+    var topPos by remember { mutableStateOf(initial.topBarPosition) }
+    var toolPos by remember { mutableStateOf(initial.toolRailPosition) }
+    var sliderPos by remember { mutableStateOf(initial.sliderRailPosition) }
+    var marginDp by remember { mutableFloatStateOf(initial.marginDp.toFloat()) }
+    var floatingScale by remember { mutableFloatStateOf(initial.scale) }
+    val currentTopBarActions = remember { initial.topBarActionIds.toMutableStateList() }
+    var currentPanelOrder by remember { mutableStateOf(initial.panelOrder) }
 
     // 0 = 布局与尺寸, 1 = 顶部快捷栏
     var activeTab by remember { mutableIntStateOf(0) }
@@ -163,21 +164,13 @@ fun FloatingLayoutConfigDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.accent)
-                            )
-                            Text(
-                                text = stringResource(R.string.panel_dock_dialog_title),
-                                color = colors.text,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.panel_dock_dialog_title),
+                            color = colors.text,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
                         Spacer(Modifier.height(3.dp))
                         Text(
                             text = stringResource(R.string.panel_dock_drag_tip),
@@ -193,13 +186,13 @@ fun FloatingLayoutConfigDialog(
                         RevoButton(
                             primary = false,
                             onClick = {
-                                topPos = PanelPosition(PanelEdge.TOP, PanelAlignment.CENTER)
+                                topPos = PanelPosition(PanelEdge.TOP, PanelAlignment.END)
                                 toolPos = PanelPosition(PanelEdge.LEFT, PanelAlignment.START)
                                 sliderPos = PanelPosition(PanelEdge.LEFT, PanelAlignment.END)
                                 marginDp = 12f
                                 floatingScale = 1.0f
                                 currentTopBarActions.clear()
-                                currentPanelOrder = com.reverie.paint.model.FloatingUiConfig.DEFAULT_PANEL_ORDER
+                                currentPanelOrder = FloatingUiConfig.DEFAULT_PANEL_ORDER
                                 selectedPanel = DragTargetPanel.TOPBAR
                             },
                         ) {
@@ -217,18 +210,9 @@ fun FloatingLayoutConfigDialog(
 
                 Spacer(Modifier.height(16.dp))
 
-                // 2. Main Content: Left Tablet Mockup vs Right Config Panel
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(395.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    // Left: Realistic Tablet Mockup Preview
+                val preview: @Composable (Modifier) -> Unit = { previewModifier ->
                     Box(
-                        modifier = Modifier
-                            .weight(1.22f)
-                            .fillMaxHeight()
+                        modifier = previewModifier
                             .clip(RoundedCornerShape(corners.card))
                             .background(if (dark) colors.panelHi.copy(alpha = 0.55f) else colors.panelHi)
                             .glassBorder(RoundedCornerShape(corners.card))
@@ -436,12 +420,10 @@ fun FloatingLayoutConfigDialog(
                             }
                         }
                     }
-
-                    // Right: Segmented Switcher & Content
+                }
+                FloatingLayoutBody(Modifier.weight(1f, fill = false), preview) { controlsModifier ->
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
+                        modifier = controlsModifier,
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         // Segmented Pill Tab Switcher
@@ -755,21 +737,46 @@ fun FloatingLayoutConfigDialog(
                     RevoButton(
                         primary = true,
                         onClick = {
-                            vm.updateFloatingUiPositions(
-                                topBarPosition = topPos,
-                                toolRailPosition = toolPos,
-                                sliderRailPosition = sliderPos,
-                                panelOrder = currentPanelOrder,
+                            onConfirm(
+                                initial.copy(
+                                    topBarPosition = topPos,
+                                    toolRailPosition = toolPos,
+                                    sliderRailPosition = sliderPos,
+                                    panelOrder = currentPanelOrder,
+                                    marginDp = marginDp.roundToInt().coerceIn(8, 48),
+                                    scale = floatingScale.coerceIn(.7f, 1.4f),
+                                    topBarActionIds = TopBarActions.normalize(currentTopBarActions),
+                                ),
                             )
-                            vm.updateFloatingUiMargin(marginDp.roundToInt())
-                            vm.updateFloatingUiScale(floatingScale)
-                            vm.updateFloatingUiTopBarActions(currentTopBarActions.toList())
                             onDismiss()
                         },
                     ) {
                         Text(stringResource(R.string.common_confirm))
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Keep the actions outside the scroll viewport on short windows and stack narrow previews. */
+@Composable
+private fun FloatingLayoutBody(
+    modifier: Modifier,
+    preview: @Composable (Modifier) -> Unit,
+    controls: @Composable (Modifier) -> Unit,
+) {
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val scroll = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        if (maxWidth < 600.dp) {
+            Column(scroll, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                preview(Modifier.fillMaxWidth().height(278.dp))
+                controls(Modifier.fillMaxWidth().height(320.dp))
+            }
+        } else {
+            Row(scroll.height(395.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                preview(Modifier.weight(1.22f).fillMaxHeight())
+                controls(Modifier.weight(1f).fillMaxHeight())
             }
         }
     }

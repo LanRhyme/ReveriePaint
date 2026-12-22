@@ -9,7 +9,7 @@ import com.reverie.paint.model.workspace.WorkspaceMode
 import com.reverie.paint.model.workspace.WorkspaceWindows
 import kotlin.reflect.KProperty
 
-private const val MODE = "workspace_layout_mode"
+internal const val WORKSPACE_MODE_KEY = "workspace_layout_mode"
 private const val LAYOUT = "studio_workspace_layout"
 
 /** Keep project/legacy window settings independent of the active dock tabs. */
@@ -29,19 +29,19 @@ internal fun PaintViewModel.restoreLegacyWindow(item: DockItem, open: Boolean): 
 }
 
 internal fun PaintViewModel.restoreWorkspace(legacyFloating: Boolean) {
-    workspaceMode = WorkspaceMode.restore(prefs.getString(MODE, null), legacyFloating)
+    workspaceMode = WorkspaceMode.restore(prefs.getString(WORKSPACE_MODE_KEY, null), legacyFloating)
     val restored = WorkspaceCodec.decode(prefs.getString(LAYOUT, null)) ?: Workspace.default()
     workspaceWindows = workspaceWindows.withLayout(restored)
 }
 
 internal fun PaintViewModel.selectStudioWorkspace() {
     workspaceMode = WorkspaceMode.STUDIO
-    if (isAppContextReady()) prefs.edit { putString(MODE, workspaceMode.name) }
+    if (isAppContextReady()) prefs.edit { putString(WORKSPACE_MODE_KEY, workspaceMode.name) }
 }
 
 internal fun PaintViewModel.selectLegacyWorkspace(enabled: Boolean) {
     workspaceMode = if (enabled) WorkspaceMode.FLOATING else WorkspaceMode.ATTACHED
-    if (isAppContextReady()) prefs.edit { putString(MODE, workspaceMode.name) }
+    if (isAppContextReady()) prefs.edit { putString(WORKSPACE_MODE_KEY, workspaceMode.name) }
 }
 
 internal fun PaintViewModel.setStudioWorkspace(layout: Workspace) {

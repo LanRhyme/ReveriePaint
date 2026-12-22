@@ -1028,7 +1028,7 @@ fun ReverieApp(vm: PaintViewModel = viewModel()) {
     }
 
     val availableUpdate = UpdateManager.availableUpdate
-    if (UpdateManager.showUpdateDialog && availableUpdate != null) {
+    if (!vm.showWorkspaceSetupDialog && UpdateManager.showUpdateDialog && availableUpdate != null) {
         UpdateDialog(
             release = availableUpdate,
             onDismiss = { UpdateManager.dismissDialog() },

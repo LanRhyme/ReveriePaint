@@ -3487,7 +3487,7 @@
     <string name="studio_dock_here">Drop here to dock</string>
     <string name="studio_save_layout">Save current layout</string>
     <string name="studio_recall_layout">Load saved layout</string>
-    <string name="theme_layout_docked">Default Docked Layout</string>
+    <string name="theme_layout_docked">Docked Layout</string>
     <string name="theme_layout_docked_desc">Classic docked layout with tool rails and sliders anchored to screen edges</string>
     <string name="theme_layout_floating">Floating Mode</string>
     <string name="theme_layout_floating_desc">Best suited for large screens; may obstruct canvas on small screens</string>
@@ -5655,7 +5655,17 @@
     <string name="layout_app_font_scale_title">Font Size</string>
     <string name="layout_app_font_scale_desc">Independently scales text size across the app</string>
     <string name="workspace_setup_title">Welcome to ReveriePaint</string>
-    <string name="workspace_setup_subtitle">Tailor your starting workspace and display scale before diving in</string>
+    <string name="workspace_setup_subtitle">Choose a layout for your canvas</string>
+    <string name="workspace_setup_upgrade_title">Choose a canvas layout</string>
+    <string name="workspace_setup_upgrade_desc">Try the new Studio workspace or keep your current settings</string>
+    <string name="workspace_setup_keep">Keep current</string>
+    <string name="workspace_setup_apply">Apply</string>
+    <string name="workspace_setup_docked_hint">Tools stay along the edges</string>
+    <string name="workspace_setup_floating_hint">Move the bars over your canvas</string>
+    <string name="workspace_setup_studio_hint">Dock panels or group them into tabs</string>
+    <string name="workspace_setup_studio_guide">The tutorial uses the basic layout. Studio opens when you finish or skip it</string>
+    <string name="workspace_setup_size">Display size</string>
+    <string name="workspace_setup_ui_scale">Interface</string>
     <string name="workspace_setup_home_title">Studio Home</string>
     <string name="workspace_setup_home_desc_on">Shows recent canvas spotlight, creation rhythm, studio news, and widgets</string>
     <string name="workspace_setup_home_desc_off">Hides Studio Home and starts directly in Gallery with a minimal bottom bar</string>
@@ -5667,7 +5677,7 @@
     <string name="workspace_setup_preview_title">Live Scale Preview</string>
     <string name="workspace_setup_preview_body">Buttons, panels, and labels will use this proportion</string>
     <string name="workspace_setup_reset_scale">Reset</string>
-    <string name="workspace_setup_footer_hint">You can change any of these anytime in Settings</string>
+    <string name="workspace_setup_footer_hint">You can change these options in Settings</string>
     <string name="workspace_setup_confirm">Start Creating</string>
 
     <string name="quick_shape_bar_title">QuickShape: %s</string>

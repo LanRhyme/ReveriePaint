@@ -786,7 +786,8 @@ class PaintViewModel : ViewModel() {
     var homeCardLayout by mutableStateOf(com.reverie.paint.model.HomeCardLayoutConfig())
     var homePaletteMode by mutableIntStateOf(0) // 0: Extract from artwork, 1: Harmony generator
     var homeHeroProjectPath by mutableStateOf<String?>(null) // 上次主页焦点画作 (跨重启保留)
-    var showWorkspaceSetupDialog by mutableStateOf(false)
+    internal var workspaceSetupStage by mutableStateOf(WorkspaceSetupStage.DONE)
+    val showWorkspaceSetupDialog get() = workspaceSetupStage != WorkspaceSetupStage.DONE
     internal var homeDefaultTabApplied = false
     var createInitialMode by mutableIntStateOf(0) // 0: Canvas Size Presets, 1: Templates
 

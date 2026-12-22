@@ -7,6 +7,19 @@ package com.reverie.paint.model
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/** Once per setup revision, independent of the build number or automatic update checks. */
+internal enum class WorkspaceSetupStage {
+    FIRST_RUN, UPGRADE, DONE;
+
+    companion object {
+        fun fromPrefs(previouslySetUp: Boolean, completed: Boolean) = when {
+            completed -> DONE
+            previouslySetUp -> UPGRADE
+            else -> FIRST_RUN
+        }
+    }
+}
+
 /**
  * 全局 UI 与字体缩放边界/步进规范。
  */
@@ -42,6 +55,13 @@ enum class HomeEntryMode(val id: Int) {
 
     val defaultTab: Int
         get() = if (this == STUDIO) 0 else 1
+
+    // Setup only changes visibility. Do not replace an existing Gallery start tab with Studio.
+    internal fun withHomeVisible(visible: Boolean): HomeEntryMode = when {
+        !visible -> HIDDEN
+        this == HIDDEN -> STUDIO
+        else -> this
+    }
 
     fun sanitizeSelectedTab(tab: Int): Int {
         val clamped = tab.coerceIn(0, 2)

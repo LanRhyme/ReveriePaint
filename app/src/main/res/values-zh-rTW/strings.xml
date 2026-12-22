@@ -2253,7 +2253,7 @@
     <string name="theme_left_hand_mode_title">左手作畫模式</string>
     <string name="theme_left_hand_mode_desc">將快捷工具欄與滑塊停靠至螢幕右側，便於左手執筆繪圖</string>
     <string name="theme_category_layout">介面佈局</string>
-    <string name="theme_layout_docked">預設貼邊佈局</string>
+    <string name="theme_layout_docked">貼邊佈局</string>
     <string name="theme_layout_docked_desc">經典停靠佈局，工具欄和滑塊貼邊停靠</string>
     <string name="theme_layout_floating">自由懸浮模式</string>
     <string name="theme_layout_floating_desc">更適合大屏裝置，小屏使用可能遮擋畫布</string>
