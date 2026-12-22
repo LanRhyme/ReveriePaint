@@ -86,6 +86,7 @@ fun ColorPanel(
     onColorDropMove: ((Offset) -> Unit)? = null,
     onColorDropEnd: ((Offset) -> Unit)? = null,
     onColorDropCancel: (() -> Unit)? = null,
+    embedded: Boolean = false,
 ) {
     val initialHsv = remember(vm.colorModel) {
         try {
@@ -150,7 +151,7 @@ fun ColorPanel(
             modifier = cardModifier,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (vm.panelPinningEnabled) {
+            if (!embedded && vm.panelPinningEnabled) {
                 val config = androidx.compose.ui.platform.LocalConfiguration.current
                 val hostW = if (vm.floatingHostWidthPx > 0f) {
                     vm.floatingHostWidthPx
@@ -217,7 +218,7 @@ fun ColorPanel(
             }
 
             Column(
-                modifier = Modifier
+                modifier = if (embedded) Modifier.fillMaxSize().padding(8.dp) else Modifier
                     .systemHoverIcon(context)
                     .width(280.dp)
                     .clip(panelShape)
@@ -262,7 +263,7 @@ fun ColorPanel(
             Spacer(Modifier.height(8.dp))
 
             // 2. Dynamic Content Body (Snappy transition across 5 tabs)
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = if (embedded) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth()) {
                 AnimatedContent(
                     targetState = vm.colorPanelTab,
                     transitionSpec = {
@@ -274,6 +275,7 @@ fun ColorPanel(
                     when (tab) {
                         0 -> WheelColorPage(
                             vm = vm,
+                            embedded = embedded,
                             hue = hue,
                             sat = sat,
                             valB = valB,
@@ -286,6 +288,7 @@ fun ColorPanel(
                         )
                         1 -> SquareHsbColorPage(
                             vm = vm,
+                            embedded = embedded,
                             hue = hue,
                             sat = sat,
                             valB = valB,
@@ -296,6 +299,7 @@ fun ColorPanel(
                         )
                         2 -> ColorHarmonyPage(
                             vm = vm,
+                            embedded = embedded,
                             hue = hue,
                             sat = sat,
                             valB = valB,
@@ -308,12 +312,14 @@ fun ColorPanel(
                         )
                         3 -> PalettesPage(
                             vm = vm,
+                            embedded = embedded,
                             onColorSelected = { hex ->
                                 vm.updateBrushColor(hex)
                             }
                         )
                         4 -> SlidersNumericPage(
                             vm = vm,
+                            embedded = embedded,
                             hue = hue,
                             sat = sat,
                             valB = valB,
@@ -346,109 +352,114 @@ fun ColorPanel(
         }
     }
 
-    val isPinned = vm.panelPinningEnabled && vm.isColorPanelPinned
-    val offsetX = if (vm.panelPinningEnabled) vm.colorPanelOffset.x else 0f
-    val offsetY = if (vm.panelPinningEnabled) vm.colorPanelOffset.y else 0f
-
-    if (panelW > 0f && panelH > 0f) {
-        topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
-    }
-    FloatingEdgeAnchorRebaseEffect(
-        enabled = vm.panelPinningEnabled,
-        isDragging = isDraggingPanel,
-        anchor = vm.colorPanelAnchors.active,
-        hostW = vm.floatingHostWidthPx,
-        hostH = vm.floatingHostHeightPx,
-        isLandscape = vm.isLandscapeMode,
-        restX = restX,
-        restY = restY,
-        hasRestOrigin = hasRestOrigin,
-        panelW = panelW,
-        panelH = panelH,
-        gripLeft = pillGripRect[0],
-        gripTop = pillGripRect[1],
-        gripW = pillGripRect[2],
-        gripH = pillGripRect[3],
-        keepInsidePx = 48f * density.density,
-        currentOffset = vm.colorPanelOffset,
-        out = panelClampOut,
-        onApplyOffset = { vm.setColorPanelOffsetResolved(it) },
-    )
-
-    val (baseAlign, basePaddingModifier) = if (vm.floatingUiConfig.enabled) {
-        val hostPos = vm.floatingUiConfig.sliderRailPosition
-        val mDp = vm.floatingUiConfig.popupInwardMarginDp(hostPos).dp
-        when (hostPos.edge) {
-            com.reverie.paint.model.PanelEdge.LEFT -> {
-                when (hostPos.alignment) {
-                    com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = mDp, top = 16.dp)
-                    com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterStart to Modifier.padding(start = mDp)
-                    com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomStart to Modifier.padding(start = mDp, bottom = 16.dp)
-                }
-            }
-            com.reverie.paint.model.PanelEdge.RIGHT -> {
-                when (hostPos.alignment) {
-                    com.reverie.paint.model.PanelAlignment.START -> Alignment.TopEnd to Modifier.padding(end = mDp, top = 16.dp)
-                    com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterEnd to Modifier.padding(end = mDp)
-                    com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = mDp, bottom = 16.dp)
-                }
-            }
-            com.reverie.paint.model.PanelEdge.TOP -> {
-                when (hostPos.alignment) {
-                    com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = 16.dp, top = mDp)
-                    com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.TopCenter to Modifier.padding(top = mDp)
-                    com.reverie.paint.model.PanelAlignment.END -> Alignment.TopEnd to Modifier.padding(end = 16.dp, top = mDp)
-                }
-            }
-            com.reverie.paint.model.PanelEdge.BOTTOM -> {
-                when (hostPos.alignment) {
-                    com.reverie.paint.model.PanelAlignment.START -> Alignment.BottomStart to Modifier.padding(start = 16.dp, bottom = mDp)
-                    com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.BottomCenter to Modifier.padding(bottom = mDp)
-                    com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = 16.dp, bottom = mDp)
-                }
-            }
-        }
+    if (embedded) {
+        cardContent(modifier.fillMaxSize())
     } else {
-        (if (vm.leftHandMode) Alignment.BottomEnd else Alignment.BottomStart) to
-            (if (vm.leftHandMode) Modifier.padding(end = 44.dp, bottom = 16.dp) else Modifier.padding(start = 44.dp, bottom = 16.dp))
-    }
+        val isPinned = vm.panelPinningEnabled && vm.isColorPanelPinned
+        val offsetX = if (vm.panelPinningEnabled) vm.colorPanelOffset.x else 0f
+        val offsetY = if (vm.panelPinningEnabled) vm.colorPanelOffset.y else 0f
 
-    Box(
-        modifier = modifier.fillMaxSize(),
-    ) {
-        if (!isPinned) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Transparent)
-                    .noRippleClickable(onClose)
-                    .systemHoverIcon(context),
+        if (panelW > 0f && panelH > 0f) {
+            topCenteredPillGrip(panelW, panelH, density.density, pillGripRect)
+        }
+        FloatingEdgeAnchorRebaseEffect(
+            enabled = vm.panelPinningEnabled,
+            isDragging = isDraggingPanel,
+            anchor = vm.colorPanelAnchors.active,
+            hostW = vm.floatingHostWidthPx,
+            hostH = vm.floatingHostHeightPx,
+            isLandscape = vm.isLandscapeMode,
+            restX = restX,
+            restY = restY,
+            hasRestOrigin = hasRestOrigin,
+            panelW = panelW,
+            panelH = panelH,
+            gripLeft = pillGripRect[0],
+            gripTop = pillGripRect[1],
+            gripW = pillGripRect[2],
+            gripH = pillGripRect[3],
+            keepInsidePx = 48f * density.density,
+            currentOffset = vm.colorPanelOffset,
+            out = panelClampOut,
+            onApplyOffset = { vm.setColorPanelOffsetResolved(it) },
+        )
+
+        val (baseAlign, basePaddingModifier) = if (vm.floatingUiConfig.enabled) {
+            val hostPos = vm.floatingUiConfig.sliderRailPosition
+            val mDp = vm.floatingUiConfig.popupInwardMarginDp(hostPos).dp
+            when (hostPos.edge) {
+                com.reverie.paint.model.PanelEdge.LEFT -> {
+                    when (hostPos.alignment) {
+                        com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = mDp, top = 16.dp)
+                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterStart to Modifier.padding(start = mDp)
+                        com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomStart to Modifier.padding(start = mDp, bottom = 16.dp)
+                    }
+                }
+                com.reverie.paint.model.PanelEdge.RIGHT -> {
+                    when (hostPos.alignment) {
+                        com.reverie.paint.model.PanelAlignment.START -> Alignment.TopEnd to Modifier.padding(end = mDp, top = 16.dp)
+                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.CenterEnd to Modifier.padding(end = mDp)
+                        com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = mDp, bottom = 16.dp)
+                    }
+                }
+                com.reverie.paint.model.PanelEdge.TOP -> {
+                    when (hostPos.alignment) {
+                        com.reverie.paint.model.PanelAlignment.START -> Alignment.TopStart to Modifier.padding(start = 16.dp, top = mDp)
+                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.TopCenter to Modifier.padding(top = mDp)
+                        com.reverie.paint.model.PanelAlignment.END -> Alignment.TopEnd to Modifier.padding(end = 16.dp, top = mDp)
+                    }
+                }
+                com.reverie.paint.model.PanelEdge.BOTTOM -> {
+                    when (hostPos.alignment) {
+                        com.reverie.paint.model.PanelAlignment.START -> Alignment.BottomStart to Modifier.padding(start = 16.dp, bottom = mDp)
+                        com.reverie.paint.model.PanelAlignment.CENTER -> Alignment.BottomCenter to Modifier.padding(bottom = mDp)
+                        com.reverie.paint.model.PanelAlignment.END -> Alignment.BottomEnd to Modifier.padding(end = 16.dp, bottom = mDp)
+                    }
+                }
+            }
+        } else {
+            (if (vm.leftHandMode) Alignment.BottomEnd else Alignment.BottomStart) to
+                (if (vm.leftHandMode) Modifier.padding(end = 44.dp, bottom = 16.dp) else Modifier.padding(start = 44.dp, bottom = 16.dp))
+        }
+
+        Box(
+            modifier = modifier.fillMaxSize(),
+        ) {
+            if (!isPinned) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Transparent)
+                        .noRippleClickable(onClose)
+                        .systemHoverIcon(context),
+                )
+            }
+
+            cardContent(
+                Modifier
+                    .align(baseAlign)
+                    .then(basePaddingModifier)
+                    .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
+                    .onSizeChanged { size ->
+                        panelW = size.width.toFloat()
+                        panelH = size.height.toFloat()
+                    }
+                    .onGloballyPositioned { coords ->
+                        val rest = computeFloatingRestOrigin(
+                            coords.positionInRoot(),
+                            Offset(offsetX, offsetY),
+                        )
+                        restX = rest.x
+                        restY = rest.y
+                        hasRestOrigin = true
+                    }
+                    .then(
+                        if (isPinned) Modifier.reportUiSlot(vm, UiPanelSlot.PINNED_COLOR_PANEL) else Modifier
+                    )
             )
         }
-
-        cardContent(
-            Modifier
-                .align(baseAlign)
-                .then(basePaddingModifier)
-                .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
-                .onSizeChanged { size ->
-                    panelW = size.width.toFloat()
-                    panelH = size.height.toFloat()
-                }
-                .onGloballyPositioned { coords ->
-                    val rest = computeFloatingRestOrigin(
-                        coords.positionInRoot(),
-                        Offset(offsetX, offsetY),
-                    )
-                    restX = rest.x
-                    restY = rest.y
-                    hasRestOrigin = true
-                }
-                .then(
-                    if (isPinned) Modifier.reportUiSlot(vm, UiPanelSlot.PINNED_COLOR_PANEL) else Modifier
-                )
-        )
     }
+
 }
 
 @Composable

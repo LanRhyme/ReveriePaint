@@ -118,6 +118,7 @@ fun ReferenceWindow(
     vm: PaintViewModel,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
     hazeState: HazeState? = null,
     opacity: Float = 0.96f,
 ) {
@@ -147,7 +148,7 @@ fun ReferenceWindow(
             }
         }
     }
-    val isCollapsed = vm.referenceWindowCollapsed
+    val isCollapsed = !embedded && vm.referenceWindowCollapsed
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
         if (isCollapsed) CircleShape else corners.shape(16.dp)
@@ -235,7 +236,7 @@ fun ReferenceWindow(
 
     // Floating Window Container
     Column(
-        modifier = modifier
+        modifier = if (embedded) modifier else modifier
             .offset {
                 val unpositioned = isFloatingWindowUnpositioned(vm.referenceWindowX, vm.referenceWindowY)
                 val defaultW = with(density) { (if (isCollapsed) 46f else vm.referenceWindowWidth).dp.toPx() }
@@ -285,7 +286,7 @@ fun ReferenceWindow(
             .onGloballyPositioned { windowCoords = it },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (!isCollapsed) {
+        if (!embedded && !isCollapsed) {
             ExternalFloatingPillHandle(
                 panelWidthDp = vm.referenceWindowWidth,
                 onDragStart = {
@@ -323,7 +324,7 @@ fun ReferenceWindow(
         }
 
         Box(
-            modifier = Modifier
+            modifier = if (embedded) Modifier else Modifier
                 .reportUiSlot(vm, UiPanelSlot.REFERENCE_WINDOW)
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -408,7 +409,7 @@ fun ReferenceWindow(
                     }
                 } else {
                     Box(
-                        modifier = Modifier
+                        modifier = if (embedded) Modifier.fillMaxSize() else Modifier
                             .size(vm.referenceWindowWidth.dp, vm.referenceWindowHeight.dp),
                     ) {
         // 1. Full-bleed Viewport Content (Underneath navigation bars)
@@ -747,6 +748,7 @@ fun ReferenceWindow(
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             ReferenceTopBar(
+                embedded = embedded,
                 activeTab = vm.referenceActiveTab,
                 hasImages = vm.referenceImages.isNotEmpty(),
                 isFlipped = vm.referenceIsFlipped,
@@ -791,6 +793,7 @@ fun ReferenceWindow(
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             ReferenceBottomBar(
+                embedded = embedded,
                 activeTab = vm.referenceActiveTab,
                 onTabSelect = { tab ->
                     vm.referenceActiveTab = tab
@@ -808,7 +811,7 @@ fun ReferenceWindow(
         }
 
         // 5. Persistent Bottom-Right Resize Handle when bars are collapsed
-        if (vm.referenceBarsCollapsed) {
+        if (!embedded && vm.referenceBarsCollapsed) {
             FloatingResizeHandle(
                 modifier = Modifier.align(Alignment.BottomEnd).size(28.dp),
                 onResizeDrag = ::resizeWindow,
@@ -867,6 +870,7 @@ fun ReferenceWindow(
 
 @Composable
 private fun ReferenceTopBar(
+    embedded: Boolean,
     activeTab: Int,
     hasImages: Boolean,
     isFlipped: Boolean,
@@ -884,7 +888,8 @@ private fun ReferenceTopBar(
             .fillMaxWidth()
             .height(DragGripSpec.REFERENCE_TOP_BAR_HEIGHT_DP.dp)
             .background(Morandi.panel.copy(alpha = 0.92f))
-            .pointerInput(Unit) {
+            .pointerInput(embedded) {
+                if (embedded) return@pointerInput
                 detectDragGestures(
                     onDragStart = { onDragStart() },
                     onDragEnd = onDragEnd,
@@ -969,7 +974,7 @@ private fun ReferenceTopBar(
                 }
 
                 // Close (X) Icon
-                Box(
+                if (!embedded) Box(
                     modifier = Modifier
                         .size(28.dp)
                         .clip(CircleShape)
@@ -990,6 +995,7 @@ private fun ReferenceTopBar(
 
 @Composable
 private fun ReferenceBottomBar(
+    embedded: Boolean,
     activeTab: Int,
     onTabSelect: (Int) -> Unit,
     onResizeDrag: (Float, Float) -> Unit,
@@ -1057,7 +1063,7 @@ private fun ReferenceBottomBar(
             }
         }
 
-        FloatingResizeHandle(onResizeDrag, onResizeEnd, Modifier.size(26.dp))
+        if (!embedded) FloatingResizeHandle(onResizeDrag, onResizeEnd, Modifier.size(26.dp))
     }
 }
 

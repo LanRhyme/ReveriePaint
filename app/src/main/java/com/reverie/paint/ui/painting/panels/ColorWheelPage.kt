@@ -67,6 +67,7 @@ fun WheelColorPage(
     currentColorHex: String = vm.brushColor,
     compareBaselineHex: String = vm.colorCompareBaseline,
     onDirectHexSelected: (String) -> Unit = { hex -> vm.updateBrushColor(hex) },
+    embedded: Boolean = false,
 ) {
     var showShapePopup by remember { mutableStateOf(false) }
     var showModelPopup by remember { mutableStateOf(false) }
@@ -85,11 +86,11 @@ fun WheelColorPage(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 1. Center Wheel Picker (205dp) with corner menus
+        // 1. Wheel and corner menus share all space above the sliders when docked
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(205.dp),
+                .then(if (embedded) Modifier.weight(1f) else Modifier.height(205.dp)),
             contentAlignment = Alignment.Center
         ) {
             WheelPickerCanvas(
@@ -395,7 +396,7 @@ internal fun WheelPickerCanvas(
 
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    val ringSize = size.height.toFloat()
+                    val ringSize = minOf(size.width, size.height).toFloat()
                     val strokeWidth = 16.dp.toPx()
                     val R = (ringSize - strokeWidth) / 2f
                     val innerR = R - strokeWidth / 2f - 4.dp.toPx()
@@ -513,7 +514,7 @@ internal fun WheelPickerCanvas(
     ) {
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val ringSize = size.height
+        val ringSize = size.minDimension
         val strokeWidth = 16.dp.toPx()
         val R = (ringSize - strokeWidth) / 2f
         val innerR = R - strokeWidth / 2f - 4.dp.toPx()

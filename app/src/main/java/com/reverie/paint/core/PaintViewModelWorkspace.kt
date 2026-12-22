@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package com.reverie.paint.core
+
+import androidx.core.content.edit
+import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.Workspace
+import com.reverie.paint.model.workspace.WorkspaceCodec
+import com.reverie.paint.model.workspace.WorkspaceMode
+import com.reverie.paint.model.workspace.WorkspaceWindows
+import kotlin.reflect.KProperty
+
+private const val MODE = "workspace_layout_mode"
+private const val LAYOUT = "studio_workspace_layout"
+
+/** Keep project/legacy window settings independent of the active dock tabs. */
+internal class StudioWindowFlag(private val item: DockItem) {
+    operator fun getValue(vm: PaintViewModel, property: KProperty<*>): Boolean =
+        vm.workspaceWindows.visible(item, vm.studioQuickActive)
+
+    operator fun setValue(vm: PaintViewModel, property: KProperty<*>, open: Boolean) {
+        vm.updateWorkspaceWindows(vm.workspaceWindows.setOpen(item, open, vm.studioQuickActive))
+    }
+}
+
+/** Settings sync can run while a studio document is visible. Never route it as a user toggle. */
+internal fun PaintViewModel.restoreLegacyWindow(item: DockItem, open: Boolean): Boolean {
+    workspaceWindows = workspaceWindows.restoreLegacy(item, open)
+    return open
+}
+
+internal fun PaintViewModel.restoreWorkspace(legacyFloating: Boolean) {
+    workspaceMode = WorkspaceMode.restore(prefs.getString(MODE, null), legacyFloating)
+    val restored = WorkspaceCodec.decode(prefs.getString(LAYOUT, null)) ?: Workspace.default()
+    workspaceWindows = workspaceWindows.withLayout(restored)
+}
+
+internal fun PaintViewModel.selectStudioWorkspace() {
+    workspaceMode = WorkspaceMode.STUDIO
+    if (isAppContextReady()) prefs.edit { putString(MODE, workspaceMode.name) }
+}
+
+internal fun PaintViewModel.selectLegacyWorkspace(enabled: Boolean) {
+    workspaceMode = if (enabled) WorkspaceMode.FLOATING else WorkspaceMode.ATTACHED
+    if (isAppContextReady()) prefs.edit { putString(MODE, workspaceMode.name) }
+}
+
+internal fun PaintViewModel.setStudioWorkspace(layout: Workspace) {
+    updateWorkspaceWindows(workspaceWindows.withLayout(layout))
+}
+
+private fun PaintViewModel.updateWorkspaceWindows(next: WorkspaceWindows) {
+    val previous = studioLayout
+    workspaceWindows = next
+    val layout = next.layout
+    if (previous == layout) return
+    val releaseReference = previous.visible(DockItem.REFERENCE) && !layout.visible(DockItem.REFERENCE)
+    if (releaseReference) scheduleReleaseUnusedTileSnapshots()
+    if (isAppContextReady()) prefs.edit { putString(LAYOUT, WorkspaceCodec.encode(layout)) }
+}

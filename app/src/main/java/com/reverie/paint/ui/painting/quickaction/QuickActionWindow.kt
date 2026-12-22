@@ -98,6 +98,7 @@ fun QuickActionWindow(
     hazeState: HazeState? = null,
     opacity: Float = 0.94f,
     onClose: () -> Unit,
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -156,6 +157,23 @@ fun QuickActionWindow(
     val layoutMode = config.layoutMode
     val uiScale = config.uiScale.coerceIn(0.7f, 1.35f)
     val activeActions = config.actionIds
+    if (embedded) {
+        com.reverie.paint.ui.painting.workspace.StudioQuickGrid(
+            count = activeActions.size,
+            cell = ((if (config.showLabels) 52f else 38f) * uiScale).dp,
+            editLabel = stringResource(R.string.quick_action_edit),
+            onEdit = { showEditDialog = true },
+            feedback = actionToastText,
+        ) { index ->
+            val id = activeActions[index]
+            QuickActionButton(vm, id, config.showLabels, uiScale) { onTriggerAction(id) }
+        }
+        if (showEditDialog) QuickActionsEditDialog(vm, onDismiss = {
+            showEditDialog = false
+            vm.persistQuickActionsState()
+        })
+        return
+    }
 
     val hostWidthDp = remember(vm.floatingHostWidthPx, configuration.screenWidthDp, density) {
         if (vm.floatingHostWidthPx > 0f) vm.floatingHostWidthPx / density.density

@@ -4,6 +4,9 @@
 
 package com.reverie.paint.core
 
+import com.reverie.paint.model.workspace.DockItem
+import com.reverie.paint.model.workspace.WorkspaceWindows
+
 import com.reverie.paint.core.brushstore.toCurveXml
 
 import android.graphics.Bitmap
@@ -457,11 +460,12 @@ class PaintViewModel : ViewModel() {
     var isCopyingLayer by mutableStateOf(false)
         internal set
 
-    var mixingPaletteOpen by mutableStateOf(false)
+    internal var studioQuickActive by mutableStateOf(false)
+    var mixingPaletteOpen by StudioWindowFlag(DockItem.MIXING)
     internal val mixingPalette by lazy { MixingPaletteState(this) }
 
     // Reference Tool Window State (常态固定显示参考窗口)
-    var referenceWindowOpen by mutableStateOf(false)
+    var referenceWindowOpen by StudioWindowFlag(DockItem.REFERENCE)
     // 置中只发生在 referenceWindowOpen 的 false->true 边沿: 面板保持打开时
     // 进入工程/重新组合不重置位置。VM 级字段跨工程保留。
     var referenceWindowWasOpen = false
@@ -585,7 +589,7 @@ class PaintViewModel : ViewModel() {
     internal var pluginWindowY_port: Float = -1f
 
     // Quick Actions Tool Window State (快捷操作浮窗)
-    var quickActionWindowOpen by mutableStateOf(false)
+    var quickActionWindowOpen by StudioWindowFlag(DockItem.QUICK_ACTION)
     var quickActionWindowWasOpen = false
     var quickActionsConfig by mutableStateOf(com.reverie.paint.model.QuickActionsConfig())
     var quickActionWindowX by mutableFloatStateOf(-1f)
@@ -595,7 +599,7 @@ class PaintViewModel : ViewModel() {
     var quickActionCollapsed by mutableStateOf(false)
 
     // Plugin floating tool window state (插件快捷悬浮小窗)
-    var pluginWindowOpen by mutableStateOf(false)
+    var pluginWindowOpen by StudioWindowFlag(DockItem.PLUGINS)
     var pluginWindowWasOpen = false
     var pluginWindowX by mutableFloatStateOf(-1f)
     var pluginWindowY by mutableFloatStateOf(-1f)
@@ -603,7 +607,7 @@ class PaintViewModel : ViewModel() {
     var pluginWindowHeight by mutableFloatStateOf(0f)
 
     // Quick Brush Tool Window State (快捷笔刷浮窗)
-    var quickBrushWindowOpen by mutableStateOf(false)
+    var quickBrushWindowOpen by StudioWindowFlag(DockItem.QUICK_BRUSH)
     var quickBrushWindowWasOpen = false
     var quickBrushWindowX by mutableFloatStateOf(-1f)
     var quickBrushWindowY by mutableFloatStateOf(-1f)
@@ -619,7 +623,7 @@ class PaintViewModel : ViewModel() {
     var lastPointerScreenPosition by mutableStateOf<androidx.compose.ui.geometry.Offset?>(null)
 
     // Quick Color Tool Window State (快捷颜色浮窗)
-    var quickColorWindowOpen by mutableStateOf(false)
+    var quickColorWindowOpen by StudioWindowFlag(DockItem.QUICK_COLOR)
 
     /**
      * 快捷调色盘是否处于「临时态」：由笔手势唤起。
@@ -628,7 +632,9 @@ class PaintViewModel : ViewModel() {
      * 把面板留在画布上随时取色，所以不能默认收起。临时态不写盘，避免下次启动复活
      * 一个只该存在几秒的面板。
      */
-    var quickColorEphemeral by mutableStateOf(false)
+    val quickColorEphemeral: Boolean
+        get() = if (studioQuickActive) workspaceWindows.temporaryColor != null else legacyColorEphemeral
+    internal var legacyColorEphemeral by mutableStateOf(false)
 
     /**
      * 快捷调色盘：是否**随身/笔尖弹出**。
@@ -657,7 +663,7 @@ class PaintViewModel : ViewModel() {
     var quickColorTab by mutableIntStateOf(0)
 
     // Quick OKLCH Tool Window State (OKLCH 悬浮调色窗)
-    var quickOklchWindowOpen by mutableStateOf(false)
+    var quickOklchWindowOpen by StudioWindowFlag(DockItem.QUICK_OKLCH)
     var quickOklchWindowWasOpen = false
     var quickOklchWindowX by mutableFloatStateOf(-1f)
     var quickOklchWindowY by mutableFloatStateOf(-1f)
@@ -666,7 +672,7 @@ class PaintViewModel : ViewModel() {
     var quickOklchCollapsed by mutableStateOf(false)
 
     // Quick Layer Tool Window State (快捷图层浮窗)
-    var quickLayerWindowOpen by mutableStateOf(false)
+    var quickLayerWindowOpen by StudioWindowFlag(DockItem.QUICK_LAYER)
     var quickLayerWindowWasOpen = false
     var quickLayerWindowX by mutableFloatStateOf(-1f)
     var quickLayerWindowY by mutableFloatStateOf(-1f)
@@ -758,6 +764,9 @@ class PaintViewModel : ViewModel() {
     var leftHandMode by mutableStateOf(false) // 左手模式: 快捷工具栏与滑块镜像停靠在右侧
     /** 自由悬浮布局配置 (平板专属) */
     var floatingUiConfig by mutableStateOf(com.reverie.paint.model.FloatingUiConfig())
+    internal var workspaceMode by mutableStateOf(com.reverie.paint.model.workspace.WorkspaceMode.ATTACHED)
+    internal var workspaceWindows by mutableStateOf(WorkspaceWindows())
+    internal val studioLayout get() = workspaceWindows.layout
 
     // Custom Home Background Image & Shader Art Backdrop settings (persisted)
     var homeCustomBgEnabled by mutableStateOf(false)

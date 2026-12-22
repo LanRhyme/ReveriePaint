@@ -6,6 +6,9 @@ package com.reverie.paint.model
 
 import kotlin.math.hypot
 
+// One rect per docked leaf or floating tree, plus dividers and workspace controls.
+const val MAX_WORKSPACE_CLIPS = 16
+
 /**
  * UI 槽位的遮挡状态机（纯 Kotlin，可单测）。
  *
@@ -29,6 +32,32 @@ import kotlin.math.hypot
  * 软阴影与 50% 本体。渐隐只改变 Compose 侧透明度，与裁剪孔径无关。
  */
 class UiPanelOcclusionTracker {
+    private var workspaceOwner = 0
+    private var workspace = UiClipSnapshot.EMPTY
+    var canvasX = 0f
+        private set
+    var canvasY = 0f
+        private set
+
+    /** Atomic layout publication. These holes never participate in the legacy evasion bitmask. */
+    fun updateWorkspace(owner: Int, clips: UiClipSnapshot, originX: Float, originY: Float) {
+        require(owner != 0 && clips.count <= MAX_WORKSPACE_CLIPS && originX.isFinite() && originY.isFinite())
+        workspaceOwner = owner
+        if (workspace == clips && canvasX == originX && canvasY == originY) return
+        canvasX = originX
+        canvasY = originY
+        workspace = clips
+        bumpVersion()
+    }
+
+    fun clearWorkspace(owner: Int) {
+        if (owner != workspaceOwner || owner == 0) return
+        workspaceOwner = 0
+        workspace = UiClipSnapshot.EMPTY
+        canvasX = 0f
+        canvasY = 0f
+        bumpVersion()
+    }
 
     /** 槽位内所有 owner 的并集本体 bounds（距离判定与 hitTest 使用）。 */
     private val slotBounds = FloatArray(UiPanelSlot.COUNT * 4)
@@ -232,7 +261,7 @@ class UiPanelOcclusionTracker {
     fun ownerToken(slot: UiPanelSlot): Int = currentTokens[slot.ordinal]
 
     fun activeCount(): Int {
-        var n = 0
+        var n = workspace.count
         for (ordinal in SLOTS.indices) {
             if (currentTokens[ordinal] != 0) n++
         }
@@ -341,10 +370,7 @@ class UiPanelOcclusionTracker {
         if (cachedSnapshotVersion == versionValue) {
             return cachedSnapshot
         }
-        var n = 0
-        for (ordinal in SLOTS.indices) {
-            if (currentTokens[ordinal] != 0) n++
-        }
+        val n = activeCount()
         if (n == 0) {
             cachedSnapshotVersion = versionValue
             cachedSnapshot = UiClipSnapshot.EMPTY
@@ -365,6 +391,22 @@ class UiPanelOcclusionTracker {
             slots[slotIdx++] = ordinal
             w += 4
         }
+        for (i in 0 until workspace.count) {
+            out[w++] = workspace.left(i)
+            out[w++] = workspace.top(i)
+            out[w++] = workspace.right(i)
+            out[w++] = workspace.bottom(i)
+            slots[slotIdx++] = SLOTS.size + i
+        }
+        // Compose reports root pixels. The renderer clips in CanvasTouchView local pixels.
+        if (canvasX != 0f || canvasY != 0f) {
+            for (i in out.indices step 4) {
+                out[i] -= canvasX
+                out[i + 1] -= canvasY
+                out[i + 2] -= canvasX
+                out[i + 3] -= canvasY
+            }
+        }
         val s = UiClipSnapshot.fromOwned(out, n, slots)
         cachedSnapshotVersion = versionValue
         cachedSnapshot = s
@@ -373,6 +415,7 @@ class UiPanelOcclusionTracker {
 
     /** 点是否命中任一激活槽位的本体 bounds。 */
     fun hitTest(x: Float, y: Float): Boolean {
+        if (workspace.contains(x, y)) return true
         for (ordinal in SLOTS.indices) {
             if (currentTokens[ordinal] == 0) continue
             val i = ordinal * 4
@@ -387,6 +430,7 @@ class UiPanelOcclusionTracker {
 
     /** 矩形是否与任一激活槽位的本体 bounds 相交。 */
     fun intersects(left: Float, top: Float, right: Float, bottom: Float): Boolean {
+        if (workspace.intersects(left, top, right, bottom)) return true
         for (ordinal in SLOTS.indices) {
             if (currentTokens[ordinal] == 0) continue
             val i = ordinal * 4
@@ -401,6 +445,10 @@ class UiPanelOcclusionTracker {
 
     /** 清空所有槽位与掩码（测试/切工程使用）。 */
     fun reset() {
+        workspaceOwner = 0
+        workspace = UiClipSnapshot.EMPTY
+        canvasX = 0f
+        canvasY = 0f
         slotBounds.fill(0f)
         slotClipBounds.fill(0f)
         slotPadH.fill(0f)

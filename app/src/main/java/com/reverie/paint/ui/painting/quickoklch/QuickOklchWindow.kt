@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -139,6 +141,7 @@ fun QuickOklchWindow(
     vm: PaintViewModel,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
     hazeState: HazeState? = null,
     opacity: Float = 0.96f,
 ) {
@@ -158,7 +161,7 @@ fun QuickOklchWindow(
     var isDragging by remember { mutableStateOf(false) }
     var collapseTransition by remember { mutableStateOf<FloatingPillCollapseTransition?>(null) }
     val transitionScratch = remember { WindowOrigin() }
-    val isCollapsed = vm.quickOklchCollapsed
+    val isCollapsed = !embedded && vm.quickOklchCollapsed
     val corners = Theme.corners
     val windowShape = remember(isCollapsed, corners) {
         if (isCollapsed) CircleShape else corners.shape(20.dp)
@@ -237,7 +240,7 @@ fun QuickOklchWindow(
     }
 
     Column(
-        modifier = modifier
+        modifier = if (embedded) modifier else modifier
             .offset {
                 val unpositioned = isFloatingWindowUnpositioned(vm.quickOklchWindowX, vm.quickOklchWindowY)
                 val x = if (!unpositioned) {
@@ -286,7 +289,7 @@ fun QuickOklchWindow(
             .onGloballyPositioned { windowCoords = it },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (!isCollapsed) {
+        if (!embedded && !isCollapsed) {
             ExternalFloatingPillHandle(
                 panelWidthDp = 256f,
                 onDragStart = {
@@ -328,7 +331,7 @@ fun QuickOklchWindow(
         }
 
         Box(
-            modifier = Modifier
+            modifier = if (embedded) Modifier else Modifier
                 .reportUiSlot(vm, UiPanelSlot.QUICK_OKLCH)
                 .systemHoverIcon(context)
                 .clip(windowShape)
@@ -410,7 +413,7 @@ fun QuickOklchWindow(
                 // ---- 展开态：专业 OKLCH 调色面板 ----
                 Column(
                     modifier = Modifier
-                        .width(256.dp)
+                        .then(if (embedded) Modifier.fillMaxSize() else Modifier.width(256.dp))
                         .padding(start = 9.dp, end = 9.dp, top = 5.dp, bottom = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -467,7 +470,7 @@ fun QuickOklchWindow(
                                     )
                                 }
 
-                                PanelCloseButton(onClose = onClose)
+                                if (!embedded) PanelCloseButton(onClose = onClose)
                             }
                         }
 
@@ -489,6 +492,8 @@ fun QuickOklchWindow(
                         OklchPickerMode.HUE_PLANE -> {
                             // 视角 1: 恒定色相 L-C 切片平面 + 色相滑块
                             OklchLCSlicePlaneView(
+                                embedded = embedded,
+                                modifier = if (embedded) Modifier.weight(1f) else Modifier,
                                 oklch = currentOklch,
                                 onColorChange = { updateColor(it) },
                                 onInteractionStart = { isInteracting = true },
@@ -500,6 +505,8 @@ fun QuickOklchWindow(
                         OklchPickerMode.LIGHTNESS_WHEEL -> {
                             // 视角 2: 恒定感知明度色轮 + 明度滑块
                             OklchLightnessWheelView(
+                                embedded = embedded,
+                                modifier = if (embedded) Modifier.weight(1f) else Modifier,
                                 oklch = currentOklch,
                                 onColorChange = { updateColor(it) },
                                 onInteractionStart = { isInteracting = true },
@@ -511,6 +518,7 @@ fun QuickOklchWindow(
                         OklchPickerMode.SLIDERS -> {
                             // 视角 3: L / C / H 三联精密滑块
                             OklchPrecisionSlidersView(
+                                modifier = if (embedded) Modifier.weight(1f) else Modifier,
                                 oklch = currentOklch,
                                 onColorChange = { updateColor(it) },
                                 onInteractionStart = { isInteracting = true },
@@ -619,6 +627,7 @@ private fun OklchModeSegmentedTabs(
  */
 @Composable
 private fun OklchLCSlicePlaneView(
+    embedded: Boolean,
     oklch: OklchColor,
     onColorChange: (OklchColor) -> Unit,
     onInteractionStart: () -> Unit,
@@ -647,7 +656,7 @@ private fun OklchLCSlicePlaneView(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(150.dp)
+                .then(if (embedded) Modifier.weight(1f) else Modifier.height(150.dp))
         ) {
             Canvas(
                 modifier = Modifier
@@ -798,6 +807,7 @@ private fun OklchLCSlicePlaneView(
  */
 @Composable
 private fun OklchLightnessWheelView(
+    embedded: Boolean,
     oklch: OklchColor,
     onColorChange: (OklchColor) -> Unit,
     onInteractionStart: () -> Unit,
@@ -868,7 +878,7 @@ private fun OklchLightnessWheelView(
     ) {
         // 圆形色轮 (尺寸 152.dp，内部预留 8.dp 边距以使边缘准星完整展示)
         Box(
-            modifier = Modifier.size(152.dp)
+            modifier = if (embedded) Modifier.weight(1f, fill = false).aspectRatio(1f) else Modifier.size(152.dp)
         ) {
             Canvas(
                 modifier = Modifier

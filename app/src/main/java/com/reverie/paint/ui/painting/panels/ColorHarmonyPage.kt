@@ -62,6 +62,7 @@ fun ColorHarmonyPage(
     onDirectHexSelected: (String) -> Unit = { hex -> vm.updateBrushColor(hex) },
     isolatedState: Boolean = false,
     allowShadingSphere: Boolean = true,
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val harmonyMode = remember(vm.colorHarmonyModeName) {
@@ -189,11 +190,11 @@ fun ColorHarmonyPage(
                 )
             }
 
-            // 2. Harmony Wheel Canvas (205dp)
+            // 2. Harmony wheel
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(190.dp),
+                    .then(if (embedded) Modifier.weight(1f) else Modifier.height(190.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 HarmonyWheelCanvas(
@@ -362,7 +363,7 @@ private fun HarmonyWheelCanvas(
                     val down = awaitFirstDown()
                     val cx = size.width / 2f
                     val cy = size.height / 2f
-                    val ringSize = size.height.toFloat()
+                    val ringSize = minOf(size.width, size.height).toFloat()
                     val strokeWidth = 15.dp.toPx()
                     val R = (ringSize - strokeWidth) / 2f
                     val innerR = R - strokeWidth / 2f - 4.dp.toPx()
@@ -423,7 +424,7 @@ private fun HarmonyWheelCanvas(
     ) {
         val cx = size.width / 2f
         val cy = size.height / 2f
-        val ringSize = size.height
+        val ringSize = size.minDimension
         val strokeWidth = 15.dp.toPx()
         val R = (ringSize - strokeWidth) / 2f
         val innerR = R - strokeWidth / 2f - 4.dp.toPx()

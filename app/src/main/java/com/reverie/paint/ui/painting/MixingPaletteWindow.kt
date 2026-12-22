@@ -60,7 +60,12 @@ import top.reverienook.revo.ui.RevoSegmentedBar
 import top.reverienook.revo.ui.RevoSlider
 
 @Composable
-internal fun MixingPaletteWindow(vm: PaintViewModel, haze: HazeState, modifier: Modifier = Modifier) {
+internal fun MixingPaletteWindow(
+    vm: PaintViewModel,
+    haze: HazeState,
+    modifier: Modifier = Modifier,
+    embedded: Boolean = false,
+) {
     val pad = vm.mixingPalette
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -77,10 +82,12 @@ internal fun MixingPaletteWindow(vm: PaintViewModel, haze: HazeState, modifier: 
             onDismiss = { choosingColor = false },
         )
     }
-    BoxWithConstraints(modifier.fillMaxSize().safeDrawingPadding().padding(6.dp)) {
+    val hostModifier = if (embedded) modifier else modifier.safeDrawingPadding().padding(6.dp)
+    val alignment = if (embedded) Alignment.TopCenter else Alignment.TopStart
+    BoxWithConstraints(hostModifier.fillMaxSize(), contentAlignment = alignment) {
         val host = IntSize(constraints.maxWidth, constraints.maxHeight)
         val limit = minOf(560f, maxWidth.value, ((maxHeight.value - 151f) * 1.5f + 20f).coerceAtLeast(260f))
-        val width = minOf(pad.widthDp, limit)
+        val width = if (embedded) limit else minOf(pad.widthDp, limit)
         val areaHeight = minOf((width - 20f) / 1.5f, (maxHeight.value - 151f).coerceAtLeast(54f))
         var measured by remember { mutableStateOf(IntSize.Zero) }
         var transition by remember { mutableStateOf<FloatingPillCollapseTransition?>(null) }
@@ -109,7 +116,7 @@ internal fun MixingPaletteWindow(vm: PaintViewModel, haze: HazeState, modifier: 
             pad.yFraction = (pad.yFraction + delta.y / dy).coerceIn(0f, 1f)
         }
         Column(
-            Modifier.offset {
+            if (embedded) Modifier else Modifier.offset {
                     IntOffset(
                         ((host.width - measured.width).coerceAtLeast(0) * pad.xFraction).roundToInt(),
                         ((host.height - measured.height).coerceAtLeast(0) * pad.yFraction).roundToInt(),
@@ -138,7 +145,7 @@ internal fun MixingPaletteWindow(vm: PaintViewModel, haze: HazeState, modifier: 
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (!pad.collapsed) {
+            if (!embedded && !pad.collapsed) {
                 ExternalFloatingPillHandle(
                     panelWidthDp = width,
                     onDragStart = { transition = null },
@@ -148,13 +155,13 @@ internal fun MixingPaletteWindow(vm: PaintViewModel, haze: HazeState, modifier: 
                 )
             }
             Box(
-                Modifier.reportUiSlot(vm, slot)
+                if (embedded) Modifier else Modifier.reportUiSlot(vm, slot)
                     .clip(shape)
                     .evadablePanelSurface(vm, slot, shape, vm.popupPanelOpacity, haze)
                     .evadablePanelContent(vm, slot),
             ) {
                 AnimatedContent(
-                    targetState = pad.collapsed,
+                    targetState = !embedded && pad.collapsed,
                     transitionSpec = { floatingPanelTransition() },
                     contentAlignment = Alignment.TopCenter,
                     label = "mixingPaletteCollapse",
@@ -191,10 +198,10 @@ internal fun MixingPaletteWindow(vm: PaintViewModel, haze: HazeState, modifier: 
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            PaletteHeader(vm, pad, drag)
+                            PaletteHeader(vm, pad, drag, embedded)
                             PaletteMode(pad)
                             MixingArea(vm, pad, current, loupe, Modifier.height(areaHeight.dp).aspectRatio(1.5f))
-                            PaletteTools(pad, current, limit, density.density) { choosingColor = true }
+                            PaletteTools(pad, current, limit, density.density, embedded) { choosingColor = true }
                         }
                     }
                 }
@@ -232,12 +239,13 @@ private class PaletteLoupe {
 }
 
 @Composable
-private fun PaletteHeader(vm: PaintViewModel, pad: Pad, drag: (Offset) -> Unit) {
+private fun PaletteHeader(vm: PaintViewModel, pad: Pad, drag: (Offset) -> Unit, embedded: Boolean) {
     val move by rememberUpdatedState(drag)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.tool_mixing_palette),
-            modifier = Modifier.weight(1f).pointerInput(pad) {
+            modifier = Modifier.weight(1f).pointerInput(pad, embedded) {
+                if (embedded) return@pointerInput
                 detectDragGestures(onDragEnd = pad::saveLayout) { change, amount ->
                     change.consume()
                     move(amount)
@@ -271,7 +279,7 @@ private fun PaletteHeader(vm: PaintViewModel, pad: Pad, drag: (Offset) -> Unit) 
             size = 30.dp,
             iconSize = 17.dp,
         )
-        PaintingIconButton(
+        if (!embedded) PaintingIconButton(
             R.drawable.ic_x,
             stringResource(R.string.common_close),
             onClick = { vm.mixingPaletteOpen = false },
@@ -305,6 +313,7 @@ private fun PaletteTools(
     current: Color,
     limit: Float,
     density: Float,
+    embedded: Boolean,
     onOpenColor: () -> Unit,
 ) {
     val colors = Theme.current
@@ -345,7 +354,7 @@ private fun PaletteTools(
             valueRange = 3f..56f,
             onValueChangeFinished = pad::saveLayout,
         )
-        FloatingResizeHandle(
+        if (!embedded) FloatingResizeHandle(
             modifier = Modifier.offset(x = 6.dp, y = 2.dp).size(32.dp),
             onResizeDrag = { dx, dy ->
                 val delta = if (kotlin.math.abs(dx) > kotlin.math.abs(dy)) dx else dy

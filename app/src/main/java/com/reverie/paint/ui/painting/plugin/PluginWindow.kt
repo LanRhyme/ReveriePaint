@@ -60,6 +60,7 @@ internal fun PluginWindow(
     vm: PaintViewModel,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
     hazeState: HazeState? = null,
     opacity: Float = 0.96f,
 ) {
@@ -68,7 +69,7 @@ internal fun PluginWindow(
     LaunchedEffect(Unit) { vm.refreshInstalledPlugins() }
 
     Column(
-        modifier = modifier
+        modifier = if (embedded) modifier.padding(8.dp) else modifier
             .offset {
                 // 位置只在布局阶段读: 拖拽每帧改位不触发整窗重组
                 IntOffset(
@@ -96,7 +97,7 @@ internal fun PluginWindow(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         // 标题行即拖拽把手 (整窗夹取, 同倒计时窗)
-        Row(
+        if (!embedded) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .pointerInput(Unit) {
@@ -141,7 +142,7 @@ internal fun PluginWindow(
             )
         }
 
-        HorizontalDivider(color = colors.hairline, thickness = 0.5.dp)
+        if (!embedded) HorizontalDivider(color = colors.hairline, thickness = 0.5.dp)
 
         val plugins = vm.installedPlugins.filter { !it.isBroken && it.enabled }
         if (plugins.isEmpty()) {

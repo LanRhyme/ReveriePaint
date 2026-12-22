@@ -41,6 +41,7 @@ internal fun BoxScope.PaintingQuickWindows(
     onOpenFullLayerPanel: () -> Unit,
     onOpenLayerDetails: (Long) -> Unit,
     chromeRevealed: Boolean = true,
+    studio: Boolean = false,
 ) {
     // 常驻浮窗在边缘工具栏开始滑入后错峰 ~90ms 轻柔绽放, 避开扭曲波扫屏与沉浸态布局稳定期
     var quickWindowsRevealed by remember {
@@ -58,6 +59,18 @@ internal fun BoxScope.PaintingQuickWindows(
             if (staggerMs > 0L) kotlinx.coroutines.delay(staggerMs)
             quickWindowsRevealed = true
         }
+    }
+
+    if (studio) {
+        // Declarative plugin panels have dynamic ids and retain their own lifecycle.
+        com.reverie.paint.ui.painting.plugin.PluginPanelHost(
+            vm = vm,
+            visible = quickWindowsRevealed,
+            hazeState = hazeState,
+            opacity = vm.popupPanelOpacity,
+            modifier = Modifier.zIndex(79.5f),
+        )
+        return
     }
 
     // ---- Reference Window & Quick Windows 布局状态管理 ----

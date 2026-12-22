@@ -7,6 +7,7 @@
 package com.reverie.paint.core
 
 import com.reverie.paint.model.isFloatingWindowPositioned
+import com.reverie.paint.model.workspace.DockItem
 
 internal fun PaintViewModel.togglePluginWindow() {
     pluginWindowOpen = !pluginWindowOpen
@@ -24,7 +25,7 @@ internal fun PaintViewModel.persistPluginWindowState() {
             pluginWindowY_port = pluginWindowY
         }
         val p = prefs.edit()
-        p.putBoolean("plugin_window_open", pluginWindowOpen)
+        if (!studioQuickActive) p.putBoolean("plugin_window_open", pluginWindowOpen)
         p.putFloat("plugin_window_x_land", pluginWindowX_land)
         p.putFloat("plugin_window_y_land", pluginWindowY_land)
         p.putFloat("plugin_window_x_port", pluginWindowX_port)
@@ -40,8 +41,7 @@ internal fun PaintViewModel.persistPluginWindowState() {
 /** 启动恢复: 由 PaintViewModelSettingsPersist 在方向标记确定后调用 */
 internal fun PaintViewModel.restorePluginWindowState() {
     if (!isAppContextReady()) return
-    pluginWindowOpen = prefs.getBoolean("plugin_window_open", false)
-    pluginWindowWasOpen = pluginWindowOpen
+    pluginWindowWasOpen = restoreLegacyWindow(DockItem.PLUGINS, prefs.getBoolean("plugin_window_open", false))
     val legacyX = prefs.getFloat("plugin_window_x", -1f)
     val legacyY = prefs.getFloat("plugin_window_y", -1f)
     pluginWindowX_land = prefs.getFloat("plugin_window_x_land", legacyX)

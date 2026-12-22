@@ -77,6 +77,7 @@ fun PalettesPage(
     vm: PaintViewModel,
     onColorSelected: (String) -> Unit,
     currentColorHex: String = vm.brushColor,
+    embedded: Boolean = false,
 ) {
     val context = LocalContext.current
     val scrollState = rememberScrollState()
@@ -136,7 +137,7 @@ fun PalettesPage(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 340.dp)
+            .then(if (embedded) Modifier.fillMaxHeight() else Modifier.heightIn(max = 340.dp))
             .padding(vertical = 2.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {

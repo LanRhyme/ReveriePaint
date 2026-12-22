@@ -123,6 +123,7 @@ internal fun PaintViewModel.updateLeftHandMode(enabled: Boolean) {
 }
 
 internal fun PaintViewModel.updateFloatingUiEnabled(enabled: Boolean) {
+    selectLegacyWorkspace(enabled)
     floatingUiConfig = floatingUiConfig.copy(enabled = enabled)
     persistFloatingUiConfig()
 }
