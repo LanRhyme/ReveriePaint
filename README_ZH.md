@@ -71,7 +71,7 @@ Android 应用通过 Kotlin Multiplatform 模块 `:workspace-core` 处理面板�
 
 `revoUiPath` 指向 RevoUI 仓库根目录，支持绝对路径和相对本仓库根目录的路径，移除该参数即可切回发布版
 
-本地联调请使用 `v0.1.0-alpha02` 标签或兼容的源码版本，两种模式共用相同的曲线编辑器、工具栏滑块和面板过渡
+本地联调请使用 [v0.1.0 标签](https://github.com/ReverieNook/RevoUI/tree/v0.1.0) 或兼容的源码版本，两种模式共用相同的曲线编辑器、工具栏滑块和面板过渡
 
 ---
 
